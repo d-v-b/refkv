@@ -49,8 +49,9 @@ def test_the_tables_name_every_codec_refkv_writes_and_provides():
 def test_each_table_names_the_codecs_its_document_names():
     """A document's table names every codec the document names (`"name": "<codec>"`). A document
     may go without one only when it names zarr-python's codecs alone (its arrays pass the source's
-    codecs through, and its examples show them), so that a mistyped header fails rather than hide
-    its table."""
+    codecs through, and its examples show them), so a mistyped header fails in a document that
+    names another package's codec; in one that names only zarr-python's, it is not caught, nor is a
+    row missing for a codec the document never names in that form."""
     found = tables()
     packages = {c: p for table in found.values() for c, p in table.items()}
     for doc, text in documents().items():
