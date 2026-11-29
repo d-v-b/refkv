@@ -1729,12 +1729,9 @@ own tables:</p>
 </div>
 </li>
 <li><p><strong>Names from the source.</strong> Two names of one object that read alike, though their bytes differ
-(<code class="docutils literal notranslate"><span class="pre">C3</span> <span class="pre">A9</span></code> and <code class="docutils literal notranslate"><span class="pre">E9</span></code> both read <code class="docutils literal notranslate"><span class="pre">é</span></code>), are not merged first: each attribute of an <code class="docutils literal notranslate"><span class="pre">attributes</span></code> object
-is presented or not on its own, as <a class="reference internal" href="hdf5.html#attributes"><span class="std std-ref">hdf5.md §6</span></a> says, in ascending byte
-order of the names, and recorded under the name it reads as. So a presented value replaces the
-value of a like name presented before it, at that one’s place, and one name may be both
-presented (one attribute’s value) and listed as not presented (another’s). Every attribute is
-read, so one that does not read rejects the input.</p></li>
+(<code class="docutils literal notranslate"><span class="pre">C3</span> <span class="pre">A9</span></code> and <code class="docutils literal notranslate"><span class="pre">E9</span></code> both read <code class="docutils literal notranslate"><span class="pre">é</span></code>), are not read as one name: what the hierarchy records under
+that name, its value and its datatype, is not specified, and a reader MUST NOT rely on it. A
+source whose names are valid UTF-8 has no such names.</p></li>
 </ul>
 <p>Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
 strings by their characters (<a class="reference internal" href="../zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>).</p>
