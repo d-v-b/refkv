@@ -31,7 +31,7 @@ correctly rounded). The convention is held to two requirements:
    hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
    present is read from them, by the format's own specification.
 2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
-   that is large, or that grows with the data, is in arrays ([§13](#13-source-values-as-arrays)) or on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
+   that is large, or that grows with the data, is on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
    it; and values are referenced where the source holds them, copied only when they are scattered
    or must be reordered.
 
