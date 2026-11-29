@@ -608,7 +608,7 @@ is still used).
   | an array of values | `array of T` | an array, in order |
 
 - **Names from the source.** Two names of one object that read alike, though their bytes differ
-  (`C3 A9` and `E9` both read `é`), are not yet read as one name: what the hierarchy records under
+  (`C3 A9` and `E9` both read `é`), are not read as one name: what the hierarchy records under
   that name, its value and its datatype, is not specified, and a reader MUST NOT rely on it. A
   source whose names are valid UTF-8 has no such names.
 

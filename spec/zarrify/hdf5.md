@@ -374,7 +374,8 @@ path, absolute (`/general/extracellular_ephys/electrodes`), the empty string for
 
 Each attribute of a presented object is a member of its node's attributes, in ascending byte
 order of the attributes' names, its value as JSON
-([§11](#11-source-metadata-as-json)):
+([§11](#11-source-metadata-as-json); two names that read alike are left unspecified there,
+**Names from the source**):
 
 | datatype | JSON |
 |---|---|
@@ -897,7 +898,7 @@ imagecodecs-zarr.
   label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
   `{"latin1": "é"}`), so the bytes can always be recovered.
 - **Names from the source.** Two names of one object that read alike, though their bytes differ
-  (`C3 A9` and `E9` both read `é`), are not yet read as one name: what the hierarchy records under
+  (`C3 A9` and `E9` both read `é`), are not read as one name: what the hierarchy records under
   that name, its value and its datatype, is not specified, and a reader MUST NOT rely on it. A
   source whose names are valid UTF-8 has no such names.
 
