@@ -42,7 +42,7 @@ import argparse
 import json
 import subprocess
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -171,10 +171,10 @@ def _run(*args: str) -> str:
     return done.stdout.strip()
 
 
-def set_in(history: Sequence[tuple[str, int | None]], version: int) -> str | None:
+def set_in(history: Iterable[tuple[str, int | None]], version: int) -> str | None:
     """The commit that set `version`: `history` is each commit that changed a registry file, newest
-    first, with the file's version there (None where the file is gone); the answer is the oldest
-    of the newest commits whose version is `version`."""
+    first, with the file's version there (None where the file is gone), read only as far as the
+    walk goes; the answer is the oldest of the newest commits whose version is `version`."""
     found = None
     for commit, v in history:
         if v != version:
@@ -193,7 +193,7 @@ def _set_at(profile: str, version: int) -> str:
         raise SystemExit("a shallow clone's history is cut: fetch it whole (git fetch --unshallow)")
     path = str((PROFILES / f"{profile}.json").relative_to(ROOT))
     commits = _run("log", "--first-parent", "--format=%H", "HEAD", "--", path).split()
-    commit = set_in([(c, _version_at(c, path)) for c in commits], version)
+    commit = set_in(((c, _version_at(c, path)) for c in commits), version)
     if commit is None:
         raise SystemExit(f"{profile}: no commit of HEAD's history set version {version} in {path}")
     return commit
