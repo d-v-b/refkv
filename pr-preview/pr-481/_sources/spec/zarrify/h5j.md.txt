@@ -608,12 +608,9 @@ is still used).
   | an array of values | `array of T` | an array, in order |
 
 - **Names from the source.** Two names of one object that read alike, though their bytes differ
-  (`C3 A9` and `E9` both read `é`), are not merged first: each attribute of an `attributes` object
-  is presented or not on its own, as [hdf5.md §6](hdf5.md#6-attributes) says, in ascending byte
-  order of the names, and recorded under the name it reads as. So a presented value replaces the
-  value of a like name presented before it, at that one's place, and one name may be both
-  presented (one attribute's value) and listed as not presented (another's). Every attribute is
-  read, so one that does not read rejects the input.
+  (`C3 A9` and `E9` both read `é`), are not read as one name: what the hierarchy records under
+  that name, its value and its datatype, is not specified, and a reader MUST NOT rely on it. A
+  source whose names are valid UTF-8 has no such names.
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
 strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).

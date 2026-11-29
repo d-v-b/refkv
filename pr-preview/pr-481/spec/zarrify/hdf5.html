@@ -1083,7 +1083,8 @@ reference.</p></li>
 <span id="6-attributes"></span><h2>6. Attributes<a class="headerlink" href="#attributes" title="Link to this heading">¶</a></h2>
 <p>Each attribute of a presented object is a member of its node’s attributes, in ascending byte
 order of the attributes’ names, its value as JSON
-(<a class="reference internal" href="#source-metadata-as-json">§11</a>):</p>
+(<a class="reference internal" href="#source-metadata-as-json">§11</a>; what is recorded under two names that read alike is left
+unspecified there, <strong>Names from the source</strong>):</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1995,12 +1996,9 @@ encode. Otherwise it is the object <code class="docutils literal notranslate"><s
 label). The tag keeps two byte strings that would read alike apart (<code class="docutils literal notranslate"><span class="pre">C3</span> <span class="pre">A9</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;é&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">E9</span></code> is
 <code class="docutils literal notranslate"><span class="pre">{&quot;latin1&quot;:</span> <span class="pre">&quot;é&quot;}</span></code>), so the bytes can always be recovered.</p></li>
 <li><p><strong>Names from the source.</strong> Two names of one object that read alike, though their bytes differ
-(<code class="docutils literal notranslate"><span class="pre">C3</span> <span class="pre">A9</span></code> and <code class="docutils literal notranslate"><span class="pre">E9</span></code> both read <code class="docutils literal notranslate"><span class="pre">é</span></code>), are not merged first: each attribute is presented or not on
-its own, as <a class="reference internal" href="#attributes">§6</a> says, in ascending byte order of the names, and recorded under
-the name it reads as. So a presented value replaces the value of a like name presented before
-it, at that one’s place, and one name may be both presented (one attribute’s value) and listed
-as not presented (another’s). Every attribute is read, so one that does not read rejects the
-input.</p></li>
+(<code class="docutils literal notranslate"><span class="pre">C3</span> <span class="pre">A9</span></code> and <code class="docutils literal notranslate"><span class="pre">E9</span></code> both read <code class="docutils literal notranslate"><span class="pre">é</span></code>), are not read as one name: what the hierarchy records under
+that name, its value and its datatype, is not specified, and a reader MUST NOT rely on it. A
+source whose names are valid UTF-8 has no such names.</p></li>
 </ul>
 <p>Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
 strings by their characters (<a class="reference internal" href="../zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>).</p>
