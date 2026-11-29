@@ -1594,8 +1594,8 @@ sibling is an object of the store, at its key, and its bytes are referenced as
 <a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says: so the output records every sibling’s
 key, at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, in <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s <code class="docutils literal notranslate"><span class="pre">empty</span></code>, or at a chunk that references it
 whole.</p>
-<p><strong>Identity.</strong> The size and the ETag pin the file a key named when the input was read, but do not say
-that it was the right file. Where a format records which files belong together, the profile MUST
+<p><strong>Identity.</strong> The size pin pins the file a key named when the input was read, but does not say that
+it was the right file. Where a format records which files belong together, the profile MUST
 read that record from each sibling and reject one that does not match, <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">&lt;noun&gt;</span> <span class="pre">&quot;&lt;key&gt;&quot;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">part</span> <span class="pre">of</span> <span class="pre">this</span> <span class="pre">&lt;set&gt;</span></code>, rather than present another file’s bytes as this image. CZI’s <code class="docutils literal notranslate"><span class="pre">PrimaryFileGuid</span></code>
 and <code class="docutils literal notranslate"><span class="pre">FilePart</span></code> are such a record, as are, in the files one of its writers makes, each attachment
 entry’s <code class="docutils literal notranslate"><span class="pre">FilePart</span></code> and the document named in the XML (<a class="reference internal" href="zarrify/czi.html#several-files"><span class="std std-ref">czi.md §7.9</span></a>),

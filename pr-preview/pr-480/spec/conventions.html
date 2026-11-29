@@ -2240,11 +2240,13 @@ a store’s objects, and a file read as a store’s, with their sizes alone
 (<a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>, <a class="reference internal" href="zarrify.html#files-read-as-stores"><span class="std std-ref">§1.8</span></a>). A
 reader that reads any range of a pinned source, a chunk’s or this entry’s, fails rather than return
 the bytes of a source whose pin no longer holds; but a size pin does not tell apart two objects of
-one size. An archive made with checksums (<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>,
-<strong>Checksums</strong>) also carries the CRC-32C of each referenced range, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>’s and each
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>’s among them: reading that entry whole checks the whole file, or object,
-against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
-a local file or for a server that sends none. refkv’s <code class="docutils literal notranslate"><span class="pre">refkv.build.read_source</span></code>, which re-parses a
+one size. <strong>An object of a store replaced by another of the same size is detected only in an
+archive made with checksums</strong> (<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, <strong>Checksums</strong>): such an
+archive carries the CRC-32C of each referenced range, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>’s and each
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>’s among them, and reading that entry whole checks the whole file, or
+object, against the bytes the archive was made from, which a size pin does not, and which no ETag
+gives for a local file or for a server that sends none. To detect such a replacement, make a store’s
+archive with checksums. refkv’s <code class="docutils literal notranslate"><span class="pre">refkv.build.read_source</span></code>, which re-parses a
 file input for what the convention does not present, compares the file’s size with the one the
 root records.</p>
 <p>These entries are references, not nodes. A hierarchy whose root is an array has them, and

@@ -759,11 +759,13 @@ a store's objects, and a file read as a store's, with their sizes alone
 ([spec/zarrify.md §1.4](zarrify.md#14-store-inputs), [§1.8](zarrify.md#18-files-read-as-stores)). A
 reader that reads any range of a pinned source, a chunk's or this entry's, fails rather than return
 the bytes of a source whose pin no longer holds; but a size pin does not tell apart two objects of
-one size. An archive made with checksums ([spec/zarrify.md §1.2](zarrify.md#12-input),
-**Checksums**) also carries the CRC-32C of each referenced range, `refkv_source/file`'s and each
-`refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole file, or object,
-against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
-a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses a
+one size. **An object of a store replaced by another of the same size is detected only in an
+archive made with checksums** ([spec/zarrify.md §1.2](zarrify.md#12-input), **Checksums**): such an
+archive carries the CRC-32C of each referenced range, `refkv_source/file`'s and each
+`refkv_source/objects/<k>`'s among them, and reading that entry whole checks the whole file, or
+object, against the bytes the archive was made from, which a size pin does not, and which no ETag
+gives for a local file or for a server that sends none. To detect such a replacement, make a store's
+archive with checksums. refkv's `refkv.build.read_source`, which re-parses a
 file input for what the convention does not present, compares the file's size with the one the
 root records.
 
