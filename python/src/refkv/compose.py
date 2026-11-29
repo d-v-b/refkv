@@ -852,7 +852,10 @@ def union(*stores: ReferenceStore, **options: Unpack[Options]) -> ReferenceStore
     the absolute URL, pins, offset and length, adjacent ranges joined. Zarr
     documents (`zarr.json`, `.zarray`, `.zgroup`, `.zattrs`) are compared as canonical
     JSON, a `zarr.json` without the consolidated metadata the result drops; the result
-    keeps the last store's bytes. Keys the result drops (`.zmetadata`) are not compared.
+    keeps the last store's bytes. Keys the result drops (`.zmetadata`) are not compared. An
+    object below `refkv_source/objects/` (a source's own bytes, spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>) is
+    compared as it reads and kept, whatever its name.
 
     Raises ValueError naming the key when two stores hold different values for it, or
     when one holds it and another whose bounds contain it does not, and as `overlay`
