@@ -860,8 +860,8 @@ sibling is an object of the store, at its key, and its bytes are referenced as
 key, at `refkv_source/objects/<k>`, in `refkv_source`'s `empty`, or at a chunk that references it
 whole.
 
-**Identity.** The size and the ETag pin the file a key named when the input was read, but do not say
-that it was the right file. Where a format records which files belong together, the profile MUST
+**Identity.** The size pin pins the file a key named when the input was read, but does not say that
+it was the right file. Where a format records which files belong together, the profile MUST
 read that record from each sibling and reject one that does not match, `the <noun> "<key>" is not
 part of this <set>`, rather than present another file's bytes as this image. CZI's `PrimaryFileGuid`
 and `FilePart` are such a record, as are, in the files one of its writers makes, each attachment
