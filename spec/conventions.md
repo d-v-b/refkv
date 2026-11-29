@@ -718,7 +718,7 @@ those bytes, by the format's own specification. Which entries hold them depends 
   `Z`. There is no such entry when `Z` is 0.
 - **A store**, or a file its profile reads as a store
   ([spec/zarrify.md §1.8](zarrify.md#18-files-read-as-stores)), whose objects are then the files
-  it read. Every object whose size `s` is not 0, and that no other entry of the hierarchy
+  it found, the named one and those its profile probed for, read or not. Every object whose size `s` is not 0, and that no other entry of the hierarchy
   references whole (by a range of that object from 0, of `s` bytes, as a chunk object's entry
   does), is the entry `refkv_source/objects/<k>`, `k` its key escaped (below), a reference
   whose single range is the whole object. The keys of the objects of size 0 are the member `empty`
@@ -992,9 +992,10 @@ its entries table has the rows of [the source's entries](#table-source) it can h
 format's, `refkv_source/file`; a store's, or a file read as a store's, `refkv_source/objects/<k>`.
 A format's convention says nothing else of how its parser reads the source: refkv's IR, and each
 format's model of the source in it, are internal ([design/IR.md](../design/IR.md)). Part 2 may
-still describe what the profile's parser hands a layout plugin ([spec/layout.md](layout.md)), its
-**description**, in terms of that model, linking the format's source model in
-`design/source-models/`; no output depends on it, and it changes with the parser, under no
+still describe the parser's **description** of the source, which its projection, and a layout
+plugin through `refkv.build` ([spec/layout.md](layout.md)), read, in terms of that model, linking
+the format's source model in `design/source-models/`: the convention's output is what Part 1
+states, however the description gives it, and the description changes with the parser, under no
 version.
 
 ### 11.4 Equivalence

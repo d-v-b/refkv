@@ -17,6 +17,8 @@ from zarr.core.sync import sync
 import refkv.zarr
 from refkv._narrow import at, ndarray, sequence
 from refkv._sync import run
+from refkv.pb import Range
+from refkv.policy import crc32c
 from refkv.zarrify import DicomSource, Rejected, zarrify, zarrify_async, zarrify_store
 from refkv.zarrify.dicom_series import zarrify_series_async
 
@@ -107,12 +109,40 @@ def test_references_every_object_no_instance_references(tmp_path):
     kept = {k for k in store.mapping if k.startswith("refkv_source/objects/")}
     assert kept == {"refkv_source/objects/broken.dcm", "refkv_source/objects/notes.txt"}
     for k in kept:
-        [r] = store.mapping[k].parts if hasattr(store.mapping[k], "parts") else [store.mapping[k]]
+        r = store.mapping[k]
+        assert isinstance(r, Range)
         name = k.removeprefix("refkv_source/objects/")
         assert (store.sources[r.source].url, r.offset, r.length) == (URL + name, 0, (tmp_path / name).stat().st_size)
-    assert json.loads(store.mapping["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["dicom"] == \
-        {"empty": ["empty.bin"]}
+    document = store.mapping["refkv_source/zarr.json"]
+    assert isinstance(document, bytes)
+    assert json.loads(document)["attributes"]["refkv_zarrified"]["dicom"] == {"empty": ["empty.bin"]}
     assert sum(k.endswith("/refkv_source/file") for k in store.mapping) == 5
+    # with checksums, each of those references carries its object's CRC-32C
+    checked = zarrify(f"{tmp_path}/", url=URL, checksums=True)
+    for k in kept:
+        r = checked.mapping[k]
+        assert isinstance(r, Range)
+        assert r.crc32c == crc32c((tmp_path / k.removeprefix("refkv_source/objects/")).read_bytes())
+
+
+def test_rejects_a_store_of_more_objects_than_a_store_has(monkeypatch):
+    """The store form holds to the limit of objects every store has (spec/zarrify.md §1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
+    monkeypatch.setattr("refkv.zarrify.MAX_STORE_OBJECTS", 3)
+    with pytest.raises(Rejected, match="budget: more than 3 objects"):
+        zarrify(str(SERIES / "slices"), URL)
+
+
+def test_rejects_a_series_at_the_node_of_the_stores_objects(tmp_path):
+    """A series whose path, its UID, is `refkv_source` would be the node the store's objects go
+    under (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    for f in (SERIES / "slices").glob("[a-e].dcm"):
+        ds = pydicom.dcmread(f)
+        ds.SeriesInstanceUID = "refkv_source"
+        ds.save_as(tmp_path / f.name)
+    with pytest.raises(Rejected, match="would be the node refkv_source"):
+        zarrify(f"{tmp_path}/", url=URL)
 
 
 def test_groups_files_by_series_and_keeps_a_single_file_as_it_is():

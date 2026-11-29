@@ -53,9 +53,9 @@ series each:
 | `<s>/zarr.json#/attributes/refkv_zarrified/lif` | attribute | [`LifImage`](#type-lifimage) | the series' source metadata ([§5.2](#52-the-images)) |
 | `<s>/0/zarr.json` | array | [`LifArray`](#type-lifarray) | the series' array ([§4.3](#43-image-arrays)); attributes `{}` |
 | `<s>/0/c/<coords>` | chunk | [`LifChunk`](#type-lifchunk) | a band of a plane ([§4.3](#43-image-arrays)); every chunk is present |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of a LAS X project ([§8](#8-las-x-documents)), when it has source metadata: `{"empty": E, "ignored": I}`, each member only when not empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention writes no arrays of its own under `refkv_source` |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of a LAS X project ([§8](#8-las-x-documents)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention writes no arrays of its own under `refkv_source` |
 | `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a LIF, LOF or LIFEXT file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of a LAS X project, each document and LOF read ([§8.2](#82-the-siblings)) whose size is not 0, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of a LAS X project, each document and LOF read ([§8.2](#82-the-siblings)) whose size is not 0 and that no other entry references whole, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -326,7 +326,7 @@ The nodes, whose entries are listed in [Layout](#layout):
 | `zarr.json` | always | the root group, declaring the convention ([§1](#1-declaration)). When the file has a series (below), its attributes have `"ome": {"version": "0.5", "bioformats2raw.layout": 3}` |
 | `OME/zarr.json` | the file has a series | a group with `{"ome": {"version": "0.5", "series": ["0", "1", ...]}}`, one per series |
 | `<s>/zarr.json` and its array `<s>/0` | for each series | series `s`, an image ([§4.2](#42-images), [§4.3](#43-image-arrays)) |
-| `refkv_source/zarr.json` | a LAS X project's source metadata node has a member | `{"empty": E, "ignored": I}` ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/zarr.json` | a LAS X project's source metadata node has a member | `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 The **series** are the fields of the images, numbered from 0: image 0's fields in order, then
 image 1's, and so on. A file without images (only folders, or FLIM data) is accepted: its

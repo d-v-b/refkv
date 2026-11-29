@@ -46,7 +46,8 @@ from refkv.build import (
 )
 from refkv.entries import _Counting
 from refkv.errors import RequestError, ResolutionError
-from refkv.pb import parts
+from refkv.pb import Range
+from refkv.pb import parts as reference_parts
 from refkv.policy import Policy, crc32c, range_crc32c
 from refkv.zarrify import zarrify
 from refkv.zarrify.common import PAGE_SIZE
@@ -112,12 +113,15 @@ def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):
     monkeypatch.setattr(sealing, "range_crc32c", functools.partial(range_crc32c, block=1000))
     with read(str(path), checksums=True) as p:
         asked: list[int] = []
-        reads = p._read_ranges  # noqa: SLF001 (seal's reads, counted)
+        reads = p._read_ranges
         monkeypatch.setattr(p, "_read_ranges", lambda ranges: asked.extend(n for *_, n in ranges) or reads(ranges))
         store = seal(project(p).written, [p])
-    [r] = parts(store.mapping["refkv_source/file"])
+    whole = store.mapping["refkv_source/file"]
+    assert isinstance(whole, Range)
+    [r] = reference_parts(whole)
     assert r.crc32c == crc32c(path.read_bytes())
-    assert asked and max(asked) <= 1000
+    assert asked
+    assert max(asked) <= 1000
 
 
 @pytest.mark.parametrize("name", [

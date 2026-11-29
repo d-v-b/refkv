@@ -103,7 +103,8 @@ fn declaration_at(text: &str, needle: &str) -> Option<usize> {
                 }
                 if b.get(i + 1) == Some(&b':') {
                     if depth == 1 {
-                        in_attributes = &text[start..=i] == "\"attributes\"";
+                        // the key as it decodes: a source's root may spell it with escapes
+                        in_attributes = serde_json::from_str::<String>(&text[start..=i]).is_ok_and(|k| k == "attributes");
                     } else if depth == 2 && in_attributes && text[start..].starts_with(needle) {
                         return Some(start);
                     }
@@ -177,6 +178,17 @@ mod tests {
         sized(&mut out, "zarr3", 7).unwrap();
         let doc: J = serde_json::from_slice(&out.entries[0].1).unwrap();
         assert_eq!(doc["attributes"]["a"], decoy);
+        assert_eq!(doc["attributes"][CONVENTION_KEY]["source"], json!({"url": "a.zip", "size": 7}));
+    }
+
+    /// The root's `attributes` member is found by its key as it decodes, however the source spelled it.
+    #[test]
+    fn the_size_is_set_whatever_the_spelling_of_the_attributes_key() {
+        let mut out = Out::new("a.zip");
+        let declared = to_text(&group_doc(declare(Map::new(), "zarr3", Some("a.zip"), None)));
+        out.bytes("zarr.json", declared.replace("\"attributes\"", r#""\u0061ttributes""#).into_bytes());
+        sized(&mut out, "zarr3", 7).unwrap();
+        let doc: J = serde_json::from_slice(&out.entries[0].1).unwrap();
         assert_eq!(doc["attributes"][CONVENTION_KEY]["source"], json!({"url": "a.zip", "size": 7}));
     }
 

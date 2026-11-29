@@ -4,6 +4,6 @@ Changed 2026-11-29: every output references the source's bytes under `refkv_sour
 mirror that would pass its budget, and the references to the source's bytes are not counted in the
 references' budget ([§1.2](../../../zarrify.md#12-input)). A store's empty objects are recorded in
 `refkv_source`'s member `empty` ([§1.4](../../../zarrify.md#14-store-inputs)), and a file read as a
-store references each file it read ([§1.8](../../../zarrify.md#18-files-read-as-stores)). The budgets of refkv's parse, which conventions [§8.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#83-column-runs) and [§8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores) gave beside the mirror's, are now
+store references each file it found ([§1.8](../../../zarrify.md#18-files-read-as-stores)). The budgets of refkv's parse, which conventions [§8.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#83-column-runs) and [§8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores) gave beside the mirror's, are now
 [§1.2](../../../zarrify.md#12-input)'s **Budgets**, and the limit of 2^24 objects a store has is in
 [§1.4](../../../zarrify.md#14-store-inputs); neither changes.

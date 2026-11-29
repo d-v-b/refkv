@@ -254,12 +254,22 @@ def _store_output(parsed: StoreParse, store: Listed,
     return output
 
 
+# The most objects a store has (spec/zarrify.md §1.4
+# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which the core's store
+# runs hold to and the DICOM store form, which has none, too
+MAX_STORE_OBJECTS = 1 << 24
+
+
 async def _zarrify_dicom_store(store: Listed, location: str, url: str | None, *, checksums: bool,
                                policy: Policy | None, workers: int, registry: Resolver | None,
                                written: bool = True, chunking: Chunking | None = None) -> SeriesOutput:
     """The DICOM store form (spec/zarrify/dicom.md §9
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#9-the-store-form>): each key
-    ending in `.dcm` zarrified as a file, the others recorded."""
+    ending in `.dcm` zarrified as a file, the others recorded. A store of more than
+    `MAX_STORE_OBJECTS` objects is rejected, as the core rejects any store (spec/zarrify.md §1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
+    if len(store.objects) > MAX_STORE_OBJECTS:
+        raise Rejected(f"budget: more than {MAX_STORE_OBJECTS} objects", format="dicom")
     keys = sorted(k for k in store.objects if k.endswith(".dcm"))
     others = sorted(k for k in store.objects if not k.endswith(".dcm"))
 
@@ -273,8 +283,12 @@ async def _zarrify_dicom_store(store: Listed, location: str, url: str | None, *,
         return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
                                        info={"format": fmt, **out.summary})
 
+    def checksum(key: str, size: int) -> int:
+        return range_crc32c(lambda o, n: store.read_range(key, o, n), 0, size)
+
     return await zarrify_series_async(keys, others, store.url, read, workers=workers, sizes=store.objects,
-                                      ignored=list(getattr(store, "ignored", [])))
+                                      ignored=list(getattr(store, "ignored", [])),
+                                      checksum=checksum if checksums else None)
 
 
 def _zarrify_store(location: str, url: str | None = None, *, max_objects: int | None = None,

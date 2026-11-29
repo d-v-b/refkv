@@ -237,6 +237,8 @@ def test_map_keys_mount_shift_and_normalize():
                                      "x/refkv_source/file": b"x"}))
     assert set(held.mapping) == {"zarr.json", "s/zarr.json", "s/refkv_source/file", "s/refkv_source/objects/a/b",
                                  "s/refkv_source/objects/.zmetadata"}
+    # a source's objects are compared as they are, so the stores agree on them
+    assert set(union(held, held).mapping) == set(held.mapping)
     flat = ReferenceStore({"k": b"v"}, bounds=[Key("k")])
     assert values(normalize(flat)) == {"k": b"v"}
     assert normalize(flat).bounds == (Key("k"),)

@@ -394,14 +394,21 @@ def _object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return out
 
 
+def _source_object(key: str) -> bool:
+    """Whether `key` is an object a refkv hierarchy references below `refkv_source/objects/`, a
+    source's own bytes (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>), and no
+    document of the hierarchy, whatever its name."""
+    segments = key.split("/")
+    return any(s == SOURCE and segments[i + 1] == "objects" for i, s in enumerate(segments[:-2]))
+
+
 def _unconsolidated(key: str, value: Value) -> Value | None:
     """`value` without the consolidated metadata a combination makes stale: None for a v2
-    `.zmetadata` document, and a v3 `zarr.json` without its `consolidated_metadata`. A key below
-    a `refkv_source/` is a source's own object, which a refkv hierarchy references
-    (spec/conventions.md §8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>), not the
-    result's metadata: it is kept as it is."""
-    if SOURCE in key.split("/")[:-1]:
+    `.zmetadata` document, and a v3 `zarr.json` without its `consolidated_metadata`. A source's
+    object a refkv hierarchy references (`_source_object`) is not the result's metadata: it is
+    kept as it is."""
+    if _source_object(key):
         return value
     name = key.rpartition("/")[2]
     if name == ".zmetadata":
@@ -665,7 +672,7 @@ def _combine(stores: Sequence[ReferenceStore], agree: bool, options: Options) ->
             if owner == i:
                 kept = _unconsolidated(key, held)
             else:
-                kept = None if key.rpartition("/")[2] == ".zmetadata" else held
+                kept = None if key.rpartition("/")[2] == ".zmetadata" and not _source_object(key) else held
             mine.append((key, held, kept))
             if kept is not None and owner == i:
                 wins.add(key)

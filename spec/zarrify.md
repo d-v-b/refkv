@@ -752,8 +752,9 @@ document says which keys it probes and how it reads each object, under the rules
   followed by the key encoded as [§1.4](#14-store-inputs) says. It is not `U` as given when
   `U` encodes the key otherwise (`%7E` for `~`, or lowercase hex digits).
 - **The source's bytes** are a store's ([conventions §8](conventions.md#8-the-sources-bytes)):
-  each of its objects (the named file, and every file it found) that no other entry references
-  whole is referenced at `refkv_source/objects/<k>`, a file the profile never reads among them.
+  each of its objects (the named file, and every file it found) that is not empty and that no other
+  entry references whole is referenced at `refkv_source/objects/<k>`, a file the profile never reads
+  among them, and an empty one's key is in `refkv_source`'s `empty`.
 - **Rejection.** [§1.4](#14-store-inputs)'s rejection and failure rules apply to every object
   read, and [§1.2](#12-input)'s **References stay in the file** to every range, within its
   object.

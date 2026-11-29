@@ -27,9 +27,9 @@ from refkv.entries import SOURCE
 from refkv.errors import Rejected
 from refkv.host.urls import object_url
 from refkv.ir.output import reading_own_files
+from refkv.pb import Range, Source
 from refkv.policy import Policy
 from refkv.reader import Registry
-from refkv.pb import Range, Source
 from refkv.refstore import ReferenceStore
 
 Doc = dict[str, Any]
@@ -349,14 +349,18 @@ class SeriesOutput:
 
 
 def _source_bytes(sizes: Mapping[str, int], held: set[str], ignored: Sequence[str], url: str,
-                  conventions: object) -> tuple[dict[str, bytes], list[ReferenceStore]]:
+                  conventions: object, checksum: Callable[[str, int], int] | None = None,
+                  ) -> tuple[dict[str, bytes], list[ReferenceStore]]:
     """The references to the store's objects that no instance's hierarchy references whole (an
     accepted file's is its `refkv_source/file`): each other object that is not empty at
     `refkv_source/objects/<k>`, and the root `refkv_source`'s `empty` and `ignored` keys
     (spec/conventions.md §8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>);
+    `checksum(key, size)`, when given, each object's CRC-32C, which its range then carries."""
     kept = sorted((k for k, n in sizes.items() if n > 0 and k not in held), key=lambda k: k.encode())
-    parts = [ReferenceStore({_core.object_key(k): Range(0, 0, sizes[k])}, [Source(url=object_url(url, k), size=sizes[k])])
+    parts = [ReferenceStore({_core.object_key(k): Range(0, 0, sizes[k], crc32c=None if checksum is None
+                                                        else checksum(k, sizes[k]))},
+                            [Source(url=object_url(url, k), size=sizes[k])])
              for k in kept]
     own: Doc = {}
     empty = sorted((k for k, n in sizes.items() if n == 0), key=lambda k: k.encode())
@@ -372,12 +376,14 @@ def _source_bytes(sizes: Mapping[str, int], held: set[str], ignored: Sequence[st
 async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: str,
                                read: Callable[[str], Awaitable[ReferenceStore]], *,
                                workers: int, sizes: Mapping[str, int] | None = None,
-                               ignored: Sequence[str] = ()) -> SeriesOutput:
+                               ignored: Sequence[str] = (),
+                               checksum: Callable[[str, int], int] | None = None) -> SeriesOutput:
     """The store at `url` of the files `keys`, `others` its other objects' keys; `read` zarrifies
     the file at a key, up to `workers` at a time. A file the profile rejects is recorded with its
     reason, and the store is rejected only when none is left. `sizes`, every object's size by key,
     and `ignored`, the keys its listing ignored, give the references to the objects no instance
-    references (`_source_bytes`)."""
+    references (`_source_bytes`), with each one's CRC-32C when `checksum` gives it. A series whose
+    path, its UID, is `refkv_source` rejects the store: that node is where its objects go."""
     limit = asyncio.Semaphore(workers)
 
     async def one(key: str) -> Instance | tuple[str, str]:
@@ -399,6 +405,8 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
     by_series: dict[str, list[Instance]] = {}
     for instance in instances:
         by_series.setdefault(instance.text(SERIES_UID) or "unknown", []).append(instance)
+    if SOURCE in by_series:
+        raise Rejected(f"the series {SOURCE!r} would be the node {SOURCE}, where the store's other objects go")
     all_series = [_series_of(uid, by_series[uid]) for uid in sorted(by_series)]
     documents: dict[str, bytes] = {}
     parts: list[ReferenceStore] = []
@@ -416,7 +424,7 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
     conventions = instances[0].root["attributes"]["zarr_conventions"]
     documents["zarr.json"] = _group(_attributes(conventions, url, own))
     held = {i.key for i in instances}
-    d, p = _source_bytes(sizes or {}, held, ignored, url, conventions)
+    d, p = _source_bytes(sizes or {}, held, ignored, url, conventions, checksum)
     documents.update(d)
     parts += p
     summary = {
