@@ -1587,8 +1587,9 @@ completed. Every profile uses the order of <strong>first use</strong> (<a class=
 output’s reference entries in the order of their keys, and number each object as it first
 appears. A plugin’s output (<a class="reference internal" href="layout.html"><span class="std std-doc">spec/layout.md</span></a>) is numbered by the same rule
 (<a class="reference internal" href="layout.html#sealing-the-output"><span class="std std-ref">spec/layout.md §4</span></a>): it is sealed as an output without a plugin is.</p>
-<p><strong>Pins.</strong> A sibling is pinned as source 0 of a file input is (<a class="reference internal" href="#input">§1.2</a>): a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin, and
-an <code class="docutils literal notranslate"><span class="pre">etag</span></code> pin when every response received for it had an <code class="docutils literal notranslate"><span class="pre">ETag</span></code> with the same strong value. Every
+<p><strong>Pins.</strong> A sibling, like every object of a file read as a store, is pinned with a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin, its
+size (<a class="reference internal" href="#files-read-as-stores">§1.8</a>, <strong>Sources</strong>); it has no <code class="docutils literal notranslate"><span class="pre">etag</span></code> pin, which only a file
+input’s source 0 has (<a class="reference internal" href="#input">§1.2</a>). Every
 sibling is an object of the store, at its key, and its bytes are referenced as
 <a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says: so the output records every sibling’s
 key, at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, in <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s <code class="docutils literal notranslate"><span class="pre">empty</span></code>, or at a chunk that references it
