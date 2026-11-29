@@ -22,7 +22,7 @@ def test_outputs_that_change_no_tagged_convention():
     head = {"tiff/a.tif": rec("tiff/a.tif", writer), "tiff/new.tif": rec("tiff/new.tif", {**OK, "layout": "q"})}
     changed_at_head = {"tiff/a.tif": rec("tiff/a.tif", {**OK, "layout": "changed"})}
     rejected = {"tiff/bad.tif": rec("tiff/bad.tif", {"error": "Rejected", "message": "one"})}
-    reworded = {"tiff/bad.tif": rec("tiff/bad.tif", {"error": "OutOfScope", "message": "two"})}
+    reworded = {"tiff/bad.tif": rec("tiff/bad.tif", {"error": "Rejected", "message": "two"})}
     for versions_, tags, now in [
         ({"tiff": 1}, {"zarrify-tiff-v1": base}, head),  # only the writer's parts, and inputs new or gone
         ({"tiff": 1}, {"zarrify-tiff-v1": {**base, **rejected}}, {**base, **reworded}),  # a rejection reworded
@@ -50,6 +50,13 @@ def test_a_tagged_conventions_output_that_changed(now):
 def test_a_tagged_conventions_output_with_checksums_that_changed():
     base = {"tiff/a.tif": rec("tiff/a.tif")}
     head = {"tiff/a.tif": rec("tiff/a.tif", checksums={"layout": "with-crcs"})}
+    assert len(run({"tiff": 1}, {"zarrify-tiff-v1": base}, head)) == 1
+
+
+def test_a_tagged_conventions_rejection_that_now_fails():
+    """A failure is not a rejection (spec/zarrify.md §1.2): the exception's name is compared."""
+    base = {"tiff/a.tif": rec("tiff/a.tif"), "tiff/bad.tif": rec("tiff/bad.tif", {"error": "Rejected", "message": "m"})}
+    head = {**base, "tiff/bad.tif": rec("tiff/bad.tif", {"error": "IndexError", "message": "m"})}
     assert len(run({"tiff": 1}, {"zarrify-tiff-v1": base}, head)) == 1
 
 
@@ -81,6 +88,16 @@ def test_the_tags_the_registry_asks_for():
     tag is kept, and version 0 has none."""
     made = []
     done = versions.make_tags({"tiff": 0, "nd2": 1, "czi": 3}, lambda t: t == "zarrify-czi-v3",
-                              lambda p: f"commit-of-{p}", lambda t, c: made.append((t, c)))
-    assert made == [("zarrify-nd2-v1", "commit-of-nd2")]
-    assert done == ["zarrify-czi-v3 exists, kept", "zarrify-nd2-v1 created at commit-of-nd2"]
+                              lambda p, v: f"commit-of-{p}-v{v}", lambda t, c: made.append((t, c)))
+    assert made == [("zarrify-nd2-v1", "commit-of-nd2-v1")]
+    assert done == ["zarrify-czi-v3 exists, kept", "zarrify-nd2-v1 created at commit-of-nd2-v1"]
+
+
+def test_the_commit_that_set_a_version():
+    """The oldest of the newest commits at the version, past later edits of other fields."""
+    for history, version, commit in [
+        ([("e", 1), ("d", 1), ("c", 0), ("b", 1)], 1, "d"),  # c set 0 back; b's 1 is an older run
+        ([("b", 1), ("a", None)], 1, "b"),  # the file was made at b
+        ([("c", 2), ("b", 1)], 1, None),  # HEAD is at 2
+    ]:
+        assert versions.set_in(history, version) == commit
