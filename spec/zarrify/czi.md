@@ -1676,14 +1676,14 @@ ETag when every response gave the same one ([spec/zarrify.md §1.2](../zarrify.m
 read as a store's objects with their sizes alone ([spec/zarrify.md
 §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
 chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
-but a size pin does not tell apart two objects of one size. **An object replaced by another of the
-same size is detected only in an archive made with checksums** ([spec/zarrify.md
-§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
-`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
-checks the whole file, or object, against the bytes the archive was made from, which a size pin does
-not, and which no ETag gives for a local file or for a server that sends none. refkv's
-`refkv.build.read_source`, which re-parses a file input for what the convention does not present,
-compares the file's size with the one the root records. To detect such a replacement, make the
-archive with checksums.
+but a size pin does not tell apart two objects of one size. **An object pinned by its size alone and
+replaced by another of the same size is detected only in an archive made with checksums**
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
+that entry whole checks the whole file, or object, against the bytes the archive was made from,
+which a size pin does not, and which no ETag gives for a local file or for a server that sends none.
+refkv's `refkv.build.read_source`, which re-parses a file input for what the convention does not
+present, compares the file's size with the one the root records. To detect such a replacement, make
+the archive with checksums.
 
 These entries are references, not nodes.

@@ -27,7 +27,7 @@ correctly rounded). The convention is held to two requirements:
    hierarchy references the source's bytes, whole ([§13](#13-the-sources-bytes)), so what the layout does not
    present is read from them, by the format's own specification.
 2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
-   that is large, or that grows with the data, is in arrays ([§12](#12-source-values-as-arrays)) or on the source metadata node ([§6](#6-attributes)), which a reader only opens when it wants
+   that is large, or that grows with the data, is in arrays ([§12](#12-source-values-as-arrays)) or on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
    it; and values are referenced where the source holds them, copied only when they are scattered
    or must be reordered.
 
@@ -896,8 +896,11 @@ imagecodecs-zarr.
   `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
   label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
   `{"latin1": "é"}`), so the bytes can always be recovered.
-- **Names from the source.** When two names of one object read alike, the first, in the order the
-  convention gives, is kept and the others are left out (their values are not read).
+- **Names from the source.** When two names of one object read alike, though their bytes differ
+  (`C3 A9` and `E9` both read `é`), they are one name, as a name given twice is: its value is the
+  last one's, in the order the convention gives (ascending byte order of the names, [§6](#6-attributes)),
+  at the first one's place. Every value is read, so a value that is not valid rejects the input
+  though another takes its place.
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
 strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
@@ -919,7 +922,7 @@ records ([§3.3](#33-compounds)), are cut as **contiguous values**, by the rule 
 element and the chunk limit those sections give. A contiguous dataset's chunks are the bytes below;
 the others' are the bytes their sections give.
 
-**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
+<a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
 holds contiguously in row-major order, as rows of numbers or of fixed-size records) are cut so that
 no chunk holds more than the chunk limit and none lies outside the array. With
 `s_j = e × S[j+1] × … × S[r−1]`, the bytes of one index along axis `j`, and `L` the chunk limit, an
@@ -990,15 +993,15 @@ its strong ETag when every response gave the same one ([spec/zarrify.md
 §1.2](../zarrify.md#12-input)); a file read as a store's objects with their sizes alone
 ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a
 pinned source, a chunk's or this entry's, fails rather than return the bytes of a source whose pin
-no longer holds; but a size pin does not tell apart two objects of one size. **An object replaced by
-another of the same size is detected only in an archive made with checksums** ([spec/zarrify.md
-§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
-`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
-checks the whole file, or object, against the bytes the archive was made from, which a size pin does
-not, and which no ETag gives for a local file or for a server that sends none. refkv's
-`refkv.build.read_source`, which re-parses a file input for what the convention does not present,
-compares the file's size with the one the root records. To detect such a replacement, make the
-archive with checksums.
+no longer holds; but a size pin does not tell apart two objects of one size. **An object pinned by
+its size alone and replaced by another of the same size is detected only in an archive made with
+checksums** ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the
+CRC-32C of each referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among
+them: reading that entry whole checks the whole file, or object, against the bytes the archive was
+made from, which a size pin does not, and which no ETag gives for a local file or for a server that
+sends none. refkv's `refkv.build.read_source`, which re-parses a file input for what the convention
+does not present, compares the file's size with the one the root records. To detect such a
+replacement, make the archive with checksums.
 
 These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
 below it would reject the input; this convention presents none there, since a root link named

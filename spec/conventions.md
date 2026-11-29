@@ -13,8 +13,8 @@ The table is rendered from the registry, [zarrify/profiles/](zarrify/profiles/),
 
 ## 1. Conventions
 
-Each format's convention, its CMO and its version are its document's section 1, **Declaration**;
-the rule of versions every convention follows is
+Each format's convention and its CMO are its document's section 1, **Declaration**, and its version
+is stated in the document's header; the rule of versions every convention follows is
 [spec/zarrify.md, Profiles](zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. Attributes
@@ -152,7 +152,7 @@ the section listed (a document's own links to it name it by its anchor, `#type-<
 
 <a id="type-bytes"></a>**bytes**: [fits](zarrify/fits.md#13-source-values-as-arrays), [flac](zarrify/flac.md#12-source-values-as-arrays).
 
-<a id="type-contiguous"></a>**contiguous values**: [fits](zarrify/fits.md#13-source-values-as-arrays), [nifti](zarrify/nifti.md#13-source-values-as-arrays), [npy](zarrify/npy.md#12-source-values-as-arrays), [nrrd](zarrify/nrrd.md#14-source-values-as-arrays), [safetensors](zarrify/safetensors.md#13-source-values-as-arrays).
+<a id="type-contiguous"></a>**contiguous values**: [fits](zarrify/fits.md#13-source-values-as-arrays), [hdf4](zarrify/hdf4.md#13-source-values-as-arrays), [hdf5](zarrify/hdf5.md#12-source-values-as-arrays), [mrc](zarrify/mrc.md#14-source-values-as-arrays), [netcdf3](zarrify/netcdf3.md#11-source-values-as-arrays), [nifti](zarrify/nifti.md#13-source-values-as-arrays), [npy](zarrify/npy.md#12-source-values-as-arrays), [nrrd](zarrify/nrrd.md#14-source-values-as-arrays), [safetensors](zarrify/safetensors.md#13-source-values-as-arrays).
 
 <a id="type-stream"></a>**a stream**: no format's output uses this form now.
 

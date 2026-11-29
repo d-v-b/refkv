@@ -21,7 +21,7 @@ A format's document has three parts.
   rules come first.
 
 The document is numbered on its own, Part 2 after Part 1 and Part 3 after Part 2, and other
-documents cite it by name. A dataset layout's document (`mrc-dataset.md`) is a convention alone:
+documents cite it by name. A dataset layout's document is a convention alone:
 its general rules are its Part 2.
 
 ## 2. Declaration
@@ -35,7 +35,7 @@ declaration says otherwise:
 
 - the root declares the convention with `"profile": "<p>"`, the convention's version as `version`,
   and the input's URL as `source.url` (a file's URL; a store's, ending in `/`; or, for a file read
-  as a store, the named file's object URL), with a file's size as `source.size`;
+  as a store, the named file's object URL), with a file input's size as `source.size`;
 - `refkv_source` declares it too when it has source metadata.
 
 The declaration names what is the format's own: the root's source metadata, the member `"<p>"`,
@@ -98,8 +98,8 @@ case), then a table of its members:
 
 The members are in the order the producer writes them, which the reader need not keep (the
 document's section **Source metadata as JSON**). A format's own types are named with its own
-prefix (`Nifti…`). The types every convention has (`ArrayDocument`, `GroupDocument`,
-`Declaration`, `RootProperty`, `Integer`, ...) keep their names in every document, which states
+prefix (`Nifti…`). The types conventions share (`ArrayDocument`, `GroupDocument`,
+`Declaration`, `RootProperty`, `Integer`, ...) keep their names in every document that has them, which states
 each one it uses in its Part 3 (`ConventionMetadata` in its section 1), so that the document reads alone; the
 types of [spec/zarrify.md](../spec/zarrify.md) (`Range`, `Shard`, `ShardedArray`) are linked there.
 A type that is a shared one but for some members (an array's `ArrayDocument`) lists those

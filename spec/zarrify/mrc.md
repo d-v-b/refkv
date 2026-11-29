@@ -994,7 +994,7 @@ This convention keeps none of the source's values as arrays of the source metada
 ([§4.1](#41-the-array)) is cut as **contiguous values**, by the rule below, with the chunk limit
 2^20 bytes.
 
-**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
+<a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
 holds contiguously in row-major order) are cut so that no chunk holds more than the chunk limit and
 none lies outside the array. With `s_j = e × S[j+1] × … × S[r−1]`, the bytes of one index along
 axis `j`, and `L` the chunk limit, an axis `j` with `s_j ≤ L` and `n = S[j]` is cut into

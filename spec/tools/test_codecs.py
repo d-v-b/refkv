@@ -1,6 +1,7 @@
 """The tables of codec names in the format documents (each one's section **Arrays**, spec/zarrify/<p>.md):
 together they name every codec the Rust core writes, each with one Python package wherever it is
-named, and refkv's `zarr.codecs` entry points are their codecs of the package refkv."""
+named, and refkv's `zarr.codecs` entry points are their codecs of the package refkv; and each
+document's table names every codec the document names, so that it reads alone."""
 
 import re
 import tomllib
@@ -13,14 +14,17 @@ HEADER = "| codec | whose name | its Python package |"  # and, in most documents
 NOT_CODECS = {"refkv.chunk_map"}
 
 
+def documents() -> dict[str, str]:
+    return {p.stem: p.read_text(encoding="utf-8") for p in sorted((ROOT / "spec" / "zarrify").glob("*.md"))}
+
+
 def tables() -> dict[str, dict[str, str]]:
     """Each format document's table of codec names, by document: each codec and its Python package."""
     out = {}
-    for path in sorted((ROOT / "spec" / "zarrify").glob("*.md")):
-        text = path.read_text(encoding="utf-8")
+    for stem, text in documents().items():
         if HEADER in text:
             table = text[text.index(HEADER):].split("\n\n")[0]
-            out[path.stem] = dict(re.findall(r"^\| `([^`]+)` \| [^|]+ \| ([^|]+?) \|", table, re.MULTILINE))
+            out[stem] = dict(re.findall(r"^\| `([^`]+)` \| [^|]+ \| ([^|]+?) \|", table, re.MULTILINE))
     return out
 
 
@@ -31,7 +35,8 @@ def test_the_tables_name_every_codec_refkv_writes_and_provides():
     for doc, table in found.items():
         assert list(table) == sorted(table), doc
         for codec, package in table.items():
-            assert names.setdefault(codec, package) == package, f"{doc}: {codec} is of {package}, elsewhere {names[codec]}"
+            known = names.setdefault(codec, package)
+            assert known == package, f"{doc}: {codec} is of {package}, elsewhere {known}"
     core = set()
     for path in (ROOT / "rust" / "refkv-ir" / "src").rglob("*.rs"):
         core |= set(re.findall(r'"(imagecodecs_\w+|numcodecs\.\w+|refkv\.\w+)"', path.read_text(encoding="utf-8")))
@@ -39,3 +44,18 @@ def test_the_tables_name_every_codec_refkv_writes_and_provides():
     assert core <= set(names), core - set(names)
     pyproject = tomllib.loads((ROOT / "python" / "pyproject.toml").read_text(encoding="utf-8"))
     assert set(pyproject["project"]["entry-points"]["zarr.codecs"]) == {n for n, p in names.items() if p == "refkv"}
+
+
+def test_each_table_names_the_codecs_its_document_names():
+    """A document's table names every codec the document names (`"name": "<codec>"`). A document
+    may go without one only when it names zarr-python's codecs alone (its arrays pass the source's
+    codecs through, and its examples show them), so that a mistyped header fails rather than hide
+    its table."""
+    found = tables()
+    packages = {c: p for table in found.values() for c, p in table.items()}
+    for doc, text in documents().items():
+        named = set(re.findall(r'"name":\s*"([^"]+)"', text)) & set(packages)
+        listed = set(found.get(doc, {}))
+        if doc not in found:
+            listed = {c for c in named if packages[c] == "zarr-python"}
+        assert named <= listed, f"{doc}: {sorted(named - listed)}"

@@ -35,7 +35,7 @@ correctly rounded). The convention is held to two requirements:
    hierarchy references the source's bytes, whole ([§12](#12-the-sources-bytes)), so what the layout does not
    present is read from them, by the format's own specification.
 2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
-   that is large, or that grows with the data, is in arrays ([§11](#11-source-values-as-arrays)) or on the source metadata node ([§5](#5-attributes)), which a reader only opens when it wants
+   that is large, or that grows with the data, is in arrays ([§11](#11-source-values-as-arrays)) or on the source metadata node ([§8](#8-attributes)), which a reader only opens when it wants
    it; and values are referenced where the source holds them, copied only when they are scattered
    or must be reordered.
 
@@ -604,7 +604,7 @@ This convention keeps none of the source's values as arrays of the source metada
 fixed-size variable's data ([§3.2](#32-chunks)) is cut as **contiguous values**, by the rule below,
 with the chunk limit 2^20 bytes.
 
-**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
+<a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
 holds contiguously in row-major order) are cut so that no chunk holds more than the chunk limit and
 none lies outside the array. With `s_j = e × S[j+1] × … × S[r−1]`, the bytes of one index along
 axis `j`, and `L` the chunk limit, an axis `j` with `s_j ≤ L` and `n = S[j]` is cut into
