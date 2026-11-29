@@ -1,22 +1,22 @@
 # safetensors
 
 The Zarr layout of a safetensors file: the named tensors of a machine learning model's weights,
-as Hugging Face's `safetensors` library writes them (`model.safetensors`). What all of refkv's
-conventions share is in [spec/conventions.md](../conventions.md), cited here as "conventions
-§n". How refkv produces this layout as a reference store, and which files it accepts, is the
+as Hugging Face's `safetensors` library writes them (`model.safetensors`). The rules this
+convention shares with refkv's other conventions are stated in
+[Part 3](#part-3-the-conventions-general-rules), for it alone. How refkv produces this layout as a reference store, and which files it accepts, is the
 safetensors profile, [Part 2](#part-2-the-profile) below. The format is the one the library's
 README defines ([huggingface/safetensors](https://github.com/huggingface/safetensors#format)),
 cited here as "the format"; where the README is silent, the library's reader
 (`safetensors/src/tensor.rs`, version 0.7) decides.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `15e7ce39-d4ca-4514-8144-6e19d2a0341b` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `15e7ce39-d4ca-4514-8144-6e19d2a0341b` ·
 Schema: [schema.json](safetensors/schema.json)
 
 Changes: [changes/safetensors/](changes/safetensors/), one file per change.
 
 Added 2026-11-01.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 Like NumPy's, a safetensors file's tensors are not images: the hierarchy holds each tensor as a
 plain Zarr array, with no OME-NGFF metadata. The values stay in the file: each chunk is a range
@@ -26,32 +26,32 @@ of it.
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)) |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safetensors"`, `version` `0`, `source.url` the file's URL and `source.size` its size, or, for the store form ([§9](#9-the-store-form)), the store's URL alone |
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)) |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"safetensors"`, `version` `0`, `source.url` the file's URL and `source.size` its size, or, for the store form ([§9](#9-the-store-form)), the store's URL alone |
 | `zarr.json#/attributes/refkv_zarrified/safetensors` | attribute | [`SafetensorsRoot`](#type-safetensorsroot) | the root's source metadata ([§5.1](#51-the-root)) |
-| `<group>/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes `{}` | a group that holds tensors whose names have a `/` ([§4.1](#41-paths)) |
+| `<group>/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes `{}` | a group that holds tensors whose names have a `/` ([§4.1](#41-paths)) |
 | `<path>/zarr.json` | array | [`SafetensorsArray`](#type-safetensorsarray) | a presented tensor ([§4.2](#42-the-arrays)) |
 | `<path>/c/<coords>`, `<path>/c` | chunk | [`SafetensorsChunk`](#type-safetensorschunk) | every chunk of the tensor ([§8.3](#83-chunks)); `<path>/c` for a tensor of rank 0 |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole ([conventions §8](../conventions.md#8-the-sources-bytes)); a file's only |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the store form's ([§9.4](#94-chunks-and-sources)), when the store has an empty object or an ignored key: its source metadata `{"empty": E, "ignored": I}`, each member only when it is not empty |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | the store form's: each object that is not empty, whole, at its key `<k>` escaped ([conventions §8](../conventions.md#8-the-sources-bytes)), every shard among them |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | the file's bytes, whole ([§14](#14-the-sources-bytes)); a file's only |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the store form's ([§9.4](#94-chunks-and-sources)), when the store has an empty object or an ignored key: its source metadata `{"empty": E, "ignored": I}`, each member only when it is not empty |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | the store form's: each object that is not empty, whole, at its key `<k>` escaped ([§14](#14-the-sources-bytes)), every shard among them |
 
 | placeholder | value |
 |---|---|
 | `<path>` | a presented tensor's path, its name ([§4.1](#41-paths)) |
 | `<group>` | a proper prefix of a presented tensor's path that ends before one of its `/` |
 | `<coords>` | the chunk's coordinates along the tensor's axes, in decimal, one key segment each |
-| `<k>` | an object's key of the store form, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
+| `<k>` | an object's key of the store form, its last segment escaped ([§14](#14-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with its source
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"safetensors"`. Its CMO is:
 
 ```json
@@ -63,6 +63,22 @@ metadata of [§5.1](#51-the-root) as the member `"safetensors"`. Its CMO is:
   "description": "The Zarr layout of a safetensors source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+this and the other type tables), with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"15e7ce39-d4ca-4514-8144-6e19d2a0341b"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safetensors-v<N>/spec/zarrify/safetensors/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safetensors-v<N>/spec/zarrify/safetensors.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a safetensors source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, its tags and the URLs at each, and what a reader does with a version it
+does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+versions**.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and nothing else: there is
 no `ome` member, since the hierarchy is not an image. The arrays and the other groups have no
@@ -190,12 +206,12 @@ is the root's child of that name, and `encoder/conv/kernel` the array `kernel` o
 Every proper prefix of a presented tensor's path that ends before a `/` is a group, with the
 attributes `{}`. A tensor that is not presented is in the root's source metadata, with its reason
 ([§5.1](#51-the-root)), and its data stays in the source's bytes, which the hierarchy references
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§14](#14-the-sources-bytes)).
 
 ### 4.2 The arrays
 
 <a id="type-safetensorsarray"></a>**`SafetensorsArray`**, a presented tensor's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -211,11 +227,11 @@ A value of the array at index `i` is the tensor's element at index `i`, as the l
 
 ## 5. Source metadata
 
-The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes)) is a
+The root's source metadata `S` ([§10](#10-attributes)) is a
 [`SafetensorsRoot`](#type-safetensorsroot), translated by
-[conventions §6](../conventions.md#6-source-metadata-as-json). Everything else the file holds is
+[§12](#12-source-metadata-as-json). Everything else the file holds is
 in its bytes, which the hierarchy references at `refkv_source/file`
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§14](#14-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -373,7 +389,7 @@ tensors is accepted: its hierarchy is the root alone.
 
 A presented tensor's data is `B` contiguous bytes at offset `v = 8 + N + begin`, its elements in
 C order. Every chunk of the tensor is present. A tensor of `k ≥ 8` bits is cut as
-[conventions §7](../conventions.md#7-source-values-as-arrays) cuts contiguous values of its
+[the convention §13](#13-source-values-as-arrays) cuts contiguous values of its
 shape, with elements of `k / 8` bytes and the **chunk limit 2^20 bytes** (1 MiB). A tensor of
 rank 0 is one chunk, `<path>/c`, the range `(0, v, k / 8)`; a tensor of size 0 has none.
 
@@ -386,7 +402,7 @@ size at least 1).
 
 <a id="type-safetensorschunk"></a>**`SafetensorsChunk`**, the chunk that starts `o` bytes into
 the data and holds `l` of its bytes, padded with `p` zero bytes
-([conventions §7](../conventions.md#7-source-values-as-arrays); `p` is 0 but for an edge chunk
+([the convention §13](#13-source-values-as-arrays); `p` is 0 but for an edge chunk
 along the cut axis):
 
 | part | range | presence | value |
@@ -394,13 +410,13 @@ along the cut axis):
 | the values | source range `(0, v + o, l)` | required | the chunk's bytes in the file |
 | the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the output's **zero data source** ([spec/zarrify.md §1.2](../zarrify.md#12-input)), which holds as many zero bytes as the most padding any reference of the output holds |
 
-Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk (its
+Where [the convention §13](#13-source-values-as-arrays) copies the chunk (its
 reference, with the padding as a literal range, would not fit in a payload), it is instead
 `bytes`: the `l` bytes and the `p` zero bytes. The output's source table is source 0,
 followed by the zero data source when a reference is padded.
 
 The archive has no other entries than the groups' and the arrays' `zarr.json`, the arrays'
-chunks, and `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+chunks, and `refkv_source/file` ([the convention §14](#14-the-sources-bytes)).
 
 ### 8.4 Summary
 
@@ -500,7 +516,7 @@ presented or not, since no chunk references a shard whole; an index or a configu
 other file, such as a tokenizer, a README or code) is referenced whole at `refkv_source/objects/<k>`, and the keys
 of the empty objects and of those the listing ignored are the members `empty` and `ignored` of
 `refkv_source`'s source metadata, which then declares the convention, each only when it is not
-empty ([conventions §8](../conventions.md#8-the-sources-bytes)). As the
+empty ([the convention §14](#14-the-sources-bytes)). As the
 SAFE profile's, the url sources are one per object that some reference uses, and the zero data
 source follows them.
 
@@ -526,3 +542,278 @@ description and the listing. It is a JSON object with these members:
 | `shards` | each shard, in key order: `key`; `object`, its object's element; and `header`, its header's description as [§8.5](#85-the-description) gives a file's, with its elements ([safetensors's source model](../../design/source-models/safetensors.md#the-store-ir)), or `error`, the message of the first check of [§8.2](#82-checks) it fails |
 | `documents` | each index and configuration the store form reads ([§9.3](#93-reading-and-checks)), in key order: `key`; `object`, its object's element; and `json`, the document as parsed, as text (its integers and strings as written, its members in order), or `error`, why it is not a JSON document of [spec/zarrify.md §1.6](../zarrify.md#16-json-documents) |
 | `ignored` | the keys the listing ignored, where there are any |
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 10. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
+convention, in an output refkv's profiles write. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in the
+store form ([§9](#9-the-store-form)), a presented shard's group and `refkv_source`. A node that
+declares it has, in its attributes, the members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "safetensors", "version": N, "source": {"url": "<U>", "size": Z}, "safetensors": S}
+```
+
+(`size` for a file only) and on any other node `{"safetensors": S}`. `N` is the convention's
+version, and `S` is the node's **source metadata**, an object whose content [§5](#5-source-metadata)
+and [§9.2](#92-source-metadata) specify: what the file's header holds, or the store's shards,
+indexes and configurations, translated by [§12](#12-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"safetensors"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"safetensors"` | [`SafetensorsRoot`](#type-safetensorsroot) or [`SafetensorsStore`](#type-safetensorsstore) | required | `S`, the root's source metadata: a file's `SafetensorsRoot`, or the store form's `SafetensorsStore`. It always has at least one member |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"safetensors"` | [`SafetensorsRoot`](#type-safetensorsroot) or object | required | `S`, the node's source metadata, which has at least one member: a presented shard's `SafetensorsRoot`, or `refkv_source`'s `{"empty": E, "ignored": I}` ([§14](#14-the-sources-bytes)) |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the source: of the file for a file, and of the store, ending in `/`, for the store form |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and absent for the store form ([§14](#14-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that
+made the hierarchy, so that two conforming producers make equivalent
+hierarchies from the same source. A separate convention records the program, on the root
+only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else ([§1](#1-declaration)); that layout is what
+a producer of the convention writes. A reader ignores the members it does not know, and the
+convention's JSON Schema accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. OME-NGFF readers ignore it. Producers SHOULD store its documents so that a reader
+fetches them only when it opens the node (refkv writes them with the chunks, not with the
+documents read when an archive is opened). The node's `zarr.json` exists only when it has source
+metadata, which only the store form's has: a store's `empty` and `ignored` keys
+([§14](#14-the-sources-bytes)), with which it declares the convention. The references to the
+source's bytes are under it too, as keys that are not nodes ([§14](#14-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to (the header's
+`__metadata__`, an entry's other members, an index's `metadata`, a configuration), so it can
+neither collide with nor masquerade as the target formats' metadata.
+
+## 11. Arrays
+
+Every array's `zarr.json` is a [`SafetensorsArray`](#type-safetensorsarray)
+([§4.2](#42-the-arrays)), an `ArrayDocument`:
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...` (`<array path>/c` for an
+array of rank 0). A chunk whose data the file does not contain has no entry (it reads as the fill
+value): only a tensor of size 0 has none ([§3](#3-data-types)).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which the convention gives ([§3](#3-data-types)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | the data type's zero ([§3](#3-data-types)): `false` for `bool`, `0` for a number, `[0, 0]` for `complex64`, `"NaN"` for `float8_e8m0fnu` |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (`dim_0`, `dim_1`, …, [§4.2](#42-the-arrays)) |
+| `attributes` | object | required | `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or the members the convention gives: a [`Declaration`](#type-declaration) when the group declares the convention ([§10](#10-attributes)) |
+
+`SafetensorsArray` names the members it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape,
+`fill_value`, `codecs`, `dimension_names` and `attributes`); the members it does not name are as
+here.
+
+**Codecs.** `codecs` is one codec:
+
+| codec | when |
+|---|---|
+| `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| `{"name": "bytes", "configuration": {"endian": "little"}}` | a larger data type |
+| `{"name": "packbits", "configuration": {"padding_encoding": "none"}}` | a data type of fewer than 8 bits ([§3.2](#32-packed-data-types)): zarr-extensions' bit packing, not TIFF's PackBits |
+
+**Codec names.** Every codec the convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, or the zarr-extensions registry's. This table lists them, one row per
+codec, by name:
+
+| codec | whose name | its Python package |
+|---|---|---|
+| `bytes` | zarr-python | zarr-python |
+| `packbits` | zarr-extensions | refkv |
+
+refkv's Python package provides `packbits` to zarr-python through the `zarr.codecs` entry points.
+
+## 12. Source metadata as JSON
+
+[§5](#5-source-metadata) and [§9.2](#92-source-metadata) list, for each node, the source's fields
+and how each becomes a member of `S`. Unless they say otherwise:
+
+- **Names.** A field's member is named as the format names the field, and members appear in the
+  order the section lists them. A field the source does not have is absent (not `null`). The order
+  of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values.** The one value translated from the file's bytes, `header_length`, is a JSON integer
+  (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value,
+  whatever its magnitude, within its field's width (a `u64`).
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An integer past 2^53 − 1 in magnitude has more digits than a binary64
+value holds, so a consumer that needs its exact value parses integers as
+big integers. In JavaScript, `JSON.parse` with a reviver that turns into a
+`BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any
+other number, one with a fraction or an exponent among them, stays a
+binary64); an engine whose `JSON.parse` gives a reviver no source text needs
+a lossless JSON parser instead. Python's `json` module reads every integer
+exactly.
+
+Members copied from a JSON document of the source (the header's, an index's, a configuration's)
+are copied as JSON values, not translated: their numbers are read as
+[spec/zarrify.md §1.6](../zarrify.md#16-json-documents) says. A number written as an integer (no
+fraction or exponent) is copied exactly, every digit, even beyond 2^53 − 1, and written back so;
+any other number is its binary64 value. Where the convention uses a number in the layout, it uses
+the binary64 value.
+
+## 13. Source values as arrays
+
+This convention keeps no source value as an array of `refkv_source`, but a tensor's array is its
+data cut as contiguous values are ([§8.3](#83-chunks)), with elements of `k / 8` bytes (one byte
+for a packed tensor) and the chunk limit `L` = 2^20 bytes:
+
+- <a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose
+  elements of `e` bytes the source holds contiguously in row-major order) are cut so that no chunk
+  holds more than `L` bytes and none lies outside the array. With `s_j = e × S[j+1] × … × S[r−1]`,
+  the bytes of one index along axis `j`, an axis `j` with `s_j ≤ L` and `n = S[j]` is cut into
+  `k = ceil(n / floor(L / s_j))` chunks, or rather, among the counts `q = k`, …, `min(2k, n)` (each
+  with chunks of `c = ceil(n / q)` indices and the edge padding `(ceil(n / c) × c − n) × s_j`
+  bytes), the first whose padding is at most 1024 bytes, or, if none is, the one with the least
+  padding (the first of equals), when that padding is at most 64512 bytes (2^16 − 2^10) and, times
+  the number of edge chunks (`S[0] × … × S[j−1]`), at most 2^20 bytes or 1/64 of the array's bytes
+  (`floor(e × S[0] × … × S[r−1] / 64)`), whichever is larger. The cut axis `a` is the first `j`
+  with `s_j ≤ L` (`e` is at most `L`) that some such count fits, or the last axis, with `k` chunks,
+  if none does. The chunk shape is 1 along the axes before `a`, `c` along `a` and `S[j]` along
+  those after, and the grid has `ceil(n / c)` chunks along `a`. The chunk at
+  `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
+  `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
+  when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
+  reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+  chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
+  data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is
+  copied all the same when the reference, with the literal, would not fit.) An array of rank 0 is
+  one chunk; an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
+
+What each chunk holds is these bytes. A producer references them in the source where it can, and
+copies them where it must.
+
+## 14. The source's bytes
+
+The convention's hierarchy references the bytes it was made from, under `refkv_source`, and
+records nothing of how a producer read them: no structure of the source beyond what the
+convention presents. A reader that wants a value the hierarchy does not present reads it from
+those bytes, by the format. Which entries hold them depends on the input
+([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)):
+
+- **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`,
+  the whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`,
+  `Z`. There is no such entry when `Z` is 0.
+- **A store**, the store form ([§9](#9-the-store-form)). Every object whose size `s` is not 0,
+  and that no other entry of the hierarchy references whole (by a range of that object from 0, of
+  `s` bytes), is the entry `refkv_source/objects/<k>`, `k` its key escaped (below), a reference
+  whose single range is the whole object. The keys of the objects of size 0 are the member `empty`
+  of `refkv_source`'s source metadata ([§10](#10-attributes)), and the keys the listing ignores
+  and records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in
+  ascending order of their UTF-8 bytes, and each present only when it is not empty. So every
+  object of the store is referenced whole, in one range, by an entry, or named in `empty`, and the
+  listing is recovered from the hierarchy.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§10](#10-attributes)), the store form's, present when it has source metadata: at least its `empty` or `ignored` member |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | a file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of the store form that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a
+key under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or
+`.zgroup` followed by any number (zero included) of `~`, one `~` is appended to it. So
+`zarr.json` is kept at `refkv_source/objects/zarr.json~`, `a/.zgroup` at
+`refkv_source/objects/a/.zgroup~`, and `zarr.json~` at `refkv_source/objects/zarr.json~~`. The
+escape is one to one: a key whose last segment is one of these names followed by at least one
+`~` is the object's key with one `~` removed, and every other key is the object's. No Zarr v3 or
+Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens one at
+`refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is
+made: a file re-published under one name, an object of a store replaced. The source table pins each
+of these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): its size always, and its
+strong ETag when every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)),
+so a reader that reads any range of it, a chunk's or this entry's, fails rather than return bytes
+of another object. An archive made with checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input),
+**Checksums**) also carries the CRC-32C of each referenced range, `refkv_source/file`'s and each
+`refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole file, or object,
+against the bytes the archive was made from, which neither pin does for a source served without an
+ETag, nor for a local file, whose `etag` pin cannot be checked. A reader that re-parses the source
+for what the convention does not present (refkv's `refkv.build.read_source`) checks the size the
+root records first.
+
+These entries are references, not nodes. No node of the presented hierarchy is at `refkv_source`
+or below it: a tensor or a shard whose path would be one is not presented, its reason `reserved`
+([§4.1](#41-paths), [§9.1](#91-the-hierarchy)).

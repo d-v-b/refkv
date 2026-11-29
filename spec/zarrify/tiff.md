@@ -1,12 +1,12 @@
 # TIFF
 
 The Zarr layout of a TIFF or BigTIFF file, including OME-TIFF and JPEG-tiled
-slides such as Aperio SVS, and the translation of its tags into JSON. What
-all of refkv's conventions share is in [spec/conventions.md](../conventions.md),
-cited here as "conventions §n". How refkv produces this layout as a reference
+slides such as Aperio SVS, and the translation of its tags into JSON. The rules every refkv
+convention may follow that this one follows are stated for it in
+[Part 3](#part-3-the-conventions-general-rules). How refkv produces this layout as a reference
 store is the TIFF profile, [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `48e9ac4e-1156-4a62-955e-20467d9c2700` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `48e9ac4e-1156-4a62-955e-20467d9c2700` ·
 Schema: [schema.json](tiff/schema.json)
 
 Changes: [changes/tiff/](changes/tiff/), one file per change.
@@ -16,7 +16,7 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 # Part 1. The convention
 
@@ -27,20 +27,20 @@ convention, and the profile rejects it.
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4.4](#44-arrays)) |
-| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one multiscale, with the name, axes, scales and translation of [§4.4](#44-arrays), one level per array; `omero` as [§4.4](#44-arrays) says, its channels [`TiffOmeroChannel`](#type-tiffomerochannel)s |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"tiff"`, `version` `0`, `source.url` the file's URL (the named file's, for an input read as a store, [§7.4](#74-several-files)), `source.size` a file input's size |
+| `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4.4](#44-arrays)) |
+| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one multiscale, with the name, axes, scales and translation of [§4.4](#44-arrays), one level per array; `omero` as [§4.4](#44-arrays) says, its channels [`TiffOmeroChannel`](#type-tiffomerochannel)s |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"tiff"`, `version` `0`, `source.url` the file's URL (the named file's, for an input read as a store, [§7.4](#74-several-files)), `source.size` a file input's size |
 | `zarr.json#/attributes/refkv_zarrified/tiff` | attribute | [`TiffRoot`](#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
 | `<L>/zarr.json` | array | [`TiffArray`](#type-tiffarray) | level `L` ([§4.2](#42-pyramid-levels), [§4.4](#44-arrays)); as a [`ShardedArray`](../zarrify.md#type-shardedarray) when the level shards its strips ([§4.5](#45-strips)) |
 | `<L>/c/<coords>` | chunk | [`TiffChunk`](#type-tiffchunk) | a tile or strip of a plane of level `L`, present when its byte count is more than 0 ([§4.4](#44-arrays), **Chunks**; [§7.3](#73-chunks)); of a level that shards its strips, a [`Shard`](../zarrify.md#type-shard) of them, present when one of them is |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of an input read as a store ([§7.4](#74-several-files)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a file input's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of an input read as a store, each file read whose size is not 0 and that no other entry references whole, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node of an input read as a store ([§7.4](#74-several-files)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([§13](#13-the-sources-bytes)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | a file input's bytes, whole, `Z` its size; present when `Z` is not 0 ([§13](#13-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | of an input read as a store, each file read whose size is not 0 and that no other entry references whole, `k` its key escaped ([§13](#13-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -50,9 +50,9 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with the source
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the source
 metadata of [§5](#5-source-metadata) as the member `"tiff"`, and so does `refkv_source` when it
-has source metadata, of an input read as a store ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
+has source metadata, of an input read as a store ([§13](#13-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -63,6 +63,19 @@ has source metadata, of an input read as a store ([conventions §8](../conventio
   "description": "The Zarr layout of a TIFF source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"48e9ac4e-1156-4a62-955e-20467d9c2700"`, the same at every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-tiff-v<N>/spec/zarrify/tiff/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-tiff-v<N>/spec/zarrify/tiff.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a TIFF source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, and what the URLs of each name, are those of
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -205,7 +218,7 @@ are no `TiffData` tags.
 | **`PositionX`, `PositionY`** | like `PhysicalSize*` below, but any finite value counts (zero and negative too); the unit has no default (OME's default, "reference frame", is not a length) |
 | **`PhysicalSize*`** | a value counts as present only if the whole value (with no whitespace) matches `[+-]?([0-9]+(\.[0-9]*)?\|\.[0-9]+)([eE][+-]?[0-9]+)?` and its value is finite and positive. Otherwise it is treated as absent |
 | **`DimensionOrder`** | MUST be `XY` followed by a permutation of `ZCT`, or the input is rejected |
-| **Unit attributes** | matched exactly (by code points) against [conventions §5](../conventions.md#5-units) |
+| **Unit attributes** | matched exactly (by code points) against [§11](#11-units) |
 
 The OME-XML's other content (for example `Interleaved`) is not used: the
 TIFF tags decide.
@@ -316,7 +329,7 @@ The data type is `uint`, `int` or `float` (SampleFormat 1, 2, 3) followed by
 BitsPerSample, which MUST be 8, 16, 32 or 64 (32 or 64 for `float`). Samples may also be **packed**,
 of BitsPerSample 1 with the data type `uint8`, or 12 with `uint16`, and SampleFormat 1.
 
-| Compression | Predictor | codecs ([conventions §3](../conventions.md#3-arrays)) |
+| Compression | Predictor | codecs ([§9](#9-arrays)) |
 |---|---|---|
 | 1 | 1 | bytes |
 | 5 (LZW) | 1 | bytes, `refkv.tiff_lzw` |
@@ -393,7 +406,7 @@ size is malformed.
 
 **Predictor.** Predictor 2, horizontal differencing (TIFF 6.0 §14), with an integer data type
 (SampleFormat 1 or 2) puts `{"name": "imagecodecs_delta", "configuration": {"axis": a, "dist":
-1}}` ([conventions §3](../conventions.md#3-arrays)) before `bytes`, `a` being the index of `x`
+1}}` ([§9](#9-arrays)) before `bytes`, `a` being the index of `x`
 in stored order: `n − 1` for an array of `n` axes, or `n − 2` when `transpose` comes first. Within
 each row of a tile or strip, the writer stored each sample less the same sample of the pixel
 before it, in the data type's arithmetic (modulo 2^BitsPerSample), so that the decompressed
@@ -403,7 +416,7 @@ and tifffile write it with LZW, Deflate, zstd and LZMA.
 Predictor 3, the floating-point predictor (Adobe's [TIFF Technical Note
 3](http://chriscox.org/TIFFTN3d1.pdf)), with a `float` data type
 (SampleFormat 3) puts `{"name": "imagecodecs_floatpred", "configuration": {"axis": a, "dist": 1}}`
-([conventions §3](../conventions.md#3-arrays)) in place of `bytes`, `a` being the index of `x` in
+([§9](#9-arrays)) in place of `bytes`, `a` being the index of `x` in
 stored order, as above. Within each row of a tile or strip, the writer gathered the most significant
 bytes of the row's values, then their next bytes and so on, and stored each byte less the same byte
 of the sample before it along `x`, modulo 256. These bytes do not depend on the file's byte order, so
@@ -415,7 +428,7 @@ tifffile write it with LZW, Deflate, zstd and LZMA.
 Any other Predictor rejects the input, but for JPEG 2000, whose streams do not use it, and so
 do:
 - Predictor 2 with a `float` data type, whose values a writer differences as integers of their
-  bits (libtiff does), which no codec of [conventions §3](../conventions.md#3-arrays) sums back,
+  bits (libtiff does), which no codec of [§9](#9-arrays) sums back,
   and Predictor 3 with an integer data type, which libtiff does not write;
 - Predictor 2 or 3 with Compression 1, which libtiff stores without differencing (it applies a
   predictor only inside a compression's coder) and tifffile does not write, so that readers
@@ -438,7 +451,7 @@ compression including JPEG 2000.
 
 ### 4.4 Arrays
 
-The hierarchy is one image at the root ([conventions §4](../conventions.md#4-images)), with one array per level at
+The hierarchy is one image at the root ([§10](#10-images)), with one array per level at
 path `"<level>"`. The **channel count** is `SizeC` after [§4.1](#41-planes), or `spp`
 without OME-XML. The axes, in this order, and along each, a level's shape and chunk shape and
 the image's scale (level `L` has width `WL` and length `HL`, level 0 width `W0` and length
@@ -458,7 +471,7 @@ strip cannot be padded, the `rectilinear` grid ([§4.5](#45-strips)). (In a scal
 computed first.)
 
 <a id="type-tiffarray"></a>**`TiffArray`**, level `L`'s `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -472,7 +485,7 @@ computed first.)
 - **Pixel size.** `PX`, `PY`, `PZ` and the units of `x`, `y`, `z` come from
   the first of these that applies:
   1. **OME-XML:** `PX`, `PY`, `PZ` are `PhysicalSizeX/Y/Z`, and `x`, `y`, `z`
-     have the unit ([conventions §5](../conventions.md#5-units)) of `PhysicalSizeXUnit` etc. (default `µm`), each
+     have the unit ([§11](#11-units)) of `PhysicalSizeXUnit` etc. (default `µm`), each
      only when that `PhysicalSize` is present.
   2. **Aperio:** IFD 0 has an ImageDescription of type ASCII whose bytes up
      to the first NUL start with `Aperio` and are valid UTF-8. Its fields are
@@ -492,17 +505,17 @@ computed first.)
      size.)
 
   Otherwise `PX`, `PY`, `PZ` are 1 with no unit. `t` and `c` have no unit.
-- **Position.** The image has a translation ([conventions §5](../conventions.md#5-units)), the same at every level,
+- **Position.** The image has a translation ([§11](#11-units)), the same at every level,
   when `x` and `y` have units and either of these gives one:
 
   | from | when | translation |
   |---|---|---|
-  | the OME-XML's `Plane` | it has `PositionX` and `PositionY` with units that are lengths ([conventions §5](../conventions.md#5-units)) | their values converted to the units of `x` and `y` are the center of the image |
+  | the OME-XML's `Plane` | it has `PositionX` and `PositionY` with units that are lengths ([§11](#11-units)) | their values converted to the units of `x` and `y` are the center of the image |
   | the Aperio description, without OME-XML | it has fields `Left` and `Top` (millimeters, the scanned area's top-left on the slide) whose values are present decimals or zero | `x = Left × 1000`, `y = Top × 1000` (micrometers) |
 - **Name:** the OME `Image` name, if present and not empty.
 
 **omero.** When the channel count is at most 64 and every channel has a window
-(below), `M` has `"omero"`, an [`Omero`](../conventions.md#type-omero), next to
+(below), `M` has `"omero"`, an [`Omero`](#type-omero), next to
 `multiscales`, with one [`TiffOmeroChannel`](#type-tiffomerochannel) per channel (one when
 there is no `c` axis). Otherwise `M` has no `"omero"` member: with more channels, so that
 the root does not grow with the channel count; with a channel of a `float` data type
@@ -512,14 +525,14 @@ be the `Name` of the `c`-th `Channel` ([§3](#3-ome-xml)) when present, not empt
 most 256 bytes.
 
 <a id="type-tiffomerochannel"></a>**`TiffOmeroChannel`**, an
-[`OmeroChannel`](../conventions.md#type-omerochannel):
+[`OmeroChannel`](#type-omerochannel):
 
 | member | type | presence | value |
 |---|---|---|---|
 | `label` | string | required | with `spp > 1` (the channels are the samples, `spp` of them), sample `s`'s label (below), following channel 0's name and a space, when it has one; with `spp = 1`, channel `c`'s name, else `C<c>` |
 | `color` | string | required | with `spp > 1`, sample `s`'s color (below); with `spp = 1`, the `c`-th `Channel`'s `Color` when that is an integer from −2^31 to 2^31 − 1 (an optional `+` or `-` sign and digits, whitespace around allowed), OME's signed 32-bit `RRGGBBAA`: its top 24 bits as six uppercase hex digits `RRGGBB`. Otherwise `FFFFFF` |
 | `active` | boolean | required | `true` |
-| `window` | [`Window`](../conventions.md#type-window) | required | the channel's **window** (below) |
+| `window` | [`Window`](#type-window) | required | the channel's **window** (below) |
 
 With `spp > 1`, the samples' labels and colors:
 
@@ -610,9 +623,8 @@ IFD of the level holds exactly its rows, `rows × B` bytes. Then
 - `m = ceil(S / ceil(S / M))`, the fewest chunks those limits allow, as even as whole strips allow;
 - `R′ = min(m × R, ImageLength)`.
 
-The strips of a chunk need not meet in the file ([§7.3](#73-chunks)). The limit of 2^20 bytes is
-the one contiguous source values have ([conventions §7](../conventions.md#7-source-values-as-arrays)),
-and it bounds what a partial read costs, since a reader of a chunk reads all of it: one row of a
+The strips of a chunk need not meet in the file ([§7.3](#73-chunks)). The limit of 2^20 bytes
+bounds what a partial read costs, since a reader of a chunk reads all of it: one row of a
 plane of `n` chunks costs `1 / n` of the plane, at most 2^20 bytes. The limit of 2^10 strips keeps a
 chunk whose strips are all apart within the reads a reader allows a value by default
 ([refkv §6.7](../refkv.md#67-reader-policy), rule 5).
@@ -666,7 +678,7 @@ again, and a JPEG or JPEG 2000 stream holds its own height, so these have no pad
 references the strip's bytes.)
 
 **A short last strip that cannot be padded.** Such a level's array has the zarr-extensions
-`rectilinear` chunk grid ([conventions §3](../conventions.md#3-arrays)), of chunk shapes the level's
+`rectilinear` chunk grid ([§9](#9-arrays)), of chunk shapes the level's
 along every axis but `y`, and along `y` a run of `S − 1` lengths `R` and one of the last strip's rows:
 `[[R, S − 1], last]`, or `[R, last]` when `S` is 2. Each strip is one chunk, which decodes to
 exactly its rows. A level like this does not shard (the sharding codec has no shorter inner chunk,
@@ -698,7 +710,7 @@ The root's source metadata `S` is a [`TiffRoot`](#type-tiffroot):
 
 Everything else the file holds is in its bytes, which the hierarchy references at
 `refkv_source/file`, or, for an input read as a store, its files' at `refkv_source/objects/`
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§13](#13-the-sources-bytes)).
 
 ## 6. Example
 
@@ -835,7 +847,7 @@ StripOffsets and StripByteCounts, where it has neither. The sources are numbered
 keys. Besides the references and the
 root's and the arrays' `zarr.json`, the archive's entries are the references to the source's
 bytes, and, of an input read as a store, `refkv_source/zarr.json` when it has source metadata
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§13](#13-the-sources-bytes)).
 
 **JPEG tiles.** A JPEG-in-TIFF tile is a JPEG stream that may omit its
 tables (which are in the IFD's JPEGTables) and the color transform (which
@@ -1001,7 +1013,7 @@ An IFD is an object:
 |---|---|
 | `offset`, `element` | its offset, and its IR element (`ifds/<i>` or a SubIFD's, [design/source-models/tiff.md](../../design/source-models/tiff.md#elements)) |
 | `subifds` | its SubIFDs the profile read, as indexes into `ifds` |
-| `tags` | each tag of the profile's table it has ([§2](#2-the-source)) but SubIFDs, and EER's 65007 to 65009 where they are unsigned, by its number: `type`, its field type; `count`, its count; and `value`, the values the profile reads, a scalar's first and an array's every value, integers as a list, rationals as `[numerator, denominator]` pairs, an ASCII ImageDescription as a text value up to its first NUL ([conventions §6](../conventions.md#6-source-metadata-as-json)), and JPEGTables in base64. An ImageDescription of another field type is left out, as the profile does not read it. |
+| `tags` | each tag of the profile's table it has ([§2](#2-the-source)) but SubIFDs, and EER's 65007 to 65009 where they are unsigned, by its number: `type`, its field type; `count`, its count; and `value`, the values the profile reads, a scalar's first and an array's every value, integers as a list, rationals as `[numerator, denominator]` pairs, an ASCII ImageDescription as a text value up to its first NUL ([§12](#12-source-metadata-as-json)), and JPEGTables in base64. An ImageDescription of another field type is left out, as the profile does not read it. |
 | `tiles`, `strips` | the IR's struct of its tiles and of its strips ([design/source-models/tiff.md](../../design/source-models/tiff.md#elements)), or of the earlier IFD whose tables its own alias; null without one |
 | `qpi` | of a QPTIFF only: its ImageDescription's QPI elements |
 
@@ -1036,3 +1048,457 @@ What the projection makes from it, and the parser still decides:
   the plan checks. The checks of the image ([§7.2](#72-rejection)) are the plan's: an input the
   parser accepts is rejected where the convention's projection makes its plan.
 - The IR holds no planes of the OME-XML: which IFD holds which plane is the plan's.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 8. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's TIFF profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in this
+convention, `refkv_source` of an input read as a store, when it has source metadata
+([§13](#13-the-sources-bytes)). A node that declares it has, in its attributes, the members of a
+<a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the CMO of [§1](#1-declaration) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "tiff", "version": N, "source": {"url": "<U>"}, "tiff": S}
+```
+
+and on any other node `{"tiff": S}`. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§5](#5-source-metadata) specifies: what the source's
+header or metadata holds for that node, translated by [§12](#12-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"tiff"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"tiff"` | object | optional | `S`, the root's source metadata, a [`TiffRoot`](#type-tiffroot); present only when `S` has at least one member |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"tiff"` | object | required | `S`, the node's source metadata, which has at least one member |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the source: of the file for a file input, and of the named file for a file read as a store ([§7.4](#74-several-files)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no file read as a store ([§13](#13-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+format writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. It declares the convention, with its own source metadata, when it has any, and in
+this convention holds no arrays. OME-NGFF readers ignore it. Producers SHOULD store its documents
+so that a reader fetches them only when it opens the node (refkv writes them with the chunks, not
+with the documents read when an archive is opened). The node's `zarr.json` exists only when it has
+source metadata (an input read as a store's `empty` keys, [§13](#13-the-sources-bytes)). The
+references to the source's bytes are under it too, as keys that are not nodes
+([§13](#13-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§10](#10-images)) | the image, the root |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 9. Arrays
+
+Every array's `zarr.json` is the JSON object below, but that a level whose short last strip cannot
+be padded has the zarr-extensions `rectilinear` chunk grid ([§4.5](#45-strips)). The object:
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file
+does not contain has no entry (it reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which [§4.3](#43-data-types-and-codecs) gives |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis (or, for a level whose short last strip cannot be padded, the `rectilinear` grid of [§4.5](#45-strips)) |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `0` |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (the image's is an
+[`ImageGroup`](#type-imagegroup), [§10](#10-images)):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or a [`Declaration`](#type-declaration) when the group declares the convention ([§8](#8-attributes)) |
+
+This document names its arrays' type, [`TiffArray`](#type-tiffarray), after this one, by the
+members it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape, `codecs`, `dimension_names`
+and `attributes`); the members it does not name are as here.
+
+**Axes.** An image's axes are a subsequence of `t, c, z, y, x`, in that order: `t` (time), `c`
+(channel), `z`, `y`, `x` (space). `y` and `x` are always present; [§4.4](#44-arrays) says when the
+others are.
+
+**Codecs.** `codecs` is built from these, in the order of their step: at most one codec of each
+step, and always one of step 3.
+
+| step | codec | when |
+|---|---|---|
+| 1 | `{"name": "transpose", "configuration": {"order": [...]}}` | a chunk's bytes hold the channel axis last ("interleaved"). `order` lists the array's axis indices in stored order: every axis except `c` in array order, then `c` |
+| 2 | `{"name": "imagecodecs_delta", "configuration": {"axis": a, "dist": 1}}` | the chunk's bytes hold an integer data type's values as differences along `x` (**Delta**, below). `a` is the index of `x` in stored order: the last axis, or the one before last when `codecs` has `transpose` |
+| 3 | `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| 3 | `{"name": "bytes", "configuration": {"endian": "little"}}`, or `"big"` | a larger data type |
+| 3 | `{"name": "imagecodecs_floatpred", "configuration": {"axis": a, "dist": 1}}` | the chunk's bytes hold a float data type's values through TIFF's floating-point predictor (**Floatpred**, below). `a` is as for `imagecodecs_delta` |
+| 3 | `{"name": "imagecodecs_jpeg2k"}` | JPEG 2000: one codestream per chunk, decoding to the chunk's `[y, x]`, or, when interleaved, to `[y, x, c]`, after which `transpose` applies |
+| 3 | `{"name": "imagecodecs_jpeg"}` | JPEG: one complete JPEG stream per chunk, ISO/IEC 10918-1 with the JFIF/Adobe color conventions, decoding to the chunk's `[y, x]` or `[y, x, c]` like JPEG 2000 |
+| 3 | `{"name": "imagecodecs_lerc"}` | LERC: one stream per chunk, in Deflate or zstd or not, decoding to the chunk's `[y, x]` or `[y, x, c]` like JPEG 2000 |
+| 3 | `{"name": "imagecodecs_webp", "configuration": {"hasalpha": h}}` | WebP: one stream per chunk, decoding to the chunk's `[y, x, c]` of 4 samples when `h` and 3 otherwise |
+| 3 | `{"name": "imagecodecs_jpegxl"}` | JPEG XL: one stream per chunk, decoding to the chunk's `[y, x]` or `[y, x, c]` like JPEG 2000 |
+| 3 | `{"name": "imagecodecs_packints", "configuration": {"bitspersample": b, "runlen": n}}` | samples of `b` bits, most significant first, in rows of `n` samples each starting on a whole byte, into the data type |
+| 3 | `{"name": "imagecodecs_ccittfax4"}` | CCITT Group 4 (ITU-T T.6): one stream per chunk, decoding to the chunk's `[y, x]`, a coded black run 1 and a white one 0 |
+| 3 | `{"name": "imagecodecs_eer", "configuration": {"shape": [h, w], "skipbits": s, "horzbits": a, "vertbits": b}}` | Electron Event Representation: one frame per chunk, of that shape, decoding to one bit a pixel |
+| 4 | `{"name": "imagecodecs_packbits"}` | the bytes are TIFF PackBits streams ([§4.3](#43-data-types-and-codecs)), run-length coded, unlike the zarr-extensions' `packbits` |
+| 4 | `{"name": "numcodecs.zlib", "configuration": {"level": 1}}` | the bytes are zlib streams (RFC 1950) |
+| 4 | `{"name": "refkv.tiff_lzw"}` | the bytes are TIFF LZW streams (TIFF 6.0 §13: codes packed most significant bit first, with the "early change"), each read until its output reaches the chunk's bytes ([§4.3](#43-data-types-and-codecs)) |
+| 4 | `{"name": "zstd", "configuration": {"level": 0, "checksum": false}}` | the bytes are Zstandard frames |
+| 4 | `{"name": "imagecodecs_lzma"}` | the bytes are xz streams |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own (and its names for numcodecs' codecs), imagecodecs-zarr's, or refkv's own,
+which are named `refkv.<codec>`. This table lists them, one row per codec, by name:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `imagecodecs_ccittfax4` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_delta` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_eer` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_floatpred` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_jpeg` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_jpeg2k` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_jpegxl` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_lerc` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_lzma` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_packbits` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_packints` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_webp` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `numcodecs.zlib` | zarr-python | zarr-python |  |
+| `refkv.tiff_lzw` | refkv | refkv | [§4.3](#43-data-types-and-codecs) |
+| `sharding_indexed` | zarr-python | zarr-python |  |
+| `transpose` | zarr-python | zarr-python |  |
+| `zstd` | zarr-python | zarr-python |  |
+
+(`sharding_indexed` is the codec of a level that shards its strips, [§4.5](#45-strips).) refkv
+names a codec of its own only where none of the others decodes the chunks as the convention says:
+a TIFF's LZW streams can run past their tile, which `imagecodecs_lzw` does not allow
+([§4.3](#43-data-types-and-codecs)). refkv's Python package provides its own codecs to zarr-python
+through the `zarr.codecs` entry points, and the `images` extra installs imagecodecs-zarr.
+
+**Delta.** `imagecodecs_delta` is an array-to-array codec, so in decoding it applies to the array
+`bytes` gives, in stored order, before `transpose` reorders it. It replaces each value by the sum
+of it and every value before it along axis `axis`, the other indices fixed (with `dist` 1, a
+cumulative sum), in the data type's integer arithmetic: modulo 2^bits, as two's complement for
+`int`. It undoes TIFF's horizontal differencing (Predictor 2, [§4.3](#43-data-types-and-codecs)),
+which starts again at each row of a tile or strip, and differences each of a pixel's interleaved
+samples with the same sample of the pixel before: the samples are an axis of their own, so a sum
+along `x` runs over each apart. It decodes as `imagecodecs.delta_decode(chunk, axis=axis, dist=1)`
+does. (zarr-python's `numcodecs.delta`, numcodecs' `Delta`, differences the chunk flattened, across
+its rows and samples, so it does not undo a horizontal predictor.)
+
+**Floatpred.** `imagecodecs_floatpred` is an array-to-bytes codec, in the place of `bytes`, so in
+decoding it gives the array `transpose` then reorders. It undoes TIFF's floating-point predictor
+(Predictor 3, [§4.3](#43-data-types-and-codecs)). Each row along axis `axis` holds the most
+significant bytes of its values, then their next bytes and so on, whatever the byte order, each
+byte stored less the byte one sample before it, modulo 256. A chunk with an axis after `axis` has
+that axis's length of samples a pixel, and the step is that length. It decodes as
+`imagecodecs.floatpred_decode(chunk, axis=axis, dist=1)` does, to values in the platform's byte
+order (a `dist` of the sample count is not what interleaved samples need, and imagecodecs refuses
+one of 3).
+
+JPEG 2000 decoding follows OpenJPEG, as imagecodecs does: a 3-component codestream whose first
+component is at full resolution and whose other two are subsampled holds YCbCr, and decodes to RGB
+(as in Aperio's compression 33003).
+
+## 10. Images
+
+The image is a group whose `zarr.json` is
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M}}`, where `M` is the OME-NGFF 0.5
+object below. The image's other attributes are those of [§8](#8-attributes) (the convention's
+declaration and property), and no other member is allowed. `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "name": "...",
+    "axes": [{"name": "t", "type": "time"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}]}, ...]
+  }]
+}
+```
+
+Its types, from the group's document down:
+
+<a id="type-imagegroup"></a>**`ImageGroup`**, the image's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `ome`, an [`OmeImage`](#type-omeimage), and the members of a [`Declaration`](#type-declaration): the image is the root, which declares the convention |
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`, only where [§4.4](#44-arrays) says so (**omero**) |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | optional | present only when [§4.4](#44-arrays) gives one (**Name**) |
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the image's arrays, in their order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | the pyramid levels, full resolution first |
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"t"`, `"c"`, `"z"`, `"y"` or `"x"` (**Axes**, [§9](#9-arrays)) |
+| `type` | string | required | `"time"` for `t`, `"channel"` for `c`, `"space"` for the others |
+| `unit` | string | optional | an OME-NGFF unit ([§11](#11-units)), only when [§4.4](#44-arrays) gives one (**Pixel size**) |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | the level's array, `"0"`, `"1"`, ... in order |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale), followed by a [`Translation`](#type-translation) only where [§4.4](#44-arrays) gives one (**Position**) |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-translation"></a>**`Translation`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"translation"` |
+| `translation` | array of number | required | one number per axis ([§11](#11-units), **Translations**) |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one per channel, each a [`TiffOmeroChannel`](#type-tiffomerochannel) ([§4.4](#44-arrays)) |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | optional | present when the convention gives the channel a window: in this convention, always ([§4.4](#44-arrays)) |
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+## 11. Units
+
+OME-XML unit symbols map to OME-NGFF units:
+
+| symbol | unit |
+|---|---|
+| `µm` (U+00B5), `μm` (U+03BC), `um` | `micrometer` |
+| `nm` | `nanometer` |
+| `mm` | `millimeter` |
+| `cm` | `centimeter` |
+| `m` | `meter` |
+| `Å` (U+00C5), `Å` (U+212B) | `angstrom` |
+| `pm` | `picometer` |
+| `in` | `inch` |
+| `ft` | `foot` |
+| `s` | `second` |
+| `ms` | `millisecond` |
+| `min` | `minute` |
+| `h` | `hour` |
+
+Any other symbol gives no unit (the scale is still used).
+
+A **length** in one of these units converts to another by the units' sizes in meters: micrometer
+1e-6, nanometer 1e-9, millimeter 1e-3, centimeter 1e-2, meter 1, angstrom 1e-10, picometer 1e-12,
+inch 0.0254, foot 0.3048. A value `v` in unit `a` is `v × (size(a) / size(b))` in unit `b` (the
+division first).
+
+**Translations.** Where the convention places the image in space ([§4.4](#44-arrays),
+**Position**), the translation applies to every level, and is 0 for every axis it does not name. A
+position given for the center of an image of level-0 size `W0 × H0` with x and y scales `sx`, `sy`
+becomes the translation `x = cx − W0 × sx / 2`, `y = cy − H0 × sy / 2` (products first).
+
+## 12. Source metadata as JSON
+
+[§5](#5-source-metadata) lists, for each node, the source's fields and how each becomes a member of
+`S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as TIFF's own specification names the field, and members
+  appear in the order the section lists them. A field the source does not have is absent (not
+  `null`). The order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a floating-point number | <a id="type-float"></a>`Float` | a number, the source's value converted to binary64 exactly (a binary32 value included); NaN, +∞ and −∞ are the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Zarr fill values are. −0 may be written as `0` or `-0.0`; the two are equal |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | a name taken from the source | <a id="type-name"></a>`Name` | a string, read as a text value is but without the tag: UTF-8 if valid, else ISO 8859-1 |
+  | an array of values | `array of T` | an array, in order |
+  | opaque bytes (binary fields and payloads the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+- **Names from the source.** When two names of one object read alike, the first, in the order the
+  convention gives, is kept and the others are left out (their values are not read).
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
+that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
+reviver that turns into a `BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any other number, one with a
+fraction or an exponent among them, stays a binary64); an engine whose `JSON.parse` gives a reviver
+no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. Where the convention reads an integer from decimal text, it reads it within the range TIFF
+declares for the value, or, where TIFF declares none, within a range the convention sets and says:
+an integer outside that range is no value of the format, and the convention reads it as it reads
+text that is not a number. An integer of the source's binary fields is within its field's width.
+
+These rules apply to values the convention translates from the source's bytes. Members copied from
+a JSON document of the source (a Micro-Manager stack's summary, `micromanager`,
+[§7.5](#75-micro-manager-stacks)) are copied as JSON values, not translated: their numbers are read
+as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents) says. A number written as an integer (no
+fraction or exponent) is copied exactly, every digit, even beyond 2^53 − 1, and written back so; any
+other number is its binary64 value. Where the convention uses a number in the layout, it uses the
+binary64 value.
+
+## 13. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by TIFF's own
+specification. Which entries hold them depends on the input ([spec/zarrify.md §1.2](../zarrify.md#12-input),
+[§1.8](../zarrify.md#18-files-read-as-stores)):
+
+- **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the
+  whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`, `Z`.
+  There is no such entry when `Z` is 0.
+- **A file read as a store** ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores),
+  [§7.4](#74-several-files)), whose objects are then the files it found, the named one and those
+  the profile probed for, read or not. Every object whose size `s` is not 0, and that no other entry
+  of the hierarchy references whole (by a range of that object from 0, of `s` bytes), is the entry
+  `refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single range is the
+  whole object. The keys of the objects of size 0 are the member `empty` of `refkv_source`'s source
+  metadata ([§8](#8-attributes)), in ascending order of their UTF-8 bytes, present only when it is
+  not empty. So every object is referenced whole, in one range, by an entry, or named in `empty`.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§8](#8-attributes)), present when it has source metadata: its `empty` member, when present |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | a file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of a file read as a store that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a key
+under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or `.zgroup`
+followed by any number (zero included) of `~`, one `~` is appended to it. So `zarr.json` is kept at
+`refkv_source/objects/zarr.json~`, `a/.zgroup` at `refkv_source/objects/a/.zgroup~`, and
+`zarr.json~` at `refkv_source/objects/zarr.json~~`. The escape is one to one: a key whose last
+segment is one of these names followed by at least one `~` is the object's key with one `~`
+removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then opens a node under
+`refkv_source/objects/`, and none opens one at `refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is
+made: a file re-published under one name. The source table pins each of these references' sources
+([spec/refkv.md §5.1](../refkv.md#51-pins)): its size always, and its strong ETag when every
+response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)), so a reader that reads
+any range of it, a chunk's or this entry's, fails rather than return bytes of another object. An
+archive made with checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also
+carries the CRC-32C of each referenced range, `refkv_source/file`'s and each
+`refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole file against the
+bytes the archive was made from, which neither pin does for a source served without an ETag, nor
+for a local file, whose `etag` pin cannot be checked. A reader that re-parses the source for what
+the convention does not present (refkv's `refkv.build.read_source`) checks the size the root
+records first.
+
+These entries are references, not nodes.
