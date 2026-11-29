@@ -374,8 +374,8 @@ path, absolute (`/general/extracellular_ephys/electrodes`), the empty string for
 
 Each attribute of a presented object is a member of its node's attributes, in ascending byte
 order of the attributes' names, its value as JSON
-([§11](#11-source-metadata-as-json); two names that read alike are left unspecified there,
-**Names from the source**):
+([§11](#11-source-metadata-as-json); what is recorded under two names that read alike is left
+unspecified there, **Names from the source**):
 
 | datatype | JSON |
 |---|---|
