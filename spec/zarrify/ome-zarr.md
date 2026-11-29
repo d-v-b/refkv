@@ -928,12 +928,12 @@ an object of the store replaced. The source table pins each of these references'
 ([spec/refkv.md §5.1](../refkv.md#51-pins)) with its object's size alone ([spec/zarrify.md
 §1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of one, a chunk's or this
 entry's, fails rather than return the bytes of an object whose pin no longer holds; but a size pin
-does not tell apart two objects of one size. **An object replaced by another of the same size is
-detected only in an archive made with checksums** ([spec/zarrify.md §1.2](../zarrify.md#12-input),
-**Checksums**), which carries the CRC-32C of each referenced range, each
-`refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole object against
-the bytes the archive was made from, which a size pin does not. To detect such a replacement, make
-the archive with checksums.
+does not tell apart two objects of one size. **An object pinned by its size alone and replaced by
+another of the same size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+each `refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole object
+against the bytes the archive was made from, which a size pin does not. To detect such a
+replacement, make the archive with checksums.
 
 These entries are references, not nodes. A hierarchy whose root is an array has them, and
 `refkv_source/zarr.json`, as plain keys of the archive. A node of the presented hierarchy at
