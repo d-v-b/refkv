@@ -3,24 +3,34 @@ and versions** <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#profile
 a version `N` of 1 or more, once tagged `zarrify-<p>-vN`, gives every input of the corpus the output
 the tag's manifest records, or its version is raised.
 
-    uv run python spec/tools/versions.py check   # exit 1 on an output changed under an unraised version
-    uv run python spec/tools/versions.py tags    # the tags the registry asks for, one a line
+    uv run python spec/tools/versions.py check        # exit 1 on an output changed under an unraised version
+    uv run python spec/tools/versions.py tag [--push]  # make (and push) the tags the registry asks for
 
 A convention's output is what spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence> compares: its
 entries (the manifests' `entries`, `layout` and `source` digests), its source table (`sources`),
-the profile it declares, and whether the input is rejected, with the rejection's message. The
-order of the entries, their placement and the summary are the writer's, so they are not compared.
-The manifests (conformance/outputs/manifests/, written by conformance/outputs/digest.py) hold
-those digests for each input, so the check builds nothing: it reads the manifests at the tag and
-in the working tree. An input counts for the convention its output declares at either revision,
-or, rejected at both, for its fixture directory's. Inputs that only one manifest holds are new or
-gone, and change no convention. Version 0 is a draft, which promises nothing, and is never
-tagged; a version whose tag does not exist yet is new, and has promised nothing either.
+the profile it declares, and whether the input is rejected. A rejection's message, the order of
+the entries, their placement and the summary are not the output, so they are not compared. The
+manifests (conformance/outputs/manifests/, written by conformance/outputs/digest.py) hold those
+digests for each input, so the check builds nothing: it reads the manifests at the tag and in the
+working tree. An input counts for the convention its output declares at either revision; one
+rejected at both has the same output at both. Inputs that only one manifest holds are new or gone,
+and change no convention. Version 0 is a draft, which promises nothing, and is never tagged; a
+version whose tag does not exist yet is new, and has promised nothing either. A tag whose tree
+holds no manifest fails the check, rather than compare nothing; a tagged convention that no input
+of the tag's manifest declares (a dataset layout's) is reported, since nothing checks it.
 
-`tags` lists `zarrify-<p>-v<N>` for each profile of the registry (spec/zarrify/profiles/) at a
-version of 1 or more, from the registry's JSON alone, so that a workflow tags a merge without
-building the package (.github/workflows/tag-conventions.yml).
+The digests are of bytes, so the check is stricter than §1.1 in one respect: a `zarr.json` written
+with its members in another order, or other whitespace, is equivalent under §1.1 but changes the
+`layout` digest. The core writes JSON one way, so only a change to that writer does this; such a
+change to a tagged convention needs the digest made canonical first, not a version raised.
+
+`tag` makes `zarrify-<p>-v<N>` for each profile of the registry (spec/zarrify/profiles/) at a
+version of 1 or more that has no tag yet, from the registry's JSON alone, so that a workflow tags a
+merge without building the package (.github/workflows/tag-conventions.yml). A tag is made at the
+last commit of HEAD's first-parent history that changed the profile's registry file, the merge
+that set the version, whichever run makes it, so that a run that is skipped or late tags the same
+commit. A tag that exists is kept: a version's files never change.
 """
 
 from __future__ import annotations
@@ -38,7 +48,7 @@ PROFILES = ROOT / "spec" / "zarrify" / "profiles"
 MANIFESTS = "conformance/outputs/manifests"
 # the members of a manifest's result that are the output (spec/zarrify.md §1.1); the others are
 # the writer's
-OUTPUT = ("profile", "entries", "layout", "source", "sources", "error", "message")
+OUTPUT = ("profile", "entries", "layout", "source", "sources", "error")
 MODES = ("plain", "checksums")
 
 type Record = dict[str, Any]
@@ -71,15 +81,18 @@ def expanded(rec: Record, mode: str) -> dict[str, Any]:
 
 
 def output(rec: Record) -> dict[str, dict[str, Any]]:
-    """The parts of a record that are the output, in both modes."""
-    return {m: {k: v for k, v in expanded(rec, m).items() if k in OUTPUT} for m in MODES}
+    """The parts of a record that are the output, in both modes: a rejection is `error: True`,
+    whatever its exception and message."""
+    out = {}
+    for m in MODES:
+        result = expanded(rec, m)
+        out[m] = {"error": True} if "error" in result else {k: v for k, v in result.items() if k in OUTPUT}
+    return out
 
 
-def owners(name: str, *recs: Record) -> set[str]:
-    """The profiles an input's outputs declare, or, when every one is a rejection, its fixture
-    directory's."""
-    declared = {str(r["plain"]["profile"]) for r in recs if r["plain"].get("profile")}
-    return declared or {name.split("/", 1)[0]}
+def owners(*recs: Record) -> set[str]:
+    """The profiles an input's outputs declare."""
+    return {str(r["plain"]["profile"]) for r in recs if r["plain"].get("profile")}
 
 
 def changed(base: Mapping[str, Record], head: Mapping[str, Record]) -> dict[str, list[str]]:
@@ -88,8 +101,20 @@ def changed(base: Mapping[str, Record], head: Mapping[str, Record]) -> dict[str,
     for name in sorted(base.keys() & head.keys()):
         a, b = base[name], head[name]
         if output(a) != output(b):
-            for p in sorted(owners(name, a, b)):
+            for p in sorted(owners(a, b)):
                 out.setdefault(p, []).append(name)
+    return out
+
+
+def unchecked(versions: Mapping[str, int], tagged: Callable[[str], bool],
+              manifest_at: Callable[[str], Mapping[str, Record]]) -> list[str]:
+    """Each tagged convention that no input of its tag's manifest declares, which the check
+    cannot see."""
+    out = []
+    for p, version in sorted(versions.items()):
+        t = tag(p, version)
+        if version and tagged(t) and not any(p in owners(r) for r in manifest_at(t).values()):
+            out.append(f"{p}: no input of {t}'s manifests declares it, so its outputs are not checked")
     return out
 
 
@@ -103,7 +128,11 @@ def problems(versions: Mapping[str, int], tagged: Callable[[str], bool],
         t = tag(p, version)
         if version == 0 or not tagged(t):
             continue
-        names = changed(manifest_at(t), head).get(p, [])
+        base = manifest_at(t)
+        if not base:
+            out.append(f"{p}: {t} holds no manifest at {MANIFESTS}, so its outputs cannot be compared")
+            continue
+        names = changed(base, head).get(p, [])
         if names:
             shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
             out.append(f"{p}: its output changed since {t} ({shown}), and its version is still {version}: "
@@ -129,16 +158,59 @@ def _head() -> dict[str, Record]:
     return records([p.read_text(encoding="utf-8") for p in sorted((ROOT / MANIFESTS).glob("*.jsonl"))])
 
 
+def _run(*args: str) -> str:
+    done = _git(*args)
+    if done.returncode:
+        raise SystemExit(f"git {' '.join(args)}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def _set_at(profile: str) -> str:
+    """The last commit of HEAD's first-parent history that changed the profile's registry file."""
+    commit = _run("log", "-n", "1", "--first-parent", "--format=%H", "HEAD", "--",
+                  str((PROFILES / f"{profile}.json").relative_to(ROOT)))
+    if not commit:
+        raise SystemExit(f"{profile}: no commit of HEAD's history changed its registry file")
+    return commit
+
+
+def wanted(versions: Mapping[str, int]) -> list[tuple[str, str]]:
+    """The tags the registry asks for, with their profiles: one for each version of 1 or more."""
+    return [(tag(p, v), p) for p, v in sorted(versions.items()) if v >= 1]
+
+
+def make_tags(versions: Mapping[str, int], tagged: Callable[[str], bool], set_at: Callable[[str], str],
+              make: Callable[[str, str], None]) -> list[str]:
+    """Make each tag the registry asks for that does not exist, at the commit that set its
+    version; returns what was done, a line each."""
+    done = []
+    for t, p in wanted(versions):
+        if tagged(t):
+            done.append(f"{t} exists, kept")
+        else:
+            commit = set_at(p)
+            make(t, commit)
+            done.append(f"{t} created at {commit}")
+    return done
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=["check", "tags"])
+    ap.add_argument("command", choices=["check", "tag"])
+    ap.add_argument("--push", action="store_true", help="push each tag made to origin")
     args = ap.parse_args()
-    if args.command == "tags":
-        for p, version in registry().items():
-            if version >= 1:
-                print(tag(p, version))
+    if args.command == "tag":
+        def make(t: str, commit: str) -> None:
+            _run("tag", "-a", t, "-m", f"spec/zarrify.md convention {t.removeprefix('zarrify-')}", commit)
+            if args.push:
+                _run("push", "origin", f"refs/tags/{t}")
+        for line in make_tags(registry(), _tagged, _set_at, make):
+            print(line)
         return 0
-    found = problems(registry(), _tagged, _manifest_at, _head())
+    versions = registry()
+    for m in unchecked(versions, _tagged, _manifest_at):
+        print(f"warning: {m}", file=sys.stderr)
+    found = problems(versions, _tagged, _manifest_at, _head())
     for m in found:
         print(m, file=sys.stderr)
     if not found:

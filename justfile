@@ -294,10 +294,10 @@ compare-mutants count="10" seed="0" *args:
     uv run python conformance/zarrify/compare.py conformance/results/mutants-out \
         --fixtures conformance/results/mutants {{args}}
 
-# Tag each convention's version at HEAD, as the post-merge workflow does
-# (.github/workflows/tag-conventions.yml, which runs it on main): `zarrify-<profile>-v<N>` for each
-# profile of the registry at a version of 1 or more that has no tag (spec/tools/versions.py tags,
-# from the registry's JSON); version 0 has none
+# Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):
+# `zarrify-<profile>-v<N>` for each profile of the registry at a version of 1 or more that has no
+# tag, at the commit on main that set the version (spec/tools/versions.py tag); version 0 has none.
+# It pushes nothing: push a tag with `git push origin refs/tags/<tag>`
 tag-conventions:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -306,14 +306,7 @@ tag-conventions:
         echo "tag-conventions: HEAD is on '$branch'; the convention tags are made on main" >&2
         exit 1
     fi
-    for tag in $(python3 spec/tools/versions.py tags); do
-        if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "$tag exists (at $(git rev-list -n 1 "$tag")), kept"
-        else
-            git tag -a "$tag" -m "spec/zarrify.md convention ${tag#zarrify-}"
-            echo "$tag created at $(git rev-parse HEAD)"
-        fi
-    done
+    python3 spec/tools/versions.py tag
 
 # Zarrify an image file (a URL or a path) or a store (a URL ending in "/") of any format of
 # docs/zarrify/README.md into a vzip archive

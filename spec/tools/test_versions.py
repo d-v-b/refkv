@@ -21,8 +21,11 @@ def test_outputs_that_change_no_tagged_convention():
     writer = {**OK, "order": "x", "placement": "y", "summary": "z"}  # the writer's, not the output
     head = {"tiff/a.tif": rec("tiff/a.tif", writer), "tiff/new.tif": rec("tiff/new.tif", {**OK, "layout": "q"})}
     changed_at_head = {"tiff/a.tif": rec("tiff/a.tif", {**OK, "layout": "changed"})}
+    rejected = {"tiff/bad.tif": rec("tiff/bad.tif", {"error": "Rejected", "message": "one"})}
+    reworded = {"tiff/bad.tif": rec("tiff/bad.tif", {"error": "OutOfScope", "message": "two"})}
     for versions_, tags, now in [
         ({"tiff": 1}, {"zarrify-tiff-v1": base}, head),  # only the writer's parts, and inputs new or gone
+        ({"tiff": 1}, {"zarrify-tiff-v1": {**base, **rejected}}, {**base, **reworded}),  # a rejection reworded
         ({"tiff": 0}, {}, changed_at_head),  # version 0, a draft
         ({"tiff": 2}, {"zarrify-tiff-v1": base}, changed_at_head),  # the version was raised: v2 is new
         ({"tiff": 1, "nd2": 1}, {"zarrify-nd2-v1": base}, changed_at_head),  # tiff v1 not tagged yet
@@ -35,7 +38,7 @@ def test_outputs_that_change_no_tagged_convention():
     {**OK, "source": "changed"},
     {**OK, "sources": "changed"},
     {**OK, "entries": 4},
-    {"error": "Rejected", "message": "not a TIFF"},
+    {"error": "Rejected", "message": "not a TIFF"},  # accepted, now rejected
 ])
 def test_a_tagged_conventions_output_that_changed(now):
     base = {"tiff/a.tif": rec("tiff/a.tif")}
@@ -50,11 +53,19 @@ def test_a_tagged_conventions_output_with_checksums_that_changed():
     assert len(run({"tiff": 1}, {"zarrify-tiff-v1": base}, head)) == 1
 
 
-def test_a_tagged_conventions_rejection_whose_message_changed():
-    """An input rejected at both revisions counts for its fixture directory's convention."""
-    base = {"tiff/bad.tif": rec("tiff/bad.tif", {"error": "Rejected", "message": "one"})}
-    head = {"tiff/bad.tif": rec("tiff/bad.tif", {"error": "Rejected", "message": "two"})}
-    assert len(run({"tiff": 1}, {"zarrify-tiff-v1": base}, head)) == 1
+def test_a_tag_without_manifests():
+    """A tag whose tree holds no manifest (git failed, or the directory moved) fails the check."""
+    found = run({"tiff": 1}, {"zarrify-tiff-v1": {}}, {"tiff/a.tif": rec("tiff/a.tif")})
+    assert found == [("tiff: zarrify-tiff-v1 holds no manifest at conformance/outputs/manifests, "
+                      "so its outputs cannot be compared")]
+
+
+def test_a_tagged_convention_no_input_declares():
+    base = {"tiff/a.tif": rec("tiff/a.tif")}
+    tags = {"zarrify-tiff-v1": base, "zarrify-mrc-dataset-v1": base}
+    found = versions.unchecked({"tiff": 1, "mrc-dataset": 1, "nd2": 0}, lambda t: t in tags, lambda t: tags[t])
+    assert found == [("mrc-dataset: no input of zarrify-mrc-dataset-v1's manifests declares it, "
+                      "so its outputs are not checked")]
 
 
 def test_an_input_another_convention_now_declares():
@@ -65,8 +76,11 @@ def test_an_input_another_convention_now_declares():
     assert [m.split(":")[0] for m in found] == ["ndpi", "tiff"]
 
 
-def test_the_tags_the_registry_asks_for(capsys, monkeypatch):
-    monkeypatch.setattr(versions, "registry", lambda: {"tiff": 0, "nd2": 1, "czi": 3})
-    monkeypatch.setattr("sys.argv", ["versions.py", "tags"])
-    assert versions.main() == 0
-    assert capsys.readouterr().out.split() == ["zarrify-nd2-v1", "zarrify-czi-v3"]
+def test_the_tags_the_registry_asks_for():
+    """Each version of 1 or more without a tag is tagged at the commit that set it; an existing
+    tag is kept, and version 0 has none."""
+    made = []
+    done = versions.make_tags({"tiff": 0, "nd2": 1, "czi": 3}, lambda t: t == "zarrify-czi-v3",
+                              lambda p: f"commit-of-{p}", lambda t, c: made.append((t, c)))
+    assert made == [("zarrify-nd2-v1", "commit-of-nd2")]
+    assert done == ["zarrify-czi-v3 exists, kept", "zarrify-nd2-v1 created at commit-of-nd2"]
