@@ -1,0 +1,45 @@
+# Tags each convention's version after a merge to main (spec/zarrify.md, Profiles, **Conventions
+# and versions**): `zarrify-<profile>-v<N>` at the merge, for every profile of the registry
+# (spec/zarrify/profiles/) at a version of 1 or more that has no tag yet. The tags come from the
+# registry's JSON alone (spec/tools/versions.py tags), so nothing is built. A tag is made once and
+# never moved: a version's files never change. Version 0, a draft, has no tag.
+#
+# CI's `sections` job checks the other half on every pull request (`just sections`): a tagged
+# convention whose outputs change raises its version (spec/tools/versions.py check).
+
+name: tag-conventions
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# one run at a time, in the order of the merges: a later merge's run sees the earlier one's tags
+concurrency:
+  group: tag-conventions
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: tag the new versions
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for tag in $(python3 spec/tools/versions.py tags); do
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "$tag exists (at $(git rev-list -n 1 "$tag")), kept"
+            else
+              git tag -a "$tag" -m "spec/zarrify.md convention ${tag#zarrify-}" HEAD
+              git push origin "refs/tags/$tag"
+              echo "$tag created at $(git rev-parse HEAD)"
+            fi
+          done
