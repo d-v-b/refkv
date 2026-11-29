@@ -109,3 +109,75 @@ macro_rules! reject_tiff {
     };
 }
 pub(crate) use reject_tiff;
+
+/// The output references the source's bytes as spec/conventions.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes> says:
+/// a file IR's output, the whole file at `refkv_source/file`, and the file's size as the root's
+/// `source.size`; a store IR's, every object that is not empty by one reference to it whole (under
+/// `refkv_source/objects/` unless another entry does so already), and the keys of the empty ones as
+/// `refkv_source`'s source metadata member `empty`, under the profile `profile`.
+pub fn assert_source_referenced(out: &refkv_ir::out::Out, ir: &refkv_ir::ir::Ir, profile: &str) {
+    use refkv_ir::out::Part;
+    if !ir.store {
+        let want = if ir.size > 0 { Some(vec![Part::Src(0, ir.size)]) } else { None };
+        assert_eq!(out.reference(refkv_ir::source::FILE).map(|p| p.to_vec()), want, "the file's reference");
+        assert!(!out.refs.iter().any(|r| r.0.starts_with("refkv_source/objects/")), "a file's output has no objects");
+        let root = out.entries.iter().find(|e| e.0 == "zarr.json").map(|e| serde_json::from_slice::<serde_json::Value>(&e.1).unwrap());
+        let size = root.as_ref().map(|r| r["attributes"]["refkv_zarrified"]["source"]["size"].clone());
+        assert_eq!(size, Some(serde_json::json!(ir.size)), "the root's source.size");
+        return;
+    }
+    let mut whole: BTreeMap<(String, u64), Vec<String>> = BTreeMap::new();
+    for (k, parts) in &out.refs {
+        for p in parts {
+            if let Part::Obj(key, 0, n) = p {
+                whole.entry((key.clone(), *n)).or_default().push(k.clone());
+            }
+        }
+    }
+    let mut empty = Vec::new();
+    for o in ir.sources().objects {
+        let (key, size) = (ir.key(o), ir.len[o as usize]);
+        if size == 0 {
+            empty.push(key);
+            continue;
+        }
+        let at = whole.get(&(key.clone(), size)).unwrap_or_else(|| panic!("{key} is not referenced whole"));
+        let kept = refkv_ir::project::store::object_key(&key);
+        // under refkv_source/objects/ only when no other entry references it whole
+        assert!(at.len() == 1 || !at.contains(&kept), "{key} is referenced whole at {at:?}");
+    }
+    empty.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+    let doc = out.entries.iter().find(|e| e.0 == "refkv_source/zarr.json")
+        .map(|e| serde_json::from_slice::<serde_json::Value>(&e.1).unwrap());
+    let recorded: Vec<String> = doc.as_ref()
+        .and_then(|d| d["attributes"]["refkv_zarrified"][profile]["empty"].as_array().cloned())
+        .unwrap_or_default().into_iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert_eq!(recorded, empty, "the empty objects' keys");
+}
+
+/// A store IR's objects are the store's files, by key and size, and each held object's leaves
+/// (`check::held_leaves`) rebuild its file byte for byte: the keys of the held objects, in id order.
+pub fn assert_store_rebuilt(ir: &refkv_ir::ir::Ir, files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+    let objects: BTreeMap<String, u64> = ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
+    let sizes: BTreeMap<String, u64> = files.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
+    assert_eq!(objects, sizes, "the IR's objects are not the store's files");
+    let mut held = Vec::new();
+    for (o, ranges) in refkv_ir::check::held_leaves(ir).unwrap() {
+        let key = ir.key(o);
+        let b = &files[&key];
+        let mut rebuilt = Vec::new();
+        for (a, n) in ranges {
+            rebuilt.extend_from_slice(&b[a as usize..(a + n) as usize]);
+        }
+        assert!(&rebuilt == b, "{key} is not rebuilt from its leaves");
+        held.push(key);
+    }
+    held
+}
+
+/// The reference to the whole `size`-byte object `key` that `refkv_source` keeps when no other
+/// entry references it whole.
+pub fn kept(key: &str, size: u64) -> (String, Vec<refkv_ir::out::Part>) {
+    (refkv_ir::project::store::object_key(key), vec![refkv_ir::out::Part::Obj(key.to_string(), 0, size)])
+}

@@ -99,11 +99,6 @@ pub trait FileProfile: Sync {
     fn summary_counts(&self) -> &'static [&'static str] {
         &[]
     }
-    /// What the output adds beside the mirror (`output`, when it mirrors).
-    fn mirrored(&self, out: &mut Out, description: &J) -> crate::error::Res<()> {
-        let _ = (out, description);
-        Ok(())
-    }
 }
 
 /// A file run's parser, of any format.
@@ -178,15 +173,11 @@ impl AnyParser {
 pub struct Run {
     pub format: Format,
     parser: Option<AnyParser>,
-    /// the parser's IR and description, and its counts, once it is done; then the values the
-    /// view shows that it did not read are read (`fill`) and held. The IR is shared once the run
-    /// is done (`parsed`), and not changed after
+    /// the parser's IR and description, and its counts, once it is done. The IR is shared once
+    /// the run is done (`parsed`), and not changed after
     parsed: Option<(Arc<Ir>, Arc<serde_json::Value>, serde_json::Value)>,
-    fill: Vec<(u32, u64, u64)>,
-    /// the fill batch's ranges, and the planner's (requests, bytes) before and after it
-    fill_counts: (u64, (u64, u64), (u64, u64)),
-    /// the source's ranges the projection copies or samples (`project::reads`), read after the fill,
-    /// and their bytes
+    /// the source's ranges the projection copies or samples (`project::reads`), read after the
+    /// parser, and their bytes
     copies: Vec<(u64, u64)>,
     copied: crate::project::Copied,
     /// the host asks for the projection's reads itself (`defer_projection`), and has asked
@@ -217,8 +208,6 @@ impl Run {
             format,
             parser: Some(AnyParser::new(format, size)),
             parsed: None,
-            fill: Vec::new(),
-            fill_counts: (0, (0, 0), (0, 0)),
             copies: Vec::new(),
             copied: Default::default(),
             deferred: false,
@@ -261,19 +250,6 @@ impl Run {
                     self.done = true;
                     return Ok(None);
                 }
-                if let Some((ir, _, _)) = self.parsed.as_mut() {
-                    // the values the view shows, read after the parser
-                    let at: std::collections::HashMap<(u64, u64), &Vec<u8>> =
-                        got.iter().map(|(o, b)| ((*o, b.len() as u64), b)).collect();
-                    let ir = Arc::get_mut(ir).ok_or_else(|| Error::internal("the IR was shared before its values were read"))?;
-                    for &(i, o, n) in &self.fill {
-                        let b = at.get(&(o, n)).ok_or_else(|| Error::internal("a value the view shows was not read"))?;
-                        ir.put_value(i, b);
-                    }
-                    ir.sort_values();
-                    self.fill_counts.2 = (self.planner.stats.requests, self.planner.stats.bytes);
-                    return self.read_copies();
-                }
                 let p = self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?;
                 for (o, b) in got {
                     p.feed(o, b);
@@ -298,26 +274,14 @@ impl Run {
                     }
                     let (ir, mut description) = p.finish()?;
                     let counts = parse_counts(&mut description);
-                    self.fill = unread_shown(&ir, self.format.name());
-                    let ranges: Vec<(u64, u64)> = {
-                        let mut r: Vec<(u64, u64)> = self.fill.iter().map(|&(_, o, n)| (o, n)).collect();
-                        r.sort_unstable();
-                        r.dedup();
-                        r
-                    };
                     self.parsed = Some((Arc::new(ir), Arc::new(description), counts));
-                    if ranges.is_empty() {
-                        return self.read_copies();
-                    }
-                    self.fill_counts = (ranges.len() as u64, (self.planner.stats.requests, self.planner.stats.bytes), (0, 0));
-                    self.planner.begin(ranges, false);
-                    self.in_batch = true;
+                    return self.read_copies();
                 }
             }
         }
     }
 
-    /// After the fill: the batch of the ranges the projection copies, if any; else done. A run
+    /// After the parser: the batch of the ranges the projection copies, if any; else done. A run
     /// whose host asks for them itself (`defer_projection`) is done here: the IR is whole.
     fn read_copies(&mut self) -> Res<Option<Vec<Request>>> {
         if (self.deferred && !self.projecting) || !self.begin_copies()? {
@@ -388,21 +352,16 @@ impl Run {
         Ok(self.parsed()?.1.clone())
     }
 
-    /// The planner's counts, with the fill batch's: the summary's `planner`.
+    /// The planner's counts: the summary's `planner`.
     pub fn stats(&self) -> serde_json::Value {
-        let mut stats = self.planner.stats_json();
-        // the batch that read what the parser did not keep of the view's values
-        let (n, a, b) = self.fill_counts;
-        let (requests, bytes) = if n == 0 { (0, 0) } else { (b.0 - a.0, b.1 - a.1) };
-        stats["fill"] = serde_json::json!({"ranges": n, "requests": requests, "bytes": bytes});
-        stats
+        self.planner.stats_json()
     }
 
     /// The output (`output`) of a run that is done and has read the projection's ranges, the run
     /// kept: a host may project it again, with other options. `layouts` names the layouts the
     /// projection writes beside the image (None: every one), and `checksums` and `written` are
     /// `output`'s.
-    pub fn project(&self, url: &str, mirror: bool, layouts: Option<&[String]>, checksums: bool, written: bool)
+    pub fn project(&self, url: &str, layouts: Option<&[String]>, checksums: bool, written: bool)
                    -> Res<crate::out::Out> {
         if !self.done || (self.deferred && !self.projecting) {
             return Err(Error::Internal("the run has not read what its projection copies".into()));
@@ -410,7 +369,7 @@ impl Run {
         let (ir, description) = self.parsed()?;
         let counts = self.parsed.as_ref().map(|p| &p.2).ok_or_else(|| Error::internal("no IR"))?;
         let options = Options { layouts, checksums, written, chunking: self.chunking };
-        output(self.format, ir, description, counts, self.stats(), url, mirror, &self.copied, &options)
+        output(self.format, ir, description, counts, self.stats(), url, &self.copied, &options)
     }
 
     /// Whether the parser found that the file names siblings, once `poll` gave None: it has no
@@ -496,34 +455,18 @@ pub fn parse_counts(description: &mut serde_json::Value) -> serde_json::Value {
     serde_json::Value::Object(counts)
 }
 
-/// The values the view shows (conventions §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>) whose bytes the
-/// parser did not keep,
-/// in the source: (element, offset, length). Each parser holds every such value it
-/// reads; these are read after it.
-pub fn unread_shown(ir: &Ir, profile: &str) -> Vec<(u32, u64, u64)> {
-    (0..ir.len() as u32)
-        .filter(|&i| {
-            let iu = i as usize;
-            ir.space[iu] == 0 && ir.len[iu] > 0 && ir.value_bytes(i).is_none() && crate::mirror::shown(ir, profile, i)
-        })
-        .map(|i| (i, ir.start[i as usize], ir.len[i as usize]))
-        .collect()
-}
-
 /// The output of a parse: the image projection of `format` from the IR and the description, its
 /// arrays sharded as it asked (`shard::apply_all`; ranges adjacent across inner chunks joined
-/// unless `options.checksums`: the host records checksums), the mirror under `refkv_source` when
-/// `mirror`, and a summary with the parser's counts the profile names
-/// (`FileProfile::summary_counts`), the planner's counts, the IR's element count and what the
-/// mirror's table folded. `copied` holds the bytes of the ranges the projection copies (`project::reads`). Last,
+/// unless `options.checksums`: the host records checksums), the references to the source's bytes
+/// under `refkv_source` (`source::write`), and a summary with the parser's counts the profile names
+/// (`FileProfile::summary_counts`), the planner's counts and the IR's element count. `copied` holds the bytes of the ranges the projection copies (`project::reads`). Last,
 /// the output is sealed (`seal::out`), the file its source 0: with its checksums when the host
 /// records them and `written`, the host writing this output as it is; an output a host only builds
 /// another from (`refkv.build.read`, a plugin's base) is not held to the payload limit with
 /// checksums, which the output it writes is.
 #[allow(clippy::too_many_arguments)]
 pub fn output(format: Format, ir: &Ir, description: &serde_json::Value, counts: &serde_json::Value, stats: serde_json::Value,
-              url: &str, mirror: bool, copied: &crate::project::Copied, options: &Options) -> Res<crate::out::Out> {
+              url: &str, copied: &crate::project::Copied, options: &Options) -> Res<crate::out::Out> {
     let Options { layouts, checksums, written, chunking } = *options;
     let mut out = crate::project::project(format, ir, description, url, copied, layouts, &chunking)?;
     crate::shard::apply_all(&mut out, !checksums)?;
@@ -535,40 +478,26 @@ pub fn output(format: Format, ir: &Ir, description: &serde_json::Value, counts: 
         m.insert("planner".into(), stats);
         m.insert("elements".into(), ir.len().into());
     }
-    if mirror {
-        let folded = mirrored(format, ir, description, &mut out)?;
-        if let Some(m) = out.summary.as_object_mut() {
-            m.insert("folded".into(), folded.json());
-        }
-    }
+    crate::source::write(&mut out, ir, description, format.name())?;
     crate::seal::out(&mut out, Some(ir.size), &Default::default(), checksums && written)?;
     Ok(out)
 }
 
-/// Writes to `out` the mirror of a file's IR under `refkv_source`, and what its profile records
-/// beside it from the parser's description (the entries a Zarr v3 or SAFE zip's listing
-/// ignored): what `output` writes there, and what the table folded.
-pub fn mirrored(format: Format, ir: &Ir, description: &serde_json::Value, out: &mut crate::out::Out) -> Res<crate::mirror::Folded> {
-    let folded = crate::mirror::mirror(ir, out, format.name())?;
-    format.profile().mirrored(out, description)?;
-    Ok(folded)
-}
-
 impl Run {
-    /// The IR and the description of a run that is done, shared with the run: what `mirrored`
-    /// reads, for a host that makes the mirror while the run is used elsewhere.
+    /// The IR and the description of a run that is done, shared with the run, for a host that
+    /// uses them while the run is used elsewhere.
     pub fn shared(&self) -> Res<(Arc<Ir>, Arc<serde_json::Value>)> {
         self.parsed()?;
         self.parsed.as_ref().map(|(ir, description, _)| (Arc::clone(ir), Arc::clone(description))).ok_or_else(|| Error::internal("no IR"))
     }
 
-    /// Finishes, projects and mirrors: the output (`output`), for a host that records the
+    /// Finishes and projects: the output (`output`), for a host that records the
     /// ranges' checksums when `checksums`.
-    pub fn into_output(self, url: &str, mirror: bool, checksums: bool) -> Res<crate::out::Out> {
+    pub fn into_output(self, url: &str, checksums: bool) -> Res<crate::out::Out> {
         let (format, chunking) = (self.format, self.chunking);
         let f = self.finish_copied()?;
         let options = Options { layouts: None, checksums, written: true, chunking };
-        output(format, &f.ir, &f.description, &f.counts, f.stats, url, mirror, &f.copied, &options)
+        output(format, &f.ir, &f.description, &f.counts, f.stats, url, &f.copied, &options)
     }
 }
 
@@ -647,14 +576,14 @@ mod tests {
         // the IR is there, shared, and no output can be made of it yet
         let (ir, _) = run.parsed().unwrap();
         let held = Arc::clone(ir);
-        assert_eq!(run.project("u", false, None, false, true).err(), Some(Error::Internal("the run has not read what its projection copies".into())));
+        assert_eq!(run.project("u", None, false, true).err(), Some(Error::Internal("the run has not read what its projection copies".into())));
         run.begin_projection().unwrap();
         run.begin_projection().unwrap(); // asking twice asks for nothing more
         assert!(run.poll().unwrap().is_none());
         assert!(Arc::ptr_eq(run.parsed().unwrap().0, &held));
         // the run is kept: it finishes with the IR it shared
         let f = run.finish_copied().unwrap();
-        assert_eq!((f.ir.len(), f.copied.len(), &f.stats["fill"]["ranges"]), (0, 0, &serde_json::json!(0)));
+        assert_eq!((f.ir.len(), f.copied.len()), (0, 0));
     }
 
     #[test]

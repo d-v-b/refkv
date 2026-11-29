@@ -366,7 +366,7 @@ as gribberish's `north_up` is ([§11](#11-open-questions), item 6).
 ### 2.6 Source metadata
 
 Every byte of every message's sections 1–6 is kept, in the source's IR
-mirror ([conventions §8](../../spec/conventions.md#8-the-ir-mirror)). The
+mirror ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)). The
 mirror is one table, with one row per field holding:
 
 - the message's offset and length, and the field's index within it;

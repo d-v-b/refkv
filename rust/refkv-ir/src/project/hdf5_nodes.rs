@@ -504,7 +504,7 @@ fn xarray_fill(o: &J, of: &Dt) -> Option<J> {
         return None;
     }
     match of.kind {
-        Kind::Float { .. } => Some(json!(crate::mirror::base64(&types::as_f64(&dt, &data)?.to_le_bytes()))),
+        Kind::Float { .. } => Some(json!(crate::text::base64(&types::as_f64(&dt, &data)?.to_le_bytes()))),
         Kind::Int { .. } if types::number(of).is_some() => {
             // the attribute's integer, read exactly (an integer attribute's), or a float's value
             // when it is an integer, exactly (its decimal digits, every one, however large)
@@ -800,7 +800,7 @@ pub fn nodes(description: &J) -> crate::error::Res<Nodes> {
                     own.insert("filters".into(), json!(ds.filters));
                 }
                 if let Some(f) = &ds.fill {
-                    own.insert("fill_value".into(), json!(crate::mirror::base64(f)));
+                    own.insert("fill_value".into(), json!(crate::text::base64(f)));
                 }
                 if !attr_types.is_empty() {
                     own.insert("attributes".into(), J::Object(attr_types));

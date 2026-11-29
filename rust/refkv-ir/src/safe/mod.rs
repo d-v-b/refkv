@@ -5,8 +5,8 @@
 //! - **the directory form**, a store ([`crate::store::StoreParser`]): a store IR whose objects
 //!   are the listing's. The XML documents it reads whole are held (the product and tile
 //!   metadata, and every other XML document of at most 2^16 bytes); the band files, read in
-//!   ranges, are described in place (conventions §8.9
-//!   <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>); every other
+//!   ranges, are described in place (design/IR.md §4
+//!   <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>); every other
 //!   object is referenced.
 //! - **the zip form**, a file ([`crate::Parser`]): a file IR of the `.SAFE.zip`, whose zip
 //!   structures, entries and band files are elements of source 0.
@@ -696,10 +696,6 @@ impl crate::run::FileProfile for Profile {
     }
     fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::safe::project(ir, description, url)
-    }
-    /// Its empty directories and ignored keys beside the mirror, as a SAFE directory's.
-    fn mirrored(&self, out: &mut crate::out::Out, description: &serde_json::Value) -> crate::error::Res<()> {
-        crate::project::store::record_ignored(out, description, "safe")
     }
 }
 

@@ -3,7 +3,7 @@
 A **plugin layout** is the whole output of a zarrify call, written by a program other than
 refkv's profiles: a Python package's plugin, named by the call
 ([spec/zarrify.md §1.7](zarrify.md#17-named-inputs-and-layouts)), builds it from the input as a
-built-in profile's parser read it, its IR ([conventions §8](conventions.md#8-the-ir-mirror)). A
+built-in profile's parser read it, its IR ([design/IR.md](../design/IR.md)). A
 plugin layout is a projection of the IR, as the profile's own output is: neither is built from
 the other, and a plugin is given no output of refkv's. The plugin has total control over the
 output's hierarchy: refkv writes exactly the entries the plugin returns, once it has checked that
@@ -33,7 +33,7 @@ convention, or a map from profile names, file or store profiles (exactly: `ndpi`
 nor `ome-zarr` `zarr2`), to the versions of that profile's convention it reads. Names a refkv's
 registry has no file or store profile of are ignored, and at least one of the names must be one
 it has. A store input's IR is a store IR
-([conventions §8.9](conventions.md#89-stores)); the DICOM store form
+([design/IR.md §4](../design/IR.md#4-store-irs)); the DICOM store form
 ([zarrify/dicom.md §9](zarrify/dicom.md#9-the-store-form)) keeps no IR, and takes no plugin. A call whose input is of a profile or version the plugin
 does not read is a rejection of the layout request ([§6](#6-errors)), made once the input is
 parsed and before anything is built of it.
@@ -54,9 +54,9 @@ several. An input gives, read only:
 - its profile and the version of that profile's convention;
 - its sources, in the IR's order, each url source with its size and pins as refkv found them
   ([zarrify §1.2](zarrify.md#12-input)): one for a file, one for each object of a store or of a
-  file read with those beside it ([conventions §8.9](conventions.md#89-stores));
+  file read with those beside it ([design/IR.md §4](../design/IR.md#4-store-irs));
 - the IR, its elements' paths, kinds, types, extents, values, forms
-  ([conventions §8.5](conventions.md#85-forms-and-recipes)), targets and data members, and its
+  ([design/IR.md §2](../design/IR.md#2-forms-and-recipes)), targets and data members, and its
   stored arrays and chunk map ([stored-array.md](stored-array.md));
 - the **reference** of an IR element (or of a data member of one): a range of the source that
   holds its bytes, or, when its form has a recipe, the parts of the recipe. An alias is read by
@@ -191,7 +191,7 @@ parameters the section rejects.
 |---|---|
 | a TIFF IFD's data type, from SampleFormat and BitsPerSample | [tiff.md §4.3](zarrify/tiff.md#43-data-types-and-codecs) (the `format` and `image` roles) |
 | a TIFF IFD's codecs | [tiff.md §4.3](zarrify/tiff.md#43-data-types-and-codecs) (`format`, `image`, `samples`, `predictor`); EER's for a chunk shape the plugin gives, as its codec decodes one |
-| a TIFF IFD's byte order, its own file's header's | [tiff.md §5.1](zarrify/tiff.md#51-elements) |
+| a TIFF IFD's byte order, its own file's header's | [TIFF's source model](../design/source-models/tiff.md#elements) |
 | a CZI subblock form's codecs | [czi.md §3.1](zarrify/czi.md#31-pixel-types-and-codecs) |
 | a VSI tile file's codec | [vsi.md §4.1](zarrify/vsi.md#41-the-pyramid) |
 | a DICOM frame's codec, by its transfer syntax | [dicom.md §2.1](zarrify/dicom.md#21-transfer-syntax) |

@@ -1,12 +1,12 @@
 //! The OME layer of the Zarr v2 store format (src/ome_zarr.rs): every OME-Zarr fixture store it
-//! accepts is OME-Zarr's, with a mirror that is canonical and rebuilds each held document byte
-//! for byte; a Zarr v2 store that does not declare OME-NGFF 0.4 stays Zarr v2's; one test per
+//! accepts is OME-Zarr's, a valid store IR whose leaves rebuild each held document byte for byte
+//! and whose output references the store's objects; a Zarr v2 store that does not declare OME-NGFF 0.4 stays Zarr v2's; one test per
 //! rejected fixture (each the role of `schema/ome-zarr.json`, or the Zarr v2 rule, that
 //! rejects it); and the hostile probes.
 
 mod common;
 
-use common::{drive, listing, walk};
+use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::path::{Path, PathBuf};
 use refkv_ir::store::{run_store, store_output, StoreFormat};
 
@@ -14,12 +14,21 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-/// The output of the store in `dir`, mirrored, or its rejection.
-fn output(dir: &Path) -> refkv_ir::error::Res<refkv_ir::out::Out> {
+/// The store in `dir`: its files, and the output of the store and its IR, or its rejection.
+type Zarrified = (std::collections::BTreeMap<String, Vec<u8>>, refkv_ir::error::Res<(refkv_ir::out::Out, refkv_ir::ir::Ir)>);
+
+fn zarrified(dir: &Path) -> Zarrified {
     let files = walk(dir);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let (ir, facts, stats, read) = run_store(StoreFormat::Zarr2, listing(&files), &|k| bytes[k].clone())?;
-    store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://example.org/s/", true, false)
+    let r = run_store(StoreFormat::Zarr2, listing(&files), &|k| bytes[k].clone()).and_then(|(ir, facts, stats, read)| {
+        Ok((store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://example.org/s/", false)?, ir))
+    });
+    (files, r)
+}
+
+/// The output of the store in `dir`, or its rejection.
+fn output(dir: &Path) -> refkv_ir::error::Res<refkv_ir::out::Out> {
+    zarrified(dir).1.map(|r| r.0)
 }
 
 fn stores(format: &str) -> Vec<PathBuf> {
@@ -28,28 +37,23 @@ fn stores(format: &str) -> Vec<PathBuf> {
     v
 }
 
+/// Every OME-Zarr fixture store but the rejected ones is accepted as OME-Zarr's: its IR is valid,
+/// its objects are the store's files and its held documents rebuild from their leaves, and its
+/// output references the store's objects.
 #[test]
-fn accepted_stores_mirror_and_rebuild_their_documents() {
+fn accepted_stores_are_valid_store_irs_that_rebuild_their_documents() {
     let mut accepted = 0;
     for dir in stores("ome-zarr") {
         let name = dir.file_name().unwrap().to_str().unwrap().to_string();
-        match output(&dir) {
+        let (files, r) = zarrified(&dir);
+        match r {
             Err(m) => assert!(name.contains("reject"), "{name}: {m}"),
-            Ok(out) => {
+            Ok((out, ir)) => {
                 assert!(!name.contains("reject"), "{name} was accepted");
                 assert_eq!(out.summary["format"], "ome-zarr", "{name}");
-                let entries: std::collections::HashMap<&str, &Vec<u8>> = out.entries.iter().map(|(k, v)| (k.as_str(), v)).collect();
-                let get = |k: &str| entries.get(k).map(|v| v.to_vec());
-                for (key, n, b) in refkv_ir::mirror::rebuild_store(&get).unwrap() {
-                    if let Some(b) = b {
-                        assert_eq!(b, std::fs::read(dir.join(&key)).unwrap(), "{name}: {key}");
-                        assert_eq!(b.len() as u64, n);
-                    }
-                }
-                let mut never = |_: u64, _: u64| -> refkv_ir::error::Res<Vec<u8>> { panic!("a store's mirror reads no source") };
-                assert_eq!(refkv_ir::mirror::canonical_problem(&get, &mut never), None, "{name}");
-                let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-                assert_eq!(refkv_ir::mirror::view_problem(&keys, &get, &mut never), None, "{name}");
+                refkv_ir::check::check(&ir).unwrap_or_else(|e| panic!("{name}: {e}"));
+                assert!(!assert_store_rebuilt(&ir, &files).is_empty(), "{name}");
+                assert_source_referenced(&out, &ir, "ome-zarr");
                 accepted += 1;
             }
         }
@@ -98,9 +102,9 @@ fn every_rejection_fixture_has_a_test() {
 }
 
 // ---- hostile probes (in the style of python/tests/ir/gen_probes.py): each store is refused
-// or accepted, in bounded time and with a bounded mirror
+// or accepted, in bounded time
 
-/// The output of a store held in memory (key -> bytes), mirrored, or its rejection, and the time.
+/// The output of a store held in memory (key -> bytes), or its rejection, and the time.
 fn output_of(objects: &[(String, Vec<u8>)]) -> (Result<refkv_ir::out::Out, String>, std::time::Duration) {
     let mut keys: Vec<(String, u64)> = objects.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
     keys.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
@@ -108,7 +112,7 @@ fn output_of(objects: &[(String, Vec<u8>)]) -> (Result<refkv_ir::out::Out, Strin
     let k2 = keys.clone();
     let t = std::time::Instant::now();
     let r = run_store(StoreFormat::Zarr2, keys, &|k| by[k2[k].0.as_str()].clone())
-        .and_then(|(ir, facts, stats, read)| store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://example.org/s/", true, false))
+        .and_then(|(ir, facts, stats, read)| store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://example.org/s/", false))
         .map_err(String::from);
     (r, t.elapsed())
 }
@@ -226,7 +230,7 @@ fn probe_a_label_image_that_is_its_own_source_is_accepted() {
 }
 
 #[test]
-fn probe_many_chunk_objects_fold_into_few_rows() {
+fn probe_many_chunk_objects_are_zarrified_in_bounded_time() {
     // huge counts: 200 x 500 chunk objects of one array, flat keys
     let mut objects = image("", &["0"]);
     objects[2] = doc("0/.zarray", serde_json::json!({"zarr_format": 2, "shape": [400, 1000], "chunks": [2, 2], "dtype": "|u1",
@@ -239,8 +243,6 @@ fn probe_many_chunk_objects_fold_into_few_rows() {
     let (r, t) = output_of(&objects);
     let out = r.unwrap();
     assert_eq!(out.summary["chunks"], 100_000);
-    let rows = out.summary["folded"]["stored"].as_u64().unwrap_or(u64::MAX);
-    assert!(rows < 1000, "{}", out.summary["folded"]);
     assert!(t.as_secs() < 30, "{t:?}");
 }
 
@@ -255,23 +257,18 @@ fn probe_an_object_beside_a_directory_of_its_name_is_accepted() {
 
 #[test]
 fn ignored_keys_are_refkv_source_metadata() {
-    // the recorded ignored keys sit beside the mirror's description, sorted by their bytes
+    // the recorded ignored keys are refkv_source's source metadata, sorted by their bytes
     let objects = image("", &["0"]);
     let keys: Vec<(String, u64)> = objects.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
     let mut r = refkv_ir::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
     r.ignore(vec!["z/./a".into(), "donn\u{e9}es/./x".into()], Vec::new()).unwrap();
     let bytes: Vec<&[u8]> = objects.iter().map(|o| o.1.as_slice()).collect();
     drive(&mut r, &bytes).unwrap();
-    let out = r.into_output("https://example.org/s/", true, false).unwrap();
+    let out = r.into_output("https://example.org/s/", false).unwrap();
     assert!(!out.entries.iter().any(|e| e.0 == "refkv_source/ignored.json"));
     let doc: serde_json::Value = serde_json::from_slice(&out.entries.iter().find(|e| e.0 == "refkv_source/zarr.json").unwrap().1).unwrap();
     let own = &doc["attributes"]["refkv_zarrified"]["ome-zarr"];
     assert_eq!(own["ignored"], serde_json::json!(["donn\u{e9}es/./x", "z/./a"]));
-    assert!(own["ir"].is_object());
-    // the mirror is canonical with its ignored keys beside it
-    let get = |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone());
-    let mut never = |_: u64, _: u64| -> refkv_ir::error::Res<Vec<u8>> { panic!("a store's mirror reads no source") };
-    assert_eq!(refkv_ir::mirror::canonical_problem(&get, &mut never), None);
 }
 
 #[test]

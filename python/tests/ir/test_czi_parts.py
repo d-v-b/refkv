@@ -1,6 +1,6 @@
 """A CZI image across numbered files (spec/zarrify/czi.md §7.9
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>): each input's array
-read back through zarr-python, its sources and its mirror, from a local directory and over HTTP. The
+read back through zarr-python, its sources and the references to its files, from a local directory and over HTTP. The
 rejections are in conformance/zarrify/rejects/czi.json."""
 
 from __future__ import annotations
@@ -13,10 +13,9 @@ from types import ModuleType
 import numpy as np
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT
+from ir_helpers import FIXTURES, ROOT, unreferenced
 
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray
 from refkv.build import read as read_input
 from refkv.host.beside import VsiFiles
@@ -74,24 +73,22 @@ def read(out, tmp_path: Path, directory: Path = CZI) -> zarr.Group:
     ("czi_parts_stopped.czi", [], planes(2)),
 ])
 def test_an_image_across_files_is_read_as_a_store(name, parts, want, tmp_path):
-    """Its array is the subblocks' wherever they lie; every file is an object the mirror describes
-    in place, from its own bytes, and each that holds a subblock a source of the archive."""
+    """Its array is the subblocks' wherever they lie; every file is referenced whole, from its own
+    URL, by a chunk or under `refkv_source/objects/`, and so is a source of the archive."""
     fmt, out = zarrify(str(CZI / name))
     assert fmt == "czi"
     assert isinstance(out, StoreIrOutput)
     assert set(out.sizes) == {name, *parts}
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k for k, _, _ in rebuilt} == {name, *parts}
-    assert all(held is None for _, _, held in rebuilt)
-    assert all(size == (CZI / key).stat().st_size for key, size, _ in rebuilt)
+    assert all(size == (CZI / key).stat().st_size for key, size in out.sizes.items())
+    assert unreferenced(out) == []
     root = read(out, tmp_path)
     assert at(root.attrs, "refkv_zarrified", "czi", "parts") == parts
     assert np.array_equal(ndarray(root.get_array("0/0")[...]), want)
 
 
 def test_a_complete_file_stays_a_file_input(tmp_path):
-    """A file whose directory has every plane its XML says probes nothing, and its mirror is a file
-    IR's; so is one whose XML gives no size."""
+    """A file whose directory has every plane its XML says probes nothing, and its output is a file
+    input's; so is one whose XML gives no size."""
     for name in ("czi_gray8_single.czi", "czi_parts_stranger(1).czi"):
         fmt, out = zarrify(str(CZI / name))
         assert fmt == "czi"

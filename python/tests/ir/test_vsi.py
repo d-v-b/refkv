@@ -1,7 +1,7 @@
 """The VSI IR: the Rust parser and its schema, the image projection (spec/zarrify/vsi.md)
 against the synthetic slides' known pixels (fixtures/vsi/expected, the arrays the generator
 encoded into the tile files) and, when a JVM and Bio-Formats are at hand, against Bio-Formats
-(bioio-bioformats), the independent reader; the mirror's rebuild of every file; the inputs the
+(bioio-bioformats), the independent reader; the references to every file; the inputs the
 profile rejects; and the host's side: the tile files probed beside the `.vsi` file, from a local
 directory and over HTTP, where a missing file is a 404. VSI has no frozen Python reference.
 
@@ -20,10 +20,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT
+from ir_helpers import FIXTURES, ROOT, unreferenced
 
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
 from refkv.host import object_url
 from refkv.host.beside import VsiFiles, split_input
@@ -69,11 +68,11 @@ def zarrified(path: Path, url: str | None = None) -> tuple[StoreIrOutput, zarr.G
 
 
 @pytest.mark.parametrize("path", SLIDES, ids=lambda p: p.name)
-def test_slides_match_their_known_pixels_and_rebuild(path, tmp_path):
+def test_slides_match_their_known_pixels_and_reference_every_file(path, tmp_path):
     """Every stack's level 0 is the array the generator encoded (missing tiles the background),
     read back through zarr-python; the root is a bioformats2raw layout whose series are the
-    stacks with pixels then the macro image; every file of the input is rebuilt from the mirror
-    alone (the files are described in place: from their own bytes, nothing held)."""
+    stacks with pixels then the macro image; every file of the input is referenced whole, by a chunk
+    or under `refkv_source/objects/`."""
     out, root = zarrified(path)
     assert root.attrs["ome"] == {"version": "0.5", "bioformats2raw.layout": 3}
     images = [mapping(im) for im in sequence(out.summary["images"])]
@@ -96,14 +95,10 @@ def test_slides_match_their_known_pixels_and_rebuild(path, tmp_path):
         assert np.array_equal(got, want), im["name"]
         checked += 1
     assert checked == len([im for im in images if im["source"] == "tiles"])
-    # the rebuild: every object from its own bytes, through the mirror's table
-    rebuilt = _core.rebuild_store(out.entries.get)
-    files = {k: path.parent / k for k, _, _ in rebuilt}
-    assert set(files) == set(out.sizes)
-    assert path.name in files
-    for key, size, held in rebuilt:
-        assert held is None, key  # described in place: nothing held
-        assert size == files[key].stat().st_size, key
+    # every file of the input, referenced whole
+    assert path.name in out.sizes
+    assert out.sizes == {k: (path.parent / k).stat().st_size for k in out.sizes}
+    assert unreferenced(out) == []
     out.write(str(tmp_path / "a.vzip"))
 
 
@@ -259,7 +254,7 @@ LEFT_OUT = {
 @pytest.mark.parametrize("name", LEFT_OUT)
 def test_a_slide_keeps_its_pyramid_when_an_ifd_image_is_left_out(name, tmp_path):
     """The root records the image left out and why; the pyramid is the one image, its pixels the
-    generator's; every file is still rebuilt from the mirror, the IFD left out included."""
+    generator's; every file is still referenced whole, the one of the IFD left out included."""
     path = VSI / f"vsi_left_out_{name}.vsi"
     out, root = zarrified(path)
     assert at(root.attrs, "refkv_zarrified", "vsi", "not_presented") == LEFT_OUT[name]
@@ -270,8 +265,8 @@ def test_a_slide_keeps_its_pyramid_when_an_ifd_image_is_left_out(name, tmp_path)
     want = expected_array(path.stem, 10002)
     assert want is not None
     assert np.array_equal(ndarray(root.get_array("0/0")[...]), want[0, 0, 0])
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k: size for k, size, _ in rebuilt} == {k: (VSI / k).stat().st_size for k in out.sizes}
+    assert out.sizes == {k: (VSI / k).stat().st_size for k in out.sizes}
+    assert unreferenced(out) == []
     out.write(str(tmp_path / "a.vzip"))
 
 
@@ -291,7 +286,7 @@ def test_a_slide_whose_one_image_is_left_out_has_no_image():
                                                        ("vsi_bmp", "imagecodecs_bmp", ["R", "G", "B"])])
 def test_png_and_bmp_tiles_are_chunks_of_their_codecs(name, codec, labels):
     """Their first stack: three samples, `transpose` then the codec, and whatever
-    `component_order` says the decoder gives red first; test_slides_match_their_known_pixels_and_rebuild
+    `component_order` says the decoder gives red first; test_slides_match_their_known_pixels_and_reference_every_file
     reads every stack back through the codec."""
     out, root = zarrified(VSI / f"{name}.vsi")
     assert [c["name"] for c in json.loads(out.entries["0/0/zarr.json"])["codecs"]] == ["transpose", codec]

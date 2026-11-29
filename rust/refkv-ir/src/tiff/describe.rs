@@ -10,7 +10,7 @@
 //! projection's.
 
 use super::*;
-use crate::mirror::base64;
+use crate::text::base64;
 use crate::text::text_json;
 
 /// The description's form of a loaded value: integers as a list, a rational as `[numerator,

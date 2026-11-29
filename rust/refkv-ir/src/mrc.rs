@@ -1,7 +1,7 @@
 //! A sans-IO parser of MRC2014 files (CCP4 maps, image stacks, volumes and volume stacks)
 //! into the IR (spec/zarrify/mrc.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#8-mrc-profile>, and the
-//! source model of §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#53-elements>).
+//! source model of design/source-models/mrc.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mrc.md>).
 //!
 //! One round: the 1024-byte header. The schema (`schema/mrc.json`) holds every check, in
 //! the profile's order. The IR is the header (one record value), the extended header
@@ -227,7 +227,7 @@ impl Mrc {
             gzip,
         };
         // its type as the header's mode gives it, not an output's data type, which is its
-        // projection's (§5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#53-elements>)
+        // projection's (design/source-models/mrc.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mrc.md>)
         let geometry = match bits {
             Some(k) => json!({"mode": code, "samples": 1, "bits": k}),
             None => json!({"mode": code, "samples": 1}),

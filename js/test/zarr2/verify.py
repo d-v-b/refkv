@@ -10,9 +10,9 @@ fixture directory by zarr-python as Zarr v2 (`zarr_format=2`, which reads
 and fill value. Zero-size chunk objects have no entry (spec/zarrify.md §1.4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>),
 so the reference reads a copy of the store without them (zarr-python fails on
-them); their keys are listed with the empty objects (the IR's mirror lists them as objects of size
-0, and rebuilds every document it holds, which must be the store's). Each object under
-`refkv_source/objects/` must read as the store's object at its unescaped key,
+them); their keys are listed with the empty objects. Every other object must be referenced whole
+(spec/zarrify.md §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>):
+each object under `refkv_source/objects/` must read as the store's object at its unescaped key,
 none may open as a Zarr node, and the keys listed as empty must be exactly
 the store's empty objects, and none listed as ignored (spec/zarrify/zarr2.md §5
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
@@ -28,7 +28,6 @@ Usage: uv run python js/test/zarr2/verify.py [<store dir> ...]
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 import re
@@ -41,7 +40,6 @@ from pathlib import Path
 
 import numpy as np
 import zarr
-from zarr.core.buffer import default_buffer_prototype
 from zarr.storage import FsspecStore, LocalStore
 
 HERE = Path(__file__).parent
@@ -51,11 +49,10 @@ sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
 from proxy import Proxy  # noqa: E402
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers zlib)
-from refkv import _core  # noqa: E402
 from refkv._narrow import ndarray  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, OBJECTS, run, store_objects, store_source_problems  # noqa: E402
 
 NUMCODECS = {"blosc": {"id", "cname", "clevel", "shuffle", "blocksize"}, "zlib": {"id", "level"},
              "gzip": {"id", "level"}, "zstd": {"id", "level", "checksum"}, "lz4": {"id", "acceleration"},
@@ -65,7 +62,7 @@ NUMCODECS = {"blosc": {"id", "cname", "clevel", "shuffle", "blocksize"}, "zlib":
 def arrays_of(out: Path) -> list[str]:
     z = zipfile.ZipFile(out)
     return sorted(name[: -len("zarr.json")].rstrip("/") for name in z.namelist()
-                  if name.endswith("zarr.json") and not name.startswith("refkv_source/")  # the mirror's arrays
+                  if name.endswith("zarr.json") and not name.startswith("refkv_source/")  # the source's bytes
                   and json.loads(z.read(name)).get("node_type") == "array")
 
 
@@ -83,85 +80,30 @@ def same(got, want) -> bool:
             and np.array_equal(got, want, equal_nan=got.dtype.kind in "fcmM"))
 
 
-# A last segment escaped with ~ (spec/zarrify/zarr2.md §5
+# A Zarr node document's name, which no key under refkv_source/objects/ ends with (spec/zarrify/zarr2.md §5
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
 # spec/zarrify/n5.md §6
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
-ESCAPED = re.compile(r"(?:zarr\.json|\.zarray|\.zgroup)~+\Z")
 NODE_NAME = re.compile(r"(?:zarr\.json|\.zarray|\.zgroup)\Z")
 
 
 def objects_problems(store_dir: Path, out: Path) -> list[str]:
-    """The other objects and the empty ones against the store (spec/zarrify/zarr2.md §5
+    """The store's objects against the archive (spec/zarrify/zarr2.md §5
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
     spec/zarrify/n5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>): each entry
-    under refkv_source/objects/ is its object, whose key
-    is the entry's with one ~ taken off an escaped last segment; no Zarr node opens there; and
-    every key listed as empty is an object of size 0."""
-    problems = []
-    names = zipfile.ZipFile(out).namelist()
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>): each is
+    referenced whole, an entry under refkv_source/objects/ is its object (`store_source_problems`),
+    the keys listed as empty are the store's empty objects and none is listed as ignored (a
+    directory has none); and no Zarr node opens under refkv_source/objects/."""
+    problems = store_source_problems(out, store_objects(store_dir))
     vz = refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES)
-    kept = [n for n in names if n.startswith("refkv_source/objects/")]
-
-    async def read_all():
-        out = []
-        for n in kept:
-            b = await vz.get(n, default_buffer_prototype())
-            if b is None:
-                raise KeyError(n)
-            out.append(b.to_bytes())
-        return out
-
-    for name, data in zip(kept, asyncio.run(read_all()), strict=True):
-        key = name.removeprefix("refkv_source/objects/")
-        last = key.rpartition("/")[2]
-        if NODE_NAME.match(last):
-            problems.append(f"{name}: a node document's name, not escaped")
-        key = key[:-1] if ESCAPED.match(last) else key
-        if not (store_dir / key).is_file() or (store_dir / key).read_bytes() != data:
-            problems.append(f"{name}: not the object {key}")
+    kept = [n for n in zipfile.ZipFile(out).namelist() if n.startswith(OBJECTS)]
+    problems += [f"{n}: a node document's name, not escaped" for n in kept if NODE_NAME.match(n.rpartition("/")[2])]
     for d in sorted({"/".join(n.split("/")[:i]) for n in kept for i in range(2, n.count("/") + 1)}):
         for fmt in (None, 2, 3):
             with contextlib.suppress(Exception):  # not a node, as it should be
                 zarr.open(vz, path=d, mode="r", zarr_format=fmt)
                 problems.append(f"{d} opens as a Zarr node (zarr_format={fmt})")
-    own = {}
-    if "refkv_source/zarr.json" in names:
-        attrs = json.loads(zipfile.ZipFile(out).read("refkv_source/zarr.json"))["attributes"].get("refkv_zarrified", {})
-        own = next(iter(attrs.values()), {})
-    if "refkv_source/empty.json" in names:
-        own = json.loads(zipfile.ZipFile(out).read("refkv_source/empty.json"))
-    if isinstance(own, dict) and "ir" in own:
-        # a store IR's mirror (spec/zarrify/zarr2.md §4.1
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#41-elements>): it lists
-        # every object with its size, the empty ones included, and rebuilds each document it holds
-        z = zipfile.ZipFile(out)
-        try:
-            rebuilt = _core.rebuild_store(lambda k: z.read(k) if k in names else None)
-        except Exception as e:  # noqa: BLE001 - a broken mirror is a problem to report
-            return [*problems, f"the mirror does not rebuild: {e}"]
-        files = {f.relative_to(store_dir).as_posix(): f for f in store_dir.rglob("*") if f.is_file()}
-        if {k: n for k, n, _ in rebuilt} != {k: f.stat().st_size for k, f in files.items()}:
-            problems.append("the mirror's listing is not the store's")
-        problems += [f"{k}: the mirror's bytes are not the object's" for k, _, b in rebuilt
-                     if b is not None and (k not in files or files[k].read_bytes() != b)]
-        source = own
-        own = {"empty": sorted((k for k, n, _ in rebuilt if n == 0), key=lambda k: k.encode())}
-        if "ignored" in source:
-            own["ignored"] = source["ignored"]
-    empty = own.get("empty", [])
-    for key in empty:
-        if not (store_dir / key).is_file() or (store_dir / key).stat().st_size:
-            problems.append(f"empty {key} is not an empty object")
-    # Every empty object, an empty chunk object included, is listed (a directory has no ignored keys).
-    zero = {f.relative_to(store_dir).as_posix() for f in store_dir.rglob("*") if f.is_file() and not f.stat().st_size}
-    if zero != set(empty):
-        problems.append(f"empty objects not listed: {sorted(zero - set(empty))[:3]}")
-    if "ignored" in own:
-        problems.append(f"ignored keys from a directory: {own['ignored'][:3]}")
-    if empty != sorted(empty, key=lambda k: k.encode()):
-        problems.append("the empty keys are not in UTF-8 byte order")
     return problems
 
 

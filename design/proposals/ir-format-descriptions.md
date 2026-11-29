@@ -302,8 +302,8 @@ Their spec edits, each to a sentence the plan would otherwise contradict:
 - **[§7](../../spec/stored-array.md#7-the-formats).** One heading per format, in the order of [§The
   formats](#the-formats), each holding a line that the format is not described yet, so that each
   format PR fills its own heading and none appends to the end of the file.
-- **Conventions.** [§8.5](../../spec/conventions.md#85-forms-and-recipes)'s derived-form members
-  gain the prefix length, and [§8.8](../../spec/conventions.md#88-canonical-form) changes as
+- **Conventions.** [§8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)'s derived-form members
+  gain the prefix length, and [§8.8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form) changes as
   [§Gzipped files](#gzipped-files) says.
 
 ### A codec sees the unit's shape
@@ -933,7 +933,7 @@ with `header` and the voxels in its derived space, as
 [ir-array-model.md](ir-array-model.md#the-description) planned and as a `.fits.gz` already has.
 Validating the mirror's view of the header re-derives the stream, while the parser reads only its
 start. Validation re-derives a space with `Transform::rederive`, which decodes the whole stream, and
-[conventions §8.8](../../spec/conventions.md#88-canonical-form) allows `deflate` no shown values, so
+[conventions §8.8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form) allows `deflate` no shown values, so
 step 0 revises both: the gunzip and `deflate` forms gain an optional prefix length, the whole stream
 when absent (as a `.fits.gz`'s stays), and a `deflate` space may hold shown values. The prefix is a
 value of the source alone, the inflated offset where the array's data begins (NIfTI's `vox_offset`,

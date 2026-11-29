@@ -1,16 +1,16 @@
 //! The GRIB parser (src/grib/; spec/zarrify/grib.md): every input it accepts is a valid store IR
 //! whose objects (the GRIB file, described in place, and an index beside it, held) rebuild from
-//! their leaves, whose mirror is canonical and whose view is the one it rebuilds; its index is a
-//! hint, so an input zarrifies the same with or without it; its fields are laid out as the
+//! their leaves, and whose output references the source's bytes; its index is a hint, so an input zarrifies the same with or without it; its fields are laid out as the
 //! convention says (the values are checked against ecCodes by python/tests/ir/test_grib.py); and
 //! one test per rejected fixture (each the role the schema names), the run driven as a host
 //! drives it, its probe answered from the fixture directory.
+
+mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_ir::check;
 use refkv_ir::ir::{Ir, OBJECT};
-use refkv_ir::mirror::{canonical_problem, load, table_from_out, view_problem};
 use refkv_ir::out::{Out, Part};
 use refkv_ir::store::{StoreFormat, StoreRun};
 use serde_json::Value as J;
@@ -39,7 +39,7 @@ fn run_files(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> refkv_ir::error
         }
     }
     let (ir, facts, stats, read) = run.finish()?;
-    let out = refkv_ir::store::store_output(StoreFormat::Grib, &ir, &facts, stats, &read, "https://example.org/grib/", true, false)?;
+    let out = refkv_ir::store::store_output(StoreFormat::Grib, &ir, &facts, stats, &read, "https://example.org/grib/", false)?;
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
     files.retain(|k, _| objects.contains(k));
     Ok((out, ir, files))
@@ -71,13 +71,14 @@ pub fn doc(out: &Out, k: &str) -> J {
 }
 
 /// The GRIB file (the root's source) is described in place and referenced; an index is held and
-/// not referenced; the leaves rebuild every file from its own bytes, the mirror is canonical and
-/// its view is the one the table and the files give, and every reference lies within the file.
+/// not referenced by the fields; the leaves rebuild every file from its own bytes, the output
+/// references the source's bytes, and every reference lies within a file of the input.
 pub fn check_input(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &Ir) {
     check::check(ir).unwrap_or_else(|m| panic!("{path:?}: {m}"));
     let src = ir.sources();
     assert_eq!(src.objects.len(), files.len(), "{path:?}");
-    let referenced: std::collections::HashSet<&str> = out.refs.iter().flat_map(|r| &r.1)
+    // the fields' references: those outside `refkv_source`
+    let referenced: std::collections::HashSet<&str> = out.refs.iter().filter(|r| !r.0.starts_with("refkv_source/")).flat_map(|r| &r.1)
         .filter_map(|p| if let Part::Obj(k, _, _) = p { Some(k.as_str()) } else { None }).collect();
     let root = doc(out, "zarr.json");
     let url = root["attributes"]["refkv_zarrified"]["source"]["url"].as_str().unwrap();
@@ -103,19 +104,7 @@ pub fn check_input(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir
     for (k, b) in files {
         assert!(rebuilt.get(k).is_some_and(|r| r == b), "{path:?}: {k} is not rebuilt");
     }
-    let get = entry(out);
-    let back = load(&table_from_out(out).unwrap(), &mut |_, _| Err(refkv_ir::error::Error::Internal("no source".into()))).unwrap_or_else(|e| panic!("{path:?}: {e}"));
-    assert_eq!(back.len(), ir.len(), "{path:?}");
-    let bsrc = back.sources();
-    let mut read = |v: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> {
-        let (o, base) = bsrc.at(&back, v).ok_or_else(|| refkv_ir::error::Error::Internal("no object at that virtual offset".into()))?;
-        let x = (v - base) as usize;
-        let b = &files[&back.key(o)];
-        b.get(x..x + n as usize).map(|s| s.to_vec()).ok_or_else(|| refkv_ir::error::Error::Internal(format!("[{x}, {}) runs past {:?}", x + n as usize, back.key(o))))
-    };
-    assert_eq!(canonical_problem(&get, &mut read), None, "{path:?}");
-    let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-    assert_eq!(view_problem(&keys, &get, &mut read), None, "{path:?}");
+    common::assert_source_referenced(out, ir, "grib");
     for (k, parts) in &out.refs {
         for p in parts {
             if let Part::Obj(key, o, n) = p {
@@ -129,11 +118,11 @@ pub fn check_input(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir
 /// An output's documents and references.
 type Layout = (Vec<(String, Vec<u8>)>, Vec<(String, Vec<Part>)>);
 
-/// The output's documents and references, but the mirror's (which holds the index when there is
-/// one) and the summary's counts.
+/// The output's documents and references, but `refkv_source`'s (which references the index when
+/// there is one) and the root's (which holds the summary's counts).
 fn layout(out: &Out) -> Layout {
     let keep = |k: &str| !k.starts_with(refkv_ir::out::SOURCE_NODE) && k != "zarr.json";
-    (out.entries.iter().filter(|e| keep(&e.0)).cloned().collect(), out.refs.clone())
+    (out.entries.iter().filter(|e| keep(&e.0)).cloned().collect(), out.refs.iter().filter(|r| keep(&r.0)).cloned().collect())
 }
 
 /// The accepted fixtures, and any GRIB files named by `REFKV_GRIB` (a path list, for files that

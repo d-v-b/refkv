@@ -33,7 +33,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json#/attributes/refkv_zarrified/nrrd` | attribute | [`NrrdRoot`](#type-nrrdroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`NrrdArray`](#type-nrrdarray) | the data's values ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`NrrdChunk`](#type-nrrdchunk) or [`NrrdGzipChunk`](#type-nrrdgzipchunk) | every chunk of the array ([§8.5](#85-chunks)): an `NrrdChunk` for the raw encoding, the one `NrrdGzipChunk` for the gzip encoding |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror, a store IR ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s; a detached header's file, held, is under `refkv_source/ir/held/**` |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | each file read that no other entry references whole ([conventions §8](../conventions.md#8-the-sources-bytes)): the header file (which holds the data for an attached header), and a detached header's data file unless its one chunk references it whole |
 
 | placeholder | value |
 |---|---|
@@ -41,8 +41,8 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the header file's URL
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the header file's URL
 as `source.url` (the object URL of its key in the store,
 [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) and its source metadata of
 [§5.1](#51-the-root) as the member `"nrrd"`. Its CMO is:
@@ -293,8 +293,9 @@ none.
 
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes)) is an object
 with the members of [§5.1](#51-the-root), in that order, translated by
-[conventions §6](../conventions.md#6-source-metadata-as-json). Everything the files hold is on
-`refkv_source`, the input's **IR mirror** ([§5.2](#52-the-ir-mirror)).
+[conventions §6](../conventions.md#6-source-metadata-as-json). Everything else the files hold is in
+their bytes, which the hierarchy references under `refkv_source/objects/`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -324,41 +325,6 @@ who needs, say, a diffusion scan's gradients (key/value pairs such as `DWMRI_gra
 measurement frame, or the full orientation of an oblique volume finds it here, as the header
 wrote it. The other members are derived from them, so that a reader need not repeat the rules of
 [§3](#3-data-types-and-encodings) and [§4](#4-the-image).
-
-### 5.2 The IR mirror
-
-`refkv_source` is the input's **IR mirror** ([conventions §8](../conventions.md#8-the-ir-mirror)),
-a **store IR** ([conventions §8.9](../conventions.md#89-stores)) whose objects are the files the
-profile read. Its leaves partition each object. A file the chunks reference is **described in
-place**: its bytes stay in the file, which is a source of the archive ([§8.5](#85-chunks)), and
-the table holds none of them. A file no chunk references, and so no source names, is **held**:
-the table holds its bytes (`refkv_source/ir/held`), as a store's documents are held
-([conventions §8.9](../conventions.md#89-stores)), so that the mirror alone rebuilds it.
-
-| object | key | in the mirror |
-|---|---|---|
-| an attached header's file, which holds the data | its key | described in place |
-| a detached header's file | its key | held |
-| a detached header's data file | its key below the header's directory ([§8.3](#83-the-data-file)) | described in place |
-
-The view, `refkv_source/tree`, shows the header's lines; the data and the gaps are not shown.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root ([conventions §8.1](../conventions.md#81-elements)), whose
-children are the objects and directories; the paths below are relative to each object. Types are
-those of [conventions §8.6](../conventions.md#86-types).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `lines/<i>` | value | `ascii[k]` | in the header file: line `i` of the header, its line end included (`k` bytes): the magic first, the blank line last when one ends the header |
-| `data` | data | | in the data's file (the header file for an attached header, the data file for a detached one): `(D, B)` for the raw encoding, `(D, size − D)`, the stream to the file's end, for the gzip encoding ([§8.4](#84-the-data)); its form `{"geometry": {"type": T, "shape": S}, "codec": {"encoding": E, "endian": e}, "recipe": [["src", 0, null]]}`, `T` the `type` field's descriptor, trimmed, in lower case (a name of [§3](#3-data-types-and-encodings)'s table, not a Zarr data type, which is the projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), `S` the shape of `V` ([§4.1](#41-the-array)) and `endian` present when the header has an `endian` field |
-| `gaps/<offset>` | gap | | bytes no other element claims: the lines and bytes line skip and byte skip pass over, the bytes after the data, and a detached header's bytes after its blank line |
-
-### 5.4 Equivalence
-
-The elements are determined by the files. Hierarchies of one input are compared entry for entry,
-`refkv_source` included ([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -428,8 +394,9 @@ of the file, the data after the header's 241 bytes.
 The detached header `fixtures/nrrd/nrrd_detached_gzip.nhdr` names the data file
 `./nrrd_detached_gzip_files/data.raw.gz`, whose first line its `line skip: 1` passes over: the
 array's one chunk is the range `(8, 140)` of the object `nrrd_detached_gzip_files/data.raw.gz`,
-the gzip stream to the file's end, its codecs `bytes` and `gzip`; the archive's one url source is
-that file's URL, and the root's `source.url` the header's.
+the gzip stream to the file's end, its codecs `bytes` and `gzip`; the archive's url sources are
+that file's URL and the header's, which `refkv_source/objects/nrrd_detached_gzip.nhdr` references
+whole, and the root's `source.url` is the header's.
 
 ## 7. What the layout does not express
 
@@ -470,7 +437,7 @@ the header file's object URL.
 The header file is read from its start: its first `min(size, 65536)` bytes, then, while the
 bytes read hold no blank line after the magic and do not reach the file's end, as many bytes
 again as are held (each read doubling them), up to 2^24 bytes in all. A detached header's file,
-which the mirror holds ([the convention §5.2](#52-the-ir-mirror)), is read whole: by its first
+which `refkv_source/objects/<k>` references whole, is read whole: by its first
 read when it is at most 65536 bytes, by the reads of its header when they reach its end, else in
 one request in the run's last batch. The header
 ([§2](#2-the-header)) is the bytes through the blank line that ends it, or, when none does, the
@@ -583,8 +550,8 @@ and references the data's file; the output copies no data, but an edge chunk bel
   references a chunk of contiguous values of `V` at `D` (with the chunk limit 2^17 bytes): one
   range of the data's file, followed for an edge chunk by its zero padding. Where
   [conventions §7](../conventions.md#7-source-values-as-arrays) makes that padding a literal
-  range, it is instead the range `(1, 0, p)` of the output's **zero data source**
-  ([spec/zarrify.md §1.2](../zarrify.md#12-input)), `p` the padding's bytes: the source holds as
+  range, it is instead the range `(z, 0, p)` of the output's **zero data source**
+  ([spec/zarrify.md §1.2](../zarrify.md#12-input)), `z` its index (below), `p` the padding's bytes: the source holds as
   many zero bytes as the most padding any reference of the output holds. Where that section
   copies the chunk (when its reference, with the padding as a literal range, would not fit in a
   payload), the chunk is copied, with its padding (its bytes are read in the run's last batch).
@@ -599,7 +566,7 @@ and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis)
 | part | range | presence | value |
 |---|---|---|---|
 | the values | source range `(0, D + o, l)` | required | the chunk's bytes in the data's file |
-| the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the zero data source |
+| the padding | source range `(z, 0, p)` | optional | when `p > 0`: the first `p` bytes of the zero data source |
 
 Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk, it is
 instead `bytes`: the `l` bytes and the `p` zero bytes.
@@ -613,18 +580,19 @@ instead `bytes`: the `l` bytes and the `p` zero bytes.
 
 The source table is one url source per file some reference uses, its size pinned
 ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)): the data's file, which is the header
-file for an attached header. A detached header's file is no source: the mirror holds it
-([the convention §5.2](#52-the-ir-mirror)). The url source, source 0, is followed by the zero data
-source, source 1, when a reference is padded; the output has no other data source:
+file for an attached header, and a detached header's file, which `refkv_source/objects/<k>`
+references whole ([conventions §8](../conventions.md#8-the-sources-bytes)). The url sources are
+followed by the zero data source, source `z`, when a reference is padded; the output has no other
+data source:
 
 | source | what | when |
 |---|---|---|
 | 0 | a url source: the data's file's object URL, its size pinned: the header file for an attached header, the data file for a detached one | always |
-| 1 | the zero data source ([spec/zarrify.md §1.2](../zarrify.md#12-input)): as many zero bytes as the most padding any reference holds | when a reference is padded (the raw encoding only) |
+| 1 | a url source: a detached header's file's object URL, its size pinned | for a detached header |
+| `z` | the zero data source ([spec/zarrify.md §1.2](../zarrify.md#12-input)): as many zero bytes as the most padding any reference holds; `z` is 1 for an attached header, 2 for a detached one | when a reference is padded (the raw encoding only) |
 
-`refkv_source` is the IR mirror ([the convention §5.2](#52-the-ir-mirror)). The archive
-has no other entries than the root's and the array's `zarr.json`, the array's chunks, and the
-mirror's.
+The archive has no other entries than the root's and the array's `zarr.json`, the array's chunks,
+and the references to the source's bytes.
 
 ### 8.6 Summary
 
@@ -646,7 +614,7 @@ members:
 | `elements` | the IR's elements |
 | `objects` | the IR's objects |
 | `listingRequests` | the files opened beyond the header file |
-| the run's counts | the other members the run gives (`reads`, `folded`, ...) |
+| the run's counts | the other members the run gives (`reads`, ...) |
 
 ### 8.7 The description
 
@@ -678,7 +646,7 @@ It is a JSON object with these members:
 | `header_key`, `header_size` | the header file's key and size |
 | `data_key` | the data's file's key: the header file's, or a detached header's data file's ([§8.3](#83-the-data-file)) |
 | `data` | the data's range in that file, `offset` and `bytes` ([§8.4](#84-the-data)) |
-| `elements` | the ids of its IR elements ([§5.3](#53-elements)) by name: `header_file` and `data_file`, the two objects (the same for an attached header); `lines`, the header's lines in order; and `data` |
+| `elements` | the ids of its IR elements ([NRRD's source model](../../design/source-models/nrrd.md#elements)) by name: `header_file` and `data_file`, the two objects (the same for an attached header); `lines`, the header's lines in order; and `data` |
 
 A number of `directions`, `origin` or `spacings` that is not finite is null. The array's stored
 description is keyed by `header_file` ([spec/stored-array.md §7](../stored-array.md#7-the-formats)).
@@ -689,5 +657,5 @@ the description, by their offset and length in the data's file, with its count o
 the summary holds ([§8.6](#86-summary)).
 
 The parser still makes one decision of the output: the `data` element's form names the Zarr data
-type of [§3](#3-data-types-and-encodings) ([§5.3](#53-elements)). It checks the axes' roles
+type of [§3](#3-data-types-and-encodings) ([NRRD's source model](../../design/source-models/nrrd.md#elements)). It checks the axes' roles
 ([§8.2](#82-the-fields)), and the projection names the axes from them.

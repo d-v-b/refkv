@@ -1,9 +1,9 @@
-//! Store IRs (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): many sources, the
+//! Store IRs (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): many sources, the
 //! objects of a listing. One test for the IRs that keep the invariants (per object coverage
 //! and injectivity, referenced objects as one leaf, the keys' names), and one per way to break
-//! them; one for the limits a store parses under, one for a store at its row limit and one for a
-//! store past it.
+//! them; one for the limits a store parses under, one for a store at its record limit and one for
+//! a store past it.
 
 use refkv_ir::error::Error;
 use refkv_ir::check::{check, finish, held_leaves};
@@ -68,10 +68,8 @@ fn a_store_ir_keeps_the_invariants_per_object_and_its_keys() {
     let mut prev = None;
     for k in 0..8u64 {
         let r = ir.value(o, "w/", k, "<u8", 0, (8 * k, 8), None).unwrap();
-        if let Some(p) = prev {
-            if ir.fold(p, r) {
-                continue;
-            }
+        if let Some(p) = prev && ir.fold(p, r) {
+            continue;
         }
         prev = Some(r);
     }
@@ -82,9 +80,9 @@ fn a_store_ir_keeps_the_invariants_per_object_and_its_keys() {
 }
 
 /// The limits a store parses under are of its totals, `o` objects of `Z` bytes in all, whatever
-/// the sizes that sum to `Z`: its records' is the limit of its table's rows (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), `2^22 + floor(Z / 4)
-/// + 4 × o`, as its descriptions' is (spec/stored-array.md §6
+/// the sizes that sum to `Z`: its records' is `ir::store_record_limit` (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>),
+/// `2^22 + floor(Z / 4) + 4 × o`, as its descriptions' is (spec/stored-array.md §6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>).
 #[test]
 fn a_stores_limits_are_of_its_objects_count_and_total_size() {
@@ -96,14 +94,14 @@ fn a_stores_limits_are_of_its_objects_count_and_total_size() {
         assert_eq!((ir.size, ir.objects), (z, o), "{sizes:?}");
         let b = ir.budget.as_ref().unwrap();
         let rows = (1 << 22) + z / 4 + 4 * o;
-        assert_eq!(rows, refkv_ir::mirror::store_row_limit(z, o), "{sizes:?}");
+        assert_eq!(rows, refkv_ir::ir::store_record_limit(z, o), "{sizes:?}");
         assert_eq!((b.records, b.descriptions, b.elements), (rows, rows, (1 << 30) + z / 4 + 4 * o), "{sizes:?}");
         assert_eq!(b.rows, (1u64 << 22).saturating_add(z.saturating_mul(4)).saturating_add(4 * o), "{sizes:?}");
         assert_eq!((b.read, b.reads), ((1u64 << 24).saturating_add(z.saturating_mul(2)), (1 << 20) + z / 64 + o), "{sizes:?}");
     }
 }
 
-/// The row limit of a store of four objects of 3 bytes: `2^22 + floor(12 / 4) + 4 × 4`. (Four
+/// The record limit of a store of four objects of 3 bytes: `2^22 + floor(12 / 4) + 4 × 4`. (Four
 /// times an object's `4 + floor(3 / 4)` would be 3 less.)
 const SMALL_OBJECTS_ROWS: u64 = (1 << 22) + 3 + 16;
 
@@ -120,13 +118,13 @@ fn small_objects(records: u64) -> Res<Ir> {
 }
 
 #[test]
-fn a_store_of_as_many_records_as_its_row_limit_parses() {
+fn a_store_of_as_many_records_as_its_record_limit_parses() {
     let ir = small_objects(SMALL_OBJECTS_ROWS).unwrap();
-    assert_eq!(ir.len() as u64, refkv_ir::mirror::store_row_limit(ir.size, ir.objects));
+    assert_eq!(ir.len() as u64, refkv_ir::ir::store_record_limit(ir.size, ir.objects));
 }
 
 #[test]
-fn a_store_of_more_records_than_its_row_limit_is_refused() {
+fn a_store_of_more_records_than_its_record_limit_is_refused() {
     let e = small_objects(SMALL_OBJECTS_ROWS + 1).err().unwrap();
     assert_eq!(e, Error::budget("more than 4194323 IR records"));
 }

@@ -643,9 +643,8 @@ impl Czi {
                         if x > 0 && x as f64 <= self.rules.limit("max_xml") {
                             let data = self.fed.get(mp + 288, x as u64).ok_or_else(|| Error::internal("no XML"))?;
                             self.values = cxml::values(data, self.rules.limit("max_xml") as usize);
-                            // short metadata XML is shown (conventions §8.7
-                            // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)
-                            if let (Some(v), true) = (self.meta_xml, x as u64 <= crate::mirror::VIEW_VALUE) {
+                            // short metadata XML is held, as every small value is (`ir::SMALL_VALUE`)
+                            if let (Some(v), true) = (self.meta_xml, x as u64 <= crate::ir::SMALL_VALUE) {
                                 let b = data.to_vec();
                                 self.ir.put_value(v, &b);
                                 self.ir.sort_values();
@@ -937,7 +936,7 @@ impl Czi {
                 // a compressed subblock's codec header usually follows its header and
                 // metadata closely: read them in one range (as today's profile does); an
                 // uncompressed one's header and its metadata when short (the view shows it)
-                let n = if self.entries[i].comp == coding::UNCOMPRESSED { 320 + crate::mirror::VIEW_VALUE } else { SEGMENT_HEAD };
+                let n = if self.entries[i].comp == coding::UNCOMPRESSED { 320 + crate::ir::SMALL_VALUE } else { SEGMENT_HEAD };
                 r.push((o as u64, n.min(self.size - o as u64)));
             }
         }
@@ -993,7 +992,7 @@ impl Czi {
                 let copy = self.ir.value(s, "entry", NO_INDEX, ENTRY, 0, (p + 48, 32), Some(&h[48..80]))?;
                 sub.copy_els.push(copy);
                 // a long header, and the metadata after it when the view shows it
-                let meta = if m > 0 && m as u64 <= crate::mirror::VIEW_VALUE { m as u64 } else { 0 };
+                let meta = if m > 0 && m as u64 <= crate::ir::SMALL_VALUE { m as u64 } else { 0 };
                 if self.fed.get(p, 32 + length + meta).is_none() && (32 + length > 288 || meta > 0) {
                     long.push((p, 32 + length + meta));
                 }
@@ -1048,10 +1047,9 @@ impl Czi {
             let p = o + 32 + sub.length;
             if sub.m > 0 {
                 let v = self.ir.value(s, "metadata", NO_INDEX, &format!("ascii[{}]", sub.m), 0, (p, sub.m as u64), None)?;
-                // short metadata is shown (conventions §8.7
-                // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>): read
-                // with the codec heads
-                if sub.m as u64 <= crate::mirror::VIEW_VALUE {
+                // short metadata is held, as every small value is (`ir::SMALL_VALUE`): read with
+                // the codec heads
+                if sub.m as u64 <= crate::ir::SMALL_VALUE {
                     match self.fed.get(p, sub.m as u64) {
                         Some(b) => {
                             let b = b.to_vec();
@@ -1210,8 +1208,8 @@ impl Czi {
                 }
                 // in the file's terms: its pixel type, its compression, and what its codec header
                 // says (a JpgFile stream's being lossless, Zstd1's hi-lo packing); the data type
-                // and codecs are an output's (conventions §8.5
-                // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+                // and codecs are an output's (design/IR.md §2
+                // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
                 let mut f = json!({
                     "geometry": {"shape": shape, "pixel_type": e.pt, "compression": e.comp},
                     "recipe": [["src", 0, null]],
@@ -1305,8 +1303,8 @@ impl Czi {
         Ok(None)
     }
 
-    /// The attachments' data by form (spec/zarrify/czi.md §5.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#53-elements>), for the IR.
+    /// The attachments' data by form (design/source-models/czi.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements>), for the IR.
     fn att_data(&mut self) -> Res<()> {
         let pending = std::mem::take(&mut self.att_pending);
         for (s, at, n, kind, read) in pending {

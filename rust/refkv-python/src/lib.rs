@@ -260,8 +260,8 @@ impl PyIr {
             .find(|&c| self.ir.name_of(c) == name))
     }
     /// Coverage, injectivity, the root and the names, and the other invariants
-    /// (conventions §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>); raises
+    /// (design/IR.md §1
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>); raises
     /// Violation.
     fn check(&self) -> PyResult<()> {
         check::check(&self.ir).map_err(|e| Violation::new_err(e.to_string()))
@@ -289,7 +289,7 @@ impl PyIr {
         self.ir.shared.iter().map(|b| PyBytes::new(py, b)).collect()
     }
     /// A store IR's objects in id order: (key, virtual offset of its byte 0, size) (conventions
-    /// §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), for reading
+    /// design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), for reading
     /// an object described in place at virtual offsets; empty for a file IR.
     fn object_bases(&self) -> Vec<(String, u64, u64)> {
         let src = self.ir.sources();
@@ -347,24 +347,8 @@ impl PyIr {
         Ok(d)
     }
 
-    /// The IR a mirror's table describes (`refkv_source/ir/...`, its entries given by
-    /// `get(key) -> bytes | None`), its column runs expanded; `read(offset, length)`
-    /// gives bytes of the source, for the columns read from arrays in it. Raises
-    /// Violation for a bad table.
-    #[staticmethod]
-    fn from_archive(get: Bound<'_, PyAny>, read: Bound<'_, PyAny>) -> PyResult<PyIr> {
-        let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-        let t = refkv_ir::mirror::table_from(&g).map_err(|e| Violation::new_err(e.to_string()))?;
-        let mut rd = |o: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> {
-            read.call1((o, n)).map_err(|e| refkv_ir::error::Error::Failed(e.to_string()))?.extract::<Vec<u8>>().map_err(|e| refkv_ir::error::Error::Failed(e.to_string()))
-        };
-        let ir = refkv_ir::mirror::load(&t, &mut rd).map_err(|e| Violation::new_err(e.to_string()))?;
-        Ok(PyIr::new(ir))
-    }
-
-    /// An IR from a stored table (the mirror's), for checking and rebuilding: each
-    /// element's name (default `""`) and name index (default none) are `name` and
-    /// `nidx` when given.
+    /// An IR from its columns, for tests of the checker: each element's name (default `""`)
+    /// and name index (default none) are `name` and `nidx` when given.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (size, kind, parent, start, len, space, runs, targets, name=None, nidx=None))]
@@ -601,8 +585,7 @@ impl PyRun {
     fn stats(&mut self) -> PyResult<String> {
         Ok(self.get()?.planner.stats_json().to_string())
     }
-    /// Finishes, projects and (with `mirror`) mirrors: (the output in `out_py`'s form,
-    /// the IR). `layouts`, when given, names the layouts the projection writes beside the
+    /// Finishes and projects: (the output in `out_py`'s form, the IR). `layouts`, when given, names the layouts the projection writes beside the
     /// image (a format's dataset layout, "dataset"; conventions §9
     /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>); by
     /// default, every one. `checksums`: the host records the ranges' checksums, so that a
@@ -610,8 +593,8 @@ impl PyRun {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>).
     /// `written`: the host writes this output as it is; false for one it only builds another from,
     /// which is not held to the payload limit with checksums (`run::output`).
-    #[pyo3(signature = (url, mirror=true, layouts=None, checksums=false, written=true))]
-    fn output<'py>(&mut self, py: Python<'py>, url: &str, mirror: bool, layouts: Option<Vec<String>>, checksums: bool,
+    #[pyo3(signature = (url, layouts=None, checksums=false, written=true))]
+    fn output<'py>(&mut self, py: Python<'py>, url: &str, layouts: Option<Vec<String>>, checksums: bool,
                    written: bool) -> PyResult<(Bound<'py, PyAny>, PyIr)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
         let (format, chunking) = (r.format, r.chunking());
@@ -619,7 +602,7 @@ impl PyRun {
             .detach(|| -> refkv_ir::error::Res<_> {
                 let f = r.finish_copied()?;
                 let options = refkv_ir::run::Options { layouts: layouts.as_deref(), checksums, written, chunking };
-                Ok((refkv_ir::run::output(format, &f.ir, &f.description, &f.counts, f.stats, url, mirror, &f.copied, &options)?, f.ir))
+                Ok((refkv_ir::run::output(format, &f.ir, &f.description, &f.counts, f.stats, url, &f.copied, &options)?, f.ir))
             })
             .map_err(refused)?;
         Ok((out_py(py, &o)?, PyIr::new(ir)))
@@ -657,52 +640,46 @@ impl PyRun {
         let (ir, description) = r.shared().map_err(refused)?;
         formats::view(py, r.format.name(), &formats::View { ir, description, store: false, held: None, chunking: r.chunking() })
     }
-    /// What makes the mirror of a run that is done (`Mirror`): its IR and description, shared with the
-    /// run, which is kept and may be used while the mirror is made.
-    fn mirror(&mut self) -> PyResult<PyMirror> {
+    /// What makes the references to the source's bytes of a run that is done (`SourceEntries`):
+    /// its IR and description, shared with the run, which is kept.
+    fn source(&mut self) -> PyResult<PySourceEntries> {
         let r = self.get()?;
         let (ir, description) = r.shared().map_err(refused)?;
-        Ok(PyMirror { of: MirrorOf::File(r.format), ir, description })
+        Ok(PySourceEntries { profile: r.format.name().to_string(), ir, description })
     }
     /// `output`, of a run that is kept (`Run::project`): the output alone, in `out_py`'s form.
-    #[pyo3(signature = (url, mirror=true, layouts=None, checksums=false, written=true))]
-    fn project<'py>(&mut self, py: Python<'py>, url: &str, mirror: bool, layouts: Option<Vec<String>>, checksums: bool,
+    #[pyo3(signature = (url, layouts=None, checksums=false, written=true))]
+    fn project<'py>(&mut self, py: Python<'py>, url: &str, layouts: Option<Vec<String>>, checksums: bool,
                     written: bool) -> PyResult<Bound<'py, PyAny>> {
         let r = &*self.get()?;
-        let o = py.detach(|| r.project(url, mirror, layouts.as_deref(), checksums, written)).map_err(refused)?;
+        let o = py.detach(|| r.project(url, layouts.as_deref(), checksums, written)).map_err(refused)?;
         out_py(py, &o)
     }
 }
 
-/// Which run a `Mirror` is of.
-enum MirrorOf {
-    File(refkv_ir::run::Format),
-    Store(refkv_ir::store::StoreFormat),
-}
-
-/// What makes the IR mirror of an input a run parsed: its IR and its description, shared with the run
-/// and never changed, so `entries()` may be called from any thread, as often as the host likes,
-/// while the run is used for something else (its output) or after it is gone.
-#[pyclass(name = "Mirror", module = "refkv._core", frozen)]
-pub struct PyMirror {
-    of: MirrorOf,
+/// What makes the references to the bytes of an input a run parsed (`source::write`): its IR and
+/// its description, shared with the run and never changed, so `entries()` may be called from any
+/// thread, as often as the host likes, while the run is used for something else (its output) or
+/// after it is gone.
+#[pyclass(name = "SourceEntries", module = "refkv._core", frozen)]
+pub struct PySourceEntries {
+    /// the convention's profile: a store's, the description's when it names one
+    profile: String,
     ir: Arc<Ir>,
     description: Arc<serde_json::Value>,
 }
 
 #[pymethods]
-impl PyMirror {
-    /// The mirror under `refkv_source` (`out_py`'s form, the url empty), with what the input's
-    /// convention records beside it from the run's description, the keys and directories a listing
-    /// ignored (`run::mirrored`, `store::mirrored`: what the built-in output writes there, but
-    /// for a store's objects); or Rejected, and Failed for a failure of refkv's.
+impl PySourceEntries {
+    /// The entries under `refkv_source` that reference the source's bytes (`out_py`'s form, the url
+    /// empty): `refkv_source/file`, a file's; for a store, every object that is not empty under
+    /// `refkv_source/objects/`, with the keys of the empty objects and those its listing ignored
+    /// on `refkv_source`'s source metadata. A built-in output leaves out the objects its other
+    /// entries reference whole. Failed for a failure of refkv's.
     fn entries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let o = py.detach(|| {
             let mut o = refkv_ir::out::Out::new("");
-            match self.of {
-                MirrorOf::File(f) => refkv_ir::run::mirrored(f, &self.ir, &self.description, &mut o),
-                MirrorOf::Store(f) => refkv_ir::store::mirrored(f, &self.ir, &self.description, &mut o),
-            }.map(|_| o)
+            refkv_ir::source::write(&mut o, &self.ir, &self.description, &self.profile).map(|_| o)
         }).map_err(refused)?;
         out_py(py, &o)
     }
@@ -711,7 +688,7 @@ impl PyMirror {
 /// A store run (src/store.rs): `StoreRun(format, listing, concurrency)` over the listing
 /// [(key, size)]; the host loops `poll()` (the requests to make now, concurrently: (object
 /// index, key, spans [(start, end)])) and `complete(k, parts)` (each span's bytes) until
-/// `poll()` gives None; then `output(url, mirror)` or `finish()`. `ignore(keys, folders)`,
+/// `poll()` gives None; then `output(url)` or `finish()`. `ignore(keys, folders)`,
 /// before the first poll, gives the keys the listing ignores.
 #[pyclass(name = "StoreRun", module = "refkv._core")]
 pub struct PyStoreRun {
@@ -789,16 +766,16 @@ impl PyStoreRun {
     fn profile(&mut self) -> PyResult<String> {
         Ok(self.get()?.profile().to_string())
     }
-    /// Finishes, projects and mirrors (when `mirror`): the output, sealed for a host that records
-    /// the ranges' checksums when `checksums`, and the IR; Rejected or Failed (`refused`).
-    #[pyo3(signature = (url, mirror=true, checksums=false))]
-    fn output<'py>(&mut self, py: Python<'py>, url: &str, mirror: bool, checksums: bool) -> PyResult<(Bound<'py, PyAny>, PyIr)> {
+    /// Finishes and projects: the output, sealed for a host that records the ranges' checksums
+    /// when `checksums`, and the IR; Rejected or Failed (`refused`).
+    #[pyo3(signature = (url, checksums=false))]
+    fn output<'py>(&mut self, py: Python<'py>, url: &str, checksums: bool) -> PyResult<(Bound<'py, PyAny>, PyIr)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
         let format = r.format;
         let (o, ir) = py
             .detach(|| -> refkv_ir::error::Res<_> {
                 let (ir, description, stats, read) = r.finish()?;
-                Ok((refkv_ir::store::store_output(format, &ir, &description, stats, &read, url, mirror, checksums)?, ir))
+                Ok((refkv_ir::store::store_output(format, &ir, &description, stats, &read, url, checksums)?, ir))
             })
             .map_err(refused)?;
         Ok((out_py(py, &o)?, PyIr::new(ir)))
@@ -832,33 +809,22 @@ impl PyStoreRun {
         let (_, _, description, _) = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
         Ok(description.to_string())
     }
-    /// What makes the mirror of a run `parse` finished (`Mirror`): its IR and description, shared
-    /// with the run.
-    fn mirror(&mut self) -> PyResult<PyMirror> {
+    /// What makes the references to the store's objects of a run `parse` finished
+    /// (`SourceEntries`): its IR and description, shared with the run.
+    fn source(&mut self) -> PyResult<PySourceEntries> {
         let (format, ir, description, _) = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
-        Ok(PyMirror { of: MirrorOf::Store(*format), ir: Arc::clone(ir), description: Arc::clone(description) })
+        let profile = description["profile"].as_str().unwrap_or(format.profile()).to_string();
+        Ok(PySourceEntries { profile, ir: Arc::clone(ir), description: Arc::clone(description) })
     }
     /// `output`, of a run `parse` finished: the output alone, in `out_py`'s form.
-    #[pyo3(signature = (url, mirror=true, checksums=false))]
-    fn project<'py>(&mut self, py: Python<'py>, url: &str, mirror: bool, checksums: bool) -> PyResult<Bound<'py, PyAny>> {
+    #[pyo3(signature = (url, checksums=false))]
+    fn project<'py>(&mut self, py: Python<'py>, url: &str, checksums: bool) -> PyResult<Bound<'py, PyAny>> {
         let (format, ir, description, (stats, read)) = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
         let o = py
-            .detach(|| refkv_ir::store::store_output(*format, ir, description, stats.clone(), read, url, mirror, checksums))
+            .detach(|| refkv_ir::store::store_output(*format, ir, description, stats.clone(), read, url, checksums))
             .map_err(refused)?;
         out_py(py, &o)
     }
-}
-
-/// The rebuild of a store's mirror (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>) from an archive's
-/// entries (`get(key)`: bytes or None): every object as (key, size, bytes), the bytes of a held
-/// object rebuilt from its leaves, None for a referenced or empty one; or Rejected, and Failed for a failure of refkv's.
-#[pyfunction]
-#[allow(clippy::type_complexity)]
-fn rebuild_store<'py>(py: Python<'py>, get: Bound<'py, PyAny>) -> PyResult<Vec<(String, u64, Option<Bound<'py, PyBytes>>)>> {
-    let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-    let v = refkv_ir::mirror::rebuild_store(&g).map_err(crate::refused)?;
-    Ok(v.into_iter().map(|(k, n, b)| (k, n, b.map(|b| PyBytes::new(py, &b)))).collect())
 }
 
 /// An `Out` as Python objects: (url, entries [(key, bytes)], refs [(key, parts)],
@@ -887,44 +853,6 @@ pub(crate) fn out_py<'py>(py: Python<'py>, o: &refkv_ir::out::Out) -> PyResult<B
     let data: Vec<Bound<'py, PyBytes>> = o.data.iter().map(|d| PyBytes::new(py, d)).collect();
     let t = (o.url.as_str(), entries, refs, data, o.lazy.clone(), refkv_ir::out::to_text(&o.summary));
     Ok(t.into_pyobject(py)?.into_any())
-}
-
-/// The mirror of an IR under `profile`'s convention (a name of spec/zarrify/profiles/): its entries and
-/// references under `refkv_source` (`out_py`'s form, the url empty), and what the
-/// table folded (JSON).
-#[pyfunction]
-fn mirror<'py>(py: Python<'py>, ir: &PyIr, profile: &str) -> PyResult<(Bound<'py, PyAny>, String)> {
-    let (o, folded) = py.detach(|| {
-        let mut o = refkv_ir::out::Out::new("");
-        refkv_ir::mirror::mirror(&ir.ir, &mut o, profile).map(|f| (o, f))
-    }).map_err(crate::refused)?;
-    Ok((out_py(py, &o)?, folded.json().to_string()))
-}
-
-/// What makes a stored mirror non-canonical (conventions §8.8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>), or None:
-/// `get(key)` gives the archive's entries (bytes or None), `read(offset, length)` the source's
-/// bytes.
-#[pyfunction]
-fn canonical_problem(get: Bound<'_, PyAny>, read: Bound<'_, PyAny>) -> Option<String> {
-    let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-    let mut rd = |o: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> {
-        read.call1((o, n)).map_err(|e| refkv_ir::error::Error::Failed(e.to_string()))?.extract::<Vec<u8>>().map_err(|e| refkv_ir::error::Error::Failed(e.to_string()))
-    };
-    refkv_ir::mirror::canonical_problem(&g, &mut rd)
-}
-
-/// Where a stored mirror's view differs from the one its table and the source give
-/// (conventions §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>, the
-/// validator's check), or None: `keys` are the archive's entry
-/// names, `get(key)` its entries, `read(offset, length)` the source's bytes.
-#[pyfunction]
-fn view_problem(keys: Vec<String>, get: Bound<'_, PyAny>, read: Bound<'_, PyAny>) -> Option<String> {
-    let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-    let mut rd = |o: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> {
-        read.call1((o, n)).map_err(|e| refkv_ir::error::Error::Failed(e.to_string()))?.extract::<Vec<u8>>().map_err(|e| refkv_ir::error::Error::Failed(e.to_string()))
-    };
-    refkv_ir::mirror::view_problem(&keys, &g, &mut rd)
 }
 
 /// A part of a value for `seal`: bytes (literal), (0, url, offset, length), (1, data, offset,
@@ -986,12 +914,21 @@ fn seal<'py>(py: Python<'py>, urls: Vec<(String, Option<u64>, Option<String>)>, 
     Ok((table, out))
 }
 
-/// CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>).
+/// The key under `refkv_source/objects/` of a store's object `key`, its last segment escaped
+/// (spec/conventions.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>).
 #[pyfunction]
-#[pyo3(name = "crc32c")]
-fn range_crc32c(py: Python<'_>, data: &[u8]) -> u32 {
-    py.detach(|| crc32c::crc32c(data))
+fn object_key(key: &str) -> String {
+    refkv_ir::project::store::object_key(key)
+}
+
+/// CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); given `crc`, the CRC-32C
+/// of the bytes it is the CRC-32C of followed by `data`, so that a long range is checked in pieces.
+#[pyfunction]
+#[pyo3(name = "crc32c", signature = (data, crc=0))]
+fn range_crc32c(py: Python<'_>, data: &[u8], crc: u32) -> u32 {
+    py.detach(|| crc32c::crc32c_append(crc, data))
 }
 
 /// The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its
@@ -1129,9 +1066,9 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyChunkMap>()?;
     m.add_class::<PyRun>()?;
     m.add_class::<PyStoreRun>()?;
-    m.add_function(wrap_pyfunction!(rebuild_store, m)?)?;
     m.add_function(wrap_pyfunction!(plan_spans, m)?)?;
     m.add_function(wrap_pyfunction!(range_crc32c, m)?)?;
+    m.add_function(wrap_pyfunction!(object_key, m)?)?;
     m.add_function(wrap_pyfunction!(seal, m)?)?;
     m.add_function(wrap_pyfunction!(sniff, m)?)?;
     m.add_function(wrap_pyfunction!(registry, m)?)?;
@@ -1140,13 +1077,10 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(grib_decode, m)?)?;
     m.add_function(wrap_pyfunction!(coding, m)?)?;
     m.add_class::<PyChunking>()?;
-    m.add_function(wrap_pyfunction!(mirror, m)?)?;
-    m.add_class::<PyMirror>()?;
+    m.add_class::<PySourceEntries>()?;
     formats::register(m)?;
     m.add_function(wrap_pyfunction!(grid_chunks, m)?)?;
     m.add_function(wrap_pyfunction!(gzip_frame, m)?)?;
-    m.add_function(wrap_pyfunction!(canonical_problem, m)?)?;
-    m.add_function(wrap_pyfunction!(view_problem, m)?)?;
     m.add_function(wrap_pyfunction!(czi_xml_values, m)?)?;
     m.add_function(wrap_pyfunction!(czi_bands, m)?)?;
     m.add("Rejected", m.py().get_type::<Rejected>())?;

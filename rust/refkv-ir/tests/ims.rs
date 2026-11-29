@@ -112,10 +112,14 @@ fn the_walk_stops_inside_heaps_b_trees_and_global_heaps() {
     assert!(!paths.iter().any(|p| p.starts_with("global_heaps/1")), "a later collection is described");
 }
 
+/// A row's unit (its array and coordinates), its (offset, length) parts, and whether they are
+/// ranges of the source.
+type RowExtents = ((u32, Vec<u64>), Vec<(u64, u64)>, bool);
+
 /// Each row of the stored arrays as the bytes of the file it names: its array (by position: the
 /// descriptions are in the order of the objects, which the room does not change) and coordinates,
 /// its (offset, length) parts, and whether it names them as ranges of the source.
-fn row_extents(ir: &refkv_ir::ir::Ir) -> Vec<((u32, Vec<u64>), Vec<(u64, u64)>, bool)> {
+fn row_extents(ir: &refkv_ir::ir::Ir) -> Vec<RowExtents> {
     let m = &ir.stored.map;
     (0..m.len())
         .map(|r| {

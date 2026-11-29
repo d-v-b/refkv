@@ -1,10 +1,10 @@
-"""The host of a store run (refkv.ir.store; conventions §8.9
-<https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the listing and object
+"""The host of a store run (refkv.ir.store; design/IR.md §4
+<https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the listing and object
 reads of the store readers, under the reader policy, driving the Rust core's Zarr v2 store format
 (`zarr2`). One test of the runs over the Zarr v2 and OME-Zarr fixture stores (each node
-document read once and concurrently, chunk objects never read, every document read rebuilt byte
-for byte from the archive's mirror, the listing too; a store the format rejects reads documents
-only), and one per failure."""
+document read once and concurrently, chunk objects never read, every object of the listing
+referenced whole or listed as empty; a store the format rejects reads documents only), and one per
+failure."""
 
 import io
 import json
@@ -18,6 +18,7 @@ from typing import override
 from xml.sax.saxutils import escape
 
 import pytest
+from ir_helpers import unreferenced
 
 from refkv import _core
 from refkv.host import object_url
@@ -84,7 +85,7 @@ def is_doc(key: str, data: bytes) -> bool:
 
 
 @pytest.mark.parametrize("root", STORES, ids=lambda p: p.name)
-def test_a_store_run_reads_each_document_once_and_its_mirror_rebuilds_them(root, tmp_path):
+def test_a_store_run_reads_each_document_once_and_references_every_object(root, tmp_path):
     objects = directory(root)
     s3 = FakeS3(objects)
     if root.name.startswith(("zarr2_reject_", "ome_zarr_reject_")):
@@ -103,23 +104,12 @@ def test_a_store_run_reads_each_document_once_and_its_mirror_rebuilds_them(root,
     assert s3.most <= 4
     assert stats["batches"] == 1
     assert stats["objects"] == len(docs)
-    # the referenced objects: one url source each, in order of the entries' keys
-    assert sorted(set(out.sources)) == sorted(object_url(URL, k) for k, v in objects.items() if v and k not in docs)
+    # every object of the listing referenced whole, or listed as empty: one url source each
+    assert out.sizes == {k: len(v) for k, v in objects.items()}
+    assert unreferenced(out) == []
+    assert sorted(set(out.sources)) == sorted(object_url(URL, k) for k, v in objects.items() if v)
     assert len(out.sources) == len(set(out.sources))
-    # the archive's mirror alone rebuilds the listing and every document read
-    path = tmp_path / "s.vzip"
-    out.write(str(path))
-    z = zipfile.ZipFile(path)
-
-    def get(k):
-        try:
-            return z.read(k)
-        except KeyError:
-            return None
-
-    rebuilt = _core.rebuild_store(get)
-    assert sorted((k, n) for k, n, _ in rebuilt) == sorted((k, len(v)) for k, v in objects.items())
-    assert {k: b for k, _, b in rebuilt if b is not None} == {k: objects[k] for k in docs}
+    out.write(str(tmp_path / "s.vzip"))
     # a local directory gives the same output
     local, _, _ = zarrify_store(str(root), URL)
     assert (local.entries, local.refs) == (out.entries, out.refs)
@@ -150,7 +140,7 @@ def test_the_ignored_keys_are_refkv_source_s_member_ignored():
     s3 = FakeS3({**directory(root), "z//y": b"1", "./x": b"2", "é/../w": b"3"})
     out, _, _ = zarrify_store(URL, opener=s3, workers=2)
     own = json.loads(out.entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["zarr2"]
-    assert set(own) == {"ir", "ignored"}
+    assert set(own) == {"ignored"}
     assert own["ignored"] == sorted(["z//y", "./x", "é/../w"], key=str.encode)
 
 

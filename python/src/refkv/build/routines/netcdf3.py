@@ -19,7 +19,7 @@ __all__ = ["Netcdf3Hierarchy", "netcdf3_hierarchy"]
 class Netcdf3Hierarchy(_Hierarchy):
     """The netCDF3 convention's hierarchy of a netCDF3 file (spec/zarrify/netcdf3.md §2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#2-the-hierarchy>), as refkv's
-    own output presents it but for its declarations and its IR mirror: the root, then an array per
+    own output presents it but for its declarations and its `refkv_source`: the root, then an array per
     variable the convention presents, in the header's order, each node's attributes (§5
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>) and source
     metadata (§6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#6-source-metadata>),

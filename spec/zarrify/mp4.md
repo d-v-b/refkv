@@ -36,7 +36,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mp4"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mp4"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/mp4` | attribute | [`Mp4Root`](#type-mp4root) | the root's source metadata ([§5.1](#51-the-root)) |
 | `tracks/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes `{}` | the group of the tracks ([§4](#4-the-layout)) |
 | `tracks/<id>/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | a track the profile zarrifies ([§4](#4-the-layout), [§8.2](#82-tracks)) |
@@ -51,7 +51,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `tracks/<id>/pictures/c/<q>/0/0`, `tracks/<id>/pictures/c/<q>/0/0/0` | chunk | [`Mp4JpegChunk`](#type-mp4jpegchunk) | every chunk of the pictures ([§8.3](#83-chunks)) |
 | `tracks/<id>/samples/zarr.json` | array | [`Mp4AudioArray`](#type-mp4audioarray), or [`Mp4PcmArray`](#type-mp4pcmarray) for PCM | an audio track's samples ([§4.2](#42-audio-tracks)) |
 | `tracks/<id>/samples/c/<q>/0` | chunk | [`Mp4AudioChunk`](#type-mp4audiochunk), or [`Mp4PcmChunk`](#type-mp4pcmchunk) for PCM | every chunk of the samples ([§8.3](#83-chunks)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -62,9 +62,9 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
-metadata of [§5.1](#51-the-root) as the member `"mp4"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
+metadata of [§5.1](#51-the-root) as the member `"mp4"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
 {
@@ -94,8 +94,8 @@ whose payload is boxes, the **containers**, are `moov`, `trak`, `mdia`,
 `traf` box than `tfhd`, `tfdt` and `trun`, is opaque. A full box's payload starts with
 a byte of version and 3 bytes of flags. All numbers are big-endian.
 
-The convention reads these boxes. Types are those of
-[conventions §8.6](../conventions.md#86-types); `n` is a table's entry
+The convention reads these boxes. Types are those of refkv's IR
+([design/IR.md §3](../../design/IR.md#3-types)); `n` is a table's entry
 count, from the box's fields.
 
 | box | fields | table |
@@ -323,8 +323,8 @@ The root's and each track group's source metadata are objects with the
 members below ([`Mp4Root`](#type-mp4root), [`Mp4VideoTrack`](#type-mp4videotrack),
 [`Mp4JpegTrack`](#type-mp4jpegtrack), [`Mp4AudioTrack`](#type-mp4audiotrack)), in that order, translated by
 [conventions §6](../conventions.md#6-source-metadata-as-json). Everything
-the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.3](#53-elements)), from which the file is rebuilt byte for byte. A **four-character
+else the file holds is in its bytes, which the hierarchy references at `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)). A **four-character
 code** (a brand, a handler, a sample entry's type) is written as text: a string of its 4 bytes,
 each the character whose code point is its value (ISO 8859-1), whatever the bytes are, rather
 than a text value of [conventions §6](../conventions.md#6-source-metadata-as-json), which would tag bytes that are not UTF-8.
@@ -429,45 +429,6 @@ are the same up to `frames` and at the end, `chunk_frames`.
 | `media_time` | [`Integer`](../conventions.md#type-integer) | required | its media time |
 | `rate` | number | required | the media rate and fraction as one number |
 
-### 5.3 Elements
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)). Paths are relative to
-the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file |
-| `<box>` | struct | | a box: the whole box; a top-level box at the root, a child box under its parent box |
-| `<box>/header` | value | `{size:>u4,type:ascii[4]}` or `{size:>u4,type:ascii[4],largesize:>u8}` | the box's header |
-| `<box>/fields`, `<box>/fields_v1`, `<box>/fields_v2` | value | the box's fields ([§2](#2-boxes)) | after the header |
-| `<box>/entries` | value | the box's table ([§2](#2-boxes)) | after the fields |
-| `<box>/name` | value | `cstr[k]` | an `hdlr` box's name |
-| `<box>/data` | value | `bytes[k]` | the payload of a box the convention does not parse, opaque |
-| `<box>/rest` | value | `bytes[k]` | bytes of a box that are none of its fields, table or boxes |
-| `samples` | struct | | the samples of the file's tracks |
-| `samples/<T>` | struct | | track `T`'s samples |
-| `samples/<T>/<j>` | data | | sample `j` of track `T`, `(offset, size)`, or, for a PCM track of one sample size, the samples of its table's chunk `j` together, and of a `trun` box with no table of its track fragments; its form's codec is `{"name": E}`, `E` its track's sample entry type, and its recipe `[["src", 0, null]]`: the form has no geometry, which the stored arrays give ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), and does not depend on whether the track is zarrified |
-| `gaps/<offset>` | gap | | bytes no other element claims: the media data in no sample, and fewer than 8 bytes after the last box |
-
-A box is named by its type: printable ASCII as it is but for `/`, `~`, `%`
-and the space, every other byte as `%XX` (so `©nam` is `%A9nam`); a second
-box of one type among its siblings, or one whose name is one of a box's own
-values (`header`, `fields`, `fields_v1`, `fields_v2`, `entries`, `name`, `data`, `rest`,
-`gaps`), is named as [conventions §8.1](../conventions.md#81-elements) names
-a repeated source name (`trak~` with the index 1 for the second `trak`). A
-top-level box named `samples` would be so too. The `mdat` box has its header
-alone: its payload is the samples and gaps. The view
-([conventions §8.7](../conventions.md#87-the-view)) shows every box's header,
-fields and table, its `hdlr` name and its sample entries' fields, each that
-is at most 1024 bytes; opaque payloads are not shown.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
-
 ## 6. Example
 
 A 3-second MP4 at `https://example.org/clip.mp4` (the fixture
@@ -479,7 +440,7 @@ A 3-second MP4 at `https://example.org/clip.mp4` (the fixture
 {
   "profile": "mp4",
   "version": 0,
-  "source": {"url": "https://example.org/clip.mp4"},
+  "source": {"url": "https://example.org/clip.mp4", "size": 20107},
   "mp4": {
     "brand": {"major": "isom", "minor": 512, "compatible": ["isom", "iso2", "avc1", "mp41"]},
     "timescale": 16000,
@@ -520,21 +481,21 @@ This section is informative.
   reader aligning two tracks applies it.
 - **Color.** The planes are the decoder's Y, U and V samples. Their color
   primaries, transfer function, matrix and range (the SPS's VUI, a `colr`
-  box) are in the mirror; converting to RGB is the reader's. So is an HDR
+  box) are in the file; converting to RGB is the reader's. So is an HDR
   stream's transfer function: an iPhone's HDR video is 10-bit HEVC with
   HLG's, and its Dolby Vision metadata (a `dvcC` or `dvvC` box, and RPU NAL
-  units in the samples, which an HEVC decoder ignores) is in the mirror,
+  units in the samples, which an HEVC decoder ignores) is in the file,
   not applied: the planes are the HLG base layer's.
 - **Orientation.** The `tkhd` box's matrix, which turns a phone's portrait
-  video upright on the movie's display, is in the mirror, not applied: the
+  video upright on the movie's display, is in the file, not applied: the
   planes are as coded.
 - **Other tracks and codecs.** AV1 of the Professional and High profiles, Motion JPEG B, Dolby Vision's
   own sample entries (`dvh1`, `dvhe`), 4:2:2 H.264, 4:4:4 H.264, HEVC and VP9,
   24-bit PCM, which `bytes` has no data type for, other audio codecs, timecode, text, chapter and metadata tracks are
   recorded in `tracks` with the reason the profile does not zarrify them,
-  and kept whole in the mirror.
+  and left in the file.
 - **Metadata.** `udta` and `meta` boxes (titles, iTunes tags, GPS) are
-  opaque in the mirror.
+  left in the file, not read.
 
 # Part 2. The profile
 
@@ -585,7 +546,7 @@ that fails.
   within the file (from its start to its end).
 - **Samples:** for every track: at most 2^24 samples, with its track fragments', but for a PCM
   track of one sample size, which has an element a chunk of its table and a `trun` box with no
-  table ([§5.3](#53-elements)); and for one with an `stsz` box: its
+  table ([design/source-models/mp4.md](../../design/source-models/mp4.md)); and for one with an `stsz` box: its
   `stts` box, its `ctts` box (when it has one) and its sample-to-chunk
   layout count as many samples as its `stsz` box; its `stsc` table is not
   empty (when it has samples), starts at chunk 1, its `first_chunk`s
@@ -603,7 +564,7 @@ is not checked: its payload is opaque.
 
 A track is zarrified unless one of these holds, checked in this order;
 the first that holds is its **reason** ([the convention §5.1](#51-the-root)),
-and the track is kept in the mirror but has no group:
+and the track has no group:
 
 - its handler is neither `vide` nor `soun` (`a text track`);
 - its sample sizes are in an `stz2` box;
@@ -788,10 +749,10 @@ frames `q × P` to `min(N, (q + 1) × P) − 1`:
 | the times | `bytes` | required | the presentation times of the pictures `k × c` to `min(N, (k + 1) × c) − 1`, `c` the chunk shape's, as the array's codecs encode them: `int64` little-endian, the last chunk padded with zeros to the chunk shape, then gzip |
 
 The `time` array's chunks are bytes entries. The output has no data
-sources: its source table is source 0 alone. `refkv_source` is the IR mirror
-([the convention §5.3](#53-elements)). The archive has no other entries than
+sources: its source table is source 0 alone. The archive has no other entries than
 the root's, `tracks`' and each track group's `zarr.json`, the arrays' and
-their chunks, and the mirror's.
+their chunks, and the reference to the file's bytes, `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 8.4 Summary
 
@@ -840,7 +801,7 @@ A track has these members:
 | `entry` | its first sample entry, as below, or null without one |
 | `pts` | of a `vide` track, or one whose sample entry is a Motion JPEG one ([§8.2](#82-tracks)), each sample's presentation time in its timescale, in decode order (its `stts` and `ctts` boxes', then its fragments'), when its `stts` box and fragments count its samples; else null |
 | `sync` | of a track that has `pts`, its sync samples' indexes in decode order, from 0 (every sample when it has no `stss` box); else null |
-| `elements` | the ids of IR elements ([§5.3](#53-elements)) by name: `trak`, its `trak` box, which keys a `vide` or `soun` track's stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), and `first`, its first sample's `data` element, which the others follow, or null without samples |
+| `elements` | the ids of IR elements ([design/source-models/mp4.md](../../design/source-models/mp4.md)) by name: `trak`, its `trak` box, which keys a `vide` or `soun` track's stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), and `first`, its first sample's `data` element, which the others follow, or null without samples |
 
 and a sample entry these:
 

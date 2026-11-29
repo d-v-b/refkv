@@ -521,8 +521,8 @@ fn record_type(r: &Rec, bytes: &[u8]) -> String {
 /// named by its name as JSON (§5.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>), made unique
 /// among its siblings by
-/// [`source_names`] (spec/zarrify/nd2.md §5.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#53-elements>).
+/// [`source_names`] (design/source-models/nd2.md
+/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>).
 pub fn emit(
     ir: &mut Ir,
     parent: u32,

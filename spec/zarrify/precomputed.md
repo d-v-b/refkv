@@ -54,21 +54,22 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `<n>/zarr.json` | array | [`PrecomputedArray`](#type-precomputedarray) | presented scale `n` ([§3](#3-scales)) |
 | `<n>/zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedScale`](#type-precomputedscale) | the scale's source metadata ([§7](#7-source-metadata)) |
 | `<n>/c/<coords>` | chunk | [`PrecomputedChunk`](#type-precomputedchunk) | each chunk object ([§3.2](#32-chunk-objects)) or shard ([§4.3](#43-shards-as-zarr-chunks)) of the scale |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the store's IR mirror ([§7.1](#71-the-ir-mirror)): every entry under `refkv_source/` but those under `refkv_source/objects/` |
-| `refkv_source/zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedMirror`](#type-precomputedmirror) | `refkv_source`'s source metadata ([§7.1](#71-the-ir-mirror)) |
-| `refkv_source/objects/<k>` | object | whole object | each other object ([§8](#8-other-objects)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, present when it has source metadata ([§7.1](#71-the-source-metadata-node)) |
+| `refkv_source/zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedListing`](#type-precomputedlisting) | `refkv_source`'s source metadata ([§7.1](#71-the-source-metadata-node)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | `info` and each other object, kept whole ([§8](#8-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<n>` | a presented scale's place in the image, `0`, `1`, ..., full resolution first ([§5](#5-the-image)) |
 | `<coords>` | the Zarr chunk's indexes: `<z>/<y>/<x>`, or `0/<z>/<y>/<x>` with more than one channel, each in decimal without leading zeros; it stands for 3 or 4 segments |
-| `<k>` | the other object's key, its last segment escaped ([§8](#8-other-objects)); it stands for one or more segments |
+| `<k>` | an object's key, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source metadata
-([§7](#7-source-metadata)) as the member `"precomputed"`. Each array declares it with
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source metadata
+([§7](#7-source-metadata)) as the member `"precomputed"`, and so does `refkv_source` when it has
+source metadata ([§7.1](#71-the-source-metadata-node)). Each array declares it with
 `{"precomputed": S}`. Its CMO is:
 
 ```json
@@ -390,49 +391,30 @@ array copied out of the hierarchy still describes itself:
 | `index` | integer | required | the scale's index in `scales` |
 | `scale` | object | required | the scale, every member |
 
-### 7.1 The IR mirror
+### 7.1 The source metadata node
 
-`refkv_source` is the store's **IR mirror** ([conventions §8.9](../conventions.md#89-stores)): its
-table, from which `info` is rebuilt byte for byte and the listing (every object's key and size) is
-read back, and its view, `refkv_source/tree`.
-
-<a id="type-precomputedmirror"></a>**`PrecomputedMirror`**, `refkv_source`'s source metadata: a
-[`Mirror`](../conventions.md#type-mirror) with these members, and no `empty_dirs`:
+<a id="type-precomputedlisting"></a>**`PrecomputedListing`**, `refkv_source`'s source metadata
+([conventions §8](../conventions.md#8-the-sources-bytes)), present when one of its members is:
 
 | member | type | presence | value |
 |---|---|---|---|
-| `ir` | [`IrDescription`](../conventions.md#type-irdescription) | required | the mirror's description, a store IR's, with `objects` ([conventions §8.2](../conventions.md#82-the-table), [§8.9](../conventions.md#89-stores)) |
+| `empty` | array of string | optional | the keys of the objects of size 0, in ascending order of their UTF-8 bytes; present only when there is one |
 | `ignored` | array of string | optional | the recorded ignored keys of [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs), in ascending order of their UTF-8 bytes; present only when there is one |
 
-### 7.2 Elements
-
-Paths are relative to the IR's root; the root and the directories are the listing's, so the path of
-an object is its key, each segment named by [conventions §8.9](../conventions.md#89-stores).
-
-| path | kind | type | what |
-|---|---|---|---|
-| `""` | struct | | the root: the store's root directory (no extent) |
-| a directory's path | struct | | each directory of the store (no extent) |
-| `info` | object | | the document: held, extent `(0, s)` |
-| `info/<m>` | value | `ascii[n]` | the value of the document's top-level member named `<m>`, its bytes as written: the member's JSON text, named by the rule of [the N5 convention §5.2](n5.md#52-elements) |
-| `info/gaps/<o>` | gap | | the rest of the document at offset `<o>`: braces, member names, colons, commas and whitespace |
-| `info/json` | value | `ascii[s]` | in place of the members and gaps, the whole document, when it has more than 4096 top-level members |
-| any other key | object | | every other object: referenced (one leaf, its whole source) when its size is not 0, empty otherwise |
-
-### 7.3 Equivalence
-
-Hierarchies of one store are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Everything else the store holds is in its objects' bytes, which the hierarchy references under
+`refkv_source/objects/` ([§8](#8-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## 8. Other objects
 
 An **other object** is an object of the store whose size is not 0 and that is neither `info` nor a
 chunk object of a presented scale ([§3.2](#32-chunk-objects)) nor a shard of one
 ([§4.3](#43-shards-as-zarr-chunks)): `provenance`, meshes, skeletons, segment properties, the objects
-of a scale that is not presented, and anything else. Each has a reference
-`refkv_source/objects/<k>` to the whole object, `<k>` its key with `~` appended to a last segment
-that a Zarr reader would open, as [the Zarr v2 convention §5](zarr2.md#5-other-objects) says. No
-listed object is dropped: an empty one is in the mirror's listing.
+of a scale that is not presented, and anything else. Each, and `info`, has a reference
+`refkv_source/objects/<k>` to the whole object, `<k>` its key escaped as
+[conventions §8](../conventions.md#8-the-sources-bytes) says. A chunk object or a shard of a
+presented scale has none: its chunk's reference holds the whole object, after its literal position
+([§6.1](#61-a-zarr-chunks-value)). No listed object is dropped: the key of an empty one is in
+`refkv_source`'s member `empty` ([§7.1](#71-the-source-metadata-node)).
 
 ## 9. Example
 
@@ -446,6 +428,7 @@ zarr.json                               the root: its ome, and info in its sourc
 0/zarr.json                             shape [91, 8192, 8192], chunk shape [16, 512, 512]
 0/c/5/0/0                               [0, 0, 5] as 3 uint32, then 2.0_2.0_50.0/0-512_0-512_80-91
 2/zarr.json                             of 8.0_8.0_50.0, shape [91, 2048, 2048]
+refkv_source/objects/info               the info document, whole
 refkv_source/objects/provenance         the object, whole
 ```
 
@@ -536,11 +519,13 @@ volume with no scale it can present has a root with no `ome`, and all its object
 
 ### 11.3 Chunks and other objects
 
-Every chunk object, shard and other object has one reference, whole, its source a `url` source with
-a `size` pin, its listed size. The url sources are one per object some reference uses, in the order
-of first use, the references in ascending order of their keys' UTF-8 bytes, as for SAFE
-([safe.md §8.8](safe.md#88-the-source-table)). A chunk's reference is a `Concat` of the literal
-position and that range ([§6.1](#61-a-zarr-chunks-value)); an other object's is that range alone.
+Every chunk object and shard of a presented scale has one reference, its chunk's, a `Concat` of
+the literal position and the whole object ([§6.1](#61-a-zarr-chunks-value)); `info` and every
+other object have one, at `refkv_source/objects/<k>`, the whole object alone
+([§8](#8-other-objects)). Each range's source is a `url` source with a `size` pin, its
+listed size. The url sources are one per object some reference uses, in the order of first use, the
+references in ascending order of their keys' UTF-8 bytes, as for SAFE
+([safe.md §8.8](safe.md#88-the-source-table)).
 No other entry is a reference, and the output has no data sources.
 
 ### 11.4 The description
@@ -568,4 +553,4 @@ members:
 
 The summary line holds `arrays` (presented scales), `notPresented`, `sharded` (the arrays with
 shards), `chunks` (the references to chunk objects and shards), `emptyChunks`, `objects` and
-`otherObjects`, then what every store's holds ([conventions §8.9](../conventions.md#89-stores)).
+`otherObjects`, then the store run's counts.

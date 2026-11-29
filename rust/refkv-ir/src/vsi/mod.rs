@@ -1,8 +1,8 @@
 //! A sans-IO parser of Olympus VSI slides (spec/zarrify/vsi.md, the profile's §9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#9-vsi-profile>) as a store
 //! run ([`crate::store::StoreParser`]) whose objects are the `.vsi` file and the tile files
-//! beside it, every one described in place (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>).
+//! beside it, every one described in place (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
 //!
 //! **Batches.** The `.vsi` file, whole; then the tile files are **probed** (§9.2
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>): for each

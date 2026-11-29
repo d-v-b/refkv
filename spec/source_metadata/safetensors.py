@@ -82,8 +82,6 @@ SCHEMA = {
             "required": ["files"],
             "additionalProperties": False,
         },
-        {"$ref": "#/$defs/mirror"},
-        {"$ref": "#/$defs/mirrorView"},
     ]
 }
 

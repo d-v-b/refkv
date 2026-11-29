@@ -8,7 +8,7 @@ use super::*;
 
 /// A box's payload, base64.
 fn b64(b: &[u8]) -> J {
-    json!(crate::mirror::base64(b))
+    json!(crate::text::base64(b))
 }
 
 /// The fields of a parameter set or configuration record that the profile reads.

@@ -1,5 +1,5 @@
-//! A store run (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): a store format's
+//! A store run (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): a store format's
 //! parser and the object reads it asks for, sans-IO. The host lists the store (S3
 //! `ListObjectsV2` or a directory walk, under the reader policy) and gives the listing to
 //! [`StoreRun::new`], which builds the IR's directories and objects ([`Ir::listing`]); then
@@ -272,8 +272,8 @@ impl StoreRun {
     /// whose keys end in `/` (each with its `/`), which are not recorded. The parser is told
     /// the folders before its first step ([`StoreParser::folders`]: a SAFE directory's empty
     /// `d/` objects are its directories); the description carries the recorded keys (`ignored`, in the
-    /// order of their UTF-8 bytes) to the projection, which records them as its convention
-    /// says ([`crate::project::store::record_ignored`]).
+    /// order of their UTF-8 bytes) to the output, which records them on `refkv_source`'s source
+    /// metadata ([`crate::source::write`]).
     pub fn ignore(&mut self, keys: Vec<String>, folders: Vec<String>) -> Res<()> {
         if self.stats.batches > 0 || self.done {
             return Err(Error::internal("the ignored keys given after the first poll"));
@@ -558,26 +558,25 @@ impl StoreRun {
                "requests": s.requests, "spans": s.spans, "bytes": s.bytes, "listed": self.keys.len()})
     }
 
-    /// Finishes and mirrors: the output (the format's projection, and the mirror under
-    /// `refkv_source` when `mirror`), sealed for a host that records the ranges' checksums when
-    /// `checksums`.
-    pub fn into_output(self, url: &str, mirror: bool, checksums: bool) -> Res<crate::out::Out> {
+    /// Finishes: the output (`store_output`), sealed for a host that records the ranges'
+    /// checksums when `checksums`.
+    pub fn into_output(self, url: &str, checksums: bool) -> Res<crate::out::Out> {
         let format = self.format;
         let (ir, description, stats, read) = self.finish()?;
-        store_output(format, &ir, &description, stats, &read, url, mirror, checksums)
+        store_output(format, &ir, &description, stats, &read, url, checksums)
     }
 }
 
 /// The output of a store parse: the format's projection (given the bytes the run read for it,
-/// `read.copied`), the mirror under `refkv_source` when `mirror`, and a summary: the
-/// projection's, then the parser's counts (`read.counts`), with the run's counts, the IR's element count
-/// (and, but for SAFE, whose projection counts its objects itself, the format's name and the
-/// IR's object count) and what the mirror's table folded. Then the ignored keys (and a SAFE
-/// directory's empty directories) beside the mirror (`record_ignored`). Last, the output is sealed
+/// `read.copied`), the references to the store's objects under `refkv_source` with the keys no
+/// reference names (`source::write`), and a summary: the projection's, then the parser's counts
+/// (`read.counts`), with the run's counts, the IR's element count (and, but for SAFE, whose
+/// projection counts its objects itself, the format's name and the IR's object count). Last, the
+/// output is sealed
 /// (`seal::out`), its url sources the objects of the IR its references use, for a host that
 /// records the ranges' checksums when `checksums`.
 #[allow(clippy::too_many_arguments)]
-pub fn store_output(format: StoreFormat, ir: &Ir, description: &J, stats: J, read: &Read, url: &str, mirror: bool, checksums: bool)
+pub fn store_output(format: StoreFormat, ir: &Ir, description: &J, stats: J, read: &Read, url: &str, checksums: bool)
                     -> Res<crate::out::Out> {
     let mut out = format.project(ir, description, url, &read.copied, &read.chunking)?;
     crate::shard::refuse(&out)?;
@@ -597,28 +596,11 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &J, stats: J, rea
         }
     }
     out.summary = summary;
-    if mirror {
-        let folded = mirrored(format, ir, description, &mut out)?;
-        out.summary["folded"] = folded.json();
-    } else {
-        // a description that carries a member the profile does not keep is refused, mirror or not
-        crate::project::store::record_ignored(&mut out, description, description["profile"].as_str().unwrap_or(format.profile()))?;
-    }
+    crate::source::write(&mut out, ir, description, description["profile"].as_str().unwrap_or(format.profile()))?;
     let objects: std::collections::HashMap<String, u64> =
         ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
     crate::seal::out(&mut out, None, &objects, checksums)?;
     Ok(out)
-}
-
-/// Writes to `out` the mirror of a store's IR under `refkv_source`, and the keys and directories
-/// its listing ignored, which the run's description holds and its convention records beside the mirror
-/// (`project::store::record_ignored`): what `store_output` writes there but for the store's
-/// objects, which its projection writes; and what the table folded.
-pub fn mirrored(format: StoreFormat, ir: &Ir, description: &J, out: &mut crate::out::Out) -> Res<crate::mirror::Folded> {
-    let profile = description["profile"].as_str().unwrap_or(format.profile());
-    let folded = crate::mirror::mirror(ir, out, profile)?;
-    crate::project::store::record_ignored(out, description, profile)?;
-    Ok(folded)
 }
 
 /// Runs a store format over objects in memory through a run (tests, tools): `read(k)` gives

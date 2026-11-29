@@ -25,7 +25,7 @@ pub mod ir;
 pub mod json;
 pub mod lv;
 pub mod lzw;
-pub mod mirror;
+
 pub mod fits_tiles;
 pub mod h5_bitshuffle;
 pub mod out;
@@ -37,6 +37,7 @@ pub mod routines;
 pub mod rules;
 pub mod run;
 pub mod sans;
+pub mod source;
 pub mod step;
 pub mod seal;
 pub mod schema;

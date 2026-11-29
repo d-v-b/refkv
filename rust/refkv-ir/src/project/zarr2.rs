@@ -7,8 +7,9 @@
 //! decisions made of it by [`super::zarr2_nodes::hierarchy`]. A `zarr.json` per node (the
 //! convention declared on the root and on every node with source metadata), an entry per
 //! present chunk referencing its whole object, and every other object of a length referenced
-//! whole under `refkv_source/objects/`; the ignored keys the host recorded are the member
-//! `ignored` of `refkv_source`'s source metadata, beside the mirror's `ir` ([`super::store::record_ignored`]).
+//! whole under `refkv_source/objects/`; after it, the run references every object no entry
+//! references whole, and records the empty objects' keys and the ignored keys the host recorded
+//! on `refkv_source`'s source metadata ([`crate::source::write`]).
 //! The IR's objects are the listing; the projection reads no object.
 
 use crate::ir::Ir;

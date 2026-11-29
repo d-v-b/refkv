@@ -1,6 +1,6 @@
 //! A sans-IO parser of NumPy files into the IR (spec/zarrify/npy.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#8-numpy-profile>, and the
-//! source model of §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#53-elements>):
+//! source model of design/source-models/npy.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>):
 //! a `.npy` file, one NPY array, or a `.npz` archive, a ZIP file of them.
 //!
 //! Rounds: the file's first 4096 bytes, which hold a `.npy` file's preamble and header (the
@@ -37,8 +37,8 @@ use std::collections::HashSet;
 pub const MAGIC: &[u8; 6] = b"\x93NUMPY";
 /// The first read, and the window read after each candidate member's local header.
 const WINDOW: u64 = 4096;
-/// The form of an array's `data` element (spec/zarrify/npy.md §5.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#53-elements>).
+/// The form of an array's `data` element (design/source-models/npy.md
+/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>).
 const DATA_FORM: &str = r#"{"recipe":[["src",0,null]]}"#;
 
 /// Whether a file's first bytes are a `.npy` file's (spec/zarrify/npy.md §8.1
@@ -238,8 +238,8 @@ impl Array {
             return Ok((None, reached));
         }
         // its recipe alone: its type, order and shape are its header's, and an output's data type
-        // and codec are its projection's (conventions §8.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // and codec are its projection's (design/IR.md §2
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let data = ir.data(parent, "data", NO_INDEX, space, (o, b), DATA_FORM)?;
         Ok((Some(data), reached.map(|r| Reached { data: Some(data), ..r })))
     }
@@ -271,7 +271,7 @@ impl Array {
     }
 
     /// The form of a deflated member's derived element, once its header was read (conventions
-    /// §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>):
+    /// design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>):
     /// its `prefix`, where its header ends in what its stream inflates to, which holds the values
     /// the view shows; and, when its array is presented, so that its elements claim every byte,
     /// the `size` of what the stream inflates to.
@@ -558,8 +558,8 @@ impl Npy {
         Ok(reads)
     }
 
-    /// The archive's elements (spec/zarrify/npy.md §5.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#53-elements>) and the facts.
+    /// The archive's elements (design/source-models/npy.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>) and the facts.
     fn done(&mut self) -> crate::error::Res<Step> {
         self.phase = Phase::Done;
         // the arrays the profile presents, each with the key of its description

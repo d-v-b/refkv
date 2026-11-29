@@ -12,7 +12,6 @@ use crate::error::Error;
 use crate::beside::Tree;
 use crate::ir::{Ir, Res};
 use crate::step::Step;
-use crate::run::unread_shown;
 use crate::store::{StoreParser, StoreStep};
 use crate::tiff::Tiff;
 use serde_json::{json, Value as J};
@@ -27,8 +26,8 @@ enum Phase {
     Layout,
     /// the siblings, which describe themselves
     Planes,
-    /// the values the mirror's view shows that the parsers did not keep
-    Fill,
+    /// every file parsed: their IRs are joined
+    Join,
     /// the bytes the `omero` windows sample
     Samples,
     Done,
@@ -53,7 +52,6 @@ pub struct TiffSet {
     phase: Phase,
     /// the parsed files, in the listing's order: each one's IR and description
     parsed: Vec<(Ir, J)>,
-    fill: Vec<(usize, u32, u64, u64)>,
     /// the store IR and the facts, once the files' IRs have joined it
     finished: Option<(Ir, J)>,
     /// the virtual offset of each range the windows sample, by its (object, offset)
@@ -77,7 +75,6 @@ impl TiffSet {
             elems: objects,
             phase: Phase::Named,
             parsed: Vec::new(),
-            fill: Vec::new(),
             finished: None,
             sampling: Vec::new(),
             sampled: Vec::new(),
@@ -103,22 +100,15 @@ impl TiffSet {
         Ok((!asked.is_empty()).then_some(StoreStep::Read(asked)))
     }
 
-    /// The parsers' IRs and facts, then the reads of what the view shows that they did not keep.
-    fn finish_parsers(&mut self) -> Res<Option<StoreStep>> {
+    /// The parsers' IRs and facts.
+    fn finish_parsers(&mut self) -> Res<()> {
         let mut files = Vec::with_capacity(1 + self.siblings.len());
         files.push(self.named.take().ok_or_else(|| Error::internal("no named file"))?);
         files.append(&mut self.siblings);
         for f in files {
-            let (ir, description) = f.parser.finish()?;
-            for (i, o, n) in unread_shown(&ir, "tiff") {
-                self.fill.push((f.index, i, o, n));
-            }
-            self.parsed.push((ir, description));
+            self.parsed.push(f.parser.finish()?);
         }
-        let mut asked: Vec<(usize, u64, u64)> = self.fill.iter().map(|&(k, _, o, n)| (k, o, n)).collect();
-        asked.sort_unstable();
-        asked.dedup();
-        Ok((!asked.is_empty()).then_some(StoreStep::Read(asked)))
+        Ok(())
     }
 }
 
@@ -210,12 +200,10 @@ impl StoreParser for TiffSet {
                     if let Some(s) = self.sibling_reads()? {
                         return Ok(s);
                     }
-                    self.phase = Phase::Fill;
-                    if let Some(s) = self.finish_parsers()? {
-                        return Ok(s);
-                    }
+                    self.phase = Phase::Join;
+                    self.finish_parsers()?;
                 }
-                Phase::Fill => {
+                Phase::Join => {
                     self.phase = Phase::Samples;
                     if let Some(s) = self.join()? {
                         return Ok(s);
@@ -234,14 +222,6 @@ impl StoreParser for TiffSet {
         if self.phase == Phase::Samples {
             if let Some(&(_, _, at)) = self.sampling.iter().find(|s| s.0 == object && s.1 == offset) {
                 self.sampled.push((at, data.to_vec()));
-            }
-            return;
-        }
-        if self.phase == Phase::Fill {
-            for &(k, i, o, n) in &self.fill {
-                if k == object && o == offset && n == data.len() as u64 {
-                    self.parsed[k].0.put_value(i, data);
-                }
             }
             return;
         }

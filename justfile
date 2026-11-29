@@ -18,7 +18,7 @@ test *args: ir-build
     uv run pytest -q python/tests {{args}}
 
 # Build refkv (python/: the package, with its bindings to the IR core rust/refkv-ir, the
-# parsers, the read planner, the projections and the mirror, as the module refkv._core) into
+# parsers, the read planner and the projections, as the module refkv._core) into
 # the workspace's environment: `uv sync` (and `uv run`) build it with maturin, in release, and
 # again whenever the bindings, the core's Rust sources or its source models change
 # (python/pyproject.toml's cache-keys)

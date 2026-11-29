@@ -1,5 +1,5 @@
-"""The IR core through its Python bindings: the mirror's budget, the root and the
-names' invariants, and the fill batch."""
+"""The IR core through its Python bindings: the root and the names' invariants, a run that defers
+its projection, and an output's ETag pin."""
 
 import json
 from typing import override
@@ -8,22 +8,10 @@ import pytest
 from ir_helpers import FIXTURES
 
 from refkv import _core, _sync
-from refkv._narrow import at
 from refkv.ir import drive, new_run, parse_async
 from refkv.ir import zarrify as via_ir
 from refkv.ir.output import from_rust
 from refkv.ir.planner import FileTransport, open_transport
-from refkv.zarrify.common import Rejected
-
-
-def test_a_mirror_past_the_row_budget_is_rejected():
-    """A 4-byte source whose IR stands for 4,200,001 elements (a run of empty structs):
-    the mirror is rejected (conventions §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#83-column-runs>), as Rejected,
-    before the run is expanded."""
-    ir = _core.Ir.from_table(4, [0, 0, 5], [-1, 0, 0], [0, 0, 0], [0, 0, 4], [0, 0, 0], [(1, 4_200_000, 0)], [])
-    with pytest.raises(_core.Rejected, match=r"^budget: the mirror would have more than 4194305 rows$"):
-        _core.mirror(ir, "tiff")
 
 
 def table(**edit):
@@ -38,8 +26,8 @@ def table(**edit):
 def test_the_root_spans_the_source_and_every_path_is_its_own():
     """The root (element 0) is a struct named "" with no index spanning the source,
     whose path is ""; full names differ among siblings, and none is another's followed
-    by "/" (conventions §8.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>): siblings sharing a
+    by "/" (design/IR.md §1
+    <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>): siblings sharing a
     prefix, names holding "/", an empty
     name with an index, one name under two parents, a run's members."""
     ir = table(
@@ -91,65 +79,6 @@ def test_a_full_name_that_continues_a_siblings_with_a_slash_is_a_violation():
         table(name=["", "a", "a/"], nidx=[None, None, 0]).check()
 
 
-def test_the_mirror_of_an_ir_whose_names_break_the_rules_is_rejected():
-    """The producer writes no invalid table: Rejected, as any rejection. (Two values: a gap would
-    be named by its offset, conventions §8.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>, whatever its name.)"""
-    with pytest.raises(_core.Rejected, match=r'have one path, "a"$'):
-        _core.mirror(table(kind=[0, 1, 1], name=["", "a", "a"], nidx=[None, None, None]), "tiff")
-
-
-def test_an_archive_whose_root_is_named_is_a_violation():
-    """A reader of an archive whose mirror names its root rejects it (Violation), and
-    the validator calls the table invalid."""
-    path = FIXTURES / "tiff" / "edge_duplicate_tags.tif"
-    data = path.read_bytes()
-    _, out, _ = via_ir(str(path), "https://data.test/a.tif")
-    doc = json.loads(out.bytes_entries["refkv_source/zarr.json"])
-    ir = doc["attributes"]["refkv_zarrified"]["tiff"]["ir"]
-    assert ir["names"][0] == ""
-    ir["names"][0] = "!"  # still sorted first
-    entries = dict(out.bytes_entries, **{"refkv_source/zarr.json": json.dumps(doc).encode()})
-    loaded = _core.Ir.from_archive(entries.get, lambda o, n: data[o:o + n])
-    with pytest.raises(_core.Violation, match=r'^the root \(element 0\) is named "!", not ""$'):
-        loaded.check()
-    problem = _core.canonical_problem(entries.get, lambda o, n: data[o:o + n])
-    assert problem == 'invalid: the root (element 0) is named "!", not ""'
-
-
-def test_an_archive_whose_mirror_is_of_another_version_is_a_violation():
-    """A reader rejects a mirror's table of another version (conventions §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#82-the-table>), as Violation: the
-    bindings read an archive's table with the core's reader, so with its checks."""
-    path = FIXTURES / "tiff" / "edge_duplicate_tags.tif"
-    data = path.read_bytes()
-    _, out, _ = via_ir(str(path), "https://data.test/a.tif")
-    doc = json.loads(out.bytes_entries["refkv_source/zarr.json"])
-    ir = doc["attributes"]["refkv_zarrified"]["tiff"]["ir"]
-    assert ir["version"] == 2
-    ir["version"] = 3
-    entries = dict(out.bytes_entries, **{"refkv_source/zarr.json": json.dumps(doc).encode()})
-    with pytest.raises(_core.Violation, match=r"^version 3, not 2$"):
-        _core.Ir.from_archive(entries.get, lambda o, n: data[o:o + n])
-    problem = _core.canonical_problem(entries.get, lambda o, n: data[o:o + n])
-    assert problem == "invalid: version 3, not 2"
-
-
-def test_the_fill_batch_is_empty_on_every_probe(probes):
-    """Every parser keeps every value the view shows (conventions §8.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>): on every probe
-    the run accepts, the batch that reads what a parser did not keep is empty."""
-    seen = 0
-    for path in sorted(probes.iterdir()):
-        try:
-            _, out, _ = via_ir(str(path), "u")
-        except Rejected:
-            continue
-        seen += 1
-        assert at(out.summary, "planner", "fill") == {"ranges": 0, "requests": 0, "bytes": 0}, path.name
-    assert seen > 0
-
-
 def test_a_run_that_defers_its_projection_reads_for_an_output_only_once_asked():
     """A run told to leave the built-in projection's reads out is done with its IR whole, and has
     read nothing for an output; asked for them, it reads them and projects what a run that read
@@ -184,8 +113,6 @@ def test_a_run_that_defers_its_projection_reads_for_an_output_only_once_asked():
     assert parts(first) == parts(from_rust(expected))
     assert parts(from_rust(run.project("u"))) == parts(first)
     assert run.ir().digest() == ir.digest() == expected_ir.digest()
-    bare = from_rust(run.project("u", False))
-    assert bare.bytes_entries == {k: v for k, v in first.bytes_entries.items() if not k.startswith("refkv_source/")}
 
 
 def test_an_outputs_own_reads_count_for_its_etag_pin():

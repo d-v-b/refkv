@@ -1,7 +1,7 @@
 """The example layout `refkv.example.bare` (spec/layout.md
 <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), the smallest plugin: refkv's own
-hierarchy for every file and store profile, with none of refkv's declarations and without the IR mirror
-`refkv_source/`. With the option `{"dataset": false}` it leaves out the dataset layouts too
+hierarchy for every file and store profile, with none of refkv's declarations and without the references to
+the source's bytes, `refkv_source/`. With the option `{"dataset": false}` it leaves out the dataset layouts too
 (spec/conventions.md §9
 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), keeping the
 image layout alone; a dataset group it keeps no longer says it is one, as its own declaration
@@ -40,4 +40,4 @@ class Bare:
         """The entries of refkv's own output of the input, without refkv's declarations, but
         those of the left-out nodes."""
         [parsed] = inputs
-        return project(parsed).entries(declarations=False, mirror=False, datasets=bool(options["dataset"]))
+        return project(parsed).entries(declarations=False, source=False, datasets=bool(options["dataset"]))

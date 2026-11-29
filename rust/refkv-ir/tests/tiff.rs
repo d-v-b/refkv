@@ -83,8 +83,11 @@ fn tiff(ifds: &[Vec<(u16, u16, u32, u32)>], blobs: &[u8], next: &[Option<usize>]
     out
 }
 
+/// An IFD's entries: (tag, type, count, value or offset).
+type Entries = Vec<(u16, u16, u32, u32)>;
+
 /// A tiled 32 x 32 8-bit image's entries and its four tiles and tables.
-fn image() -> (Vec<(u16, u16, u32, u32)>, Vec<u8>) {
+fn image() -> (Entries, Vec<u8>) {
     let mut blobs = vec![0u8; 1024];
     let at = 8 + blobs.len() as u32;
     for k in 0..4u32 {
@@ -116,7 +119,7 @@ fn tiff_probes_parse() {
     let mut with_exif = e.clone();
     with_exif.push((34665, 4, 1, second));
     let cases = [
-        tiff(&[e.clone()], &blobs, &[None]),
+        tiff(std::slice::from_ref(&e), &blobs, &[None]),
         tiff(&[with_exif, vec![(34665, 4, 1, first), (34853, 4, 1, second)]], &blobs, &[None, None]),
         // a tag the profile does not read, with a count whose value would be 16 GiB: not read
         tiff(&[[e.clone(), vec![(65000, 7, u32::MAX, 64)]].concat()], &blobs, &[None]),

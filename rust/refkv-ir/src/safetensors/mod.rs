@@ -1,7 +1,8 @@
 //! A sans-IO parser of safetensors files into the IR (spec/zarrify/safetensors.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#8-safetensors-profile>,
-//! and the source model of §5.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#53-elements>): an 8-byte
+//! and the source model
+//! (design/source-models/safetensors.md
+//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-file-ir>): an 8-byte
 //! header length, a JSON header naming each tensor's data type, shape and range, and the buffer
 //! of the tensors' data.
 //!
@@ -258,8 +259,8 @@ impl Header {
                 continue;
             }
             // its recipe alone: its type and shape are its header entry's, and an output's data
-            // type and codec are its projection's (conventions §8.5
-            // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+            // type and codec are its projection's (design/IR.md §2
+            // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
             data[i] = Some(ir.data(parent, "tensors/", i as u64, 0, (8 + n + begin, end - begin), r#"{"recipe":[["src",0,null]]}"#)?);
         }
         let description = self.describe(Some(json!({"length": length, "header": header, "tensors": data})));

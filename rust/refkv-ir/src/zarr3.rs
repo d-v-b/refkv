@@ -643,8 +643,4 @@ impl crate::run::FileProfile for Profile {
     fn project(&self, ir: &Ir, description: &J, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> Res<crate::out::Out> {
         crate::project::zarr3::project(ir, description, url)
     }
-    /// The ignored entries' names beside the mirror, as a listed store's ignored keys.
-    fn mirrored(&self, out: &mut crate::out::Out, description: &J) -> Res<()> {
-        crate::project::store::record_ignored(out, description, PROFILE)
-    }
 }

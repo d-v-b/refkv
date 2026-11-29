@@ -118,8 +118,8 @@ fn child(ir: &Ir, parent: u32, name: &str) -> Option<u32> {
     ir.children(parent).iter().copied().find(|&c| ir.nidx[c as usize] == NO_INDEX && ir.names.get(ir.name[c as usize]) == name)
 }
 
-/// The header of a data element the IR holds as one value (`{H,v:T}`, spec/zarrify/dicom.md §5.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#54-elements>), read off its
+/// The header of a data element the IR holds as one value (`{H,v:T}`, design/source-models/dicom.md
+/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/dicom.md#elements>), read off its
 /// type: its bytes, whether it has a VR, and its byte order.
 struct Header {
     length: u64,

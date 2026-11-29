@@ -25,16 +25,10 @@ profiles, which refer to these conventions for the layout.
 Every convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the
-   information of the source. This means its data, and its metadata, and
-   every other value it holds, whether or not the layout uses it. What may
-   be left out is only what can be derived from the rest, or that holds
-   nothing:
-   - the **layout**: where the bytes are and how they are framed (offsets,
-     byte counts, chunk maps, block headers, the encoding tables a chunk
-     already carries);
-   - **dead space**: padding and unused bytes.
-
-   Byte-for-byte reconstruction of the file is not required.
+   information of the source: its data, its metadata, and every other value
+   it holds, whether or not the layout uses it. The hierarchy references the
+   source's bytes, whole ([§8](#8-the-sources-bytes)), so what the layout
+   does not present is read from them, by the format's own specification.
 2. **Efficiency.** The hierarchy reads well:
    - Small typed metadata is JSON, in attributes.
    - Metadata that is large, or that grows with the data, is in arrays
@@ -154,6 +148,7 @@ node, translated by [§6](#6-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the file for a file, and of the store, ending in `/`, for a store |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](zarrify.md#12-input)), and for no store or file read as a store ([§8](#8-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
@@ -173,14 +168,10 @@ the convention, with its own source metadata, when it has any, and holds the
 arrays at paths the format's convention gives. OME-NGFF readers ignore it.
 Producers SHOULD store its documents so that a reader fetches them only when
 it opens the node (refkv writes them with the chunks, not with the documents
-read when an archive is opened). The node exists only when it has
-source metadata or arrays, or, for the store conventions, other objects of
-the store, which it holds whole under `refkv_source/objects/`, or the
-recorded ignored keys. For a file's convention,
-`refkv_source` is the source's IR mirror ([§8](#8-the-ir-mirror)), from which the source is
-rebuilt byte for byte; for a store's, the store's
-([§8.9](#89-stores)), from which the listing and the documents read are rebuilt: always
-present (under a root array, as plain keys of the archive). A FLAC file's pictures, source values
+read when an archive is opened). The node's `zarr.json`
+exists only when it has source metadata or arrays (a store's `empty` and `ignored` keys among
+them, [§8](#8-the-sources-bytes)). The references to the source's bytes are under it too, as
+keys that are not nodes ([§8](#8-the-sources-bytes)). A FLAC file's pictures, source values
 kept as arrays, are outside it, under the root's `pictures` ([flac §4.2](zarrify/flac.md#42-the-pictures)).
 
 **Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only
@@ -714,782 +705,74 @@ family's `data`, the pieces of members that are adjacent in the source (one
 ends where the next starts) are one range, so members stored one after
 another, such as a TIFF's contiguous strips, are referenced, not copied.
 
-## 8. The IR mirror
+## 8. The source's bytes
 
-Every format's convention keeps the source's metadata as one
-format-free structure on `refkv_source`: the source's **IR** (intermediate
-representation), a tree of **elements** whose leaves partition the source's
-bytes, stored as a table (the **mirror**) and shown as JSON (the **view**).
-A reader rebuilds the source byte for byte from the table and the bytes of
-source 0, with no knowledge of the format; the format's convention says what
-the elements are (its **source model**). Sections 8.1 to 8.7 are all a reader
-needs to read the table, check it, and rebuild the source; 8.8 is how a
-producer writes it, one way only, so that the mirror of a source is the same
-whoever writes it. A store (an N5, Zarr v2, Zarr v3, OME-Zarr or Precomputed
-store, a SAFE directory, a safetensors store) is many objects, and so is a file
-that its profile reads as a store (VSI, NRRD and GRIB always, and others when
-the file names more files; the table of
-[spec/zarrify.md §1.8](zarrify.md#18-files-read-as-stores) lists them): its IR has many
-sources, one per object, and [§8.9](#89-stores) says how 8.1 to 8.8 apply to
-it. Any other file's IR is the special case of one source, source 0, which 8.1
-to 8.8 describe as they stand.
+Every convention's hierarchy references the bytes it was made from, under `refkv_source`, and
+records nothing of how a producer read them: no structure of the source beyond what the
+convention presents. A reader that wants a value the hierarchy does not present reads it from
+those bytes, by the format's own specification. Which entries hold them depends on the input
+([spec/zarrify.md §1.2](zarrify.md#12-input), [§1.4](zarrify.md#14-store-inputs)):
 
-### 8.1 Elements
+- **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`,
+  the whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`,
+  `Z`. There is no such entry when `Z` is 0.
+- **A store**, or a file its profile reads as a store
+  ([spec/zarrify.md §1.8](zarrify.md#18-files-read-as-stores)), whose objects are then the files
+  it found, the named one and those its profile probed for, read or not. Every object whose size `s` is not 0, and that no other entry of the hierarchy
+  references whole (by a range of that object from 0, of `s` bytes, as a chunk object's entry
+  does), is the entry `refkv_source/objects/<k>`, `k` its key escaped (below), a reference
+  whose single range is the whole object. The keys of the objects of size 0 are the member `empty`
+  of `refkv_source`'s source metadata ([§2](#2-attributes)), and the keys the listing ignores
+  and records ([spec/zarrify.md §1.4](zarrify.md#14-store-inputs)) its member `ignored`, each in
+  ascending order of their UTF-8 bytes, and each present only when it is not empty. So every
+  object of the store is referenced whole, in one range, by an entry, or named in `empty`, and the
+  listing is recovered from the hierarchy.
 
-An element has a **kind**: `0` struct (a container), `1` value (a field, of
-a declared type, 8.6), `2` data (a decodable unit: a tile, a frame, a
-subblock's pixels, with a form, 8.5), `3` derived (bytes that exist only
-after a transform, such as a deflated record, with a form that names the
-transform and may give their `size`), `4` alias (a second name for an
-element already described, its **target**; it claims no bytes), `5` gap
-(bytes no other element claims) or `6` object (an object of a store, a source
-of its own, only in a store's IR: [§8.9](#89-stores)). It has a **parent** (every element but the
-root, which is element 0), a **name** and an optional **name index** (the
-element's full name is the name followed by the index in decimal, so
-`tags/` with index 256 is `tags/256`), a **type** (values), a **space** (0:
-its extent is in the source; `d`: in the derived bytes of element `d`), and
-an **extent** (start, length; length 0: none). An element's **path** is the
-full names of its ancestors below the root and its own, joined by `/`; the
-root's path is `""`.
+A file that is an archive of entries (a Zarr v3 zip, a `.SAFE.zip`) is a file: its bytes are
+`refkv_source/file`, and the names its listing ignores and records are `refkv_source`'s `ignored`,
+as a store's are. A format's convention may record more of its listing beside them (a SAFE
+product's empty directories, `empty_dirs`), and says so.
 
-**The root.** Element 0, the **root**, is a struct with the name `""`, no
-name index, space 0 and the extent `(0, Z)`, `Z` the source's size (8.2):
-its path, `""`, denotes the whole source, as `""` is the whole document in
-JSON Pointer (RFC 6901) and the root node in Zarr. The root is not a run.
-Its extent states the range the leaves partition; it claims nothing itself,
-since a struct is not a leaf, so coverage and injectivity (below) concern
-the leaves alone and are unchanged by it. (When `Z` is 0 the root's length
-is 0, so it has no extent.) The empty path is an IR path only: archive keys
-stay non-empty ([spec/refkv.md §2.1](refkv.md#21-keys)).
-
-**Names.** Every element but the root has a full name that is not empty.
-Among the children of one element (each member of a run being one child),
-no full name equals another's, and none equals another's followed by `/`
-and more characters (so `tags/256` and `tags/256~1` may be siblings, but
-not `a` and `a/0`). Hence every element's path is its own, and no element
-but the root has the path `""`: two elements with one path would have, at
-the first depth where their chains from the root differ, two siblings
-(ancestors, or the elements themselves) whose full names are equal or one
-of which continues the other with `/`. A table that breaks these rules is
-invalid (8.3). A path
-therefore names one element; the view (8.7) gives an alias's target by its
-path. A format whose names come from the source (a chunk's name, a record's
-key, an XML tag), which may be empty, repeat, or hold `/`, names those
-elements so that this holds; [ND2 §5.3](zarrify/nd2.md#53-elements) gives one
-rule for that, which any format may adopt.
-
-These rules are those of every file profile's IR (a `.SAFE.zip` included), and of any
-format added later, without restating them. A format's convention
-lists its elements by their paths below the root.
-
-The **leaves** are the elements of kinds 1, 2, 3 and 5 with a length, in
-space 0. The invariants: **coverage**, the leaves' extents partition
-`[0, size)` of the source (they cover it and none overlap); **injectivity**,
-no byte is claimed by two leaves (two names for the same bytes are an alias
-and its target); every parent precedes its children; every alias's target
-chain ends at an element that is not an alias, within 64 steps; for each
-derived element whose form is a JSON object with a member `size`, the leaves
-in its space partition `[0, size)` of its derived bytes; and the root and
-the names are as above.
-
-A table (8.2) may leave out what canonical form leaves out, and these
-invariants allow for it: a derived element with no descendants in a table had
-them left out (8.8, step 3), so its leaves need not partition its derived
-bytes, and an alias's target chain in a table may end at `-1` (8.8, step 7).
-The IR a parser builds leaves nothing out.
-
-A **run** is an element whose subtree stands for `count` copies of itself
-(its **members**): member `j` has every extent of the subtree shifted by
-`j × stride` and the run's root's name index increased by `j`. A run's
-leaves are its members' leaves. The leaves of one member lie within `stride`
-bytes, from the first one's start to the last one's end, so that no two
-members' leaves overlap. Runs do not nest. A run holds no derived element,
-no alias and no element in a derived space: its members copy member 0's
-elements into space 0, and copy no alias's target. A parser may fold its IR
-into runs; the canonical table (8.8) expands them, and a reader accepts them.
-
-Canonical form ([§8.8](#88-canonical-form), step 1) names every gap `gaps/`, with the gap's offset as
-its name index (`gaps/<offset>`; in a store's IR, the offset in the gap's
-object; in a derived space, the offset in its derived bytes), whatever name the
-producer gave it. A producer may name the gaps it folds into a run otherwise:
-refkv's names a gap that repeats inside each member of a run `gaps/<offset>/`,
-`<offset>` the first one's, with the name indexes 0, 1, … for the members it
-repeats in, and canonical form renames each by its own offset.
-
-### 8.2 The table
-
-`refkv_source` declares the convention ([§2](#2-attributes)). Its source metadata `S` is
-`{"ir": I}`, where `I` is the object
-
-```json
-{"version": 2, "size": Z, "elements": n, "rows": m, "names": [...], "types": [...], "forms": [...]}
-```
-
-<a id="type-mirror"></a>**`Mirror`**, `refkv_source`'s source metadata `S`:
-
-| member | type | presence | value |
-|---|---|---|---|
-| `ir` | [`IrDescription`](#type-irdescription) | required | `I`, the table's description |
-| `empty_dirs` | array of string | optional | a store convention's: what the convention keeps beside the IR (the SAFE convention's empty directories) |
-| `ignored` | array of string | optional | a store convention's: the recorded keys of the objects [spec/zarrify.md §1.4](zarrify.md#14-store-inputs) ignores |
-
-The store conventions say when they have the last two members, and their content.
-
-<a id="type-irdescription"></a>**`IrDescription`**, `I`:
-
-| member | type | presence | value |
-|---|---|---|---|
-| `version` | integer | required | `2` |
-| `size` | integer | required | `Z`, the source's size in bytes (a store IR's, [§8.9](#89-stores)) |
-| `objects` | integer | optional | `o`, a store IR's objects, after `size` ([§8.9](#89-stores)); a file IR has none |
-| `elements` | integer | required | `n`, the elements, with every column run expanded (8.3) |
-| `rows` | integer | required | `m`, the rows the table stores |
-| `names` | array of string | required | the interned names, whose indexes the rows and tables use; `names[0]` is `""`, the root's name (8.1) |
-| `types` | array of string | required | the interned types (8.6), likewise; `types[0]` is `""` |
-| `forms` | array of string | required | the interned forms (8.5), likewise, each a JSON text |
-
-A reader rejects a table whose `version` is not `2`, whose `rows` is not the number of rows the
-array `rows` stores, or whose `elements` is not the number of rows they expand to (8.3).
-
-<a id="table-mirror"></a>**The mirror's entries**, under `refkv_source` ([§11.5](#115-layout-tables)):
+<a id="table-source"></a>**The source's entries**, under `refkv_source` ([§11.5](#115-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) whose source metadata is a [`Mirror`](#type-mirror) | the source metadata node ([§2](#2-attributes)) |
-| `refkv_source/ir/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes `{}` | leads to the table |
-| `refkv_source/ir/rows/zarr.json` | array | [`TableArray`](#type-tablearray): `int64`, `[8, m]`, chunks `[8, min(m, 16384)]`, dimensions `column`, `index` | the stored rows |
-| `refkv_source/ir/tables/zarr.json` | array | [`TableArray`](#type-tablearray): `int64`, `[k, 7]`, chunks `[min(k, 18724), 7]`, dimensions `index`, `part` | the tables |
-| `refkv_source/ir/shared/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes `{}` | when the IR has shared data sources |
-| `refkv_source/ir/shared/offsets/zarr.json` | array | [`TableArray`](#type-tablearray): `int64`, `[s + 1]`, chunks of at most 131072 values, dimension `index` | where each shared data source starts in `data`, then the total |
-| `refkv_source/ir/shared/data/zarr.json` | array | [`TableArray`](#type-tablearray): `uint8`, chunks of at most 1048576 values, dimension `index` | the shared data sources, one after another; present only when they total at least one byte |
-| `refkv_source/ir/held/**` | group, arrays | as `ir/shared/**`, but `data` is present whatever the total | a store IR's held objects, one byte string each ([§8.9](#89-stores)) |
-| `refkv_source/ir/*/c/**` | chunk | the array's values, little-endian, edge chunks padded with zeros | copied bytes |
-| `refkv_source/tree/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) whose source metadata is the root's [`ViewDocument`](#type-viewdocument) ([§8.7](#87-the-view)), or `{}` when the document has no member | the view of the IR's root |
-| `refkv_source/tree/**/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes as `tree`'s, or `{}` for a group that only leads to a group | the view of a struct whose document is stored on its own group ([§8.7](#87-the-view)) |
-| `refkv_source/<path>` | group, array, chunk or object | as the format's convention gives | the format's own nodes under `refkv_source` ([§7](#7-source-values-as-arrays)), and a store convention's `objects/**` ([§2](#2-attributes)), which its document lists in rows of their own |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§2](#2-attributes)), present when it has source metadata or arrays: at least its `empty` or `ignored` member when either is present |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | a file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of a store (or of a file read as one) that no other entry references whole, and whose size `s` is not 0 |
 
-<a id="type-tablearray"></a>**`TableArray`**: an [`ArrayDocument`](#type-arraydocument) with the
-data type, shape, chunk shape and dimension names above, `fill_value` 0, `codecs`
-`[{"name": "bytes", "configuration": {"endian": "little"}}]` (`[{"name": "bytes"}]` for
-`uint8`), which a reader also accepts followed by `numcodecs.zlib` at any level, and attributes `{}`.
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a
+key under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or
+`.zgroup` followed by any number (zero included) of `~`, one `~` is appended to it. So
+`zarr.json` is kept at `refkv_source/objects/zarr.json~`, `a/.zgroup` at
+`refkv_source/objects/a/.zgroup~`, and `zarr.json~` at `refkv_source/objects/zarr.json~~`. The
+escape is one to one: a key whose last segment is one of these names followed by at least one
+`~` is the object's key with one `~` removed, and every other key is the object's. No Zarr v3 or
+Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens one at
+`refkv_source/file`.
 
-The table is two arrays under `refkv_source/ir/` ([§3](#3-arrays) documents, data type
-`int64`, `fill_value` 0, codecs `bytes` little-endian, which a reader also
-accepts followed by `numcodecs.zlib` at any level, though the canonical table, 8.8, has
-none; edge chunks padded with zeros; no attributes):
+**Checking the source** (informative). The source an archive references may change after it is
+made: a file re-published under one name, an object of a store replaced. The source table pins
+each of these references' sources ([spec/refkv.md §5.1](refkv.md#51-pins)): a file input's with its
+size, and its strong ETag when every response gave the same one ([spec/zarrify.md §1.2](zarrify.md#12-input));
+a store's objects, and a file read as a store's, with their sizes alone
+([spec/zarrify.md §1.4](zarrify.md#14-store-inputs), [§1.8](zarrify.md#18-files-read-as-stores)). A
+reader that reads any range of a pinned source, a chunk's or this entry's, fails rather than return
+the bytes of a source whose pin no longer holds; but a size pin does not tell apart two objects of
+one size. **An object of a store replaced by another of the same size is detected only in an
+archive made with checksums** ([spec/zarrify.md §1.2](zarrify.md#12-input), **Checksums**): such an
+archive carries the CRC-32C of each referenced range, `refkv_source/file`'s and each
+`refkv_source/objects/<k>`'s among them, and reading that entry whole checks the whole file, or
+object, against the bytes the archive was made from, which a size pin does not, and which no ETag
+gives for a local file or for a server that sends none. To detect such a replacement, make a store's
+archive with checksums. refkv's `refkv.build.read_source`, which re-parses a
+file input for what the convention does not present, compares the file's size with the one the
+root records.
 
-- **`rows`**, shape `[8, m]`, dimension names `column` and `index`, chunk
-  shape `[8, c]` with `c = min(m, 16384)` (at least 1): row `k` of the
-  stored rows has, in column `0` its kind, `1` its **up** (its expanded id
-  minus its parent's; 0 for the root), `2` its name (into `names`), `3` its
-  name index (the 64-bit two's-complement pattern of an unsigned index;
-  `-1`: none), `4` its type (into `types`), `5` its space (0, or the
-  expanded id of a derived element), `6` its **start** and `7` its length.
-  The start is coded: for a row with a length, it is the distance from the
-  **end** (start + length) of the last earlier stored row with a length (0
-  before the first), usually 0, since leaves are mostly in order; for a row
-  without a length, it is the start itself.
-- **`tables`**, shape `[k, 7]`, dimension names `index` and `part`, chunk
-  shape `[min(k, 18724), 7]` (at least 1; no chunk when `k` is 0): each row
-  is a table code and up to six values (unused ones 0):
-  - `0`, a run: (root, count, stride), `count` at least 1;
-  - `1`, an alias: (alias, target), `-1`: no target;
-  - `2`, a form: (element, form), into `forms`;
-  - `3`, a **column run**: (first row, count, size), 8.3;
-  - `4`, a column: (column run, row offset, field, encoding, x, y), 8.3, its
-    column run named by its position, from 0, among the rows of code 3;
-  - `5`, six values of `column_values`: the rows of code 5, in order,
-    concatenated, are the list `column_values` (padded with zeros to a
-    multiple of six).
-
-  Ids in the tables are expanded ids, and the alias, form, run and column
-  run rows name stored rows. A row of another code makes the table invalid.
-
-When the IR has shared data sources (bytes several recipes name, 8.5),
-`refkv_source/ir/shared` is a group of two arrays holding them, in order:
-`offsets`, `int64` `[s + 1]` (where each starts in `data`, then the total),
-and `data`, `uint8`, the sources one after another, present only when they
-total at least one byte (chunks of at most 131072 and 1048576 values, encoded
-as the table's). **The rows are
-in depth-first order**: every element's subtree is contiguous, its id after
-its parent's and before its next sibling's; ids are the order of the
-expanded table (the canonical order of 8.8). Derived content is not needed to
-rebuild the source: the table may leave out the elements of derived spaces
-(the derived elements themselves stay), as 8.8 says.
-
-### 8.3 Column runs
-
-Consecutive siblings of one shape fold into a **column run**: `count`
-members of `size` rows each, a member being one to four consecutive sibling
-subtrees (so that, for example, a directory's alternating entries and
-dimensions fold together). Member 0 is stored as ordinary rows starting at
-its **first row**; members 1 to `count − 1` are not stored: their `size`
-rows follow member 0 in the expanded order, member `j` at ids
-`first + j × size` to `first + (j + 1) × size − 1`. Member `j`'s rows are
-member 0's, except:
-
-- **parent**: a row whose parent in member 0 is the first row's parent (a
-  sibling at the member's top) has that parent; any other row's parent is
-  shifted by `j × size`;
-- **fields with a column** (a table row of code 4 for this column run and
-  row offset `o`, the row at `first + o` of member 0) take the column's
-  value for member `j`. Fields: `0` name index, `1` type, `2` start
-  (absolute), `3` length, `4` form (`-1`: none), `5` alias target (`-1`:
-  none), `6` start relative to the member's first row (the member's first
-  row's start plus the value). Encodings, for member `j`:
-  - `0`: `x + j × y` (wrapping 64-bit arithmetic);
-  - `1`: `column_values[x] + … + column_values[x + j]` (the column stored as
-    differences from the previous member's value; `column_values[x]` is
-    member 0's);
-  - `2`: entry `y + j` of the array of unsigned integers that row `x`
-    holds: row `x` MUST be a value (kind 1) in space 0, with a length, of a
-    type that is a one-dimensional array of unsigned integers (`<u2[n]`,
-    `>u4[n]`, …, 8.6), not in a column run that has a column of encoding 2;
-    its bytes are those of source 0 at its extent, and the column is entries
-    `y` to `y + count − 1` (so a TIFF's tiles take their offsets and byte
-    counts from its TileOffsets and TileByteCounts, which the source holds);
-  - `3` (name index only): the row's start;
-  - `4`: the column as `y` arithmetic **pieces**, each three values of
-    `column_values` from `x` on, `(v, d, c)`: the next `c` members' values
-    are `v`, `v + d`, …, `v + (c − 1) × d` (wrapping); each `c` is at least
-    1, and the pieces' `c` sum to `count`.
-- **start, without a column**: a row with a length, in a member whose
-  first row has a length, is shifted as its member's first row is (its start
-  plus member `j`'s first-row start minus member 0's); any other row keeps
-  member 0's.
-
-Forms and alias targets without a column are member 0's. A reader expands
-the column runs that have no column of encoding 2 first, then the others.
-
-**Limits.** The expanded table, with every run (code 0) expanded as well,
-has at most `2^22 + floor(Z / 4)` rows; a table that would have more is
-invalid (`budget: more than N rows`, N that limit in decimal). A producer **rejects** a source whose
-canonical mirror (8.8: runs expanded, derived spaces left out) would have more
-than `N = 2^22 + floor(Z / 4)` rows, with the message
-`budget: the mirror would have more than N rows` (N in decimal), and may do so
-before expanding when the elements outside derived spaces, every run expanded,
-are already more than `N`. While it parses, refkv's producer also rejects a
-source whose IR holds more than `N` elements as the parser stores them (a run
-counted once, the derived spaces and the gaps it adds included), with the
-message `budget: more than N IR records`, and one whose elements, every run
-expanded, are more than `M = 2^30 + Z`, with that message or
-`budget: more than M IR elements` (M in decimal). These are that producer's budgets, and
-this section does not list every one. (A source can describe more than one element per
-four bytes, as a TIFF of many small IFDs does, so `floor(Z / 4)` alone does not
-admit every source; the limit bounds what a reader must expand.) So is one whose columns' lengths
-differ, whose column refers to values past `column_values` or entries past
-its array, whose column of encoding 4 has a piece of no member or pieces that are not
-its column run's members, whose column run's member 0 is not `size` rows of sibling
-subtrees (every row's parent is the first row's parent or an earlier row of
-the member), whose up is 0 for a row other than the root or larger than the
-row's id, or whose kinds, names, types or forms are out of range. So is one
-whose expanded rows break the rules of the root or of the names (8.1): a
-root that is not a struct named `""` with no name index in space 0 with the
-extent `(0, Z)`; an element other than the root with an empty full name; or
-siblings whose full names are equal, or one of which is another's followed
-by `/` and more. So is one whose runs (code 0) break the rules of runs
-([§8.1](#81-elements)): for the first expanded row `i` in a run's subtree that
-is a derived element, an alias or in a derived space, `r` its run's root, the
-message is `the run at row r holds a derived element (row i)`,
-`the run at row r holds an alias (row i)` or, for an element of another kind,
-`the run at row r holds an element in a derived space (row i)` (`r` and `i`
-in decimal). A reader rejects such a table (8.4) and a validator flags it as
-invalid.
-
-### 8.4 Reading the source back
-
-A reader that rebuilds the source:
-
-1. reads `rows` and `tables`, and expands the column runs (8.3);
-2. checks the invariants of 8.1, with the runs expanded member by member
-   (a run whose members' leaves overlap one another is invalid), the root
-   and the names among them;
-3. concatenates, for the leaves in order of their start, the bytes of
-   source 0 at their extents.
-
-The result is the source, byte for byte: its length is `Z`, which source 0
-pins ([spec/zarrify.md §1.2](zarrify.md#12-input)), and a range checksum, when the archive carries
-one, checks each range read. The extents index source 0 directly; there is
-no array of the source's bytes. (A store's IR rebuilds each of its held
-objects from the table alone: [§8.9](#89-stores).)
-
-### 8.5 Forms and recipes
-
-A form is a JSON object: for a data element, `recipe` and, as its format
-gives them, `geometry` (the format's description of the unit, such as its shape
-and data type) and `codec` (a SAFE tile part has no `geometry`, and a FITS
-table's rows and heap have no `codec`), each in the source's own terms: never
-an output's data type, codec or other metadata, which are a projection's
-([stored-array.md §1](stored-array.md#1-stored-arrays);
-`python/tests/test_ir_has_no_zarr.py` checks every fixture); for a derived element,
-`transform` and, when known, `size`, with `skip` for `nd2-lv-zlib` (the bytes
-of the element before its zlib stream), and, for a `deflate` element whose
-space holds values, `prefix`: the number of bytes, from the start of what its
-stream inflates to, that hold them (a deflated `.npz` member's preamble and
-header, [npy.md §5.3](zarrify/npy.md#53-elements)), a value of the source
-alone, never of how much of the stream a parser read; for an object of a store described in
-place, `{"bytes":"source"}` ([§8.9](#89-stores)).
-A **recipe** is the bytes of the unit as a list of parts: `["src", o, n]`,
-the `n` bytes (`null`: up to the element's end) at offset `o` from the
-element's start; `["shared", k]`, shared data source `k` (8.2); and
-`["rows", o, s, n, c]`, `c` runs of `n` bytes each, the first at offset `o`
-from the element's start and each `s` bytes after the one before, the bytes
-between them not being part of the unit (an ND2 frame's padded rows,
-[nd2.md §5.3](zarrify/nd2.md#53-elements)). The hierarchy's chunks are
-references built from recipes, except ND2's, which its profile builds from the
-frame's layout ([nd2.md §7.3](zarrify/nd2.md#73-frames)); the rebuild does not
-need forms.
-
-### 8.6 Types
-
-A value's type is a string of this grammar, and its value is its bytes
-decoded by it:
-
-```
-type  = base ["[" n {"," n} "]"]
-base  = ["<" | ">"] num | "ascii" | "cstr" | "bytes" | "utf16" | "guid" | "{" field {"," field} "}"
-num   = "u1" | "i1" | "u2" | "i2" | "u4" | "i4" | "u8" | "i8" | "f4" | "f8"
-field = name ":" type
-```
-
-`<` and `>` are little- and big-endian (default little); `[n, m]` makes an
-array (row-major) of a number or record type, and gives the length of
-`ascii`, `cstr`, `bytes` and `utf16`. `ascii[n]` is text (UTF-8 when valid,
-else its bytes); `cstr[n]` is the text up to the first NUL, or, when bytes
-after it are not all NUL, the record `{text, after}`; `bytes[n]` and
-`utf16[n]` are bytes; `guid` is 16 bytes, written
-`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` from a little-endian u32, two u16
-and eight bytes; a record is its fields in order. The types `xml` and
-`xml:<runtype>` are the UTF-8 text of an XML attribute value (in a derived
-space).
-
-### 8.7 The view
-
-`refkv_source/tree` and the groups under it show the canonical IR (8.8) as
-JSON. Each is a group whose source metadata `S` ([§2](#2-attributes)) is a struct's **view
-document**, so it declares the convention when the document has a member. The
-document of the root, the element whose path is `""` (8.1), is `tree`'s.
-Sizes are those of the JSON text
-ECMAScript's `JSON.stringify` writes (no whitespace), in UTF-8 bytes.
-
-A document has a member per child, in canonical order, by the child's full
-name, where a name that starts with `$` gets another `$` in front (so the
-members `$vz`, `$form` and `$partial` below are never a child's):
-
-- a **value** is **shown** when its type is a number type, a record type,
-  `guid`, `xml`, or a **text type** (`ascii[n]`, `cstr[n]` or `utf16[n]`;
-  `bytes[n]` is not text), its length is at most 1024 bytes, and, for ND2,
-  it is not a frame's `timestamp` (`frames/<f>/timestamp`, which an ND2
-  parser need not read). A producer reads every shown value (its parser
-  holds those it reads; the others are read after it). A shown value is, as
-  JSON:
-  - of a text type, its [§6](#6-source-metadata-as-json) text value `T`: for `ascii` and `cstr`, its
-    bytes up to the first NUL (all of them if there is none), the JSON
-    string they encode when they are UTF-8, else `{"latin1": L}` with each
-    byte `b` the code point U+00`bb`; for `utf16`, its 16-bit little-endian
-    units up to the first 0 unit, the string they encode when they are
-    UTF-16, else `{"$vz": "utf16", "b64": B}` of those bytes. When the bytes
-    from that NUL (or 0 unit) on are not all zero, the value is
-    `{"text": T, "after": {"$vz": "bytes", "b64": A}}`, `A` the base64 (RFC
-    4648 §4, with padding) of every byte from the NUL on, the NUL included:
-    the form a record's `cstr` field takes, so that the view loses nothing;
-  - of any other type, its decoded value (a record whose field `v` is its
-    value shown as that field; a `v` of type `utf16[n]`, its last two bytes
-    dropped, as its text);
-
-  when that JSON is at most 4096 bytes; any other value is the spill form
-  `{"$vz": "element", "id": i}`, row `i` of the expanded table, whose bytes
-  the source holds;
-- a **struct or a derived element**: its own document, inline when at most
-  16384 bytes; else `{"$vz": "group", "path": p}`, the group
-  `refkv_source/p` holding it, while there are fewer than 4096 such groups,
-  the documents stored so far and this one total at most 2^24 bytes, and no
-  group has the path `p` yet (paths are the escaped names, each segment
-  percent-encoded outside `[A-Za-z0-9._~-]`, an empty one as `%`); else the
-  spill form. A derived element's document starts with `"$vz": "derived"`
-  and `"$form"`, its form (`null`: none). A document is complete before it
-  is sized: the groups its descendants store come first;
-- an **alias** whose target is neither data nor a gap:
-  `{"$vz": "alias", "path": p}`, the target's path, which names it alone
-  (8.1; `""` for the root);
-- data, gaps and aliases of data or gaps are not shown.
-
-An integer is a JSON integer, exact whatever its magnitude, as an
-[`Integer`](#type-integer) is. Values JSON cannot hold are tagged:
-`{"$vz": "float", "v": "NaN" | "Infinity" | "-Infinity"}`,
-`{"$vz": "bytes", "b64": ...}` and `{"$vz": "utf16", "b64": ...}`.
-
-<a id="type-viewdocument"></a>**`ViewDocument`**, a struct's or a derived element's
-document, the source metadata of its group:
-
-| member | type | presence | value |
-|---|---|---|---|
-| `$vz` | string | optional | `"derived"`: present, first, in a derived element's document, and only there |
-| `$form` | string or null | optional | present, after `$vz`, in a derived element's document, and only there: its form (`null`: none) |
-| `$partial` | boolean | optional | `true` when the document stops short of the struct's children (**Budgets**) |
-| each shown child's full name (a leading `$` doubled) | [`ViewValue`](#type-viewvalue) | optional | the child's member, in canonical order |
-
-<a id="type-viewvalue"></a>**`ViewValue`**, a child's member, one of:
-
-| form | when |
-|---|---|
-| a JSON value | a shown value: its text value or its decoded value, as above |
-| a [`ViewDocument`](#type-viewdocument) | a struct or a derived element whose document is inline |
-| `{"$vz": "group", "path": p}` | a struct or a derived element whose document is the group `refkv_source/p` |
-| `{"$vz": "element", "id": i}` | the spill form: row `i` of the expanded table |
-| `{"$vz": "alias", "path": p}` | an alias whose target is neither data nor a gap |
-| `{"$vz": "float", "v": "NaN" \| "Infinity" \| "-Infinity"}` | a float JSON cannot hold |
-| `{"$vz": "bytes", "b64": B}` | bytes |
-| `{"$vz": "utf16", "b64": B}` | UTF-16 that is not text |
-
-**Budgets.** The members of a document's children spend at most 65536 bytes,
-and at most 2^20 elements are visited in all; the members `$vz`, `$form` and
-`$partial` spend none, and the last child's member may be larger than what is
-left, so a document may hold more than 65536 bytes. Each document starts with 65536 bytes left;
-for each child in order: the child is visited (counted); if fewer than 1024
-bytes are left, or more than 2^20 children have been visited, the document
-gets `"$partial": true` and stops. Otherwise the child's member is computed
-as above (data and gaps add none), and its size `n` is the member's value's
-size plus its key's (as a JSON string) plus 2; when `n` is more than what is
-left, the value becomes the spill form and `n` is recomputed; then `n` (or
-all that is left) is spent. A key already in the document keeps its first
-value. The view need not be complete; the table is. Groups that only lead to
-a group are present, with no attributes.
-
-### 8.8 Canonical form
-
-A producer writes the **canonical** mirror: the one table, description and
-view this section derives from the source's IR (its elements, and the
-decoded bytes of the values the view shows), whatever order the producer
-found the elements in and however it folded them. Two conforming producers
-therefore write identical `ir/rows`, `ir/tables` and `ir/shared`, the same
-description in `refkv_source`'s source metadata and the same view for one
-source, and [spec/zarrify.md §1.1](zarrify.md#11-output-and-equivalence)
-compares mirrors entry for entry. In order:
-
-1. **Runs.** Every run (8.1) is expanded into its members: member `j`'s root
-   has the run root's name index plus `j`, and each element of member `j`
-   the extent of member 0's shifted by `j × stride` (the same length), and
-   its type, value and form. The table has no row of code 0. Then every gap
-   is named `gaps/`, with its start as its name index ([§8.1](#81-elements)),
-   and the root and the names of [§8.1](#81-elements) must hold of the
-   elements so named: an IR whose renamed gaps break them has no canonical
-   form, and a producer rejects it with the message of the rule broken.
-2. **Order.** The elements are numbered depth first from the root (id 0), a
-   parent before its children, each subtree contiguous. An element's **first
-   byte** is its start when it has a length, else the least first byte of its
-   children (none when no element of its subtree has a length; none comes
-   after every byte; siblings share a space, so their starts compare). The
-   siblings of one name form a **name group**, whose first byte is the least
-   of its members'. Siblings are ordered by
-   1. their name group: the groups by first byte, then by name (its UTF-8
-      bytes);
-   2. then, within a group, by name index, as an unsigned integer, with no
-      index last;
-   3. then by first byte.
-
-   So differently named siblings follow the source's layout, and a family
-   (`tiles/0`, `tiles/1`, …) its indexes, wherever its members lie. No two
-   siblings tie: siblings of one name differ in name index, since their full
-   names differ (8.1), so this order is total and depends on the IR alone.
-   Where leaves claim one byte, they are taken in order of their start, and
-   in this order among those that start at one byte: a leaf that overlaps
-   the last one kept becomes an alias of it and claims nothing, and any
-   other is kept (8.1, injectivity).
-3. **Derived spaces.** The derived elements are taken in order, skipping
-   those inside another derived element. Each keeps its descendants when
-   they, with the descendants kept so far, number at most 2^20; otherwise its
-   descendants are left out (it stays, with its extent and form). The kept
-   elements are numbered again in the same order.
-4. **Strings.** `names` and `types` are the distinct names and types of the
-   elements, sorted by their UTF-8 bytes (so `""` is first). The shared data
-   sources are numbered by first use: for each element in order that has a
-   form, each part `["shared",k]` of its recipe in order (as the form's text
-   writes it, without spaces) gives source `k` the next number when it has
-   none yet. Each form's text is the producer's with every such `k` replaced
-   by its number, nothing else changed; `forms` are the distinct texts,
-   sorted by their UTF-8 bytes, and `ir/shared` holds the sources by number.
-5. **Column runs.** The elements are taken in order; for each element that
-   is in no member of a column run found so far, its children
-   `c_0, …, c_{k−1}` (in order) are folded from `a = 0`:
-   - a child is **eligible** when its subtree has no derived element and no
-     element in a derived space; two subtrees have **one shape** when they
-     have the same number of elements and, element by element in order, the
-     same kind, the same name, both or neither a length, and (all but the
-     first) the same parent relative to the subtree's first element;
-   - for each **period** `p` from 1 to 4, while `c_a … c_{a+p−1}` exist and
-     are eligible: `r` is the largest count such that for every member
-     `q < r` and every `t < p`, `c_{a+q·p+t}` exists, is eligible and has
-     `c_{a+t}`'s shape;
-   - the period with the largest `r × p` among those with `r ≥ 3` wins (the
-     smaller period on a tie): children `c_a … c_{a+r·p−1}` are a column run
-     of `r` members of `p` siblings each, and `a` moves past them; with none,
-     `a` moves to the next child.
-
-   Members' subtrees are not searched for column runs of their own: a column
-   run found folds whole subtrees, outermost first. Column runs are listed in
-   order of their first row.
-6. **Columns.** For each column run, for each row offset `o` of a member,
-   the fields are, in this order: name index (`0`), type (`1`), start (`6`,
-   relative to the member's first row, when `o > 0` and both row `o` and
-   the member's first row have a length; else `2`), length (`3`), form
-   (`4`) and alias target (`5`). Member `j`'s value `v_j` is the row's field
-   (`-1` for no form or target; field `6` its start minus its member's
-   first row's start, wrapping). When every `v_j` is `v_0`, there is no
-   column; otherwise the column takes the first encoding that applies:
-   - `3`, for a name index: every member's row has a length and `v_j` is
-     its start;
-   - `0`: `v_j = v_0 + j × (v_1 − v_0)` for every `j` (wrapping), with
-     `x = v_0` and `y = v_1 − v_0`;
-   - `2`, when one of the profile's **named array rules** (below) gives,
-     for this column, a value row `x` and an index `y`, and entries `y` to
-     `y + count − 1` of the array `x` holds are `v_0` to `v_{count−1}`;
-   - `4`, when its pieces are fewer than a third of the members (3 × `y` <
-     `count`): `x` is the length of `column_values` so far, and the pieces
-     are taken from member 0 on, each as long as it can be: a piece starts at
-     member `a` with `v = v_a`; with no member after it, it is `(v_a, 0, 1)`;
-     else `d = v_{a+1} − v_a` (wrapping), and it holds every member from `a`
-     on while each value is the one before it plus `d`. Its `(v, d, c)` are
-     appended to `column_values`, and `y` is the number of pieces (a column
-     of a source's units in runs of one stride, such as an audio track's
-     samples, chunk by chunk, costs three values a run instead of one a
-     member);
-   - `1`: `x` is the length of `column_values` so far, `y = 0`, and
-     `v_0, v_1 − v_0, …, v_{count−1} − v_{count−2}` (wrapping) are appended
-     to it.
-
-   Columns are listed by column run, then row offset, then field, in that
-   order.
-
-   **Named array rules.** Encoding 2 reads a column from an array the source
-   holds, which pays only where a format's layout keeps such arrays; each
-   profile lists its rules, and a column takes encoding 2 only under one of
-   them. A rule has a name and says, for a column run and a field: the
-   conditions on the column run (at least 16 members, so that reading the
-   array costs less than storing the column), the value row `x` (a value in
-   space 0, with a length, of a one-dimensional unsigned integer array type,
-   8.6) and the index `y`. The rules today:
-
-   | profile | rule | applies to | `x` | `y` |
-   |---|---|---|---|---|
-   | TIFF, QPTIFF | layout tables | the start or length of a column run of at least 16 members of one data row each, with a name index, in a struct `tiles` (or `strips`) with no index | the first child `value` (no index) of the first struct child `tags/` with index 324 for starts and 325 for lengths (273 and 279 for `strips`) of that struct's parent: TileOffsets and TileByteCounts (StripOffsets, StripByteCounts) | member 0's name index |
-
-   The other profiles have none. A format adds a rule by a change of this
-   section and its convention: a new row in this table, whose conditions
-   depend only on the canonical IR (so that every producer finds the same
-   columns), and whose array a reader can read from source 0.
-7. **Rows and tables.** The stored rows are every row but those of members
-   1 and later of column runs, in id order. `tables` holds, in this order:
-   an alias row (code 1) for each stored alias, in id order (target `-1`
-   when the target was left out, step 3); a form row (code 2) for each
-   stored row with a form, in id order; the column runs (code 3) and the
-   columns (code 4) as above; and `column_values` (code 5), padded with
-   zeros to a multiple of six.
-8. **Arrays.** The chunk shapes are those of 8.2, and the codecs `bytes`
-   (little-endian) alone: no `numcodecs.zlib`. The archive's own entry compression
-   (spec/bindings/vzip.md) does the work, and is not part of the output.
-9. **Description and view.** `S` is `{"ir": I}` of 8.2 with `version` 2,
-   and the view is 8.7's, from the elements in this order.
-
-**Readers accept, validators flag.** A reader MUST NOT reject a valid table
-(8.2 to 8.4) for not being canonical, and a validator SHOULD flag one that
-is not. Canonical form serves producers: it makes outputs comparable entry
-for entry and the archive of a source reproducible. It adds nothing a reader
-needs: the rebuild, the elements and the view are read the same from any
-valid table. Checking it means folding the whole table again and, for the
-columns of encoding 2, reading arrays from the source, a cost a reader that
-wants one value or a rebuild should not pay; and a reader that rejected a
-valid but non-canonical table would turn a producer's defect into a reader's
-loss of the data. So the check belongs where producers are checked:
-`conformance/zarrify/compare.py` loads each mirror, folds it again and
-compares the result with what is stored, flagging the first difference (a
-run row, a compressed chunk, unsorted strings, rows out of order, a fold or
-an encoding other than the one this section gives, a different entry). A
-canonical table is a fixed point: loaded and folded again, it is the same,
-byte for byte. The validator also rebuilds the view (8.7) from the table and
-the source: each shown value's bytes from source 0 at its extent, or, in a
-derived space, from that space's bytes, which it derives again by the
-derived element's transform (`nd2-lv-zlib`: the record inflated;
-`gunzip`, `bunzip2`: the file decoded; `deflate` with a `prefix`
-([8.5](#85-forms-and-recipes)): the first `prefix` bytes its raw deflate stream
-inflates to, of which the validator need read no more than they take;
-`xml-variant`: the chunk; an `xml` value is then its span with its
-references decoded); it compares the rebuilt view with the stored one group
-by group and member by member, and flags the first group or member missing,
-extra or different. So **a derived transform may hold shown values only if
-validators can derive it again** from source 0: of the transforms the
-parsers emit, `nd2-lv-zlib`, `xml-variant`, and `gunzip` and `bunzip2` (a compressed FITS file,
-[fits §2.1](zarrify/fits.md#21-a-compressed-file): the file decoded) can; `deflate` with a
-`prefix` (a deflated `.npz` member, [npy.md §5.3](zarrify/npy.md#53-elements)) can for the
-values that end at or before its prefix, and a shown value past it is flagged as one past its
-derived space; and `gzip` (a CZI's
-compressed attachment) and `deflate` without a `prefix` (a SAFE zip entry's raw deflate stream),
-whose spaces hold nothing, may hold none. A new
-transform that would hold shown values comes with its re-derivation, in a
-revision of this section.
-
-### 8.9 Stores
-
-A store input ([spec/zarrify.md §1.4](zarrify.md#14-store-inputs)) is
-a set of objects named by keys. Its IR, a **store IR**, has many sources: each
-object of the store is one. A file read as a store
-([spec/zarrify.md §1.8](zarrify.md#18-files-read-as-stores)) has a store IR too,
-even when it is the only object: the objects are the files its profile read,
-which are then the store's listing. Sections [§8.1](#81-elements) to
-[§8.8](#88-canonical-form) hold for a store IR with the changes this section
-gives. An IR without objects, a **file IR**, is the special case of one
-source, source 0: this section changes nothing in it, its table or its view.
-
-**Objects and directories.** An element of kind `6` is an **object**: one
-object of the store, and a source of its own. Its extent is `(0, s)`, where `s`
-is the object's listed size (no extent when `s` is 0), in space 0. The extents
-in space 0 of its descendants are ranges of that object's bytes, so an element
-names its source by the object it is in, its nearest ancestor of kind 6.
-Objects do not nest, and an object is not a run. The root is the store's root
-directory: a struct named `""` with no name index, in space 0, with no extent
-(in place of 8.1's `(0, Z)`). Every other element outside every object is a
-**directory**: a struct with no extent, in space 0, that is not a run, one per
-directory of the store
-([spec/zarrify.md §1.4](zarrify.md#14-store-inputs)). An object's parent
-is the root or a directory. The path of an object or a directory is its key:
-the full name of each is its key's segment, by the rule below. So the tree is
-the listing: the paths of the objects are the store's keys, and the lengths of
-their extents its sizes. A key the listing does not have (a chunk an array
-does not store) has no element. The keys a store reader ignores
-([spec/zarrify.md §1.4](zarrify.md#14-store-inputs)) are not objects:
-the store conventions record them as they do without an IR.
-
-**Names.** A key segment `t` has the name and name index:
-
-- when `t` holds no `~` and is not the key of an object that is also a
-  directory's (S3 allows the keys `a` and `a/b` together): let `d` be the digits
-  that end `t` (as many as there are). When there are none, the name is `t`, with
-  no index. Otherwise the leading zeros of `d` but its last digit stay in the name:
-  the index is the value of the rest of `d`, and the name is `t` without that rest.
-  When that value is 2^64 − 1 or more, the name is `t`, with no index;
-- otherwise the name is `t` with `%`, `/` and `~` written `%25`, `%2F` and `%7E`,
-  then `~`, and the index 0, or 1 for an object whose key is also a directory's.
-
-So `0` is (`""`, 0), `a.12` is (`a.`, 12), `007` is (`00`, 7), `.zarray` is
-(`.zarray`, none), `c~d` is (`c%7Ed~`, 0), and the object `a` beside the directory
-`a` is (`a~`, 1). A full name without `~` is its segment; one with `~` is a
-segment the escape gives back. Siblings' full names are therefore distinct, and
-hold no `/`: 8.1's rules for names hold. The rule makes the chunk keys of one
-array siblings of one name with consecutive indexes (`0`, `1`, … in a nested
-directory, `3.0`, `3.1`, … after a `.`), which canonical form folds (below).
-
-**Held, referenced and empty objects.** An object that has children and a
-length is **held**: the leaves among its descendants partition `[0, s)` of its bytes, as
-the leaves of a file IR partition its source (8.1's coverage and injectivity,
-for each object), and the table holds its bytes (`ir/held`, below), so the
-mirror alone rebuilds it. A store's documents (an N5 `attributes.json`, a Zarr
-`.zarray`, `.zgroup` or `.zattrs`, a SAFE manifest) are held. An object with a
-length and no children is **referenced**: it is a leaf, which claims its whole
-source; the hierarchy references it whole (its convention says at which key,
-such as a chunk object at its own key), and the mirror does not rebuild it. An
-object whose size is 0 is **empty**: no element in it has a length.
-
-**Described in place.** A held object's bytes are copied into the archive,
-which suits documents, read whole and small. An object that a format reads
-in ranges (a SAFE band file: its boxes, main header and tile-part headers,
-a few kilobytes of a file of up to 160 MB) can be described without being
-held: an object that has children and whose form ([§8.5](#85-forms-and-recipes))
-is `{"bytes":"source"}` is **described in place**. Its leaves partition
-`[0, s)` of its bytes, as a held object's do, but the table does not hold its
-bytes: they are its own source's, which a reader reads at the object's URL
-([spec/zarrify.md §1.4](zarrify.md#14-store-inputs)), as it reads a file
-IR's source 0 ([§8.4](#84-reading-the-source-back)). A producer reads every value
-the view shows in such an object (its parser holds them). A held object is
-then an object with children and a length that is not described in place.
-
-The invariants of 8.1 then become, for a store IR: the elements outside every object
-are the root and the directories above; each object's leaves (a referenced
-object being its one leaf) partition `[0, s)` of that object, every member of a
-run inside it included; and the objects number `o`, the description's (below).
-A checker MAY check them at once on **virtual offsets**: byte `x` of object `j`
-at `b_j + x`, where `b_j` is the sum of the sizes of the objects before `j` in id
-order. The leaves then partition `[0, Z)`, as a file's do, once each leaf is
-checked to end within its object.
-
-**The table** (changes to [§8.2](#82-the-table)). The description `I` has the
-member `"objects": o` after `size`, `o` the number of objects; its presence is
-what makes the IR a store's. `Z` is the sum of the objects' sizes. An object
-row's start (column 6) is stored as it is (0, since its extent is `(0, s)`),
-and the next row with a length codes its start from the object's start (its
-distance from 0), as if the object row were a row of length 0 ending there: an
-object's descendants' starts count from the start of their own source. The
-kinds of rows go to 6. When the IR has held objects, `refkv_source/ir/held` is a
-group of two arrays holding their bytes, `offsets` and `data`, as
-`refkv_source/ir/shared` holds the shared data sources ([§8.2](#82-the-table)):
-one byte string per held object, in id order, each the object's `s` bytes. An object described in place has its form row (code 2) and no byte string
-in `ir/held`. A column of encoding 2 ([§8.3](#83-column-runs)) is invalid in a store IR (no
-profile has a named array rule for stores).
-
-**Limits** (changes to [§8.3](#83-column-runs)). A store IR has at most 2^24
-objects, and its expanded table at most `N = 2^22 + floor(Z / 4) + 4 × o` rows;
-the distinct names (the description holds them) total at most 2^24 UTF-8 bytes.
-A producer rejects a store past one of these with the message
-`budget: more than 16777216 objects`,
-`budget: the mirror would have more than N rows` (N in decimal) or
-`budget: the mirror's names would total more than 16777216 bytes`, and a reader
-rejects such a table. While it parses, refkv's producer allows a store `N`
-elements as the parser stores them, and `M = 2^30 + floor(Z / 4) + 4 × o` with
-every run expanded, and rejects a store past either with the messages of
-[§8.3](#83-column-runs)'s limits, `budget: more than N IR records` and
-`budget: more than M IR elements` (in decimal). A reader also rejects a table whose held objects (objects with
-children and a length, not described in place) are not as many as `ir/held`'s
-byte strings, or one of
-whose byte strings is not as long as its object.
-
-**Reading the store back** (in place of [§8.4](#84-reading-the-source-back)). A
-reader reads `rows`, `tables` and `held`, expands the column runs, checks the
-invariants above, and then has:
-
-- **the listing**: every object's path, its key, and the length of its extent,
-  its size;
-- **every held object, byte for byte**: the bytes of its leaves, in order of
-  their start, from its byte string in `ir/held`. (The byte string is the object;
-  the leaves say what each of its bytes is.)
-
-- **every object described in place, by its elements**: its leaves, which
-  partition it, say what each of its bytes is; its bytes are its source's.
-
-It reads no source to do so: a referenced object is not rebuilt, since the
-hierarchy references it (a chunk's bytes are the archive's references to the
-store), and an object described in place is its own source (the hierarchy
-references its ranges; reading it rebuilds it).
-
-**The view** (changes to [§8.7](#87-the-view)). Referenced and empty objects are
-neither shown nor visited (a store's chunk objects would fill the view's budget
-of visits); a held object is shown as a struct is, by its own document; a
-directory whose document would be empty is not shown. A shown value of a held
-object is read from that object's bytes in `ir/held`, so a validator rebuilds
-the view from the archive alone; one of an object described in place, from
-that object's source.
-
-**Canonical form** (changes to [§8.8](#88-canonical-form)). An object's first
-byte is 0, the start of its source, whether or not it has a length, so the
-first byte of a directory is 0 too: the objects and directories of one
-directory are ordered by name, then by name index, which is the order of the
-keys' segments with each family of chunk keys in the order of its indexes.
-Within an object, 8.8's order holds, its first bytes being those of that
-object's source. The rest of 8.8 is unchanged. In particular, column runs fold
-sibling subtrees of one shape: the chunk objects of one array, siblings of one
-name with consecutive indexes, fold into a column run of one stored row whose
-columns are the name index (encoding 0) and, when the chunks' sizes differ,
-the length (encoding 0 when each size differs from the one before by the
-same amount, 4 when the sizes fall in few such runs, else 1; chunks all of one
-size have no length column). Nested chunk keys (`i/j/k`) fold whole
-directories at once, one column run for a full grid; flat keys (`i.j.k`) fold one
-column run per name (`i.j.`). The held objects' byte strings are in id order.
-
-**Producers.** A producer lists the store
-([spec/zarrify.md §1.5](zarrify.md#15-listing-a-store)), builds the
-directories and objects from the listing, then reads the objects its format
-names, whole, in as few rounds as the format's structure allows: a round is the
-documents whose keys the listing and the documents read so far name (every
-`.zarray`, `.zgroup` and `.zattrs` of a Zarr v2 store is one round), read
-concurrently, each read once. A held object is an object it read whole.
+These entries are references, not nodes. A hierarchy whose root is an array has them, and
+`refkv_source/zarr.json`, as plain keys of the archive. A node of the presented hierarchy at
+`refkv_source` or below it rejects the input, as each convention says where its source can name
+such a node.
 
 ## 9. Dataset layouts
 
@@ -1513,8 +796,8 @@ convention as a root declares its format's ([§2](#2-attributes)): its
 `source` and the source metadata member `"<p>-dataset"`, so that the group
 describes itself when it is copied out of the hierarchy. OME-NGFF readers
 ignore it, as they do `refkv_source`. The group has no source metadata
-node of its own: the source's mirror ([§8](#8-the-ir-mirror)) is the root's
-`refkv_source`, which a copied-out group no longer has.
+node of its own: the references to the source's bytes ([§8](#8-the-sources-bytes)) are the
+root's `refkv_source`, which a copied-out group no longer has.
 
 **Variables.** Every array of the group is as in [§3](#3-arrays), with
 `dimension_names`, and is a data variable or a coordinate variable:
@@ -1710,35 +993,33 @@ header states. Unless the declaration says otherwise:
 
 - the root declares the convention with `"profile": "<p>"`, the convention's
   version as `version`, and the input's URL as `source.url` (a file's URL,
-  or a store's, ending in `/`);
-- `refkv_source` declares it too, with the IR mirror's description
-  ([§8.2](#82-the-table); a store's, [§8.9](#89-stores)), and so does each
-  group of the mirror's view that has a member ([§8.7](#87-the-view)); the
-  mirror's arrays have no attributes.
+  or a store's, ending in `/`), with a file's size as `source.size`
+  ([§8](#8-the-sources-bytes));
+- `refkv_source` declares it too when it has source metadata ([§2](#2-attributes),
+  [§8](#8-the-sources-bytes)).
 
 The declaration names what is the format's own: the root's source metadata,
 the member `"<p>"`, when the root has any, the other nodes that declare the
 convention, and the other arrays that have no attributes. A dataset layout's
 declaration is [§9](#9-dataset-layouts)'s.
 
-### 11.3 The IR mirror
+### 11.3 The source's bytes
 
-For a file's convention, `refkv_source` is the file's IR mirror
-([§8](#8-the-ir-mirror)): its table, from which the file is rebuilt byte for
-byte, and its view, `refkv_source/tree`; for a store's, and for a file that
-its profile reads as a store
-([spec/zarrify.md §1.8](zarrify.md#18-files-read-as-stores)), it is a store
-IR's ([§8.9](#89-stores)). The format's convention lists the IR's elements, the
-format's **source model**.
+Every format's hierarchy references the source's bytes as [§8](#8-the-sources-bytes) says, and
+its entries table has the rows of [the source's entries](#table-source) it can have: a file
+format's, `refkv_source/file`; a store's, or a file read as a store's, `refkv_source/objects/<k>`.
+A format's convention says nothing else of how its parser reads the source: refkv's IR, and each
+format's model of the source in it, are internal ([design/IR.md](../design/IR.md)). Part 2 may
+still describe the parser's **description** of the source, which its projection, and a layout
+plugin through `refkv.build` ([spec/layout.md](layout.md)), read, in terms of that model, linking
+the format's source model in `design/source-models/`: the convention's output is what Part 1
+states, however the description gives it, and the description changes with the parser, under no
+version.
 
 ### 11.4 Equivalence
 
-The elements are determined by the source (a file, or a store's listing and
-the documents the profile reads), and the mirror by its elements
-([§8.8](#88-canonical-form): one order, one folding, one encoding):
-hierarchies of one source are compared entry for entry, `refkv_source`
-included ([spec/zarrify.md §1.1](zarrify.md#11-output-and-equivalence)).
-
+Hierarchies of one source are compared entry for entry, `refkv_source` included
+([spec/zarrify.md §1.1](zarrify.md#11-output-and-equivalence)).
 
 ### 11.5 Layout tables
 
@@ -1754,17 +1035,14 @@ of the hierarchy, root first, with these columns:
 | column | holds |
 |---|---|
 | prefix | the entry's key below the hierarchy's root. `<name>` is a placeholder, defined in a table of placeholders after the entries table, for one key segment unless its definition says it stands for several; `*` is any one segment and `**` any number of segments. An attribute's prefix is its document's key followed by `#` and the JSON Pointer (RFC 6901) of the member in the document, `zarr.json#/attributes/ome` |
-| type | `group` or `array` (a node's `zarr.json`), `attribute` (a member of a node's attributes, or a member of one), `chunk` (a chunk's key, or a shard's), `object` (an entry that is a store's object, held whole: under `refkv_source/objects/`, or at a key the format's convention gives) or `subtree` (a family of entries another table lists) |
+| type | `group` or `array` (a node's `zarr.json`), `attribute` (a member of a node's attributes, or a member of one), `chunk` (a chunk's key, or a shard's), `object` (an entry that references a file or a store's object whole: `refkv_source/file`, under `refkv_source/objects/`, or at a key the format's convention gives) or `subtree` (a family of entries another table lists) |
 | structure | a link to what defines the entry: for a node, its document's type; for an attribute, the member's type; for a chunk, its bytes' composition; for a subtree, its table. A constant is written as it is |
 | description | what the entry is, when it is present, and the section of the prose that defines it |
 
 Every entry the format writes matches exactly one row of type `group`, `array`, `chunk`,
-`object` or `subtree`, except that the format's own entries under `refkv_source` (its arrays,
-[§7](#7-source-values-as-arrays), and a store convention's kept objects) match both the
-subtree `refkv_source/**` and rows of their own, which say what they are. The mirror is one
-row, `refkv_source/**`, a subtree, which links [the mirror's entries](#table-mirror)
-([§8.2](#82-the-table)); a collection's entries are [§4](#4-images)'s
-[table](#table-collection).
+`object` or `subtree`. The references to the source's bytes are the rows of
+[the source's entries](#table-source) ([§8](#8-the-sources-bytes)) the format can have; a
+collection's entries are [§4](#4-images)'s [table](#table-collection).
 
 **Type tables.** A structured value (a node's document, an attribute, an object of the
 source metadata) is defined once, by a **type table**: a line naming the type in bold,
@@ -1801,8 +1079,7 @@ A shard's composition is [spec/zarrify.md §2.1](zarrify.md#21-virtual-shards)'s
 [`Shard`](zarrify.md#type-shard), of the inner chunks a format's chunk type gives.
 
 **Unions and tuples.** A type that is one of several forms is a table with the columns
-`form` and `when`, one row per form, as [§8.7](#87-the-view)'s
-[`ViewValue`](#type-viewvalue). A JSON array whose elements differ by position is a table
+`form` and `when`, one row per form. A JSON array whose elements differ by position is a table
 with the columns `element`, `type` and `value`, one row per position.
 
 **Binary layouts.** Bytes whose structure a type gives (a chunk's header, a record of the

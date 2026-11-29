@@ -1,7 +1,7 @@
 //! A sans-IO parser of MP3 files (MPEG-1, MPEG-2 and MPEG-2.5 Layer III audio) into the IR
 //! (spec/zarrify/mp3.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#8-mp3-profile>, and the
-//! source model of §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#53-elements>).
+//! source model of design/source-models/mp3.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>).
 //!
 //! One round: the whole file (an MP3 has no index; each frame's header gives the next). The
 //! schema (`schema/mp3.json`) holds every check, in the profile's order. The IR is the ID3v2
@@ -241,8 +241,8 @@ pub fn id3v1_json(b: &[u8]) -> J {
     })
 }
 
-/// The ID3v1 tag as one record type (conventions §8.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>).
+/// The ID3v1 tag as one record type (design/IR.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#3-types>).
 pub const ID3V1_TYPE: &str = "{tag:ascii[3],title:cstr[30],artist:cstr[30],album:cstr[30],year:ascii[4],comment:cstr[30],genre:u1}";
 /// An ID3v2 tag's 10-byte header as one record type.
 pub const ID3V2_HEADER_TYPE: &str = "{id:ascii[3],version:u1[2],flags:u1,size:u1[4]}";
@@ -412,7 +412,7 @@ impl Mp3 {
         let span = last.0 + last.1.length() - first_o;
         let frames_struct = self.ir.struct_(0, "frames", NO_INDEX, 0, Some((first_o, span)))?;
         // no data type: what a decoder makes of the samples is an output's decision (conventions
-        // §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let form = json!({
             "geometry": {"samples": s.samples(), "channels": s.channels()},
             "codec": {"name": "mp3", "version": VERSIONS[s.version as usize], "sample_rate": s.rate()},

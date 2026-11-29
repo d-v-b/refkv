@@ -372,7 +372,7 @@ with about 150 bytes per entry, 433 HDUs are 65 KB, the largest known case.
 
 Elements, with `k` the HDU's header blocks, `D` its data bytes, `p` its
 padding, and types of
-[conventions §8.6](../../spec/conventions.md#86-types):
+[conventions §8.6](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#86-types):
 
 | path | kind | type | extent: what |
 |---|---|---|---|

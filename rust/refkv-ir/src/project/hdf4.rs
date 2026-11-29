@@ -760,7 +760,7 @@ fn decide(doc: &Doc, var: &J) -> Decided {
                         }
                     }
                     if fill.len() as u64 == item {
-                        own.insert("chunk_fill_value".into(), json!(crate::mirror::base64(&fill)));
+                        own.insert("chunk_fill_value".into(), json!(crate::text::base64(&fill)));
                         chunk_fill = Some(fill);
                     }
                     nchunks = chunks.len() as u64;
@@ -818,7 +818,7 @@ fn as_text(shape: Vec<u64>, names: Vec<J>, mut store: J, codecs: Vec<J>, fill: u
         }
     }
     own.insert("text_axis".into(), names.last().cloned().unwrap_or(J::Null));
-    let fill = if fill == 0 { json!("") } else { json!(crate::mirror::base64(&vec![fill; length as usize])) };
+    let fill = if fill == 0 { json!("") } else { json!(crate::text::base64(&vec![fill; length as usize])) };
     Decided::Array {
         array: json!({"shape": outer, "data_type": {"name": "null_terminated_bytes", "configuration": {"length_bytes": length}},
                       "item": length, "fill_value": fill, "codecs": codecs, "store": store,
@@ -1085,7 +1085,7 @@ fn presented_attributes(attrs: Vec<Attr>, float: Option<bool>) -> (Map<String, J
                         _ => Some(int_of(raw, *big, matches!(c, 20 | 22 | 24)) as f64),
                     };
                     if let Some(x) = x {
-                        v = json!(crate::mirror::base64(&x.to_le_bytes()));
+                        v = json!(crate::text::base64(&x.to_le_bytes()));
                     }
                 }
                 presented.insert(name, v);

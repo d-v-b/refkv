@@ -128,7 +128,7 @@ pub(crate) fn json_text(b: &[u8]) -> J {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
 /// their base64 encoding.
 fn base64(b: &[u8]) -> String {
-    crate::mirror::base64(b)
+    crate::text::base64(b)
 }
 
 /// A float header value as the source metadata writes it (conventions §6

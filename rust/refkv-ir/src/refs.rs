@@ -12,8 +12,8 @@ use crate::out::{payload_size, Out, Part, MAX_PAYLOAD};
 use serde_json::Value as J;
 use std::collections::HashSet;
 
-/// A part of a form's recipe, relative to its element's first byte (conventions §8.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>).
+/// A part of a form's recipe, relative to its element's first byte (design/IR.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>).
 #[derive(Debug, PartialEq)]
 enum Step {
     /// `["src", o, n]`: bytes from an offset: to the element's end (None), or of a length
@@ -45,8 +45,8 @@ pub struct Refs<'a> {
 
 const WHAT: [&str; 2] = ["refs", "repeats"];
 
-/// A form's recipe, read by the grammar of conventions §8.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>: None for a
+/// A form's recipe, read by the grammar of design/IR.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>: None for a
 /// form with no recipe (or a null one), and an error for a recipe that is not a list of parts each
 /// with exactly the fields its kind has: `["src", o, n]` (`n` an integer or null), `["shared", k]`
 /// and `["rows", o, s, n, c]`, every number a non-negative integer.
@@ -90,8 +90,8 @@ impl<'a> Refs<'a> {
     }
 
     /// The ranges added from now on are of the object that holds element `e`, when the IR is a
-    /// store's (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>); a file IR's stay
+    /// store's (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>); a file IR's stay
     /// ranges of source 0.
     pub fn in_object_of(&mut self, e: u32) {
         if !self.ir.store {

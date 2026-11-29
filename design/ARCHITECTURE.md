@@ -5,7 +5,7 @@ registry now runs through the intermediate representation (IR) proposed here, in
 the Rust core [rust/refkv-ir](../rust/refkv-ir/).
 
 **Normative text.** This document adds no rules. The IR mirror is specified by
-[spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror), each format's
+[design/IR.md](IR.md), each format's
 source model by its document in [spec/zarrify/](../spec/zarrify/), and the rest
 by [spec/zarrify.md](../spec/zarrify.md) and [spec/refkv.md](../spec/refkv.md).
 Where this document and those differ, they are right.
@@ -27,7 +27,7 @@ them only in [§3.1](#31-two-stages-instead-of-one):
 
 | document | what it is |
 |---|---|
-| [spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror) | normative: the IR's elements and the mirror |
+| [design/IR.md](IR.md) | normative: the IR's elements and the mirror |
 | [spec/stored-array.md](../spec/stored-array.md) | normative: the stored-array descriptions and the chunk map, which the mirror does not record |
 | this document, [§3](#3-proposal-an-intermediate-representation) | the design as built on 2026-11-03, with no rules of its own |
 | [IR_NOTES.md](IR_NOTES.md) | history: a dated log |
@@ -200,19 +200,16 @@ member `j` is member 0 with every extent shifted by `j × stride`, and its root'
 index increased by `j`. A parser emits subtrees one by one and calls `Ir::fold` after
 each, which folds the new one into its previous sibling when the two have the same
 shape at a constant stride, so a run costs one subtree whatever its count. Runs do
-not nest. The mirror's canonical table
-([conventions §8.8](../spec/conventions.md#88-canonical-form)) expands them, then
-folds rows into column runs of its own.
+not nest. A projection reads a run's members as the elements they stand for.
 
 **Spaces.** An element's extent is in the source (space 0) or, under a `derived`
 element `d`, in `d`'s derived bytes (space `d`).
 
-**Stores** ([conventions §8.9](../spec/conventions.md#89-stores)). A store's IR has
+**Stores** ([design/IR.md §4](IR.md#4-store-irs)). A store's IR has
 many sources, one per `object`, under a tree of directories that is the store's
 listing. An object is one of three things:
 
-- **held**: it has children, and the mirror holds its bytes (`refkv_source/ir/held`),
-  so the table alone rebuilds it, as for a node's document;
+- **held**: it has children, and the IR holds its bytes, as for a node's document;
 - **described in place**: it has children, and its bytes stay at its own URL, as for
   a SAFE band file or a safetensors shard;
 - **referenced**: it has no children, and is one leaf, its whole source.
@@ -262,7 +259,7 @@ These invariants give, for every format at once:
 - **Image** (OME-NGFF 0.5): from `data` elements and the `value` elements
   that give geometry, scale and channels. Today's main output.
 - **Geo** (GeoZarr): for SAFE.
-- **Source mirror** ([conventions §8](../spec/conventions.md#8-the-ir-mirror)): one
+- **Source mirror** ([design/IR.md](IR.md)): one
   generic projection that writes the IR itself under `refkv_source`, as a table
   (`refkv_source/ir`) and a view (`refkv_source/tree`), with one vocabulary: `value`
   elements as JSON with one tag namespace that cannot collide with user keys
@@ -303,7 +300,7 @@ ends at "readable".
   A store IR's size is the sum of its objects' sizes, and its limits are of that sum
   and the count of its objects (`Budget::store`, ir.rs), never a sum over the objects:
   2^22 + size / 4 + 4 × objects rows, the limit of its mirror's table
-  ([conventions §8.9](../spec/conventions.md#89-stores)), and 2^30 + size / 4 +
+  ([design/IR.md §4](IR.md#4-store-irs)), and 2^30 + size / 4 +
   4 × objects elements. `Budget` also has the fields `read` and `reads`, which
   nothing charges: the planners keep their own counts. Nothing bounds wall time or a
   run's output entries as such.
@@ -347,7 +344,7 @@ complete rests on the frozen reference and the independent readers
 The spec reorganized along the same line: per format, a normative **source model**
 (the IR's elements, with canonical names, in `spec/zarrify/<p>.md`); shared, the
 **IR invariants** and the mirror
-([conventions §8](../spec/conventions.md#8-the-ir-mirror)). The proposal's budget
+([design/IR.md](IR.md)). The proposal's budget
 table and read planner did not become spec.
 
 ## 4. Do now, independent of the IR
@@ -401,24 +398,34 @@ and the IR plus projections are smaller than today's profile.
 
 ## 6. Open questions
 
-All four are decided.
+All four are decided; the first two were reversed on 2026-11-29.
 
 1. Is the IR normative (part of each convention, versioned) or an implementation
-   detail with only the projections normative? **Normative as stored.** The mirror
-   and each format's source model are spec
-   ([conventions §8](../spec/conventions.md#8-the-ir-mirror) and
-   [§11.3](../spec/conventions.md#113-the-ir-mirror)), and the mirror is canonical, so
-   two producers write the same one
-   ([§8.8](../spec/conventions.md#88-canonical-form)). The columns and runs a parser
-   holds in memory are not. (Since then, [spec/stored-array.md](../spec/stored-array.md)
-   specifies a part of the IR that no output stores: the stored-array descriptions.)
-2. Should the mirror projection be on by default, or opt-in? **Always on.** Every
-   convention's `refkv_source` is its mirror, and the public `zarrify` has no option
-   to leave it out.
+   detail with only the projections normative? First decided **normative as stored**: the
+   mirror and each format's source model were spec ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror) and
+   [§11.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#113-the-ir-mirror)), and the mirror
+   was canonical, so two producers wrote the same one. **Reversed 2026-11-29**
+   (d-v-b/refkv#459 step 2d): the IR is an implementation detail. A convention defines an
+   output, and the parsers, the IR and the core that produce it must stay free to change while
+   the outputs stay the same. Storing the IR in every archive made every IR change (typed forms,
+   the codec layers of #459 step 10b) a breaking change to all 31 conventions at once, which is
+   what made versioning them look hard: a convention's version could not follow its own output.
+   An archive now references the source's bytes instead
+   ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), so no metadata is lost: what
+   a convention does not present, refkv reads again by parsing those bytes. The IR's model is
+   [IR.md](IR.md), and each format's source model is in [source-models/](source-models/), both
+   internal; the core's checker still proves that every IR's leaves partition its source.
+   ([spec/stored-array.md](../spec/stored-array.md) specifies a part of the IR that no output
+   stores: the stored-array descriptions.)
+2. Should the mirror projection be on by default, or opt-in? First decided **always on**:
+   every convention's `refkv_source` was its mirror, and the public `zarrify` had no option to
+   leave it out. **Reversed 2026-11-29** with question 1: there is no mirror, in any output. What
+   is always on is the reference to the source's bytes, which costs one entry for a file and
+   one per object for a store, not a table that grows with the source's structure.
 3. Single core: measure Pyodide first, or decide on principle? **Rust**, without that
    measurement; see [§3.6](#36-one-core-and-the-spec).
 4. Do the stores (N5, Zarr v2, OME-Zarr) fit the IR, or stay as they are? **They fit**,
-   as store IRs of objects ([conventions §8.9](../spec/conventions.md#89-stores)),
+   as store IRs of objects ([IR.md §4](IR.md#4-store-irs)),
    since revision 26 ([IR_NOTES §48](IR_NOTES.md#48-revision-26-stores-many-sources)).
    An object need not be referenced whole, as the question assumed: it may be held or
    described in place too ([§3.2](#32-the-ir)).

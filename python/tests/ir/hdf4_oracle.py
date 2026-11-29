@@ -70,7 +70,7 @@ def own(node) -> dict:
 
 
 def nodes(root: zarr.Group) -> Iterator[tuple[str, zarr.Group | zarr.Array]]:
-    """Every node but the IR mirror's, by path, the root first."""
+    """Every node but those under `refkv_source`, by path, the root first."""
     stack: list[tuple[str, zarr.Group | zarr.Array]] = [("", root)]
     while stack:
         path, node = stack.pop()

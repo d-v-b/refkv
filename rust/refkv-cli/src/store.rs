@@ -414,7 +414,7 @@ pub fn run_store(store: &Store, fmt: &str, checksums: bool) -> Result<refkv_ir::
     let mut run = StoreRun::new(format, l.sorted.clone(), workers).map_err(Fail::from)?;
     run.ignore(l.ignored.clone(), l.folders.clone()).map_err(Fail::from)?;
     drive(&mut run, store, workers)?;
-    let mut out = run.into_output(&l.url, true, checksums)?;
+    let mut out = run.into_output(&l.url, checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
         m.insert("listingRequests".into(), l.requests.into());
     }

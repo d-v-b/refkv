@@ -9,7 +9,7 @@ now goes through the Rust core, [rust/refkv-ir](../rust/refkv-ir/).
 
 - The design as built is [ARCHITECTURE.md](ARCHITECTURE.md).
 - The normative text is
-  [spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror), the IR mirror, and
+  [spec/conventions.md §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror), the IR mirror, and
   [spec/stored-array.md](../spec/stored-array.md), the stored-array descriptions, which are
   later than this log. This log adds no rules.
 - A **Now:** note below corrects a claim that still reads as current. Earlier text
@@ -1415,7 +1415,7 @@ On `feat/virtualize-conventions-v2-work`, after 4a4e08e:
 
 ## 36. The mirror is normative (VIRTUALIZE revision 21)
 
-[spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror)
+[spec/conventions.md §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)
 specifies the mirror format-free: elements, runs and invariants (§8.1), the
 table and `vzip_source`'s source metadata `{"ir": {...}}` (§8.2), column runs
 and their four encodings (§8.3), the checks and the byte-exact rebuild (§8.4),
@@ -1543,7 +1543,7 @@ same archives on every fixture and mutant.
 
 ## 41. The canonical mirror (VIRTUALIZE revision 22)
 
-[spec/conventions.md §8.8](../spec/conventions.md#88-canonical-form)
+[spec/conventions.md §8.8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form)
 specifies how a producer folds the IR into the mirror's table, one way only,
 and §8.7 makes the view a function of the IR too. In short:
 
@@ -1642,7 +1642,7 @@ The user's answers to §41's open questions:
   parsers accept comes near it (fewer than one element per four bytes); the
   tests craft an IR (Rust) and a table (Python) past it. **Now:** a source can
   describe more than one element per four bytes, as a TIFF of many small IFDs does
-  ([conventions §8.3](../spec/conventions.md#83-column-runs)).
+  ([conventions §8.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#83-column-runs)).
 - **The view check** (`view_problem`, compare.py): the view rebuilt from the
   table and the source (LV inflated, XML references decoded), compared group
   by group and member by member.
@@ -1781,7 +1781,7 @@ The offline corpus was not run (no EBI access in this round).
 
 The store profiles move onto the IR in revision 26; this round gives the core
 what they need, specified in conventions
-[§8.9](../spec/conventions.md#89-stores), and switches no format.
+[§8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores), and switches no format.
 
 **The model.** Each object of a store is a source: an element of kind 6
 (`OBJECT`) whose extent `(0, s)` its descendants' extents index, so an element
@@ -1962,7 +1962,7 @@ reader (rounds replayed over structures memoized by address, misses
 collected across independent structures so that a round asks for all of
 them), and `ims.rs`, the layout of [IMS §2–§4](../spec/zarrify/ims.md#2-the-source)
 against `schema/ims.json` and the walk of
-[IMS §5.3](../spec/zarrify/ims.md#53-the-walk), whose elements are every HDF5
+[IMS §5.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#53-the-walk), whose elements are every HDF5
 structure it reads. The revision-25 Python and TypeScript profiles are frozen
 in `conformance/zarrify/reference/` (`IMS_REVISION`).
 

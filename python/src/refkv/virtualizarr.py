@@ -93,9 +93,9 @@ class RefkvParser:
     profile accepts is zarrified by the header beside it, found as `ENVIParser` finds it (the
     input's name with `.hdr` added, then with its suffix replaced by `.hdr`), where there is one.
 
-    refkv's mirror of the file's own structure (the `refkv_source` group, spec/conventions.md
-    §2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>) describes
-    the file, not its data, and is left out.
+    refkv's references to the source's own bytes (the `refkv_source` group, spec/conventions.md
+    §2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>) are the file,
+    not its data, and are left out.
     """
 
     def __init__(
@@ -123,9 +123,9 @@ class RefkvParser:
             # the data file is the one at url: the profile probes others beside the header, and
             # the scope keeps it from opening them
             store = self._zarrify(header, registry, scope=url)
-        # the mirror is left out of the traversal, not converted and then dropped
-        mirror = frozenset() if self.group else frozenset({SOURCE_NODE})
-        return _sync.run(_manifest_store(store, registry, self.group, set(self.skip_variables or ()), mirror))
+        # refkv_source is left out of the traversal, not converted and then dropped
+        source = frozenset() if self.group else frozenset({SOURCE_NODE})
+        return _sync.run(_manifest_store(store, registry, self.group, set(self.skip_variables or ()), source))
 
     def _zarrify(self, url: str, registry: ObjectStoreRegistry[Any], scope: str | None = None) -> ReferenceReader:
         """`url` zarrified: read once, then written by the parser's layout where it reads the

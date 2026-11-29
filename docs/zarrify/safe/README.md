@@ -14,7 +14,7 @@ The browser code ([js/](../../../js/README.md)) reads Sentinel-2 SAFE (Level-1C 
 - One group per resolution (`r10m`, `r20m`, `r60m`) and one array per band,
   one chunk per JPEG 2000 tile, with the zarr-conventions `proj` and
   `spatial` metadata; the radiometric offsets and quantification values on
-  each spectral band, and every file of the product kept on `refkv_source`.
+  each spectral band, and every file of the product referenced under `refkv_source`.
 
 ## Try it
 

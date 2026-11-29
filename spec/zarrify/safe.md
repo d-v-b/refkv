@@ -38,10 +38,9 @@ by the band's chunks. The groups declare their coordinate reference system
 and affine transform with the zarr-conventions `proj` and `spatial`
 conventions ([§5](#5-georeferencing-geozarr)). The source's values are recorded but never applied: the
 radiometric offsets and the quantification values are metadata of each spectral band
-([§6.2](#62-band-arrays)). Every file of the product is kept: `refkv_source` is the product's IR
-mirror, which lists every object, holds the XML documents it reads, describes
-each band file's boxes, codestream and tile-parts, and references every other
-object whole ([§6.3](#63-the-source-metadata-node)).
+([§6.2](#62-band-arrays)). Every file of the product is kept: the hierarchy references every
+object of a `.SAFE` directory that is not empty, or a `.SAFE.zip` file, whole, under
+`refkv_source` ([§6.3](#63-the-source-metadata-node)).
 
 Unlike the other conventions, the hierarchy has no OME-NGFF metadata. It is
 geospatial data, and its target formats are Zarr v3 and the GeoZarr
@@ -59,7 +58,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`SafeGroup`](#type-safegroup) | the root ([§3](#3-the-hierarchy)); its attributes are a [`SafeRootAttributes`](#type-saferootattributes) ([§5.3](#53-the-root)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) or [`SafeGeoCmo`](#type-safegeocmo) | this convention's CMO ([§1](#1-declaration)), then, for Level-2A, the multiscales CMO, then the proj and spatial CMOs ([§5](#5-georeferencing-geozarr)) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safe"`, `version` `0`, `source.url` the input's URL: a `.SAFE` directory's store URL, ending in `/`, or a `.SAFE.zip` file's URL ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safe"`, `version` `0`, `source.url` the input's URL: a `.SAFE` directory's store URL, ending in `/`, or a `.SAFE.zip` file's URL, with `source.size` its size ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeRoot`](#type-saferoot) | the root's source metadata: the product's identity ([§6.3](#63-the-source-metadata-node)) |
 | `zarr.json#/attributes/proj:code` | attribute | string | the CRS code ([§5.3](#53-the-root)) |
 | `zarr.json#/attributes/proj:wkt2` | attribute | string | the CRS's WKT2, for a WGS 84 / UTM CRS code ([§5.2](#52-resolution-groups)) |
@@ -82,16 +81,17 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `r<r>m/<band>/zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeBand`](#type-safeband) | the band's source metadata ([§6.2](#62-band-arrays)) |
 | `r<r>m/<band>/c/<v>/<u>` | chunk | [`SafeChunk`](#type-safechunk) | the tile `t = v × nx + u` of a band file of one component; every chunk is present ([§4](#4-arrays), [§8.6](#86-chunks)) |
 | `r<r>m/<band>/c/0/<v>/<u>` | chunk | [`SafeChunk`](#type-safechunk) | the tile `t = v × nx + u` of a band file of three components; every chunk is present ([§4](#4-arrays), [§8.6](#86-chunks)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror of the product, a store IR in the directory form and a file IR in the zip form ([§6.3](#63-the-source-metadata-node)); its elements are [§6.3](#63-the-source-metadata-node)'s |
-| `refkv_source/zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeMirror`](#type-safemirror) | `refkv_source`'s source metadata ([§6.3](#63-the-source-metadata-node)) |
-| `refkv_source/objects/<k>` | object | the source range `(i, 0, size)` of the object's url source `i` | directory form only: an object the IR references, whole ([§6.3](#63-the-source-metadata-node), [§8.7](#87-other-objects)); the mirror's entries list it as a store convention's `objects/**` |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata ([§6.3](#63-the-source-metadata-node)) |
+| `refkv_source/zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeListing`](#type-safelisting) | `refkv_source`'s source metadata ([§6.3](#63-the-source-metadata-node)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | zip form only: the zip file's bytes, whole ([§6.3](#63-the-source-metadata-node), [conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | the source range `(i, 0, size)` of the object's url source `i` | directory form only: each object that is not empty, whole ([§6.3](#63-the-source-metadata-node), [§8.7](#87-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<r>` | a resolution `r` of a band file, in metres, in decimal ([§2.5](#25-band-files)); the groups are in ascending order of `r` |
 | `<band>` | a band file's band name ([§2.5](#25-band-files)) |
 | `<v>`, `<u>` | the tile's row `v` (`0 ≤ v < ny`) and column `u` (`0 ≤ u < nx`) in the band file's grid of tiles, in decimal ([§4](#4-arrays)) |
-| `<k>` | an object's key, escaped as [Zarr v2 convention §5](zarr2.md#5-other-objects) says; it stands for one or more segments |
+| `<k>` | an object's key, escaped as [conventions §8](../conventions.md#8-the-sources-bytes) says; it stands for one or more segments |
 
 ## 1. Declaration
 
@@ -99,8 +99,8 @@ The root declares the convention
 ([conventions §11.2](../conventions.md#112-declaration)), with the input's URL (the
 store URL, ending in `/`, of a directory, or the URL of a zip file) and its source
 metadata ([§6.1](#61-values)) as the member `"safe"`. Each band
-array and `refkv_source` declare it with their own source metadata ([§6.2](#62-band-arrays),
-[§6.3](#63-the-source-metadata-node)). The arrays under `refkv_source` have none. Its CMO is:
+array declares it with its own source metadata ([§6.2](#62-band-arrays)), and so does
+`refkv_source` when it has source metadata ([§6.3](#63-the-source-metadata-node)). Its CMO is:
 
 ```json
 {
@@ -143,9 +143,10 @@ A **folder marker** is an object whose key is a nonempty `d` followed by
 the Google Cloud mirror writes one of 6 bytes (`folder`) for every
 directory, including the empty ones (such as the root's `AUX_DATA` of a
 Level-2A product of processing baseline 02.06 or 02.07). A folder marker is
-layout of the mirror, as a zip file's directory entries are layout of the
-zip: it is none of the kinds above (not an empty object either), it is not
-read, and nothing of it is kept but the directory it names. The kinds above
+layout of the bucket, as a zip file's directory entries are layout of the
+zip: it is none of the kinds above (not an empty object either), and it is not
+read. In the directory form it is kept whole, as every object that is not empty is
+([§6.3](#63-the-source-metadata-node)). The kinds above
 are those of the other objects.
 
 The **named directories** are the `d` of every folder marker, and those
@@ -263,7 +264,7 @@ The hierarchy is (its entries are in [Layout](#layout)):
 | the root | `""` | a group ([§5.3](#53-the-root)) |
 | a resolution group | `r<r>m` (for example `r10m`) | for each resolution `r` of a band file, in ascending order, a group, a child of the root ([§5.2](#52-resolution-groups)) |
 | a band array | `r<r>m/<band>` | in the group `r<r>m`, one array per band file of that resolution, named by its band name ([§4](#4-arrays)) |
-| `refkv_source` | `refkv_source` | a group, a child of the root, holding the source's other metadata ([§6.3](#63-the-source-metadata-node)) |
+| `refkv_source` | `refkv_source` | a group, a child of the root, when it has source metadata ([§6.3](#63-the-source-metadata-node)) |
 
 A product whose bands have the resolutions 10, 20 and 60 m, as every
 product does, has the groups `r10m`, `r20m` and `r60m`. A Level-1C product
@@ -280,7 +281,7 @@ Every group's `zarr.json` is
 |---|---|---|---|
 | `zarr_format` | integer | required | `3` |
 | `node_type` | string | required | `"group"` |
-| `attributes` | [`SafeRootAttributes`](#type-saferootattributes), [`SafeResolutionAttributes`](#type-saferesolutionattributes) or object | required | `A` as this document gives it: a `SafeRootAttributes` on the root ([§5.3](#53-the-root)), a `SafeResolutionAttributes` on a resolution group ([§5.2](#52-resolution-groups)), `refkv_source`'s as [conventions §8.2](../conventions.md#82-the-table) gives them, or `{}` for a group it gives no attributes |
+| `attributes` | [`SafeRootAttributes`](#type-saferootattributes), [`SafeResolutionAttributes`](#type-saferesolutionattributes) or object | required | `A` as this document gives it: a `SafeRootAttributes` on the root ([§5.3](#53-the-root)), a `SafeResolutionAttributes` on a resolution group ([§5.2](#52-resolution-groups)), `refkv_source`'s a [`Declaration`](../conventions.md#type-declaration) with its source metadata ([§6.3](#63-the-source-metadata-node)), or `{}` for a group it gives no attributes |
 
 ## 4. Arrays
 
@@ -322,10 +323,9 @@ The profile says how these codestreams are made of byte ranges of the band
 file and a few bytes of their own: a chunk is a [`SafeChunk`](#type-safechunk)
 ([§8.6](#86-chunks)).
 
-The band file's other bytes are kept in the source metadata: its JP2 boxes,
-main header and tile-part headers are elements of the IR mirror
-([§6.3](#63-the-source-metadata-node)), and the original SIZ marker segment is
-also in the band's own source metadata ([§6.2](#62-band-arrays)). The rest of the main
+The band file's other bytes, its JP2 boxes, main header and tile-part headers, are in the band
+file, which the hierarchy references ([§6.3](#63-the-source-metadata-node)), and the original SIZ
+marker segment is also in the band's own source metadata ([§6.2](#62-band-arrays)). The rest of the main
 header, its coding style, quantization and comments, is in every chunk.
 
 ## 5. Georeferencing (GeoZarr)
@@ -672,108 +672,28 @@ the values of its children, those present:
 | `SPECIAL_VALUE_TEXT` | number or string | optional | the value of its child `SPECIAL_VALUE_TEXT` |
 | `SPECIAL_VALUE_INDEX` | number or string | optional | the value of its child `SPECIAL_VALUE_INDEX` |
 
-**`refkv_source`.** The group `refkv_source` (the source metadata node of
-[conventions §2](../conventions.md#2-attributes)) is always present. It is the
-product's **IR mirror** ([conventions §8](../conventions.md#8-the-ir-mirror)): its
-table, from which the product is rebuilt ([§6.4](#64-reconstruction)), and its view,
-`refkv_source/tree`. Its source metadata `S` is the object
+**`refkv_source`.** Everything else the product holds is in its bytes, which the hierarchy
+references ([conventions §8](../conventions.md#8-the-sources-bytes)): in the directory form, every
+object that is not empty, band files, XML documents, folder markers and other objects alike, at
+`refkv_source/objects/<k>`, with `k` the object's key escaped as
+[conventions §8](../conventions.md#8-the-sources-bytes) says (the directories between
+`refkv_source` and the objects are not nodes); in the zip form, the zip file, at
+`refkv_source/file`. The group `refkv_source` (the source metadata node of
+[conventions §2](../conventions.md#2-attributes)) is present when its source metadata `S` has a
+member. `S` is the object
 
 ```json
-{"ir": I, "empty_dirs": [...], "ignored": [...]}
+{"empty_dirs": [...], "empty": [...], "ignored": [...]}
 ```
 
-a <a id="type-safemirror"></a>**`SafeMirror`**: a
-[`Mirror`](../conventions.md#type-mirror) with these members, each but `ir` present only
-when it is not empty:
+a <a id="type-safelisting"></a>**`SafeListing`**, with these members, each present only when it is
+not empty:
 
 | member | type | presence | value |
 |---|---|---|---|
-| `ir` | [`IrDescription`](../conventions.md#type-irdescription) | required | `I`, the mirror's description ([conventions §8.2](../conventions.md#82-the-table)) |
 | `empty_dirs` | array of string | optional | the empty directories ([§2.1](#21-objects)), ascending, each without a final `/` |
+| `empty` | array of string | optional | directory form: the keys of the empty objects ([§2.1](#21-objects)), ascending |
 | `ignored` | array of string | optional | the keys of the objects that the listing recorded but did not use ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs), and for a zip file its directory entries that are recorded likewise, [§8.4](#84-the-zip-form)), ascending |
-
-(Neither is an object of the product, so the IR has neither: a listing's
-empty `d/` keys and ignored keys are not objects of a store IR,
-[conventions §8.9](../conventions.md#89-stores).)
-
-The IR is the product's in each form:
-
-- **The directory form** is a store input, and its IR a **store IR**
-  ([conventions §8.9](../conventions.md#89-stores)): every listed object is an
-  object of the IR, its key its path, folder markers and empty objects
-  included. Of these objects:
-
-  | object | in the IR | its bytes |
-  |---|---|---|
-  | the **XML documents read whole** ([§8.2](#82-objects-and-reading)): the product metadata, the tile metadata, and every other XML document of at most 65536 bytes | **held**: each has one child, a value `xml` of type `ascii[n]` spanning it | the table holds them |
-  | the **band files** | **described in place**: each has the band file's elements below, its leaves partitioning it | its own (it is the url source its chunks reference, [§8.8](#88-the-source-table)) |
-  | every **other object** (the other XML documents, such as the datastrip metadata, 15–25 MB, and the other objects of [§2.1](#21-objects)) | **referenced**: it has no children | the hierarchy references it whole at the archive's key `refkv_source/objects/<k>`, with `k` the object's key escaped as [Zarr v2 convention §5](zarr2.md#5-other-objects) says (the directories between `refkv_source` and the objects are not nodes) |
-  | a **folder marker** | it has no children and is not referenced | the mirror's layout ([§2.1](#21-objects)); its key is in the listing |
-  | an **empty object** | it has no children | none; its key is in the listing |
-
-- **The zip form** is a file input, and its IR a **file IR** of the
-  `.SAFE.zip` file ([conventions §8.1](../conventions.md#81-elements)): its leaves
-  partition the zip file, which the mirror rebuilds byte for byte from
-  source 0. Its elements are the zip file's own structures, and, for each
-  object of the product that is not empty, its zip entry: its local header,
-  and its data, which is a band file's elements below, an XML document, or
-  another object. A deflated XML document is a derived element of transform
-  `deflate` (the raw deflate stream of the entry, which a reader inflates
-  to the document): its space holds nothing.
-
-**Elements.** Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)); `<i>`, `<k>`, `<m>` are
-decimal name indexes. In the directory form, a band file's elements are below
-its object (whose path is its key, [conventions §8.9](../conventions.md#89-stores)), at
-offsets from its start; in the zip form, below `entries/<i>/data` of its zip
-entry, at offsets in the zip file. Types are those of
-[conventions §8.6](../conventions.md#86-types).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the store's root directory (no extent), or the zip file, `(0, size)` |
-| `<directory>` | struct | | directory form: a directory of the listing, no extent |
-| `<key>` | object | | directory form: the object of that key, `(0, size)` (held, described in place, or referenced, above) |
-| `<key>/xml` | value | `ascii[n]` | an XML document read whole: all of it |
-| `…/boxes/<i>` | struct | | a band file's box `i` ([§8.3](#83-band-files)), from offset 0, the `jp2c` box last |
-| `…/boxes/<i>/header` | value | `{lbox:>u4,tbox:ascii[4]}`, or `{lbox:>u4,tbox:ascii[4],xlbox:>u8}` | its `LBox`, `TBox` and `XLBox` |
-| `…/boxes/<i>/contents` | value | `bytes[n]` | the contents of a box other than `jp2c` (when not empty) |
-| `…/boxes/<i>/codestream` | struct | | the `jp2c` box's contents: the codestream `[c0, n)` |
-| `…/codestream/soc` | value | `>u2` | SOC |
-| `…/codestream/siz` | value | `{marker:>u2,lsiz:>u2,rsiz:>u2,xsiz:>u4,ysiz:>u4,xosiz:>u4,yosiz:>u4,xtsiz:>u4,ytsiz:>u4,xtosiz:>u4,ytosiz:>u4,csiz:>u2,components:{ssiz:u1,xrsiz:u1,yrsiz:u1}[C]}` | the SIZ segment |
-| `…/codestream/markers/<m>` | struct | | marker segment `m` of the main header rest `R`, in order |
-| `…/markers/<m>/header` | value | `{marker:>u2,length:>u2}` | its marker and length `L` |
-| `…/markers/<m>/body` | value | `bytes[L − 2]` | the rest of the segment (when not empty) |
-| `…/codestream/tiles/<k>` | struct | | the tile-part of tile `k`, `[s_k, s_k + Psot)` |
-| `…/tiles/<k>/sot` | value | `{marker:>u2,lsot:>u2,isot:>u2,psot:>u4,tpsot:u1,tnsot:u1}` | its SOT segment |
-| `…/tiles/<k>/body` | data | | its body `[s_k + 12, s_k + Psot)`; form `{"codec":"jpeg2000-tile-part","recipe":[["src",0,null]]}` |
-| `…/codestream/eoc` | value | `>u2` | EOC |
-| `end` | value | `{signature:<u4,disk:<u2,cd_disk:<u2,entries_here:<u2,entries:<u2,cd_size:<u4,cd_offset:<u4,comment_length:<u2}` | zip form: the EOCD record |
-| `end_comment` | value | `ascii[n]` | zip form: its comment (when not empty) |
-| `zip64_locator` | value | `{signature:<u4,cd_disk:<u4,record_offset:<u8,disks:<u4}` | zip form: the ZIP64 EOCD locator (ZIP64 only) |
-| `zip64_end` | value | `{signature:<u4,size:<u8,version_made:<u2,version_needed:<u2,disk:<u4,cd_disk:<u4,entries_here:<u8,entries:<u8,cd_size:<u8,cd_offset:<u8}` | zip form: the ZIP64 EOCD record's first 56 bytes (ZIP64 only) |
-| `central_directory` | struct | | zip form: the central directory (when not empty) |
-| `central_directory/entries/<i>` | struct | | its file header `i` |
-| `…/entries/<i>/header` | value | `{signature:<u4,version_made:<u2,version_needed:<u2,flags:<u2,method:<u2,time:<u2,date:<u2,crc32:<u4,compressed_size:<u4,size:<u4,name_length:<u2,extra_length:<u2,comment_length:<u2,disk:<u2,internal:<u2,external:<u4,local_header_offset:<u4}` | its 46 bytes |
-| `…/entries/<i>/name`, `…/comment` | value | `ascii[n]` | its name and comment (when not empty) |
-| `…/entries/<i>/extra` | value | `bytes[n]` | its extra field (when not empty) |
-| `entries/<i>` | struct | | zip form: the local header and data of central directory entry `i`, for an object of the product that is not empty, `[lho, ds + cs)` |
-| `entries/<i>/local_header` | value | `{signature:<u4,version:<u2,flags:<u2,method:<u2,time:<u2,date:<u2,crc32:<u4,compressed_size:<u4,size:<u4,name_length:<u2,extra_length:<u2}` | its local file header's 30 bytes |
-| `entries/<i>/name` | value | `ascii[n]` | the local header's name (when not empty) |
-| `entries/<i>/extra` | value | `bytes[n]` | the local header's extra field (when not empty) |
-| `entries/<i>/data` | struct | | a band file's data: its elements |
-| `entries/<i>/data` | value | `ascii[n]` | a stored XML document |
-| `entries/<i>/data` | derived | | a deflated XML document: form `{"transform":"deflate"}` |
-| `entries/<i>/data` | value | `bytes[n]` | another object's data |
-| `gaps/<offset>` | gap | | bytes no other element claims (in the zip form: the local headers of empty objects and directory entries, data descriptors, padding) |
-
-A value whose type is a record, a number or `ascii[n]` of at most 1024
-bytes is shown by the view ([conventions §8.7](../conventions.md#87-the-view)); in
-the directory form, its bytes are read from the object that holds it, or,
-for a band file, from the band file itself.
-
-**Equivalence.** Hierarchies of one product in one form are compared entry for
-entry, `refkv_source` included ([conventions §11.4](../conventions.md#114-equivalence)).
 
 ### 6.4 Reconstruction
 
@@ -781,13 +701,11 @@ The product can be rebuilt from the hierarchy:
 
 | form | rebuilt |
 |---|---|
-| **the zip form** | the zip file, byte for byte, from the mirror's leaves and source 0 ([conventions §8.4](../conventions.md#84-reading-the-source-back)); each object is an entry of it (a deflated XML document inflated) |
-| **the directory form** | the listing (every object's key and size) and every held object, byte for byte, from the mirror alone ([conventions §8.9](../conventions.md#89-stores)); each band file, described in place, from its own source (the url source its chunks reference, whose size the archive pins), its structure from its elements; each other object from `refkv_source/objects/<k>`; each empty directory from `empty_dirs` (every other directory is one of an object's) |
+| **the zip form** | the zip file, byte for byte, from `refkv_source/file`; each object is an entry of it (a deflated XML document inflated) |
+| **the directory form** | the listing (every object's key and size) and every object, byte for byte: each object that is not empty from `refkv_source/objects/<k>`, each empty object's key from `empty`, and each empty directory from `empty_dirs` (every other directory is one of an object's) |
 
-What is not kept is the directory form's layout: the order of the listing,
-the mirror's own metadata (generations and storage class), and the bytes of
-its folder markers ([§2.1](#21-objects)), whose keys the listing keeps. (A folder
-marker's 6 bytes are not kept, but its directory is.)
+What is not kept is the directory form's layout: the order of the listing and the store's own
+metadata (a mirror's generations and storage class).
 
 ## 7. Example
 
@@ -867,8 +785,8 @@ of two forms:
 | **the zip form** | a file input ([§1.2](../zarrify.md#12-input)) | the URL of a `.SAFE.zip` file | its entries are the product's objects ([§8.4](#84-the-zip-form)) |
 
 The two forms give the same hierarchy for the same product, but for
-`source.url`, the source table and `refkv_source` (the IR mirror of a store
-or of a file, [the convention §6.3](#63-the-source-metadata-node)): every other document is the same,
+`source.url` and `source.size`, the source table and the entries under `refkv_source` (a store's
+objects, or the zip file, [the convention §6.3](#63-the-source-metadata-node)): every other document is the same,
 and every chunk holds the same bytes.
 
 ### 8.1 Choosing the profile
@@ -897,8 +815,7 @@ The product's objects are, in the directory form, the store's objects
 - the product metadata and the tile metadata
   ([the convention §2](#2-the-source)), whole;
 - in the directory form, every other XML document of at most 65536 bytes,
-  whole: these and the product and tile metadata are the IR's held objects
-  ([the convention §6.3](#63-the-source-metadata-node));
+  whole;
 - in the zip form, every other deflated XML document, whole, to inflate
   and check it ([§8.4](#84-the-zip-form));
 - of each band file, its boxes and codestream main header ([§8.3](#83-band-files)) and the
@@ -908,8 +825,7 @@ The product's objects are, in the directory form, the store's objects
   together: each round reads the next range of every band file whose walk
   is not done.
 
-It reads no other bytes (but, in the zip form, those of [§8.4](#84-the-zip-form), and
-the values the view shows that the walk did not read, [conventions §8.7](../conventions.md#87-the-view)).
+It reads no other bytes (but, in the zip form, those of [§8.4](#84-the-zip-form)).
 It does not read the folder markers
 ([the convention §2.1](#21-objects)), the other objects, or the other XML
 documents. The reads of a band file include no coded data
@@ -1045,9 +961,8 @@ integers are little-endian.
   once (the product and tile metadata when they are parsed, the others
   after them). The raw deflate stream
   MUST end exactly at `cs` bytes and give exactly `us` bytes, whose CRC-32
-  MUST be the entry's. The IR describes it as a derived element
-  ([the convention §6.3](#63-the-source-metadata-node)), and the output holds no copy of its bytes:
-  the mirror rebuilds the zip file. Any other
+  MUST be the entry's. The output holds no copy of its bytes: `refkv_source/file` references the
+  zip file whole ([the convention §6.3](#63-the-source-metadata-node)). Any other
   method, and method 8 for any other object, rejects the input. (The
   pixels can only be referenced in place when they are stored. ESA's SAFE
   zips store every entry.)
@@ -1183,17 +1098,15 @@ empty tile-parts, not pixel data ([§1.2](../zarrify.md#12-input), **Structure o
 
 ### 8.7 Other objects
 
-In the directory form, each object that the IR references
-([the convention §6.3](#63-the-source-metadata-node): an XML document
-not read whole, and every other object but the band files, the folder
-markers and the empty objects) is the entry `refkv_source/objects/<k>`, which
-references the whole object, the range `(i, 0, size)` of its own source.
-In the zip form there is no such entry: the mirror rebuilds the zip file,
-every entry included.
+In the directory form, each object that is not empty ([the convention §6.3](#63-the-source-metadata-node):
+the band files, whose chunks reference only ranges of them, the XML documents, the folder markers
+and the other objects) is the entry `refkv_source/objects/<k>`, which references the whole object,
+the range `(i, 0, size)` of its own source. In the zip form there is no such entry:
+`refkv_source/file` references the zip file whole, every entry included, and the root's `source`
+gives its `size` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
-The documents under `refkv_source/` are deflated and, like the chunks, not
-among the documents a reader fetches when it opens the archive
-([conventions §2](../conventions.md#2-attributes)).
+`refkv_source/zarr.json`, when present, is, like the chunks, not among the documents a reader
+fetches when it opens the archive ([conventions §2](../conventions.md#2-attributes)).
 
 ### 8.8 The source table
 
@@ -1204,7 +1117,7 @@ numbers the sources ([§1.2](../zarrify.md#12-input)'s order of first use).
 | form | sources |
 |---|---|
 | **Zip form** | Source 0 is `U` ([§1.2](../zarrify.md#12-input)), and the data sources follow, from 1 |
-| **Directory form** | The sources are first one `url` source per object that some reference uses (every band file, and every object [§8.7](#87-other-objects) references), with a `size` pin, the object's listed size, and the object's URL ([§1.4](../zarrify.md#14-store-inputs)), in order of first use, numbered from 0. The data sources follow, numbered from the count `m` of url sources in order of first use ([§1.2](../zarrify.md#12-input)'s rule, starting at `m` rather than 1) |
+| **Directory form** | The sources are first one `url` source per object that some reference uses (every object [§8.7](#87-other-objects) references, the band files among them), with a `size` pin, the object's listed size, and the object's URL ([§1.4](../zarrify.md#14-store-inputs)), in order of first use, numbered from 0. The data sources follow, numbered from the count `m` of url sources in order of first use ([§1.2](../zarrify.md#12-input)'s rule, starting at `m` rather than 1) |
 
 In the directory form, this replaces [§1.4](../zarrify.md#14-store-inputs)'s rule that a store
 input's sources are one per entry and that it has no data sources: a band file is used by many
@@ -1227,16 +1140,15 @@ summary, with these members:
 | `objects` | the product's objects, folder markers included |
 | `folderMarkers` | the folder markers |
 | `emptyDirs` | the empty directories |
-| `heldXml` | the XML documents held (directory form) |
-| `otherObjects` | the objects referenced whole (directory form) |
+| `heldXml` | the XML documents read whole (directory form) |
+| `otherObjects` | the objects that are not band files, folder markers, empty objects or (directory form) XML documents read whole |
 | `emptyObjects` | the empty objects |
 | `tileParts` | the SOT segments read |
 | `bandReads` | the reads of band files |
 | `batches` | the parser's rounds of reads |
 | `listingRequests` | the listing's requests (directory form) |
 
-It also has the run's or the read planner's counts, the IR's element count and what the
-mirror's table folded.
+It also has the run's or the read planner's counts and the IR's element count.
 
 ### 8.10 Cost
 
@@ -1257,9 +1169,8 @@ through the harness's caching proxy): a product in the directory form takes
 346–3217 range requests and 5.3–22 MB of reads (the reads after a small
 tile-part fetch a 64 KiB block, which holds the next headers; after a larger
 one, 12 bytes), the same requests and bytes as revision 25's; the zip form
-2508–3197 requests and 2.5–22 MB. The archive is 1.04–1.22 MB in the
-directory form (5–12% more than revision 25's: the held XML documents and the
-mirror's table) and 1.01–1.06 MB in the zip form (1% more). Level-1C products
+2508–3197 requests and 2.5–22 MB. The archive, measured when it still held the IR's table
+(before 2026-11-29), was 1.04–1.22 MB in the directory form and 1.01–1.06 MB in the zip form. Level-1C products
 take longest: their true-color image's 1849 tile-part headers are read one
 after another.
 
@@ -1271,7 +1182,7 @@ product's known structures, in the terms of [§2](#2-the-source), for a projecti
 IR and its stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON
 Schema is [safe/description.json](safe/description.json). It holds none of an output's decisions:
 the root's and each band's source metadata ([§6.2](#62-band-arrays), [§6.3](#63-the-source-metadata-node)),
-which objects the mirror keeps whole ([§8.7](#87-other-objects)) and the summary's counts
+which objects `refkv_source/objects/` references ([§8.7](#87-other-objects)) and the summary's counts
 ([§8.9](#89-summary)) are the projection's. Those decisions are refkv's **plan** of the product,
 made from the description alone by the function the convention's projection calls; a layout that
 wants another hierarchy makes its own from the description.

@@ -36,23 +36,26 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-output)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: no `name`, one level, the array `0`, with the scales of [§4](#4-output) and no translation, and `omero`, whose channels are [`DicomChannel`](#type-dicomchannel)s |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"dicom"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"dicom"`, `version` `0`, `source.url` the file's URL, `source.size` its size (the store form's: the store's URL alone, [§9.3](#93-source-metadata)) |
 | `zarr.json#/attributes/refkv_zarrified/dicom` | attribute | [`DicomRoot`](#type-dicomroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`DicomArray`](#type-dicomarray) | the pixels ([§4](#4-output)) |
 | `palette/zarr.json` | array | [`DicomPalette`](#type-dicompalette) | the lookup tables of a `PALETTE COLOR` image ([§4.1](#41-the-palette)) |
 | `palette/c/<k>/0` | chunk | a source range | table `k`, red, green or blue ([§4.1](#41-the-palette)) |
 | `0/c/<coords>` | chunk | [`DicomChunk`](#type-dicomchunk) | a frame, or one sample of it when planar, or for 1-bit frames that do not all start on a byte the whole data; every chunk is present ([§4](#4-output), [§7.6](#76-chunk-references)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.3](#53-the-ir-mirror)): its elements are [§5.4](#54-elements)'s |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)); the `BulkDataURI`s and the root's `pixel_extra` and `trailing` name ranges of it ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the store form's ([§9.3](#93-source-metadata)), when the store has an empty object or an ignored key: its source metadata `{"empty": E, "ignored": I}`, each member only when it is not empty |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | the store form's: each object of the store that no instance references and whose size is not 0, at its key `<k>` escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<coords>` | the chunk's coordinates along the array's axes, in decimal, one key segment each: `<c>/<f>/<row>/<column>`, each of `<c>` and `<f>` only for the axes present (so it stands for two to four segments), as [§4](#4-output) gives them |
+| `<k>` | an object's key of the store form, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the source
-metadata of [§5](#5-source-metadata) as the member `"dicom"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the source
+metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` has no source metadata but in the store form ([§9.3](#93-source-metadata)). Its CMO is:
 
 ```json
 {
@@ -316,7 +319,7 @@ Each table has a descriptor, of 3 values: its entries `E` (0 means 65536), the s
 maps to its first entry, and its bits per entry `d`. A descriptor has the VR US or SS (`m` is then
 signed), and in implicit VR is read as US. A file with a segmented table `(0028,1221)`–`(0028,1223)`
 has no array `palette`: such a table's entries are commands, which a range of the file does not
-hold as entries, and all its tables stay in the mirror ([§5.3](#53-the-ir-mirror)). Otherwise the
+hold as entries, and all its tables stay in the file's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)). Otherwise the
 input is rejected unless all of these hold, in this order:
 
 - Bits Allocated is 8 or 16;
@@ -346,40 +349,35 @@ one range of source 0. No chunk is copied. A stored value `v` is shown as the en
 
 The root's source metadata `S` is the File Meta Information and the dataset in
 the DICOM JSON Model, without the members that would make the root large
-([§5.1](#51-the-root), [§5.2](#52-the-datasets-as-json)). Everything the file
-holds is on `refkv_source`, which is the file's **IR mirror**
-([§5.3](#53-the-ir-mirror), [conventions §8](../conventions.md#8-the-ir-mirror)):
-its table, from which the file is rebuilt byte for byte, and its view,
-`refkv_source/tree`. The IR's elements ([§5.4](#54-elements)) are the file's data
-elements themselves; nothing is left out, layout, padding and dead space
-included.
+([§5.1](#51-the-root), [§5.2](#52-the-datasets-as-json)). Everything else the file
+holds is in its bytes, which the hierarchy references at `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
 The root's `S` ([conventions §2](../conventions.md#2-attributes)) has these
-members (unchanged from revision 25, whose `vzip_source` held the members
-the root leaves out, and arrays at the paths it names; since revision 26 each
-such path, `refkv_source/<p>`, names the IR's element at path `<p>`, [§5.4](#54-elements),
-except where this section says otherwise).
+members (as in revision 25, whose `vzip_source` held the members
+the root leaves out, and arrays at the paths it names; a member that named such a path names
+bytes of the file instead, **Bulk data URIs**, [§5.2](#52-the-datasets-as-json), or is `true`).
 
 <a id="type-dicomroot"></a>**`DicomRoot`**, the root's `S`:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `preamble` | [`Base64`](../conventions.md#type-base64) | optional | present when the 128 bytes before `DICM` are not all zero: their base64 encoding |
-| `meta` | [`DicomDataset`](#type-dicomdataset) | required | the File Meta Information, without the members that are `refkv_source`'s (below) |
-| `dataset` | [`DicomDataset`](#type-dicomdataset) | required | the dataset, at every depth, including private attributes and the elements after Pixel Data, without the members that are `refkv_source`'s (below) |
-| `pixel_extra` | string | optional | present when native Pixel Data has extra bytes (**Pixel data that no frame holds**, [§5.2](#52-the-datasets-as-json)): `"refkv_source/pixel_extra"`, the IR's element that holds them |
-| `pixel_unreferenced` | string | optional | present when an Extended Offset Table skips bytes (**Pixel data that no frame holds**): `"refkv_source/pixel_unreferenced"`, the IR's struct whose elements hold them |
-| `pixel_unreferenced_headers` | boolean | optional | `true`, present when that family also holds the frames' item headers (**Pixel data that no frame holds**) |
-| `pixel_fragments` | string | optional | present when a frame of encapsulated pixel data has more than one fragment (**Fragments**, [§5.2](#52-the-datasets-as-json)): `"refkv_source/pixel_fragments"`, which names no element: the fragments are the IR's elements `dataset/7FE00010/fragments/<j>` |
+| `meta` | [`DicomDataset`](#type-dicomdataset) | required | the File Meta Information, without the members left out (below) |
+| `dataset` | [`DicomDataset`](#type-dicomdataset) | required | the dataset, at every depth, including private attributes and the elements after Pixel Data, without the members left out (below) |
+| `pixel_extra` | string | optional | present when native Pixel Data has extra bytes (**Pixel data that no frame holds**, [§5.2](#52-the-datasets-as-json)): `refkv_source/file?offset=<o>&length=<n>`, their range in the file (**Bulk data URIs**) |
+| `pixel_unreferenced` | boolean | optional | `true`, present when an Extended Offset Table skips bytes (**Pixel data that no frame holds**) |
+| `pixel_unreferenced_headers` | boolean | optional | `true`, present when the bytes skipped also hold the frames' item headers (**Pixel data that no frame holds**) |
+| `pixel_fragments` | boolean | optional | `true`, present when a frame of encapsulated pixel data has more than one fragment (**Fragments**, [§5.2](#52-the-datasets-as-json)) |
 | `pixel_offset_table` | boolean | optional | `true`, present when the Basic Offset Table of encapsulated pixel data is not empty (**Fragments**) |
 | `palette` | object | optional | present when the file has an array `palette` ([§4.1](#41-the-palette)): `{"path": "palette", "first_mapped": m, "bits": d}` |
-| `trailing` | string | optional | present when the bytes after the last element that parses (**After Pixel Data**, [§5.2](#52-the-datasets-as-json)) are not empty: `"refkv_source/trailing"`, the IR's element that holds them |
+| `trailing` | string | optional | present when the bytes after the last element that parses (**After Pixel Data**, [§5.2](#52-the-datasets-as-json)) are not empty: `refkv_source/file?offset=<o>&length=<n>`, their range in the file (**Bulk data URIs**) |
 
 The members of the File Meta Information and of the top-level dataset that
 would make the root large are left out of the root's `meta` and `dataset`;
-they are in the mirror only (their elements, [§5.4](#54-elements)). A member's
+they are recoverable only from the file, `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)). A member's
 **size** is the length in UTF-8 of what ECMAScript's `JSON.stringify` writes
 for its value (no whitespace), and an object's size that of the object. They
 are left out, in this order:
@@ -428,8 +426,8 @@ An attribute is `{"vr": VR}` with, when it has a value, `"Value"`,
 | `vr` | string | required | `VR`, two uppercase letters, by the next list |
 | `Value` | array of [`Text`](../conventions.md#type-text), `null`, number (a `DS` value that is one exactly), [`Integer`](../conventions.md#type-integer) (an `IS` value, and `SL SS UL US SV UV`), [`Float`](../conventions.md#type-float) (`FL FD`), string (an `AT` tag, eight uppercase hexadecimal digits), [`DicomPersonName`](#type-dicompersonname) or [`DicomDataset`](#type-dicomdataset) | optional | the value, when it has one translated so: its items by its VR (**Explicit VR**, below); for a sequence, its items' datasets (`[]` when it has none, a gathered sequence without items included) |
 | `InlineBinary` | [`Base64`](../conventions.md#type-base64) | optional | the value's bytes, by its VR (**Explicit VR**, **Character sets**) or because it is a binary value of at most 64 bytes (**Large values**) |
-| `BulkDataURI` | string | optional | a large value (**Large values**), a sequence's bytes (**Sequences that the profile does not walk**) or nested Pixel Data (**Pixel Data**): `refkv_source/<p>`, the IR's element at `<p>` |
-| `Gathered` | boolean | optional | `true`: a value in the items of a gathered sequence, the IR's element `s/<i>/<p>` (**Gathered sequences**) |
+| `BulkDataURI` | string | optional | a large value (**Large values**), a sequence's bytes (**Sequences that the profile does not walk**) or nested Pixel Data (**Pixel Data**): `refkv_source/file?offset=<o>&length=<n>`, its range in the file (**Bulk data URIs**) |
+| `Gathered` | boolean | optional | `true`: a value in the items of a gathered sequence, the value of the attribute at path `s/<i>/<p>` in the file (**Gathered sequences**) |
 | `Structures` | array of [`DicomDataset`](#type-dicomdataset) | optional | a gathered sequence with at least one item, in place of `Value`: its items' distinct structures (**Structures**) |
 | `LittleEndian` | boolean | optional | `true`, present with `InlineBinary`, `BulkDataURI` or `Gathered` on an explicit `UN` element in explicit VR big endian (**Without a stated VR**) |
 
@@ -526,9 +524,9 @@ The translation:
 - **Pixel Data.** The top-level Pixel Data is `{"vr": VR}` (`"OW"` in
   implicit VR), without a value: its value is the image. Pixel Data of
   undefined length nested in an item (an encapsulated icon image) has, when
-  its fragment sequence has an item, a `BulkDataURI` naming its element,
-  whose `offset_table` and `fragments/<j>` hold its items' data
-  ([§5.4](#54-elements)).
+  its fragment sequence has an item, a `BulkDataURI` naming its value: its
+  items, from the first to the end of its Sequence Delimitation Item
+  (**Bulk data URIs**).
 
 **Character sets.** A dataset's **character set** is given by its first
 element `(0008,0005)` (Specific Character Set) of defined length, for the
@@ -548,9 +546,8 @@ VRs hold only ASCII, and `LT ST UT` are not split, so that their bytes are
 kept by [conventions §6](../conventions.md#6-source-metadata-as-json).
 
 **Large values.** A value that is too large for JSON is the attribute
-`{"vr": VR, "BulkDataURI": U}`, where `U` is `refkv_source/<p>`, `<p>` the
-attribute's path (**Paths**, below), which is the path of its element in the
-IR ([§5.4](#54-elements)): the value is that element's `v`. In the items of a
+`{"vr": VR, "BulkDataURI": U}`, where `U` names the value's bytes in the file
+(**Bulk data URIs**, below). In the items of a
 gathered sequence, every value is gathered instead (below). The large values:
 
 | value | large when |
@@ -562,6 +559,14 @@ gathered sequence, every value is gathered instead (below). The large values:
 | a text VR | its value is more than 2^16 bytes |
 
 A binary value of at most 64 bytes is `"InlineBinary"`, in base64.
+
+**Bulk data URIs.** A `BulkDataURI`, and the root's `pixel_extra` and `trailing`
+([§5.1](#51-the-root)), are `refkv_source/file?offset=<o>&length=<n>`: a URI reference, relative
+to the file's hierarchy, to the entry that references the file whole, `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)), with the byte range as dcm4che writes
+one: `o` the offset of its first byte in the file and `n` its byte count, each in decimal without
+leading zeros (`n` is at least 1). The range of a value is its value field; of encapsulated Pixel
+Data, its value field from its first item to the end of its Sequence Delimitation Item.
 
 **Layout.** These elements are omitted, and every other element but Data Set
 Trailing Padding is kept:
@@ -602,8 +607,8 @@ that has a value and is not a sequence, and the bytes of a sequence that
 breaks a rule, below; not encapsulated pixel data, which is as above), is
 gathered with the values of the other items, column-wise, so that the
 items' JSON keeps only their structure. Each such attribute is
-`{"vr": VR, "Gathered": true}`. Its value is that of the IR's element at
-`s/<i>/<p>` ([§5.4](#54-elements)), where `i` is its item's index and `p` its
+`{"vr": VR, "Gathered": true}`. Its value is that of the attribute at path
+`s/<i>/<p>` (**Paths**, below) in the file, where `i` is its item's index and `p` its
 path within the item (its path, below, without `s/<i>/`); its **column** is
 the values of every item at one `p`. An attribute without a value is
 `{"vr": VR}`, and a sequence is `{"vr": "SQ", "Value": [...]}`, its items
@@ -615,10 +620,10 @@ values; items that differ only in their values have equal structures (as
 JSON values). When the sequence has at least one item, its attribute is
 `{"vr": "SQ", "Structures": [...]}`, the distinct structures in order of
 their first item. The JSON thus grows with the distinct structures, not
-with the items. A reader rebuilds item `i` from the IR, whose `s/<i>` is the
-item: its structure is one of `Structures`, and each attribute
-`{"vr": VR, "Gathered": true}` at path `p` takes as its value the IR's
-element `s/<i>/<p>`, read as above (in little endian when the attribute
+with the items. A reader rebuilds item `i` from the file, the item at path `s/<i>`:
+its structure is one of `Structures`, and each attribute
+`{"vr": VR, "Gathered": true}` at path `p` takes as its value the value of the
+attribute at `s/<i>/<p>`, read as above (in little endian when the attribute
 has `"LittleEndian"`). A gathered sequence without items is
 `{"vr": "SQ", "Value": []}`.
 
@@ -655,11 +660,10 @@ length, the `L` bytes above), when:
 - or the size of its `Structures` is more than 65536 bytes;
 - or the sum of its paths' costs is more than `16 × L`.
 
-So the gathered JSON stays bounded. (The IR has the sequence's items either
+So the gathered JSON stays bounded. (The file has the sequence's items either
 way: these bounds decide its JSON only.)
 
-**Paths.** An attribute's path is that of its dataset, then its tag (the
-path of its element in the IR, [§5.4](#54-elements)):
+**Paths.** An attribute's path is that of its dataset, then its tag:
 
 | what | path |
 |---|---|
@@ -685,8 +689,7 @@ one is expected), it is `SQ` with its bytes by the binary rule above:
 `{"vr": "SQ", "InlineBinary": B}` when they are at most 64 bytes, else
 `{"vr": "SQ", "BulkDataURI": U}` (gathered, in the item of a gathered
 sequence). A sequence that only the dictionary types (an implicit or `UN`
-element) is `UN` instead, by the same rule. In the IR, such a sequence is one
-value, its bytes ([§5.4](#54-elements)).
+element) is `UN` instead, by the same rule.
 
 **After Pixel Data.** The elements after the top-level Pixel Data are
 read, in the dataset's encoding, as long as each one's header lies within
@@ -714,8 +717,7 @@ Pixel Data ends:
 - **Native.** With `B`, `F` and `N` as in
   [§7.5](#75-frames), the bytes of
   Pixel Data's value after its `N × F` bytes of frames, unless they are
-  none or one byte `00`, are the IR's element `pixel_extra` (one byte `00`
-  is `dataset/7FE00010/padding`).
+  none or one byte `00`, are the root's `pixel_extra`.
 - **Extended Offset Table.** The profile does not check the frames' item
   headers. When, for every frame `f`, the 8 bytes at `q + EOT[f]` are an
   item header for the frame's data: the tag `(FFFE,E000)` and the length
@@ -728,97 +730,14 @@ Pixel Data ends:
   to `N − 1`, is the bytes from the end of the items before the `k`-th (the
   largest end so far, or `q` for `k = 0`) to the start of the `k`-th, and
   is empty if that start is not after that end. When one member is not
-  empty (always, with `pixel_unreferenced_headers`), the members that are
-  not empty are the IR's elements `pixel_unreferenced/<k>`.
+  empty (always, with `pixel_unreferenced_headers`), the root's
+  `pixel_unreferenced` is `true`.
 
 **Fragments.** Without an Extended Offset Table, a frame of encapsulated
 pixel data is the data of its fragments without their item headers, and of
 its empty fragments nothing ([§7.5](#75-frames)). When a frame has more
 than one fragment (empty ones included), the root has `pixel_fragments`.
 `pixel_offset_table` is `true` when the Basic Offset Table is not empty.
-The fragments, their item headers and the offset table are the IR's
-elements under `dataset/7FE00010` ([§5.4](#54-elements)).
-
-### 5.3 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the DICOM **source model**) are below; nothing is left out: the
-preamble, the File Meta Information, every data element at every depth
-(group lengths, offset tables, duplicates, private and padding elements
-included), the items and delimiters of sequences and fragments, the pixel
-data, the elements after it, the trailing bytes and any other bytes, as
-gaps.
-
-### 5.4 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)); `<i>`, `<j>`, `<k>`, `<f>`
-are decimal name indexes; `<tag>` is a tag as 8 uppercase hexadecimal digits
-(`00280010`); `E` is the byte order of the dataset (`<` little, `>` big),
-and of the items of a fragment sequence. Each dataset's elements are walked
-as [§7.3](#73-datasets-and-sequences) and **Sequences that the profile does not walk**
-([§5.2](#52-the-datasets-as-json)) say, every sequence that parses a struct.
-
-| path | kind | type | what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, extent `(0, size)` |
-| `preamble` | value | `bytes[128]` | the preamble |
-| `magic` | value | `ascii[4]` | `DICM` |
-| `meta` | struct | | the File Meta Information, as a dataset |
-| `dataset` | struct | | the top-level dataset: its elements to Pixel Data, Pixel Data, and the elements after it that parse ([§5.2](#52-the-datasets-as-json), **After Pixel Data**) |
-| `<d>/<tag>` | value | `{H,v:T}` | an element of a dataset `<d>` of defined length that is not a sequence (or a sequence that breaks a rule, `T` then `bytes[n]`): its header fields `H` and its value `v` |
-| `<d>/<tag>` | struct | | a sequence: `header` (a value `{H}`), its items, and `end` (`{group:Eu2,element:Eu2,length:Eu4}`, the sequence delimiter) when its length is undefined |
-| `<d>/duplicates/<k>/<tag>` | | | the `k`-th element of `<d>`, in file order, whose tag an earlier element of `<d>` has (an omitted offset table counting as the earlier one); `duplicates/<k>` is a struct holding it |
-| `<d>/FFFCFFFC~<k>` | value | | the `k`-th later Data Set Trailing Padding of `<d>` (padding is never a duplicate) |
-| `<s>/<i>` | struct | | item `i` of a sequence `<s>`: `header` (`{group:Eu2,element:Eu2,length:Eu4}`), its dataset's elements, and `end` (the item delimiter) when its length is undefined |
-| `dataset/7FE00010` | struct | | the top-level Pixel Data: `header` (`{H}`), then its value (below) |
-| `dataset/7FE00010/frames/<f>` | data | | native pixel data: frame `f`, its `F` bytes ([§7.5](#75-frames)), or for 1-bit frames that do not all start on a byte, the one element `frames/0`, every frame's bits; its form's codec is `{"transfer_syntax": T}`, as a fragment's is |
-| `dataset/7FE00010/padding` | value | `bytes[1]` | native pixel data's one byte `00` past the frames |
-| `…/offset_table` | struct | | encapsulated pixel data's first item: `header` and `offsets` (`Eu4[k]`, or `bytes[n]` when its length is not a multiple of 4) |
-| `…/fragment_headers/<j>` | value | `{group:Eu2,element:Eu2,length:Eu4}` | the item header of fragment `j` (after the offset table), or, with an Extended Offset Table, of frame `j` when the frames' headers are item headers |
-| `dataset/7FE00010/fragments/<j>` | data | | fragment `j`'s data, when not empty (with an Extended Offset Table, frame `j`'s); its form's geometry is `{"rows", "columns", "samples", "bits_allocated", "pixel_representation", "photometric"}`, its codec `{"transfer_syntax": T}`, `T` the Transfer Syntax UID (the Zarr codecs that decode it are the projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), its recipe the whole range |
-| `<d>/7FE00010/fragments/<j>` | value | `bytes[n]` | the fragments of Pixel Data nested in an item (an icon image) |
-| `…/end` | value | `{group:Eu2,element:Eu2,length:Eu4}` | the fragment sequence's delimiter |
-| `pixel_extra` | value | `bytes[n]` | native pixel data past the frames, when not one byte `00` |
-| `pixel_unreferenced/<k>` | value | `bytes[n]` | with an Extended Offset Table, the bytes before the `k`-th frame's item in order of offset, when not empty ([§5.2](#52-the-datasets-as-json)) |
-| `trailing` | value | `bytes[n]` | the bytes from where the elements after Pixel Data stop to the end of the file |
-| `gaps/<offset>` | gap | | any other bytes no element claims |
-
-The header fields `H`:
-
-| element | `H` |
-|---|---|
-| explicit VR | `group:Eu2,element:Eu2,vr:ascii[2],length:Eu2` |
-| explicit VR, the VRs with a 4-byte length | `group:Eu2,element:Eu2,vr:ascii[2],reserved:Eu2,length:Eu4` |
-| implicit VR | `group:Eu2,element:Eu2,length:Eu4` |
-
-A value's type `T` is by its VR (the element's, or for one in
-implicit VR or of VR `UN` the data dictionary's, [§5.2](#52-the-datasets-as-json),
-else `UN`), for its `n` bytes:
-
-| VR | `T` |
-|---|---|
-| a text VR: `AE AS CS DA DS DT IS LO LT PN SH ST TM UC UI UR UT` | `cstr[n]` (its text to its padding NUL, and any byte after it kept) |
-| `AT` | `Eu2[n/4,2]` |
-| `FL`, `FD`, `SL`, `SS`, `UL`, `US`, `SV`, `UV` | `Ef4`, `Ef8`, `Ei4`, `Ei2`, `Eu4`, `Eu2`, `Ei8`, `Eu8` respectively, of `n` over the value size values |
-| any other, and when the length is not a multiple of the value size | `bytes[n]` |
-
-A value of explicit VR `UN` is in little endian (`E` is `<` for
-its `v`), as [§5.2](#52-the-datasets-as-json) reads it. The view shows such a
-record by its `v` ([conventions §8.7](../conventions.md#87-the-view)); the
-header, its VR among it, is in the table.
-
-Items of one sequence that are identical, byte for byte, at one stride, and
-native frames, fold into runs. The VR of an element, its encoding and its
-value are all in the table (types and extents) and the source: a reader
-rebuilds the DICOM JSON of [§5.2](#52-the-datasets-as-json) from them, the members
-the root leaves out included.
-
-### 5.5 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -1327,7 +1246,7 @@ These are deliberate, and follow from the rules above.
 - A signed JPEG-LS frame whose precision is less than Bits Allocated is rejected, as lossless JPEG's
   is: a decoder gives its samples as unsigned.
 - A segmented palette has no array `palette` ([§4.1](#41-the-palette)): the indices are the array, and
-  the tables are in the mirror.
+  the tables are in the file's bytes.
 - A lossless JPEG frame with a point transform or restart intervals is
   rejected, though its stream is valid, since the codec's decoder reads it
   wrongly ([§7.5](#75-frames)); so is a signed one whose precision is less
@@ -1375,9 +1294,9 @@ It is a JSON object with these members:
 | `attributes` | the attributes the profile reads of the image ([§2.2](#22-attributes)), each null when the dataset lacks it (below) |
 | `palette` | a `PALETTE COLOR` image's lookup tables ([§4.1](#41-the-palette)), else null (a segmented palette's included): `entries`, the descriptor's count (65536 for 0); `first_mapped`; `bits`; `cell`, an entry's bytes; and `tables`, where the red, green and blue tables' values start in the file |
 | `pixel_data` | the top-level Pixel Data: `vr` (null in implicit VR), `offset` and `length`, its value's (4294967295 when undefined), `end`, where it ends, `encapsulated`, and its `structure` (below) |
-| `dicom_json` | the file in the DICOM JSON Model (PS3.18 §F.2), as [§5.1](#51-the-root) translates it: `preamble`, the preamble in base64 where it is not all zeros, else null; and `meta` and `dataset`, the File Meta Information's and the dataset's attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its element's path in `BulkDataURI` (such as `dataset/00282000`), not under the source node |
+| `dicom_json` | the file in the DICOM JSON Model (PS3.18 §F.2), as [§5.1](#51-the-root) translates it: `preamble`, the preamble in base64 where it is not all zeros, else null; and `meta` and `dataset`, the File Meta Information's and the dataset's attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in `BulkDataURI`, as the root does ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**) |
 | `trailing` | the bytes after the last element that parses ([§5.1](#51-the-root)): `offset` and `bytes`; null for none |
-| `elements` | the ids of its IR elements ([§5.4](#54-elements)) that key its stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)): `pixel_data`, the top-level Pixel Data's; `palette_tables`, the red, green and blue tables' (empty without a palette); and `nested`, each element that keys the Pixel Data of its items, with `count`, how many |
+| `elements` | the ids of its IR elements ([design/source-models/dicom.md](../../design/source-models/dicom.md#elements)) that key its stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)): `pixel_data`, the top-level Pixel Data's; `palette_tables`, the red, green and blue tables' (empty without a palette); and `nested`, each element that keys the Pixel Data of its items, with `count`, how many |
 
 `attributes` has one member per attribute, named by its keyword in snake case: `sop_class_uid`,
 `dimension_organization_type` and `photometric_interpretation` as text; `samples_per_pixel`,
@@ -1404,10 +1323,11 @@ between the frames unreferenced, or null.
 refkv's projection makes every decision of [§3](#3-the-image) and [§4](#4-output) from the
 description, through its plan of the image, and the root's source metadata
 ([§5.1](#51-the-root)) from `dicom_json`, `pixel_data` and `trailing`: it leaves out the Per-Frame
-Functional Groups Sequence and the members that would make the root large, puts each
-`BulkDataURI` under the source node, and adds the members that name the pixel data's extra,
-unreferenced and fragment bytes and the trailing bytes. The parser still makes one decision of the
-output: the elements of the frames that its IR names ([§5.4](#54-elements)).
+Functional Groups Sequence and the members that would make the root large, and adds the members
+that name the pixel data's extra bytes and the trailing bytes, and those that say it has
+unreferenced bytes or fragments. The parser still makes one decision of the
+output: the elements of the frames that its IR names
+([design/source-models/dicom.md](../../design/source-models/dicom.md#elements)).
 
 ## 9. The store form
 
@@ -1461,9 +1381,17 @@ levels: they are in `instances`.
 The root is a group that declares the convention ([§1](#1-declaration)), with `source.url` the store
 URL and `S` a [`DicomStore`](#type-dicomstore). Each series's group, at its path, declares it with a
 [`DicomSeries`](#type-dicomseries), and holds an `ome` member unless its kind is `instances`.
-Every file's own hierarchy, as the file form gives it, its root's `S` and `refkv_source` mirror
-included, is under its series at `instances/<j>`, `j` its index in `instances`. The arrays of the kinds above
-reference the same bytes as those hierarchies do.
+Every file's own hierarchy, as the file form gives it, its root's `S` and its own
+`refkv_source/file` included, is under its series at `instances/<j>`, `j` its index in `instances`. The arrays of the kinds above
+reference the same bytes as those hierarchies do. Every other object of the store that is not empty (a file the file form rejected, an object
+that is no file) is referenced whole at the root's `refkv_source/objects/<k>`, and the keys of the
+empty objects and of those the listing ignored are the root `refkv_source`'s members `empty` and
+`ignored`, each only when it is not empty ([conventions §8](../conventions.md#8-the-sources-bytes)):
+so every object of the store is referenced whole, by an instance's `refkv_source/file` or at
+`refkv_source/objects/<k>`, or named in `empty`. A series whose path, its UID, has a segment
+`refkv_source` (which no valid UID has) rejects the store (`the series '<uid>' would put a node at a
+refkv_source path, which is where the store's other objects go`). A store of more than 2^24 objects is rejected,
+as every store is ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)).
 
 <a id="type-dicomstore"></a>**`DicomStore`**, the root's `S`:
 

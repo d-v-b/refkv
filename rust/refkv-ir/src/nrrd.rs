@@ -1,8 +1,8 @@
 //! A sans-IO parser of NRRD inputs (spec/zarrify/nrrd.md, the profile's §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#8-nrrd-profile>) as a store run
 //! ([`crate::store::StoreParser`]) whose objects are the header file and, for a detached header,
-//! the data file its `data file` field names, probed by key (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>). The files the chunks
+//! the data file its `data file` field names, probed by key (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The files the chunks
 //! reference are described in place; a detached header's file, which no chunk references, is held.
 //!
 //! **Batches.** The header file's first 64 KiB, then as much again each time, until a blank
@@ -736,8 +736,8 @@ impl Nrrd {
         self.fields.as_ref().map(|f| f.sizes.iter().rev().copied().collect()).unwrap_or_default()
     }
 
-    /// The IR (spec/zarrify/nrrd.md §5.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#53-elements>) and the facts.
+    /// The IR (design/source-models/nrrd.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#elements>) and the facts.
     fn emit(&mut self) -> Res<J> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;
         let f = self.fields.clone().ok_or_else(|| Error::internal("no fields"))?;
@@ -770,8 +770,8 @@ impl Nrrd {
             codec.insert("skip".into(), json!(f.byte_skip));
         }
         // its type as the header's `type` names it, not an output's data type, which is its
-        // projection's (conventions §8.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // projection's (design/IR.md §2
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let form = json!({"geometry": {"type": f.type_name, "shape": self.stored_shape()}, "codec": codec, "recipe": [["src", 0, null]]});
         let data = ir.data(o, "data", NO_INDEX, 0, (self.start, self.length), &form.to_string())?;
         claimed[self.data].push((self.start, self.length));
@@ -900,8 +900,8 @@ impl Nrrd {
                         }).collect();
                         self.asked.extend(self.copies.iter().map(|&(o, n)| (self.data, o, n)));
                     }
-                    // a detached header file is held (§5.2
-                    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#52-the-ir-mirror>):
+                    // a detached header file is held (design/source-models/nrrd.md
+                    // <https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#the-store-ir>):
                     // read whole, in one request, when the header's reads did not reach its end (a
                     // first read of it all the run keeps; reads to its end, `emit` holds)
                     let size = self.keys[0].1;

@@ -191,7 +191,7 @@
     }
   },
   "elements": {
-    "about": "The store IR of a VSI input (conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the .vsi file and each tile file read are objects described in place, under the directories of their keys (spec/zarrify/vsi.md §6.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#62-the-ir-mirror>).",
+    "about": "The store IR of a VSI input (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the .vsi file and each tile file read are objects described in place, under the directories of their keys (design/source-models/vsi.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#the-store-ir>).",
     "<name>.vsi": {
       "kind": "object",
       "about": "the .vsi file, described in place",

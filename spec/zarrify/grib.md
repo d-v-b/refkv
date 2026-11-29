@@ -40,7 +40,8 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `grid<g>/<variable>/zarr.json` | array | [`GribVariable`](#type-gribvariable) | a variable ([§3.1](#31-variables)) |
 | `grid<g>/<variable>/c/<coords>` | chunk | [`GribChunk`](#type-gribchunk) | a field ([§8.5](#85-chunks)) |
 | `grid<g>/<coordinate>/zarr.json`, `grid<g>/<coordinate>/c/<k>` | array, chunk | [`GribCoordinate`](#type-gribcoordinate) | a coordinate ([§3.3](#33-coordinates)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror, a store IR ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s; the index files, held, are under `refkv_source/ir/held/**` |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, present when an index file found is empty: its source metadata the member `empty` ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | each file found that is not empty and that no other entry references whole ([conventions §8](../conventions.md#8-the-sources-bytes)): the GRIB file, unless a chunk references it whole, and every index file ([§8.2](#82-finding-the-messages)) |
 
 | placeholder | value |
 |---|---|
@@ -51,9 +52,10 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the GRIB file's object URL as
-`source.url` and its source metadata of [§5.1](#51-the-root) as the member `"grib"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the GRIB file's object URL as
+`source.url` and its source metadata of [§5.1](#51-the-root) as the member `"grib"`, and so does
+`refkv_source` when it has source metadata ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -79,7 +81,7 @@ A field's sections are the last of each number at or before its section 7.
 | section | what this convention reads of it |
 |---|---|
 | 1, identification | the reference time (octets 13–19); the rest identifies the field |
-| 2, local use | nothing (it is kept in the mirror) |
+| 2, local use | nothing (it stays in the file's bytes, [conventions §8](../conventions.md#8-the-sources-bytes)) |
 | 3, grid definition | the grid ([§2.4](#24-grids)) |
 | 4, product definition | the parameter, the surfaces, the step, the ensemble member and the statistic ([§2.2](#22-identity), [§2.3](#23-dimensions)) |
 | 5, data representation | the number of values and the packing template |
@@ -210,7 +212,7 @@ and reading its chunk is a decode error
 
 A field that this convention cannot present is recorded in the root's source metadata
 ([§5.1](#51-the-root)) with its reason, and is not in any variable. Its bytes stay in the
-mirror.
+GRIB file, which the hierarchy references ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 | reason | the field's |
 |---|---|
@@ -519,27 +521,8 @@ index in that file.
 <a id="type-gribrootgroup"></a>**`GribRootGroup`**: the root group, its attributes
 `zarr_conventions` and `refkv_zarrified` alone.
 
-### 5.2 The IR mirror
-
-The source's IR is a store IR ([conventions §8.9](../conventions.md#89-stores)): the GRIB file,
-described in place, and every index file the run read ([§8.2](#82-finding-the-messages)),
-held. Every message's sections 0 to 6, and their bytes, are in it.
-
-### 5.3 Elements
-
-The elements, by path below the GRIB file's object (`<file>`) or an index file's (`<index>`):
-
-| path | kind | type or form | extent |
-|---|---|---|---|
-| `<file>/messages/<i>` | struct | — | message `i` |
-| `<file>/messages/<i>/indicator` | value | `{magic:ascii[4],reserved:bytes[2],discipline:u1,edition:u1,length:>u8}` | section 0 |
-| `<file>/messages/<i>/sections/<j>` | value | `{length:>u4,number:u1,body:bytes[n − 5]}` | the message's `j`-th section after section 0, from 0, when it is a section 1 to 5 |
-| `<file>/messages/<i>/sections/<j>` | value | `{length:>u4,number:u1,indicator:u1}` | a section 6 with no bitmap |
-| `<file>/messages/<i>/sections/<j>/header`, `…/bitmap` | value, data | the header's type above; `{geometry: {bits}, codec: {bitmap: "msb first"}, recipe: [[src, 0, null]]}` | a section 6 with a bitmap |
-| `<file>/messages/<i>/sections/<j>` | data | `{geometry: {points, values}, codec: {packing, field}, recipe: [[src, 0, null]]}` | a section 7 |
-| `<file>/messages/<i>/end` | value | `ascii[4]` | section 8 |
-| `<file>/gaps/<offset>` | gap | — | bytes between messages, or after the last, that are no message ([§8.2](#82-finding-the-messages)) |
-| `<index>/text` | value | `ascii[n]` | an index file's text |
+Everything else the files hold is in their bytes, which the hierarchy references under
+`refkv_source/objects/` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## 6. Example
 
@@ -591,7 +574,9 @@ The run probes for two index files beside the GRIB file, in this order: `<key>.i
 lines `n:offset:…`, or `n.k:offset:…` for each field of a message of several) and, when the key
 ends in `.grib2`, `.grb2`, `.grib` or `.grb`, the key with that suffix replaced by `.index`
 (ECMWF's: JSON lines with `_offset`). It reads every index found that is not empty and at most 16 MiB
-(2^24 bytes) long, whole, and the mirror holds each one read ([§5.2](#52-the-ir-mirror)). The run uses
+(2^24 bytes) long, whole. Each index file found is referenced whole at `refkv_source/objects/<k>`,
+or, when it is empty, named in `refkv_source`'s member `empty`
+([conventions §8](../conventions.md#8-the-sources-bytes)). The run uses
 the first index, in that order, that lists offsets, the first 0 and all below the file's size.
 With one, the run reads the first 16 KiB of each listed message, from 4 bytes before it, at
 once; with none, or from the first offset where the file and the index disagree (a listed offset
@@ -600,7 +585,7 @@ lies inside a message), it walks the file: 64 KiB from where the last message en
 section is longer), a message's length taking it to the next. Every
 message is read and checked ([§8.4](#84-checks-and-rejection)) whichever way it was found, so an
 index changes the reads and not the output, but for [§5.1](#51-the-root)'s `index` and the
-mirror's held files. The index files are optional siblings
+references to the index files. The index files are optional siblings
 ([spec/zarrify.md §1.9](../zarrify.md#19-sources-beside-the-input)): one outside the input's scope is
 absent.
 
@@ -646,8 +631,9 @@ alone:
   discipline, `2`, and the new length), the ranges of its sections 1 to 7 (a reused bitmap's
   section 6 in place of its own), and a literal `7777`.
 
-The output's one source is the GRIB file's object URL, with a `size` pin
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)); an index is no source.
+The output's sources are the GRIB file's object URL, source 0, and the object URL of each index
+file that `refkv_source/objects/<k>` references, each with a `size` pin
+([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)).
 
 ### 8.6 Summary
 

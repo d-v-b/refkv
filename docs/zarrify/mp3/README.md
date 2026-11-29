@@ -46,15 +46,15 @@ A group at the archive root with one array, `samples`.
   the Xing or Info frame's frame and byte counts, encoder (`LAME3.99r`),
   delay and padding; the ID3v2 tags' versions and sizes; the ID3v1 tag's
   title, artist, album, year, comment, track and genre; an APE tag's
-  version and item count. The whole file (the tags, the info frame, every
-  frame and any bytes between them) is described on `refkv_source` by the
-  Rust core's IR mirror, from which it is rebuilt byte for byte.
+  version and item count. The archive references the whole file at
+  `refkv_source/file`, so anything else (the tags, the info frame, every
+  frame and any bytes between them) is read from the file itself.
 - **No `ome` metadata:** the hierarchy is not an image, so OME-Zarr
   viewers do not open it; zarr-python, xarray and any Zarr v3 reader with
   the codec do.
 
 **What is not decoded.** The ID3v2 tag's frames (title, cover art, lyrics)
-and an APE tag's items are kept whole in the mirror, not translated; the
+and an APE tag's items stay in the file, not translated; the
 samples a decoder gives are not bit-exact across decoders (the standards
 allow a difference of a few units); a stream whose frames borrow bits from
 frames that are not there (two files joined) decodes as the reader's
@@ -84,8 +84,8 @@ uv run refkv zarrify https://archive.org/download/public_opinion_1312_librivox/p
 
 The archive is 167 KB: 73 chunk references, each with a header of about 4
 bytes a frame that gives the codec each frame's size and place (the
-archive stores it twice, in the reference and in its entry), and the
-mirror's table of 18576 frames. Read the recording:
+archive stores it twice, in the reference and in its entry). Read the
+recording:
 
 ```python
 import zarr
@@ -129,7 +129,7 @@ Supported:
 - Xing, Info and VBRI frames (read, not counted as audio), LAME tags,
   ID3v2 tags (several, with footers), ID3v1 and APE tags.
 - Junk between frames, a truncated last frame and bytes after the last
-  frame: skipped, kept in the mirror, counted in `stray_bytes`.
+  frame: skipped, left in the file, counted in `stray_bytes`.
 
 Rejected:
 
@@ -151,7 +151,7 @@ The browser code ([js/](../../../js/README.md)) reads MP3 (MPEG-1, MPEG-2 and MP
   a chunk when it is read (in Python, with ffmpeg's float MP3 decoder through
   PyAV).
 - The stream's parameters, the Xing or Info frame's fields and the ID3v1
-  tag under `refkv_zarrified`; the ID3v2 and APE tags in the mirror.
+  tag under `refkv_zarrified`; the ID3v2 and APE tags stay in the file.
 
 Not supported, and refused with HTTP 422: Layer I and II streams, free-format
 bitrates, and files whose frames change sample rate, version or channel count.
@@ -165,10 +165,9 @@ bitrates, and files whose frames change sample rate, version or channel count.
   (two frames, plus the fewest frames holding 511 bytes of main data for
   MPEG-1 or 255 for MPEG-2: about 3 to 8 frames, a few percent of the
   chunk), then decoding them.
-- The archive has one entry per chunk, beside its documents and the
-  mirror's chunks, and the mirror's table describes every frame, folded
-  where frames repeat (the file above: 167 KB in all, most of it the
-  chunks' headers, about 4 bytes a frame).
+- The archive has one entry per chunk, beside its documents (the file
+  above: 167 KB in all, most of it the chunks' headers, about 4 bytes a
+  frame).
 
 ## How it's verified
 

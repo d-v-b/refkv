@@ -7,28 +7,23 @@ nibabel's unscaled data (`img.dataobj.get_unscaled()`), with nibabel's
 (x, y, z, t, dimension 5) axes put in the output's order (t, c, z, y, x), and
 a color type's samples as the channel axis. A nontrivial scaling must be
 recorded as nibabel reads it, and every header field as nibabel reads the
-header. The file must be rebuilt byte for byte from the archive's IR mirror
-(refkv_source, spec/zarrify/nifti.md §5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#52-the-ir-mirror>). The
+header. The archive must reference the whole file (both files of a pair) under refkv_source, byte for
+byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). The
 extension chain is parsed here, independently of nibabel (which fails on some
-chains) and of the zarrifiers: the extender and each extension the view shows
-must be the file's (§5.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#53-elements>), and the
-chain also matches nibabel's where nibabel reads it. `nifti_reject_*` files must be rejected.
+chains) and of the zarrifiers: a gzip stream's extender and extensions the root records must be
+the stream's, and the chain also matches nibabel's where nibabel reads it. `nifti_reject_*` files must be rejected.
 
 Usage: uv run python js/test/nifti/verify.py [<dir of .nii files>]
 """
 
 from __future__ import annotations
 
-import base64
 import gzip
 import io
-import json
 import math
 import struct
 import sys
-import zipfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -43,14 +38,10 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv import _core  # noqa: E402
 from refkv._narrow import JSON, at, mapping, ndarray, sequence  # noqa: E402
 
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_problems, store_source_problems  # noqa: E402
 
 
 def expected(img) -> tuple[np.ndarray, list[str]]:
@@ -160,9 +151,9 @@ def as_json(v):
 
 
 def header_problems(nii: Path, meta: Mapping[str, JSON], out: Path) -> list[str]:
-    """Every recorded header field against nibabel's reading of the raw header; the file
-    rebuilt from the mirror; and the extender and extensions the view shows against the
-    file's chain, and nibabel's."""
+    """Every recorded header field against nibabel's reading of the raw header; the file (or a
+    pair's two files) referenced whole; a gzip stream's extender and extensions, which the root
+    records, against the stream's chain; and the chain against nibabel's reading of it."""
     data = file_bytes(nii)
     two = data[4:7] in (b"n+2", b"ni2")
     raw = raw_header(data)
@@ -183,42 +174,18 @@ def header_problems(nii: Path, meta: Mapping[str, JSON], out: Path) -> list[str]
     if (meta["nifti_version"] != (2 if two else 1)
             or meta["byte_order"] != ("little" if raw.endianness == "<" else "big")):
         problems.append(f"version or byte order {meta['nifti_version']}, {meta['byte_order']}")
-    if "data_file" in meta:  # a pair: its header file held, its image file described in place
-        with zipfile.ZipFile(out) as z:
-            keys = set(z.namelist())
-            rebuilt = {k: (n, held) for k, n, held in _core.rebuild_store(lambda k: z.read(k) if k in keys else None)}
-        image = nii.parent / str(meta["data_file"])
-        if rebuilt != {nii.name: (len(data), data), image.name: (image.stat().st_size, None)}:
-            problems.append(f"the mirror lists {sorted(rebuilt)}, of {nii.name} and {image.name}")
-        return problems
-    problems += mirror_problems(out, nii)
+    if "data_file" in meta:  # a pair: both files referenced whole
+        key = str(meta["data_file"])
+        return problems + store_source_problems(out, {nii.name: nii, key: nii.parent / key})
+    problems += source_problems(out, nii)
 
     extender, chain, _, _ = region(data, raw)
-    if "gzip" in meta:  # the mirror does not show what a gzip stream holds: the root does
+    if "gzip" in meta:  # what a gzip stream holds is on the root
         gzipped = mapping(meta["gzip"], "gzip")
         recorded = [(at(e, "ecode"), at(e, "esize")) for e in sequence(gzipped["extensions"])]
         if gzipped["extender"] != list(extender) or recorded != [(code, len(d) + 8) for code, d in chain]:
             problems.append(f"gzip {gzipped} != the stream's {list(extender)} and {[c for c, _ in chain]}")
         return problems
-    with zipfile.ZipFile(out) as z:
-        view = json.loads(z.read("refkv_source/tree/zarr.json"))["attributes"]["refkv_zarrified"]["nifti"]
-    if view.get("extender") != list(extender):
-        problems.append(f"extender {view.get('extender')} != {list(extender)}")
-    shown = {k: v for k, v in view.items() if k.startswith("extensions/")}
-    expected = {}
-    if extender[0]:
-        for i, (code, d) in enumerate(chain):
-            expected[f"extensions/{i}"] = (code, len(d) + 8, d)
-    # the view's budget may stop the document ($partial) or spill a value ({"$vz": "element"})
-    if not set(shown) <= set(expected) or (set(shown) != set(expected) and not view.get("$partial")):
-        problems.append(f"extensions shown {sorted(shown)[:5]} != the chain's {sorted(expected)[:5]}")
-    for k, (code, esize, d) in expected.items():
-        v = shown.get(k)
-        if v is None or v.get("$vz") == "element":
-            continue  # over the view's budget, a value it does not show (over 1024 bytes), or a spilled one
-        got = shown_bytes(v.get("data")) if d else b""  # text without the NULs that pad it
-        if (v.get("ecode"), v.get("esize")) != (code, esize) or d[:len(got)] != got or d[len(got):].strip(b"\0"):
-            problems.append(f"{k}: {v} is not ({code}, {esize}, {d[:16]!r})")
     if extender[0]:
         try:  # nibabel's reading, where it reads the chain
             full = type(raw).from_fileobj(io.BytesIO(data), check=False)
@@ -229,19 +196,6 @@ def header_problems(nii: Path, meta: Mapping[str, JSON], out: Path) -> list[str]
         except (ValueError, HeaderDataError):
             pass  # nibabel cannot read the chain
     return problems
-
-
-def shown_bytes(v) -> bytes:
-    """The bytes of a value the view shows ({"$vz": "bytes"}, text, or {text, after})."""
-    if isinstance(v, str):
-        return v.encode("utf-8")
-    if isinstance(v, dict) and v.get("$vz") == "bytes":
-        return base64.b64decode(v["b64"])
-    if isinstance(v, dict) and "latin1" in v:
-        return v["latin1"].encode("latin-1")
-    if isinstance(v, dict) and "text" in v:
-        return shown_bytes(v["text"]) + shown_bytes(v["after"])
-    raise ValueError(f"not a shown value: {v!r}")
 
 
 def check(nii: Path, out: Path, _) -> tuple[list, str]:

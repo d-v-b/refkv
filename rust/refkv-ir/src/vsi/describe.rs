@@ -49,7 +49,7 @@ fn ifd_json(ifd: &Ifd, b: &[u8], made: Option<&Emitted>) -> J {
     for &tag in &TAGS {
         let Some(e) = ifd.entry(tag) else { continue };
         let value = if tag == JPEG_TABLES {
-            ifd.bytes(b, tag).map_or(J::Null, |v| json!(crate::mirror::base64(v)))
+            ifd.bytes(b, tag).map_or(J::Null, |v| json!(crate::text::base64(v)))
         } else {
             ifd.ints(b, tag).map_or(J::Null, |v| json!(v))
         };
@@ -79,7 +79,7 @@ fn tile_file_json(f: &EtsFile, object: u32, header: u32, tiles: &[u32]) -> J {
             "version": e.version, "pixel_type": e.pixel_type, "channels": e.channels, "colorspace": e.colorspace,
             "compression": e.compression, "quality": e.quality, "tile_width": e.tile_width,
             "tile_height": e.tile_height, "tile_depth": e.tile_depth,
-            "background": crate::mirror::base64(&e.background), "component_order": e.component_order,
+            "background": crate::text::base64(&e.background), "component_order": e.component_order,
             "use_pyramid": e.use_pyramid, "dimensions": e.dimensions,
             "dimension_sizes": e.dimension_sizes[..(e.dimensions.clamp(0, 10) as usize)].to_vec(),
         },

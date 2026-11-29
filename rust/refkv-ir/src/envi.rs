@@ -1,8 +1,8 @@
 //! A sans-IO parser of ENVI rasters (spec/zarrify/envi.md, the profile's §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#8-envi-profile>) as a store run
 //! ([`crate::store::StoreParser`]) whose objects are the header file, which the input names, and
-//! the data file beside it, probed by key (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>). The data file is
+//! the data file beside it, probed by key (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The data file is
 //! described in place; the header file, which no chunk references, is held.
 //!
 //! **Batches.** The header file whole; the probes of the data file's names, one a batch, until one
@@ -366,8 +366,8 @@ impl Envi {
         Ok(if f.gzip { (0, size) } else { (f.offset, total as u64) })
     }
 
-    /// The IR (spec/zarrify/envi.md §5.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#53-elements>) and the
+    /// The IR (design/source-models/envi.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/envi.md#elements>) and the
     /// description (§8.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>).
     fn emit(&mut self) -> Res<J> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;
@@ -393,8 +393,8 @@ impl Envi {
             }
         }
         // its type as the header's `data type` code gives it, not an output's data type, which is
-        // its projection's (conventions §8.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // its projection's (design/IR.md §2
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let form = json!({"geometry": {"data_type": f.code, "shape": f.stored_shape()}, "codec": codec, "recipe": [["src", 0, null]]});
         let data = ir.data(o, "data", NO_INDEX, 0, (start, length), &form.to_string())?;
         let size = self.keys[self.data].1;

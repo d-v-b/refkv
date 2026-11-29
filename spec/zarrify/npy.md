@@ -30,11 +30,11 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)): no `ome` member, since the hierarchy is not an image |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"npy"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"npy"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/npy` | attribute | [`NpyRoot`](#type-npyroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<name>/zarr.json` | array | [`NpyArray`](#type-npyarray) | an array ([§4.3](#43-the-arrays)): `array` for a `.npy` file, each presented member for a `.npz` archive ([§4.2](#42-an-npz-archive)) |
 | `<name>/c/<coords>`, `<name>/c` | chunk | [`NpyChunk`](#type-npychunk) | every chunk of the array ([§8.4](#84-chunks)); `<name>/c` for an array of rank 0 |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](../conventions.md#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
 |---|---|
@@ -43,8 +43,8 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"npy"`. Its CMO is:
 
 ```json
@@ -184,7 +184,7 @@ its **name**, when:
 
 A presented member's array is what `np.load` gives for the key `K`: NumPy's `NpzFile` names
 its arrays so. Every other member is **not presented**, with a reason
-([§5.1](#51-the-root)): it is in the root's source metadata, and its bytes are in the mirror.
+([§5.1](#51-the-root)): it is in the root's source metadata, and its bytes are in the file's.
 
 ### 4.3 The arrays
 
@@ -226,8 +226,8 @@ zarr-python, numcodecs or imagecodecs drops a prefix of more than a checksum's 4
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes)) is an
 [`NpyRoot`](#type-npyroot), translated by
 [conventions §6](../conventions.md#6-source-metadata-as-json). Everything the file holds is
-on `refkv_source`, the file's **IR mirror** ([§5.2](#52-the-ir-mirror)), from which the file
-is rebuilt byte for byte.
+in its bytes, which the hierarchy references at `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -244,7 +244,7 @@ is rebuilt byte for byte.
 | member | type | presence | value |
 |---|---|---|---|
 | `version` | array of integer | required | `[major, minor]` |
-| `descr` | string or array | required | the header's `descr`: a type string as it is, or an array of fields, each `[name, descr]` (`[name, descr, shape]` for a field of shape, its shape an array of integers) |
+| `descr` | string or array | required | the header's `descr`: a type string as it is, or an array of fields, each `[name, descr]` (`[name, descr, shape]` for a field of shape, its shape an array of integers); a field's `descr` may be a sub-array type, `[descr, shape]`, in a member's header that [§4.2](#42-an-npz-archive) does not present (`datatype`) |
 | `fortran_order` | boolean | required | the header's `fortran_order` |
 | `shape` | array of integer | required | the header's `shape` |
 | `offset` | integer | required | the data's offset in the file; a deflated member's, in its stream (`p + n`) |
@@ -260,51 +260,6 @@ is rebuilt byte for byte.
 | `path` | string | when presented | `K`, its array's path |
 | `reason` | string | when not presented | why ([§4.2](#42-an-npz-archive)): `not_npy` (its file name does not end with `.npy`), `name` (`K` is not a node name), `reserved` (`K` is `refkv_source`), `method` (it is neither stored nor deflated), `header` (its preamble or header is not [§2](#2-the-npy-format)'s, or its deflate data ends or is invalid before its header does), `datatype` (its data type is not [§3](#3-data-types)'s), `size` (its data does not lie within its stored bytes, or does not end its stream) |
 | `header` | [`NpyHeader`](#type-npyheader) | when it was read | its header: a stored or deflated `.npy` member whose header is [§2](#2-the-npy-format)'s, presented or not |
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)). The IR's elements (the NumPy
-**source model**) are below; nothing is left out: the preamble and header of every NPY
-array the profile read, every member (a deflated member's preamble, header and data are in
-what its deflate data inflates to, and are elements of that space), the ZIP structures, and
-every byte between or after them.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types). In a `.npy` file the NPY elements are the
-root's children, at offsets from 0; in a `.npz` archive, a member's, below its entry's
-`data`: a stored member's at its offsets in the file, and a deflated member's in the space of
-its `data` element ([conventions §8.1](../conventions.md#81-elements)), at its offsets in what
-its deflate stream inflates to.
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `…/preamble` | value | `{magic:bytes[6],major:u1,minor:u1,header_length:<u2}`, or `<u4` for `header_length` | its preamble, `(o, p)` |
-| `…/header` | value | `ascii[n]` | its header, `(o + p, n)`, when `n > 0` |
-| `…/data` | data | | its data, `(o + p + n, B)`, when it is presented and `B > 0`; its form is its recipe alone, `{"recipe": [["src", 0, null]]}`: its type, order and shape are its header's, and an output's data type and codec are its projection's ([conventions §8.5](../conventions.md#85-forms-and-recipes)) |
-| `end`, `end_comment`, `zip64_locator`, `zip64_end`, `central_directory/**` | | | a `.npz` archive's end records and central directory, as [safe.md §6.3](safe.md#63-the-source-metadata-node) names the zip form's |
-| `entries/<i>` | struct | | a `.npz` archive's central directory entry `i`: its local header and data, `[lho, ds + cs)` |
-| `entries/<i>/local_header`, `…/name`, `…/extra` | value | | as [safe.md §6.3](safe.md#63-the-source-metadata-node) names them |
-| `entries/<i>/data` | struct | | a stored member whose preamble and header were read, `(ds, cs)`: the NPY elements above |
-| `entries/<i>/data` | derived | | a deflated member, `(ds, cs)`. One whose preamble and header were read has the form `{"transform":"deflate","prefix":p + n}`, with `"size":us` when its array is presented, and the NPY elements above in its space, at their offsets in what its stream inflates to: `…/preamble` at `(0, p)`, `…/header` at `(p, n)` and `…/data` at `(p + n, B)`. Any other has the form `{"transform":"deflate"}` and nothing in its space |
-| `entries/<i>/data` | value | `bytes[cs]` | any other member, when `cs > 0`, opaque |
-| `gaps/<offset>` | gap | | bytes no other element claims: a stored member's bytes after its header when it is not presented, and after its data; data descriptors; and the bytes after a `.npy` file's data |
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows the values its rules
-show: the preambles, the headers of at most 1024 bytes (a deflated member's too, which a
-validator inflates again from the start of its stream,
-[conventions §8.8](../conventions.md#88-canonical-form)), and the ZIP structures and names; not
-the data, nor the opaque values. A parser reads them all, a member's local file name
-included.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -324,7 +279,7 @@ then 96 bytes of data. Its root `zarr.json` has these attributes:
   "refkv_zarrified": {
     "profile": "npy",
     "version": 0,
-    "source": {"url": "https://example.org/a.npy"},
+    "source": {"url": "https://example.org/a.npy", "size": 224},
     "npy": {
       "kind": "npy",
       "array": {"version": [1, 0], "descr": "<f8", "fortran_order": false, "shape": [3, 4], "offset": 128}
@@ -388,12 +343,12 @@ This section is informative.
   is not presented, and `np.load` reads one only with `allow_pickle=True`.
 - **Long doubles** (`f16`, `c32`, and `f12` on some platforms) have no Zarr data type.
 - **Structures** with padding, fields of shape, or string fields have no `struct` of the
-  zarr-extensions that holds them field for field; the record's bytes are in the mirror.
+  zarr-extensions that holds them field for field; the record's bytes are in the file's.
 - **Fixed-length bytes and voids** (`|S<n>`, `|V<n>`) are `uint8` with a trailing axis, as the
   HDF5 convention's fixed-length strings are ([hdf5.md §3.1](hdf5.md#31-data-types)): a reader
   that wants NumPy's `S<n>` views the last axis as one element.
 - **Field titles and the header's other text.** The header's spacing, its member order, and
-  anything a later NumPy writes beyond the three members are in the mirror (`header`), not in
+  anything a later NumPy writes beyond the three members are in the file's bytes, not in
   the layout.
 
 # Part 2. The profile
@@ -497,7 +452,7 @@ never copied: its literals are 18 bytes. With `B = 0` it has none.
 | the gzip trailer | literal | required | the member's CRC-32 (the central directory's), then `us` modulo 2^32, each a `u32` |
 
 The archive has no other entries than the root's and the arrays' `zarr.json`, the arrays'
-chunks, and the mirror's.
+chunks, and the reference to the file's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 8.5 Summary
 
@@ -535,7 +490,8 @@ and an entry of `arrays` has these:
 The profile's projection reads an array's shape and its order from its stored array, its data
 from the chunk map (one unit, its `data` element), and its data type, byte order and fill value
 from `header`'s `descr` ([§3](#3-data-types)). A deflated member's `header` and `data` are in
-the space of the derived element that is its stream ([§5.3](#53-elements)): the stream is that
+the space of the derived element that is its stream
+([design/source-models/npy.md](../../design/source-models/npy.md)): the stream is that
 element's extent in the file, and the offset the `refkv.skip` codec skips to
 ([§8.4](#84-chunks)) is its `data` element's in that space (its header's end, for an array of
 no elements). A stored array may have no grid, and so no unit, for an array the profile presents all
@@ -546,4 +502,5 @@ beside its header.
 
 The parser still decides which members are presented and at which path
 ([§8.3](#83-the-archive)), and gives the `data` element a form that names its data type
-([§5.3](#53-elements)): both are in the IR and the source metadata as before.
+([design/source-models/npy.md](../../design/source-models/npy.md)): both are in the IR and the
+source metadata as before.

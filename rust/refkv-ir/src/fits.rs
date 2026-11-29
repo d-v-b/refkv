@@ -1,8 +1,8 @@
 //! A sans-IO parser of FITS files (images, multi-extension files, binary and ASCII tables,
 //! tile-compressed images, whole files in gzip or bzip2) into the IR (spec/zarrify/fits.md §9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#9-fits-profile>, and the
-//! source model of §6.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#61-elements>).
+//! source model of design/source-models/fits.md
+//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
 //!
 //! Rounds: a window of up to 64 KiB at each HDU's first byte, extended by windows until the
 //! header's END card is found, and for a tile-compressed image its main table (the tile
@@ -798,8 +798,8 @@ impl Fits {
 
     /// The HDU whose header is the first `records` records fed from the HDU (END included), with its
     /// checks (§9.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>),
-    /// then its elements (§6.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#61-elements>).
+    /// then its elements (design/source-models/fits.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
     fn hdu(&mut self, records: usize, header_bytes: u64) -> Res<()> {
         let hdu = self.index as f64;
         let cards = parse_cards(self.fed.from(self.offset), records - 1);
@@ -907,7 +907,7 @@ impl Fits {
         if kind == "image" && total > 0 {
             let shape: Vec<u64> = axes.iter().rev().copied().collect();
             // its type as BITPIX gives it, not an output's data type, which is its projection's
-            // (conventions §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+            // (design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
             let form = json!({"geometry": {"bitpix": bitpix, "shape": shape}, "codec": {"endian": "big"}, "recipe": [["src", 0, null]]});
             elements["data"] = json!(self.ir.data(s, "data", NO_INDEX, space, (data_offset, total), &form.to_string())?);
         } else if let Some(c) = &comp {

@@ -1,7 +1,7 @@
 {
   "source_model": "precomputed",
   "version": 1,
-  "about": "The source model of a Neuroglancer precomputed volume (spec/zarrify/precomputed.md §11 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#11-neuroglancer-precomputed-profile>): the elements a parser emits in a store IR (conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), the tables of data types and encodings, and the roles of the info document and of each of its scales. The parser checks this schema as it reads the document. The role `info` rejects the input. The role `scale`, and the rule of the sharding object after it, only keep that scale from the layout: its message is the reason recorded.",
+  "about": "The source model of a Neuroglancer precomputed volume (spec/zarrify/precomputed.md §11 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#11-neuroglancer-precomputed-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types and encodings, and the roles of the info document and of each of its scales. The parser checks this schema as it reads the document. The role `info` rejects the input. The role `scale`, and the rule of the sharding object after it, only keep that scale from the layout: its message is the reason recorded.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_document": 16777216,
@@ -23,7 +23,7 @@
     "stream_encodings": ["raw", "gzip"]
   },
   "elements": {
-    "about": "The store IR of a precomputed volume: the listing (directories and objects, conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), and the one document the profile reads, held whole. `<m>` is a member name, named by the rule of spec/zarrify/nd2.md §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#53-elements> with `gaps` and `json` the fixed names.",
+    "about": "The store IR of a precomputed volume: the listing (directories and objects, design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and the one document the profile reads, held whole. `<m>` is a member name, named by the rule of design/source-models/nd2.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements> with `gaps` and `json` the fixed names.",
     "info": {
       "kind": "object",
       "about": "the info document, held: its bytes are in ir/held",

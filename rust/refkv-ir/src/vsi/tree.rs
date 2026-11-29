@@ -1,8 +1,8 @@
 //! The metadata tree of a `.vsi` file (spec/zarrify/vsi.md §2
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#2-the-vsi-file>): containers
 //! of fields, parsed from the whole file held in memory, with every byte of every region
-//! accounted for; its IR elements (§6.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#62-the-ir-mirror>) and its
+//! accounted for; its IR elements (design/source-models/vsi.md
+//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#the-store-ir>) and its
 //! translation to JSON (§6.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>).
 //!
 //! **Layout** (as read from Olympus's files; Bio-Formats' CellSensReader reads the same bytes
@@ -303,7 +303,7 @@ fn float_json(v: f64) -> J {
 }
 
 fn opaque(d: &[u8]) -> J {
-    if d.len() > MAX_JSON_BYTES { json!({"bytes": d.len()}) } else { J::String(crate::mirror::base64(d)) }
+    if d.len() > MAX_JSON_BYTES { json!({"bytes": d.len()}) } else { J::String(crate::text::base64(d)) }
 }
 
 /// The tree as JSON (§6.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>):

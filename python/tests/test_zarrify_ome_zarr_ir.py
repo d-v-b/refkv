@@ -1,8 +1,8 @@
 """The OME-Zarr profile through the Rust core (refkv.ir.store; spec/zarrify/ome-zarr.md) on
 the synthetic stores: the same outcome as the frozen reference (revision 25) for every store,
-the same hierarchy outside `refkv_source`, and `refkv_source` the store's IR mirror, which
-rebuilds every node document byte for byte (conventions §8.9
-<https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>). The reference's own
+the same hierarchy outside `refkv_source`, and every object of the store referenced whole (under
+`refkv_source/objects/` when no other entry does) or listed as empty (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). The reference's own
 tests are python/tests/reference/test_zarrify_ome_zarr.py; the full comparison, browser
 included, is conformance/zarrify/compare.py's.
 """
@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from refkv import _core
 from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
@@ -43,20 +42,21 @@ def whole_object(parts) -> str:
 
 
 def hierarchy(out) -> dict:
-    """The IR path's documents outside refkv_source, and its references (entry key -> object key)."""
+    """The IR path's documents and references (entry key -> object key) outside refkv_source."""
     docs = {k: json.loads(v) for k, v in out.entries.items()
             if k.endswith("zarr.json") and not k.startswith("refkv_source/")}
-    return {"docs": docs, "refs": {k: whole_object(v) for k, v in out.refs.items()}}
+    refs = {k: whole_object(v) for k, v in out.refs.items() if not k.startswith("refkv_source/")}
+    return {"docs": docs, "refs": refs}
 
 
 def reference_hierarchy(out) -> dict:
-    """The frozen reference's, with the current names (its revision's source metadata node
-    is vzip_source)."""
+    """The frozen reference's, outside its revision's source metadata node (vzip_source), with the
+    current names."""
     docs = current_names({k: json.loads(json.dumps(v)) for k, v in out.docs.items()
                           if not k.startswith(LEGACY_NODE + "/")})
     del docs["zarr.json"]["attributes"][CONVENTION_KEY]["revision"]
-    current = lambda k: "refkv_source" + k[len(LEGACY_NODE):] if k.startswith(LEGACY_NODE + "/") else k  # noqa: E731
-    return {"docs": docs, "refs": {current(k): out.origins.get(k, k) for k, _ in out.chunks}}
+    refs = {k: out.origins.get(k, k) for k, _ in out.chunks if not k.startswith(LEGACY_NODE + "/")}
+    return {"docs": docs, "refs": refs}
 
 
 @pytest.mark.parametrize("store", [p for p in STORES if p.name not in REVISED],
@@ -74,25 +74,25 @@ def test_the_ir_gives_the_reference_hierarchy(store):
     assert isinstance(expected[1], StoreOutput)
     assert fmt == expected[0] == "ome-zarr"
     assert hierarchy(out) == reference_hierarchy(expected[1])
-    assert out.sources == expected[1].sources
     for k in ("images", "labels", "droppedLabelLevels", "plates", "wells", "fields", "omeXml", "otherObjects",
               "chunks"):
         assert out.summary[k] == expected[1].summary[k], k
 
 
-def test_the_mirror_rebuilds_each_node_document():
+def test_every_object_is_referenced_whole_or_listed_as_empty():
     for store in STORES:
         if "_reject_" in store.name:
             continue
         _, out = zarrify(str(store), URL.format(store.name))
         assert isinstance(out, StoreIrOutput)
-        rebuilt = _core.rebuild_store(out.entries.get)
-        held = {k: b for k, _, b in rebuilt if b is not None}
-        assert held, store.name
-        assert all(Path(k).name in (".zgroup", ".zarray", ".zattrs") for k in held), store.name
-        for k, b in held.items():
-            assert (store / k).read_bytes() == b, (store.name, k)
-        assert {k for k, _, _ in rebuilt} == {p.relative_to(store).as_posix() for p in store.rglob("*") if p.is_file()}
+        files = {p.relative_to(store).as_posix(): p.stat().st_size for p in store.rglob("*") if p.is_file()}
+        assert out.sizes == files, store.name
+        whole = {(p[1], p[3]) for parts in out.refs.values() for p in parts
+                 if isinstance(p, tuple) and len(p) == 4 and p[0] == "object" and p[2] == 0}
+        node = out.entries.get("refkv_source/zarr.json")
+        own = json.loads(node)["attributes"][CONVENTION_KEY]["ome-zarr"] if node is not None else {}
+        assert sorted(k for k, n in files.items() if n == 0) == own.get("empty", []), store.name
+        assert [k for k, n in files.items() if n and (k, n) not in whole] == [], store.name
 
 
 def test_a_rejection_names_the_profile_the_store_was_decided_to_be(tmp_path):

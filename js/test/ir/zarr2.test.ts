@@ -1,8 +1,9 @@
 // Zarr v2 stores through the Rust core (src/zarrify/ir/store.ts, rust/refkv-ir/src/zarr2.rs):
 // on every Zarr v2 fixture store, the core accepts what the frozen TypeScript twin accepts and
 // writes its hierarchy outside `refkv_source` (each reference to the same object URL, its size
-// pinned), and rejects what it rejects, as a StoreError; `refkv_source` is the IR's mirror, and
-// the ignored keys a listing records are the member `ignored` of its source metadata.
+// pinned), and rejects what it rejects, as a StoreError; every object of the store is referenced
+// whole by some entry (under `refkv_source/objects/` when no other entry does) or listed as empty,
+// and the ignored keys a listing records are the member `ignored` of `refkv_source`'s source metadata.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,6 +18,7 @@ import { zarrifyStore } from "../../src/zarrify/index.ts";
 import { StoreError } from "../../src/zarrify/store.ts";
 import type { ArchiveDesc } from "../../src/writer.ts";
 import { REVISED } from "../revised.ts";
+import { unreferenced } from "./compare.ts";
 
 const FIXTURES = fileURLToPath(new URL("../../../fixtures/zarr2/", import.meta.url));
 
@@ -44,7 +46,7 @@ function hierarchy(desc: ArchiveDesc, legacy = false): Map<string, unknown> {
   return out;
 }
 
-test("the core zarrifies every Zarr v2 fixture store as the frozen twin does, and mirrors it", async () => {
+test("the core zarrifies every Zarr v2 fixture store as the frozen twin does, and references its objects", async () => {
   let accepted = 0;
   for (const name of fs.readdirSync(FIXTURES).sort()) {
     if (REVISED.has(name)) continue;
@@ -59,10 +61,10 @@ test("the core zarrifies every Zarr v2 fixture store as the frozen twin does, an
     accepted++;
     assert.equal(ir.format, "zarr2");
     assert.ok(isDeepStrictEqual(hierarchy(ir), hierarchy(ref, true)), name);
-    const source = ir.entries.find((e) => e.key === "refkv_source/zarr.json") as { bytes: Uint8Array };
-    const own = JSON.parse(new TextDecoder().decode(source.bytes)).attributes.refkv_zarrified.zarr2;
-    assert.deepEqual(Object.keys(own), ["ir"], name); // a directory records no ignored key
-    assert.equal(own.ir.objects, directoryStore(FIXTURES + name, url).objects.size, name);
+    assert.deepEqual(unreferenced(ir, url, directoryStore(FIXTURES + name, url).objects), [], name);
+    const source = ir.entries.find((e) => e.key === "refkv_source/zarr.json") as { bytes: Uint8Array } | undefined;
+    const own = source && JSON.parse(new TextDecoder().decode(source.bytes)).attributes.refkv_zarrified.zarr2;
+    assert.equal(own?.ignored, undefined, name); // a directory records no ignored key
   }
   assert.ok(accepted >= 14, `${accepted}`);
 });
@@ -72,9 +74,9 @@ test("the ignored keys a listing records are refkv_source's member ignored, in U
     const store = directoryStore(FIXTURES + "zarr2_hierarchy", "https://data.test/h/");
     store.ignored = [...ignored];
     const v = await zarrifyStore(store);
-    const e = v.entries.find((x) => x.key === "refkv_source/zarr.json") as { bytes: Uint8Array };
-    const own = JSON.parse(new TextDecoder().decode(e.bytes)).attributes.refkv_zarrified.zarr2;
-    assert.deepEqual(own.ignored, want);
+    const e = v.entries.find((x) => x.key === "refkv_source/zarr.json") as { bytes: Uint8Array } | undefined;
+    const own = e && JSON.parse(new TextDecoder().decode(e.bytes)).attributes.refkv_zarrified.zarr2;
+    assert.deepEqual(own?.ignored, want);
     assert.ok(!v.entries.some((x) => x.key === "refkv_source/ignored.json"));
   }
 });

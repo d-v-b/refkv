@@ -32,23 +32,26 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safetensors"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safetensors"`, `version` `0`, `source.url` the file's URL and `source.size` its size, or, for the store form ([§9](#9-the-store-form)), the store's URL alone |
 | `zarr.json#/attributes/refkv_zarrified/safetensors` | attribute | [`SafetensorsRoot`](#type-safetensorsroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<group>/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes `{}` | a group that holds tensors whose names have a `/` ([§4.1](#41-paths)) |
 | `<path>/zarr.json` | array | [`SafetensorsArray`](#type-safetensorsarray) | a presented tensor ([§4.2](#42-the-arrays)) |
 | `<path>/c/<coords>`, `<path>/c` | chunk | [`SafetensorsChunk`](#type-safetensorschunk) | every chunk of the tensor ([§8.3](#83-chunks)); `<path>/c` for a tensor of rank 0 |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole ([conventions §8](../conventions.md#8-the-sources-bytes)); a file's only |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the store form's ([§9.4](#94-chunks-and-sources)), when the store has an empty object or an ignored key: its source metadata `{"empty": E, "ignored": I}`, each member only when it is not empty |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | the store form's: each object that is not empty, whole, at its key `<k>` escaped ([conventions §8](../conventions.md#8-the-sources-bytes)), every shard among them |
 
 | placeholder | value |
 |---|---|
 | `<path>` | a presented tensor's path, its name ([§4.1](#41-paths)) |
 | `<group>` | a proper prefix of a presented tensor's path that ends before one of its `/` |
 | `<coords>` | the chunk's coordinates along the tensor's axes, in decimal, one key segment each |
+| `<k>` | an object's key of the store form, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"safetensors"`. Its CMO is:
 
 ```json
@@ -186,7 +189,8 @@ is the root's child of that name, and `encoder/conv/kernel` the array `kernel` o
 
 Every proper prefix of a presented tensor's path that ends before a `/` is a group, with the
 attributes `{}`. A tensor that is not presented is in the root's source metadata, with its reason
-([§5.1](#51-the-root)), and its data is in the mirror.
+([§5.1](#51-the-root)), and its data stays in the source's bytes, which the hierarchy references
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 4.2 The arrays
 
@@ -209,9 +213,9 @@ A value of the array at index `i` is the tensor's element at index `i`, as the l
 
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes)) is a
 [`SafetensorsRoot`](#type-safetensorsroot), translated by
-[conventions §6](../conventions.md#6-source-metadata-as-json). Everything the file holds is
-on `refkv_source`, the file's **IR mirror** ([§5.2](#52-the-ir-mirror)), from which the file
-is rebuilt byte for byte.
+[conventions §6](../conventions.md#6-source-metadata-as-json). Everything else the file holds is
+in its bytes, which the hierarchy references at `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -235,35 +239,6 @@ is rebuilt byte for byte.
 | `path` | string | when presented | its array's path ([§4.1](#41-paths)) |
 | `reason` | string | when not presented | why ([§4.1](#41-paths)): `name`, `reserved` or `path` |
 
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)). The IR's elements (the
-safetensors **source model**) are below; nothing is left out: the length, the header with its
-padding, and every tensor's data.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `length` | value | `<u8` | `N`, `(0, 8)` |
-| `header` | value | `ascii[N]` | the header, `(8, N)`, when `N > 0` |
-| `tensors/<i>` | data | | the data of the header's tensor `i` (from 0, in the header's order), `(8 + N + begin, B)`, when `B > 0`; its form is its recipe alone, `{"recipe": [["src", 0, null]]}`: its type and shape are its header entry's, and an output's data type and codec are its projection's ([conventions §8.5](../conventions.md#85-forms-and-recipes)) |
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows the values its rules
-show: the length, and the header when it is at most 1024 bytes; not the data. A parser reads
-them all.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
-
 ## 6. Example
 
 A safetensors file at `https://example.org/model.safetensors` (the fixture
@@ -284,7 +259,7 @@ attributes:
   "refkv_zarrified": {
     "profile": "safetensors",
     "version": 0,
-    "source": {"url": "https://example.org/model.safetensors"},
+    "source": {"url": "https://example.org/model.safetensors", "size": 190},
     "safetensors": {
       "header_length": 152,
       "metadata": {"format": "pt"},
@@ -332,7 +307,7 @@ This section is informative.
   but not `refkv.float8_e4m3fn` (it names that type `float8_e4m3fn`), the `float6_*` types, or
   `packbits`. A tensor's data type is also in the root's source metadata, as the file names it.
 - **The header's text.** Its spacing, its padding, its members' order and the place of
-  `__metadata__` are in the mirror (`header`), not in the layout.
+  `__metadata__` are in the file's bytes, not in the layout.
 - **Model structure.** The names' dots (`model.layers.0.mlp.up_proj.weight`) are a framework's
   module path; the layout keeps each name whole, as one node, rather than guess a hierarchy from
   them.
@@ -425,7 +400,7 @@ reference, with the padding as a literal range, would not fit in a payload), it 
 followed by the zero data source when a reference is padded.
 
 The archive has no other entries than the groups' and the arrays' `zarr.json`, the arrays'
-chunks, and the mirror's.
+chunks, and `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 8.4 Summary
 
@@ -520,21 +495,14 @@ never read.
 
 A presented shard's tensors are cut into chunks as [§8.3](#83-chunks) cuts a file's, each chunk a
 range of the shard's object (its offsets the file form's), its padding a range of the output's zero
-data source; no chunk is copied. Every other object of the store that is not empty (an object the
-hierarchy does not hold: a shard not presented, a configuration or index that is not a JSON
-document, and every other file, such as a tokenizer, a README or code) is referenced whole at
-`refkv_source/objects/<k>`, as [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs) says. As the
+data source; no chunk is copied. Every object of the store that is not empty (every shard,
+presented or not, since no chunk references a shard whole; an index or a configuration; and every
+other file, such as a tokenizer, a README or code) is referenced whole at `refkv_source/objects/<k>`, and the keys
+of the empty objects and of those the listing ignored are the members `empty` and `ignored` of
+`refkv_source`'s source metadata, which then declares the convention, each only when it is not
+empty ([conventions §8](../conventions.md#8-the-sources-bytes)). As the
 SAFE profile's, the url sources are one per object that some reference uses, and the zero data
 source follows them.
-
-### 9.5 The IR mirror
-
-The store IR ([conventions §8.9](../conventions.md#89-stores)) lists every object. A shard whose
-header passes [§8.2](#82-checks)'s checks is **described in place**, whether or not it is
-presented: its elements are the file form's ([§5.3](#53-elements)), at its offsets, and its bytes
-stay at its URL. Which objects the IR describes does not depend on the hierarchy. An index or configuration that is a JSON document is
-**held**: its members' values are its elements ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)),
-and the mirror rebuilds it. Every other object is referenced.
 
 ### 9.6 Summary
 
@@ -555,6 +523,6 @@ description and the listing. It is a JSON object with these members:
 
 | member | value |
 |---|---|
-| `shards` | each shard, in key order: `key`; `object`, its object's element; and `header`, its header's description as [§8.5](#85-the-description) gives a file's, with its elements ([§9.5](#95-the-ir-mirror)), or `error`, the message of the first check of [§8.2](#82-checks) it fails |
+| `shards` | each shard, in key order: `key`; `object`, its object's element; and `header`, its header's description as [§8.5](#85-the-description) gives a file's, with its elements ([safetensors's source model](../../design/source-models/safetensors.md#the-store-ir)), or `error`, the message of the first check of [§8.2](#82-checks) it fails |
 | `documents` | each index and configuration the store form reads ([§9.3](#93-reading-and-checks)), in key order: `key`; `object`, its object's element; and `json`, the document as parsed, as text (its integers and strings as written, its members in order), or `error`, why it is not a JSON document of [spec/zarrify.md §1.6](../zarrify.md#16-json-documents) |
 | `ignored` | the keys the listing ignored, where there are any |

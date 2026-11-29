@@ -23,7 +23,7 @@ from refkv.zarrify.layouts.hierarchy import check
 
 ROOT = Path(__file__).resolve().parents[2]
 HDF5 = ROOT / "fixtures" / "hdf5"
-MIRROR = "refkv_source/"
+SOURCE = "refkv_source/"
 GENERATED = {  # name: (data, chunk shape asked for), each stored contiguous
     "i16": (np.arange(37 * 29, dtype="<i2").reshape(37, 29) - 500, [8, 8]),  # not a multiple
     "f64be": (np.linspace(-1, 1, 5 * 17 * 13, dtype=">f8").reshape(5, 17, 13), [2, 4, 5]),
@@ -58,11 +58,11 @@ def grid(shape, tile, edge):
 
 
 def arrays(group, prefix=""):
-    """Every array of a zarr group, by path, but the IR mirror's."""
+    """Every array of a zarr group, by path, but those under `refkv_source`."""
     out = {}
     for name, node in group.members():
         path = f"{prefix}{name}"
-        if path == MIRROR.rstrip("/"):
+        if path == SOURCE.rstrip("/"):
             continue
         out |= {path: node} if isinstance(node, zarr.Array) else arrays(node, f"{path}/")
     return out
@@ -121,8 +121,8 @@ CASES = [  # (input, options, checksums, the arrays re-tiled with their chunk sh
 def test_hdf5_rechunk_re_tiles_contiguous_datasets(generated, source, given, checksums, retiled):
     """The output has no `check` problem; it is the hierarchy of refkv's own output with each array
     named in `retiled` in chunks of the shape asked for, read back equal to h5py's values, and
-    every other array read back equal to that of refkv's own output; the IR mirror is refkv's,
-    entry for entry, each document placed as refkv places it."""
+    every other array read back equal to that of refkv's own output; the entries under
+    `refkv_source` are refkv's, entry for entry, each document placed as refkv places it."""
     path = generated / source if isinstance(source, str) else source
     plugin = Hdf5Rechunk()
     options = plugin.options(given)
@@ -131,15 +131,15 @@ def test_hdf5_rechunk_re_tiles_contiguous_datasets(generated, source, given, che
         out = plugin.write([parsed], options)
         # every array the layout does not re-tile is a copy of one of refkv's own output
         assert check(out, [parsed], bases=[pr]) == []
-        mirror = {k for k in pr.keys() if k.startswith(MIRROR)}  # noqa: SIM118 (a Projected is no mapping)
+        under_source = {k for k in pr.keys() if k.startswith(SOURCE)}  # noqa: SIM118 (a Projected is no mapping)
         grids = {p: pr.document(f"{p}/zarr.json")["chunk_grid"] for p in pr.nodes() if pr.node_type(p) == "array"}
-    assert mirror == {k for k in out if k.startswith(MIRROR)}
+    assert under_source == {k for k in out if k.startswith(SOURCE)}
 
     store = zarrify(str(path), layout=Layout(plugin, given), checksums=checksums)
     assert set(store.mapping) == set(out)
     own = zarrify(str(path), checksums=checksums)  # refkv's own output
-    assert {k for k in store.read_at_open if k.startswith(MIRROR)} == \
-        {k for k in own.read_at_open if k.startswith(MIRROR)}
+    assert {k for k in store.read_at_open if k.startswith(SOURCE)} == \
+        {k for k in own.read_at_open if k.startswith(SOURCE)}
     plain = arrays(zarr.open_group(refkv.zarr.store(own), mode="r"))
     mine = arrays(zarr.open_group(refkv.zarr.store(store), mode="r"))
     assert set(mine) == set(plain)
@@ -205,7 +205,7 @@ def test_options_refuse_an_edge_other_than_pad_or_rectilinear():
 
 
 @pytest.mark.parametrize("chunks", [{"/a": [2], "a": [3]}, {"": [2]}, {"refkv_source/x": [2]}])
-def test_options_refuse_a_path_twice_empty_or_in_the_mirror(chunks):
+def test_options_refuse_a_path_twice_empty_or_under_refkv_source(chunks):
     with pytest.raises(ValueError, match="empty, repeated"):
         Hdf5Rechunk().options({"chunks": chunks})
     with pytest.raises(LayoutUsageError):  # before the input is opened

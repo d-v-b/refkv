@@ -6,8 +6,8 @@ through the reference reader and zarr-python: an image's array (a tile-compresse
 decoded by the `refkv.fits_tiles` codec) must equal astropy's data, a table's rows and heap the
 file's bytes, and every node's cards astropy's reading of the header
 (spec/zarrify/fits.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#5-source-metadata>).
-The file must be rebuilt byte for byte from the archive's IR mirror (refkv_source, §6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#6-the-ir-mirror>).
+The archive must reference the whole file under refkv_source, byte for byte (spec/zarrify.md
+§1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `fits_reject_*` files must be rejected. A `.fits.gz` or `.fits.bz2` file's bytes are what it decodes to.
 
 Usage: uv run python js/test/fits/verify.py [<dir of .fits files>]
@@ -33,10 +33,9 @@ import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store, with the refkv
 from refkv._narrow import at, mapping, ndarray, sequence  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 # a nameless column is valid FITS, which astropy cannot open (python/tests/ir/test_fits.py reads it)
 NOT_READ_BY_ASTROPY = {"fits_bintable_unnamed.fits"}
@@ -160,7 +159,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
                     if want.size:
                         problems += [f"HDU {i} {p}"
                                      for p in pixel_problems(ndarray(root.get_array(str(i))[...]), want, None)]
-    return problems + mirror_problems(out, path)
+    return problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:

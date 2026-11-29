@@ -602,8 +602,8 @@ pub const MAX_MEMBERS: usize = 4096;
 /// The names a member cannot take plainly: the gaps' (`gaps/<o>`) and the whole document's.
 pub const FIXED_NAMES: [&str; 2] = ["gaps", "json"];
 
-/// Holds a store's document, the object `o` of `n` bytes, in its IR (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): a value per
+/// Holds a store's document, the object `o` of `n` bytes, in its IR (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): a value per
 /// top-level member (`members`, from [`parse`]: its value's text, `ascii[n]`, named by its key
 /// as [`crate::ir::source_names`] names texts, with [`FIXED_NAMES`] fixed), the rest gaps
 /// ([`crate::check::finish`] fills them); a document of no member is one gap, one of more than

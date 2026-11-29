@@ -41,12 +41,11 @@ rule 5). A chunk shape equal to the hierarchy's copies the array.
 
 Everything else is the hierarchy's: each group's document (its attributes without refkv's
 declarations), each other array a `copy` with its attributes (an edge chunk the convention copies
-written as bytes, `refkv.build.filled`), and the IR mirror (`refkv.build.mirror`), entry for entry,
-each of its documents placed as refkv places it (the entries are returned as a `Written`, which
-carries the placements). So `check` finds nothing: no `copy` (a re-tiled array's references are
-not those of refkv's own output), no `size` (each tile reads exactly its chunk's bytes, padding
-included), no `refkv` (refkv's declarations are only the mirror's, whose subtree is that of refkv's
-own output).
+written as bytes, `refkv.build.filled`), and the reference to the file's bytes
+(`refkv.build.source`), entry for entry, each of its documents placed as refkv places it (the
+entries are returned as a `Written`, which carries the placements). So `check` finds nothing: no
+`copy` (a re-tiled array's references are not those of refkv's own output), no `size` (each tile
+reads exactly its chunk's bytes, padding included), no `refkv` (it keeps none of refkv's declarations).
 """
 
 from __future__ import annotations
@@ -56,10 +55,10 @@ import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, ClassVar
 
-from refkv.build import Parsed, Value, Written, Zeros, concat, cut, filled, fits, mirror
+from refkv.build import Parsed, Value, Written, Zeros, concat, cut, filled, fits, source
 from refkv.build.routines.hdf5 import Hdf5Hierarchy, hdf5_hierarchy
 from refkv.zarrify import Rejected
-from refkv.zarrify.layouts import MIRROR
+from refkv.zarrify.layouts import SOURCE
 from refkv.zarrify.layouts.hierarchy import array, copy, group
 
 Out = dict[str, bytes | Value]  # an array's entries, keys from the output's root
@@ -92,8 +91,8 @@ class Hdf5Rechunk:
         named: dict[str, list[int | None]] = {}
         for path, shape in chunks.items():
             canonical = path.removeprefix("/")
-            if not canonical or canonical in named or canonical.split("/")[0] == MIRROR:
-                raise ValueError(f"chunks: {path!r} is empty, repeated, or in the IR mirror")
+            if not canonical or canonical in named or canonical.split("/")[0] == SOURCE:
+                raise ValueError(f"chunks: {path!r} is empty, repeated, or under refkv_source")
             named[canonical] = _shape(shape, path)
         default = given.get("default")
         edge = given.get("edge", "pad")
@@ -104,7 +103,8 @@ class Hdf5Rechunk:
 
     def write(self, inputs: Sequence[Parsed], options: Mapping[str, Any]) -> Written:
         """The HDF5 convention's hierarchy of the input, each array the options name or
-        `default` covers re-tiled, with the IR mirror as refkv wrote and placed it."""
+        `default` covers re-tiled, with the references to the file's bytes as refkv writes and places
+        them."""
         [parsed] = inputs
         pr = hdf5_hierarchy(parsed)
         named: dict[str, list[int | None]] = options["chunks"]
@@ -114,7 +114,7 @@ class Hdf5Rechunk:
             except KeyError as e:
                 raise Rejected(f"chunks names {path!r}, which is no array of the hierarchy") from e
         out = Written()
-        out |= mirror(parsed)  # a Written, so that the mirror's documents keep their placement
+        out |= source(parsed)  # a Written, so that its documents keep their placement
         for path in pr.nodes():
             key = f"{path}/zarr.json" if path else "zarr.json"
             if pr.document(key)["node_type"] == "group":

@@ -13,7 +13,6 @@ use crate::beside::{Tree, MAX_FILES};
 use crate::czi::{Czi, Planes};
 use crate::ir::{Ir, Res};
 use crate::step::Step;
-use crate::run::unread_shown;
 use crate::store::{StoreParser, StoreStep};
 use serde_json::{json, Value as J};
 
@@ -27,8 +26,8 @@ enum Phase {
     Probed,
     /// the last part found
     Part,
-    /// the values the mirror's view shows that the parsers did not keep
-    Fill,
+    /// every part found: the files' IRs are joined
+    Join,
     Done,
 }
 
@@ -88,7 +87,6 @@ pub struct CziSet {
     planes: Option<Planes>,
     /// the parsed files, in the listing's order: each one's IR and description
     parsed: Vec<(Ir, J)>,
-    fill: Vec<(usize, u32, u64, u64)>,
     finished: Option<(Ir, J)>,
 }
 
@@ -112,25 +110,18 @@ impl CziSet {
             highest: 0,
             planes: None,
             parsed: Vec::new(),
-            fill: Vec::new(),
             finished: None,
         })
     }
 
-    /// The parsers' IRs, then the reads of what the view shows that they did not keep.
-    fn finish_parsers(&mut self) -> Res<Option<StoreStep>> {
+    /// The parsers' IRs.
+    fn finish_parsers(&mut self) -> Res<()> {
         let mut parsed = vec![self.named.take_file()?];
         for p in &mut self.parts {
             parsed.push(p.take_file()?);
         }
-        for (k, (ir, ..)) in parsed.iter().enumerate() {
-            self.fill.extend(unread_shown(ir, "czi").into_iter().map(|(i, o, n)| (k, i, o, n)));
-        }
         self.parsed = parsed;
-        let mut asked: Vec<(usize, u64, u64)> = self.fill.iter().map(|&(k, _, o, n)| (k, o, n)).collect();
-        asked.sort_unstable();
-        asked.dedup();
-        Ok((!asked.is_empty()).then_some(StoreStep::Read(asked)))
+        Ok(())
     }
 
     /// Joins the files' IRs into the store IR, and their descriptions into the store's: the named
@@ -184,10 +175,8 @@ impl StoreParser for CziSet {
                 Phase::Next => {
                     let complete = self.planes.as_ref().is_none_or(Planes::complete);
                     if self.next > self.highest && complete {
-                        self.phase = Phase::Fill;
-                        if let Some(s) = self.finish_parsers()? {
-                            return Ok(s);
-                        }
+                        self.phase = Phase::Join;
+                        self.finish_parsers()?;
                         continue;
                     }
                     self.phase = Phase::Probed;
@@ -212,7 +201,7 @@ impl StoreParser for CziSet {
                         }
                     }
                 }
-                Phase::Fill => {
+                Phase::Join => {
                     self.join()?;
                     self.phase = Phase::Done;
                     return Ok(StoreStep::Done);
@@ -223,13 +212,7 @@ impl StoreParser for CziSet {
     }
 
     fn feed(&mut self, object: usize, offset: u64, data: &[u8]) {
-        if self.phase == Phase::Fill {
-            for &(k, i, o, n) in &self.fill {
-                if k == object && o == offset && n == data.len() as u64 {
-                    self.parsed[k].0.put_value(i, data);
-                }
-            }
-        } else if object == 0 {
+        if object == 0 {
             self.named.feed(offset, data.to_vec());
         } else if let Some(p) = self.parts.get_mut(object - 1) {
             p.feed(offset, data.to_vec());

@@ -1,5 +1,5 @@
 """The TIFF IR (round 3): the Rust parser and its schema, the image projection against
-today's profile, the compact mirror, and the amplification probes."""
+today's profile, the references to the file, and the amplification probes."""
 
 import json
 import struct
@@ -11,7 +11,15 @@ import numpy as np
 import pytest
 import tifffile
 import zarr
-from ir_helpers import FIXTURES, REVISED, as_the_reference, omero_and_expected_windows, same_hierarchy, zarrified
+from ir_helpers import (
+    FIXTURES,
+    REVISED,
+    SOURCE_FILE,
+    as_the_reference,
+    omero_and_expected_windows,
+    same_hierarchy,
+    zarrified,
+)
 from PIL import Image
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 
@@ -26,7 +34,7 @@ TIFFS = sorted((FIXTURES / "tiff").iterdir())
 
 
 @pytest.mark.parametrize("path", [p for p in TIFFS if p.name not in REVISED], ids=lambda p: p.name)
-def test_projects_as_today_and_rebuilds(path, tmp_path):
+def test_projects_as_today(path, tmp_path):
     as_the_reference(path, tmp_path, "tiff")
 
 
@@ -38,7 +46,7 @@ RGB = channels(("R", "FF0000"), ("G", "00FF00"), ("B", "0000FF"))
 
 
 def root_ome(path) -> dict:
-    _, out, _ = via_ir(str(path), "u", mirror=False)
+    _, out, _ = via_ir(str(path), "u")
     return json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]
 
 
@@ -159,9 +167,9 @@ def test_probes_decide_as_today(probes):
             _, today = virtualize(str(path), url)
         except Rejected:
             with pytest.raises(Rejected):
-                via_ir(str(path), url, mirror=False)
+                via_ir(str(path), url)
             continue
-        _, out, ir = via_ir(str(path), url, mirror=False)
+        _, out, ir = via_ir(str(path), url)
         ir.check()
         same_hierarchy(today, out)
 
@@ -171,18 +179,18 @@ def kinds(ir, prefix):
 
 
 def test_planes_and_tiles_that_share_bytes_are_aliases(probes):
-    _, out, ir = via_ir(str(probes / "tiff_amp_100_100.tif"), "u", mirror=False)
+    _, out, ir = via_ir(str(probes / "tiff_amp_100_100.tif"), "u")
     # which IFD holds which plane is refkv's plan's, not the IR's
     assert not [i for i in range(len(ir)) if ir.path(i).startswith("ome/planes")]
     tiles = integer(ir.child(integer(ir.child(0, "ifds/0")), "tiles"))
     ks, starts, _lengths, _ = ir.members(tiles)
     assert len(ks) == 100
     assert set(starts) == {starts[0]}
-    assert len(out.refs) == 100 * 100
+    assert len([k for k in out.refs if k.startswith("0/c/")]) == 100 * 100
 
 
 def test_ifds_that_share_a_tile_table_name_it_by_alias(probes):
-    _, _out, ir = via_ir(str(probes / "tiff_shared_1000_1024.tif"), "u", mirror=False)
+    _, _out, ir = via_ir(str(probes / "tiff_shared_1000_1024.tif"), "u")
     tiles = [integer(ir.child(integer(ir.child(0, f"ifds/{k}")), "tiles")) for k in range(1000)]
     assert ir.kind(tiles[0]) == 0
     assert all(ir.kind(t) == 4 and ir.target(t) == tiles[0] for t in tiles[1:])
@@ -224,8 +232,8 @@ def test_strips_and_lzw_are_the_images_pixels(tmp_path):
     RowsPerStrip rows by the image's width, one strip each, and a short last strip is padded to
     the inner chunk with a literal tail of its LZW stream, while uncompressed strips join
     (test_uncompressed_strips_join_into_larger_chunks); interleaved or planar samples, the planes
-    of an OME-TIFF and a SubIFD level alike. Each level reads as tifffile reads it, and the mirror
-    rebuilds the file."""
+    of an OME-TIFF and a SubIFD level alike. Each level reads as tifffile reads it, and the IR covers
+    the file."""
     for name, (levels, codecs, padding) in STRIPS.items():
         zero_sources = set()
         path = FIXTURES / "tiff" / name
@@ -395,7 +403,7 @@ def test_compressed_strips_are_the_inner_chunks_of_shards(case, tmp_path):
     spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>: a
     level's LZW, Deflate and zstd strips are the inner chunks of shards, at most 2^10 strips and as
     even as whole strips allow, each shard one range where its strips meet and a literal index of
-    their lengths. Each level reads as tifffile reads it, and the mirror rebuilds the file."""
+    their lengths. Each level reads as tifffile reads it, and the IR covers the file."""
     data, kw, inner, shard, shards = SHARDED[case]
     path = tmp_path / "s.tif"
     tifffile.imwrite(path, data, metadata=None, **kw)
@@ -1017,10 +1025,15 @@ def test_an_ifd_with_a_tile_size_is_tiled_and_read_by_its_tile_tables(tmp_path):
 
     def layout(path) -> tuple[dict[str, Any], dict, np.ndarray]:
         """The documents and the references of the file at `path`, zarrified under one URL, and
-        the pixels of its array, read through zarr; its IR is valid and rebuilds the file."""
-        _, out, _ = via_ir(str(path), "https://data.test/image.tif", mirror=False)
+        the pixels of its array, read through zarr; its IR is valid and covers the file, which the
+        output references whole (left out of the references given, with the root's record of its
+        size: the files differ in size)."""
+        _, out, _ = via_ir(str(path), "https://data.test/image.tif")
         _, g, _ = zarrified(path, tmp_path, "tiff")
-        return {k: json.loads(v) for k, v in out.bytes_entries.items()}, out.refs, ndarray(g.get_array("0")[...])
+        refs = {k: v for k, v in out.refs.items() if k != SOURCE_FILE}
+        documents = {k: json.loads(v) for k, v in out.bytes_entries.items()}
+        del documents["zarr.json"]["attributes"]["refkv_zarrified"]["source"]["size"]
+        return documents, refs, ndarray(g.get_array("0")[...])
 
     # a tile a chunk; four strips of 256 bytes, which meet in the file, joined into one chunk of one range
     kinds = [(TILED, [16, 16], {f"0/c/{r}/{c}": [(8 + 256 * (2 * r + c), 256)] for r in (0, 1) for c in (0, 1)}),
@@ -1249,7 +1262,7 @@ def test_imagej_hyperstacks_are_their_planes(name, tmp_path):
     """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: an ImageJ
     hyperstack's planes, one IFD each or, in one IFD, IFD 0's strips repeated after it, are the array
     tifffile reads, over t, c and z (channels first in ImageJ's order); in one IFD, each plane's
-    chunk is IFD 0's strips shifted by the plane's bytes, and the mirror rebuilds the file."""
+    chunk is IFD 0's strips shifted by the plane's bytes, and the IR covers the file."""
     path = FIXTURES / "tiff" / name
     out, g, _ = zarrified(path, tmp_path, "tiff")
     ms = mapping(at(g.attrs, "ome", "multiscales", 0))

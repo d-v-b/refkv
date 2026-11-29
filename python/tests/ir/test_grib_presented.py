@@ -168,9 +168,11 @@ def check(d: Described, seen: Counter) -> list[str]:
     # the fields the output says it does not present: (message, field) and the reason
     listed = {(integer(u["message"]), integer(u["field"])): string(u["reason"])
               for u in map(mapping, sequence(at(root["attributes"], "refkv_zarrified", "grib", "unpresented")))}
-    # the chunks, by their parts
+    # the chunks, by their parts (not the references to the file under refkv_source)
     written_at: dict[tuple, list[str]] = {}
     for key, chunk in sorted(out.refs.items()):
+        if key.startswith("refkv_source/"):
+            continue
         written_at.setdefault(tuple(p if isinstance(p, bytes) else tuple(p) for p in chunk), []).append(key)
     # a message's fields, in order: the arrays its element keys that are no bitmaps
     by_message: dict[int, list[int]] = {}

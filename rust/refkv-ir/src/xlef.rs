@@ -21,7 +21,6 @@ use crate::ir::{Ir, Res, NO_INDEX};
 use crate::lif::{self, Lif, Tree};
 use crate::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
-use crate::run::unread_shown;
 use crate::store::{StoreParser, StoreStep};
 use serde_json::{Map, Value as J, json};
 use std::collections::{HashMap, HashSet};
@@ -110,8 +109,8 @@ enum Phase {
     Documents,
     /// the LOFs, to where their parsers are done
     Lofs,
-    /// the values the view shows that the parsers did not keep
-    Fill,
+    /// every LOF parsed: the IRs are joined
+    Join,
     Done,
 }
 
@@ -144,8 +143,6 @@ pub struct Xlef {
     lof_of: HashMap<usize, usize>,
     /// the parsers' (object's index, by, IR, description), in `lofs`' order
     parsed: Vec<(usize, usize, Ir, J)>,
-    /// the values to fill: (index in `parsed`, element, offset, length)
-    fill: Vec<(usize, u32, u64, u64)>,
     finished: Option<(Ir, J)>,
 }
 
@@ -187,7 +184,6 @@ impl Xlef {
             lofs: Vec::new(),
             lof_of: HashMap::new(),
             parsed: Vec::new(),
-            fill: Vec::new(),
             finished: None,
         };
         x.charge(0)?;
@@ -369,10 +365,8 @@ impl Xlef {
         Ok(asked)
     }
 
-    /// The parsers' IRs and descriptions, each checked against the document that names it; the
-    /// reads of what the view shows that the parsers did not keep.
-    fn finish_parsers(&mut self) -> Res<Vec<(usize, u64, u64)>> {
-        let mut asked = Vec::new();
+    /// The parsers' IRs and descriptions, each checked against the document that names it.
+    fn finish_parsers(&mut self) -> Res<()> {
         for f in std::mem::take(&mut self.lofs) {
             let Named { index, key, parser, by, .. } = f;
             self.rules.check("lof_file", rules::env([("key", text(&key)), ("lof", flag(parser.is_lof()))]))?;
@@ -383,16 +377,9 @@ impl Xlef {
                 }
             }
             self.check_lof(&self.docs[by], &key, &description)?;
-            let at = self.parsed.len();
-            for (e, o, n) in unread_shown(&ir, "lif") {
-                self.fill.push((at, e, o, n));
-                asked.push((index, o, n));
-            }
             self.parsed.push((index, by, ir, description));
         }
-        asked.sort_unstable();
-        asked.dedup();
-        Ok(asked)
+        Ok(())
     }
 
     /// A LOF against the `Block` that names it: that it has an image where the document is one,
@@ -526,13 +513,10 @@ impl StoreParser for Xlef {
                     if !asked.is_empty() {
                         return Ok(StoreStep::Read(asked));
                     }
-                    self.phase = Phase::Fill;
-                    let asked = self.finish_parsers()?;
-                    if !asked.is_empty() {
-                        return Ok(StoreStep::Read(asked));
-                    }
+                    self.phase = Phase::Join;
+                    self.finish_parsers()?;
                 }
-                Phase::Fill => {
+                Phase::Join => {
                     self.join()?;
                     self.phase = Phase::Done;
                     return Ok(StoreStep::Done);
@@ -552,14 +536,7 @@ impl StoreParser for Xlef {
                     self.lofs[k].parser.feed(offset, data.to_vec());
                 }
             }
-            Phase::Fill => {
-                for &(at, i, o, n) in &self.fill {
-                    if self.parsed[at].0 == object && o == offset && n == data.len() as u64 {
-                        self.parsed[at].2.put_value(i, data);
-                    }
-                }
-            }
-            Phase::Done => {}
+            Phase::Join | Phase::Done => {}
         }
     }
 

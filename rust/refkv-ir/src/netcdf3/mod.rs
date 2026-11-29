@@ -488,8 +488,8 @@ impl Netcdf3 {
         }
     }
 
-    /// The finished IR (spec/zarrify/netcdf3.md §6.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#63-the-ir-mirror>), with
+    /// The finished IR (design/source-models/netcdf3.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/netcdf3.md>), with
     /// each variable described (`stored.rs`), and the description of the file (§7.7
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>): its
     /// dimensions, attributes and variables as the header gives them, with none of the output's

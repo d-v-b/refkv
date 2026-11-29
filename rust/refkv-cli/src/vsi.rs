@@ -249,7 +249,7 @@ pub fn zarrify_vsi(location: &str, url: Option<&str>, t: Transport, client: &Arc
             run.complete(k, parts?).map_err(Fail::from)?;
         }
     }
-    let mut out = run.into_output(&files.url, true, checksums)?;
+    let mut out = run.into_output(&files.url, checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
         m.insert("listingRequests".into(), files.requests.into());
     }
