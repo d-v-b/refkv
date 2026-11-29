@@ -101,3 +101,9 @@ def test_the_commit_that_set_a_version():
         ([("c", 2), ("b", 1)], 1, None),  # HEAD is at 2
     ]:
         assert versions.set_in(history, version) == commit
+
+    def lazy():  # read no further than the first commit at another version
+        yield ("b", 1)
+        yield ("a", 0)
+        raise AssertionError("read past the run")
+    assert versions.set_in(lazy(), 1) == "b"

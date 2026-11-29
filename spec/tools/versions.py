@@ -184,8 +184,13 @@ def set_in(history: Iterable[tuple[str, int | None]], version: int) -> str | Non
 
 
 def _version_at(commit: str, path: str) -> int | None:
+    """The file's version at a commit; None where it is gone, is not JSON, or has no version."""
     done = _git("show", f"{commit}:{path}")
-    return int(json.loads(done.stdout)["version"]) if done.returncode == 0 else None
+    try:
+        version = json.loads(done.stdout).get("version") if done.returncode == 0 else None
+    except json.JSONDecodeError:
+        return None
+    return version if isinstance(version, int) else None
 
 
 def _set_at(profile: str, version: int) -> str:
