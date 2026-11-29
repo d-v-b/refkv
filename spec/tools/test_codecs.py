@@ -49,8 +49,9 @@ def test_the_tables_name_every_codec_refkv_writes_and_provides():
 def test_each_table_names_the_codecs_its_document_names():
     """A document's table names every codec the document names (`"name": "<codec>"`) that some
     table lists. A document without a table (its arrays pass the source's codecs through) may name
-    only zarr-python's. Not caught: a row missing for a codec the document never names in that form,
-    and a mistyped header in a document none of whose named codecs another table lists with a
+    only zarr-python's. Not caught: a codec no table lists (the other test catches it when the Rust
+    core writes it), a row missing for a codec the document never names in that form, and a
+    mistyped header in a document none of whose named codecs another table lists with a
     package other than zarr-python."""
     found = tables()
     packages = {c: p for table in found.values() for c, p in table.items()}
