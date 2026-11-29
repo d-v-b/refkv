@@ -852,8 +852,9 @@ output's reference entries in the order of their keys, and number each object as
 appears. A plugin's output ([spec/layout.md](layout.md)) is numbered by the same rule
 ([spec/layout.md §4](layout.md#4-sealing-the-output)): it is sealed as an output without a plugin is.
 
-**Pins.** A sibling is pinned as source 0 of a file input is ([§1.2](#12-input)): a `size` pin, and
-an `etag` pin when every response received for it had an `ETag` with the same strong value. Every
+**Pins.** A sibling, like every object of a file read as a store, is pinned with a `size` pin, its
+size ([§1.8](#18-files-read-as-stores), **Sources**); it has no `etag` pin, which only a file
+input's source 0 has ([§1.2](#12-input)). Every
 sibling is an object of the store, at its key, and its bytes are referenced as
 [conventions §8](conventions.md#8-the-sources-bytes) says: so the output records every sibling's
 key, at `refkv_source/objects/<k>`, in `refkv_source`'s `empty`, or at a chunk that references it
