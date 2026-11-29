@@ -508,9 +508,9 @@ transformations, where a translation places the center of the first voxel, so th
 pyramid line up. An <code class="docutils literal notranslate"><span class="pre">image</span></code> also gets channel windows.</p></li>
 <li><p><strong>Other objects:</strong> <code class="docutils literal notranslate"><span class="pre">provenance</span></code>, meshes, skeletons, segment properties and anything else are kept
 whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, each referenced where it is.</p></li>
-<li><p><strong>The store itself:</strong> <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the store’s IR mirror
-(<a class="reference internal" href="../../../spec/conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>): the listing (every object’s key and
-size) and <code class="docutils literal notranslate"><span class="pre">info</span></code>, byte for byte.</p></li>
+<li><p><strong>The store itself:</strong> <code class="docutils literal notranslate"><span class="pre">info</span></code> is referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> too, so the
+listing is recovered from the hierarchy
+(<a class="reference internal" href="../../../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p></li>
 </ul>
 <p>The layout and its reasons are in
 <a class="reference internal" href="../../../spec/zarrify/precomputed.html"><span class="std std-doc">spec/zarrify/precomputed.md</span></a>.</p>

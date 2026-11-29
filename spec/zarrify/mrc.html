@@ -522,7 +522,7 @@ name, up to
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;mrc&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, and <code class="docutils literal notranslate"><span class="pre">layouts</span></code> <code class="docutils literal notranslate"><span class="pre">{&quot;dataset&quot;:</span> <span class="pre">&quot;dataset&quot;}</span></code> unless the dataset layout is left out (<a class="reference internal" href="#declaration">§1</a>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;mrc&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size, and <code class="docutils literal notranslate"><span class="pre">layouts</span></code> <code class="docutils literal notranslate"><span class="pre">{&quot;dataset&quot;:</span> <span class="pre">&quot;dataset&quot;}</span></code> unless the dataset layout is left out (<a class="reference internal" href="#declaration">§1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/mrc</span></code></p></td>
 <td><p>attribute</p></td>
@@ -544,10 +544,10 @@ name, up to
 <td><p><a class="reference internal" href="mrc-dataset.html#layout"><span class="std std-ref">the dataset’s entries</span></a></p></td>
 <td><p>the dataset layout (<a class="reference internal" href="#declaration">§1</a>, <a class="reference internal" href="mrc-dataset.html"><span class="std std-doc">mrc-dataset.md</span></a>), unless a zarrifier leaves it out</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the file’s size</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>: the file’s bytes, whole (<a class="reference internal" href="#source-metadata">§5</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -569,8 +569,8 @@ name, up to
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with its source
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with its source
 metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;mrc&quot;</span></code>. Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2aacd010-2ed1-4748-bc3c-5dd5e840bbce"</span><span class="p">,</span>
@@ -1123,8 +1123,8 @@ not <code class="docutils literal notranslate"><span class="pre">complex64</span
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>)
 is an object with the members of <a class="reference internal" href="#the-root">§5.1</a>, in that order,
 translated by <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>.
-Everything the file holds is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="#the-ir-mirror">§5.2</a>), from which the file is rebuilt byte for byte.</p>
+Everything the file holds is in its bytes, which the hierarchy references at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-root">
 <span id="51-the-root"></span><h3>5.1 The root<a class="headerlink" href="#the-root" title="Link to this heading">¶</a></h3>
 <p><span id="type-mrcroot"></span><strong><code class="docutils literal notranslate"><span class="pre">MrcRoot</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
@@ -1237,7 +1237,8 @@ that matches it applies):</p>
 </div>
 <p>These values are a negative zero (<code class="docutils literal notranslate"><span class="pre">80000000</span></code>), and every NaN but the canonical one
 (<code class="docutils literal notranslate"><span class="pre">7fc00000</span></code>), which <code class="docutils literal notranslate"><span class="pre">&quot;NaN&quot;</span></code> stands for. (The header’s bytes, those after a text field’s first
-NUL included, are also the mirror’s <code class="docutils literal notranslate"><span class="pre">header</span></code> element.)</p>
+NUL included, are also the first 1024 bytes of <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, but in a file gzipped whole
+(<a class="reference internal" href="#gzipped-files">§8.4</a>), whose bytes do not show the header: <code class="docutils literal notranslate"><span class="pre">MrcRoot</span></code> is all that holds it.)</p>
 <p><span id="type-mrcaxismap"></span><strong><code class="docutils literal notranslate"><span class="pre">MrcAxisMap</span></code></strong>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1293,68 +1294,6 @@ that a reader who needs, say, the cell angles or IMOD’s flags finds it here.
 <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">data_type</span></code>, <code class="docutils literal notranslate"><span class="pre">axis_map</span></code> and <code class="docutils literal notranslate"><span class="pre">voxel_size</span></code> are derived from <code class="docutils literal notranslate"><span class="pre">header</span></code>;
 they are there so that a reader need not repeat the rules of <a class="reference internal" href="#the-image">§4</a>.</p>
 </section>
-<section id="the-ir-mirror">
-<span id="52-the-ir-mirror"></span><h3>5.2 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>).
-The IR’s elements (the MRC <strong>source model</strong>) are below; nothing is left out: the
-header, the extended header, the data, and every byte after them.</p>
-</section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>). Types are those of
-<a class="reference internal" href="../conventions.html#types"><span class="std std-ref">conventions §8.6</span></a>, with <code class="docutils literal notranslate"><span class="pre">E</span></code> the file’s byte order
-(<code class="docutils literal notranslate"><span class="pre">&lt;</span></code> little, <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> big) and <code class="docutils literal notranslate"><span class="pre">n</span></code> the extended header’s length (<code class="docutils literal notranslate"><span class="pre">nsymbt</span></code>).</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">1024)</span></code>: the header as one record, a field per field of <a class="reference internal" href="#the-header">§2</a> in its order and named as there: <code class="docutils literal notranslate"><span class="pre">Ei4</span></code> or <code class="docutils literal notranslate"><span class="pre">Ef4</span></code> for its type (<code class="docutils literal notranslate"><span class="pre">[k]</span></code> for <code class="docutils literal notranslate"><span class="pre">T[k]</span></code>), <code class="docutils literal notranslate"><span class="pre">u1[4]</span></code> for <code class="docutils literal notranslate"><span class="pre">machst</span></code>, <code class="docutils literal notranslate"><span class="pre">bytes[k]</span></code> for <code class="docutils literal notranslate"><span class="pre">bytes[k]</span></code>, <code class="docutils literal notranslate"><span class="pre">cstr[k]</span></code> for <code class="docutils literal notranslate"><span class="pre">char[k]</span></code>, and <code class="docutils literal notranslate"><span class="pre">{text:cstr[80]}[10]</span></code> for <code class="docutils literal notranslate"><span class="pre">label</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">extended</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(1024,</span> <span class="pre">n)</span></code>, when <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>: the extended header, opaque</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(1024</span> <span class="pre">+</span> <span class="pre">n,</span> <span class="pre">B)</span></code>, <code class="docutils literal notranslate"><span class="pre">B</span></code> the data’s size (<a class="reference internal" href="#header">§8.1</a>): the data; its form’s geometry is <code class="docutils literal notranslate"><span class="pre">{&quot;mode&quot;:</span> <span class="pre">M,</span> <span class="pre">&quot;samples&quot;:</span> <span class="pre">1}</span></code>, <code class="docutils literal notranslate"><span class="pre">M</span></code> the header’s mode, with <code class="docutils literal notranslate"><span class="pre">&quot;bits&quot;:</span> <span class="pre">4</span></code> for mode 101 (<a class="reference internal" href="#data-types">§3</a>), in place of a data type (an output’s data type is its projection’s, <a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>), its codec <code class="docutils literal notranslate"><span class="pre">{&quot;endian&quot;:</span> <span class="pre">&quot;little&quot;</span> <span class="pre">|</span> <span class="pre">&quot;big&quot;}</span></code>, and its recipe <code class="docutils literal notranslate"><span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes no other element claims: those after the data</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A file gzipped whole (<a class="reference internal" href="#gzipped-files">§8.4</a>) has one element beside the root: <code class="docutils literal notranslate"><span class="pre">data</span></code>, of extent
-<code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code>, the gzip stream, its codec <code class="docutils literal notranslate"><span class="pre">{&quot;encoding&quot;:</span> <span class="pre">&quot;gzip&quot;,</span> <span class="pre">&quot;endian&quot;:</span> <span class="pre">&quot;little&quot;</span> <span class="pre">\|</span> <span class="pre">&quot;big&quot;,</span> <span class="pre">&quot;skip&quot;:</span> <span class="pre">1024</span> <span class="pre">+</span> <span class="pre">n}</span></code>. The file’s bytes do not show the header, so <code class="docutils literal notranslate"><span class="pre">MrcRoot</span></code> is all that holds it.</p>
-<p>The view (<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>) shows the header;
-the extended header, opaque bytes, is not shown, and a zarrifier never
-reads it.</p>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1390,7 +1329,7 @@ with the origin <code class="docutils literal notranslate"><span class="pre">(-1
 <span class="w">  </span><span class="nt">"refkv_zarrified"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mrc"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/map.mrc"</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/map.mrc"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">1120</span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"mrc"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"byte_order"</span><span class="p">:</span><span class="w"> </span><span class="s2">"little"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"volume"</span><span class="p">,</span>
@@ -1430,7 +1369,7 @@ and origin of <code class="docutils literal notranslate"><span class="pre">x</sp
 translation per axis, names its axes as space, time or channel, and has no
 per-index coordinates, so several things an MRC header or extended header
 says have no expression in the layout. They are all kept in <code class="docutils literal notranslate"><span class="pre">header</span></code>
-(<a class="reference internal" href="#the-root">§5.1</a>) or in the mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>), and a
+(<a class="reference internal" href="#the-root">§5.1</a>) or in the file’s bytes (<a class="reference internal" href="#source-metadata">§5</a>), and a
 reader that needs them must read them there.</p>
 <ul class="simple">
 <li><p><strong>The unit cell’s angles</strong> (<code class="docutils literal notranslate"><span class="pre">cellb</span></code>). Angles other than 90° make the grid
@@ -1509,8 +1448,7 @@ checked: the values the layout uses (<a class="reference internal" href="#the-im
 output as the convention says, and never reject the input. A file whose <code class="docutils literal notranslate"><span class="pre">map</span></code> field is not <code class="docutils literal notranslate"><span class="pre">MAP</span></code>,
 and a file shorter than 212 bytes, are rejected by <a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">§1.2</span></a>. A gzipped map
 is read as <a class="reference internal" href="#gzipped-files">§8.4</a> says.</p>
-<p><strong>The extended header</strong> is described (<a class="reference internal" href="#elements">the convention §5.3</a>)
-and never read: the data starts at <code class="docutils literal notranslate"><span class="pre">1024</span> <span class="pre">+</span> <span class="pre">nsymbt</span></code> whatever it holds.</p>
+<p><strong>The extended header</strong> is never read: the data starts at <code class="docutils literal notranslate"><span class="pre">1024</span> <span class="pre">+</span> <span class="pre">nsymbt</span></code> whatever it holds.</p>
 </section>
 <section id="chunks">
 <span id="82-chunks"></span><h3>8.2 Chunks<a class="headerlink" href="#chunks" title="Link to this heading">¶</a></h3>
@@ -1562,12 +1500,12 @@ and <code class="docutils literal notranslate"><span class="pre">p</span> <span 
 </div>
 <p>Where <a class="reference internal" href="../conventions.html#source-values-as-arrays"><span class="std std-ref">conventions §7</span></a> copies the chunk, it is
 instead <code class="docutils literal notranslate"><span class="pre">bytes</span></code>: the <code class="docutils literal notranslate"><span class="pre">l</span></code> bytes and the <code class="docutils literal notranslate"><span class="pre">p</span></code> zero bytes.</p>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror (<a class="reference internal" href="#the-ir-mirror">the convention §5.2</a>). The
-dataset layout (<a class="reference internal" href="mrc-dataset.html"><span class="std std-doc">mrc-dataset.md</span></a>) is written from the same
+<p>The dataset layout (<a class="reference internal" href="mrc-dataset.html"><span class="std std-doc">mrc-dataset.md</span></a>) is written from the same
 read: its data variable’s chunks are these chunks again, entry for entry,
 and its coordinates are deflated index chunks, bytes entries. The archive has no other entries than the
 root’s and the array’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the array’s chunks, the dataset’s
-documents and chunks, and the mirror’s.</p>
+documents and chunks, and the reference to the file’s bytes
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="summary">
 <span id="83-summary"></span><h3>8.3 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
@@ -1638,7 +1576,7 @@ below, and a file is too short when <code class="docutils literal notranslate"><
 <p><strong>Reads.</strong> The file’s first bytes, doubling from 64 KiB up to 16 MiB until they inflate to the
 first 1024 bytes of <code class="docutils literal notranslate"><span class="pre">S</span></code>, and the last 4 bytes of the file, its trailer’s <code class="docutils literal notranslate"><span class="pre">ISIZE</span></code>. A stream whose
 start holds less than that is taken to end where it stops. No other byte is inflated: the
-extended header is not read, as <a class="reference internal" href="#elements">§5.3</a> says.</p>
+extended header is not read (<a class="reference internal" href="#header">§8.1</a>).</p>
 <p><strong>The trailer.</strong> The input is rejected when <code class="docutils literal notranslate"><span class="pre">ISIZE</span></code>, the stream’s size modulo 2^32, is not <code class="docutils literal notranslate"><span class="pre">(1024</span> <span class="pre">+</span> <span class="pre">nsymbt</span> <span class="pre">+</span> <span class="pre">B)</span> <span class="pre">mod</span> <span class="pre">2^32</span></code>: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">gzip</span> <span class="pre">trailer</span> <span class="pre">records</span> <span class="pre">a</span> <span class="pre">stream</span> <span class="pre">of</span> <span class="pre">&lt;ISIZE&gt;</span> <span class="pre">bytes</span> <span class="pre">modulo</span> <span class="pre">2^32,</span> <span class="pre">not</span> <span class="pre">the</span> <span class="pre">&lt;1024</span> <span class="pre">+</span> <span class="pre">nsymbt</span> <span class="pre">+</span> <span class="pre">B&gt;</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">header</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">data:</span> <span class="pre">bytes</span> <span class="pre">after</span> <span class="pre">the</span> <span class="pre">data,</span> <span class="pre">or</span> <span class="pre">a</span> <span class="pre">file</span> <span class="pre">of</span> <span class="pre">several</span> <span class="pre">gzip</span> <span class="pre">members,</span> <span class="pre">which</span> <span class="pre">a</span> <span class="pre">chunk</span> <span class="pre">cannot</span> <span class="pre">decode</span></code>. A <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec refuses a chunk of another length than the
 array’s, and several members are what <code class="docutils literal notranslate"><span class="pre">bgzip</span></code> writes: its last trailer records its last block’s
 size.</p>
@@ -1742,7 +1680,7 @@ position (<a class="reference internal" href="#the-image">§4</a>), the chunks (
 <td><p>of a gzipped file only: <code class="docutils literal notranslate"><span class="pre">skip</span></code>, <code class="docutils literal notranslate"><span class="pre">1024</span> <span class="pre">+</span> <span class="pre">nsymbt</span></code>, and <code class="docutils literal notranslate"><span class="pre">head</span></code>, the first 1024 bytes of <code class="docutils literal notranslate"><span class="pre">S</span></code>, the header, as lowercase hexadecimal</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of its IR elements (<a class="reference internal" href="#elements">§5.3</a>) by name: <code class="docutils literal notranslate"><span class="pre">data</span></code>, and of a file that is not gzipped, <code class="docutils literal notranslate"><span class="pre">header</span></code> and, when <code class="docutils literal notranslate"><span class="pre">nsymbt</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">extended</span></code></p></td>
+<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/mrc.md">design/source-models/mrc.md</a>) by name: <code class="docutils literal notranslate"><span class="pre">data</span></code>, and of a file that is not gzipped, <code class="docutils literal notranslate"><span class="pre">header</span></code> and, when <code class="docutils literal notranslate"><span class="pre">nsymbt</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">extended</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -1752,7 +1690,7 @@ position (<a class="reference internal" href="#the-image">§4</a>), the chunks (
 from the IR’s <code class="docutils literal notranslate"><span class="pre">header</span></code> value, or a gzipped file’s from <code class="docutils literal notranslate"><span class="pre">gzip.head</span></code>, and makes every decision of
 <a class="reference internal" href="#data-types">§3</a>, <a class="reference internal" href="#the-image">§4</a>, <a class="reference internal" href="#source-metadata">§5</a> and <a class="reference internal" href="#chunks">§8.2</a> from it.</p>
 <p>The parser still makes one decision of the output: the <code class="docutils literal notranslate"><span class="pre">data</span></code> element’s form names the data type
-of <a class="reference internal" href="#data-types">§3</a> (<a class="reference internal" href="#elements">§5.3</a>).</p>
+of <a class="reference internal" href="#data-types">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/mrc.md">design/source-models/mrc.md</a>).</p>
 <div class="toctree-wrapper compound">
 </div>
 </section>

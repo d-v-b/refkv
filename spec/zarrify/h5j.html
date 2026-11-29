@@ -520,7 +520,7 @@ design are in <a class="reference external" href="https://github.com/d-v-b/refkv
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;h5j&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;h5j&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL and <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/h5j</span></code></p></td>
 <td><p>attribute</p></td>
@@ -562,10 +562,10 @@ design are in <a class="reference external" href="https://github.com/d-v-b/refkv
 <td><p><a class="reference internal" href="#type-h5jchunk"><code class="docutils literal notranslate"><span class="pre">H5jChunk</span></code></a></p></td>
 <td><p>every chunk of the slices (<a class="reference internal" href="#chunks">§8.4</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the file’s size</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>: the file’s bytes, whole (<a class="reference internal" href="#source-metadata">§5</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -590,7 +590,7 @@ design are in <a class="reference external" href="https://github.com/d-v-b/refkv
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root, each channel’s group and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
+<p>The root and each channel’s group declare the convention
 (<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"5bd31fac-d92d-452b-bcb6-15ca89c0f931"</span><span class="p">,</span>
@@ -730,7 +730,8 @@ array’s end along <code class="docutils literal notranslate"><span class="pre"
 <section id="source-metadata">
 <span id="5-source-metadata"></span><h2>5. Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
 <p>The HDF5 attributes are written as the HDF5 convention writes them
-(<a class="reference internal" href="hdf5.html#attributes"><span class="std std-ref">hdf5.md §6</span></a>).</p>
+(<a class="reference internal" href="hdf5.html#attributes"><span class="std std-ref">hdf5.md §6</span></a>). Everything else the file holds is in its bytes, which the
+hierarchy references at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-root">
 <span id="51-the-root"></span><h3>5.1 The root<a class="headerlink" href="#the-root" title="Link to this heading">¶</a></h3>
 <p><span id="type-h5jroot"></span><strong><code class="docutils literal notranslate"><span class="pre">H5jRoot</span></code></strong>, the root’s source metadata:</p>
@@ -854,18 +855,6 @@ array’s end along <code class="docutils literal notranslate"><span class="pre"
 </table>
 </div>
 </section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>The IR (<a class="reference internal" href="../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>) is the HDF5 file’s IR
-(<a class="reference internal" href="hdf5.html#the-ir-mirror"><span class="std std-ref">hdf5.md §7.3</span></a>), but that the contiguous data of each channel whose
-bytes the MP4 profile reads as a file, zarrified or not, is not one <code class="docutils literal notranslate"><span class="pre">data</span></code> element: it is a struct
-<code class="docutils literal notranslate"><span class="pre">data</span></code> of the same extent whose children are the elements of its MP4 file’s IR
-(<a class="reference internal" href="mp4.html#elements"><span class="std std-ref">mp4.md §5.3</span></a>) but that file’s root, each extent moved <code class="docutils literal notranslate"><span class="pre">a</span></code> bytes on (<code class="docutils literal notranslate"><span class="pre">a</span></code> where
-the dataset’s bytes start). So the mirror holds the MP4 file’s boxes, and its samples are <code class="docutils literal notranslate"><span class="pre">data</span></code>
-elements, <code class="docutils literal notranslate"><span class="pre">data/samples/&lt;T&gt;/&lt;j&gt;</span></code> under the dataset’s object. A channel whose bytes don’t read as an
-MP4 file (the first four reasons of <a class="reference internal" href="#channels">§8.2</a>, not the fifth, refkv’s MP4 convention
-zarrifying none of its tracks) keeps its <code class="docutils literal notranslate"><span class="pre">data</span></code> element.</p>
-</section>
 <section id="equivalence">
 <span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
 <p>Two outputs are equivalent as <a class="reference internal" href="../zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>
@@ -884,7 +873,7 @@ Channel_0/zarr.json           ome: axes z, y, x in micrometer, scale [1.0, 0.518
 Channel_0/0/zarr.json         shape [174, 566, 1210], uint16, chunks [24, 568, 1216], refkv.stream hevc y
 Channel_0/0/c/0/0/0 … c/7/0/0 eight chunks of 24 pictures, the last of 6; chunk q decodes from picture 0
 Channel_1/…                   "reference", the same shape
-refkv_source/…                the mirror
+refkv_source/file             the file's 7,666,989 bytes, whole
 </pre></div>
 </div>
 </section>
@@ -898,7 +887,7 @@ image of its own. The root lists them.</p></li>
 <li><p><strong>The other attributes’ meanings.</strong> <code class="docutils literal notranslate"><span class="pre">channel_spec</span></code>, <code class="docutils literal notranslate"><span class="pre">image_size</span></code>, <code class="docutils literal notranslate"><span class="pre">objective</span></code>, <code class="docutils literal notranslate"><span class="pre">alignment_space</span></code>
 and the rest are recorded, not interpreted.</p></li>
 <li><p><strong>The time stamps.</strong> The pictures’ presentation times order the slices and mean nothing more;
-they are in the mirror, and no array holds them.</p></li>
+they are in the file’s bytes, and no array holds them.</p></li>
 <li><p><strong>Pictures of chroma.</strong> A channel of 4:2:0 or 4:2:2 pictures, which no public file has, is not
 zarrified (<a class="reference internal" href="#channels">§8.2</a>).</p></li>
 </ul>
@@ -931,9 +920,7 @@ HDF5, an H5J file among them.</p>
 <section id="channels">
 <span id="82-channels"></span><h3>8.2 Channels<a class="headerlink" href="#channels" title="Link to this heading">¶</a></h3>
 <p>A channel is each object <code class="docutils literal notranslate"><span class="pre">/Channels/Channel_&lt;n&gt;</span></code>, in order of <code class="docutils literal notranslate"><span class="pre">n</span></code>. It is zarrified unless one of
-these holds, checked in this order; the first that holds is its <strong>reason</strong> (<a class="reference internal" href="#the-root">§5.1</a>).
-A channel with one of the first four, whose bytes don’t read as an MP4 file, keeps its dataset’s
-<code class="docutils literal notranslate"><span class="pre">data</span></code> element (<a class="reference internal" href="#elements">§5.3</a>):</p>
+these holds, checked in this order; the first that holds is its <strong>reason</strong> (<a class="reference internal" href="#the-root">§5.1</a>):</p>
 <ul class="simple">
 <li><p>it is no dataset: <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">a</span> <span class="pre">dataset</span> <span class="pre">of</span> <span class="pre">bytes</span></code>;</p></li>
 <li><p>its data type is not <code class="docutils literal notranslate"><span class="pre">uint8</span></code>, or it has other than one dimension;</p></li>
@@ -1020,7 +1007,10 @@ each channel <code class="docutils literal notranslate"><span class="pre">/Chann
 <td><p>why its bytes are not read as an MP4 file (the first four reasons of <a class="reference internal" href="#channels">§8.2</a>), or null</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mp4</span></code></p></td>
-<td><p>the MP4 profile’s description of its bytes read as a file (<a class="reference internal" href="mp4.html#the-description"><span class="std std-ref">mp4.md §8.5</span></a>), each IR element it names (a track’s <code class="docutils literal notranslate"><span class="pre">trak</span></code> and <code class="docutils literal notranslate"><span class="pre">first</span></code>) the H5J file’s IR’s (<a class="reference internal" href="#elements">§5.3</a>), or null when <code class="docutils literal notranslate"><span class="pre">unread</span></code> is not</p></td>
+<td><p>the MP4 profile’s description of its bytes read as a file (<a class="reference internal" href="mp4.html#the-description"><span class="std std-ref">mp4.md §8.5</span></a>), each IR element it names (a track’s <code class="docutils literal notranslate"><span class="pre">trak</span></code> and <code class="docutils literal notranslate"><span class="pre">first</span></code>) the H5J file’s IR’s</p></td>
+</tr>
+<tr class="row-odd"><td><p>(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/h5j.md">design/source-models/h5j.md</a>), or null when <code class="docutils literal notranslate"><span class="pre">unread</span></code> is not</p></td>
+<td><p></p></td>
 </tr>
 </tbody>
 </table>

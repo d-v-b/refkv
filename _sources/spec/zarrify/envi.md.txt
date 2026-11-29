@@ -33,7 +33,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json#/attributes/refkv_zarrified/envi` | attribute | [`EnviRoot`](#type-enviroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`EnviArray`](#type-enviarray) | the data's values ([§4.1](#41-the-array)) |
 | `0/c/<c>/<y>/<x>` | chunk | [`EnviChunk`](#type-envichunk) or [`EnviGzipChunk`](#type-envigzipchunk) | every chunk of the array ([§8.5](#85-chunks)): an `EnviChunk` for a raw file, the one `EnviGzipChunk` for a gzip file |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror, a store IR ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s; the header file, held, is under `refkv_source/ir/held/**` |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | each file read that no other entry references whole ([conventions §8](../conventions.md#8-the-sources-bytes)): the header file, and the data file unless its one chunk references it whole |
 
 | placeholder | value |
 |---|---|
@@ -41,8 +41,8 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the header file's URL as
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the header file's URL as
 `source.url` (the object URL of its key in the store,
 [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) and its source metadata of
 [§5.1](#51-the-root) as the member `"envi"`. Its CMO is:
@@ -74,7 +74,7 @@ the spaces and tabs around it, is `ENVI`, in any case. Each later line is, in th
 | **blank** | is empty | nothing |
 | a **comment** | starts with `;` | the comment: the text after the `;`, without the spaces and tabs around it |
 | a **field** | holds `=`, and the text before the first `=`, without the spaces and tabs around it, is not empty | its **name**, that text in lower case (ASCII letters only), and its **value**, the text after the first `=`, without the spaces and tabs around it. A value that starts with `{` and does not end with `}` is **open**: the lines after it continue it |
-| any other | otherwise | nothing: such lines are not fields, and only the mirror keeps them ([§5.2](#52-the-ir-mirror)) |
+| any other | otherwise | nothing: such lines are not fields, and only the header file's bytes keep them ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 A name given twice keeps its last value, at its first place. A value open at the end of the header
 holds the lines to the end. These are the rules of VirtualiZarr's `ENVIParser`
@@ -193,8 +193,9 @@ header is wrong) is not detected: reading its chunk fails.
 
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes)) is an object with
 the members of [§5.1](#51-the-root), in that order, translated by
-[conventions §6](../conventions.md#6-source-metadata-as-json). Everything the files hold is on
-`refkv_source`, the input's **IR mirror** ([§5.2](#52-the-ir-mirror)).
+[conventions §6](../conventions.md#6-source-metadata-as-json). Everything else the files hold is in
+their bytes, which the hierarchy references under `refkv_source/objects/`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -214,39 +215,6 @@ the members of [§5.1](#51-the-root), in that order, translated by
 so that a reader who needs a hyperspectral image's wavelengths, its map projection or its band
 names finds them here, as the header wrote them. The other members are derived from them, so that a
 reader need not repeat the rules of [§3](#3-data-types) and [§4](#4-the-image).
-
-### 5.2 The IR mirror
-
-`refkv_source` is the input's **IR mirror** ([conventions §8](../conventions.md#8-the-ir-mirror)), a
-**store IR** ([conventions §8.9](../conventions.md#89-stores)) whose objects are the two files. Its
-leaves partition each object. The data file, which the chunks reference, is **described in
-place**: its bytes stay in the file, which is a source of the archive ([§8.5](#85-chunks)). The
-header file, which no chunk references, is **held**: the table holds its bytes
-(`refkv_source/ir/held`), so that the mirror alone rebuilds it.
-
-| object | key | in the mirror |
-|---|---|---|
-| the header file | its key | held |
-| the data file | its key ([§8.3](#83-the-data-file)) | described in place |
-
-The view, `refkv_source/tree`, shows the header's lines; the data and the gaps are not shown.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root ([conventions §8.1](../conventions.md#81-elements)), whose
-children are the objects; the paths below are relative to each object. Types are those of
-[conventions §8.6](../conventions.md#86-types).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `lines/<i>` | value | `ascii[k]` | in the header file: line `i`, its line end included (`k` bytes), the magic first |
-| `data` | data | | in the data file: `(o, B)` for a raw file, `o` the header offset; `(0, Z)`, the whole file of `Z` bytes, for a gzip file; its form `{"geometry": {"data_type": T, "shape": S}, "codec": {"interleave": I, "endian": e, "compression": "gzip", "skip": o}, "recipe": [["src", 0, null]]}`, `T` the header's `data type` code (not a Zarr data type, which is the projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), `S` the shape of `V` ([§4.1](#41-the-array)), `endian` present when the data type is larger than 1 byte, `compression` for a gzip file, and `skip` for a gzip file whose header offset is above 0 |
-| `gaps/<offset>` | gap | | in the data file: the header offset's bytes of a raw file |
-
-### 5.4 Equivalence
-
-The elements are determined by the files. Hierarchies of one input are compared entry for entry,
-`refkv_source` included ([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -305,7 +273,9 @@ Its array has the shape `[3, 4, 5]`, the chunk shape `[3, 1, 5]` and the codecs 
 "transpose", "configuration": {"order": [1, 0, 2]}}, {"name": "bytes", "configuration":
 {"endian": "big"}}]`. Its chunk `0/c/0/2/0`, the third line, is the range `(60, 30)` of
 `envi_bil_int16_big.img`: the line's 3 bands of 5 samples of 2 bytes, after the 2 lines before it.
-The archive's one url source is the data file's URL, and the root's `source.url` the header's.
+The archive's url sources are the data file's URL and the header's, and the root's `source.url` the
+header's. `refkv_source/objects/envi_bil_int16_big.hdr` and
+`refkv_source/objects/envi_bil_int16_big.img` reference the two files whole.
 
 ## 7. What the layout does not express
 
@@ -353,7 +323,7 @@ for ([§8.3](#83-the-data-file)), and the root's `source.url` is the header file
 | probes | one key a batch, in [§8.3](#83-the-data-file)'s order, until one exists; each optional, so one outside the scope is absent. When none exists, the input is rejected |
 | identity | the format records nothing that says which files belong together. So the profile checks what it can: that a raw data file is exactly the header offset and the array's bytes |
 | order | first use: the data file is source 0 |
-| reads and mirror | the header file whole, of at most 2^24 bytes, which the mirror holds; of the data file, only the first three bytes of a gzip file. The mirror's store IR describes the data file in place |
+| reads | the header file whole, of at most 2^24 bytes; of the data file, only the first three bytes of a gzip file |
 
 ### 8.1 The header file
 
@@ -432,11 +402,12 @@ outermost axis of `V`, of `l = b × s_1 × s_2` bytes:
 |---|---|---|---|
 | the stream | source range `(0, 0, Z)` | required | the whole data file, which the `gzip` codec inflates and the `refkv.skip` codec, when the header offset is above 0, then passes over the offset's bytes of ([§4.2](#42-gzip-files)) |
 
-The source table is one url source, source 0, the data file's object URL, its size pinned
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)). The header file is no source: the mirror
-holds it ([§5.2](#52-the-ir-mirror)). The output has no data source. `refkv_source` is the IR mirror
-([§5.2](#52-the-ir-mirror)). The archive has no other entries than the root's and the array's
-`zarr.json`, the array's chunks, and the mirror's.
+The source table is two url sources, each an object URL, its size pinned
+([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)): source 0, the data file's, and source 1,
+the header file's, which `refkv_source/objects/<k>` references whole
+([conventions §8](../conventions.md#8-the-sources-bytes)). The output has no data source. The
+archive has no other entries than the root's and the array's `zarr.json`, the array's chunks, and
+the references to the source's bytes.
 
 ### 8.6 Summary
 
@@ -456,7 +427,7 @@ members:
 | `elements` | the IR's elements |
 | `objects` | the IR's objects |
 | `listingRequests` | the files opened beyond the header file |
-| the run's counts | the other members the run gives (`reads`, `folded`, ...) |
+| the run's counts | the other members the run gives (`reads`, ...) |
 
 ### 8.7 The description
 
@@ -478,7 +449,7 @@ codecs, the chunk shape and the fill value ([§4.1](#41-the-array)) and the root
 | `data_type` | the `data type` field's code, an integer of [§3](#3-data-types)'s table |
 | `byte_order`, `header_offset`, `file_compression` | the fields' integers, each 0 where the header has no such field |
 | `data_range` | `[start, length]`, the data's range in the data file ([§8.4](#84-the-data)): `[o, B]` for a raw file, `[0, Z]` for a gzip file |
-| `elements` | the ids of IR elements ([§5.3](#53-elements)): `header`, the header file's object, which keys the stored array, and `data`, the data file's `data` element, its one unit |
+| `elements` | the ids of IR elements ([ENVI's source model](../../design/source-models/envi.md#elements)): `header`, the header file's object, which keys the stored array, and `data`, the data file's `data` element, its one unit |
 
 The projection reads the data type and its bytes from `data_type` by [§3](#3-data-types)'s
 table, the axes' stored order and the `transpose` order from `interleave`, the `bytes` codec's
@@ -486,4 +457,4 @@ endianness from `byte_order`, the gzip codecs from `file_compression` and `heade
 the chunks from the sizes and `data_range` ([§4.1](#41-the-array), [§8.5](#85-chunks)).
 
 The parser still makes one decision of the output: the IR's `data` element's form names the
-Zarr data type ([§5.3](#53-elements)).
+Zarr data type ([ENVI's source model](../../design/source-models/envi.md#elements)).

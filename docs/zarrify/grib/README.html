@@ -517,8 +517,9 @@ group names the grid file that does, by its UUID.</p></li>
 <li><p><strong>Georeferencing:</strong> the GeoZarr <code class="docutils literal notranslate"><span class="pre">proj:wkt2</span></code> (the CRS, on the file’s Earth shape) and
 <code class="docutils literal notranslate"><span class="pre">spatial:transform</span></code>, as for Sentinel-2, where the grid’s points are evenly spaced.</p></li>
 <li><p><strong>Source metadata:</strong> the count of messages and fields, the index the run used, and the fields
-that are not presented, with their reasons, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.grib</span></code>. Every message’s
-sections are in the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, from which the file is rebuilt byte for byte.</p></li>
+that are not presented, with their reasons, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.grib</span></code>. The GRIB file and
+every index file the run read are referenced under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, so every message’s
+sections are read from the file itself.</p></li>
 </ul>
 <p><strong>Packings.</strong> Simple (5.0), complex (5.2), complex with spatial differencing (5.3, NOAA’s), IEEE
 floats (5.4), JPEG 2000 (5.40, which NOAA’s RAP uses), PNG (5.41) and CCSDS (5.42, ECMWF’s).</p>

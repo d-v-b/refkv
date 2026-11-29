@@ -496,7 +496,7 @@ under this convention, and the profile rejects it.</p>
 <p>Every convention is held to reconstruction and efficiency (conventions, introduction). For
 LIF this means: every block the file holds (the XML header, every memory block with its ID and
 data, those of no image included) and the bytes after the last block can be rebuilt from the
-hierarchy, byte for byte (its IR mirror, <a class="reference internal" href="#the-ir-mirror">§5.3</a>); each image’s elements of
+hierarchy, byte for byte (it references the source’s bytes, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); each image’s elements of
 the XML, its dimensions and channels, are on its group as JSON; and no document grows with the
 number of planes: an image’s documents grow with its dimensions and channels only, which the
 profile bounds (<a class="reference internal" href="#rejection">the profile §7.3</a>).</p>
@@ -534,7 +534,7 @@ series each:</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;lif&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, or a project’s named document’s object URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;lif&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, or a project’s named document’s object URL; <code class="docutils literal notranslate"><span class="pre">source.size</span></code> a file’s size, not a project’s</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/lif</span></code></p></td>
 <td><p>attribute</p></td>
@@ -581,10 +581,20 @@ series each:</p>
 <td><p><a class="reference internal" href="#type-lifchunk"><code class="docutils literal notranslate"><span class="pre">LifChunk</span></code></a></p></td>
 <td><p>a band of a plane (<a class="reference internal" href="#image-arrays">§4.3</a>); every chunk is present</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.3</a>): its elements are <a class="reference internal" href="#elements">§5.4</a>’s; the convention writes no arrays of its own under it (a LAS X project’s LOFs that no image’s chunks reference are chunks under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, <a class="reference internal" href="#the-siblings">§8.2</a>)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>the source metadata node of a LAS X project (<a class="reference internal" href="#las-x-documents">§8</a>), when it has source metadata: <code class="docutils literal notranslate"><span class="pre">{&quot;empty&quot;:</span> <span class="pre">E}</span></code>, present when a file read is empty (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); the convention writes no arrays of its own under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></span></a></p></td>
+<td><p>a LIF, LOF or LIFEXT file’s bytes, whole, <code class="docutils literal notranslate"><span class="pre">Z</span></code> its size; present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0 (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code></span></a></p></td>
+<td><p>of a LAS X project, each document and LOF read (<a class="reference internal" href="#the-siblings">§8.2</a>) whose size is not 0 and that no other entry references whole, <code class="docutils literal notranslate"><span class="pre">k</span></code> its key escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -609,9 +619,10 @@ series each:</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with the source metadata of
-<a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;lif&quot;</span></code>. Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with the source metadata of
+<a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;lif&quot;</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has source metadata,
+of a LAS X project (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b099ab1f-f9d4-4276-9006-9ff1193a34b2"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/lif/schema.json"</span><span class="p">,</span>
@@ -734,7 +745,7 @@ digits of a value at most 2^53 − 1; its <strong>decimal</strong> is that value
 the file’s own, its folders, and its images. An <strong>image</strong> is an element with a path
 <code class="docutils literal notranslate"><span class="pre">Data/Image</span></code>; the images are numbered <code class="docutils literal notranslate"><span class="pre">k</span></code> from 0 in document order. An element with no image,
 such as a folder, or FLIM data (<code class="docutils literal notranslate"><span class="pre">Data/SingleMoleculeDetection</span></code>), has no layout: its memory
-block is kept as bytes (<a class="reference internal" href="#elements">§5.4</a>).</p>
+block is in the file’s bytes only (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <p>An image’s <strong>path</strong> is the attribute <code class="docutils literal notranslate"><span class="pre">Name</span></code> of each element from the file’s own element to the
 image, in that order (an element without one: <code class="docutils literal notranslate"><span class="pre">null</span></code>). Its memory block is named by the
 attribute <code class="docutils literal notranslate"><span class="pre">MemoryBlockID</span></code> of its first child <code class="docutils literal notranslate"><span class="pre">Memory</span></code>, which MUST be present: the memory block
@@ -911,7 +922,7 @@ image, if it has one, whatever its XML’s <code class="docutils literal notrans
 <code class="docutils literal notranslate"><span class="pre">&lt;LMSDataContainerHeader</span> <span class="pre">Version=&quot;2&quot;&gt;&lt;Element&gt;</span></code> followed by that XML and the end tags of those
 elements, so its image’s path is <code class="docutils literal notranslate"><span class="pre">[null]</span></code>, and it has no <code class="docutils literal notranslate"><span class="pre">Name</span></code> or <code class="docutils literal notranslate"><span class="pre">UniqueID</span></code>.</p>
 <p>A LOF of no image is accepted. LAS X writes one beside a frame image, of a <code class="docutils literal notranslate"><span class="pre">SimpleListInMemory</span></code>:
-its output is the root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</p>
+its output is the root and <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>.</p>
 </section>
 <section id="lifext-files">
 <span id="26-lifext-files"></span><h3>2.6 LIFEXT files<a class="headerlink" href="#lifext-files" title="Link to this heading">¶</a></h3>
@@ -1061,16 +1072,16 @@ range of its block, or for padded rows the ranges of its rows, and holds at most
 <td><p>for each series</p></td>
 <td><p>series <code class="docutils literal notranslate"><span class="pre">s</span></code>, an image (<a class="reference internal" href="#id1">§4.2</a>, <a class="reference internal" href="#image-arrays">§4.3</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></p></td>
-<td><p>always</p></td>
-<td><p>the source metadata (<a class="reference internal" href="#source-metadata">§5</a>)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>a LAS X project’s source metadata node has a member</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">{&quot;empty&quot;:</span> <span class="pre">E}</span></code>, present when a file read is empty (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>The <strong>series</strong> are the fields of the images, numbered from 0: image 0’s fields in order, then
 image 1’s, and so on. A file without images (only folders, or FLIM data) is accepted: its
-output is the root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</p>
+output is the root and <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>.</p>
 </section>
 <section id="id1">
 <span id="42-images"></span><h3>4.2 Images<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
@@ -1349,7 +1360,8 @@ or shows the merged image.</p>
 </tbody>
 </table>
 </div>
-<p>Everything else is on the images and on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</p>
+<p>Everything else is on the images, or in the source’s bytes, which the hierarchy references under
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="the-images">
 <span id="52-the-images"></span><h3>5.2 The images<a class="headerlink" href="#the-images" title="Link to this heading">¶</a></h3>
@@ -1461,107 +1473,8 @@ dimensions’ <code class="docutils literal notranslate"><span class="pre">DimID
 </table>
 </div>
 <p>The rest of the XML header (the experiment, the hardware settings, time stamps, LUTs and every
-other attachment) is in the IR mirror, with every byte of the file.</p>
-</section>
-<section id="the-ir-mirror">
-<span id="53-the-ir-mirror"></span><h3>5.3 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>). The IR’s elements (the LIF <strong>source
-model</strong>) are below; nothing is left out: the XML header, every memory block (an image’s or not,
-of size 0 or not) and the tail.</p>
-</section>
-<section id="elements">
-<span id="54-elements"></span><h3>5.4 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>); <code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span></code> is a decimal name index.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the header block</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">header/fields</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{test:&lt;u4,length:&lt;u4,magic:u1,characters:&lt;u4}</span></code></p></td>
-<td><p>its fixed part</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">header/xml</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">utf16[2c]</span></code></p></td>
-<td><p>the XML header, when <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">&gt;</span> <span class="pre">0</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">versions</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{magic:u1,version:&lt;u4,magic2:u1,version2:&lt;u4}</span></code></p></td>
-<td><p>a LOF’s version fields (<a class="reference internal" href="#leica-object-files">§2.5</a>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">blocks/&lt;i&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>memory block <code class="docutils literal notranslate"><span class="pre">i</span></code> (<a class="reference internal" href="#blocks">§2.1</a>, and a LOF’s one, <code class="docutils literal notranslate"><span class="pre">i</span></code> = 0)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">blocks/&lt;i&gt;/fields</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{test:&lt;u4,length:&lt;u4,magic:u1,size:&lt;u4,magic2:u1,characters:&lt;u4}</span></code> (a LIF file of version 1), or with <code class="docutils literal notranslate"><span class="pre">size:&lt;u8</span></code> (a LIF file of version 2, a LIFEXT file); <code class="docutils literal notranslate"><span class="pre">{magic:u1,size:&lt;u8}</span></code> (a LOF)</p></td>
-<td><p>its fixed part</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">blocks/&lt;i&gt;/id</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">utf16[2m]</span></code></p></td>
-<td><p>its ID, when <code class="docutils literal notranslate"><span class="pre">m</span> <span class="pre">&gt;</span> <span class="pre">0</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">blocks/&lt;i&gt;/data</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>an image’s block’s data, when <code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>: form <code class="docutils literal notranslate"><span class="pre">{&quot;geometry&quot;:</span> <span class="pre">{&quot;image&quot;:</span> <span class="pre">k},</span> <span class="pre">&quot;codec&quot;:</span> <span class="pre">{&quot;endian&quot;:</span> <span class="pre">&quot;little&quot;},</span> <span class="pre">&quot;recipe&quot;:</span> <span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]}</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">blocks/&lt;i&gt;/data</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[D]</span></code></p></td>
-<td><p>any other block’s data, when <code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">&gt;</span> <span class="pre">0</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">description</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a LOF’s XML block</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">description/fields</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{test:&lt;u4,length:&lt;u4,magic:u1,characters:&lt;u4}</span></code></p></td>
-<td><p>its fixed part</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">description/xml</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">utf16[2c]</span></code></p></td>
-<td><p>its XML, when <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">&gt;</span> <span class="pre">0</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tail</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>the tail, when not empty</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-<section id="equivalence">
-<span id="55-equivalence"></span><h3>5.5 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
+other attachment) is in the source’s bytes, which the hierarchy references at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>,
+or, of a LAS X project, its objects’ under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 </section>
 <section id="example">
@@ -1576,7 +1489,7 @@ root:</p>
 <span class="w">  </span><span class="nt">"attributes"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"ome"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"0.5"</span><span class="p">,</span><span class="w"> </span><span class="nt">"bioformats2raw.layout"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"zarr_conventions"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"(the CMO of §1)"</span><span class="p">],</span>
-<span class="w">    </span><span class="nt">"refkv_zarrified"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lif"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/g.lif"</span><span class="p">},</span><span class="w"> </span><span class="nt">"lif"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">}}</span>
+<span class="w">    </span><span class="nt">"refkv_zarrified"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"lif"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/g.lif"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">4523</span><span class="p">},</span><span class="w"> </span><span class="nt">"lif"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">}}</span>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </pre></div>
@@ -1721,8 +1634,8 @@ rejects, and neither does what only the source metadata reads.</p>
 </table>
 </div>
 <p>The walk stops at 2^20 blocks without rejecting. Every document is then bounded: the root’s by
-its one member, each image’s by its element’s attributes, at most 16 dimensions and 1024
-channels, and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s by the mirror’s budgets (<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>).</p>
+its one member, and each image’s by its element’s attributes, at most 16 dimensions and 1024
+channels.</p>
 </section>
 <section id="chunk-references">
 <span id="74-chunk-references"></span><h3>7.4 Chunk references<a class="headerlink" href="#chunk-references" title="Link to this heading">¶</a></h3>
@@ -1780,7 +1693,7 @@ the T and Z dimensions (<a class="reference internal" href="#axes-and-fields">§
 </tr>
 <tr class="row-even"><td><p><strong>FLIM</strong> raw data</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">SingleMoleculeDetection</span></code> elements, photon arrival histograms</p></td>
-<td><p>has no image: its blocks are kept as bytes in the mirror</p></td>
+<td><p>has no image: its blocks are in the file’s bytes only</p></td>
 </tr>
 </tbody>
 </table>
@@ -1807,8 +1720,8 @@ samples. The channel order is the bytes’ order (<code class="docutils literal 
 <code class="docutils literal notranslate"><span class="pre">ChannelTag</span></code>’s colors, as the CZI convention keeps its subblocks’ B, G, R order.</p></li>
 <li><p><strong>Mosaics.</strong> Not stitched; each tile is an image with its stage position in its source
 metadata (<a class="reference internal" href="#mosaics">§4.4</a>), as CZI keeps each overlapping tile.</p></li>
-<li><p><strong>Metadata.</strong> Nothing is lost: the XML header and every block are in the mirror, byte for
-byte, and each image’s element, memory, dimensions and channels are on its group as text, as
+<li><p><strong>Metadata.</strong> Nothing is lost: the XML header and every block are in the file’s bytes, which the
+hierarchy references whole, and each image’s element, memory, dimensions and channels are on its group as text, as
 the XML writes them, so that no number changes in a translation.</p></li>
 <li><p><strong>LIFEXT files of several parents.</strong> A LIFEXT file has a <code class="docutils literal notranslate"><span class="pre">ChildrenOf</span></code> for each image of the LIF
 file it adds to, as public files do, and each gives images here. liffile reads only the first.</p></li>
@@ -1825,7 +1738,7 @@ channels that are neither planar nor interleaved cannot be referenced as chunks,
 rejected.</p></li>
 <li><p><strong>LAS X documents.</strong> A project’s documents describe the images a LIF file’s XML header describes, so its
 output has the layout of a LIF file’s, and its images their paths in the same tree. The documents are read
-whole and kept in the mirror. A LOF gives what its document does, and LAS X writes both the same; the
+whole, and referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>. A LOF gives what its document does, and LAS X writes both the same; the
 profile reads a LOF’s for the layout, so that a project and a LOF of it give one image. <a class="reference internal" href="#the-siblings">§8.2</a>
 lists the rest.</p></li>
 </ul>
@@ -1902,8 +1815,8 @@ element that is an image or not. Any other entries name nothing the profile read
 <tr class="row-even"><td><p>order</p></td>
 <td><p>first use</p></td>
 </tr>
-<tr class="row-odd"><td><p>reads and mirror</p></td>
-<td><p>a document is read whole and <strong>held</strong>, with one child <code class="docutils literal notranslate"><span class="pre">xml</span></code>, of type <code class="docutils literal notranslate"><span class="pre">xml</span></code>, its whole extent. A LOF is read as <a class="reference internal" href="#reading">§7.2</a> says, and <strong>described in place</strong>, its <a class="reference internal" href="#elements">§5.4</a> elements under its object; a LOF that no image’s chunks reference, as beside a frame image, is also referenced whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;key&gt;</span></code> (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>), which makes it a source. Nothing is read of what no document names</p></td>
+<tr class="row-odd"><td><p>reads</p></td>
+<td><p>a document is read whole. A LOF is read as <a class="reference internal" href="#reading">§7.2</a> says. Each is referenced whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Nothing is read of what no document names</p></td>
 </tr>
 </tbody>
 </table>
@@ -1934,7 +1847,7 @@ S3 stores are not listed for this today.</p>
 <tbody>
 <tr class="row-even"><td><p>a document</p></td>
 <td><p>2^27 bytes</p></td>
-<td><p>its parse, and its bytes in the mirror</p></td>
+<td><p>its parse</p></td>
 </tr>
 <tr class="row-odd"><td><p>the documents of an input</p></td>
 <td><p>2^28 bytes in total</p></td>
@@ -1955,7 +1868,7 @@ S3 stores are not listed for this today.</p>
 </tbody>
 </table>
 </div>
-<p>A document’s or LOF’s limits are the store run’s besides: its reads (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>).</p>
+<p>A document’s or LOF’s limits are the store run’s besides: its reads (<a class="reference internal" href="../zarrify.html#sources-beside-the-input"><span class="std std-ref">zarrify §1.9</span></a>, <strong>Bounds</strong>).</p>
 </section>
 <section id="id2">
 <span id="84-the-images"></span><h3>8.4 The images<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
@@ -1972,8 +1885,8 @@ counts from <code class="docutils literal notranslate"><span class="pre">B</span
 <p>Any other image element is <strong>not presented</strong>, and is recorded on the root
 (<a class="reference internal" href="#the-root">§5.1</a>) with its reason. That is an image in TIFF, JPEG, PNG or BMP <code class="docutils literal notranslate"><span class="pre">Frame</span></code>s, an image of
 several <code class="docutils literal notranslate"><span class="pre">Block</span></code>s, an image whose <code class="docutils literal notranslate"><span class="pre">Block</span></code> is not of a LOF, and one whose <code class="docutils literal notranslate"><span class="pre">Memory</span></code> names no file. Its
-document is still in the mirror, as is every other element, so nothing about it is lost but the
-reference to its pixels. A later version MAY present an uncompressed TIFF frame: a frame’s <code class="docutils literal notranslate"><span class="pre">Size</span></code> is the
+document is still referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, as is every other object read, so
+nothing about it is lost but the reference to its pixels. A later version MAY present an uncompressed TIFF frame: a frame’s <code class="docutils literal notranslate"><span class="pre">Size</span></code> is the
 plane’s, and its <code class="docutils literal notranslate"><span class="pre">Offset</span></code> where the plane falls in the image, so it needs each TIFF’s strips read, and one
 file for each plane at worst.</p>
 <p>The references of an image are ranges of its LOF’s object, named by object URL
@@ -2039,7 +1952,7 @@ of its documents and LOFs, <a class="reference internal" href="#the-description-
 <p>A memory block is an object: <code class="docutils literal notranslate"><span class="pre">offset</span></code>, where it starts; <code class="docutils literal notranslate"><span class="pre">id</span></code>, its ID’s text (null when it is not
 well-formed UTF-16, and for a LOF’s one block, which has no ID field); <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">D</span></code>, its data’s size;
 and <code class="docutils literal notranslate"><span class="pre">data</span></code>, the offset of its data. Its IR struct is <code class="docutils literal notranslate"><span class="pre">blocks/&lt;i&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">i</span></code> its index in <code class="docutils literal notranslate"><span class="pre">blocks</span></code>
-(<a class="reference internal" href="#elements">§5.4</a>).</p>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements">design/source-models/lif.md</a>).</p>
 <p>An image is an object:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">

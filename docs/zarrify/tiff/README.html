@@ -491,8 +491,7 @@ conversion that duplicates hundreds of gigabytes.</p>
 <p>refkv reads the TIFF’s image file directories and, for OME-TIFF, its OME-XML,
 and writes an archive in which every Zarr chunk is one tile of the file. A
 487 MB, 9-level OME-TIFF from the IDR became a 624 KB archive in a few
-seconds (at spec/zarrify.md revision 16, before the archive held the file’s IR
-mirror); the tiles are read from the IDR’s server only when a reader asks
+seconds (at spec/zarrify.md revision 16); the tiles are read from the IDR’s server only when a reader asks
 for them.</p>
 <p>TIFF files are zarrified by refkv’s Rust core,
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-ir">rust/refkv-ir</a>, the same code in Python and (built
@@ -548,15 +547,12 @@ zstd), get the data type’s whole range (0 to 255 for 8-bit data). A float
 image whose windows cannot be sampled, or one with more than 64 channels,
 has no <code class="docutils literal notranslate"><span class="pre">omero</span></code>.</p></li>
 <li><p><strong>Metadata:</strong> the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.tiff</span></code> holds the byte order and
-whether the file is BigTIFF. Everything else is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the
-file’s IR mirror (<a class="reference internal" href="../../../spec/conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>):
-a table under <code class="docutils literal notranslate"><span class="pre">refkv_source/ir/</span></code> that accounts for every byte of the file
-(every tag of every IFD, SubIFDs and EXIF IFDs included, every tile, and
-the gaps between them), so that the file can be rebuilt from it and the
-file’s bytes, and a JSON view of it under <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>, where the
-tags are at <code class="docutils literal notranslate"><span class="pre">ifds/&lt;i&gt;/tags/&lt;tag&gt;</span></code>. A value of more than 1024 bytes, such
-as most OME-XML documents or a long Aperio description (tag 270), is not
-copied into the view: the view points to it in the file.</p></li>
+whether the file is BigTIFF. The archive
+references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../../../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), so
+everything else (every tag of every IFD, SubIFDs and EXIF IFDs included,
+such as an OME-XML document or an Aperio description, tag 270) is read from
+the file itself.</p></li>
 </ul>
 <section id="jpeg-tiled-slides-aperio-svs">
 <h3>JPEG-tiled slides (Aperio SVS)<a class="headerlink" href="#jpeg-tiled-slides-aperio-svs" title="Link to this heading">¶</a></h3>
@@ -581,16 +577,15 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 <p>The outputs below were recorded at spec/zarrify.md revision 16
 (<a class="reference internal" href="../README.html#formats"><span class="std std-ref">overview</span></a>). The summary line now also has the
 members <code class="docutils literal notranslate"><span class="pre">planner</span></code> (the read planner’s counts of batches, ranges and
-requests), <code class="docutils literal notranslate"><span class="pre">elements</span></code> (the size of the file’s IR) and <code class="docutils literal notranslate"><span class="pre">folded</span></code> (how the
-mirror’s table was folded), shown as <code class="docutils literal notranslate"><span class="pre">…</span></code> here: their values were not
-measured again.</p>
+requests) and <code class="docutils literal notranslate"><span class="pre">elements</span></code> (the size of the file’s IR), shown as <code class="docutils literal notranslate"><span class="pre">…</span></code> here:
+their values were not measured again.</p>
 <p>An OME-TIFF from IDR study idr0096 (487 MB, 9 levels, JPEG 2000 tiles; CC BY
 4.0), from the <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus</a>’s
 idr0096 set:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span><span class="s2">"https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant/20210609-ftp-ome-tiffs/4000_d11_m5_LT_2%20(20x_01).ome.tiff"</span><span class="w"> </span>idr0096.vzip
 </pre></div>
 </div>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 39916, 32625], [3, 19958, 16312], [3, 9979, 8156], [3, 4989, 4078], [3, 2494, 2039], [3, 1247, 1019], [3, 623, 509], [3, 311, 254], [3, 155, 127]], "references": 5037, "planner": {…}, "elements": …, "folded": {…}}
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 39916, 32625], [3, 19958, 16312], [3, 9979, 8156], [3, 4989, 4078], [3, 2494, 2039], [3, 1247, 1019], [3, 623, 509], [3, 311, 254], [3, 155, 127]], "references": 5037, "planner": {…}, "elements": …}
 </pre></div>
 </div>
 <p>This took 5 s and wrote a 624 KB archive (at revision 16). Read it with zarr-python:</p>
@@ -619,7 +614,7 @@ idr0096 set:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://openslide.cs.cmu.edu/download/openslide-testdata/Aperio/CMU-1-Small-Region.svs<span class="w"> </span>CMU-1-Small-Region.vzip
 </pre></div>
 </div>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 2967, 2220]], "references": 130, "planner": {…}, "elements": …, "folded": {…}}
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 2967, 2220]], "references": 130, "planner": {…}, "elements": …}
 </pre></div>
 </div>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">zarr</span>
@@ -648,7 +643,7 @@ For a plain 2048 × 1536 <code class="docutils literal notranslate"><span class=
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>plain.tif<span class="w"> </span>plain.vzip
 </pre></div>
 </div>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "tiff", "axes": ["y", "x"], "levels": [[1536, 2048]], "references": 12, "planner": {…}, "elements": …, "folded": {…}}
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "tiff", "axes": ["y", "x"], "levels": [[1536, 2048]], "references": 12, "planner": {…}, "elements": …}
 </pre></div>
 </div>
 <p><strong>In the browser.</strong> The live demo zarrifies the same OME-TIFF and opens it
@@ -768,18 +763,14 @@ took 17 range requests in the browser.)</p></li>
 <li><p>Reading a chunk is one range request for one tile. For JPEG tiles the
 shared header is in the archive, so it costs no request.</p></li>
 <li><p>The archive grows with the number of tiles: CMU-1.svs (24,813 tiles,
-178 MB) gave a 3.4 MB archive, in 10 s, at revision 16. The IR mirror
-stores long runs of tiles as one row of its table, whose offsets and byte
-counts it reads from the TIFF’s own TileOffsets and TileByteCounts.</p></li>
+178 MB) gave a 3.4 MB archive, in 10 s, at revision 16.</p></li>
 </ul>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">js/test/tiff/verify.py</span></code> zarrifies each synthetic file with the browser
 code (the Rust core as WebAssembly), reads every level back through
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and compares it with tifffile; it also rebuilds
-each file from its archive’s IR mirror and checks that it is the file, byte
-for byte. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
+<code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and compares it with tifffile. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
 (<a class="reference internal" href="../README.html#the-implementations-agree"><span class="std std-ref">overview</span></a>) on the 73 synthetic
 files (including inputs to reject), the 205 OME-TIFFs of idr0096 and the 4
 SVS slides of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus_tiff.txt</a>:

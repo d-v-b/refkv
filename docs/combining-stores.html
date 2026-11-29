@@ -557,7 +557,9 @@ again from its keys.</p></li>
 <ul>
 <li><p>an array owns everything below it;</p></li>
 <li><p>any other key not under an array is dropped: a chunk left under a group by an
-overlay, or a stray file at the root;</p></li>
+overlay, or a stray file at the root; but the keys below a group’s <code class="docutils literal notranslate"><span class="pre">refkv_source/</span></code>,
+which reference the bytes a refkv hierarchy was made from
+(<a class="reference internal" href="../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), stay;</p></li>
 <li><p>a group is added wherever a node’s parent is missing, in that node’s Zarr
 version.</p></li>
 </ul>

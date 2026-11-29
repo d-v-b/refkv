@@ -33,7 +33,9 @@ procedure and points into this guide.
 
 A profile works in two stages. A parser reads the input into an **IR**, which
 describes the source as found, and a projection builds the hierarchy from it.
-[conventions §8](../spec/conventions.md#8-the-ir-mirror) has the IR's rules.
+The IR is internal: no output holds it.
+[design/IR.md](../design/IR.md) has its rules, and each format's elements, its
+source model, are in `design/source-models/<p>.md`.
 [spec/stored-array.md](../spec/stored-array.md) says how the IR describes each
 array the source stores, and
 [design/ARCHITECTURE.md §3](../design/ARCHITECTURE.md#3-proposal-an-intermediate-representation)
@@ -248,15 +250,21 @@ and [§5](../spec/conventions.md#5-units).
 - Defaults are not data: a unit the file never states is not written
   ([TECHNIQUES §3](../spec/TECHNIQUES.md#3-axes-grids-and-coordinates)).
 
-**Source metadata and the IR mirror.** See
+**Source metadata and the source's bytes.** See
 [conventions §6](../spec/conventions.md#6-source-metadata-as-json),
 [§7](../spec/conventions.md#7-source-values-as-arrays) and
-[§8](../spec/conventions.md#8-the-ir-mirror).
+[§8](../spec/conventions.md#8-the-sources-bytes).
 - The hierarchy must let a reader "recover all the information of the
   source": every header field, every key and every comment, as written.
-- The IR mirror rebuilds the file's non-data bytes exactly. NRRD's detached
-  header had to go into the mirror because no chunk references it, which a CI
-  crash revealed.
+  What the convention does not present, a reader reads from the source's
+  bytes, which every output references under `refkv_source`: a file whole at
+  `refkv_source/file`, a store's objects that no other entry references whole
+  under `refkv_source/objects/`.
+- The IR's leaves must partition the source: the core checks every IR it
+  finishes (`rust/refkv-ir/src/check.rs`), and
+  `rust/refkv-ir/tests/partition.rs` rebuilds every fixture from its IR's
+  leaves, byte for byte. A parser that leaves bytes out (a gap, padding)
+  fails them.
 - Metadata goes wrong silently. IMS channel colors came out white until the
   lookup table was read ([#46](https://github.com/d-v-b/refkv/pull/46)).
   [#131](https://github.com/d-v-b/refkv/pull/131) found integers past 2^53
@@ -338,7 +346,7 @@ good models.
   - the source's fields (a table of field, offset, type and meaning);
   - data types;
   - the arrays;
-  - source metadata and the IR mirror;
+  - source metadata;
   - an annotated example;
   - "What the layout does not express" (informative). On MRC, writing this
     section surfaced cell angles, symmetry and per-section tilt records, and
@@ -403,7 +411,7 @@ registry. Add:
 - `src/<m>.rs` (where `<m>` is the name with `-` as `_`):
   - a `pub struct Profile` implementing `FileProfile` (`src/run.rs`: `detect`,
     `parser`, `project` (from the IR, the parser's description and the run's `out::Chunking`),
-    and optionally `reads`, `mirrored`, `whole`, `summary_counts`);
+    and optionally `reads`, `whole`, `summary_counts`);
   - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`;
 - `src/project/<m>.rs`, the projection to the Zarr layout;
 - `src/<m>/stored.rs`, which builds the stored-array descriptions, their codec
@@ -411,7 +419,9 @@ registry. Add:
   passes them to `Ir::describe` once its IR is finished
   ([stored-array §6](../spec/stored-array.md#6-in-the-ir)). `src/mrc/stored.rs`
   is a small model;
-- `schema/<p>.json`, the source model;
+- `schema/<p>.json`, the source model's JSON Schema, and its prose in
+  `design/source-models/<p>.md` (the format's document in `spec/zarrify/` has no
+  section on the IR);
 - `tests/<m>.rs`, which includes the reject tests that `build.rs` generates
   from the reject table ([§6](#6-fixtures-tests-and-verification)).
 
@@ -567,7 +577,7 @@ fork lacks has no view there until the fork has it.
 
 A store's source is a listing of objects, not one byte stream
 ([zarrify §1.4](../spec/zarrify.md#14-store-inputs),
-[conventions §8.9](../spec/conventions.md#89-stores)). Its registry entry has `kind`
+[design/IR.md §4](../design/IR.md#4-store-irs)). Its registry entry has `kind`
 `store`, or `both` when it has a file form too, and the generated classes follow:
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
@@ -578,14 +588,14 @@ In the core, and in place of
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed"}` as the entry's `store_run`, which adds it to the `StoreFormat` that `build.rs`
   generates, and `store_parser` in `src/<m>.rs` ([§5.3](#53-the-hosts));
-- the projection in `src/project/<m>.rs`, with `store_project`, and in `kept`
-  (`src/project/store.rs`) the members it records beside the mirror.
+- the projection in `src/project/<m>.rs`, with `store_project`.
 
-Decide what each object is in the IR: **held**, with its bytes in the mirror, as for
-a document the profile reads; **described in place**, as for a file whose bytes stay
-at its URL; or **referenced** whole. An object nothing else uses goes under
-`refkv_source/objects/`
-([zarrify §1.4](../spec/zarrify.md#14-store-inputs)).
+Decide what each object is in the IR
+([design/IR.md §4](../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,
+as for a document the profile reads; **described in place**, as for a file read in
+ranges; or **referenced** whole. Whatever it is in the IR, an object that no other
+entry of the output references whole goes under `refkv_source/objects/`
+([conventions §8](../spec/conventions.md#8-the-sources-bytes)).
 
 The hosts register it by hand:
 

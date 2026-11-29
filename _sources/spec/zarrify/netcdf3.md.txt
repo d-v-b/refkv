@@ -35,7 +35,7 @@ metadata.
 | `zarr.json` | group | the file ([§2](#2-the-hierarchy)): its attributes, and the declaration with the root's source metadata ([§6.1](#61-the-root)) |
 | `<name>/zarr.json` | array | a variable ([§3](#3-variables)), with its attributes and its source metadata ([§6.2](#62-variables)) |
 | `<name>/c/<coords>`, `<name>/c` | chunk | a chunk of a variable's array ([§3.2](#32-chunks)); `<name>/c` for a variable of rank 0 |
-| `refkv_source/**` | subtree | the IR mirror ([§6.3](#63-the-ir-mirror)) |
+| `refkv_source/file` | object | the file's bytes, whole: the reference `(0, 0, Z)`, `Z` the file's size, present when `Z` is not 0 ([the source's entries](../conventions.md#table-source)) |
 
 | placeholder | value |
 |---|---|
@@ -45,7 +45,7 @@ metadata.
 ## 1. Declaration
 
 The root and every variable's array declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), and so does `refkv_source`. Its CMO is:
+([conventions §11.2](../conventions.md#112-declaration)). Its CMO is:
 
 ```json
 {
@@ -74,8 +74,8 @@ reserves), without `/`, and not `refkv_source` (reason `reserved`); otherwise it
 presented (reason `duplicate`). netCDF-C refuses to write a name that is empty, `.`, `..`, not
 UTF-8, holds `/` or repeats another, so a file that has one was written by other software; it
 writes `zarr.json`, a name starting with `__` and `refkv_source`. A variable not
-presented is listed in the root's source metadata ([§6.1](#61-the-root)), and its bytes stay in the
-IR mirror.
+presented is listed in the root's source metadata ([§6.1](#61-the-root)), and its bytes are in the
+file's, at `refkv_source/file`.
 
 ## 3. Variables
 
@@ -169,7 +169,7 @@ number is the base64 of the 8 little-endian bytes of its value as a binary64; on
 integer type, one integer is the integer, and so is one float whose value is an integer. Any other
 `_FillValue` is not presented (reason `fill_value`): one of several values, a float that is not an
 integer (xarray-data's `eraint_uvz.nc` gives `int16` variables a `_FillValue` of NaN), and any on an
-`NC_CHAR` variable, for which that backend decodes none. The header in the IR mirror still holds it,
+`NC_CHAR` variable, for which that backend decodes none. The header, in the file's bytes, still holds it,
 and the array's fill value is still the `_FillValue` where it is one value of the variable's type
 ([§3](#3-variables)). A global attribute `_FillValue` is presented as any other.
 
@@ -178,6 +178,9 @@ When two attributes of a node have one name, the first is presented. An attribut
 node's source metadata.
 
 ## 6. Source metadata
+
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 6.1 The root
 
@@ -203,25 +206,6 @@ variable list, from 0; `type`, its type's name; `record`, `true` for a record va
 header's offset of its data; `vsize`, the header's `vsize`; and `attributes` and
 `unpresented_attributes` as the root's.
 
-### 6.3 The IR mirror
-
-`refkv_source` is the file's IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-Its elements:
-
-| path | kind | what |
-|---|---|---|
-| `header` | value, `bytes[n]` | the header, from byte 0 to the end of its variable list |
-| `variables/<k>` | data | the values of the fixed-size variable at position `k` of the header, its form `{"recipe": [["src", 0, null]]}` |
-| `records` | data | the records, from the first record variable's `begin` to the end of the last record or the file's end, whichever is first, when the file has a record variable and a record ([§7.3](#73-records)) |
-| `gaps/<offset>` | gap | bytes no element claims: the padding after the header and between variables |
-
-The mirror rebuilds the file.
-
-### 6.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
-
 ### 6.5 What the layout does not express
 
 This section is informative.
@@ -238,8 +222,8 @@ This section is informative.
   chunk per value. A virtual shard ([zarrify §2.1](../zarrify.md#21-virtual-shards)) would hold
   them in fewer keys; this version keeps a chunk one range of the file, as VirtualiZarr's manifests
   need.
-- **The header's reserved space** (netCDF-C's `h_minfree` and `v_align`), which is in the mirror's
-  gaps only.
+- **The header's reserved space** (netCDF-C's `h_minfree` and `v_align`), which is in the file's
+  bytes only.
 
 # Part 2. The profile
 
@@ -380,7 +364,7 @@ object with these members:
 | `dimensions` | each dimension, in the header's order: `name`, a text value ([conventions §6](../conventions.md#6-source-metadata-as-json)), and `length`, 0 for the unlimited one |
 | `attributes` | the global attributes, in the header's order, each as below |
 | `variables` | each variable, in the header's order, each as below |
-| `elements` | the ids of IR elements ([§6.3](#63-the-ir-mirror)) by name: `header`, which keys the variables' stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)) |
+| `elements` | the ids of IR elements ([design/source-models/netcdf3.md](../../design/source-models/netcdf3.md)) by name: `header`, which keys the variables' stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)) |
 
 An attribute has these members:
 

@@ -4,8 +4,7 @@ The Zarr layout of an Akoya Biosciences (formerly PerkinElmer) QPTIFF file:
 the whole-slide scans of the Vectra and Vectra Polaris scanners (`.qptiff`),
 and the unmixed component data inForm writes (`.tif`). QPTIFF is a TIFF
 whose images each carry a `PerkinElmer-QPI-ImageDescription` XML; this
-convention builds on the [TIFF convention](tiff.md), and its source model is
-the TIFF source model. What all of refkv's conventions share is in
+convention builds on the [TIFF convention](tiff.md). What all of refkv's conventions share is in
 [spec/conventions.md](../conventions.md), cited here as "conventions §n".
 How refkv produces this layout as a reference store is the QPTIFF profile,
 [Part 2](#part-2-the-profile) below.
@@ -40,11 +39,11 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4.3](#43-arrays)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one multiscale, with the name, axes, scales and translation of [§4.3](#43-arrays), one level per array; `omero` with one [`QptiffOmeroChannel`](#type-qptiffomerochannel) per channel ([§4.3](#43-arrays)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"qptiff"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"qptiff"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/qptiff` | attribute | [`TiffRoot`](tiff.md#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
 | `<L>/zarr.json` | array | [`QptiffArray`](#type-qptiffarray) | level `L` ([§3](#3-images-and-channels), [§4.3](#43-arrays)) |
 | `<L>/c/<coords>` | chunk | [`QptiffChunk`](#type-qptiffchunk) | a tile or strip of an image of level `L`, present when its byte count is more than 0 ([§4.3](#43-arrays), **Chunks**; [§7](#7-qptiff-profile)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5](#5-source-metadata)): its elements are the [TIFF source model's](tiff.md#51-elements) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -53,9 +52,9 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the source
-metadata of [§5](#5-source-metadata) as the member `"qptiff"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the source
+metadata of [§5](#5-source-metadata) as the member `"qptiff"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
 {
@@ -275,20 +274,11 @@ the window's in the order min, max, start, end.
 ## 5. Source metadata
 
 The root's source metadata `S` is a [`TiffRoot`](tiff.md#type-tiffroot)
-(`{"byte_order": "little" | "big", "bigtiff": true | false}`), as the TIFF convention's. Everything else the
-file holds is on `refkv_source`, which is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The QPTIFF **source model** is the [TIFF source model](tiff.md#5-source-metadata)
-(its elements, which IFDs, its values), and with the TIFF convention's named array rule
-("layout tables", [conventions §8.8](../conventions.md#88-canonical-form)),
-so that a level's thousands of tiles fold into one row of the table, whose
-extents are read from the TIFF's own TileOffsets and TileByteCounts (or
-StripOffsets and StripByteCounts). Every QPI description, the ScanProfile
-included, is a value of its IFD's ImageDescription, held in the mirror; the
-channel names and colors the layout reads are also in `omero`.
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+(`{"byte_order": "little" | "big", "bigtiff": true | false}`), as the TIFF convention's. Everything
+else the file holds is in its bytes, which the hierarchy references at `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)): every QPI description, the ScanProfile
+included, is in its IFD's ImageDescription; the channel names and colors the layout reads are also
+in `omero`.
 
 ## 6. Example
 
@@ -303,7 +293,7 @@ OME metadata:
 {
   "profile": "qptiff",
   "version": 0,
-  "source": {"url": "https://example.org/slide.qptiff"},
+  "source": {"url": "https://example.org/slide.qptiff", "size": 65154},
   "qptiff": {"byte_order": "little", "bigtiff": false}
 }
 ```
@@ -337,10 +327,9 @@ and codecs `[{"name": "bytes"}, {"name": "refkv.tiff_lzw"}]`; its chunk
 `0/c/1/2/3` is tile 11 of IFD 1 (channel 1, tile row 2, column 3). Level
 `2`, in strips, has shape `[3, 24, 32]` and chunk shape `[1, 16, 32]`; its
 chunk `2/c/0/1/0` is the second strip of the level's DAPI image, 8 rows
-high, padded to 16 by a tail spliced into its LZW stream. `refkv_source` is the IR mirror ([§5](#5-source-metadata)): the TIFF
-source model's elements, among them each IFD's ImageDescription (IFD 0's
-holds the ScanProfile) and the tiles and strips of the thumbnail, overview
-and label, which the layout leaves out.
+high, padded to 16 by a tail spliced into its LZW stream. The thumbnail, overview and label, which
+the layout leaves out, and each IFD's ImageDescription (IFD 0's holds the ScanProfile) are in the
+file's bytes, `refkv_source/file`.
 
 # Part 2. The profile
 
@@ -422,9 +411,8 @@ when LZW, the ranges `[(0, offset[k], p), T]`; any other tile or strip but a JPE
 single range `(0, offset[k], n)`. The sources are numbered by
 [§1.2](../zarrify.md#12-input)'s order of first use, over the references in the order of their
 keys. Besides
-the references and the root's and the arrays' `zarr.json`, the archive's entries are
-those of the source metadata node `refkv_source`, the file's IR mirror
-([the convention §5](#5-source-metadata), [conventions §8](../conventions.md#8-the-ir-mirror)).
+the references and the root's and the arrays' `zarr.json`, the archive's entry is the reference to
+the file's bytes, `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 7.1 The description
 

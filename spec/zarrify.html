@@ -711,17 +711,12 @@ exponent: JavaScript’s <code class="docutils literal notranslate"><span class=
 chunk of a dataset layout (<a class="reference internal" href="conventions.html#dataset-layouts"><span class="std std-ref">conventions §9</span></a>),
 compared by the values it decodes to.</p></li>
 </ul>
-<p><strong>IR mirrors.</strong> For a file input, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the
-source’s IR mirror (<a class="reference internal" href="conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>); for
-a store input (a SAFE directory included) or a file read as a store (<a class="reference internal" href="#files-read-as-stores">§1.8</a>),
-a store IR’s (<a class="reference internal" href="conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>, whose limits replace those below).
-Its table and view are canonical: a function of the source’s IR, folded and
-encoded one way only (<a class="reference internal" href="conventions.html#canonical-form"><span class="std std-ref">conventions §8.8</span></a>).
-Mirrors are therefore compared entry for entry, as above, like the rest of the
-output. A zarrifier <strong>rejects</strong> a source whose mirror would have more than
-<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(size</span> <span class="pre">/</span> <span class="pre">4)</span></code> rows, the runs expanded and the derived spaces
-left out (<a class="reference internal" href="conventions.html#column-runs"><span class="std std-ref">conventions §8.3</span></a>, limits),
-with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">mirror</span> <span class="pre">would</span> <span class="pre">have</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">rows</span></code>.</p>
+<p><strong>The source’s bytes.</strong> Every output a profile writes references the source’s bytes under
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, as <a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says: a file whole, at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, or each object of a store that no other entry references whole, at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>. They are compared entry for entry, like the rest of the output. They
+record nothing of how a zarrifier read the source, so two zarrifiers that read it differently
+give the same entries.</p>
 <p>The archive’s byte layout (entry order, compression, page index) is the
 writer’s choice and is not part of the output. Neither are the sources’
 pins and the ranges’ checksums (<a class="reference internal" href="#input">§1.2</a>): an <code class="docutils literal notranslate"><span class="pre">etag</span></code> pin depends on what the
@@ -911,6 +906,11 @@ network error) is not a rejection; the zarrifier fails instead. An
 implementation MAY also fail, rather than reject, when an input exceeds a
 resource limit that it states (<a class="reference internal" href="#appendix-a-conformance">Appendix A</a>); a failure is not an output, so it does
 not affect equivalence.</p>
+<p><strong>Budgets.</strong> A source of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes is rejected when refkv’s parse of it would describe more than
+<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> structures, counting a repeated structure once (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">IR</span> <span class="pre">records</span></code>), or more than <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">Z</span></code> counting each repeat (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">M</span> <span class="pre">IR</span> <span class="pre">elements</span></code>), <code class="docutils literal notranslate"><span class="pre">N</span></code>
+and <code class="docutils literal notranslate"><span class="pre">M</span></code> in decimal; for a store, or a file read as a store, of <code class="docutils literal notranslate"><span class="pre">o</span></code> objects of <code class="docutils literal notranslate"><span class="pre">Z</span></code> bytes in all,
+<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> and <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code>. These bound what a small
+input makes refkv do; how refkv counts is its own (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>, <strong>Limits</strong>).</p>
 <p><strong>Reader policy.</strong> A zarrifier reads a remote input under a reader policy
 (<a class="reference internal" href="refkv.html#reader-policy"><span class="std std-ref">spec/refkv.md §6.7</span></a>) that the application chooses,
 applied to every request it makes for the input: a file’s, and a store’s
@@ -949,18 +949,18 @@ literal range of bytes <code class="docutils literal notranslate"><span class="p
 ranges is a <code class="docutils literal notranslate"><span class="pre">Concat</span></code> message: for each range, <code class="docutils literal notranslate"><span class="pre">0x0A</span> <span class="pre">varint(len(r))</span> <span class="pre">r</span></code>, where
 <code class="docutils literal notranslate"><span class="pre">r</span></code> is that range’s <code class="docutils literal notranslate"><span class="pre">Range</span></code> message. <code class="docutils literal notranslate"><span class="pre">varint</span></code> is the protobuf base-128
 encoding (1 byte below 2^7, 2 below 2^14, and so on).</p>
-<p><strong>The references’ budget.</strong> A profile that references the elements of the source’s IR
-(<a class="reference internal" href="conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>) bounds how many references it writes,
+<p><strong>The references’ budget.</strong> A profile bounds how many references it writes,
 so that a small input cannot make a large output. Each chunk it references is one
 <strong>reference</strong> (for a sharded array, each inner chunk, counted before the chunks are put in
 shards, <a class="reference internal" href="#virtual-shards">§2.1</a>), but for a chunk that joins strips
 (<a class="reference internal" href="zarrify/tiff.html#chunks"><span class="std std-ref">tiff.md §7.3</span></a>) each strip it joins is one, and the chunk none of its
 own; a reference whose ranges of the file (or of the store’s objects) are, in order,
-an earlier reference’s, whatever elements or pieces of elements they are cut from, is also one
-<strong>repeat</strong> (a reference of no such range is none), as when two chunks name one element that two structures share
-(an alias, <a class="reference internal" href="conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>). A zarrifier MUST reject an input
+an earlier reference’s, whatever structures or pieces of structures they are cut from, is also one
+<strong>repeat</strong> (a reference of no such range is none), as when two chunks name one structure of the
+source that two others share. The references to the source’s bytes
+(<a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>) are not counted. A zarrifier MUST reject an input
 whose output would have more than <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">Z</span></code> references, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the source’s size (for a
-store IR, its objects’ total size), with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">refs</span></code>, or more than
+store, its objects’ total size), with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">refs</span></code>, or more than
 2^20 repeats, with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1048576</span> <span class="pre">repeats</span></code> (<code class="docutils literal notranslate"><span class="pre">N</span></code> in decimal). The budget bounds the base a plugin layout is built from, not the plugin’s
 output, which may put one reference at many keys and make references of its own. The
 budget applies to the CZI, DICOM, FITS, FLAC, HDF5, IMS, LIF, MP3, MP4, MRC, NDPI, NIfTI,
@@ -1002,15 +1002,14 @@ begins with the prefix <code class="docutils literal notranslate"><span class="p
 (segments are the parts between <code class="docutils literal notranslate"><span class="pre">/</span></code>). An ignored object is not read, and
 its relative key is <strong>recorded</strong> unless its size is 0 and its relative key
 is empty or ends in <code class="docutils literal notranslate"><span class="pre">/</span></code> (a folder marker, which some tools write): the
-store conventions keep the recorded keys
-(<a class="reference internal" href="zarrify/zarr2.html#other-objects"><span class="std std-ref">the Zarr v2 convention §5</span></a>,
-<a class="reference internal" href="zarrify/n5.html#other-objects"><span class="std std-ref">the N5 convention §6</span></a>), so that
+output keeps the recorded keys (<a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), so that
 no listed object is dropped without a trace. The store’s objects are the
 listed objects that are not ignored, each with its relative key and its
 <strong>size</strong>, the listed size. From here on “key” means the relative key. A <strong>directory</strong>
 is a key prefix that ends just before a <code class="docutils literal notranslate"><span class="pre">/</span></code>: the store’s directories are
 the root (the empty path) and every <code class="docutils literal notranslate"><span class="pre">d</span></code> such that some key starts with
-<code class="docutils literal notranslate"><span class="pre">d/</span></code>. The path of a node of the output is a directory’s path.</p>
+<code class="docutils literal notranslate"><span class="pre">d/</span></code>. The path of a node of the output is a directory’s path. A store of more than 2^24 objects
+is rejected, with the message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span></code>.</p>
 <p><strong>Choosing the profile.</strong> The keys at the root (keys without a <code class="docutils literal notranslate"><span class="pre">/</span></code>)
 decide, by the first row that matches:</p>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -1113,16 +1112,12 @@ and the key <code class="docutils literal notranslate"><span class="pre">config.
 objects</strong> of each array: objects whose keys are chunk keys of the array,
 and the other objects it references whole (<a class="reference internal" href="zarrify/ome-zarr.html#id1"><span class="std std-ref">ome-zarr.md §11.2</span></a>, the only one that does).
 Of these, an object of size 0 is not used: it has no entry (so the chunk
-reads as the fill value) and no source, and the store conventions keep its
-key (with the empty objects’ keys, or, for the Zarr v2, Zarr v3, N5 and OME-Zarr profiles,
-as an object of size 0 of the store’s IR mirror,
-<a class="reference internal" href="zarrify/zarr2.html#elements"><span class="std std-ref">the Zarr v2 convention §4.1</span></a>,
-<a class="reference internal" href="zarrify/n5.html#elements"><span class="std std-ref">the N5 convention §5.2</span></a>). Every other chunk object <code class="docutils literal notranslate"><span class="pre">k</span></code> gives
+reads as the fill value) and no source, and its key is among the empty objects’ keys
+(<a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Every other chunk object <code class="docutils literal notranslate"><span class="pre">k</span></code> gives
 one entry, whose key is <code class="docutils literal notranslate"><span class="pre">k</span></code> itself, referencing the whole object. Every
-other object of the store that the hierarchy doesn’t represent (the store
-conventions’ “Other objects”) gives one entry <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> (with
-the last segment escaped as those conventions say, so that no entry reads as
-a Zarr document), referencing it whole in the same way. The
+other object of the store whose size is not 0 gives one entry <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> (with
+the last segment escaped as <a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says, so that no
+entry reads as a Zarr document), referencing it whole in the same way. The
 source table is one <code class="docutils literal notranslate"><span class="pre">url</span></code> source per such entry, with a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin, the
 object’s listed size (<a class="reference internal" href="#listing-a-store">§1.5</a>): the URL of its object. The sources are in ascending order of their entries’ keys,
 compared as UTF-8 byte strings (which is the order of Unicode code points),
@@ -1496,7 +1491,10 @@ need not be the named file.</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">source.url</span></code></strong> (<a class="reference internal" href="#the-zarr-layout">§2</a>) is the named file’s object URL, the store URL
 followed by the key encoded as <a class="reference internal" href="#store-inputs">§1.4</a> says. It is not <code class="docutils literal notranslate"><span class="pre">U</span></code> as given when
 <code class="docutils literal notranslate"><span class="pre">U</span></code> encodes the key otherwise (<code class="docutils literal notranslate"><span class="pre">%7E</span></code> for <code class="docutils literal notranslate"><span class="pre">~</span></code>, or lowercase hex digits).</p></li>
-<li><p><strong>The mirror</strong> is a store IR (<a class="reference internal" href="conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>), with its limits.</p></li>
+<li><p><strong>The source’s bytes</strong> are a store’s (<a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>):
+each of its objects (the named file, and every file it found) that is not empty and that no other
+entry references whole is referenced at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, a file the profile never reads
+among them, and an empty one’s key is in <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s <code class="docutils literal notranslate"><span class="pre">empty</span></code>.</p></li>
 <li><p><strong>Rejection.</strong> <a class="reference internal" href="#store-inputs">§1.4</a>’s rejection and failure rules apply to every object
 read, and <a class="reference internal" href="#input">§1.2</a>’s <strong>References stay in the file</strong> to every range, within its
 object.</p></li>
@@ -1512,10 +1510,9 @@ but its profile follows <strong>Pins</strong>, <strong>Identity</strong> and <st
 <p><strong>When an input is read as a store.</strong> A profile says which of two forms it has, as the table of
 <a class="reference internal" href="#files-read-as-stores">§1.8</a> lists:</p>
 <ul class="simple">
-<li><p><strong>Always:</strong> every input is a file read as a store, and its mirror is a store IR even when the named
-file is the only object.</p></li>
+<li><p><strong>Always:</strong> every input is a file read as a store, even when the named file is the only object.</p></li>
 <li><p><strong>On demand:</strong> an input whose bytes name no sibling is a file input (<a class="reference internal" href="#input">§1.2</a>): source 0
-is <code class="docutils literal notranslate"><span class="pre">U</span></code>, and its mirror is a file IR. An input that names one is a file read as a store. So a file
+is <code class="docutils literal notranslate"><span class="pre">U</span></code>, and its bytes are <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>. An input that names one is a file read as a store. So a file
 that names only itself, such as an OME-TIFF whose <code class="docutils literal notranslate"><span class="pre">TiffData</span></code> elements give its own file name, has
 the output it would have had if it named none. A zarrifier MAY read the named file again when it
 finds a sibling: requests are not part of the output.</p></li>
@@ -1563,7 +1560,7 @@ whose format’s writers do this says so, and for it a host that can list the st
 (a local directory, or a store <a class="reference internal" href="#listing-a-store">§1.5</a> lists) resolves a key it finds absent, one
 segment at a time: the entry of the directory equal to the segment, else the only one equal to it
 ignoring case (by Unicode’s simple case folding). The found key, not the written one, is the object’s
-key, in the mirror and in its URL. Two such entries reject the input: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">&lt;noun&gt;</span> <span class="pre">&quot;&lt;key&gt;&quot;</span> <span class="pre">matches</span> <span class="pre">both</span> <span class="pre">&quot;&lt;a&gt;&quot;</span> <span class="pre">and</span> <span class="pre">&quot;&lt;b&gt;&quot;</span></code>. A host that cannot list (a plain web server) finds such a sibling absent, and
+key, in the output and in its URL. Two such entries reject the input: <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">&lt;noun&gt;</span> <span class="pre">&quot;&lt;key&gt;&quot;</span> <span class="pre">matches</span> <span class="pre">both</span> <span class="pre">&quot;&lt;a&gt;&quot;</span> <span class="pre">and</span> <span class="pre">&quot;&lt;b&gt;&quot;</span></code>. A host that cannot list (a plain web server) finds such a sibling absent, and
 the input is rejected as <strong>Probing</strong> says. This listing is the only one a file input is ever read
 with.</p>
 <p><strong>Probing.</strong> A key is probed as <a class="reference internal" href="#files-read-as-stores">§1.8</a> says, and only when the input’s own
@@ -1590,14 +1587,15 @@ completed. Every profile uses the order of <strong>first use</strong> (<a class=
 output’s reference entries in the order of their keys, and number each object as it first
 appears. A plugin’s output (<a class="reference internal" href="layout.html"><span class="std std-doc">spec/layout.md</span></a>) is numbered by the same rule
 (<a class="reference internal" href="layout.html#sealing-the-output"><span class="std std-ref">spec/layout.md §4</span></a>): it is sealed as an output without a plugin is.</p>
-<p><strong>Pins.</strong> A sibling is pinned as source 0 of a file input is (<a class="reference internal" href="#input">§1.2</a>): a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin, and
-an <code class="docutils literal notranslate"><span class="pre">etag</span></code> pin when every response received for it had an <code class="docutils literal notranslate"><span class="pre">ETag</span></code> with the same strong value. Every
-sibling is an object of the mirror’s store IR (<a class="reference internal" href="conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>), at its
-key. What the profile read of it is <strong>described in place</strong>, so that a mirror records each file’s own
-metadata as a single file’s mirror does, and a sibling of which it read nothing is <strong>referenced</strong>.
-The root’s source metadata records every sibling’s key.</p>
-<p><strong>Identity.</strong> The size and the ETag pin the file a key named when the input was read, but do not say
-that it was the right file. Where a format records which files belong together, the profile MUST
+<p><strong>Pins.</strong> A sibling, like every object of a file read as a store, is pinned with a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin, its
+size (<a class="reference internal" href="#files-read-as-stores">§1.8</a>, <strong>Sources</strong>); it has no <code class="docutils literal notranslate"><span class="pre">etag</span></code> pin, which only a file
+input’s source 0 has (<a class="reference internal" href="#input">§1.2</a>). Every
+sibling is an object of the store, at its key, and its bytes are referenced as
+<a class="reference internal" href="conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says: so the output records every sibling’s
+key, at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, in <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s <code class="docutils literal notranslate"><span class="pre">empty</span></code>, or at a chunk that references it
+whole.</p>
+<p><strong>Identity.</strong> The size pin pins the file a key named when the input was read, but does not say that
+it was the right file. Where a format records which files belong together, the profile MUST
 read that record from each sibling and reject one that does not match, <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">&lt;noun&gt;</span> <span class="pre">&quot;&lt;key&gt;&quot;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">part</span> <span class="pre">of</span> <span class="pre">this</span> <span class="pre">&lt;set&gt;</span></code>, rather than present another file’s bytes as this image. CZI’s <code class="docutils literal notranslate"><span class="pre">PrimaryFileGuid</span></code>
 and <code class="docutils literal notranslate"><span class="pre">FilePart</span></code> are such a record, as are, in the files one of its writers makes, each attachment
 entry’s <code class="docutils literal notranslate"><span class="pre">FilePart</span></code> and the document named in the XML (<a class="reference internal" href="zarrify/czi.html#several-files"><span class="std std-ref">czi.md §7.9</span></a>),
@@ -1612,8 +1610,7 @@ read of what it named:</p>
 that names itself or an earlier file adds nothing, and that also ends a cycle of documents.</p></li>
 <li><p><strong>Depth:</strong> documents that name documents (an XLEF that names an XLIF that names a LOF) go at most
 16 levels deep, the named file being level 1, else <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">documents</span> <span class="pre">name</span> <span class="pre">documents</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16</span> <span class="pre">levels</span> <span class="pre">deep</span></code>.</p></li>
-<li><p><strong>Reads:</strong> the budget of a store run holds, each object found adding to it as a listed one does
-(<a class="reference internal" href="conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>). A profile reads from a sibling only the ranges its
+<li><p><strong>Reads:</strong> the budget of a store run holds, each object found adding to it as a listed one does. A profile reads from a sibling only the ranges its
 document gives, and a document it reads whole has a size limit of its own.</p></li>
 <li><p><strong>References</strong> stay within their objects: every reference’s <code class="docutils literal notranslate"><span class="pre">offset</span> <span class="pre">+</span> <span class="pre">length</span></code> is at most the
 <code class="docutils literal notranslate"><span class="pre">size</span></code> its object’s pin records (<a class="reference internal" href="#input">§1.2</a>, <strong>References stay in the file</strong>).</p></li>
@@ -1657,8 +1654,8 @@ the ones its listing gives.</p>
 <tr class="row-even"><td><p>order</p></td>
 <td><p>first use (<a class="reference internal" href="#input">§1.2</a>), and what it makes source 0 or 1 when the document names it</p></td>
 </tr>
-<tr class="row-odd"><td><p>reads and mirror</p></td>
-<td><p>the ranges read of each sibling, and how the mirror describes it</p></td>
+<tr class="row-odd"><td><p>reads</p></td>
+<td><p>the ranges read of each sibling</p></td>
 </tr>
 </tbody>
 </table>
@@ -1907,7 +1904,7 @@ section of Part 1.</p>
 <code class="docutils literal notranslate"><span class="pre">js/conformance/zarrify.ts</span></code>.</p></li>
 </ul>
 <p>Every profile is the Rust core’s (<code class="docutils literal notranslate"><span class="pre">rust/refkv-ir</span></code>: its parser or store
-format, its projection and the mirror), which both implementations drive;
+format and its projection), which both implementations drive;
 each host holds what it shares across profiles (<code class="docutils literal notranslate"><span class="pre">common</span></code>, and <code class="docutils literal notranslate"><span class="pre">store</span></code> for
 store inputs: the listing, the object reader and the JSON reader of
 <a class="reference internal" href="#store-inputs">§1.4</a>–<a class="reference internal" href="#json-documents">§1.6</a>).</p>
@@ -1917,8 +1914,8 @@ a store whose listing has more than 100000 objects (counting every listed
 250 bytes of archive held in memory, and the listing takes one request per
 1000 keys, so the limit bounds the archive at about 25 MB and the listing at
 100 sequential requests. The same limit applies to a SAFE zip file’s
-entries. The Python reference has no limit of its own beyond the store IR’s 2^24 objects
-(<a class="reference internal" href="conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>), past which every zarrifier rejects the store;
+entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
+rejects the store (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span></code>);
 its run on a 470000-chunk OpenOrganelle level is recorded in
 <code class="docutils literal notranslate"><span class="pre">spec/history/virtualize/REVISIONS.md</span></code> (revision 12). Store profiles do not shard
 (<a class="reference internal" href="#virtual-shards">§2.1</a>): no store convention asks for shards.</p>

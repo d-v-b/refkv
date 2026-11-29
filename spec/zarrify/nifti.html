@@ -522,7 +522,7 @@ name, up to
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nifti&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL (of a pair, its header file’s)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nifti&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL (of a pair, its header file’s), and a file input’s size as <code class="docutils literal notranslate"><span class="pre">source.size</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/nifti</span></code></p></td>
 <td><p>attribute</p></td>
@@ -539,10 +539,20 @@ name, up to
 <td><p><a class="reference internal" href="#type-niftichunk"><code class="docutils literal notranslate"><span class="pre">NiftiChunk</span></code></a> or <a class="reference internal" href="#type-niftigzipchunk"><code class="docutils literal notranslate"><span class="pre">NiftiGzipChunk</span></code></a></p></td>
 <td><p>every chunk of the array (<a class="reference internal" href="#chunks">§7.2</a>), or the one chunk of a gzipped file (<a class="reference internal" href="#gzipped-files">§7.4</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>a pair’s (<a class="reference internal" href="#header-and-image-pairs">§7.5</a>) source metadata node, present when its image file is empty: its member <code class="docutils literal notranslate"><span class="pre">empty</span></code> (<a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the file’s size</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>: a file input’s bytes, whole (<a class="reference internal" href="#source-metadata">§5</a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code>, <code class="docutils literal notranslate"><span class="pre">i</span></code> the object’s source</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>: a pair’s header file, and its image file unless a chunk references it whole (<a class="reference internal" href="#header-and-image-pairs">§7.5</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -558,15 +568,19 @@ name, up to
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;coords&gt;</span></code></p></td>
 <td><p>the chunk’s coordinates along the array’s axes, in decimal, one key segment each: <code class="docutils literal notranslate"><span class="pre">&lt;t&gt;/&lt;c&gt;/&lt;z&gt;/&lt;y&gt;/&lt;x&gt;</span></code>, each only for the axes present (so it stands for two to five segments)</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code></p></td>
+<td><p>a file’s key, escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
+</tr>
 </tbody>
 </table>
 </div>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with its source
-metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;nifti&quot;</span></code>. Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with its source
+metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;nifti&quot;</span></code>, and so does a pair’s <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when
+it has source metadata (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"06e5809d-4d54-4b72-afd0-6bf61a7b4c85"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/nifti/schema.json"</span><span class="p">,</span>
@@ -1313,8 +1327,9 @@ more than 64 channels <code class="docutils literal notranslate"><span class="pr
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>)
 is an object with the members of <a class="reference internal" href="#the-root">§5.1</a>, in that order,
 translated by <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>.
-Everything the file holds is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="#the-ir-mirror">§5.2</a>), from which the file is rebuilt byte for byte.</p>
+Everything the file holds is in its bytes, which the hierarchy references at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, or, for a pair, its files’ under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-root">
 <span id="51-the-root"></span><h3>5.1 The root<a class="headerlink" href="#the-root" title="Link to this heading">¶</a></h3>
 <p><span id="type-niftiroot"></span><strong><code class="docutils literal notranslate"><span class="pre">NiftiRoot</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
@@ -1421,7 +1436,8 @@ number or <code class="docutils literal notranslate"><span class="pre">&quot;NaN
 writers write as <code class="docutils literal notranslate"><span class="pre">0</span></code>, and every NaN but the canonical one (<code class="docutils literal notranslate"><span class="pre">7fc00000</span></code> or
 <code class="docutils literal notranslate"><span class="pre">7ff8000000000000</span></code>), which <code class="docutils literal notranslate"><span class="pre">&quot;NaN&quot;</span></code> stands for: one with a payload, a negative one or a
 signaling one. (The header’s bytes, those after a character field’s first NUL included, are
-also the mirror’s <code class="docutils literal notranslate"><span class="pre">header</span></code> element.)</p>
+also in the file’s bytes, but in a file gzipped whole (<a class="reference internal" href="#gzipped-files">§7.4</a>), whose bytes do
+not show the header: <code class="docutils literal notranslate"><span class="pre">NiftiRoot</span></code> is all that holds it.)</p>
 <p><span id="type-niftiscaling"></span><strong><code class="docutils literal notranslate"><span class="pre">NiftiScaling</span></code></strong>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1476,83 +1492,6 @@ use, so that a reader who needs, say, the slice timing (<code class="docutils li
 it here. <code class="docutils literal notranslate"><span class="pre">scaling</span></code> is derived from <code class="docutils literal notranslate"><span class="pre">header</span></code>; it is there so that a reader
 need not repeat the rules of <a class="reference internal" href="#value-scaling">§4.2</a>.</p>
 </section>
-<section id="the-ir-mirror">
-<span id="52-the-ir-mirror"></span><h3>5.2 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>).
-The IR’s elements (the NIfTI <strong>source model</strong>) are below; nothing is left out: the
-header, the extender, the extensions, the voxel data, and every byte between
-and after them.</p>
-</section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span></code> is a decimal
-name index (<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>). Types are those of
-<a class="reference internal" href="../conventions.html#types"><span class="std std-ref">conventions §8.6</span></a>, with <code class="docutils literal notranslate"><span class="pre">E</span></code> the file’s byte order
-(<code class="docutils literal notranslate"><span class="pre">&lt;</span></code> little, <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> big).</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">L)</span></code>: the header as one record, a field per field of <a class="reference internal" href="#the-header">§2</a> in its order and named as there: <code class="docutils literal notranslate"><span class="pre">Ei2</span></code>, <code class="docutils literal notranslate"><span class="pre">Ei4</span></code>, <code class="docutils literal notranslate"><span class="pre">Ei8</span></code>, <code class="docutils literal notranslate"><span class="pre">u1</span></code>, <code class="docutils literal notranslate"><span class="pre">Ef4</span></code> or <code class="docutils literal notranslate"><span class="pre">Ef8</span></code> for its type (<code class="docutils literal notranslate"><span class="pre">[k]</span></code> for <code class="docutils literal notranslate"><span class="pre">T[k]</span></code>), and <code class="docutils literal notranslate"><span class="pre">cstr[k]</span></code> for <code class="docutils literal notranslate"><span class="pre">char[k]</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">extender</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">u1[4]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(L,</span> <span class="pre">4)</span></code>: the extender bytes</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">extensions/&lt;i&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p>extension <code class="docutils literal notranslate"><span class="pre">i</span></code> of the chain, when the extender’s first byte is not 0: <code class="docutils literal notranslate"><span class="pre">{esize:Ei4,ecode:Ei4,data:cstr[d]}</span></code> for the ecodes of text extensions, 4 (AFNI, XML), 6 (comment), 8 (XCEDE, XML), 32 (CIFTI, XML) and 44 (MRS, JSON), <code class="docutils literal notranslate"><span class="pre">{esize:Ei4,ecode:Ei4,data:bytes[d]}</span></code> for the others, and <code class="docutils literal notranslate"><span class="pre">{esize:Ei4,ecode:Ei4}</span></code> when <code class="docutils literal notranslate"><span class="pre">d</span></code> is 0, <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">=</span> <span class="pre">esize</span> <span class="pre">−</span> <span class="pre">8</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">voxels</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(v,</span> <span class="pre">B)</span></code>: the voxel data; its form’s geometry is <code class="docutils literal notranslate"><span class="pre">{&quot;datatype&quot;:</span> <span class="pre">c,</span> <span class="pre">&quot;samples&quot;:</span> <span class="pre">s}</span></code> (<a class="reference internal" href="#data-types">§3</a>), <code class="docutils literal notranslate"><span class="pre">c</span></code> the header’s <code class="docutils literal notranslate"><span class="pre">datatype</span></code> code, in place of a data type (an output’s data type is its projection’s, <a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>), its codec <code class="docutils literal notranslate"><span class="pre">{&quot;endian&quot;:</span> <span class="pre">&quot;little&quot;</span> <span class="pre">|</span> <span class="pre">&quot;big&quot;}</span></code>, and its recipe <code class="docutils literal notranslate"><span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes no other element claims: padding, bytes the chain does not hold before the voxel data, and bytes after it</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p><strong>The chain.</strong> The first extension starts at <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">L</span> <span class="pre">+</span> <span class="pre">4</span></code>; while <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">≤</span> <span class="pre">v</span></code>,
-the extension at <code class="docutils literal notranslate"><span class="pre">q</span></code> has <code class="docutils literal notranslate"><span class="pre">esize</span></code> (<code class="docutils literal notranslate"><span class="pre">i32</span></code>) at <code class="docutils literal notranslate"><span class="pre">q</span></code> and <code class="docutils literal notranslate"><span class="pre">ecode</span></code> (<code class="docutils literal notranslate"><span class="pre">i32</span></code>) at
-<code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">4</span></code>, both in the file’s byte order, and the next starts at <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">esize</span></code>.
-The chain stops, without the extension at <code class="docutils literal notranslate"><span class="pre">q</span></code>, when <code class="docutils literal notranslate"><span class="pre">esize</span> <span class="pre">&lt;</span> <span class="pre">8</span></code> or
-<code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">esize</span> <span class="pre">&gt;</span> <span class="pre">v</span></code>. (The standard’s rule that <code class="docutils literal notranslate"><span class="pre">esize</span></code> is a multiple of 16 is not
-checked.)</p>
-<p>A file gzipped whole (<a class="reference internal" href="#gzipped-files">§7.4</a>) has one element beside the root: <code class="docutils literal notranslate"><span class="pre">voxels</span></code>, of
-extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code>, the gzip stream, its codec <code class="docutils literal notranslate"><span class="pre">{&quot;encoding&quot;:</span> <span class="pre">&quot;gzip&quot;,</span> <span class="pre">&quot;endian&quot;:</span> <span class="pre">&quot;little&quot;</span> <span class="pre">\|</span> <span class="pre">&quot;big&quot;,</span> <span class="pre">&quot;skip&quot;:</span> <span class="pre">v}</span></code>. The file’s bytes do not show the header, so <code class="docutils literal notranslate"><span class="pre">NiftiRoot</span></code> is all that holds it.</p>
-<p>A pair’s IR is a store’s (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>): these elements lie in its
-objects, as <a class="reference internal" href="#header-and-image-pairs">§7.5</a> says.</p>
-<p>The view (<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>) shows the header,
-the extender and each extension of at most 1024 bytes; a text extension’s
-data is shown as its text up to the first NUL, with the bytes from the NUL
-on when they are not all NUL.</p>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1573,7 +1512,7 @@ root <code class="docutils literal notranslate"><span class="pre">zarr.json</spa
 <span class="w">  </span><span class="nt">"refkv_zarrified"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"nifti"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/brain.nii"</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/brain.nii"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">592</span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"nifti"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"nifti_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"byte_order"</span><span class="p">:</span><span class="w"> </span><span class="s2">"big"</span><span class="p">,</span>
@@ -1604,14 +1543,6 @@ root <code class="docutils literal notranslate"><span class="pre">zarr.json</spa
 </div>
 <p>Its array has the chunk shape <code class="docutils literal notranslate"><span class="pre">[5,</span> <span class="pre">2,</span> <span class="pre">3,</span> <span class="pre">4]</span></code>: its 240 bytes of voxels are
 a single chunk.</p>
-<p>A NIfTI-1 file whose one extension is followed by 4 bytes before the voxel
-data, too few for another (the fixture <code class="docutils literal notranslate"><span class="pre">nifti_region_chain_tail.nii</span></code>), has
-the elements <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">extender</span></code>, <code class="docutils literal notranslate"><span class="pre">extensions/0</span></code>, <code class="docutils literal notranslate"><span class="pre">gaps/368</span></code> (the 4 bytes)
-and <code class="docutils literal notranslate"><span class="pre">voxels</span></code>, and its view <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code> shows, after <code class="docutils literal notranslate"><span class="pre">header</span></code>:</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="nt">"extender"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span>
-<span class="nt">"extensions/0"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"esize"</span><span class="p">:</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="nt">"ecode"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="s2">"abcdefg"</span><span class="p">}</span>
-</pre></div>
-</div>
 <p>A <code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">×</span> <span class="pre">700</span></code> uint8 slice (the fixture <code class="docutils literal notranslate"><span class="pre">nifti_rowblock_split.nii</span></code>) is
 140000 bytes, over <code class="docutils literal notranslate"><span class="pre">L</span></code>, so the cut axis is <code class="docutils literal notranslate"><span class="pre">y</span></code>, of rows of 200 bytes: <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">=</span> <span class="pre">ceil(700</span> <span class="pre">/</span> <span class="pre">floor(131072</span> <span class="pre">/</span> <span class="pre">200))</span> <span class="pre">=</span> <span class="pre">2</span></code> chunks of 350 rows, the chunk shape
 <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">350,</span> <span class="pre">200]</span></code>, and its chunk <code class="docutils literal notranslate"><span class="pre">0/c/0/1/0</span></code> holds rows 350 to 699, 70000
@@ -1664,10 +1595,14 @@ output as the convention says, and never reject the input. (A display
 window whose scaling overflows binary64 is left out, by the convention
 <a class="reference internal" href="#channels">§4.4</a>, rather than rejected by <a class="reference internal" href="../zarrify.html#arithmetic"><span class="std std-ref">§1.3</span></a>; no other number the layout computes can
 overflow.)</p>
-<p><strong>Extensions.</strong> The 4 extender bytes at offset <code class="docutils literal notranslate"><span class="pre">L</span></code> and the extension chain
-when the first of them is not 0 (<a class="reference internal" href="#elements">the convention §5.3</a>) are read
-to make the source metadata. They never reject the input, and never change
-where the voxel data starts: it starts at <code class="docutils literal notranslate"><span class="pre">v</span></code> whatever they hold. A gzipped file is read as
+<p><strong>Extensions.</strong> The 4 extender bytes at offset <code class="docutils literal notranslate"><span class="pre">L</span></code> and, when the first of them is not 0, the
+extension <strong>chain</strong> are read. The first extension starts at <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">L</span> <span class="pre">+</span> <span class="pre">4</span></code>; while <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">≤</span> <span class="pre">v</span></code>, the
+extension at <code class="docutils literal notranslate"><span class="pre">q</span></code> has <code class="docutils literal notranslate"><span class="pre">esize</span></code> (<code class="docutils literal notranslate"><span class="pre">i32</span></code>) at <code class="docutils literal notranslate"><span class="pre">q</span></code> and <code class="docutils literal notranslate"><span class="pre">ecode</span></code> (<code class="docutils literal notranslate"><span class="pre">i32</span></code>) at <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">4</span></code>, both in the file’s byte
+order, and the next starts at <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">esize</span></code>. The chain stops, without the extension at <code class="docutils literal notranslate"><span class="pre">q</span></code>, when
+<code class="docutils literal notranslate"><span class="pre">esize</span> <span class="pre">&lt;</span> <span class="pre">8</span></code> or <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">esize</span> <span class="pre">&gt;</span> <span class="pre">v</span></code>. (The standard’s rule that <code class="docutils literal notranslate"><span class="pre">esize</span></code> is a multiple of 16 is not
+checked.) The <strong>text ecodes</strong> are 4 (AFNI, XML), 6 (comment), 8 (XCEDE, XML), 32 (CIFTI, XML) and
+44 (MRS, JSON). The extensions never reject the input, and never change where the voxel data
+starts: it starts at <code class="docutils literal notranslate"><span class="pre">v</span></code> whatever they hold. A gzipped file is read as
 <a class="reference internal" href="#gzipped-files">§7.4</a> says, and a header-and-image pair as
 <a class="reference internal" href="#header-and-image-pairs">§7.5</a> says.</p>
 </section>
@@ -1723,9 +1658,9 @@ and <code class="docutils literal notranslate"><span class="pre">p</span> <span 
 </div>
 <p>Where <a class="reference internal" href="../conventions.html#source-values-as-arrays"><span class="std std-ref">conventions §7</span></a> copies the chunk, it is
 instead <code class="docutils literal notranslate"><span class="pre">bytes</span></code>: the <code class="docutils literal notranslate"><span class="pre">l</span></code> bytes and the <code class="docutils literal notranslate"><span class="pre">p</span></code> zero bytes.</p>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror (<a class="reference internal" href="#the-ir-mirror">the convention §5.2</a>). The
-archive has no other entries than the root’s and the array’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the
-array’s chunks, and the mirror’s.</p>
+<p>The archive has no other entries than the root’s and the array’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the
+array’s chunks, and the references to the source’s bytes
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="summary">
 <span id="73-summary"></span><h3>7.3 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
@@ -1862,7 +1797,7 @@ is followed by:</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">extensions</span></code></p></td>
 <td><p>array of <a class="reference internal" href="#type-niftigzipextension"><code class="docutils literal notranslate"><span class="pre">NiftiGzipExtension</span></code></a></p></td>
 <td><p>required</p></td>
-<td><p>the extensions of the chain (<a class="reference internal" href="#elements">§5.3</a>) in the bytes of <code class="docutils literal notranslate"><span class="pre">S</span></code> read, in chain order</p></td>
+<td><p>the extensions of the chain (<a class="reference internal" href="#header">§7.1</a>) in the bytes of <code class="docutils literal notranslate"><span class="pre">S</span></code> read, in chain order</p></td>
 </tr>
 </tbody>
 </table>
@@ -1891,7 +1826,7 @@ is followed by:</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-text"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Text</span></code></span></a></p></td>
 <td><p>optional</p></td>
-<td><p>its data up to the first NUL, for a text ecode (<a class="reference internal" href="#elements">§5.3</a>) of an extension of at most 1024 bytes</p></td>
+<td><p>its data up to the first NUL, for a text ecode (<a class="reference internal" href="#header">§7.1</a>) of an extension of at most 1024 bytes</p></td>
 </tr>
 </tbody>
 </table>
@@ -1936,8 +1871,8 @@ magic, such as ANALYZE 7.5’s, matches no signature and is rejected.</p>
 <tr class="row-even"><td><p>order</p></td>
 <td><p>first use: the image file is source 0, and the zero data source, when a reference is padded, source 1</p></td>
 </tr>
-<tr class="row-odd"><td><p>reads and mirror</p></td>
-<td><p>the header file’s first 552 bytes, then the whole of it when it is longer, and the image file only for the edge chunks <a class="reference internal" href="#chunks">§7.2</a> copies. The mirror’s store IR holds the header file, of at most 2^24 bytes (<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">header</span> <span class="pre">file</span> <span class="pre">&quot;&lt;key&gt;&quot;</span> <span class="pre">of</span> <span class="pre">&lt;size&gt;</span> <span class="pre">bytes</span> <span class="pre">is</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216,</span> <span class="pre">which</span> <span class="pre">the</span> <span class="pre">mirror</span> <span class="pre">holds</span></code>), and describes the image file in place</p></td>
+<tr class="row-odd"><td><p>reads</p></td>
+<td><p>the header file’s first 552 bytes, then the whole of it when it is longer, of at most 2^24 bytes (<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">header</span> <span class="pre">file</span> <span class="pre">&quot;&lt;key&gt;&quot;</span> <span class="pre">of</span> <span class="pre">&lt;size&gt;</span> <span class="pre">bytes</span> <span class="pre">is</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216,</span> <span class="pre">which</span> <span class="pre">the</span> <span class="pre">profile</span> <span class="pre">reads</span> <span class="pre">whole</span></code>), and the image file only for the edge chunks <a class="reference internal" href="#chunks">§7.2</a> copies</p></td>
 </tr>
 </tbody>
 </table>
@@ -1945,26 +1880,8 @@ magic, such as ANALYZE 7.5’s, matches no signature and is rejected.</p>
 <p><strong>The checks</strong> are those of <a class="reference internal" href="#header">§7.1</a>, of the header file, with two differences. <code class="docutils literal notranslate"><span class="pre">v</span></code>, the voxel
 offset, is a position in the image file, so it is an integer from 0 to 2^53 − 1, and is usually 0. `v</p>
 <ul class="simple">
-<li><p>B<code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">at</span> <span class="pre">most</span> <span class="pre">the</span> <span class="pre">image</span> <span class="pre">file's</span> <span class="pre">size.</span> <span class="pre">The</span> <span class="pre">header</span> <span class="pre">file</span> <span class="pre">may</span> <span class="pre">end</span> <span class="pre">at</span> <span class="pre">its</span> <span class="pre">header,</span> <span class="pre">with</span> <span class="pre">no</span> <span class="pre">extender;</span> <span class="pre">when</span> <span class="pre">it</span> <span class="pre">has</span> <span class="pre">one,</span> <span class="pre">the</span> <span class="pre">chain</span> <span class="pre">([§5.3](#53-elements))</span> <span class="pre">lies</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">header</span> <span class="pre">file,</span> <span class="pre">whose</span> <span class="pre">size</span> <span class="pre">takes</span> <span class="pre">the</span> <span class="pre">place</span> <span class="pre">of</span></code>v`.</p></li>
+<li><p>B<code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">at</span> <span class="pre">most</span> <span class="pre">the</span> <span class="pre">image</span> <span class="pre">file's</span> <span class="pre">size.</span> <span class="pre">The</span> <span class="pre">header</span> <span class="pre">file</span> <span class="pre">may</span> <span class="pre">end</span> <span class="pre">at</span> <span class="pre">its</span> <span class="pre">header,</span> <span class="pre">with</span> <span class="pre">no</span> <span class="pre">extender;</span> <span class="pre">when</span> <span class="pre">it</span> <span class="pre">has</span> <span class="pre">one,</span> <span class="pre">the</span> <span class="pre">chain</span> <span class="pre">([§7.1](#71-header))</span> <span class="pre">lies</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">header</span> <span class="pre">file,</span> <span class="pre">whose</span> <span class="pre">size</span> <span class="pre">takes</span> <span class="pre">the</span> <span class="pre">place</span> <span class="pre">of</span></code>v`.</p></li>
 </ul>
-<p><strong>The IR’s objects</strong> (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>):</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>object</p></th>
-<th class="head"><p>elements</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>the header file, held</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">extender</span></code> and <code class="docutils literal notranslate"><span class="pre">extensions/&lt;i&gt;</span></code> as <a class="reference internal" href="#elements">§5.3</a> gives them, <code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code> for the bytes after the chain</p></td>
-</tr>
-<tr class="row-odd"><td><p>the image file, described in place</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">voxels</span></code>, of extent <code class="docutils literal notranslate"><span class="pre">(v,</span> <span class="pre">B)</span></code>, and <code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code> for the bytes before and after them</p></td>
-</tr>
-</tbody>
-</table>
-</div>
 <p><strong>The array and its chunks</strong> are the single file’s (<a class="reference internal" href="#the-array">§4.1</a>, <a class="reference internal" href="#type-niftichunk"><code class="docutils literal notranslate"><span class="pre">NiftiChunk</span></code></a>), source 0
 being the image file. The root’s <code class="docutils literal notranslate"><span class="pre">source.url</span></code> is the header file’s object URL
 (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), and its <code class="docutils literal notranslate"><span class="pre">data_file</span></code> the image file’s key.</p>
@@ -2007,7 +1924,7 @@ source metadata (<a class="reference internal" href="#source-metadata">§5</a>) 
 <td><p>of a gzipped file only: <code class="docutils literal notranslate"><span class="pre">skip</span></code>, <code class="docutils literal notranslate"><span class="pre">v</span></code>; <code class="docutils literal notranslate"><span class="pre">head</span></code>, the header’s bytes in the stream, as lowercase hexadecimal; and <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, each extension of the chain the stream’s start holds, its <code class="docutils literal notranslate"><span class="pre">esize</span></code> and <code class="docutils literal notranslate"><span class="pre">ecode</span></code>, and the <code class="docutils literal notranslate"><span class="pre">data</span></code> of a text code’s of at most 1024 bytes as a text value (<a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of its IR elements (<a class="reference internal" href="#elements">§5.3</a>) by name: <code class="docutils literal notranslate"><span class="pre">voxels</span></code>, and of a file that is not gzipped, <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">extender</span></code> (when there is one) and <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, the chain’s in its order</p></td>
+<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md">design/source-models/nifti.md</a>) by name: <code class="docutils literal notranslate"><span class="pre">voxels</span></code>, and of a file that is not gzipped, <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">extender</span></code> (when there is one) and <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, the chain’s in its order</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">header_key</span></code>, <code class="docutils literal notranslate"><span class="pre">data_key</span></code></p></td>
 <td><p>of a pair only: the header file’s and the image file’s keys</p></td>
@@ -2023,7 +1940,7 @@ pair’s store run also reads the edge chunks the projection copies (<a class="r
 which it gives the projection apart from the description, by their offset and length in the image
 file.</p>
 <p>The parser still makes one decision of the output: the <code class="docutils literal notranslate"><span class="pre">voxels</span></code> element’s form names the data type
-of <a class="reference internal" href="#data-types">§3</a> (<a class="reference internal" href="#elements">§5.3</a>).</p>
+of <a class="reference internal" href="#data-types">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md">design/source-models/nifti.md</a>).</p>
 <div class="toctree-wrapper compound">
 </div>
 </section>

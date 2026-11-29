@@ -528,7 +528,7 @@ convention, and the profile rejects it.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;dicom&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;dicom&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size (the store form’s: the store’s URL alone, <a class="reference internal" href="#id1">§9.3</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/dicom</span></code></p></td>
 <td><p>attribute</p></td>
@@ -555,10 +555,20 @@ convention, and the profile rejects it.</p>
 <td><p><a class="reference internal" href="#type-dicomchunk"><code class="docutils literal notranslate"><span class="pre">DicomChunk</span></code></a></p></td>
 <td><p>a frame, or one sample of it when planar, or for 1-bit frames that do not all start on a byte the whole data; every chunk is present (<a class="reference internal" href="#output">§4</a>, <a class="reference internal" href="#chunk-references">§7.6</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.3</a>): its elements are <a class="reference internal" href="#elements">§5.4</a>’s</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></span></a></p></td>
+<td><p>the file’s bytes, whole, <code class="docutils literal notranslate"><span class="pre">Z</span></code> its size; present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0 (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); the <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code>s and the root’s <code class="docutils literal notranslate"><span class="pre">pixel_extra</span></code> and <code class="docutils literal notranslate"><span class="pre">trailing</span></code> name ranges of it (<a class="reference internal" href="#the-datasets-as-json">§5.2</a>, <strong>Bulk data URIs</strong>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>the store form’s (<a class="reference internal" href="#id1">§9.3</a>), when the store has an empty object or an ignored key: its source metadata <code class="docutils literal notranslate"><span class="pre">{&quot;empty&quot;:</span> <span class="pre">E,</span> <span class="pre">&quot;ignored&quot;:</span> <span class="pre">I}</span></code>, each member only when it is not empty</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code></span></a></p></td>
+<td><p>the store form’s: each object of the store that no instance references and whose size is not 0, at its key <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code> escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -574,15 +584,18 @@ convention, and the profile rejects it.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;coords&gt;</span></code></p></td>
 <td><p>the chunk’s coordinates along the array’s axes, in decimal, one key segment each: <code class="docutils literal notranslate"><span class="pre">&lt;c&gt;/&lt;f&gt;/&lt;row&gt;/&lt;column&gt;</span></code>, each of <code class="docutils literal notranslate"><span class="pre">&lt;c&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&lt;f&gt;</span></code> only for the axes present (so it stands for two to four segments), as <a class="reference internal" href="#output">§4</a> gives them</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code></p></td>
+<td><p>an object’s key of the store form, its last segment escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); it stands for one or more segments</p></td>
+</tr>
 </tbody>
 </table>
 </div>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with the source
-metadata of <a class="reference internal" href="#source-metadata">§5</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;dicom&quot;</span></code>. Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with the source
+metadata of <a class="reference internal" href="#source-metadata">§5</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;dicom&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> has no source metadata but in the store form (<a class="reference internal" href="#id1">§9.3</a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acf17198-e5a5-48d3-8187-22ec4bb40ea5"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/dicom/schema.json"</span><span class="p">,</span>
@@ -1169,7 +1182,7 @@ which no codec applies. The tables are the array <code class="docutils literal n
 maps to its first entry, and its bits per entry <code class="docutils literal notranslate"><span class="pre">d</span></code>. A descriptor has the VR US or SS (<code class="docutils literal notranslate"><span class="pre">m</span></code> is then
 signed), and in implicit VR is read as US. A file with a segmented table <code class="docutils literal notranslate"><span class="pre">(0028,1221)</span></code>–<code class="docutils literal notranslate"><span class="pre">(0028,1223)</span></code>
 has no array <code class="docutils literal notranslate"><span class="pre">palette</span></code>: such a table’s entries are commands, which a range of the file does not
-hold as entries, and all its tables stay in the mirror (<a class="reference internal" href="#the-ir-mirror">§5.3</a>). Otherwise the
+hold as entries, and all its tables stay in the file’s bytes (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Otherwise the
 input is rejected unless all of these hold, in this order:</p>
 <ul class="simple">
 <li><p>Bits Allocated is 8 or 16;</p></li>
@@ -1232,20 +1245,15 @@ one range of source 0. No chunk is copied. A stored value <code class="docutils 
 <span id="5-source-metadata"></span><h2>5. Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> is the File Meta Information and the dataset in
 the DICOM JSON Model, without the members that would make the root large
-(<a class="reference internal" href="#the-root">§5.1</a>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>). Everything the file
-holds is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, which is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="#the-ir-mirror">§5.3</a>, <a class="reference internal" href="../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>):
-its table, from which the file is rebuilt byte for byte, and its view,
-<code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>. The IR’s elements (<a class="reference internal" href="#elements">§5.4</a>) are the file’s data
-elements themselves; nothing is left out, layout, padding and dead space
-included.</p>
+(<a class="reference internal" href="#the-root">§5.1</a>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>). Everything else the file
+holds is in its bytes, which the hierarchy references at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-root">
 <span id="51-the-root"></span><h3>5.1 The root<a class="headerlink" href="#the-root" title="Link to this heading">¶</a></h3>
 <p>The root’s <code class="docutils literal notranslate"><span class="pre">S</span></code> (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>) has these
-members (unchanged from revision 25, whose <code class="docutils literal notranslate"><span class="pre">vzip_source</span></code> held the members
-the root leaves out, and arrays at the paths it names; since revision 26 each
-such path, <code class="docutils literal notranslate"><span class="pre">refkv_source/&lt;p&gt;</span></code>, names the IR’s element at path <code class="docutils literal notranslate"><span class="pre">&lt;p&gt;</span></code>, <a class="reference internal" href="#elements">§5.4</a>,
-except where this section says otherwise).</p>
+members (as in revision 25, whose <code class="docutils literal notranslate"><span class="pre">vzip_source</span></code> held the members
+the root leaves out, and arrays at the paths it names; a member that named such a path names
+bytes of the file instead, <strong>Bulk data URIs</strong>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>, or is <code class="docutils literal notranslate"><span class="pre">true</span></code>).</p>
 <p><span id="type-dicomroot"></span><strong><code class="docutils literal notranslate"><span class="pre">DicomRoot</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1265,32 +1273,32 @@ except where this section says otherwise).</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">meta</span></code></p></td>
 <td><p><a class="reference internal" href="#type-dicomdataset"><code class="docutils literal notranslate"><span class="pre">DicomDataset</span></code></a></p></td>
 <td><p>required</p></td>
-<td><p>the File Meta Information, without the members that are <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s (below)</p></td>
+<td><p>the File Meta Information, without the members left out (below)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dataset</span></code></p></td>
 <td><p><a class="reference internal" href="#type-dicomdataset"><code class="docutils literal notranslate"><span class="pre">DicomDataset</span></code></a></p></td>
 <td><p>required</p></td>
-<td><p>the dataset, at every depth, including private attributes and the elements after Pixel Data, without the members that are <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s (below)</p></td>
+<td><p>the dataset, at every depth, including private attributes and the elements after Pixel Data, without the members left out (below)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pixel_extra</span></code></p></td>
 <td><p>string</p></td>
 <td><p>optional</p></td>
-<td><p>present when native Pixel Data has extra bytes (<strong>Pixel data that no frame holds</strong>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>): <code class="docutils literal notranslate"><span class="pre">&quot;refkv_source/pixel_extra&quot;</span></code>, the IR’s element that holds them</p></td>
+<td><p>present when native Pixel Data has extra bytes (<strong>Pixel data that no frame holds</strong>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>): <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>, their range in the file (<strong>Bulk data URIs</strong>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pixel_unreferenced</span></code></p></td>
-<td><p>string</p></td>
+<td><p>boolean</p></td>
 <td><p>optional</p></td>
-<td><p>present when an Extended Offset Table skips bytes (<strong>Pixel data that no frame holds</strong>): <code class="docutils literal notranslate"><span class="pre">&quot;refkv_source/pixel_unreferenced&quot;</span></code>, the IR’s struct whose elements hold them</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, present when an Extended Offset Table skips bytes (<strong>Pixel data that no frame holds</strong>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pixel_unreferenced_headers</span></code></p></td>
 <td><p>boolean</p></td>
 <td><p>optional</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, present when that family also holds the frames’ item headers (<strong>Pixel data that no frame holds</strong>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, present when the bytes skipped also hold the frames’ item headers (<strong>Pixel data that no frame holds</strong>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pixel_fragments</span></code></p></td>
-<td><p>string</p></td>
+<td><p>boolean</p></td>
 <td><p>optional</p></td>
-<td><p>present when a frame of encapsulated pixel data has more than one fragment (<strong>Fragments</strong>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>): <code class="docutils literal notranslate"><span class="pre">&quot;refkv_source/pixel_fragments&quot;</span></code>, which names no element: the fragments are the IR’s elements <code class="docutils literal notranslate"><span class="pre">dataset/7FE00010/fragments/&lt;j&gt;</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>, present when a frame of encapsulated pixel data has more than one fragment (<strong>Fragments</strong>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pixel_offset_table</span></code></p></td>
 <td><p>boolean</p></td>
@@ -1305,14 +1313,14 @@ except where this section says otherwise).</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trailing</span></code></p></td>
 <td><p>string</p></td>
 <td><p>optional</p></td>
-<td><p>present when the bytes after the last element that parses (<strong>After Pixel Data</strong>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>) are not empty: <code class="docutils literal notranslate"><span class="pre">&quot;refkv_source/trailing&quot;</span></code>, the IR’s element that holds them</p></td>
+<td><p>present when the bytes after the last element that parses (<strong>After Pixel Data</strong>, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>) are not empty: <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>, their range in the file (<strong>Bulk data URIs</strong>)</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>The members of the File Meta Information and of the top-level dataset that
 would make the root large are left out of the root’s <code class="docutils literal notranslate"><span class="pre">meta</span></code> and <code class="docutils literal notranslate"><span class="pre">dataset</span></code>;
-they are in the mirror only (their elements, <a class="reference internal" href="#elements">§5.4</a>). A member’s
+they are recoverable only from the file, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). A member’s
 <strong>size</strong> is the length in UTF-8 of what ECMAScript’s <code class="docutils literal notranslate"><span class="pre">JSON.stringify</span></code> writes
 for its value (no whitespace), and an object’s size that of the object. They
 are left out, in this order:</p>
@@ -1399,12 +1407,12 @@ dataset’s member <code class="docutils literal notranslate"><span class="pre">
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code></p></td>
 <td><p>string</p></td>
 <td><p>optional</p></td>
-<td><p>a large value (<strong>Large values</strong>), a sequence’s bytes (<strong>Sequences that the profile does not walk</strong>) or nested Pixel Data (<strong>Pixel Data</strong>): <code class="docutils literal notranslate"><span class="pre">refkv_source/&lt;p&gt;</span></code>, the IR’s element at <code class="docutils literal notranslate"><span class="pre">&lt;p&gt;</span></code></p></td>
+<td><p>a large value (<strong>Large values</strong>), a sequence’s bytes (<strong>Sequences that the profile does not walk</strong>) or nested Pixel Data (<strong>Pixel Data</strong>): <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>, its range in the file (<strong>Bulk data URIs</strong>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Gathered</span></code></p></td>
 <td><p>boolean</p></td>
 <td><p>optional</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>: a value in the items of a gathered sequence, the IR’s element <code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;/&lt;p&gt;</span></code> (<strong>Gathered sequences</strong>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>: a value in the items of a gathered sequence, the value of the attribute at path <code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;/&lt;p&gt;</span></code> in the file (<strong>Gathered sequences</strong>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Structures</span></code></p></td>
 <td><p>array of <a class="reference internal" href="#type-dicomdataset"><code class="docutils literal notranslate"><span class="pre">DicomDataset</span></code></a></p></td>
@@ -1575,9 +1583,9 @@ items are then in implicit VR little endian).</p></li>
 <li><p><strong>Pixel Data.</strong> The top-level Pixel Data is <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR}</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;OW&quot;</span></code> in
 implicit VR), without a value: its value is the image. Pixel Data of
 undefined length nested in an item (an encapsulated icon image) has, when
-its fragment sequence has an item, a <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code> naming its element,
-whose <code class="docutils literal notranslate"><span class="pre">offset_table</span></code> and <code class="docutils literal notranslate"><span class="pre">fragments/&lt;j&gt;</span></code> hold its items’ data
-(<a class="reference internal" href="#elements">§5.4</a>).</p></li>
+its fragment sequence has an item, a <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code> naming its value: its
+items, from the first to the end of its Sequence Delimitation Item
+(<strong>Bulk data URIs</strong>).</p></li>
 </ul>
 <p><strong>Character sets.</strong> A dataset’s <strong>character set</strong> is given by its first
 element <code class="docutils literal notranslate"><span class="pre">(0008,0005)</span></code> (Specific Character Set) of defined length, for the
@@ -1596,9 +1604,8 @@ the character set. Other values are translated as above: the other split
 VRs hold only ASCII, and <code class="docutils literal notranslate"><span class="pre">LT</span> <span class="pre">ST</span> <span class="pre">UT</span></code> are not split, so that their bytes are
 kept by <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>.</p>
 <p><strong>Large values.</strong> A value that is too large for JSON is the attribute
-<code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR,</span> <span class="pre">&quot;BulkDataURI&quot;:</span> <span class="pre">U}</span></code>, where <code class="docutils literal notranslate"><span class="pre">U</span></code> is <code class="docutils literal notranslate"><span class="pre">refkv_source/&lt;p&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;p&gt;</span></code> the
-attribute’s path (<strong>Paths</strong>, below), which is the path of its element in the
-IR (<a class="reference internal" href="#elements">§5.4</a>): the value is that element’s <code class="docutils literal notranslate"><span class="pre">v</span></code>. In the items of a
+<code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR,</span> <span class="pre">&quot;BulkDataURI&quot;:</span> <span class="pre">U}</span></code>, where <code class="docutils literal notranslate"><span class="pre">U</span></code> names the value’s bytes in the file
+(<strong>Bulk data URIs</strong>, below). In the items of a
 gathered sequence, every value is gathered instead (below). The large values:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1627,6 +1634,13 @@ gathered sequence, every value is gathered instead (below). The large values:</p
 </table>
 </div>
 <p>A binary value of at most 64 bytes is <code class="docutils literal notranslate"><span class="pre">&quot;InlineBinary&quot;</span></code>, in base64.</p>
+<p><strong>Bulk data URIs.</strong> A <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code>, and the root’s <code class="docutils literal notranslate"><span class="pre">pixel_extra</span></code> and <code class="docutils literal notranslate"><span class="pre">trailing</span></code>
+(<a class="reference internal" href="#the-root">§5.1</a>), are <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>: a URI reference, relative
+to the file’s hierarchy, to the entry that references the file whole, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), with the byte range as dcm4che writes
+one: <code class="docutils literal notranslate"><span class="pre">o</span></code> the offset of its first byte in the file and <code class="docutils literal notranslate"><span class="pre">n</span></code> its byte count, each in decimal without
+leading zeros (<code class="docutils literal notranslate"><span class="pre">n</span></code> is at least 1). The range of a value is its value field; of encapsulated Pixel
+Data, its value field from its first item to the end of its Sequence Delimitation Item.</p>
 <p><strong>Layout.</strong> These elements are omitted, and every other element but Data Set
 Trailing Padding is kept:</p>
 <ul class="simple">
@@ -1665,8 +1679,8 @@ that has a value and is not a sequence, and the bytes of a sequence that
 breaks a rule, below; not encapsulated pixel data, which is as above), is
 gathered with the values of the other items, column-wise, so that the
 items’ JSON keeps only their structure. Each such attribute is
-<code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR,</span> <span class="pre">&quot;Gathered&quot;:</span> <span class="pre">true}</span></code>. Its value is that of the IR’s element at
-<code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;/&lt;p&gt;</span></code> (<a class="reference internal" href="#elements">§5.4</a>), where <code class="docutils literal notranslate"><span class="pre">i</span></code> is its item’s index and <code class="docutils literal notranslate"><span class="pre">p</span></code> its
+<code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR,</span> <span class="pre">&quot;Gathered&quot;:</span> <span class="pre">true}</span></code>. Its value is that of the attribute at path
+<code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;/&lt;p&gt;</span></code> (<strong>Paths</strong>, below) in the file, where <code class="docutils literal notranslate"><span class="pre">i</span></code> is its item’s index and <code class="docutils literal notranslate"><span class="pre">p</span></code> its
 path within the item (its path, below, without <code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;/</span></code>); its <strong>column</strong> is
 the values of every item at one <code class="docutils literal notranslate"><span class="pre">p</span></code>. An attribute without a value is
 <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR}</span></code>, and a sequence is <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">&quot;SQ&quot;,</span> <span class="pre">&quot;Value&quot;:</span> <span class="pre">[...]}</span></code>, its items
@@ -1677,10 +1691,10 @@ values; items that differ only in their values have equal structures (as
 JSON values). When the sequence has at least one item, its attribute is
 <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">&quot;SQ&quot;,</span> <span class="pre">&quot;Structures&quot;:</span> <span class="pre">[...]}</span></code>, the distinct structures in order of
 their first item. The JSON thus grows with the distinct structures, not
-with the items. A reader rebuilds item <code class="docutils literal notranslate"><span class="pre">i</span></code> from the IR, whose <code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;</span></code> is the
-item: its structure is one of <code class="docutils literal notranslate"><span class="pre">Structures</span></code>, and each attribute
-<code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR,</span> <span class="pre">&quot;Gathered&quot;:</span> <span class="pre">true}</span></code> at path <code class="docutils literal notranslate"><span class="pre">p</span></code> takes as its value the IR’s
-element <code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;/&lt;p&gt;</span></code>, read as above (in little endian when the attribute
+with the items. A reader rebuilds item <code class="docutils literal notranslate"><span class="pre">i</span></code> from the file, the item at path <code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;</span></code>:
+its structure is one of <code class="docutils literal notranslate"><span class="pre">Structures</span></code>, and each attribute
+<code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">VR,</span> <span class="pre">&quot;Gathered&quot;:</span> <span class="pre">true}</span></code> at path <code class="docutils literal notranslate"><span class="pre">p</span></code> takes as its value the value of the
+attribute at <code class="docutils literal notranslate"><span class="pre">s/&lt;i&gt;/&lt;p&gt;</span></code>, read as above (in little endian when the attribute
 has <code class="docutils literal notranslate"><span class="pre">&quot;LittleEndian&quot;</span></code>). A gathered sequence without items is
 <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">&quot;SQ&quot;,</span> <span class="pre">&quot;Value&quot;:</span> <span class="pre">[]}</span></code>.</p>
 <p>The bounds below weigh each column as revision 25 stored it, as an array, except that an <code class="docutils literal notranslate"><span class="pre">IS</span></code>
@@ -1733,10 +1747,9 @@ length, the <code class="docutils literal notranslate"><span class="pre">L</span
 <li><p>or the size of its <code class="docutils literal notranslate"><span class="pre">Structures</span></code> is more than 65536 bytes;</p></li>
 <li><p>or the sum of its paths’ costs is more than <code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">×</span> <span class="pre">L</span></code>.</p></li>
 </ul>
-<p>So the gathered JSON stays bounded. (The IR has the sequence’s items either
+<p>So the gathered JSON stays bounded. (The file has the sequence’s items either
 way: these bounds decide its JSON only.)</p>
-<p><strong>Paths.</strong> An attribute’s path is that of its dataset, then its tag (the
-path of its element in the IR, <a class="reference internal" href="#elements">§5.4</a>):</p>
+<p><strong>Paths.</strong> An attribute’s path is that of its dataset, then its tag:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1779,8 +1792,7 @@ one is expected), it is <code class="docutils literal notranslate"><span class="
 <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">&quot;SQ&quot;,</span> <span class="pre">&quot;InlineBinary&quot;:</span> <span class="pre">B}</span></code> when they are at most 64 bytes, else
 <code class="docutils literal notranslate"><span class="pre">{&quot;vr&quot;:</span> <span class="pre">&quot;SQ&quot;,</span> <span class="pre">&quot;BulkDataURI&quot;:</span> <span class="pre">U}</span></code> (gathered, in the item of a gathered
 sequence). A sequence that only the dictionary types (an implicit or <code class="docutils literal notranslate"><span class="pre">UN</span></code>
-element) is <code class="docutils literal notranslate"><span class="pre">UN</span></code> instead, by the same rule. In the IR, such a sequence is one
-value, its bytes (<a class="reference internal" href="#elements">§5.4</a>).</p>
+element) is <code class="docutils literal notranslate"><span class="pre">UN</span></code> instead, by the same rule.</p>
 <p><strong>After Pixel Data.</strong> The elements after the top-level Pixel Data are
 read, in the dataset’s encoding, as long as each one’s header lies within
 the file and has a known VR, its tag is not of group <code class="docutils literal notranslate"><span class="pre">FFFE</span></code>, no earlier
@@ -1818,8 +1830,7 @@ are <code class="docutils literal notranslate"><span class="pre">trailing</span>
 <li><p><strong>Native.</strong> With <code class="docutils literal notranslate"><span class="pre">B</span></code>, <code class="docutils literal notranslate"><span class="pre">F</span></code> and <code class="docutils literal notranslate"><span class="pre">N</span></code> as in
 <a class="reference internal" href="#frames">§7.5</a>, the bytes of
 Pixel Data’s value after its <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">×</span> <span class="pre">F</span></code> bytes of frames, unless they are
-none or one byte <code class="docutils literal notranslate"><span class="pre">00</span></code>, are the IR’s element <code class="docutils literal notranslate"><span class="pre">pixel_extra</span></code> (one byte <code class="docutils literal notranslate"><span class="pre">00</span></code>
-is <code class="docutils literal notranslate"><span class="pre">dataset/7FE00010/padding</span></code>).</p></li>
+none or one byte <code class="docutils literal notranslate"><span class="pre">00</span></code>, are the root’s <code class="docutils literal notranslate"><span class="pre">pixel_extra</span></code>.</p></li>
 <li><p><strong>Extended Offset Table.</strong> The profile does not check the frames’ item
 headers. When, for every frame <code class="docutils literal notranslate"><span class="pre">f</span></code>, the 8 bytes at <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">+</span> <span class="pre">EOT[f]</span></code> are an
 item header for the frame’s data: the tag <code class="docutils literal notranslate"><span class="pre">(FFFE,E000)</span></code> and the length
@@ -1831,221 +1842,14 @@ are taken in order of offset (then of length). Member <code class="docutils lite
 to <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">−</span> <span class="pre">1</span></code>, is the bytes from the end of the items before the <code class="docutils literal notranslate"><span class="pre">k</span></code>-th (the
 largest end so far, or <code class="docutils literal notranslate"><span class="pre">q</span></code> for <code class="docutils literal notranslate"><span class="pre">k</span> <span class="pre">=</span> <span class="pre">0</span></code>) to the start of the <code class="docutils literal notranslate"><span class="pre">k</span></code>-th, and
 is empty if that start is not after that end. When one member is not
-empty (always, with <code class="docutils literal notranslate"><span class="pre">pixel_unreferenced_headers</span></code>), the members that are
-not empty are the IR’s elements <code class="docutils literal notranslate"><span class="pre">pixel_unreferenced/&lt;k&gt;</span></code>.</p></li>
+empty (always, with <code class="docutils literal notranslate"><span class="pre">pixel_unreferenced_headers</span></code>), the root’s
+<code class="docutils literal notranslate"><span class="pre">pixel_unreferenced</span></code> is <code class="docutils literal notranslate"><span class="pre">true</span></code>.</p></li>
 </ul>
 <p><strong>Fragments.</strong> Without an Extended Offset Table, a frame of encapsulated
 pixel data is the data of its fragments without their item headers, and of
 its empty fragments nothing (<a class="reference internal" href="#frames">§7.5</a>). When a frame has more
 than one fragment (empty ones included), the root has <code class="docutils literal notranslate"><span class="pre">pixel_fragments</span></code>.
-<code class="docutils literal notranslate"><span class="pre">pixel_offset_table</span></code> is <code class="docutils literal notranslate"><span class="pre">true</span></code> when the Basic Offset Table is not empty.
-The fragments, their item headers and the offset table are the IR’s
-elements under <code class="docutils literal notranslate"><span class="pre">dataset/7FE00010</span></code> (<a class="reference internal" href="#elements">§5.4</a>).</p>
-</section>
-<section id="the-ir-mirror">
-<span id="53-the-ir-mirror"></span><h3>5.3 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>).
-The IR’s elements (the DICOM <strong>source model</strong>) are below; nothing is left out: the
-preamble, the File Meta Information, every data element at every depth
-(group lengths, offset tables, duplicates, private and padding elements
-included), the items and delimiters of sequences and fragments, the pixel
-data, the elements after it, the trailing bytes and any other bytes, as
-gaps.</p>
-</section>
-<section id="elements">
-<span id="54-elements"></span><h3>5.4 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>); <code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;j&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;f&gt;</span></code>
-are decimal name indexes; <code class="docutils literal notranslate"><span class="pre">&lt;tag&gt;</span></code> is a tag as 8 uppercase hexadecimal digits
-(<code class="docutils literal notranslate"><span class="pre">00280010</span></code>); <code class="docutils literal notranslate"><span class="pre">E</span></code> is the byte order of the dataset (<code class="docutils literal notranslate"><span class="pre">&lt;</span></code> little, <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> big),
-and of the items of a fragment sequence. Each dataset’s elements are walked
-as <a class="reference internal" href="#datasets-and-sequences">§7.3</a> and <strong>Sequences that the profile does not walk</strong>
-(<a class="reference internal" href="#the-datasets-as-json">§5.2</a>) say, every sequence that parses a struct.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">preamble</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[128]</span></code></p></td>
-<td><p>the preamble</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">magic</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[4]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">DICM</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">meta</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the File Meta Information, as a dataset</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dataset</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the top-level dataset: its elements to Pixel Data, Pixel Data, and the elements after it that parse (<a class="reference internal" href="#the-datasets-as-json">§5.2</a>, <strong>After Pixel Data</strong>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;d&gt;/&lt;tag&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{H,v:T}</span></code></p></td>
-<td><p>an element of a dataset <code class="docutils literal notranslate"><span class="pre">&lt;d&gt;</span></code> of defined length that is not a sequence (or a sequence that breaks a rule, <code class="docutils literal notranslate"><span class="pre">T</span></code> then <code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code>): its header fields <code class="docutils literal notranslate"><span class="pre">H</span></code> and its value <code class="docutils literal notranslate"><span class="pre">v</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;d&gt;/&lt;tag&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a sequence: <code class="docutils literal notranslate"><span class="pre">header</span></code> (a value <code class="docutils literal notranslate"><span class="pre">{H}</span></code>), its items, and <code class="docutils literal notranslate"><span class="pre">end</span></code> (<code class="docutils literal notranslate"><span class="pre">{group:Eu2,element:Eu2,length:Eu4}</span></code>, the sequence delimiter) when its length is undefined</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;d&gt;/duplicates/&lt;k&gt;/&lt;tag&gt;</span></code></p></td>
-<td><p></p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">k</span></code>-th element of <code class="docutils literal notranslate"><span class="pre">&lt;d&gt;</span></code>, in file order, whose tag an earlier element of <code class="docutils literal notranslate"><span class="pre">&lt;d&gt;</span></code> has (an omitted offset table counting as the earlier one); <code class="docutils literal notranslate"><span class="pre">duplicates/&lt;k&gt;</span></code> is a struct holding it</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;d&gt;/FFFCFFFC~&lt;k&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">k</span></code>-th later Data Set Trailing Padding of <code class="docutils literal notranslate"><span class="pre">&lt;d&gt;</span></code> (padding is never a duplicate)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;s&gt;/&lt;i&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>item <code class="docutils literal notranslate"><span class="pre">i</span></code> of a sequence <code class="docutils literal notranslate"><span class="pre">&lt;s&gt;</span></code>: <code class="docutils literal notranslate"><span class="pre">header</span></code> (<code class="docutils literal notranslate"><span class="pre">{group:Eu2,element:Eu2,length:Eu4}</span></code>), its dataset’s elements, and <code class="docutils literal notranslate"><span class="pre">end</span></code> (the item delimiter) when its length is undefined</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dataset/7FE00010</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the top-level Pixel Data: <code class="docutils literal notranslate"><span class="pre">header</span></code> (<code class="docutils literal notranslate"><span class="pre">{H}</span></code>), then its value (below)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dataset/7FE00010/frames/&lt;f&gt;</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>native pixel data: frame <code class="docutils literal notranslate"><span class="pre">f</span></code>, its <code class="docutils literal notranslate"><span class="pre">F</span></code> bytes (<a class="reference internal" href="#frames">§7.5</a>), or for 1-bit frames that do not all start on a byte, the one element <code class="docutils literal notranslate"><span class="pre">frames/0</span></code>, every frame’s bits; its form’s codec is <code class="docutils literal notranslate"><span class="pre">{&quot;transfer_syntax&quot;:</span> <span class="pre">T}</span></code>, as a fragment’s is</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dataset/7FE00010/padding</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[1]</span></code></p></td>
-<td><p>native pixel data’s one byte <code class="docutils literal notranslate"><span class="pre">00</span></code> past the frames</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">…/offset_table</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>encapsulated pixel data’s first item: <code class="docutils literal notranslate"><span class="pre">header</span></code> and <code class="docutils literal notranslate"><span class="pre">offsets</span></code> (<code class="docutils literal notranslate"><span class="pre">Eu4[k]</span></code>, or <code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code> when its length is not a multiple of 4)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">…/fragment_headers/&lt;j&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{group:Eu2,element:Eu2,length:Eu4}</span></code></p></td>
-<td><p>the item header of fragment <code class="docutils literal notranslate"><span class="pre">j</span></code> (after the offset table), or, with an Extended Offset Table, of frame <code class="docutils literal notranslate"><span class="pre">j</span></code> when the frames’ headers are item headers</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dataset/7FE00010/fragments/&lt;j&gt;</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>fragment <code class="docutils literal notranslate"><span class="pre">j</span></code>’s data, when not empty (with an Extended Offset Table, frame <code class="docutils literal notranslate"><span class="pre">j</span></code>’s); its form’s geometry is <code class="docutils literal notranslate"><span class="pre">{&quot;rows&quot;,</span> <span class="pre">&quot;columns&quot;,</span> <span class="pre">&quot;samples&quot;,</span> <span class="pre">&quot;bits_allocated&quot;,</span> <span class="pre">&quot;pixel_representation&quot;,</span> <span class="pre">&quot;photometric&quot;}</span></code>, its codec <code class="docutils literal notranslate"><span class="pre">{&quot;transfer_syntax&quot;:</span> <span class="pre">T}</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code> the Transfer Syntax UID (the Zarr codecs that decode it are the projection’s, <a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>), its recipe the whole range</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;d&gt;/7FE00010/fragments/&lt;j&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>the fragments of Pixel Data nested in an item (an icon image)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">…/end</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{group:Eu2,element:Eu2,length:Eu4}</span></code></p></td>
-<td><p>the fragment sequence’s delimiter</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pixel_extra</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>native pixel data past the frames, when not one byte <code class="docutils literal notranslate"><span class="pre">00</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pixel_unreferenced/&lt;k&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>with an Extended Offset Table, the bytes before the <code class="docutils literal notranslate"><span class="pre">k</span></code>-th frame’s item in order of offset, when not empty (<a class="reference internal" href="#the-datasets-as-json">§5.2</a>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trailing</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>the bytes from where the elements after Pixel Data stop to the end of the file</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>any other bytes no element claims</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The header fields <code class="docutils literal notranslate"><span class="pre">H</span></code>:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>element</p></th>
-<th class="head"><p><code class="docutils literal notranslate"><span class="pre">H</span></code></p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>explicit VR</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">group:Eu2,element:Eu2,vr:ascii[2],length:Eu2</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p>explicit VR, the VRs with a 4-byte length</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">group:Eu2,element:Eu2,vr:ascii[2],reserved:Eu2,length:Eu4</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p>implicit VR</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">group:Eu2,element:Eu2,length:Eu4</span></code></p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A value’s type <code class="docutils literal notranslate"><span class="pre">T</span></code> is by its VR (the element’s, or for one in
-implicit VR or of VR <code class="docutils literal notranslate"><span class="pre">UN</span></code> the data dictionary’s, <a class="reference internal" href="#the-datasets-as-json">§5.2</a>,
-else <code class="docutils literal notranslate"><span class="pre">UN</span></code>), for its <code class="docutils literal notranslate"><span class="pre">n</span></code> bytes:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>VR</p></th>
-<th class="head"><p><code class="docutils literal notranslate"><span class="pre">T</span></code></p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>a text VR: <code class="docutils literal notranslate"><span class="pre">AE</span> <span class="pre">AS</span> <span class="pre">CS</span> <span class="pre">DA</span> <span class="pre">DS</span> <span class="pre">DT</span> <span class="pre">IS</span> <span class="pre">LO</span> <span class="pre">LT</span> <span class="pre">PN</span> <span class="pre">SH</span> <span class="pre">ST</span> <span class="pre">TM</span> <span class="pre">UC</span> <span class="pre">UI</span> <span class="pre">UR</span> <span class="pre">UT</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">cstr[n]</span></code> (its text to its padding NUL, and any byte after it kept)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">AT</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">Eu2[n/4,2]</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">FL</span></code>, <code class="docutils literal notranslate"><span class="pre">FD</span></code>, <code class="docutils literal notranslate"><span class="pre">SL</span></code>, <code class="docutils literal notranslate"><span class="pre">SS</span></code>, <code class="docutils literal notranslate"><span class="pre">UL</span></code>, <code class="docutils literal notranslate"><span class="pre">US</span></code>, <code class="docutils literal notranslate"><span class="pre">SV</span></code>, <code class="docutils literal notranslate"><span class="pre">UV</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">Ef4</span></code>, <code class="docutils literal notranslate"><span class="pre">Ef8</span></code>, <code class="docutils literal notranslate"><span class="pre">Ei4</span></code>, <code class="docutils literal notranslate"><span class="pre">Ei2</span></code>, <code class="docutils literal notranslate"><span class="pre">Eu4</span></code>, <code class="docutils literal notranslate"><span class="pre">Eu2</span></code>, <code class="docutils literal notranslate"><span class="pre">Ei8</span></code>, <code class="docutils literal notranslate"><span class="pre">Eu8</span></code> respectively, of <code class="docutils literal notranslate"><span class="pre">n</span></code> over the value size values</p></td>
-</tr>
-<tr class="row-odd"><td><p>any other, and when the length is not a multiple of the value size</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A value of explicit VR <code class="docutils literal notranslate"><span class="pre">UN</span></code> is in little endian (<code class="docutils literal notranslate"><span class="pre">E</span></code> is <code class="docutils literal notranslate"><span class="pre">&lt;</span></code> for
-its <code class="docutils literal notranslate"><span class="pre">v</span></code>), as <a class="reference internal" href="#the-datasets-as-json">§5.2</a> reads it. The view shows such a
-record by its <code class="docutils literal notranslate"><span class="pre">v</span></code> (<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>); the
-header, its VR among it, is in the table.</p>
-<p>Items of one sequence that are identical, byte for byte, at one stride, and
-native frames, fold into runs. The VR of an element, its encoding and its
-value are all in the table (types and extents) and the source: a reader
-rebuilds the DICOM JSON of <a class="reference internal" href="#the-datasets-as-json">§5.2</a> from them, the members
-the root leaves out included.</p>
-</section>
-<section id="equivalence">
-<span id="55-equivalence"></span><h3>5.5 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
+<code class="docutils literal notranslate"><span class="pre">pixel_offset_table</span></code> is <code class="docutils literal notranslate"><span class="pre">true</span></code> when the Basic Offset Table is not empty.</p>
 </section>
 </section>
 <section id="example">
@@ -2270,8 +2074,8 @@ dual-personality files and some writers’ preambles do, is read by this profile
 the File Meta Information, then a dataset whose last element read is Pixel
 Data. One file is one image with one pyramid level; a whole-slide image’s
 other levels are other files.</p>
-<section id="id1">
-<span id="71-elements"></span><h3>7.1 Elements<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
+<section id="elements">
+<span id="71-elements"></span><h3>7.1 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
 <p>All integers below are unsigned. An <strong>element</strong> at offset <code class="docutils literal notranslate"><span class="pre">p</span></code> is read in an
 <strong>encoding</strong>: explicit or implicit VR, little or big endian.</p>
 <ul>
@@ -2420,7 +2224,7 @@ a chunk starts on a byte.</p>
 <strong>fragment sequence</strong>, read in little endian: items <code class="docutils literal notranslate"><span class="pre">(FFFE,E000)</span></code> of defined
 length (undefined rejects the input), ended by <code class="docutils literal notranslate"><span class="pre">(FFFE,E0DD)</span></code> whose length
 MUST be 0; any other tag rejects the input. Item headers are 8 bytes, as in
-<a class="reference internal" href="#id1">§7.1</a>, and an item’s <strong>data</strong> is its value. The first item, at <code class="docutils literal notranslate"><span class="pre">v</span></code>, is the
+<a class="reference internal" href="#elements">§7.1</a>, and an item’s <strong>data</strong> is its value. The first item, at <code class="docutils literal notranslate"><span class="pre">v</span></code>, is the
 <strong>Basic Offset Table</strong> (BOT): its length <code class="docutils literal notranslate"><span class="pre">L</span></code> MUST be a multiple of 4, and its
 data is <code class="docutils literal notranslate"><span class="pre">L</span> <span class="pre">/</span> <span class="pre">4</span></code> <code class="docutils literal notranslate"><span class="pre">u32</span></code> offsets. The <strong>fragments</strong> are the items after it,
 starting at <code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">=</span> <span class="pre">v</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">+</span> <span class="pre">L</span></code>. A fragment’s <strong>position</strong> is the offset of its
@@ -2594,7 +2398,7 @@ decoder yet, so the demo does not show them.</p></li>
 <li><p>A signed JPEG-LS frame whose precision is less than Bits Allocated is rejected, as lossless JPEG’s
 is: a decoder gives its samples as unsigned.</p></li>
 <li><p>A segmented palette has no array <code class="docutils literal notranslate"><span class="pre">palette</span></code> (<a class="reference internal" href="#the-palette">§4.1</a>): the indices are the array, and
-the tables are in the mirror.</p></li>
+the tables are in the file’s bytes.</p></li>
 <li><p>A lossless JPEG frame with a point transform or restart intervals is
 rejected, though its stream is valid, since the codec’s decoder reads it
 wrongly (<a class="reference internal" href="#frames">§7.5</a>); so is a signed one whose precision is less
@@ -2659,13 +2463,13 @@ units, the omero window, a whole-slide image’s arrangement and the root’s so
 <td><p>the top-level Pixel Data: <code class="docutils literal notranslate"><span class="pre">vr</span></code> (null in implicit VR), <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">length</span></code>, its value’s (4294967295 when undefined), <code class="docutils literal notranslate"><span class="pre">end</span></code>, where it ends, <code class="docutils literal notranslate"><span class="pre">encapsulated</span></code>, and its <code class="docutils literal notranslate"><span class="pre">structure</span></code> (below)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dicom_json</span></code></p></td>
-<td><p>the file in the DICOM JSON Model (PS3.18 §F.2), as <a class="reference internal" href="#the-root">§5.1</a> translates it: <code class="docutils literal notranslate"><span class="pre">preamble</span></code>, the preamble in base64 where it is not all zeros, else null; and <code class="docutils literal notranslate"><span class="pre">meta</span></code> and <code class="docutils literal notranslate"><span class="pre">dataset</span></code>, the File Meta Information’s and the dataset’s attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its element’s path in <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code> (such as <code class="docutils literal notranslate"><span class="pre">dataset/00282000</span></code>), not under the source node</p></td>
+<td><p>the file in the DICOM JSON Model (PS3.18 §F.2), as <a class="reference internal" href="#the-root">§5.1</a> translates it: <code class="docutils literal notranslate"><span class="pre">preamble</span></code>, the preamble in base64 where it is not all zeros, else null; and <code class="docutils literal notranslate"><span class="pre">meta</span></code> and <code class="docutils literal notranslate"><span class="pre">dataset</span></code>, the File Meta Information’s and the dataset’s attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in <code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code>, as the root does (<a class="reference internal" href="#the-datasets-as-json">§5.2</a>, <strong>Bulk data URIs</strong>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trailing</span></code></p></td>
 <td><p>the bytes after the last element that parses (<a class="reference internal" href="#the-root">§5.1</a>): <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">bytes</span></code>; null for none</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of its IR elements (<a class="reference internal" href="#elements">§5.4</a>) that key its stored arrays (<a class="reference internal" href="../stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>): <code class="docutils literal notranslate"><span class="pre">pixel_data</span></code>, the top-level Pixel Data’s; <code class="docutils literal notranslate"><span class="pre">palette_tables</span></code>, the red, green and blue tables’ (empty without a palette); and <code class="docutils literal notranslate"><span class="pre">nested</span></code>, each element that keys the Pixel Data of its items, with <code class="docutils literal notranslate"><span class="pre">count</span></code>, how many</p></td>
+<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/dicom.md#elements">design/source-models/dicom.md</a>) that key its stored arrays (<a class="reference internal" href="../stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>): <code class="docutils literal notranslate"><span class="pre">pixel_data</span></code>, the top-level Pixel Data’s; <code class="docutils literal notranslate"><span class="pre">palette_tables</span></code>, the red, green and blue tables’ (empty without a palette); and <code class="docutils literal notranslate"><span class="pre">nested</span></code>, each element that keys the Pixel Data of its items, with <code class="docutils literal notranslate"><span class="pre">count</span></code>, how many</p></td>
 </tr>
 </tbody>
 </table>
@@ -2693,10 +2497,11 @@ between the frames unreferenced, or null.</p>
 <p>refkv’s projection makes every decision of <a class="reference internal" href="#the-image">§3</a> and <a class="reference internal" href="#output">§4</a> from the
 description, through its plan of the image, and the root’s source metadata
 (<a class="reference internal" href="#the-root">§5.1</a>) from <code class="docutils literal notranslate"><span class="pre">dicom_json</span></code>, <code class="docutils literal notranslate"><span class="pre">pixel_data</span></code> and <code class="docutils literal notranslate"><span class="pre">trailing</span></code>: it leaves out the Per-Frame
-Functional Groups Sequence and the members that would make the root large, puts each
-<code class="docutils literal notranslate"><span class="pre">BulkDataURI</span></code> under the source node, and adds the members that name the pixel data’s extra,
-unreferenced and fragment bytes and the trailing bytes. The parser still makes one decision of the
-output: the elements of the frames that its IR names (<a class="reference internal" href="#elements">§5.4</a>).</p>
+Functional Groups Sequence and the members that would make the root large, and adds the members
+that name the pixel data’s extra bytes and the trailing bytes, and those that say it has
+unreferenced bytes or fragments. The parser still makes one decision of the
+output: the elements of the frames that its IR names
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/dicom.md#elements">design/source-models/dicom.md</a>).</p>
 </section>
 </section>
 <section id="the-store-form">
@@ -2710,7 +2515,7 @@ what the file form reads (<a class="reference internal" href="#dicom-profile">§
 <section id="files">
 <span id="91-files"></span><h3>9.1 Files<a class="headerlink" href="#files" title="Link to this heading">¶</a></h3>
 <p>Every key that ends in <code class="docutils literal notranslate"><span class="pre">.dcm</span></code> is a <strong>file</strong>, zarrified by the file form. A file that form rejects is
-recorded with its reason (<a class="reference internal" href="#id2">§9.3</a>), and the store is rejected only when no file
+recorded with its reason (<a class="reference internal" href="#id1">§9.3</a>), and the store is rejected only when no file
 is left. Any other key is recorded and not read. The files are grouped by the first value of Series
 Instance UID <code class="docutils literal notranslate"><span class="pre">(0020,000E)</span></code> (<code class="docutils literal notranslate"><span class="pre">unknown</span></code> for a file without one); a series’s <strong>path</strong> is its UID.</p>
 </section>
@@ -2763,14 +2568,21 @@ the levels’, each with its file’s scale, or, when the files have no Pixel Sp
 size over its own along <code class="docutils literal notranslate"><span class="pre">y</span></code> and <code class="docutils literal notranslate"><span class="pre">x</span></code>. A slide’s other files (a thumbnail, a label, an overview) are not
 levels: they are in <code class="docutils literal notranslate"><span class="pre">instances</span></code>.</p>
 </section>
-<section id="id2">
-<span id="93-source-metadata"></span><h3>9.3 Source metadata<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
+<section id="id1">
+<span id="93-source-metadata"></span><h3>9.3 Source metadata<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
 <p>The root is a group that declares the convention (<a class="reference internal" href="#declaration">§1</a>), with <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the store
 URL and <code class="docutils literal notranslate"><span class="pre">S</span></code> a <a class="reference internal" href="#type-dicomstore"><code class="docutils literal notranslate"><span class="pre">DicomStore</span></code></a>. Each series’s group, at its path, declares it with a
 <a class="reference internal" href="#type-dicomseries"><code class="docutils literal notranslate"><span class="pre">DicomSeries</span></code></a>, and holds an <code class="docutils literal notranslate"><span class="pre">ome</span></code> member unless its kind is <code class="docutils literal notranslate"><span class="pre">instances</span></code>.
-Every file’s own hierarchy, as the file form gives it, its root’s <code class="docutils literal notranslate"><span class="pre">S</span></code> and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> mirror
-included, is under its series at <code class="docutils literal notranslate"><span class="pre">instances/&lt;j&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">j</span></code> its index in <code class="docutils literal notranslate"><span class="pre">instances</span></code>. The arrays of the kinds above
-reference the same bytes as those hierarchies do.</p>
+Every file’s own hierarchy, as the file form gives it, its root’s <code class="docutils literal notranslate"><span class="pre">S</span></code> and its own
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> included, is under its series at <code class="docutils literal notranslate"><span class="pre">instances/&lt;j&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">j</span></code> its index in <code class="docutils literal notranslate"><span class="pre">instances</span></code>. The arrays of the kinds above
+reference the same bytes as those hierarchies do. Every other object of the store that is not empty (a file the file form rejected, an object
+that is no file) is referenced whole at the root’s <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, and the keys of the
+empty objects and of those the listing ignored are the root <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s members <code class="docutils literal notranslate"><span class="pre">empty</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ignored</span></code>, each only when it is not empty (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>):
+so every object of the store is referenced whole, by an instance’s <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> or at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, or named in <code class="docutils literal notranslate"><span class="pre">empty</span></code>. A series whose path, its UID, has a segment
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (which no valid UID has) rejects the store (<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">series</span> <span class="pre">'&lt;uid&gt;'</span> <span class="pre">would</span> <span class="pre">put</span> <span class="pre">a</span> <span class="pre">node</span> <span class="pre">at</span> <span class="pre">a</span> <span class="pre">refkv_source</span> <span class="pre">path,</span> <span class="pre">which</span> <span class="pre">is</span> <span class="pre">where</span> <span class="pre">the</span> <span class="pre">store's</span> <span class="pre">other</span> <span class="pre">objects</span> <span class="pre">go</span></code>). A store of more than 2^24 objects is rejected,
+as every store is (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>).</p>
 <p><span id="type-dicomstore"></span><strong><code class="docutils literal notranslate"><span class="pre">DicomStore</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -2842,8 +2654,8 @@ reference the same bytes as those hierarchies do.</p>
 <p>A stack’s and a pyramid’s files are in the order of their array or levels, a pyramid’s others after
 them by size. An <code class="docutils literal notranslate"><span class="pre">instances</span></code> series’s are by key, or by size for a slide.</p>
 </section>
-<section id="id3">
-<span id="94-limits"></span><h3>9.4 Limits<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h3>
+<section id="id2">
+<span id="94-limits"></span><h3>9.4 Limits<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
 <p>This section is informative.</p>
 <ul class="simple">
 <li><p>Files whose keys do not end in <code class="docutils literal notranslate"><span class="pre">.dcm</span></code>, which some archives write, are not read.</p></li>

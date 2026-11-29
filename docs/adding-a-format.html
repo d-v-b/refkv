@@ -505,7 +505,9 @@ restating them. For agents, the project skill
 procedure and points into this guide.</p>
 <p>A profile works in two stages. A parser reads the input into an <strong>IR</strong>, which
 describes the source as found, and a projection builds the hierarchy from it.
-<a class="reference internal" href="../spec/conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a> has the IR’s rules.
+The IR is internal: no output holds it.
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a> has its rules, and each format’s elements, its
+source model, are in <code class="docutils literal notranslate"><span class="pre">design/source-models/&lt;p&gt;.md</span></code>.
 <a class="reference internal" href="../spec/stored-array.html"><span class="std std-doc">spec/stored-array.md</span></a> says how the IR describes each
 array the source stores, and
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#3-proposal-an-intermediate-representation">design/ARCHITECTURE.md §3</a>
@@ -722,16 +724,22 @@ OME-NGFF.</p></li>
 <li><p>Defaults are not data: a unit the file never states is not written
 (<a class="reference internal" href="../spec/TECHNIQUES.html#axes-grids-and-coordinates"><span class="std std-ref">TECHNIQUES §3</span></a>).</p></li>
 </ul>
-<p><strong>Source metadata and the IR mirror.</strong> See
+<p><strong>Source metadata and the source’s bytes.</strong> See
 <a class="reference internal" href="../spec/conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>,
 <a class="reference internal" href="../spec/conventions.html#source-values-as-arrays"><span class="std std-ref">§7</span></a> and
-<a class="reference internal" href="../spec/conventions.html#the-ir-mirror"><span class="std std-ref">§8</span></a>.</p>
+<a class="reference internal" href="../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">§8</span></a>.</p>
 <ul class="simple">
 <li><p>The hierarchy must let a reader “recover all the information of the
-source”: every header field, every key and every comment, as written.</p></li>
-<li><p>The IR mirror rebuilds the file’s non-data bytes exactly. NRRD’s detached
-header had to go into the mirror because no chunk references it, which a CI
-crash revealed.</p></li>
+source”: every header field, every key and every comment, as written.
+What the convention does not present, a reader reads from the source’s
+bytes, which every output references under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: a file whole at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, a store’s objects that no other entry references whole
+under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
+<li><p>The IR’s leaves must partition the source: the core checks every IR it
+finishes (<code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/src/check.rs</span></code>), and
+<code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/tests/partition.rs</span></code> rebuilds every fixture from its IR’s
+leaves, byte for byte. A parser that leaves bytes out (a gap, padding)
+fails them.</p></li>
 <li><p>Metadata goes wrong silently. IMS channel colors came out white until the
 lookup table was read (<a class="reference external" href="https://github.com/d-v-b/refkv/pull/46">#46</a>).
 <a class="reference external" href="https://github.com/d-v-b/refkv/pull/131">#131</a> found integers past 2^53
@@ -815,7 +823,7 @@ Version 0 until release. A draft names what it covers and links its plan.</p></l
 <li><p>the source’s fields (a table of field, offset, type and meaning);</p></li>
 <li><p>data types;</p></li>
 <li><p>the arrays;</p></li>
-<li><p>source metadata and the IR mirror;</p></li>
+<li><p>source metadata;</p></li>
 <li><p>an annotated example;</p></li>
 <li><p>“What the layout does not express” (informative). On MRC, writing this
 section surfaced cell angles, symmetry and per-section tilt records, and
@@ -884,7 +892,7 @@ registry. Add:</p>
 <ul>
 <li><p>a <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">struct</span> <span class="pre">Profile</span></code> implementing <code class="docutils literal notranslate"><span class="pre">FileProfile</span></code> (<code class="docutils literal notranslate"><span class="pre">src/run.rs</span></code>: <code class="docutils literal notranslate"><span class="pre">detect</span></code>,
 <code class="docutils literal notranslate"><span class="pre">parser</span></code>, <code class="docutils literal notranslate"><span class="pre">project</span></code> (from the IR, the parser’s description and the run’s <code class="docutils literal notranslate"><span class="pre">out::Chunking</span></code>),
-and optionally <code class="docutils literal notranslate"><span class="pre">reads</span></code>, <code class="docutils literal notranslate"><span class="pre">mirrored</span></code>, <code class="docutils literal notranslate"><span class="pre">whole</span></code>, <code class="docutils literal notranslate"><span class="pre">summary_counts</span></code>);</p></li>
+and optionally <code class="docutils literal notranslate"><span class="pre">reads</span></code>, <code class="docutils literal notranslate"><span class="pre">whole</span></code>, <code class="docutils literal notranslate"><span class="pre">summary_counts</span></code>);</p></li>
 <li><p>a sans-IO parser with <code class="docutils literal notranslate"><span class="pre">new(size)</span></code>, <code class="docutils literal notranslate"><span class="pre">step</span></code>, <code class="docutils literal notranslate"><span class="pre">feed</span></code> and <code class="docutils literal notranslate"><span class="pre">finish</span></code>;</p></li>
 </ul>
 </li>
@@ -894,7 +902,9 @@ chains and the chunk map from what the parser reached. The parser’s <code clas
 passes them to <code class="docutils literal notranslate"><span class="pre">Ir::describe</span></code> once its IR is finished
 (<a class="reference internal" href="../spec/stored-array.html#in-the-ir"><span class="std std-ref">stored-array §6</span></a>). <code class="docutils literal notranslate"><span class="pre">src/mrc/stored.rs</span></code>
 is a small model;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">schema/&lt;p&gt;.json</span></code>, the source model;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">schema/&lt;p&gt;.json</span></code>, the source model’s JSON Schema, and its prose in
+<code class="docutils literal notranslate"><span class="pre">design/source-models/&lt;p&gt;.md</span></code> (the format’s document in <code class="docutils literal notranslate"><span class="pre">spec/zarrify/</span></code> has no
+section on the IR);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">tests/&lt;m&gt;.rs</span></code>, which includes the reject tests that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates
 from the reject table (<a class="reference internal" href="#fixtures-tests-and-verification">§6</a>).</p></li>
 </ul>
@@ -1045,7 +1055,7 @@ fork lacks has no view there until the fork has it.</p>
 <span id="56-a-store-input"></span><h3>5.6 A store input<a class="headerlink" href="#a-store-input" title="Link to this heading">¶</a></h3>
 <p>A store’s source is a listing of objects, not one byte stream
 (<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>,
-<a class="reference internal" href="../spec/conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>). Its registry entry has <code class="docutils literal notranslate"><span class="pre">kind</span></code>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs">design/IR.md §4</a>). Its registry entry has <code class="docutils literal notranslate"><span class="pre">kind</span></code>
 <code class="docutils literal notranslate"><span class="pre">store</span></code>, or <code class="docutils literal notranslate"><span class="pre">both</span></code> when it has a file form too, and the generated classes follow:
 <code class="docutils literal notranslate"><span class="pre">&lt;Name&gt;Store</span></code>, and for <code class="docutils literal notranslate"><span class="pre">both</span></code> <code class="docutils literal notranslate"><span class="pre">&lt;Name&gt;Source</span></code> as well.</p>
 <p>In the core, and in place of
@@ -1055,14 +1065,14 @@ fork lacks has no view there until the fork has it.</p>
 <code class="docutils literal notranslate"><span class="pre">finish</span></code>), built from the IR and the listing’s objects and keys;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">{&quot;form&quot;:</span> <span class="pre">&quot;listed&quot;}</span></code> as the entry’s <code class="docutils literal notranslate"><span class="pre">store_run</span></code>, which adds it to the <code class="docutils literal notranslate"><span class="pre">StoreFormat</span></code> that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code>
 generates, and <code class="docutils literal notranslate"><span class="pre">store_parser</span></code> in <code class="docutils literal notranslate"><span class="pre">src/&lt;m&gt;.rs</span></code> (<a class="reference internal" href="#the-hosts">§5.3</a>);</p></li>
-<li><p>the projection in <code class="docutils literal notranslate"><span class="pre">src/project/&lt;m&gt;.rs</span></code>, with <code class="docutils literal notranslate"><span class="pre">store_project</span></code>, and in <code class="docutils literal notranslate"><span class="pre">kept</span></code>
-(<code class="docutils literal notranslate"><span class="pre">src/project/store.rs</span></code>) the members it records beside the mirror.</p></li>
+<li><p>the projection in <code class="docutils literal notranslate"><span class="pre">src/project/&lt;m&gt;.rs</span></code>, with <code class="docutils literal notranslate"><span class="pre">store_project</span></code>.</p></li>
 </ul>
-<p>Decide what each object is in the IR: <strong>held</strong>, with its bytes in the mirror, as for
-a document the profile reads; <strong>described in place</strong>, as for a file whose bytes stay
-at its URL; or <strong>referenced</strong> whole. An object nothing else uses goes under
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>
-(<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>).</p>
+<p>Decide what each object is in the IR
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs">design/IR.md §4</a>): <strong>held</strong>, with its bytes in the IR,
+as for a document the profile reads; <strong>described in place</strong>, as for a file read in
+ranges; or <strong>referenced</strong> whole. Whatever it is in the IR, an object that no other
+entry of the output references whole goes under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>
+(<a class="reference internal" href="../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <p>The hosts register it by hand:</p>
 <ul class="simple">
 <li><p>a row in the table of root keys in

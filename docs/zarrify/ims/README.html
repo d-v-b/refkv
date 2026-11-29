@@ -514,10 +514,8 @@ timestamps.</p></li>
 contrast range.</p></li>
 <li><p><strong>Metadata:</strong> the rest of the HDF5 file (every group’s attributes, which
 hold the extents, units, channels, acquisition settings and time points;
-the histograms; the thumbnail; <code class="docutils literal notranslate"><span class="pre">DataSetTimes</span></code>; the <code class="docutils literal notranslate"><span class="pre">Scene</span></code> objects), kept
-by <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s IR mirror: a table that rebuilds the file
-byte for byte, and a JSON view under <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code> of every object
-header, message, attribute, link, heap and chunk index the walk reads
+the histograms; the thumbnail; <code class="docutils literal notranslate"><span class="pre">DataSetTimes</span></code>; the <code class="docutils literal notranslate"><span class="pre">Scene</span></code> objects), read
+from the file itself, which the archive references whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
 (<a class="reference internal" href="../../../spec/zarrify/ims.html#source-metadata"><span class="std std-ref">spec/zarrify/ims.md §5</span></a>).</p></li>
 </ul>
 </section>
@@ -538,8 +536,7 @@ deflate; CC BY 4.0), from
 </pre></div>
 </div>
 <p>This took 6 s and wrote an 80 KB archive, at spec/zarrify.md revision 16
-(<a class="reference internal" href="../README.html#formats"><span class="std std-ref">overview</span></a>); the archive now also mirrors the HDF5
-file’s other objects, so it is larger.</p>
+(<a class="reference internal" href="../README.html#formats"><span class="std std-ref">overview</span></a>).</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">zarr</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">refkv.zarr</span>
 
@@ -634,7 +631,7 @@ time-lapse on Zenodo.</p></li>
 WebAssembly in the browser. <code class="docutils literal notranslate"><span class="pre">js/test/ims/verify.py</span></code> zarrifies the synthetic
 IMS files (including inputs to reject) with the browser code, reads them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>
 and zarr-python, and compares the pixels with h5py (cropped to the image
-size), and rebuilds each file byte for byte from its archive’s mirror.
+size).
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are identical, and
 equivalent outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> to the frozen reference (the Python
 profile of revision 25), on those files and on the 21 public files of

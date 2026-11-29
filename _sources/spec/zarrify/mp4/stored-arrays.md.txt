@@ -47,7 +47,7 @@ the element `samples/<T>/<j>`.
   is `Each(1)` under `short`; and the chain is `source`, with `format` `mp4` and `id` the sample
   entry's type, its four characters as a string. Each sample element is a row, in decode order:
   a sample, or, of a PCM track of one sample size, a chunk's samples together
-  ([mp4.md §5.3](../mp4.md#53-elements)).
+  ([MP4's source model](../../../design/source-models/mp4.md#elements)).
 - **No grid**, and neither `shape` nor `item_bits`, in one description of index 0, for a track
   whose samples are not one array: a track with no samples, with more than one sample
   description, or with its sample sizes in an `stz2` box; and a PCM track with a sample that its

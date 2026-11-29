@@ -502,8 +502,8 @@ gzip file (<code class="docutils literal notranslate"><span class="pre">file</sp
 index to cut it by; a header offset is then counted in the inflated bytes, as GDAL counts it,
 and skipped by a <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code> codec.</p></li>
 <li><p><strong>Header:</strong> every field, as written (wavelengths, FWHM, band names, map info, a braced value
-with its line ends), and every comment, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.envi</span></code>. The header file is held
-in the archive, and the data file described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s IR mirror.</p></li>
+with its line ends), and every comment, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.envi</span></code>. The header file, and the
+data file where no chunk references it whole, are referenced under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
 </ul>
 <p>The image has scale 1 and no translation: <code class="docutils literal notranslate"><span class="pre">map</span> <span class="pre">info</span></code> and <code class="docutils literal notranslate"><span class="pre">projection</span> <span class="pre">info</span></code> are recorded, not
 applied, and the wavelengths are not made a coordinate yet.</p>

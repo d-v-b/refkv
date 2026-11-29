@@ -22,8 +22,8 @@ This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
 
 This convention gives a layout to every HDF5 file whose structure the profile reads
 ([§8.3](#83-checks)). An object or attribute it cannot present is left out of the hierarchy and
-recorded ([§7.4](#74-what-is-not-presented)); its bytes stay in the IR mirror, from which the file
-is rebuilt.
+recorded ([§7.4](#74-what-is-not-presented)); its bytes stay in the source's, which the hierarchy
+references ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## Layout
 
@@ -33,17 +33,21 @@ is rebuilt.
 | `<path>/zarr.json` | group | an HDF5 group presented at its canonical path ([§2.2](#22-paths)) |
 | `<path>/zarr.json` | array | an HDF5 dataset presented at its canonical path ([§3](#3-datasets)), with its source metadata ([§7.2](#72-datasets)) |
 | `<path>/c/<coords>`, `<path>/c` | chunk | a chunk of a dataset's array ([§3.2](#32-chunks)): `<path>/c` for a dataset of rank 0 |
-| `refkv_source/**` | subtree | the IR mirror ([§7.3](#73-the-ir-mirror)) |
+| `refkv_source/zarr.json` | group | the source metadata node: present when the input is read as a store ([§8.6](#86-external-files)) and a file it read is empty, its member `empty` ([the source's entries](../conventions.md#table-source)) |
+| `refkv_source/file` | object | a file input's bytes, whole: the reference `(0, 0, Z)`, `Z` the file's size, present when `Z` is not 0 ([the source's entries](../conventions.md#table-source)) |
+| `refkv_source/objects/<k>` | object | a file read as a store: each file it read that no other entry references whole, and whose size is not 0 ([the source's entries](../conventions.md#table-source)) |
 
 | placeholder | value |
 |---|---|
 | `<path>` | the object's canonical path ([§2.2](#22-paths)), its link names joined by `/` |
 | `<coords>` | the chunk's grid coordinates, in decimal, one key segment each |
+| `<k>` | a file's key, escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 ## 1. Declaration
 
 The root, every dataset's array and every group with source metadata declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), and so does `refkv_source`. Its CMO is:
+([conventions §11.2](../conventions.md#112-declaration)), and so does `refkv_source` when it has
+source metadata ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -368,7 +372,7 @@ reads a member of that name in: for an integer dataset the integer, exactly, wha
 magnitude (a float's value when it is an integer, any other keeping the table's form; an integer
 the dataset's type does not have too, which xarray reads as it is), and for a float dataset the Base64 of the
 8 little-endian bytes of the value as a binary64. Every other attribute of netCDF-4's, such as
-`scale_factor`, keeps the table's form. The attribute's bytes stay in the IR mirror.
+`scale_factor`, keeps the table's form. The attribute's bytes stay in the source's.
 
 A **float value** is the encoding Zarr v3 gives a fill value of the data type `float16`,
 `float32` or `float64` of the float's size
@@ -402,6 +406,10 @@ its name's length plus 4. Past that, the largest are left out (`budget`), the fi
 order of equal ones, until the rest fit.
 
 ## 7. Source metadata
+
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file`, or, for a file read as a store, its files' under `refkv_source/objects/`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 7.1 Groups
 
@@ -437,17 +445,6 @@ bitfields); `order`, `ieee` (floats); `padding`, `charset` (strings); `tag` (opa
 `other`); `base` and `members`, by name (enumerations); `base` (sequences); `dims` and `base`
 (arrays).
 
-### 7.3 The IR mirror
-
-`refkv_source` is the file's IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror)),
-whose elements are the IMS convention's ([ims.md §5.2](ims.md#52-elements)): the superblock,
-the objects in canonical order and then those no path reaches in ascending address order, and the
-global heap collections that attributes and datasets of strings and records name. The walk
-([§8.2](#82-reading)) reaches every object; every dataset's storage (its chunks and contiguous
-data) is described whatever the IR's room, `2^21 + floor(size / 8)` elements, presented or not,
-and the other structures while it lasts. Every byte no element claims is a gap: the mirror rebuilds
-the file.
-
 ### 7.4 What is not presented
 
 | reason | what |
@@ -462,13 +459,8 @@ the file.
 | `shared` | an attribute with a shared datatype or dataspace |
 | `budget` | an attribute past its node's budget |
 
-Every byte of an object not presented is in the mirror, so the hierarchy loses none of the
-file: what it does not present it records, and the mirror rebuilds.
-
-### 7.5 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Every byte of an object not presented is in the source's bytes, which the hierarchy references, so
+the hierarchy loses none of the file: what it does not present it records.
 
 # Part 2. The profile
 
@@ -513,7 +505,7 @@ The profile reads HDF5 by the subset of
   first offset `b` of the late signature ([§8](#8-hdf5-profile)), tested to the end of the file.
   No such offset rejects the input. Every address is relative to `b`: the byte at address `a` is
   the byte at offset `b + a`, and a range of source 0 is such an offset. The bytes before `b` are not
-  read, and the IR mirror keeps them as a gap ([§7.3](#73-the-ir-mirror)).
+  read.
 - **Data layouts** of classes 0 (compact) and 1 (contiguous) and 2 (chunked, with any fill
   value) are read for every dataset; class 3 (virtual) is recognized and not read further, and the
   external data files message (type 0x07) is read as [§8.6](#86-external-files) says.
@@ -535,7 +527,7 @@ The profile reads HDF5 by the subset of
 
 **The walk** reads every object that hard links reach from the root group, by level: each
 level's objects (each object header, a group's links, the attributes, a dataset's messages and
-chunk index, as the IMS walk's `visit`, [ims.md §5.3](ims.md#53-the-walk)) in one round, until
+chunk index, as the IMS walk's `visit`, [design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) in one round, until
 a level is empty. Then each object is read again in canonical order by the rules above, which
 reject; then the storage of strings, references and records; then the collections.
 
@@ -570,14 +562,11 @@ chunk index, and the storage of a presented dataset of strings, references or re
   67108864 bytes`); at most 2^20 strings presented in all, and a presented dataset of strings
   within the first 2^20 strings of the string datasets whose elements the profile decodes, in
   canonical order, presented or not ([§8.7](#87-the-description)), as the profile reads no more
-  (`budget: more than 1048576 strings`); the mirror's rows
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)); the references
+  (`budget: more than 1048576 strings`); the references
   ([spec/zarrify.md §1.2](../zarrify.md#12-input)).
 
 These limits bound what is read without rejecting: the walk reads at most 4096 of the global
-heap collections that one object's attributes name; the mirror describes at most
-`2^21 + floor(size / 8)` elements, as the IMS walk's room
-([ims.md §5.3](ims.md#53-the-walk)), the structures past it its gaps; and a node's attributes
+heap collections that one object's attributes name; and a node's attributes
 take at most 2^16 bytes ([§6](#6-attributes), **Budget**).
 
 No datatype that decodes, and no filter or layout, rejects the input: [§7.4](#74-what-is-not-presented)
@@ -617,7 +606,7 @@ with nothing rejected.
 | probes | one batch, of every key the file names, after the walk and its checks. All are optional: a link whose file is absent stays in `external_links`, and a dataset any of whose files is absent or too short is `external_storage`. A host that can open no file beside the input finds each one absent |
 | identity | the format records nothing that says which files belong together, so the profile checks what it can: that each range lies within its object |
 | order | first use |
-| reads and mirror | the structures of a file a link names, as for the named file ([§8.2](#82-reading)), its mirror described in place; a file that only external storage names is not read, and is referenced |
+| reads | the structures of a file a link names, as for the named file ([§8.2](#82-reading)); a file that only external storage names is not read, and is referenced |
 
 The parser does not know the named file's own name in a file run, so a file whose only external link
 names itself is read as a store, and the link is followed as any other.
@@ -681,7 +670,7 @@ and a dataset has these besides:
 | `fill` | its fill value message's value, when it defines one, in hexadecimal |
 | `chunk`, `grid`, `index`, `raw_edges` | a chunked dataset's chunk dimensions, the grid of its chunks, its chunk index ([§7.2](#72-datasets)'s names), and whether its edge chunks are unfiltered |
 | `external` | a dataset with an external data files message: its data's ranges in its files, `[key, offset, length]` each, in the data's order, or null unless every file is found and holds its range ([§8.6](#86-external-files)) |
-| `storage` | compact: the `offset` and `length` of the layout message's data. Contiguous: `address`, null for unallocated data, `offset`, its offset in the file, `length`, and `outside`, true for data past the file's end. Chunked: `count`, its allocated chunks, `shortest`, the size of the smallest one no filter skipped, and `masked`, each chunk a filter skipped (a filter mask other than 0): `index`, its grid coordinates in row-major order, `size`, `mask`, and `adler`, the Adler-32 of its bytes where deflate alone skipped it ([§3.2](#32-chunks)). And `element`, the IR element of its chunks or contiguous data, where the IR holds one, and in a store run `object`, its file's object |
+| `storage` | compact: the `offset` and `length` of the layout message's data. Contiguous: `address`, null for unallocated data, `offset`, its offset in the file, `length`, and `outside`, true for data past the file's end. Chunked: `count`, its allocated chunks, `shortest`, the size of the smallest one no filter skipped, and `masked`, each chunk a filter skipped (a filter mask other than 0): `index`, its grid coordinates in row-major order, `size`, `mask`, and `adler`, the Adler-32 of its bytes where deflate alone skipped it ([§3.2](#32-chunks)). And `element`, the IR element of its chunks or contiguous data ([design/source-models/hdf5.md](../../design/source-models/hdf5.md)), where the IR holds one, and in a store run `object`, its file's object |
 | `dimension_scale` | the dataset's `CLASS` and `NAME`, each where it is a fixed-length string attribute, to its first NUL |
 | `dimension_list` | its `DIMENSION_LIST` attribute: `counts`, the number of scales each entry attaches, null when its data is not whole entries, and `scales`, each axis's scales by address, an axis whose scales do not read null, itself null unless the attribute is one object reference sequence an axis; or `unread`, true, where the attribute does not read |
 | `values` | a dataset whose elements the parser decodes: one of variable-length strings, object references or a compound with string or reference members, with no external data files, in as many bytes as its elements, compact, contiguous, or chunked with only deflate, shuffle and Fletcher32 (last) and whole edge chunks. Strings: `spans`, each one's offset and length in the file in turn, `0, 0` for an empty one, and `count`; references: `paths`, each one's object's canonical path; records: `elements`, their bytes in hexadecimal, and `texts`, each string or reference member's texts in turn, a fixed-size member's none, in the order [§3.3](#33-compounds) takes the members. Or `invalid`, why a string does not read ([§8.3](#83-checks)) |

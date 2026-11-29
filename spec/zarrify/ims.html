@@ -526,7 +526,7 @@ convention, and the profile rejects it.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;ims&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL; no member <code class="docutils literal notranslate"><span class="pre">&quot;ims&quot;</span></code>: the root has no source metadata of its own (<a class="reference internal" href="#declaration">§1</a>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;ims&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL and <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size; no member <code class="docutils literal notranslate"><span class="pre">&quot;ims&quot;</span></code>: the root has no source metadata of its own (<a class="reference internal" href="#declaration">§1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;r&gt;/zarr.json</span></code></p></td>
 <td><p>array</p></td>
@@ -538,10 +538,10 @@ convention, and the profile rejects it.</p>
 <td><p><a class="reference internal" href="#type-imschunk"><code class="docutils literal notranslate"><span class="pre">ImsChunk</span></code></a></p></td>
 <td><p>an allocated chunk of a dataset <code class="docutils literal notranslate"><span class="pre">(r,</span> <span class="pre">t,</span> <span class="pre">c)</span></code> that is not wholly outside the image (<a class="reference internal" href="#output">§4</a>, <a class="reference internal" href="#chunk-references">§7.8</a>); the others have no entry</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.1</a>): its elements are <a class="reference internal" href="#elements">§5.2</a>’s</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the file’s size</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>: the file’s bytes, whole (<a class="reference internal" href="#source-metadata">§5</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -566,10 +566,10 @@ convention, and the profile rejects it.</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>). The root has no source
-metadata of its own: the whole HDF5 file is described by <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, its IR
-mirror (<a class="reference internal" href="#source-metadata">§5</a>). Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>). It has no source
+metadata of its own: the HDF5 file is in its bytes, which the hierarchy
+references (<a class="reference internal" href="#source-metadata">§5</a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"5067a535-8261-4b25-a93c-1985ed333bde"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/ims/schema.json"</span><span class="p">,</span>
@@ -1018,282 +1018,8 @@ whole, like Zarr, so a chunk’s bytes decode to its Zarr chunk.</p>
 rest (the attributes of every group, which hold the extents, units,
 channels, acquisition settings and time points; the histograms; the
 thumbnail; <code class="docutils literal notranslate"><span class="pre">DataSetTimes</span></code>; the objects of <code class="docutils literal notranslate"><span class="pre">Scene</span></code> and <code class="docutils literal notranslate"><span class="pre">Scene8</span></code>; and
-whatever else a writer adds) is kept by the file’s IR mirror.</p>
-<section id="the-ir-mirror">
-<span id="51-the-ir-mirror"></span><h3>5.1 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>).
-The IR’s elements (the IMS <strong>source model</strong>, below) describe the HDF5 structures the
-walk (<a class="reference internal" href="#the-walk">§5.3</a>) reads; every other byte of the file (free space,
-unused allocations, the padding of blocks and heaps, the data of datasets
-the walk does not reach, and structures outside the subset the profile
-reads) is a gap. Nothing is left out: the mirror rebuilds every byte, and so
-every group, dataset, attribute, link and named datatype of the file.</p>
-</section>
-<section id="elements">
-<span id="52-elements"></span><h3>5.2 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>); <code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;j&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;n&gt;</span></code> are decimal
-name indexes. Integers are little-endian, as HDF5 writes them. A value
-whose type is not given is <code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code>.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">superblock</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p>the superblock (<a class="reference internal" href="#hdf5-structures">§7.1</a>): versions 2 and 3, its 48 bytes <code class="docutils literal notranslate"><span class="pre">{signature:bytes[8],version:u1,offset_size:u1,length_size:u1,flags:u1,base:&lt;u8,extension:&lt;u8,eof:&lt;u8,root:&lt;u8,checksum:&lt;u4}</span></code>; versions 0 and 1, its 96 or 100 bytes, the root group’s symbol table entry included</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">superblock_extension</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the superblock extension’s object header, as an object’s <code class="docutils literal notranslate"><span class="pre">prefix</span></code>, <code class="docutils literal notranslate"><span class="pre">checksum</span></code>, <code class="docutils literal notranslate"><span class="pre">messages</span></code> and <code class="docutils literal notranslate"><span class="pre">blocks</span></code> below</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>object <code class="docutils literal notranslate"><span class="pre">i</span></code> of the walk (<a class="reference internal" href="#the-walk">§5.3</a>): a group, a dataset or a named datatype</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/prefix</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p>the object header’s prefix (<a class="reference internal" href="#object-headers">§7.2</a>): version 1, <code class="docutils literal notranslate"><span class="pre">{version:u1,reserved:u1,messages:&lt;u2,references:&lt;u4,size:&lt;u4,padding:bytes[4]}</span></code>; version 2, <code class="docutils literal notranslate"><span class="pre">{signature:ascii[4],version:u1,flags:u1}</span></code> with <code class="docutils literal notranslate"><span class="pre">times:&lt;u4[4]</span></code> and <code class="docutils literal notranslate"><span class="pre">phase:&lt;u2[2]</span></code> when its flags hold them and <code class="docutils literal notranslate"><span class="pre">size</span></code>, the first block’s size (<code class="docutils literal notranslate"><span class="pre">u1</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;u2</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;u4</span></code> or <code class="docutils literal notranslate"><span class="pre">&lt;u8</span></code>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/checksum</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;u4</span></code></p></td>
-<td><p>version 2: the checksum after the first block</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/blocks/&lt;j&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>version 2: continuation block <code class="docutils literal notranslate"><span class="pre">j</span></code> (from 1): its <code class="docutils literal notranslate"><span class="pre">signature</span></code> (<code class="docutils literal notranslate"><span class="pre">ascii[4]</span></code>, <code class="docutils literal notranslate"><span class="pre">OCHK</span></code>) and <code class="docutils literal notranslate"><span class="pre">checksum</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;u4</span></code>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/messages/&lt;k&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>message <code class="docutils literal notranslate"><span class="pre">k</span></code> of the header, in block order, continuation and null messages included</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">…/messages/&lt;k&gt;/header</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p>version 1, <code class="docutils literal notranslate"><span class="pre">{type:&lt;u2,size:&lt;u2,flags:u1,reserved:bytes[3]}</span></code>; version 2, <code class="docutils literal notranslate"><span class="pre">{type:u1,size:&lt;u2,flags:u1}</span></code> (with <code class="docutils literal notranslate"><span class="pre">order:&lt;u2</span></code> when the header tracks creation order)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">…/messages/&lt;k&gt;/data</span></code></p></td>
-<td><p>value or struct</p></td>
-<td><p></p></td>
-<td><p>the message’s data; an attribute message (type 0x0C, not shared) is the struct of an <strong>attribute</strong> (below), a link message (0x06) the struct of a <strong>link</strong></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/symbol_table</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>an old-style group’s links (<a class="reference internal" href="#groups-and-links">§7.3</a>): <code class="docutils literal notranslate"><span class="pre">heap</span></code> (its <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">{signature:ascii[4],version:u1,reserved:bytes[3],data_size:&lt;u8,free_list:&lt;u8,data:&lt;u8}</span></code>, and <code class="docutils literal notranslate"><span class="pre">data</span></code>, the data segment), <code class="docutils literal notranslate"><span class="pre">nodes/&lt;k&gt;</span></code> (each version 1 B-tree node’s <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">{signature:ascii[4],type:u1,level:u1,entries:&lt;u2,left:&lt;u8,right:&lt;u8}</span></code>, and <code class="docutils literal notranslate"><span class="pre">entries</span></code>, its keys and children) and <code class="docutils literal notranslate"><span class="pre">snods/&lt;k&gt;</span></code> (each symbol table node’s <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">{signature:ascii[4],version:u1,reserved:u1,entries:&lt;u2}</span></code>, and <code class="docutils literal notranslate"><span class="pre">entries</span></code>, <code class="docutils literal notranslate"><span class="pre">{name:&lt;u8,header:&lt;u8,cache_type:&lt;u4,reserved:&lt;u4,scratch:bytes[16]}[e]</span></code>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/links</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a dense group’s links (<a class="reference internal" href="#version-2-b-trees-and-fractal-heaps">§7.4</a>): <code class="docutils literal notranslate"><span class="pre">heap</span></code> (the fractal heap), <code class="docutils literal notranslate"><span class="pre">index</span></code> (the version 2 B-tree of names) and <code class="docutils literal notranslate"><span class="pre">items/&lt;j&gt;</span></code>, the link of the index’s record <code class="docutils literal notranslate"><span class="pre">j</span></code> (a <strong>link</strong>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/attributes</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>dense attributes (<a class="reference internal" href="#attributes">§7.6</a>): <code class="docutils literal notranslate"><span class="pre">heap</span></code>, <code class="docutils literal notranslate"><span class="pre">index</span></code> and <code class="docutils literal notranslate"><span class="pre">items/&lt;j&gt;</span></code>, the attribute of the index’s record <code class="docutils literal notranslate"><span class="pre">j</span></code> (an <strong>attribute</strong>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">…/heap</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a fractal heap: its <code class="docutils literal notranslate"><span class="pre">header</span></code> (146 bytes, a record of its fields), <code class="docutils literal notranslate"><span class="pre">blocks/&lt;k&gt;</span></code> (the indirect blocks the walk reads, whole, and the direct blocks’ headers, in address order; the objects of a direct block are the items that name them) and <code class="docutils literal notranslate"><span class="pre">huge_index</span></code> (the version 2 B-tree of huge objects, when one was read)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">…/index</span></code>, <code class="docutils literal notranslate"><span class="pre">…/huge_index</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a version 2 B-tree: its <code class="docutils literal notranslate"><span class="pre">header</span></code> (<code class="docutils literal notranslate"><span class="pre">{signature:ascii[4],version:u1,type:u1,node_size:&lt;u4,record_size:&lt;u2,depth:&lt;u2,split:u1,merge:u1,root:&lt;u8,root_records:&lt;u2,records:&lt;u8,checksum:&lt;u4}</span></code>) and <code class="docutils literal notranslate"><span class="pre">nodes/&lt;k&gt;</span></code>, each node’s records, child pointers and checksum</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/index</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a chunked dataset’s chunk index (<a class="reference internal" href="#datasets-and-chunks">§7.5</a>): its structures by kind, each in index order: <code class="docutils literal notranslate"><span class="pre">headers/&lt;k&gt;</span></code> (a fixed array’s, extensible array’s or version 2 B-tree’s header), <code class="docutils literal notranslate"><span class="pre">nodes/&lt;k&gt;</span></code> (version 1 or 2 B-tree nodes), <code class="docutils literal notranslate"><span class="pre">index_blocks/&lt;k&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">super_blocks/&lt;k&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">data_blocks/&lt;k&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">pages/&lt;k&gt;</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/chunks/&lt;n&gt;</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>the allocated chunk of grid index <code class="docutils literal notranslate"><span class="pre">n</span></code> (the row-major index of its grid coordinates, the last dimension fastest): form geometry <code class="docutils literal notranslate"><span class="pre">{&quot;chunk&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;size&quot;:</span> <span class="pre">s}</span></code> (the chunk shape and the datatype’s size), codec <code class="docutils literal notranslate"><span class="pre">{&quot;filters&quot;:</span> <span class="pre">[...]}</span></code> (the pipeline’s identifiers, and <code class="docutils literal notranslate"><span class="pre">&quot;mask&quot;</span></code> when the chunk’s filter mask is not 0), recipe the whole chunk</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;/data</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>a contiguous dataset’s allocated data: form geometry <code class="docutils literal notranslate"><span class="pre">{&quot;shape&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;size&quot;:</span> <span class="pre">s}</span></code>, codec <code class="docutils literal notranslate"><span class="pre">{&quot;filters&quot;:</span> <span class="pre">[]}</span></code>, recipe the whole range; or, for a dataset with an implicit chunk index that is not one of the image’s, its chunks as one range from the first to the end of the last: geometry <code class="docutils literal notranslate"><span class="pre">{&quot;chunk&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;size&quot;:</span> <span class="pre">s,</span> <span class="pre">&quot;grid&quot;:</span> <span class="pre">[...]}</span></code>, the maximum grid (<a class="reference internal" href="#datasets-and-chunks">§7.5</a>), the chunk at grid coordinates <code class="docutils literal notranslate"><span class="pre">x</span></code> being the bytes <code class="docutils literal notranslate"><span class="pre">[i</span> <span class="pre">×</span> <span class="pre">B,</span> <span class="pre">(i</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">×</span> <span class="pre">B)</span></code> of the range, <code class="docutils literal notranslate"><span class="pre">i</span></code> the row-major index of <code class="docutils literal notranslate"><span class="pre">x</span></code> over the maximum grid and <code class="docutils literal notranslate"><span class="pre">B</span></code> the chunk’s byte count (slots of the maximum grid outside the dataset’s grid are allocated, unused)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">global_heaps/&lt;k&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a global heap collection that an attribute’s variable-length or region reference elements name (<a class="reference internal" href="#source-metadata-structures">§7.9</a>), in address order: its <code class="docutils literal notranslate"><span class="pre">header</span></code> (<code class="docutils literal notranslate"><span class="pre">{signature:ascii[4],version:u1,reserved:bytes[3],size:&lt;u8}</span></code>), <code class="docutils literal notranslate"><span class="pre">objects/&lt;p&gt;</span></code> (the <code class="docutils literal notranslate"><span class="pre">p</span></code>th object of the collection: its <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">{index:&lt;u2,references:&lt;u2,reserved:bytes[4],size:&lt;u8}</span></code>, and <code class="docutils literal notranslate"><span class="pre">data</span></code>) and <code class="docutils literal notranslate"><span class="pre">free</span></code> (the free space’s <code class="docutils literal notranslate"><span class="pre">header</span></code>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>any byte no element claims</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>An <strong>attribute</strong> (a message’s <code class="docutils literal notranslate"><span class="pre">data</span></code>, or a dense attribute’s item) is the
-struct of these elements. An attribute message whose parts do not lie within it
-is one value.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>element</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prelude</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{version:u1,flags:u1,name_size:&lt;u2,datatype_size:&lt;u2,dataspace_size:&lt;u2}</span></code>, with <code class="docutils literal notranslate"><span class="pre">encoding:u1</span></code> in version 3</p></td>
-<td><p>the attribute message’s fields</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">cstr[n]</span></code></p></td>
-<td><p>its name</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">datatype</span></code></p></td>
-<td><p></p></td>
-<td><p>its datatype</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dataspace</span></code></p></td>
-<td><p></p></td>
-<td><p>its dataspace</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">value</span></code></p></td>
-<td><p>by the datatype (below)</p></td>
-<td><p>the data</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>datatype</p></th>
-<th class="head"><p><code class="docutils literal notranslate"><span class="pre">value</span></code>’s type</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>a string</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p>an integer of 1, 2, 4 or 8 bytes with no padding bits</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;uN[c]</span></code> or <code class="docutils literal notranslate"><span class="pre">&lt;iN[c]</span></code> (or <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> for big-endian), <code class="docutils literal notranslate"><span class="pre">c</span></code> the element count (no dimension for a scalar)</p></td>
-</tr>
-<tr class="row-even"><td><p>an IEEE binary32 or binary64 float</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;fN[c]</span></code> (or <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> for big-endian), <code class="docutils literal notranslate"><span class="pre">c</span></code> as above</p></td>
-</tr>
-<tr class="row-odd"><td><p>any other</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A <strong>link</strong> is the struct of these elements. A link message that does not parse is
-one value.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>element</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fields</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{version:u1,flags:u1}</span></code> with <code class="docutils literal notranslate"><span class="pre">type:u1</span></code>, <code class="docutils literal notranslate"><span class="pre">order:&lt;u8</span></code> and <code class="docutils literal notranslate"><span class="pre">charset:u1</span></code> when its flags hold them, then <code class="docutils literal notranslate"><span class="pre">name_size</span></code></p></td>
-<td><p>the link message’s fields</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">cstr[n]</span></code></p></td>
-<td><p>its name</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">target</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;u8</span></code></p></td>
-<td><p>a hard link’s object header address</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">target</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{size:&lt;u2,path:ascii[m]}</span></code></p></td>
-<td><p>a soft link’s path</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">target</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{size:&lt;u2,value:bytes[m]}</span></code></p></td>
-<td><p>another type’s value</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A structure two elements claim (bytes two objects share, or that a
-structure overlaps) is described once; the other is an alias
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>). An image chunk that is an
-alias is referenced all the same (the repeats of
-<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">the references’ budget</span></a> bound the amplification).</p>
-</section>
-<section id="the-walk">
-<span id="53-the-walk"></span><h3>5.3 The walk<a class="headerlink" href="#the-walk" title="Link to this heading">¶</a></h3>
-<p>The <strong>walk</strong> reads the objects that hard links reach from the root group,
-by level, and never rejects the input: an object whose header cannot be read
-(<a class="reference internal" href="#object-headers">§7.2</a>) is an empty <code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;</span></code>, and a
-structure that cannot be read (its links, its attributes, its dataset
-messages, its chunk index or a global heap collection) is not described.</p>
-<ul class="simple">
-<li><p><strong>Level 0</strong> is the root group and every object the layout opens
-(<a class="reference internal" href="#the-source">§2</a>–<a class="reference internal" href="#metadata">§3</a>: <code class="docutils literal notranslate"><span class="pre">DataSet</span></code>, the levels, time points and
-channels, the <code class="docutils literal notranslate"><span class="pre">Data</span></code> datasets, <code class="docutils literal notranslate"><span class="pre">DataSetInfo</span></code> and its groups, a channel’s
-<code class="docutils literal notranslate"><span class="pre">ColorTable</span></code> dataset, and the groups a soft link’s path opens).</p></li>
-<li><p><strong>Level <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">+</span> <span class="pre">1</span></code></strong> is the objects that the hard links of level <code class="docutils literal notranslate"><span class="pre">d</span></code>’s groups
-lead to and that no earlier level holds, in ascending address order, as
-many as the walk has room for: it holds at most <code class="docutils literal notranslate"><span class="pre">100,000</span> <span class="pre">+</span> <span class="pre">5</span> <span class="pre">×</span> <span class="pre">N</span></code> objects
-in all, <code class="docutils literal notranslate"><span class="pre">N</span></code> the number of <code class="docutils literal notranslate"><span class="pre">Data</span></code> datasets (<a class="reference internal" href="#the-imaris-layout">§2.2</a>).
-The walk stops after level 64, or when a level is empty.</p></li>
-<li><p>Each object read: its header; a group’s links (and the structures that
-hold them); its attributes (and, when dense, their heap and index); a
-dataset’s messages (<a class="reference internal" href="#source-metadata-structures">§7.9</a>’s datasets of every layout; a
-dataset that reading rejects is read as the layout reads one,
-<a class="reference internal" href="#datasets-and-chunks">§7.5</a>) and, when chunked, its
-chunk index and allocated chunks (any filters, any filter masks); and the
-global heap collections that its attributes’ variable-length (16-byte) or
-region reference (12-byte) elements name, at most 4,096 per object.</p></li>
-</ul>
-<p>The walk’s <strong>room</strong> is <code class="docutils literal notranslate"><span class="pre">2^21</span> <span class="pre">+</span> <span class="pre">floor(size</span> <span class="pre">/</span> <span class="pre">8)</span></code> elements (the source
-model’s limits <code class="docutils literal notranslate"><span class="pre">walk_elements</span></code> and <code class="docutils literal notranslate"><span class="pre">walk_bytes_per_element</span></code>), so that the
-IR’s records and the mirror’s rows (<a class="reference internal" href="../conventions.html#column-runs"><span class="std std-ref">conventions §8.3</span></a>)
-leave room for the gaps between them. The objects of level 0 are described
-first, then the others in the order below; within an object its messages,
-link and attribute structures, heap blocks, B-tree nodes, chunk index
-structures and chunks, and then the global heap collections and their
-objects, each in order, are described only while the IR holds fewer
-elements than the room. The image’s <code class="docutils literal notranslate"><span class="pre">Data</span></code> datasets are described in full
-whatever the count. What is not described is a gap.</p>
-<p>The objects are numbered (<code class="docutils literal notranslate"><span class="pre">objects/&lt;i&gt;</span></code>) depth first from the root group,
-each group’s hard links taken in ascending byte order of their names, each
-object once; objects the walk read that this order does not reach follow,
-in ascending address order. The superblock extension’s header, when the
-superblock names one, is read as an object’s.</p>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
+whatever else a writer adds) is in the file’s bytes, which the hierarchy references at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1303,36 +1029,6 @@ superblock names one, is read as an object’s.</p>
 <span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/a.ims"</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.1</a>). Its view’s root document,
-<code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>, starts (the object header of the root group, version 2,
-its messages in order; values larger than the document allows are given by
-their row in the table):</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
-<span class="w">  </span><span class="nt">"superblock"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"signature"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"$vz"</span><span class="p">:</span><span class="w"> </span><span class="s2">"bytes"</span><span class="p">,</span><span class="w"> </span><span class="nt">"b64"</span><span class="p">:</span><span class="w"> </span><span class="s2">"iUhERg0KGgo="</span><span class="p">},</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"offset_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="nt">"length_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"base"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"extension"</span><span class="p">:</span><span class="w"> </span><span class="mi">18446744073709551615</span><span class="p">,</span><span class="w"> </span><span class="nt">"eof"</span><span class="p">:</span><span class="w"> </span><span class="mi">7604</span><span class="p">,</span><span class="w"> </span><span class="nt">"root"</span><span class="p">:</span><span class="w"> </span><span class="mi">48</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"checksum"</span><span class="p">:</span><span class="w"> </span><span class="mi">2289594336</span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"objects"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"0"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">      </span><span class="nt">"prefix"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"signature"</span><span class="p">:</span><span class="w"> </span><span class="s2">"OHDR"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">390</span><span class="p">},</span>
-<span class="w">      </span><span class="nt">"messages"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">        </span><span class="nt">"3"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"header"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="mi">12</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">64</span><span class="p">,</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
-<span class="w">              </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"prelude"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"name_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">14</span><span class="p">,</span><span class="w"> </span><span class="nt">"datatype_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span>
-<span class="w">                                   </span><span class="nt">"dataspace_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">20</span><span class="p">,</span><span class="w"> </span><span class="nt">"encoding"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
-<span class="w">                       </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ImarisDataSet"</span><span class="p">,</span><span class="w"> </span><span class="nt">"datatype"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"$vz"</span><span class="p">:</span><span class="w"> </span><span class="s2">"element"</span><span class="p">,</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">20</span><span class="p">},</span>
-<span class="w">                       </span><span class="nt">"dataspace"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"$vz"</span><span class="p">:</span><span class="w"> </span><span class="s2">"element"</span><span class="p">,</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">21</span><span class="p">},</span><span class="w"> </span><span class="nt">"value"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ImarisDataSet"</span><span class="p">}},</span>
-<span class="w">        </span><span class="nt">"10"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"header"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">18</span><span class="p">,</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">},</span>
-<span class="w">               </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"fields"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"flags"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nt">"name_size"</span><span class="p">:</span><span class="w"> </span><span class="mi">7</span><span class="p">},</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"DataSet"</span><span class="p">,</span>
-<span class="w">                        </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="mi">450</span><span class="p">}},</span>
-<span class="w">        </span><span class="nt">"..."</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span>
-<span class="w">      </span><span class="p">},</span>
-<span class="w">      </span><span class="nt">"..."</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span>
-<span class="w">    </span><span class="p">},</span>
-<span class="w">    </span><span class="nt">"..."</span><span class="p">:</span><span class="w"> </span><span class="s2">"..."</span>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </pre></div>
@@ -1982,7 +1678,8 @@ the convention’s <a class="reference internal" href="#the-source">§2</a>–<a
 wherever it says that the input is rejected, or that something MUST hold
 and it does not. It also rejects an input whose reads need more than 4096 rounds (each round
 the reads that what was read so far calls for, all at once: <code class="docutils literal notranslate"><span class="pre">more</span> <span class="pre">than</span> <span class="pre">4096</span> <span class="pre">rounds</span> <span class="pre">of</span> <span class="pre">dependent</span> <span class="pre">reads</span></code>), and one past the references’ budget
-(<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>). The walk of the source metadata (<a class="reference internal" href="#the-walk">the convention §5.3</a>) never rejects the
+(<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>). The walk of the source metadata
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk">design/source-models/ims.md</a>) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.</p>
 </section>
 <section id="chunk-references">
@@ -2018,7 +1715,8 @@ of dataset <code class="docutils literal notranslate"><span class="pre">(r,</spa
 </section>
 <section id="source-metadata-structures">
 <span id="79-source-metadata-structures"></span><h3>7.9 Source metadata structures<a class="headerlink" href="#source-metadata-structures" title="Link to this heading">¶</a></h3>
-<p>The walk of the source metadata (<a class="reference internal" href="#the-walk">the convention §5.3</a>) reads, besides <a class="reference internal" href="#hdf5-structures">§7.1</a>–<a class="reference internal" href="#attributes">§7.6</a>:</p>
+<p>The walk of the source metadata
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk">design/source-models/ims.md</a>) reads, besides <a class="reference internal" href="#hdf5-structures">§7.1</a>–<a class="reference internal" href="#attributes">§7.6</a>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -2146,7 +1844,7 @@ labels, colors and windows (<a class="reference internal" href="#output">§4</a>
 <td><p>the metadata’s attributes as <a class="reference internal" href="#metadata">§3</a> reads them: <code class="docutils literal notranslate"><span class="pre">image</span></code>, of <code class="docutils literal notranslate"><span class="pre">Image</span></code>, <code class="docutils literal notranslate"><span class="pre">ext_min</span></code> and <code class="docutils literal notranslate"><span class="pre">ext_max</span></code> (each axis’s decimal or null), <code class="docutils literal notranslate"><span class="pre">unit</span></code> and <code class="docutils literal notranslate"><span class="pre">name</span></code> (text or null); <code class="docutils literal notranslate"><span class="pre">channels</span></code>, of each <code class="docutils literal notranslate"><span class="pre">Channel</span> <span class="pre">c</span></code> (none when <code class="docutils literal notranslate"><span class="pre">C</span></code> is more than 64): <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">color_mode</span></code>, <code class="docutils literal notranslate"><span class="pre">color_table_length</span></code> (text or null), <code class="docutils literal notranslate"><span class="pre">color</span></code> (3 decimals or null), <code class="docutils literal notranslate"><span class="pre">color_range</span></code> (2 decimals or null), and <code class="docutils literal notranslate"><span class="pre">color_table</span></code>, the color table’s text, null when it is absent or was not read (the base color decides the color first, or <code class="docutils literal notranslate"><span class="pre">ColorTableLength</span></code> is not an integer); <code class="docutils literal notranslate"><span class="pre">time_points</span></code>, when <code class="docutils literal notranslate"><span class="pre">T</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">first</span></code> and <code class="docutils literal notranslate"><span class="pre">last</span></code>, the texts of <code class="docutils literal notranslate"><span class="pre">TimePoint1</span></code> and <code class="docutils literal notranslate"><span class="pre">TimePoint&lt;T&gt;</span></code>, else null</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">objects</span></code></p></td>
-<td><p>the number of objects the walk visited (<a class="reference internal" href="#the-walk">the convention §5.3</a>)</p></td>
+<td><p>the number of objects the walk visited (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk">design/source-models/ims.md</a>)</p></td>
 </tr>
 </tbody>
 </table>

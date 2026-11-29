@@ -492,7 +492,7 @@ pixels wide. refkv cuts each strip into chunks of about 1024 × 1024 pixels at
 the JPEG restart markers the scanner wrote, and makes every chunk a complete
 JPEG stream out of byte ranges of the file and the strip’s shared header. The
 198 MB CMU-1.ndpi became a 5.5 MB archive in about 15 s (at spec/zarrify.md
-revision 16, before the archive kept every tag on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>).</p>
+revision 16).</p>
 <p>Newer NanoZoomers (such as the C13210) write JPEG XR instead, in tiles or
 single strips. Fluorescence slides hold 16-bit grayscale in those streams, though their tags
 say 8-bit YCbCr. refkv makes each tile or strip a chunk as it is, and takes
@@ -542,9 +542,9 @@ pixel under 25.4 µm.</p></li>
 green and blue, each with the window 0 to 255. A single channel is labeled
 with the slide’s fluorescence filter (<code class="docutils literal notranslate"><span class="pre">TxRed</span></code>), with its type’s whole range
 as its window.</p></li>
-<li><p><strong>Metadata:</strong> the file’s IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (since revision 26):
-every IFD, tag, high word, strip and tile, from which the file is rebuilt
-byte for byte, shown as JSON under <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>. The root holds a
+<li><p><strong>Metadata:</strong> the archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>,
+so every IFD, tag, high word, strip and tile the layout does not present is
+read from the file itself. The root holds a
 fluorescence slide’s filter, emission wavelength and exposure time
 (<code class="docutils literal notranslate"><span class="pre">Fluorescence</span></code>, <code class="docutils literal notranslate"><span class="pre">Wavelength</span></code>, <code class="docutils literal notranslate"><span class="pre">ExposureTime</span></code>), and nothing for a
 brightfield one of a single focal plane.</p></li>
@@ -690,8 +690,7 @@ requests.</p>
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">js/test/ndpi/verify.py</span></code> zarrifies the synthetic NDPI files (including
 inputs to reject) with the browser code, reads every level back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code>
-and zarr-python, compares the pixels with tifffile, and rebuilds each file
-from its mirror. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
+and zarr-python, compares the pixels with tifffile. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference’s outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, on
 those files and on the 3 NDPI slides of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus_tiff.txt</a>, among

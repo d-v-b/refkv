@@ -500,7 +500,7 @@ convention, and the profile rejects it.</p>
 introduction). For CZI this means: every segment the file holds (subblocks
 with their data, metadata and attachments, the metadata XML, attachments,
 deleted and unreferenced segments, and bytes after the last segment) can be
-rebuilt from the hierarchy, byte for byte (its IR mirror, <a class="reference internal" href="#the-ir-mirror">§5.2</a>);
+rebuilt from the hierarchy, byte for byte (it references the source’s bytes, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>);
 and no document grows with the number of subblocks, segments or channels
 beyond the stated limits: the documents that one subblock adds (a tile
 array’s, <a class="reference internal" href="#tiles">§4.4</a>) are of a bounded size, and every value that grows with the
@@ -539,7 +539,7 @@ the tile arrays beside it:</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;czi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;czi&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL (the named file’s, for an input read as a store, <a class="reference internal" href="#several-files">§7.9</a>), <code class="docutils literal notranslate"><span class="pre">source.size</span></code> a file input’s size</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/czi</span></code></p></td>
 <td><p>attribute</p></td>
@@ -616,10 +616,20 @@ the tile arrays beside it:</p>
 <td><p><a class="reference internal" href="#type-czichunk"><code class="docutils literal notranslate"><span class="pre">CziChunk</span></code></a></p></td>
 <td><p>a tile, or a band of it (<a class="reference internal" href="#tiles">§4.4</a>); a plane without a tile has no chunk</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s; the convention writes no arrays of its own under it</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>the source metadata node of an input read as a store (<a class="reference internal" href="#several-files">§7.9</a>), when it has source metadata: <code class="docutils literal notranslate"><span class="pre">{&quot;empty&quot;:</span> <span class="pre">E}</span></code>, present when a file read is empty (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); the convention writes no arrays of its own under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></span></a></p></td>
+<td><p>a file input’s bytes, whole, <code class="docutils literal notranslate"><span class="pre">Z</span></code> its size; present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0 (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code></span></a></p></td>
+<td><p>of an input read as a store, each file read whose size is not 0 and that no other entry references whole, <code class="docutils literal notranslate"><span class="pre">k</span></code> its key escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -650,9 +660,10 @@ the tile arrays beside it:</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with the source
-metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;czi&quot;</span></code>. Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with the source
+metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;czi&quot;</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has
+source metadata, of an input read as a store (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"7a0733c7-d4be-4482-a64f-6904d9354ea5"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/czi/schema.json"</span><span class="p">,</span>
@@ -1074,8 +1085,8 @@ file:</p>
 </tbody>
 </table>
 </div>
-<p>Attachment <code class="docutils literal notranslate"><span class="pre">k</span></code> is the <code class="docutils literal notranslate"><span class="pre">k</span></code>-th entry. An entry of another schema is kept as it is
-(<a class="reference internal" href="#elements">§5.3</a>) and not followed, as libCZI does.</p>
+<p>Attachment <code class="docutils literal notranslate"><span class="pre">k</span></code> is the <code class="docutils literal notranslate"><span class="pre">k</span></code>-th entry. An entry of another schema is left as it is
+and not followed, as libCZI does.</p>
 <p>Writers use these ContentFileTypes:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1118,8 +1129,8 @@ file:</p>
 </section>
 <section id="the-metadata-xml">
 <span id="27-the-metadata-xml"></span><h3>2.7 The metadata XML<a class="headerlink" href="#the-metadata-xml" title="Link to this heading">¶</a></h3>
-<p>The layout reads a few values of the metadata XML (<a class="reference internal" href="#output">§4</a>); all of it is kept
-as bytes (<a class="reference internal" href="#elements">§5.3</a>). When the XML’s bytes (after a leading <code class="docutils literal notranslate"><span class="pre">EF</span> <span class="pre">BB</span> <span class="pre">BF</span></code>, which is
+<p>The layout reads a few values of the metadata XML (<a class="reference internal" href="#output">§4</a>); all of it is in
+the file’s bytes (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). When the XML’s bytes (after a leading <code class="docutils literal notranslate"><span class="pre">EF</span> <span class="pre">BB</span> <span class="pre">BF</span></code>, which is
 skipped) are valid UTF-8 and at most 2^26 bytes, its text <code class="docutils literal notranslate"><span class="pre">X</span></code> is read by the
 tag scan of <a class="reference internal" href="tiff.html#ome-xml"><span class="std std-ref">the TIFF convention §3</span></a> (skipped
 sections, tags, attribute values with references decoded). Otherwise no
@@ -1476,7 +1487,7 @@ stream is lossless. Its coded size, by its Compression (<code class="docutils li
 <p>A subblock is <strong>unplaced</strong> when its copy of its entry does not agree (<a class="reference internal" href="#subblocks">§2.4</a>),
 or when it has no coded size by these rules (its data is too short, or its
 codec header cannot be read or does not match). An unplaced subblock is in
-no image and is no tile: its data is kept as bytes (<a class="reference internal" href="#elements">§5.3</a>). Every other
+no image and is no tile: its data is in the file’s bytes only (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Every other
 subblock is <strong>placed</strong>, and <strong>conforming</strong> when its coded size is its stored
 size. (Some writers store a pyramid edge tile of <code class="docutils literal notranslate"><span class="pre">ceil(N/2)</span></code> pixels in the
 directory but encode <code class="docutils literal notranslate"><span class="pre">floor(N/2)</span></code>; such a JPEG, lossless JPEG or JPEG XR subblock is placed
@@ -1664,16 +1675,16 @@ around an irregular scan region, gives tiles.)</p>
 <td><p>there is a tile</p></td>
 <td><p>a group with empty attributes, holding the tile arrays <code class="docutils literal notranslate"><span class="pre">tiles/&lt;n&gt;</span></code>, numbered from 0 (<a class="reference internal" href="#tiles">§4.4</a>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></p></td>
-<td><p>always</p></td>
-<td><p>the source metadata (<a class="reference internal" href="#source-metadata">§5</a>)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>an input read as a store, whose source metadata node has a member</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">{&quot;empty&quot;:</span> <span class="pre">E}</span></code>, present when a file read is empty (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>A file in which no series has an image (no subblock is placed, or every placed subblock is a
 tile) is accepted: its output is the root, without <code class="docutils literal notranslate"><span class="pre">ome</span></code>, the tiles if any, and
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</p>
+the references to the source’s bytes (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="images">
 <span id="42-images"></span><h3>4.2 Images<a class="headerlink" href="#images" title="Link to this heading">¶</a></h3>
@@ -1942,7 +1953,7 @@ prime) and <code class="docutils literal notranslate"><span class="pre">b</span>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">PX'</span></code> is <code class="docutils literal notranslate"><span class="pre">PX</span></code> in micrometers or 1 without it, and <code class="docutils literal notranslate"><span class="pre">PY'</span></code> likewise (computed in that order:
 <code class="docutils literal notranslate"><span class="pre">F</span> <span class="pre">−</span> <span class="pre">1</span></code>, the division, the sum, the product). No time step is derived from a TimeStamps
-attachment when <code class="docutils literal notranslate"><span class="pre">INC</span></code> is absent: its times are kept (<a class="reference internal" href="#elements">§5.3</a>), and need not
+attachment when <code class="docutils literal notranslate"><span class="pre">INC</span></code> is absent: its times are in the file’s bytes (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), and need not
 be evenly spaced. Translations are in CZI’s <strong>global pixel
 frame</strong>, scaled by the pixel size: subblock positions are pixels of one
 frame for the whole file (X Start may be negative), so images of
@@ -2162,7 +2173,7 @@ of <code class="docutils literal notranslate"><span class="pre">t</span></code>,
 <a class="reference internal" href="#type-czitile"><code class="docutils literal notranslate"><span class="pre">CziTile</span></code></a>), so its size is bounded
 whatever the number of planes; the number of tile arrays is at most the
 number of subblocks. Which subblock each chunk holds follows from the
-directory entries (<a class="reference internal" href="#elements">§5.3</a>): subblock <code class="docutils literal notranslate"><span class="pre">i</span></code>, of series key, position and plane
+directory entries (<a class="reference internal" href="#the-subblock-directory">§2.3</a>): subblock <code class="docutils literal notranslate"><span class="pre">i</span></code>, of series key, position and plane
 as its entry’s dimension entries give, is the chunk of its plane in the array of its position
 and copy. Tiles carry no OME-NGFF metadata: their place in an image’s frame
 is <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">size</span></code>, and their pixel size the image’s scaled by <code class="docutils literal notranslate"><span class="pre">size</span></code> over
@@ -2219,181 +2230,9 @@ scan has 1000 tile arrays, not 200000.)</p>
 </tbody>
 </table>
 </div>
-<p>Everything else is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</p>
-</section>
-<section id="the-ir-mirror">
-<span id="52-the-ir-mirror"></span><h3>5.2 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>).
-The IR’s elements (the CZI <strong>source model</strong>) are below; nothing is left out, deleted
-and unreferenced segments, spare bytes and dead space included.</p>
-</section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>); <code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code> are decimal name indexes.
-Every segment struct’s extent is its 32-byte header and its allocated
-size (or the header alone when the allocation does not lie within the
-file), and holds <code class="docutils literal notranslate"><span class="pre">header</span></code>, a value of type
-<code class="docutils literal notranslate"><span class="pre">{id:cstr[16],allocated_size:&lt;i8,used_size:&lt;i8}</span></code>.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">file_header</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">ZISRAWFILE</span></code> segment</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">file_header/fields</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p>its fields (version, GUIDs, FilePart, the positions of the directory, metadata and attachment directory segments, UpdatePending)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">directory</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">ZISRAWDIRECTORY</span></code> segment</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">directory/entry_count</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;i4</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">N</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">directory/entries/&lt;i&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record</p></td>
-<td><p>entry <code class="docutils literal notranslate"><span class="pre">i</span></code>’s 32 bytes (schema, pixel type, FilePosition, FilePart, compression, pyramid type, spare, dimension count)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">directory/dimensions/&lt;i&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{dimension:ascii[4],start:&lt;i4,size:&lt;i4,start_coordinate:&lt;f4,stored_size:&lt;i4}[d]</span></code></p></td>
-<td><p>entry <code class="docutils literal notranslate"><span class="pre">i</span></code>’s dimension entries</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">ZISRAWSUBBLOCK</span></code> segment entry <code class="docutils literal notranslate"><span class="pre">i</span></code> names; an alias when an earlier entry names the same segment</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/sizes</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{metadata_size:&lt;i4,attachment_size:&lt;i4,data_size:&lt;i8}</span></code></p></td>
-<td><p>its sizes</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/entry</span></code>, <code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/dimensions</span></code></p></td>
-<td><p>value</p></td>
-<td><p>as the directory’s</p></td>
-<td><p>its own copy of its entry</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/metadata</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[m]</span></code></p></td>
-<td><p>its metadata</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/data</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>a placed subblock’s pixels (<a class="reference internal" href="#conforming-and-unplaced-subblocks">§3.2</a>): after a Zstd1 header, or the first <code class="docutils literal notranslate"><span class="pre">w</span> <span class="pre">×</span> <span class="pre">h</span> <span class="pre">×</span> <span class="pre">q</span></code> bytes of uncompressed data; form geometry <code class="docutils literal notranslate"><span class="pre">{&quot;shape&quot;:</span> <span class="pre">[h,</span> <span class="pre">w(,</span> <span class="pre">samples)],</span> <span class="pre">&quot;pixel_type&quot;,</span> <span class="pre">&quot;compression&quot;}</span></code>, in the file’s terms, and a codec only when its codec header says more: <code class="docutils literal notranslate"><span class="pre">{&quot;lossless&quot;:</span> <span class="pre">true}</span></code> for a lossless JpgFile stream, <code class="docutils literal notranslate"><span class="pre">{&quot;hi_lo_byte_unpacking&quot;:</span> <span class="pre">true}</span></code> for Zstd1’s hi-lo packing; the data type and codecs of <a class="reference internal" href="#pixel-types-and-codecs">§3.1</a> are the projection’s (<a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/data</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>an unplaced subblock’s data</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/zstd1_header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>a Zstd1 subblock’s header</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/trailing</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>uncompressed data after the pixels</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">subblocks/&lt;i&gt;/attachment</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[a]</span></code></p></td>
-<td><p>its attachment</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">metadata</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">ZISRAWMETADATA</span></code> segment</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metadata/sizes</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{xml_size:&lt;i4,attachment_size:&lt;i4}</span></code></p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">metadata/xml</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata/attachment</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code>, <code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>the metadata XML (<a class="reference internal" href="#the-metadata-xml">§2.7</a>) and its attachment</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">attachment_directory</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">ZISRAWATTDIR</span></code> segment</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">attachment_directory/entry_count</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;i4</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">K</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">attachment_directory/entries/&lt;k&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p>record (A1) or <code class="docutils literal notranslate"><span class="pre">bytes[128]</span></code></p></td>
-<td><p>entry <code class="docutils literal notranslate"><span class="pre">k</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">attachments/&lt;k&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the <code class="docutils literal notranslate"><span class="pre">ZISRAWATTACH</span></code> segment entry <code class="docutils literal notranslate"><span class="pre">k</span></code> names (an alias when an earlier entry names it)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">attachments/&lt;k&gt;/data_size</span></code>, <code class="docutils literal notranslate"><span class="pre">attachments/&lt;k&gt;/entry</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;i8</span></code>, record</p></td>
-<td><p></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">attachments/&lt;k&gt;/data</span></code></p></td>
-<td><p>struct, value or derived</p></td>
-<td><p></p></td>
-<td><p>the attachment data: for TimeStamps and FocusPositions, a struct of <code class="docutils literal notranslate"><span class="pre">size</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;i4</span></code>), <code class="docutils literal notranslate"><span class="pre">count</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;i4</span></code>) and <code class="docutils literal notranslate"><span class="pre">values</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;f8[n]</span></code> or <code class="docutils literal notranslate"><span class="pre">&lt;f4[n]</span></code>); for an EventList, <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">count</span></code> and <code class="docutils literal notranslate"><span class="pre">events</span></code> (<code class="docutils literal notranslate"><span class="pre">{size:&lt;i4,time:&lt;f8,type:&lt;i4,description_size:&lt;i4}[n]</span></code>) or <code class="docutils literal notranslate"><span class="pre">events/&lt;e&gt;</span></code> and <code class="docutils literal notranslate"><span class="pre">descriptions/&lt;e&gt;</span></code>; for <code class="docutils literal notranslate"><span class="pre">Zip-Comp</span></code> and <code class="docutils literal notranslate"><span class="pre">ZIP</span></code>, a derived element (transform gzip, not inflated); otherwise <code class="docutils literal notranslate"><span class="pre">bytes[s]</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">segments/&lt;k&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the walk’s other segments (deleted, or referenced by nothing), in file order, with <code class="docutils literal notranslate"><span class="pre">header</span></code> and <code class="docutils literal notranslate"><span class="pre">data</span></code> (<code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tail</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>the bytes after the last segment the walk reads</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>spare bytes, unused allocations and any other bytes no element claims</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
+<p>Everything else the file holds is in its bytes, which the hierarchy references at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, or, for an input read as a store, its files’ at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 </section>
 <section id="example">
@@ -2449,13 +2288,7 @@ JPEG XR, overlapping layer-0 tiles and five pyramid levels; this is
 959 wide) is <code class="docutils literal notranslate"><span class="pre">uint16</span></code> of shape <code class="docutils literal notranslate"><span class="pre">[10240,</span> <span class="pre">16319]</span></code> with the chunk grid
 <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">&quot;rectilinear&quot;,</span> <span class="pre">&quot;configuration&quot;:</span> <span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;inline&quot;,</span> <span class="pre">&quot;chunk_shapes&quot;:</span> <span class="pre">[1024,</span> <span class="pre">[[1024,</span> <span class="pre">15],</span> <span class="pre">959]]}}</span></code> and codecs
 <code class="docutils literal notranslate"><span class="pre">[{&quot;name&quot;:</span> <span class="pre">&quot;imagecodecs_jpegxr&quot;}]</span></code>. Each of the 264 overlapping layer-0 tiles
-is a position of its own, the array <code class="docutils literal notranslate"><span class="pre">tiles/&lt;n&gt;</span></code> of shape <code class="docutils literal notranslate"><span class="pre">[2048,</span> <span class="pre">1504]</span></code>;
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>): its elements include the metadata
-XML (<code class="docutils literal notranslate"><span class="pre">metadata/xml</span></code>), the directory’s entries and dimensions, each subblock’s
-segment, <code class="docutils literal notranslate"><span class="pre">attachments/0</span></code> to <code class="docutils literal notranslate"><span class="pre">attachments/5</span></code> (EventList, TimeStamps, the
-embedded Label and SlidePreview CZIs as bytes, the gzip Profile as a derived
-element, and the JPEG Thumbnail), and the two <code class="docutils literal notranslate"><span class="pre">DELETED</span></code> segments the walk
-finds (<code class="docutils literal notranslate"><span class="pre">segments/&lt;k&gt;</span></code>). (The display channel’s <code class="docutils literal notranslate"><span class="pre">High</span></code> is 0.25: the window ends at
+is a position of its own, the array <code class="docutils literal notranslate"><span class="pre">tiles/&lt;n&gt;</span></code> of shape <code class="docutils literal notranslate"><span class="pre">[2048,</span> <span class="pre">1504]</span></code>. (The display channel’s <code class="docutils literal notranslate"><span class="pre">High</span></code> is 0.25: the window ends at
 0.25 × 65535.)</p>
 </section>
 </section>
@@ -2540,11 +2373,11 @@ rejects the input:</p>
 <tbody>
 <tr class="row-even"><td><p>directory entries <code class="docutils literal notranslate"><span class="pre">N</span></code></p></td>
 <td><p>2^21</p></td>
-<td><p>requests (one subblock header each), the mirror’s table (<a class="reference internal" href="../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>)</p></td>
+<td><p>requests (one subblock header each), the parse</p></td>
 </tr>
 <tr class="row-odd"><td><p>attachment entries <code class="docutils literal notranslate"><span class="pre">K</span></code></p></td>
 <td><p>2^16</p></td>
-<td><p>the mirror’s table</p></td>
+<td><p>the parse</p></td>
 </tr>
 <tr class="row-even"><td><p>series with an image</p></td>
 <td><p>2^16</p></td>
@@ -2567,8 +2400,7 @@ lists are decoded only up to 2^20 events and 2^26 bytes; past those the
 convention keeps the bytes as they are, without rejecting. Every document
 is then bounded: the root’s and each image’s by the limits above (<code class="docutils literal notranslate"><span class="pre">omero</span></code>
 has at most 64 channels), each tile array’s by its fixed members (the
-convention <a class="reference internal" href="#tiles">§4.4</a>), whatever its number of planes, and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s by
-the mirror’s budgets (<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>). The tile arrays number at most <code class="docutils literal notranslate"><span class="pre">N</span></code>.</p>
+convention <a class="reference internal" href="#tiles">§4.4</a>), whatever its number of planes. The tile arrays number at most <code class="docutils literal notranslate"><span class="pre">N</span></code>.</p>
 </section>
 <section id="codec-headers">
 <span id="74-codec-headers"></span><h3>7.4 Codec headers<a class="headerlink" href="#codec-headers" title="Link to this heading">¶</a></h3>
@@ -2701,11 +2533,11 @@ and is <code class="docutils literal notranslate"><span class="pre">n</span></co
 <li><p><strong>Image chunks and tiles</strong> (<a class="reference internal" href="#image-arrays">the convention §4.3</a>, <a class="reference internal" href="#tiles">§4.4</a>): each
 is a <a class="reference internal" href="#type-czichunk"><code class="docutils literal notranslate"><span class="pre">CziChunk</span></code></a> (above), one range of the subblock’s data by its codec
 form. Pixels are never copied.</p></li>
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></strong> is the IR mirror (<a class="reference internal" href="#the-ir-mirror">the convention §5.2</a>), with
-<a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a> only: the elements of
-<a class="reference internal" href="#elements">the convention §5.3</a> are in its table, and the profile writes no
-arrays of its own under it.</p></li>
-<li><p><strong>Documents</strong> of <code class="docutils literal notranslate"><span class="pre">tiles/&lt;n&gt;</span></code> are stored, like those of <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, so
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></strong> holds the references to the source’s bytes, and, of an input read as a store,
+its source metadata node when it has source metadata
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); the profile writes no arrays of its
+own under it.</p></li>
+<li><p><strong>Documents</strong> of <code class="docutils literal notranslate"><span class="pre">tiles/&lt;n&gt;</span></code> are stored so
 that a reader fetches them only when it opens the node (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>):
 there is one per tile position and copy.</p></li>
 </ul>
@@ -2773,7 +2605,7 @@ table:</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>form</p></td>
-<td><p>on demand. A file whose bytes call for no part is a file input with a file IR, whose output has no <code class="docutils literal notranslate"><span class="pre">parts</span></code></p></td>
+<td><p>on demand. A file whose bytes call for no part is a file input, whose output has no <code class="docutils literal notranslate"><span class="pre">parts</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>names</p></td>
 <td><p>derived: for part <code class="docutils literal notranslate"><span class="pre">p</span></code> of <code class="docutils literal notranslate"><span class="pre">&lt;base&gt;.czi</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;base&gt;(&lt;p&gt;).czi</span></code>, then <code class="docutils literal notranslate"><span class="pre">&lt;base&gt;</span> <span class="pre">(&lt;p&gt;).czi</span></code> when that is absent. A key not ending in <code class="docutils literal notranslate"><span class="pre">.czi</span></code> (in any case) is all <code class="docutils literal notranslate"><span class="pre">&lt;base&gt;</span></code>, and its parts’ keys end in <code class="docutils literal notranslate"><span class="pre">.czi</span></code></p></td>
@@ -2787,8 +2619,8 @@ table:</p>
 <tr class="row-even"><td><p>order</p></td>
 <td><p>first use</p></td>
 </tr>
-<tr class="row-odd"><td><p>reads and mirror</p></td>
-<td><p>each file as <a class="reference internal" href="#structures-and-the-walk">§7.2</a> reads a file, one after the other, and the mirror describes each in place at its key, under its object as a file IR describes the file (<a class="reference internal" href="#elements">§5.3</a>), the master’s XML alone giving the image’s values (<a class="reference internal" href="#the-metadata-xml">§2.7</a>)</p></td>
+<tr class="row-odd"><td><p>reads</p></td>
+<td><p>each file as <a class="reference internal" href="#structures-and-the-walk">§7.2</a> reads a file, one after the other, the master’s XML alone giving the image’s values (<a class="reference internal" href="#the-metadata-xml">§2.7</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -2809,8 +2641,8 @@ the master and of the parts read so far all count. On the 24 files of the public
 whose XML gives <code class="docutils literal notranslate"><span class="pre">SizeM</span></code> 4 and whose directory has M 0.</p>
 <p>A file short of planes with no parts, such as an acquisition that stopped early, is therefore
 probed for part 1 in both spellings, and is a file read as a store whose only object is the named
-file, with an empty <code class="docutils literal notranslate"><span class="pre">parts</span></code>: its image is the same, its source a <code class="docutils literal notranslate"><span class="pre">url</span></code> source, and its mirror a store
-IR.</p>
+file, with an empty <code class="docutils literal notranslate"><span class="pre">parts</span></code>: its image is the same, its source a <code class="docutils literal notranslate"><span class="pre">url</span></code> source, and its bytes are at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, not <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <p><strong>Entries.</strong> A directory entry of the master naming FilePart <code class="docutils literal notranslate"><span class="pre">p</span></code>, above 0, is of a subblock in part
 <code class="docutils literal notranslate"><span class="pre">p</span></code>, at its FilePosition there; entry <code class="docutils literal notranslate"><span class="pre">i</span></code>’s other checks (<a class="reference internal" href="#the-subblock-directory">§2.3</a>) are
 made in the master. A part’s own directory, when its SubBlockDirectoryPosition is not 0, has entries
@@ -2908,7 +2740,7 @@ from the description as refkv’s plan of the image. Of an image across files
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
-<td><p>its IR value (<code class="docutils literal notranslate"><span class="pre">directory/entries/&lt;i&gt;</span></code>, <a class="reference internal" href="#elements">§5.3</a>); null of an entry the file’s IR holds no value of (one the named file gives a part, or a copy a part’s walk finds)</p></td>
+<td><p>its IR value (<code class="docutils literal notranslate"><span class="pre">directory/entries/&lt;i&gt;</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">design/source-models/czi.md</a>); null of an entry the file’s IR holds no value of (one the named file gives a part, or a copy a part’s walk finds)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">schema</span></code>, <code class="docutils literal notranslate"><span class="pre">pixel_type</span></code>, <code class="docutils literal notranslate"><span class="pre">file_position</span></code>, <code class="docutils literal notranslate"><span class="pre">file_part</span></code>, <code class="docutils literal notranslate"><span class="pre">compression</span></code>, <code class="docutils literal notranslate"><span class="pre">pyramid_type</span></code></p></td>
 <td><p>its fields (<a class="reference internal" href="#the-subblock-directory">§2.3</a>), the pyramid type its byte 22</p></td>
@@ -2932,7 +2764,7 @@ from the description as refkv’s plan of the image. Of an image across files
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
-<td><p>its segment’s IR struct, the key of its stored array (<a class="reference internal" href="#elements">§5.3</a>): one struct for every entry that names the segment</p></td>
+<td><p>its segment’s IR struct, the key of its stored array (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">design/source-models/czi.md</a>): one struct for every entry that names the segment</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metadata_size</span></code>, <code class="docutils literal notranslate"><span class="pre">attachment_size</span></code>, <code class="docutils literal notranslate"><span class="pre">data_size</span></code></p></td>
 <td><p>its sizes</p></td>
@@ -2947,7 +2779,7 @@ from the description as refkv’s plan of the image. Of an image across files
 <td><p>where its copy agrees and its data is what the entry says (<a class="reference internal" href="#codec-headers">§7.4</a>), the image the data holds: <code class="docutils literal notranslate"><span class="pre">width</span></code> and <code class="docutils literal notranslate"><span class="pre">height</span></code>, as its codec header gives them (an uncompressed, LZW or Zstd0 stream’s are the entry’s stored size), with, of a JpgFile stream, <code class="docutils literal notranslate"><span class="pre">lossless</span></code>, whether its frame is lossless, and, of a Zstd1 stream, <code class="docutils literal notranslate"><span class="pre">hilo</span></code>, whether its header says hi-lo packing, and <code class="docutils literal notranslate"><span class="pre">header_size</span></code>, its header’s bytes; else null</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
-<td><p>the IR element of its pixels (<a class="reference internal" href="#elements">§5.3</a>); null without a <code class="docutils literal notranslate"><span class="pre">stream</span></code>, and of an entry that names a segment an earlier entry named</p></td>
+<td><p>the IR element of its pixels (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">design/source-models/czi.md</a>); null without a <code class="docutils literal notranslate"><span class="pre">stream</span></code>, and of an entry that names a segment an earlier entry named</p></td>
 </tr>
 </tbody>
 </table>

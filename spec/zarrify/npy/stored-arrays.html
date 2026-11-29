@@ -500,7 +500,7 @@ its data does not fit) has no grid, nor, by the general fallback (<a class="refe
 whose element’s bits would pass 2^64 (an array of no elements may be of such a type), whose
 <code class="docutils literal notranslate"><span class="pre">item_bits</span></code> is then absent too. A deflated member’s <code class="docutils literal notranslate"><span class="pre">header</span></code> and <code class="docutils literal notranslate"><span class="pre">data</span></code> elements lie in a
 derived space, what its deflate stream inflates to
-(<a class="reference internal" href="../npy.html#elements"><span class="std std-ref">npy.md §5.3</span></a>): its unit is its <code class="docutils literal notranslate"><span class="pre">data</span></code> element there, in the same
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md">design/source-models/npy.md</a>): its unit is its <code class="docutils literal notranslate"><span class="pre">data</span></code> element there, in the same
 empty chain, since inflating the stream is the IR’s transform of the derived element and no codec
 of the array. No range of the file holds such a unit; a projection references the derived
 element’s own bytes, the stream, and decodes them.</p>

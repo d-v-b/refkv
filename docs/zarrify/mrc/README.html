@@ -528,10 +528,9 @@ placed at <code class="docutils literal notranslate"><span class="pre">-origin</
 phase origin in pixels and is not applied.</p></li>
 <li><p><strong>Header:</strong> every field of the MRC header, under
 <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.mrc.header</span></code>, with the kind of file, the data type,
-whether the axis map was applied and the voxel size beside it. The whole
-file (the header, the extended header, the values and any bytes after
-them) is described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s IR mirror, from
-which it is rebuilt byte for byte.</p></li>
+whether the axis map was applied and the voxel size beside it. The archive
+references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else (the
+extended header, any bytes after the values) is read from the file itself.</p></li>
 <li><p><strong>omero:</strong> a display window from <code class="docutils literal notranslate"><span class="pre">dmin</span></code> and <code class="docutils literal notranslate"><span class="pre">dmax</span></code>.</p></li>
 <li><p><strong>A dataset for xarray:</strong> the same values again under <code class="docutils literal notranslate"><span class="pre">dataset/</span></code>, as a
 group xarray opens directly: the data variable <code class="docutils literal notranslate"><span class="pre">data</span></code> with the
@@ -547,7 +546,7 @@ is shown orthogonal), the space group and symmetry operators, the
 <code class="docutils literal notranslate"><span class="pre">nxstart</span></code> placement of a sub-volume, the per-section records of FEI and
 SerialEM extended headers (tilt angles, doses), and the meaning of a
 stack’s index (micrographs or particles, not z-slices; volumes, not time
-points) are recorded in the header or the mirror but not in the layout.
+points) are recorded in the header or left in the file, but not in the layout.
 <a class="reference internal" href="../../../spec/zarrify/mrc.html#what-the-layout-does-not-express"><span class="std std-ref">spec/zarrify/mrc.md §7</span></a>
 lists them.</p>
 </section>
@@ -629,7 +628,7 @@ It has no <code class="docutils literal notranslate"><span class="pre">float16</
 <li><p>MRC2014 files, either byte order: single images, image stacks, volumes
 and volume stacks.</p></li>
 <li><p>Extended headers of any type (CCP4 symmetry records, FEI, SerialEM, …)
-are kept in the mirror as opaque bytes and never read; the values start
+stay in the file as opaque bytes and are never read; the values start
 after them.</p></li>
 </ul>
 <p>Rejected:</p>
@@ -664,7 +663,7 @@ byte 208.</p>
 after one request for the file’s size. The extended header is never
 read.</p></li>
 <li><p>Reading a chunk is one range request of at most 1 MiB.</p></li>
-<li><p>The archive has one entry per chunk, beside its documents and the mirror’s chunks.</p></li>
+<li><p>The archive has one entry per chunk, beside its documents.</p></li>
 </ul>
 </section>
 <section id="how-it-s-verified">

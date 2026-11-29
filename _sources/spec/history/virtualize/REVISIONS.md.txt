@@ -1159,7 +1159,7 @@ one file: every extent indexed source 0, the leaves partitioned `[0, Z)`, and
 the rebuild gave back that one file. A store is many objects and a listing.
 
 **The changes.**
-- **Conventions [§8.9](../../conventions.md#89-stores)** (new): a store's IR
+- **Conventions [§8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores)** (new): a store's IR
   has many sources, each object of the store one. An object is an element of
   kind 6, whose extent `(0, s)` its descendants' extents index; the other
   elements outside every object are the root (now without an extent) and the
@@ -1173,8 +1173,8 @@ the rebuild gave back that one file. A store is many objects and a listing.
   code from it; the limits are 2^24 objects, `2^22 + floor(Z / 4) + 4 × o` rows
   and 2^24 bytes of names. The view skips referenced and empty objects;
   canonical order puts each directory's children in the order of their names.
-- **Conventions §8, [§8.1](../../conventions.md#81-elements) and
-  [§8.4](../../conventions.md#84-reading-the-source-back)** point to §8.9; for
+- **Conventions §8, [§8.1](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#81-elements) and
+  [§8.4](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#84-reading-the-source-back)** point to §8.9; for
   a file's IR (TIFF, ND2, CZI, DICOM, IMS) nothing changes.
 
 **Output.** None yet: no store profile writes the store IR's mirror until its
@@ -1200,7 +1200,7 @@ the Rust IR core, as TIFF, ND2 and CZI already are (revisions 21 to 24).
 
 **The changes.**
 - **DICOM [§5](../../virtualize/dicom.md#5-source-metadata):** `vzip_source` is the file's IR mirror
-  ([conventions §8](../../conventions.md#8-the-ir-mirror)). Its elements
+  ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)). Its elements
   ([DICOM §5.4](../../virtualize/dicom.md#54-elements)) are the file's data
   elements: an element of defined length that is not a sequence is one value, a
   record of its header and `v`, its value typed by its VR (the data dictionary's
@@ -1288,7 +1288,7 @@ trailing bytes), which the IR mirror replaces.
   unchanged. `header_rest`, `extender`, `extensions`, `extensions_truncated`,
   `unparsed` and `trailing` are gone, with the arrays of `vzip_source` they
   named: `vzip_source` is the file's IR mirror
-  ([conventions §8](../../conventions.md#8-the-ir-mirror)), and [NIfTI §5.3](../../virtualize/nifti.md#53-elements) lists the
+  ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)), and [NIfTI §5.3](../../virtualize/nifti.md#53-elements) lists the
   elements (the header as one record, the extender, each extension as one
   record value, the voxel data, gaps). Its view shows the header, the
   extender and each extension of at most 1024 bytes.
@@ -1337,11 +1337,11 @@ were not kept, and a band file's structure was in no element.
   the reads are those of the IR's held objects (no budget), every deflated
   XML document is inflated once and checked and no longer copied, and the
   directory form's url sources are numbered by first use.
-- **Conventions [§8.9](../../conventions.md#89-stores):** an object with
+- **Conventions [§8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores):** an object with
   children whose form is `{"bytes":"source"}` is **described in place**: its
   leaves partition it, the table does not hold its bytes, and the view's
-  values in it are read from its source. **[§8.5](../../conventions.md#85-forms-and-recipes)
-  and [§8.8](../../conventions.md#88-canonical-form):** the form of such an
+  values in it are read from its source. **[§8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)
+  and [§8.8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form):** the form of such an
   object, and the transform `deflate`, whose space holds nothing.
 - **Conventions:** the root property records `"revision": 26`; the schemas
   were regenerated.
@@ -1372,7 +1372,7 @@ objects it could map: an unsupported object kept its record, not its bytes.
 
 **The changes.**
 - **IMS §5:** `vzip_source` is the file's IR mirror
-  ([conventions §8](../../conventions.md#8-the-ir-mirror)), as for TIFF, ND2 and
+  ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)), as for TIFF, ND2 and
   CZI. Its elements are the HDF5 structures the **walk** reads: the
   superblock (and its extension's object header), each object's header
   (prefix, messages, continuation blocks and checksums; attribute and link
@@ -1492,7 +1492,7 @@ TypeScript).
 - **N5 [§5](../../virtualize/n5.md#5-source-metadata):** a node's source
   metadata is unchanged; new subsections [§5.1](../../virtualize/n5.md#51-the-ir-mirror)
   to [§5.3](../../virtualize/n5.md#53-equivalence) make `vzip_source` the store's IR
-  mirror ([conventions §8.9](../../conventions.md#89-stores)), whose source metadata is
+  mirror ([conventions §8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores)), whose source metadata is
   `{"ir": I, "ignored": K}`. Every node's `attributes.json` is a held object,
   one `ascii[n]` value per top-level member (named by ND2 §5.3's rule, with
   `gaps` and `json` fixed) and gaps for the rest, or one value `json` when it has more

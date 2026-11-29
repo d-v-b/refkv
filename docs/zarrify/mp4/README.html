@@ -528,9 +528,9 @@ Motion JPEG, through imagecodecs (the <code class="docutils literal notranslate"
 movie’s timescale and duration, and every track: its codec, its path,
 or why it is not zarrified (<code class="docutils literal notranslate"><span class="pre">mp2v</span> <span class="pre">video</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">supported:</span> <span class="pre">only</span> <span class="pre">H.264</span> <span class="pre">(avc1),</span> <span class="pre">HEVC</span> <span class="pre">(hvc1,</span> <span class="pre">hev1),</span> <span class="pre">AV1</span> <span class="pre">(av01),</span> <span class="pre">VP9</span> <span class="pre">(vp09)</span> <span class="pre">and</span> <span class="pre">Motion</span> <span class="pre">JPEG</span> <span class="pre">(jpeg,</span> <span class="pre">mjpa,</span> <span class="pre">dmb1)</span> <span class="pre">are</span></code>). Each track’s group holds its
 timescale, edit list, dimensions, bit depth, profile and level, or its
-sample rate and channel count. The whole file (every box, field by field, every sample, and the
-media data in no sample) is described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust
-core’s IR mirror, from which it is rebuilt byte for byte.</p></li>
+sample rate and channel count. The archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so
+anything else (every box, field by field, every sample, and the media data in
+no sample) is read from the file itself.</p></li>
 </ul>
 <p><strong>What is not expressed.</strong> The edit list, which places each track on the
 movie’s timeline (delaying it, or cutting the encoder’s priming), is
@@ -538,7 +538,7 @@ recorded, not applied: the arrays hold every decoded picture and sample.
 So is a phone’s rotation (the track’s matrix: a portrait video is coded
 sideways) and an HDR video’s transfer function (an iPhone’s is HLG, with
 Dolby Vision metadata the planes do not apply). AV1, 10-bit H.264 and other
-codecs’ tracks are listed with the reason and kept in the mirror, as are
+codecs’ tracks are listed with the reason and left in the file, as are
 <code class="docutils literal notranslate"><span class="pre">udta</span></code> and <code class="docutils literal notranslate"><span class="pre">meta</span></code> boxes (titles, tags, an iPhone’s location).
 <a class="reference internal" href="../../../spec/zarrify/mp4.html#what-the-layout-does-not-express"><span class="std std-ref">spec/zarrify/mp4.md §7</span></a>
 lists them.</p>
@@ -627,7 +627,7 @@ sample entries <code class="docutils literal notranslate"><span class="pre">jpeg
 <li><p>AAC-LC, HE-AAC, HE-AAC v2 and MP3 audio tracks, mono or stereo, in either container. An HE-AAC
 chunk’s high band is its own, not the whole stream’s: SBR’s noise runs on from frame to frame.</p></li>
 </ul>
-<p>Not zarrified (listed with the reason, and kept in the mirror): AV1’s Professional
+<p>Not zarrified (listed with the reason, and left in the file): AV1’s Professional
 and High profiles, Motion JPEG B and other video codecs, interlaced or 12-bit Motion JPEG,
 Dolby Vision’s own sample entries (<code class="docutils literal notranslate"><span class="pre">dvh1</span></code>, <code class="docutils literal notranslate"><span class="pre">dvhe</span></code>),
 <code class="docutils literal notranslate"><span class="pre">avc3</span></code> (parameter sets in the stream), 4:2:2 and 4:4:4 H.264, 4:4:4 HEVC and VP9,

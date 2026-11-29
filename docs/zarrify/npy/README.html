@@ -516,8 +516,8 @@ for the trailing axis of bytes.</p></li>
 <li><p><strong>Source metadata:</strong> each array’s header (format version, <code class="docutils literal notranslate"><span class="pre">descr</span></code>, <code class="docutils literal notranslate"><span class="pre">fortran_order</span></code>,
 <code class="docutils literal notranslate"><span class="pre">shape</span></code>, the data’s offset) under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.npy</span></code>, and for an archive every member:
 its name, compression method, sizes, and its path or the reason it is not presented. The
-whole file, the ZIP structures included, is described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s
-IR mirror, from which it is rebuilt byte for byte.</p></li>
+archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else, the ZIP
+structures included, is read from the file itself.</p></li>
 </ul>
 <p><strong>Not presented.</strong> An archive’s member is left out, and listed with its reason, when it is
 compressed by a method other than deflate (bzip2, LZMA; <code class="docutils literal notranslate"><span class="pre">method</span></code>), is not a
@@ -595,8 +595,7 @@ its data (<a class="reference internal" href="../../../spec/zarrify/npy.html#id1
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/npy/write_fixtures.py">fixtures/generators/npy/write_fixtures.py</a>)
 and compares every presented array with <code class="docutils literal notranslate"><span class="pre">np.load</span></code>’s, value for value, in its shape and data
 type; it checks the members an archive leaves out and their reasons, the chunk shapes, and the
-copied edge chunks. <code class="docutils literal notranslate"><span class="pre">js/test/npy/verify.py</span></code> does the same for the browser code. Every archive’s
-mirror rebuilds its file, and the inputs the profile rejects are listed with their messages in
+copied edge chunks. <code class="docutils literal notranslate"><span class="pre">js/test/npy/verify.py</span></code> does the same for the browser code. The inputs the profile rejects are listed with their messages in
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/rejects/npy.json">conformance/zarrify/rejects/npy.json</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../../../spec/zarrify/npy.html#part-2-the-profile"><span class="std std-ref">spec/zarrify/npy.md</span></a></p></li>

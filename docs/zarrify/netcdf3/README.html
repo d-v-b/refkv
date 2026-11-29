@@ -512,8 +512,8 @@ xarray’s Zarr backend decodes.</p></li>
 <li><p><strong>Source metadata:</strong> the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.netcdf3</span></code> holds the format
 and version, the record count, the record size and every dimension, the
 unused ones too; each array’s holds its variable’s position, type, <code class="docutils literal notranslate"><span class="pre">begin</span></code>
-and <code class="docutils literal notranslate"><span class="pre">vsize</span></code>. The whole header is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the IR mirror, from which
-the file is rebuilt byte for byte.</p></li>
+and <code class="docutils literal notranslate"><span class="pre">vsize</span></code>. The archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so
+anything else in the header is read from the file itself.</p></li>
 </ul>
 <p><strong>What is not presented</strong>, and recorded instead: a variable whose name no Zarr
 node may take (empty, <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">..</span></code>, <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, starting with <code class="docutils literal notranslate"><span class="pre">__</span></code>, holding <code class="docutils literal notranslate"><span class="pre">/</span></code>,
@@ -547,7 +547,7 @@ runs on its own, with refkv from PyPI:</p>
 </pre></div>
 </div>
 <p>With <code class="docutils literal notranslate"><span class="pre">layout=Layout(&quot;refkv.example.bare&quot;)</span></code> the hierarchy has no refkv
-declarations and no IR mirror: the variables and their attributes alone, as
+declarations and no <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the variables and their attributes alone, as
 xarray writes a dataset.</p>
 </section>
 <section id="viewing">
@@ -604,8 +604,7 @@ and with scipy for CDF-1 and CDF-2: values, shape, data type, dimension names an
 attributes. It then opens each with xarray, from the file and from the archive,
 and compares the datasets. <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_netcdf3_stored.py</span></code> compares the
 stored-array descriptions with netCDF-C’s values. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">netcdf3</span></code> does
-the same through the browser code, and checks that the mirror rebuilds each
-file; given a directory, it checks the files of
+the same through the browser code; given a directory, it checks the files of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_netcdf3.txt">corpus_netcdf3.txt</a>: netCDF-C’s
 own test files, scipy’s, and xarray’s tutorial datasets, every variable of which
 matches. The Rust tests rebuild every accepted fixture from its IR, and cut and

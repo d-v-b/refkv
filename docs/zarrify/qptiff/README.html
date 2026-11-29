@@ -533,11 +533,12 @@ micrometers; each level’s scale grows with its downsampling.</p></li>
 from the XPosition and YPosition tags.</p></li>
 <li><p><strong>Name:</strong> the slide’s <code class="docutils literal notranslate"><span class="pre">SlideID</span></code>.</p></li>
 <li><p><strong>Metadata:</strong> the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.qptiff</span></code> holds the byte order
-and whether the file is BigTIFF. Everything else is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>,
-the file’s IR mirror (<a class="reference internal" href="../../../spec/conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>),
-as for <a class="reference internal" href="../tiff/README.html"><span class="std std-doc">TIFF</span></a>: every IFD, every tag (each image’s
-whole XML description, the scan profile included), every tile and strip
-of every image, from which the file is rebuilt byte for byte.</p></li>
+and whether the file is BigTIFF. The archive references the
+whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../../../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), as for
+<a class="reference internal" href="../tiff/README.html"><span class="std std-doc">TIFF</span></a>, so everything else (every IFD, every tag, each
+image’s whole XML description, the scan profile included) is read from the
+file itself.</p></li>
 </ul>
 </section>
 <section id="try-it">
@@ -551,7 +552,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://downloads.openmicroscopy.org/images/Vectra-QPTIFF/perkinelmer/PKI_scans/LuCa-7color_Scan1.qptiff<span class="w"> </span>LuCa-7color.vzip
 </pre></div>
 </div>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "qptiff", "axes": ["c", "y", "x"], "levels": [[5, 34560, 24960], [5, 17280, 12480], [5, 8640, 6240], [5, 4320, 3120], [5, 2160, 1560], [5, 1080, 780]], "channels": 5, "references": 22770, "planner": {…}, "elements": 25928, "folded": {…}}
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "qptiff", "axes": ["c", "y", "x"], "levels": [[5, 34560, 24960], [5, 17280, 12480], [5, 8640, 6240], [5, 4320, 3120], [5, 2160, 1560], [5, 1080, 780]], "channels": 5, "references": 22770, "planner": {…}, "elements": 25928}
 </pre></div>
 </div>
 <p>This took 3 s and wrote a 2.9 MB archive (at spec/zarrify.md revision 28).
@@ -651,7 +652,7 @@ the 15 synthetic QPTIFF files of <a class="reference external" href="https://git
 uncompressed brightfield scan, float32 component fields in strips, a BigTIFF,
 a tile whose LZW stream runs past it, and 9 inputs to reject) with the Python and browser hosts of the Rust core,
 read every level back through zarr-python and compare the pixels with
-tifffile, and rebuild each file from its mirror. QPTIFF has no frozen
+tifffile. QPTIFF has no frozen
 reference implementation, so <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> does not run it; tifffile is the
 independent reader. Akoya’s public samples (the LuCa-7color and H&amp;E scans
 and the HnE_3 component field, above) were zarrified over HTTP, and their

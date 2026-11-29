@@ -630,20 +630,12 @@ reference stores whose chunks are byte ranges of the source; that is
 specified separately, in <a class="reference internal" href="zarrify.html"><span class="std std-doc">spec/zarrify.md</span></a> and its
 profiles, which refer to these conventions for the layout.</p>
 <p>Every convention is held to two requirements:</p>
-<ol class="arabic">
+<ol class="arabic simple">
 <li><p><strong>Reconstruction.</strong> A reader of the hierarchy can recover all the
-information of the source. This means its data, and its metadata, and
-every other value it holds, whether or not the layout uses it. What may
-be left out is only what can be derived from the rest, or that holds
-nothing:</p>
-<ul class="simple">
-<li><p>the <strong>layout</strong>: where the bytes are and how they are framed (offsets,
-byte counts, chunk maps, block headers, the encoding tables a chunk
-already carries);</p></li>
-<li><p><strong>dead space</strong>: padding and unused bytes.</p></li>
-</ul>
-<p>Byte-for-byte reconstruction of the file is not required.</p>
-</li>
+information of the source: its data, its metadata, and every other value
+it holds, whether or not the layout uses it. The hierarchy references the
+source’s bytes, whole (<a class="reference internal" href="#the-source-s-bytes">§8</a>), so what the layout
+does not present is read from them, by the format’s own specification.</p></li>
 <li><p><strong>Efficiency.</strong> The hierarchy reads well:</p>
 <ul class="simple">
 <li><p>Small typed metadata is JSON, in attributes.</p></li>
@@ -858,6 +850,11 @@ node, translated by <a class="reference internal" href="#source-metadata-as-json
 <td><p>required</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">U</span></code>, the URL of the source: of the file for a file, and of the store, ending in <code class="docutils literal notranslate"><span class="pre">/</span></code>, for a store</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">size</span></code></p></td>
+<td><p>integer</p></td>
+<td><p>optional</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Z</span></code>, the file’s size in bytes, after <code class="docutils literal notranslate"><span class="pre">url</span></code>: present for a file input (<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>), and for no store or file read as a store (<a class="reference internal" href="#the-source-s-bytes">§8</a>)</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -877,14 +874,10 @@ the convention, with its own source metadata, when it has any, and holds the
 arrays at paths the format’s convention gives. OME-NGFF readers ignore it.
 Producers SHOULD store its documents so that a reader fetches them only when
 it opens the node (refkv writes them with the chunks, not with the documents
-read when an archive is opened). The node exists only when it has
-source metadata or arrays, or, for the store conventions, other objects of
-the store, which it holds whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, or the
-recorded ignored keys. For a file’s convention,
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the source’s IR mirror (<a class="reference internal" href="#the-ir-mirror">§8</a>), from which the source is
-rebuilt byte for byte; for a store’s, the store’s
-(<a class="reference internal" href="#stores">§8.9</a>), from which the listing and the documents read are rebuilt: always
-present (under a root array, as plain keys of the archive). A FLAC file’s pictures, source values
+read when an archive is opened). The node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>
+exists only when it has source metadata or arrays (a store’s <code class="docutils literal notranslate"><span class="pre">empty</span></code> and <code class="docutils literal notranslate"><span class="pre">ignored</span></code> keys among
+them, <a class="reference internal" href="#the-source-s-bytes">§8</a>). The references to the source’s bytes are under it too, as
+keys that are not nodes (<a class="reference internal" href="#the-source-s-bytes">§8</a>). A FLAC file’s pictures, source values
 kept as arrays, are outside it, under the root’s <code class="docutils literal notranslate"><span class="pre">pictures</span></code> (<a class="reference internal" href="zarrify/flac.html#the-pictures"><span class="std std-ref">flac §4.2</span></a>).</p>
 <p><strong>Nothing else.</strong> Outside <code class="docutils literal notranslate"><span class="pre">refkv_zarrified</span></code>, a node’s attributes hold only
 members that the hierarchy’s target formats define, where the format’s
@@ -2174,194 +2167,34 @@ family’s <code class="docutils literal notranslate"><span class="pre">data</sp
 ends where the next starts) are one range, so members stored one after
 another, such as a TIFF’s contiguous strips, are referenced, not copied.</p>
 </section>
-<section id="the-ir-mirror">
-<span id="8-the-ir-mirror"></span><h2>8. The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h2>
-<p>Every format’s convention keeps the source’s metadata as one
-format-free structure on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the source’s <strong>IR</strong> (intermediate
-representation), a tree of <strong>elements</strong> whose leaves partition the source’s
-bytes, stored as a table (the <strong>mirror</strong>) and shown as JSON (the <strong>view</strong>).
-A reader rebuilds the source byte for byte from the table and the bytes of
-source 0, with no knowledge of the format; the format’s convention says what
-the elements are (its <strong>source model</strong>). Sections 8.1 to 8.7 are all a reader
-needs to read the table, check it, and rebuild the source; 8.8 is how a
-producer writes it, one way only, so that the mirror of a source is the same
-whoever writes it. A store (an N5, Zarr v2, Zarr v3, OME-Zarr or Precomputed
-store, a SAFE directory, a safetensors store) is many objects, and so is a file
-that its profile reads as a store (VSI, NRRD and GRIB always, and others when
-the file names more files; the table of
-<a class="reference internal" href="zarrify.html#files-read-as-stores"><span class="std std-ref">spec/zarrify.md §1.8</span></a> lists them): its IR has many
-sources, one per object, and <a class="reference internal" href="#stores">§8.9</a> says how 8.1 to 8.8 apply to
-it. Any other file’s IR is the special case of one source, source 0, which 8.1
-to 8.8 describe as they stand.</p>
-<section id="elements">
-<span id="81-elements"></span><h3>8.1 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>An element has a <strong>kind</strong>: <code class="docutils literal notranslate"><span class="pre">0</span></code> struct (a container), <code class="docutils literal notranslate"><span class="pre">1</span></code> value (a field, of
-a declared type, 8.6), <code class="docutils literal notranslate"><span class="pre">2</span></code> data (a decodable unit: a tile, a frame, a
-subblock’s pixels, with a form, 8.5), <code class="docutils literal notranslate"><span class="pre">3</span></code> derived (bytes that exist only
-after a transform, such as a deflated record, with a form that names the
-transform and may give their <code class="docutils literal notranslate"><span class="pre">size</span></code>), <code class="docutils literal notranslate"><span class="pre">4</span></code> alias (a second name for an
-element already described, its <strong>target</strong>; it claims no bytes), <code class="docutils literal notranslate"><span class="pre">5</span></code> gap
-(bytes no other element claims) or <code class="docutils literal notranslate"><span class="pre">6</span></code> object (an object of a store, a source
-of its own, only in a store’s IR: <a class="reference internal" href="#stores">§8.9</a>). It has a <strong>parent</strong> (every element but the
-root, which is element 0), a <strong>name</strong> and an optional <strong>name index</strong> (the
-element’s full name is the name followed by the index in decimal, so
-<code class="docutils literal notranslate"><span class="pre">tags/</span></code> with index 256 is <code class="docutils literal notranslate"><span class="pre">tags/256</span></code>), a <strong>type</strong> (values), a <strong>space</strong> (0:
-its extent is in the source; <code class="docutils literal notranslate"><span class="pre">d</span></code>: in the derived bytes of element <code class="docutils literal notranslate"><span class="pre">d</span></code>), and
-an <strong>extent</strong> (start, length; length 0: none). An element’s <strong>path</strong> is the
-full names of its ancestors below the root and its own, joined by <code class="docutils literal notranslate"><span class="pre">/</span></code>; the
-root’s path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>.</p>
-<p><strong>The root.</strong> Element 0, the <strong>root</strong>, is a struct with the name <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>, no
-name index, space 0 and the extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the source’s size (8.2):
-its path, <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>, denotes the whole source, as <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> is the whole document in
-JSON Pointer (RFC 6901) and the root node in Zarr. The root is not a run.
-Its extent states the range the leaves partition; it claims nothing itself,
-since a struct is not a leaf, so coverage and injectivity (below) concern
-the leaves alone and are unchanged by it. (When <code class="docutils literal notranslate"><span class="pre">Z</span></code> is 0 the root’s length
-is 0, so it has no extent.) The empty path is an IR path only: archive keys
-stay non-empty (<a class="reference internal" href="refkv.html#keys"><span class="std std-ref">spec/refkv.md §2.1</span></a>).</p>
-<p><strong>Names.</strong> Every element but the root has a full name that is not empty.
-Among the children of one element (each member of a run being one child),
-no full name equals another’s, and none equals another’s followed by <code class="docutils literal notranslate"><span class="pre">/</span></code>
-and more characters (so <code class="docutils literal notranslate"><span class="pre">tags/256</span></code> and <code class="docutils literal notranslate"><span class="pre">tags/256~1</span></code> may be siblings, but
-not <code class="docutils literal notranslate"><span class="pre">a</span></code> and <code class="docutils literal notranslate"><span class="pre">a/0</span></code>). Hence every element’s path is its own, and no element
-but the root has the path <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>: two elements with one path would have, at
-the first depth where their chains from the root differ, two siblings
-(ancestors, or the elements themselves) whose full names are equal or one
-of which continues the other with <code class="docutils literal notranslate"><span class="pre">/</span></code>. A table that breaks these rules is
-invalid (8.3). A path
-therefore names one element; the view (8.7) gives an alias’s target by its
-path. A format whose names come from the source (a chunk’s name, a record’s
-key, an XML tag), which may be empty, repeat, or hold <code class="docutils literal notranslate"><span class="pre">/</span></code>, names those
-elements so that this holds; <a class="reference internal" href="zarrify/nd2.html#elements"><span class="std std-ref">ND2 §5.3</span></a> gives one
-rule for that, which any format may adopt.</p>
-<p>These rules are those of every file profile’s IR (a <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code> included), and of any
-format added later, without restating them. A format’s convention
-lists its elements by their paths below the root.</p>
-<p>The <strong>leaves</strong> are the elements of kinds 1, 2, 3 and 5 with a length, in
-space 0. The invariants: <strong>coverage</strong>, the leaves’ extents partition
-<code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">size)</span></code> of the source (they cover it and none overlap); <strong>injectivity</strong>,
-no byte is claimed by two leaves (two names for the same bytes are an alias
-and its target); every parent precedes its children; every alias’s target
-chain ends at an element that is not an alias, within 64 steps; for each
-derived element whose form is a JSON object with a member <code class="docutils literal notranslate"><span class="pre">size</span></code>, the leaves
-in its space partition <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">size)</span></code> of its derived bytes; and the root and
-the names are as above.</p>
-<p>A table (8.2) may leave out what canonical form leaves out, and these
-invariants allow for it: a derived element with no descendants in a table had
-them left out (8.8, step 3), so its leaves need not partition its derived
-bytes, and an alias’s target chain in a table may end at <code class="docutils literal notranslate"><span class="pre">-1</span></code> (8.8, step 7).
-The IR a parser builds leaves nothing out.</p>
-<p>A <strong>run</strong> is an element whose subtree stands for <code class="docutils literal notranslate"><span class="pre">count</span></code> copies of itself
-(its <strong>members</strong>): member <code class="docutils literal notranslate"><span class="pre">j</span></code> has every extent of the subtree shifted by
-<code class="docutils literal notranslate"><span class="pre">j</span> <span class="pre">×</span> <span class="pre">stride</span></code> and the run’s root’s name index increased by <code class="docutils literal notranslate"><span class="pre">j</span></code>. A run’s
-leaves are its members’ leaves. The leaves of one member lie within <code class="docutils literal notranslate"><span class="pre">stride</span></code>
-bytes, from the first one’s start to the last one’s end, so that no two
-members’ leaves overlap. Runs do not nest. A run holds no derived element,
-no alias and no element in a derived space: its members copy member 0’s
-elements into space 0, and copy no alias’s target. A parser may fold its IR
-into runs; the canonical table (8.8) expands them, and a reader accepts them.</p>
-<p>Canonical form (<a class="reference internal" href="#canonical-form">§8.8</a>, step 1) names every gap <code class="docutils literal notranslate"><span class="pre">gaps/</span></code>, with the gap’s offset as
-its name index (<code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code>; in a store’s IR, the offset in the gap’s
-object; in a derived space, the offset in its derived bytes), whatever name the
-producer gave it. A producer may name the gaps it folds into a run otherwise:
-refkv’s names a gap that repeats inside each member of a run <code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;/</span></code>,
-<code class="docutils literal notranslate"><span class="pre">&lt;offset&gt;</span></code> the first one’s, with the name indexes 0, 1, … for the members it
-repeats in, and canonical form renames each by its own offset.</p>
-</section>
-<section id="the-table">
-<span id="82-the-table"></span><h3>8.2 The table<a class="headerlink" href="#the-table" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declares the convention (<a class="reference internal" href="#attributes">§2</a>). Its source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> is
-<code class="docutils literal notranslate"><span class="pre">{&quot;ir&quot;:</span> <span class="pre">I}</span></code>, where <code class="docutils literal notranslate"><span class="pre">I</span></code> is the object</p>
-<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="err">Z</span><span class="p">,</span><span class="w"> </span><span class="nt">"elements"</span><span class="p">:</span><span class="w"> </span><span class="kc">n</span><span class="p">,</span><span class="w"> </span><span class="nt">"rows"</span><span class="p">:</span><span class="w"> </span><span class="err">m</span><span class="p">,</span><span class="w"> </span><span class="nt">"names"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="err">...</span><span class="p">],</span><span class="w"> </span><span class="nt">"types"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="err">...</span><span class="p">],</span><span class="w"> </span><span class="nt">"forms"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="err">...</span><span class="p">]}</span>
-</pre></div>
-</div>
-<p><span id="type-mirror"></span><strong><code class="docutils literal notranslate"><span class="pre">Mirror</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>member</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>presence</p></th>
-<th class="head"><p>value</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ir</span></code></p></td>
-<td><p><a class="reference internal" href="#type-irdescription"><code class="docutils literal notranslate"><span class="pre">IrDescription</span></code></a></p></td>
-<td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">I</span></code>, the table’s description</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">empty_dirs</span></code></p></td>
-<td><p>array of string</p></td>
-<td><p>optional</p></td>
-<td><p>a store convention’s: what the convention keeps beside the IR (the SAFE convention’s empty directories)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
-<td><p>array of string</p></td>
-<td><p>optional</p></td>
-<td><p>a store convention’s: the recorded keys of the objects <a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a> ignores</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The store conventions say when they have the last two members, and their content.</p>
-<p><span id="type-irdescription"></span><strong><code class="docutils literal notranslate"><span class="pre">IrDescription</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">I</span></code>:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>member</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>presence</p></th>
-<th class="head"><p>value</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">version</span></code></p></td>
-<td><p>integer</p></td>
-<td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">2</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">size</span></code></p></td>
-<td><p>integer</p></td>
-<td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">Z</span></code>, the source’s size in bytes (a store IR’s, <a class="reference internal" href="#stores">§8.9</a>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">objects</span></code></p></td>
-<td><p>integer</p></td>
-<td><p>optional</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">o</span></code>, a store IR’s objects, after <code class="docutils literal notranslate"><span class="pre">size</span></code> (<a class="reference internal" href="#stores">§8.9</a>); a file IR has none</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>integer</p></td>
-<td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">n</span></code>, the elements, with every column run expanded (8.3)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rows</span></code></p></td>
-<td><p>integer</p></td>
-<td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">m</span></code>, the rows the table stores</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">names</span></code></p></td>
-<td><p>array of string</p></td>
-<td><p>required</p></td>
-<td><p>the interned names, whose indexes the rows and tables use; <code class="docutils literal notranslate"><span class="pre">names[0]</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>, the root’s name (8.1)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">types</span></code></p></td>
-<td><p>array of string</p></td>
-<td><p>required</p></td>
-<td><p>the interned types (8.6), likewise; <code class="docutils literal notranslate"><span class="pre">types[0]</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">forms</span></code></p></td>
-<td><p>array of string</p></td>
-<td><p>required</p></td>
-<td><p>the interned forms (8.5), likewise, each a JSON text</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A reader rejects a table whose <code class="docutils literal notranslate"><span class="pre">version</span></code> is not <code class="docutils literal notranslate"><span class="pre">2</span></code>, whose <code class="docutils literal notranslate"><span class="pre">rows</span></code> is not the number of rows the
-array <code class="docutils literal notranslate"><span class="pre">rows</span></code> stores, or whose <code class="docutils literal notranslate"><span class="pre">elements</span></code> is not the number of rows they expand to (8.3).</p>
-<p><span id="table-mirror"></span><strong>The mirror’s entries</strong>, under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="#layout-tables">§11.5</a>):</p>
+<section id="the-source-s-bytes">
+<span id="8-the-sources-bytes"></span><h2>8. The source’s bytes<a class="headerlink" href="#the-source-s-bytes" title="Link to this heading">¶</a></h2>
+<p>Every convention’s hierarchy references the bytes it was made from, under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, and
+records nothing of how a producer read them: no structure of the source beyond what the
+convention presents. A reader that wants a value the hierarchy does not present reads it from
+those bytes, by the format’s own specification. Which entries hold them depends on the input
+(<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, <a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>):</p>
+<ul class="simple">
+<li><p><strong>A file.</strong> The entry <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> is a reference whose single range is <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code>,
+the whole file, <code class="docutils literal notranslate"><span class="pre">Z</span></code> its size, and the root’s <a class="reference internal" href="#type-source"><code class="docutils literal notranslate"><span class="pre">Source</span></code></a> has the member <code class="docutils literal notranslate"><span class="pre">size</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Z</span></code>. There is no such entry when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is 0.</p></li>
+<li><p><strong>A store</strong>, or a file its profile reads as a store
+(<a class="reference internal" href="zarrify.html#files-read-as-stores"><span class="std std-ref">spec/zarrify.md §1.8</span></a>), whose objects are then the files
+it found, the named one and those its profile probed for, read or not. Every object whose size <code class="docutils literal notranslate"><span class="pre">s</span></code> is not 0, and that no other entry of the hierarchy
+references whole (by a range of that object from 0, of <code class="docutils literal notranslate"><span class="pre">s</span></code> bytes, as a chunk object’s entry
+does), is the entry <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code> its key escaped (below), a reference
+whose single range is the whole object. The keys of the objects of size 0 are the member <code class="docutils literal notranslate"><span class="pre">empty</span></code>
+of <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata (<a class="reference internal" href="#attributes">§2</a>), and the keys the listing ignores
+and records (<a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) its member <code class="docutils literal notranslate"><span class="pre">ignored</span></code>, each in
+ascending order of their UTF-8 bytes, and each present only when it is not empty. So every
+object of the store is referenced whole, in one range, by an entry, or named in <code class="docutils literal notranslate"><span class="pre">empty</span></code>, and the
+listing is recovered from the hierarchy.</p></li>
+</ul>
+<p>A file that is an archive of entries (a Zarr v3 zip, a <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code>) is a file: its bytes are
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, and the names its listing ignores and records are <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s <code class="docutils literal notranslate"><span class="pre">ignored</span></code>,
+as a store’s are. A format’s convention may record more of its listing beside them (a SAFE
+product’s empty directories, <code class="docutils literal notranslate"><span class="pre">empty_dirs</span></code>), and says so.</p>
+<p><span id="table-source"></span><strong>The source’s entries</strong>, under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="#layout-tables">§11.5</a>):</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -2374,747 +2207,52 @@ array <code class="docutils literal notranslate"><span class="pre">rows</span></
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
 <td><p>group</p></td>
-<td><p><a class="reference internal" href="#type-groupdocument"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></a>, attributes a <a class="reference internal" href="#type-declaration"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></a> whose source metadata is a <a class="reference internal" href="#type-mirror"><code class="docutils literal notranslate"><span class="pre">Mirror</span></code></a></p></td>
-<td><p>the source metadata node (<a class="reference internal" href="#attributes">§2</a>)</p></td>
+<td><p><a class="reference internal" href="#type-groupdocument"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></a>, attributes a <a class="reference internal" href="#type-declaration"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></a></p></td>
+<td><p>the source metadata node (<a class="reference internal" href="#attributes">§2</a>), present when it has source metadata or arrays: at least its <code class="docutils literal notranslate"><span class="pre">empty</span></code> or <code class="docutils literal notranslate"><span class="pre">ignored</span></code> member when either is present</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/zarr.json</span></code></p></td>
-<td><p>group</p></td>
-<td><p><a class="reference internal" href="#type-groupdocument"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></a>, attributes <code class="docutils literal notranslate"><span class="pre">{}</span></code></p></td>
-<td><p>leads to the table</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></p></td>
+<td><p>a file’s bytes, whole; present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/rows/zarr.json</span></code></p></td>
-<td><p>array</p></td>
-<td><p><a class="reference internal" href="#type-tablearray"><code class="docutils literal notranslate"><span class="pre">TableArray</span></code></a>: <code class="docutils literal notranslate"><span class="pre">int64</span></code>, <code class="docutils literal notranslate"><span class="pre">[8,</span> <span class="pre">m]</span></code>, chunks <code class="docutils literal notranslate"><span class="pre">[8,</span> <span class="pre">min(m,</span> <span class="pre">16384)]</span></code>, dimensions <code class="docutils literal notranslate"><span class="pre">column</span></code>, <code class="docutils literal notranslate"><span class="pre">index</span></code></p></td>
-<td><p>the stored rows</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/tables/zarr.json</span></code></p></td>
-<td><p>array</p></td>
-<td><p><a class="reference internal" href="#type-tablearray"><code class="docutils literal notranslate"><span class="pre">TableArray</span></code></a>: <code class="docutils literal notranslate"><span class="pre">int64</span></code>, <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">7]</span></code>, chunks <code class="docutils literal notranslate"><span class="pre">[min(k,</span> <span class="pre">18724),</span> <span class="pre">7]</span></code>, dimensions <code class="docutils literal notranslate"><span class="pre">index</span></code>, <code class="docutils literal notranslate"><span class="pre">part</span></code></p></td>
-<td><p>the tables</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/shared/zarr.json</span></code></p></td>
-<td><p>group</p></td>
-<td><p><a class="reference internal" href="#type-groupdocument"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></a>, attributes <code class="docutils literal notranslate"><span class="pre">{}</span></code></p></td>
-<td><p>when the IR has shared data sources</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/shared/offsets/zarr.json</span></code></p></td>
-<td><p>array</p></td>
-<td><p><a class="reference internal" href="#type-tablearray"><code class="docutils literal notranslate"><span class="pre">TableArray</span></code></a>: <code class="docutils literal notranslate"><span class="pre">int64</span></code>, <code class="docutils literal notranslate"><span class="pre">[s</span> <span class="pre">+</span> <span class="pre">1]</span></code>, chunks of at most 131072 values, dimension <code class="docutils literal notranslate"><span class="pre">index</span></code></p></td>
-<td><p>where each shared data source starts in <code class="docutils literal notranslate"><span class="pre">data</span></code>, then the total</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/shared/data/zarr.json</span></code></p></td>
-<td><p>array</p></td>
-<td><p><a class="reference internal" href="#type-tablearray"><code class="docutils literal notranslate"><span class="pre">TableArray</span></code></a>: <code class="docutils literal notranslate"><span class="pre">uint8</span></code>, chunks of at most 1048576 values, dimension <code class="docutils literal notranslate"><span class="pre">index</span></code></p></td>
-<td><p>the shared data sources, one after another; present only when they total at least one byte</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/held/**</span></code></p></td>
-<td><p>group, arrays</p></td>
-<td><p>as <code class="docutils literal notranslate"><span class="pre">ir/shared/**</span></code>, but <code class="docutils literal notranslate"><span class="pre">data</span></code> is present whatever the total</p></td>
-<td><p>a store IR’s held objects, one byte string each (<a class="reference internal" href="#stores">§8.9</a>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/ir/*/c/**</span></code></p></td>
-<td><p>chunk</p></td>
-<td><p>the array’s values, little-endian, edge chunks padded with zeros</p></td>
-<td><p>copied bytes</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/tree/zarr.json</span></code></p></td>
-<td><p>group</p></td>
-<td><p><a class="reference internal" href="#type-groupdocument"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></a>, attributes a <a class="reference internal" href="#type-declaration"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></a> whose source metadata is the root’s <a class="reference internal" href="#type-viewdocument"><code class="docutils literal notranslate"><span class="pre">ViewDocument</span></code></a> (<a class="reference internal" href="#the-view">§8.7</a>), or <code class="docutils literal notranslate"><span class="pre">{}</span></code> when the document has no member</p></td>
-<td><p>the view of the IR’s root</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/tree/**/zarr.json</span></code></p></td>
-<td><p>group</p></td>
-<td><p><a class="reference internal" href="#type-groupdocument"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></a>, attributes as <code class="docutils literal notranslate"><span class="pre">tree</span></code>’s, or <code class="docutils literal notranslate"><span class="pre">{}</span></code> for a group that only leads to a group</p></td>
-<td><p>the view of a struct whose document is stored on its own group (<a class="reference internal" href="#the-view">§8.7</a>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/&lt;path&gt;</span></code></p></td>
-<td><p>group, array, chunk or object</p></td>
-<td><p>as the format’s convention gives</p></td>
-<td><p>the format’s own nodes under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="#source-values-as-arrays">§7</a>), and a store convention’s <code class="docutils literal notranslate"><span class="pre">objects/**</span></code> (<a class="reference internal" href="#attributes">§2</a>), which its document lists in rows of their own</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code>, <code class="docutils literal notranslate"><span class="pre">i</span></code> the object’s source</p></td>
+<td><p>an object of a store (or of a file read as one) that no other entry references whole, and whose size <code class="docutils literal notranslate"><span class="pre">s</span></code> is not 0</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p><span id="type-tablearray"></span><strong><code class="docutils literal notranslate"><span class="pre">TableArray</span></code></strong>: an <a class="reference internal" href="#type-arraydocument"><code class="docutils literal notranslate"><span class="pre">ArrayDocument</span></code></a> with the
-data type, shape, chunk shape and dimension names above, <code class="docutils literal notranslate"><span class="pre">fill_value</span></code> 0, <code class="docutils literal notranslate"><span class="pre">codecs</span></code>
-<code class="docutils literal notranslate"><span class="pre">[{&quot;name&quot;:</span> <span class="pre">&quot;bytes&quot;,</span> <span class="pre">&quot;configuration&quot;:</span> <span class="pre">{&quot;endian&quot;:</span> <span class="pre">&quot;little&quot;}}]</span></code> (<code class="docutils literal notranslate"><span class="pre">[{&quot;name&quot;:</span> <span class="pre">&quot;bytes&quot;}]</span></code> for
-<code class="docutils literal notranslate"><span class="pre">uint8</span></code>), which a reader also accepts followed by <code class="docutils literal notranslate"><span class="pre">numcodecs.zlib</span></code> at any level, and attributes <code class="docutils literal notranslate"><span class="pre">{}</span></code>.</p>
-<p>The table is two arrays under <code class="docutils literal notranslate"><span class="pre">refkv_source/ir/</span></code> (<a class="reference internal" href="#arrays">§3</a> documents, data type
-<code class="docutils literal notranslate"><span class="pre">int64</span></code>, <code class="docutils literal notranslate"><span class="pre">fill_value</span></code> 0, codecs <code class="docutils literal notranslate"><span class="pre">bytes</span></code> little-endian, which a reader also
-accepts followed by <code class="docutils literal notranslate"><span class="pre">numcodecs.zlib</span></code> at any level, though the canonical table, 8.8, has
-none; edge chunks padded with zeros; no attributes):</p>
-<ul>
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">rows</span></code></strong>, shape <code class="docutils literal notranslate"><span class="pre">[8,</span> <span class="pre">m]</span></code>, dimension names <code class="docutils literal notranslate"><span class="pre">column</span></code> and <code class="docutils literal notranslate"><span class="pre">index</span></code>, chunk
-shape <code class="docutils literal notranslate"><span class="pre">[8,</span> <span class="pre">c]</span></code> with <code class="docutils literal notranslate"><span class="pre">c</span> <span class="pre">=</span> <span class="pre">min(m,</span> <span class="pre">16384)</span></code> (at least 1): row <code class="docutils literal notranslate"><span class="pre">k</span></code> of the
-stored rows has, in column <code class="docutils literal notranslate"><span class="pre">0</span></code> its kind, <code class="docutils literal notranslate"><span class="pre">1</span></code> its <strong>up</strong> (its expanded id
-minus its parent’s; 0 for the root), <code class="docutils literal notranslate"><span class="pre">2</span></code> its name (into <code class="docutils literal notranslate"><span class="pre">names</span></code>), <code class="docutils literal notranslate"><span class="pre">3</span></code> its
-name index (the 64-bit two’s-complement pattern of an unsigned index;
-<code class="docutils literal notranslate"><span class="pre">-1</span></code>: none), <code class="docutils literal notranslate"><span class="pre">4</span></code> its type (into <code class="docutils literal notranslate"><span class="pre">types</span></code>), <code class="docutils literal notranslate"><span class="pre">5</span></code> its space (0, or the
-expanded id of a derived element), <code class="docutils literal notranslate"><span class="pre">6</span></code> its <strong>start</strong> and <code class="docutils literal notranslate"><span class="pre">7</span></code> its length.
-The start is coded: for a row with a length, it is the distance from the
-<strong>end</strong> (start + length) of the last earlier stored row with a length (0
-before the first), usually 0, since leaves are mostly in order; for a row
-without a length, it is the start itself.</p></li>
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">tables</span></code></strong>, shape <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">7]</span></code>, dimension names <code class="docutils literal notranslate"><span class="pre">index</span></code> and <code class="docutils literal notranslate"><span class="pre">part</span></code>, chunk
-shape <code class="docutils literal notranslate"><span class="pre">[min(k,</span> <span class="pre">18724),</span> <span class="pre">7]</span></code> (at least 1; no chunk when <code class="docutils literal notranslate"><span class="pre">k</span></code> is 0): each row
-is a table code and up to six values (unused ones 0):</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">0</span></code>, a run: (root, count, stride), <code class="docutils literal notranslate"><span class="pre">count</span></code> at least 1;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">1</span></code>, an alias: (alias, target), <code class="docutils literal notranslate"><span class="pre">-1</span></code>: no target;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">2</span></code>, a form: (element, form), into <code class="docutils literal notranslate"><span class="pre">forms</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">3</span></code>, a <strong>column run</strong>: (first row, count, size), 8.3;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">4</span></code>, a column: (column run, row offset, field, encoding, x, y), 8.3, its
-column run named by its position, from 0, among the rows of code 3;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">5</span></code>, six values of <code class="docutils literal notranslate"><span class="pre">column_values</span></code>: the rows of code 5, in order,
-concatenated, are the list <code class="docutils literal notranslate"><span class="pre">column_values</span></code> (padded with zeros to a
-multiple of six).</p></li>
-</ul>
-<p>Ids in the tables are expanded ids, and the alias, form, run and column
-run rows name stored rows. A row of another code makes the table invalid.</p>
-</li>
-</ul>
-<p>When the IR has shared data sources (bytes several recipes name, 8.5),
-<code class="docutils literal notranslate"><span class="pre">refkv_source/ir/shared</span></code> is a group of two arrays holding them, in order:
-<code class="docutils literal notranslate"><span class="pre">offsets</span></code>, <code class="docutils literal notranslate"><span class="pre">int64</span></code> <code class="docutils literal notranslate"><span class="pre">[s</span> <span class="pre">+</span> <span class="pre">1]</span></code> (where each starts in <code class="docutils literal notranslate"><span class="pre">data</span></code>, then the total),
-and <code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">uint8</span></code>, the sources one after another, present only when they
-total at least one byte (chunks of at most 131072 and 1048576 values, encoded
-as the table’s). <strong>The rows are
-in depth-first order</strong>: every element’s subtree is contiguous, its id after
-its parent’s and before its next sibling’s; ids are the order of the
-expanded table (the canonical order of 8.8). Derived content is not needed to
-rebuild the source: the table may leave out the elements of derived spaces
-(the derived elements themselves stay), as 8.8 says.</p>
-</section>
-<section id="column-runs">
-<span id="83-column-runs"></span><h3>8.3 Column runs<a class="headerlink" href="#column-runs" title="Link to this heading">¶</a></h3>
-<p>Consecutive siblings of one shape fold into a <strong>column run</strong>: <code class="docutils literal notranslate"><span class="pre">count</span></code>
-members of <code class="docutils literal notranslate"><span class="pre">size</span></code> rows each, a member being one to four consecutive sibling
-subtrees (so that, for example, a directory’s alternating entries and
-dimensions fold together). Member 0 is stored as ordinary rows starting at
-its <strong>first row</strong>; members 1 to <code class="docutils literal notranslate"><span class="pre">count</span> <span class="pre">−</span> <span class="pre">1</span></code> are not stored: their <code class="docutils literal notranslate"><span class="pre">size</span></code>
-rows follow member 0 in the expanded order, member <code class="docutils literal notranslate"><span class="pre">j</span></code> at ids
-<code class="docutils literal notranslate"><span class="pre">first</span> <span class="pre">+</span> <span class="pre">j</span> <span class="pre">×</span> <span class="pre">size</span></code> to <code class="docutils literal notranslate"><span class="pre">first</span> <span class="pre">+</span> <span class="pre">(j</span> <span class="pre">+</span> <span class="pre">1)</span> <span class="pre">×</span> <span class="pre">size</span> <span class="pre">−</span> <span class="pre">1</span></code>. Member <code class="docutils literal notranslate"><span class="pre">j</span></code>’s rows are
-member 0’s, except:</p>
-<ul class="simple">
-<li><p><strong>parent</strong>: a row whose parent in member 0 is the first row’s parent (a
-sibling at the member’s top) has that parent; any other row’s parent is
-shifted by <code class="docutils literal notranslate"><span class="pre">j</span> <span class="pre">×</span> <span class="pre">size</span></code>;</p></li>
-<li><p><strong>fields with a column</strong> (a table row of code 4 for this column run and
-row offset <code class="docutils literal notranslate"><span class="pre">o</span></code>, the row at <code class="docutils literal notranslate"><span class="pre">first</span> <span class="pre">+</span> <span class="pre">o</span></code> of member 0) take the column’s
-value for member <code class="docutils literal notranslate"><span class="pre">j</span></code>. Fields: <code class="docutils literal notranslate"><span class="pre">0</span></code> name index, <code class="docutils literal notranslate"><span class="pre">1</span></code> type, <code class="docutils literal notranslate"><span class="pre">2</span></code> start
-(absolute), <code class="docutils literal notranslate"><span class="pre">3</span></code> length, <code class="docutils literal notranslate"><span class="pre">4</span></code> form (<code class="docutils literal notranslate"><span class="pre">-1</span></code>: none), <code class="docutils literal notranslate"><span class="pre">5</span></code> alias target (<code class="docutils literal notranslate"><span class="pre">-1</span></code>:
-none), <code class="docutils literal notranslate"><span class="pre">6</span></code> start relative to the member’s first row (the member’s first
-row’s start plus the value). Encodings, for member <code class="docutils literal notranslate"><span class="pre">j</span></code>:</p>
-<ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">0</span></code>: <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">+</span> <span class="pre">j</span> <span class="pre">×</span> <span class="pre">y</span></code> (wrapping 64-bit arithmetic);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">1</span></code>: <code class="docutils literal notranslate"><span class="pre">column_values[x]</span> <span class="pre">+</span> <span class="pre">…</span> <span class="pre">+</span> <span class="pre">column_values[x</span> <span class="pre">+</span> <span class="pre">j]</span></code> (the column stored as
-differences from the previous member’s value; <code class="docutils literal notranslate"><span class="pre">column_values[x]</span></code> is
-member 0’s);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">2</span></code>: entry <code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">+</span> <span class="pre">j</span></code> of the array of unsigned integers that row <code class="docutils literal notranslate"><span class="pre">x</span></code>
-holds: row <code class="docutils literal notranslate"><span class="pre">x</span></code> MUST be a value (kind 1) in space 0, with a length, of a
-type that is a one-dimensional array of unsigned integers (<code class="docutils literal notranslate"><span class="pre">&lt;u2[n]</span></code>,
-<code class="docutils literal notranslate"><span class="pre">&gt;u4[n]</span></code>, …, 8.6), not in a column run that has a column of encoding 2;
-its bytes are those of source 0 at its extent, and the column is entries
-<code class="docutils literal notranslate"><span class="pre">y</span></code> to <code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">+</span> <span class="pre">count</span> <span class="pre">−</span> <span class="pre">1</span></code> (so a TIFF’s tiles take their offsets and byte
-counts from its TileOffsets and TileByteCounts, which the source holds);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">3</span></code> (name index only): the row’s start;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">4</span></code>: the column as <code class="docutils literal notranslate"><span class="pre">y</span></code> arithmetic <strong>pieces</strong>, each three values of
-<code class="docutils literal notranslate"><span class="pre">column_values</span></code> from <code class="docutils literal notranslate"><span class="pre">x</span></code> on, <code class="docutils literal notranslate"><span class="pre">(v,</span> <span class="pre">d,</span> <span class="pre">c)</span></code>: the next <code class="docutils literal notranslate"><span class="pre">c</span></code> members’ values
-are <code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">+</span> <span class="pre">d</span></code>, …, <code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">+</span> <span class="pre">(c</span> <span class="pre">−</span> <span class="pre">1)</span> <span class="pre">×</span> <span class="pre">d</span></code> (wrapping); each <code class="docutils literal notranslate"><span class="pre">c</span></code> is at least
-1, and the pieces’ <code class="docutils literal notranslate"><span class="pre">c</span></code> sum to <code class="docutils literal notranslate"><span class="pre">count</span></code>.</p></li>
-</ul>
-</li>
-<li><p><strong>start, without a column</strong>: a row with a length, in a member whose
-first row has a length, is shifted as its member’s first row is (its start
-plus member <code class="docutils literal notranslate"><span class="pre">j</span></code>’s first-row start minus member 0’s); any other row keeps
-member 0’s.</p></li>
-</ul>
-<p>Forms and alias targets without a column are member 0’s. A reader expands
-the column runs that have no column of encoding 2 first, then the others.</p>
-<p><strong>Limits.</strong> The expanded table, with every run (code 0) expanded as well,
-has at most <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> rows; a table that would have more is
-invalid (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">rows</span></code>, N that limit in decimal). A producer <strong>rejects</strong> a source whose
-canonical mirror (8.8: runs expanded, derived spaces left out) would have more
-than <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> rows, with the message
-<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">mirror</span> <span class="pre">would</span> <span class="pre">have</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">rows</span></code> (N in decimal), and may do so
-before expanding when the elements outside derived spaces, every run expanded,
-are already more than <code class="docutils literal notranslate"><span class="pre">N</span></code>. While it parses, refkv’s producer also rejects a
-source whose IR holds more than <code class="docutils literal notranslate"><span class="pre">N</span></code> elements as the parser stores them (a run
-counted once, the derived spaces and the gaps it adds included), with the
-message <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">IR</span> <span class="pre">records</span></code>, and one whose elements, every run
-expanded, are more than <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">Z</span></code>, with that message or
-<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">M</span> <span class="pre">IR</span> <span class="pre">elements</span></code> (M in decimal). These are that producer’s budgets, and
-this section does not list every one. (A source can describe more than one element per
-four bytes, as a TIFF of many small IFDs does, so <code class="docutils literal notranslate"><span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span></code> alone does not
-admit every source; the limit bounds what a reader must expand.) So is one whose columns’ lengths
-differ, whose column refers to values past <code class="docutils literal notranslate"><span class="pre">column_values</span></code> or entries past
-its array, whose column of encoding 4 has a piece of no member or pieces that are not
-its column run’s members, whose column run’s member 0 is not <code class="docutils literal notranslate"><span class="pre">size</span></code> rows of sibling
-subtrees (every row’s parent is the first row’s parent or an earlier row of
-the member), whose up is 0 for a row other than the root or larger than the
-row’s id, or whose kinds, names, types or forms are out of range. So is one
-whose expanded rows break the rules of the root or of the names (8.1): a
-root that is not a struct named <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> with no name index in space 0 with the
-extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">Z)</span></code>; an element other than the root with an empty full name; or
-siblings whose full names are equal, or one of which is another’s followed
-by <code class="docutils literal notranslate"><span class="pre">/</span></code> and more. So is one whose runs (code 0) break the rules of runs
-(<a class="reference internal" href="#elements">§8.1</a>): for the first expanded row <code class="docutils literal notranslate"><span class="pre">i</span></code> in a run’s subtree that
-is a derived element, an alias or in a derived space, <code class="docutils literal notranslate"><span class="pre">r</span></code> its run’s root, the
-message is <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">run</span> <span class="pre">at</span> <span class="pre">row</span> <span class="pre">r</span> <span class="pre">holds</span> <span class="pre">a</span> <span class="pre">derived</span> <span class="pre">element</span> <span class="pre">(row</span> <span class="pre">i)</span></code>,
-<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">run</span> <span class="pre">at</span> <span class="pre">row</span> <span class="pre">r</span> <span class="pre">holds</span> <span class="pre">an</span> <span class="pre">alias</span> <span class="pre">(row</span> <span class="pre">i)</span></code> or, for an element of another kind,
-<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">run</span> <span class="pre">at</span> <span class="pre">row</span> <span class="pre">r</span> <span class="pre">holds</span> <span class="pre">an</span> <span class="pre">element</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">derived</span> <span class="pre">space</span> <span class="pre">(row</span> <span class="pre">i)</span></code> (<code class="docutils literal notranslate"><span class="pre">r</span></code> and <code class="docutils literal notranslate"><span class="pre">i</span></code>
-in decimal). A reader rejects such a table (8.4) and a validator flags it as
-invalid.</p>
-</section>
-<section id="reading-the-source-back">
-<span id="84-reading-the-source-back"></span><h3>8.4 Reading the source back<a class="headerlink" href="#reading-the-source-back" title="Link to this heading">¶</a></h3>
-<p>A reader that rebuilds the source:</p>
-<ol class="arabic simple">
-<li><p>reads <code class="docutils literal notranslate"><span class="pre">rows</span></code> and <code class="docutils literal notranslate"><span class="pre">tables</span></code>, and expands the column runs (8.3);</p></li>
-<li><p>checks the invariants of 8.1, with the runs expanded member by member
-(a run whose members’ leaves overlap one another is invalid), the root
-and the names among them;</p></li>
-<li><p>concatenates, for the leaves in order of their start, the bytes of
-source 0 at their extents.</p></li>
-</ol>
-<p>The result is the source, byte for byte: its length is <code class="docutils literal notranslate"><span class="pre">Z</span></code>, which source 0
-pins (<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>), and a range checksum, when the archive carries
-one, checks each range read. The extents index source 0 directly; there is
-no array of the source’s bytes. (A store’s IR rebuilds each of its held
-objects from the table alone: <a class="reference internal" href="#stores">§8.9</a>.)</p>
-</section>
-<section id="forms-and-recipes">
-<span id="85-forms-and-recipes"></span><h3>8.5 Forms and recipes<a class="headerlink" href="#forms-and-recipes" title="Link to this heading">¶</a></h3>
-<p>A form is a JSON object: for a data element, <code class="docutils literal notranslate"><span class="pre">recipe</span></code> and, as its format
-gives them, <code class="docutils literal notranslate"><span class="pre">geometry</span></code> (the format’s description of the unit, such as its shape
-and data type) and <code class="docutils literal notranslate"><span class="pre">codec</span></code> (a SAFE tile part has no <code class="docutils literal notranslate"><span class="pre">geometry</span></code>, and a FITS
-table’s rows and heap have no <code class="docutils literal notranslate"><span class="pre">codec</span></code>), each in the source’s own terms: never
-an output’s data type, codec or other metadata, which are a projection’s
-(<a class="reference internal" href="stored-array.html#stored-arrays"><span class="std std-ref">stored-array.md §1</span></a>;
-<code class="docutils literal notranslate"><span class="pre">python/tests/test_ir_has_no_zarr.py</span></code> checks every fixture); for a derived element,
-<code class="docutils literal notranslate"><span class="pre">transform</span></code> and, when known, <code class="docutils literal notranslate"><span class="pre">size</span></code>, with <code class="docutils literal notranslate"><span class="pre">skip</span></code> for <code class="docutils literal notranslate"><span class="pre">nd2-lv-zlib</span></code> (the bytes
-of the element before its zlib stream), and, for a <code class="docutils literal notranslate"><span class="pre">deflate</span></code> element whose
-space holds values, <code class="docutils literal notranslate"><span class="pre">prefix</span></code>: the number of bytes, from the start of what its
-stream inflates to, that hold them (a deflated <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member’s preamble and
-header, <a class="reference internal" href="zarrify/npy.html#elements"><span class="std std-ref">npy.md §5.3</span></a>), a value of the source
-alone, never of how much of the stream a parser read; for an object of a store described in
-place, <code class="docutils literal notranslate"><span class="pre">{&quot;bytes&quot;:&quot;source&quot;}</span></code> (<a class="reference internal" href="#stores">§8.9</a>).
-A <strong>recipe</strong> is the bytes of the unit as a list of parts: <code class="docutils literal notranslate"><span class="pre">[&quot;src&quot;,</span> <span class="pre">o,</span> <span class="pre">n]</span></code>,
-the <code class="docutils literal notranslate"><span class="pre">n</span></code> bytes (<code class="docutils literal notranslate"><span class="pre">null</span></code>: up to the element’s end) at offset <code class="docutils literal notranslate"><span class="pre">o</span></code> from the
-element’s start; <code class="docutils literal notranslate"><span class="pre">[&quot;shared&quot;,</span> <span class="pre">k]</span></code>, shared data source <code class="docutils literal notranslate"><span class="pre">k</span></code> (8.2); and
-<code class="docutils literal notranslate"><span class="pre">[&quot;rows&quot;,</span> <span class="pre">o,</span> <span class="pre">s,</span> <span class="pre">n,</span> <span class="pre">c]</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code> runs of <code class="docutils literal notranslate"><span class="pre">n</span></code> bytes each, the first at offset <code class="docutils literal notranslate"><span class="pre">o</span></code>
-from the element’s start and each <code class="docutils literal notranslate"><span class="pre">s</span></code> bytes after the one before, the bytes
-between them not being part of the unit (an ND2 frame’s padded rows,
-<a class="reference internal" href="zarrify/nd2.html#elements"><span class="std std-ref">nd2.md §5.3</span></a>). The hierarchy’s chunks are
-references built from recipes, except ND2’s, which its profile builds from the
-frame’s layout (<a class="reference internal" href="zarrify/nd2.html#id2"><span class="std std-ref">nd2.md §7.3</span></a>); the rebuild does not
-need forms.</p>
-</section>
-<section id="types">
-<span id="86-types"></span><h3>8.6 Types<a class="headerlink" href="#types" title="Link to this heading">¶</a></h3>
-<p>A value’s type is a string of this grammar, and its value is its bytes
-decoded by it:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nb">type</span>  <span class="o">=</span> <span class="n">base</span> <span class="p">[</span><span class="s2">"["</span> <span class="n">n</span> <span class="p">{</span><span class="s2">","</span> <span class="n">n</span><span class="p">}</span> <span class="s2">"]"</span><span class="p">]</span>
-<span class="n">base</span>  <span class="o">=</span> <span class="p">[</span><span class="s2">"&lt;"</span> <span class="o">|</span> <span class="s2">"&gt;"</span><span class="p">]</span> <span class="n">num</span> <span class="o">|</span> <span class="s2">"ascii"</span> <span class="o">|</span> <span class="s2">"cstr"</span> <span class="o">|</span> <span class="s2">"bytes"</span> <span class="o">|</span> <span class="s2">"utf16"</span> <span class="o">|</span> <span class="s2">"guid"</span> <span class="o">|</span> <span class="s2">"{"</span> <span class="n">field</span> <span class="p">{</span><span class="s2">","</span> <span class="n">field</span><span class="p">}</span> <span class="s2">"}"</span>
-<span class="n">num</span>   <span class="o">=</span> <span class="s2">"u1"</span> <span class="o">|</span> <span class="s2">"i1"</span> <span class="o">|</span> <span class="s2">"u2"</span> <span class="o">|</span> <span class="s2">"i2"</span> <span class="o">|</span> <span class="s2">"u4"</span> <span class="o">|</span> <span class="s2">"i4"</span> <span class="o">|</span> <span class="s2">"u8"</span> <span class="o">|</span> <span class="s2">"i8"</span> <span class="o">|</span> <span class="s2">"f4"</span> <span class="o">|</span> <span class="s2">"f8"</span>
-<span class="n">field</span> <span class="o">=</span> <span class="n">name</span> <span class="s2">":"</span> <span class="nb">type</span>
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">&lt;</span></code> and <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> are little- and big-endian (default little); <code class="docutils literal notranslate"><span class="pre">[n,</span> <span class="pre">m]</span></code> makes an
-array (row-major) of a number or record type, and gives the length of
-<code class="docutils literal notranslate"><span class="pre">ascii</span></code>, <code class="docutils literal notranslate"><span class="pre">cstr</span></code>, <code class="docutils literal notranslate"><span class="pre">bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">utf16</span></code>. <code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code> is text (UTF-8 when valid,
-else its bytes); <code class="docutils literal notranslate"><span class="pre">cstr[n]</span></code> is the text up to the first NUL, or, when bytes
-after it are not all NUL, the record <code class="docutils literal notranslate"><span class="pre">{text,</span> <span class="pre">after}</span></code>; <code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code> and
-<code class="docutils literal notranslate"><span class="pre">utf16[n]</span></code> are bytes; <code class="docutils literal notranslate"><span class="pre">guid</span></code> is 16 bytes, written
-<code class="docutils literal notranslate"><span class="pre">xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</span></code> from a little-endian u32, two u16
-and eight bytes; a record is its fields in order. The types <code class="docutils literal notranslate"><span class="pre">xml</span></code> and
-<code class="docutils literal notranslate"><span class="pre">xml:&lt;runtype&gt;</span></code> are the UTF-8 text of an XML attribute value (in a derived
-space).</p>
-</section>
-<section id="the-view">
-<span id="87-the-view"></span><h3>8.7 The view<a class="headerlink" href="#the-view" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code> and the groups under it show the canonical IR (8.8) as
-JSON. Each is a group whose source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> (<a class="reference internal" href="#attributes">§2</a>) is a struct’s <strong>view
-document</strong>, so it declares the convention when the document has a member. The
-document of the root, the element whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> (8.1), is <code class="docutils literal notranslate"><span class="pre">tree</span></code>’s.
-Sizes are those of the JSON text
-ECMAScript’s <code class="docutils literal notranslate"><span class="pre">JSON.stringify</span></code> writes (no whitespace), in UTF-8 bytes.</p>
-<p>A document has a member per child, in canonical order, by the child’s full
-name, where a name that starts with <code class="docutils literal notranslate"><span class="pre">$</span></code> gets another <code class="docutils literal notranslate"><span class="pre">$</span></code> in front (so the
-members <code class="docutils literal notranslate"><span class="pre">$vz</span></code>, <code class="docutils literal notranslate"><span class="pre">$form</span></code> and <code class="docutils literal notranslate"><span class="pre">$partial</span></code> below are never a child’s):</p>
-<ul>
-<li><p>a <strong>value</strong> is <strong>shown</strong> when its type is a number type, a record type,
-<code class="docutils literal notranslate"><span class="pre">guid</span></code>, <code class="docutils literal notranslate"><span class="pre">xml</span></code>, or a <strong>text type</strong> (<code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code>, <code class="docutils literal notranslate"><span class="pre">cstr[n]</span></code> or <code class="docutils literal notranslate"><span class="pre">utf16[n]</span></code>;
-<code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code> is not text), its length is at most 1024 bytes, and, for ND2,
-it is not a frame’s <code class="docutils literal notranslate"><span class="pre">timestamp</span></code> (<code class="docutils literal notranslate"><span class="pre">frames/&lt;f&gt;/timestamp</span></code>, which an ND2
-parser need not read). A producer reads every shown value (its parser
-holds those it reads; the others are read after it). A shown value is, as
-JSON:</p>
-<ul class="simple">
-<li><p>of a text type, its <a class="reference internal" href="#source-metadata-as-json">§6</a> text value <code class="docutils literal notranslate"><span class="pre">T</span></code>: for <code class="docutils literal notranslate"><span class="pre">ascii</span></code> and <code class="docutils literal notranslate"><span class="pre">cstr</span></code>, its
-bytes up to the first NUL (all of them if there is none), the JSON
-string they encode when they are UTF-8, else <code class="docutils literal notranslate"><span class="pre">{&quot;latin1&quot;:</span> <span class="pre">L}</span></code> with each
-byte <code class="docutils literal notranslate"><span class="pre">b</span></code> the code point U+00<code class="docutils literal notranslate"><span class="pre">bb</span></code>; for <code class="docutils literal notranslate"><span class="pre">utf16</span></code>, its 16-bit little-endian
-units up to the first 0 unit, the string they encode when they are
-UTF-16, else <code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;utf16&quot;,</span> <span class="pre">&quot;b64&quot;:</span> <span class="pre">B}</span></code> of those bytes. When the bytes
-from that NUL (or 0 unit) on are not all zero, the value is
-<code class="docutils literal notranslate"><span class="pre">{&quot;text&quot;:</span> <span class="pre">T,</span> <span class="pre">&quot;after&quot;:</span> <span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;bytes&quot;,</span> <span class="pre">&quot;b64&quot;:</span> <span class="pre">A}}</span></code>, <code class="docutils literal notranslate"><span class="pre">A</span></code> the base64 (RFC
-4648 §4, with padding) of every byte from the NUL on, the NUL included:
-the form a record’s <code class="docutils literal notranslate"><span class="pre">cstr</span></code> field takes, so that the view loses nothing;</p></li>
-<li><p>of any other type, its decoded value (a record whose field <code class="docutils literal notranslate"><span class="pre">v</span></code> is its
-value shown as that field; a <code class="docutils literal notranslate"><span class="pre">v</span></code> of type <code class="docutils literal notranslate"><span class="pre">utf16[n]</span></code>, its last two bytes
-dropped, as its text);</p></li>
-</ul>
-<p>when that JSON is at most 4096 bytes; any other value is the spill form
-<code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;element&quot;,</span> <span class="pre">&quot;id&quot;:</span> <span class="pre">i}</span></code>, row <code class="docutils literal notranslate"><span class="pre">i</span></code> of the expanded table, whose bytes
-the source holds;</p>
-</li>
-<li><p>a <strong>struct or a derived element</strong>: its own document, inline when at most
-16384 bytes; else <code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;group&quot;,</span> <span class="pre">&quot;path&quot;:</span> <span class="pre">p}</span></code>, the group
-<code class="docutils literal notranslate"><span class="pre">refkv_source/p</span></code> holding it, while there are fewer than 4096 such groups,
-the documents stored so far and this one total at most 2^24 bytes, and no
-group has the path <code class="docutils literal notranslate"><span class="pre">p</span></code> yet (paths are the escaped names, each segment
-percent-encoded outside <code class="docutils literal notranslate"><span class="pre">[A-Za-z0-9._~-]</span></code>, an empty one as <code class="docutils literal notranslate"><span class="pre">%</span></code>); else the
-spill form. A derived element’s document starts with <code class="docutils literal notranslate"><span class="pre">&quot;$vz&quot;:</span> <span class="pre">&quot;derived&quot;</span></code>
-and <code class="docutils literal notranslate"><span class="pre">&quot;$form&quot;</span></code>, its form (<code class="docutils literal notranslate"><span class="pre">null</span></code>: none). A document is complete before it
-is sized: the groups its descendants store come first;</p></li>
-<li><p>an <strong>alias</strong> whose target is neither data nor a gap:
-<code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;alias&quot;,</span> <span class="pre">&quot;path&quot;:</span> <span class="pre">p}</span></code>, the target’s path, which names it alone
-(8.1; <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> for the root);</p></li>
-<li><p>data, gaps and aliases of data or gaps are not shown.</p></li>
-</ul>
-<p>An integer is a JSON integer, exact whatever its magnitude, as an
-<a class="reference internal" href="#type-integer"><code class="docutils literal notranslate"><span class="pre">Integer</span></code></a> is. Values JSON cannot hold are tagged:
-<code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;float&quot;,</span> <span class="pre">&quot;v&quot;:</span> <span class="pre">&quot;NaN&quot;</span> <span class="pre">|</span> <span class="pre">&quot;Infinity&quot;</span> <span class="pre">|</span> <span class="pre">&quot;-Infinity&quot;}</span></code>,
-<code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;bytes&quot;,</span> <span class="pre">&quot;b64&quot;:</span> <span class="pre">...}</span></code> and <code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;utf16&quot;,</span> <span class="pre">&quot;b64&quot;:</span> <span class="pre">...}</span></code>.</p>
-<p><span id="type-viewdocument"></span><strong><code class="docutils literal notranslate"><span class="pre">ViewDocument</span></code></strong>, a struct’s or a derived element’s
-document, the source metadata of its group:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>member</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>presence</p></th>
-<th class="head"><p>value</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">$vz</span></code></p></td>
-<td><p>string</p></td>
-<td><p>optional</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;derived&quot;</span></code>: present, first, in a derived element’s document, and only there</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">$form</span></code></p></td>
-<td><p>string or null</p></td>
-<td><p>optional</p></td>
-<td><p>present, after <code class="docutils literal notranslate"><span class="pre">$vz</span></code>, in a derived element’s document, and only there: its form (<code class="docutils literal notranslate"><span class="pre">null</span></code>: none)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">$partial</span></code></p></td>
-<td><p>boolean</p></td>
-<td><p>optional</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> when the document stops short of the struct’s children (<strong>Budgets</strong>)</p></td>
-</tr>
-<tr class="row-odd"><td><p>each shown child’s full name (a leading <code class="docutils literal notranslate"><span class="pre">$</span></code> doubled)</p></td>
-<td><p><a class="reference internal" href="#type-viewvalue"><code class="docutils literal notranslate"><span class="pre">ViewValue</span></code></a></p></td>
-<td><p>optional</p></td>
-<td><p>the child’s member, in canonical order</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p><span id="type-viewvalue"></span><strong><code class="docutils literal notranslate"><span class="pre">ViewValue</span></code></strong>, a child’s member, one of:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>form</p></th>
-<th class="head"><p>when</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>a JSON value</p></td>
-<td><p>a shown value: its text value or its decoded value, as above</p></td>
-</tr>
-<tr class="row-odd"><td><p>a <a class="reference internal" href="#type-viewdocument"><code class="docutils literal notranslate"><span class="pre">ViewDocument</span></code></a></p></td>
-<td><p>a struct or a derived element whose document is inline</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;group&quot;,</span> <span class="pre">&quot;path&quot;:</span> <span class="pre">p}</span></code></p></td>
-<td><p>a struct or a derived element whose document is the group <code class="docutils literal notranslate"><span class="pre">refkv_source/p</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;element&quot;,</span> <span class="pre">&quot;id&quot;:</span> <span class="pre">i}</span></code></p></td>
-<td><p>the spill form: row <code class="docutils literal notranslate"><span class="pre">i</span></code> of the expanded table</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;alias&quot;,</span> <span class="pre">&quot;path&quot;:</span> <span class="pre">p}</span></code></p></td>
-<td><p>an alias whose target is neither data nor a gap</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;float&quot;,</span> <span class="pre">&quot;v&quot;:</span> <span class="pre">&quot;NaN&quot;</span> <span class="pre">|</span> <span class="pre">&quot;Infinity&quot;</span> <span class="pre">|</span> <span class="pre">&quot;-Infinity&quot;}</span></code></p></td>
-<td><p>a float JSON cannot hold</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;bytes&quot;,</span> <span class="pre">&quot;b64&quot;:</span> <span class="pre">B}</span></code></p></td>
-<td><p>bytes</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">{&quot;$vz&quot;:</span> <span class="pre">&quot;utf16&quot;,</span> <span class="pre">&quot;b64&quot;:</span> <span class="pre">B}</span></code></p></td>
-<td><p>UTF-16 that is not text</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p><strong>Budgets.</strong> The members of a document’s children spend at most 65536 bytes,
-and at most 2^20 elements are visited in all; the members <code class="docutils literal notranslate"><span class="pre">$vz</span></code>, <code class="docutils literal notranslate"><span class="pre">$form</span></code> and
-<code class="docutils literal notranslate"><span class="pre">$partial</span></code> spend none, and the last child’s member may be larger than what is
-left, so a document may hold more than 65536 bytes. Each document starts with 65536 bytes left;
-for each child in order: the child is visited (counted); if fewer than 1024
-bytes are left, or more than 2^20 children have been visited, the document
-gets <code class="docutils literal notranslate"><span class="pre">&quot;$partial&quot;:</span> <span class="pre">true</span></code> and stops. Otherwise the child’s member is computed
-as above (data and gaps add none), and its size <code class="docutils literal notranslate"><span class="pre">n</span></code> is the member’s value’s
-size plus its key’s (as a JSON string) plus 2; when <code class="docutils literal notranslate"><span class="pre">n</span></code> is more than what is
-left, the value becomes the spill form and <code class="docutils literal notranslate"><span class="pre">n</span></code> is recomputed; then <code class="docutils literal notranslate"><span class="pre">n</span></code> (or
-all that is left) is spent. A key already in the document keeps its first
-value. The view need not be complete; the table is. Groups that only lead to
-a group are present, with no attributes.</p>
-</section>
-<section id="canonical-form">
-<span id="88-canonical-form"></span><h3>8.8 Canonical form<a class="headerlink" href="#canonical-form" title="Link to this heading">¶</a></h3>
-<p>A producer writes the <strong>canonical</strong> mirror: the one table, description and
-view this section derives from the source’s IR (its elements, and the
-decoded bytes of the values the view shows), whatever order the producer
-found the elements in and however it folded them. Two conforming producers
-therefore write identical <code class="docutils literal notranslate"><span class="pre">ir/rows</span></code>, <code class="docutils literal notranslate"><span class="pre">ir/tables</span></code> and <code class="docutils literal notranslate"><span class="pre">ir/shared</span></code>, the same
-description in <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata and the same view for one
-source, and <a class="reference internal" href="zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>
-compares mirrors entry for entry. In order:</p>
-<ol class="arabic">
-<li><p><strong>Runs.</strong> Every run (8.1) is expanded into its members: member <code class="docutils literal notranslate"><span class="pre">j</span></code>’s root
-has the run root’s name index plus <code class="docutils literal notranslate"><span class="pre">j</span></code>, and each element of member <code class="docutils literal notranslate"><span class="pre">j</span></code>
-the extent of member 0’s shifted by <code class="docutils literal notranslate"><span class="pre">j</span> <span class="pre">×</span> <span class="pre">stride</span></code> (the same length), and
-its type, value and form. The table has no row of code 0. Then every gap
-is named <code class="docutils literal notranslate"><span class="pre">gaps/</span></code>, with its start as its name index (<a class="reference internal" href="#elements">§8.1</a>),
-and the root and the names of <a class="reference internal" href="#elements">§8.1</a> must hold of the
-elements so named: an IR whose renamed gaps break them has no canonical
-form, and a producer rejects it with the message of the rule broken.</p></li>
-<li><p><strong>Order.</strong> The elements are numbered depth first from the root (id 0), a
-parent before its children, each subtree contiguous. An element’s <strong>first
-byte</strong> is its start when it has a length, else the least first byte of its
-children (none when no element of its subtree has a length; none comes
-after every byte; siblings share a space, so their starts compare). The
-siblings of one name form a <strong>name group</strong>, whose first byte is the least
-of its members’. Siblings are ordered by</p>
-<ol class="arabic simple">
-<li><p>their name group: the groups by first byte, then by name (its UTF-8
-bytes);</p></li>
-<li><p>then, within a group, by name index, as an unsigned integer, with no
-index last;</p></li>
-<li><p>then by first byte.</p></li>
-</ol>
-<p>So differently named siblings follow the source’s layout, and a family
-(<code class="docutils literal notranslate"><span class="pre">tiles/0</span></code>, <code class="docutils literal notranslate"><span class="pre">tiles/1</span></code>, …) its indexes, wherever its members lie. No two
-siblings tie: siblings of one name differ in name index, since their full
-names differ (8.1), so this order is total and depends on the IR alone.
-Where leaves claim one byte, they are taken in order of their start, and
-in this order among those that start at one byte: a leaf that overlaps
-the last one kept becomes an alias of it and claims nothing, and any
-other is kept (8.1, injectivity).</p>
-</li>
-<li><p><strong>Derived spaces.</strong> The derived elements are taken in order, skipping
-those inside another derived element. Each keeps its descendants when
-they, with the descendants kept so far, number at most 2^20; otherwise its
-descendants are left out (it stays, with its extent and form). The kept
-elements are numbered again in the same order.</p></li>
-<li><p><strong>Strings.</strong> <code class="docutils literal notranslate"><span class="pre">names</span></code> and <code class="docutils literal notranslate"><span class="pre">types</span></code> are the distinct names and types of the
-elements, sorted by their UTF-8 bytes (so <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> is first). The shared data
-sources are numbered by first use: for each element in order that has a
-form, each part <code class="docutils literal notranslate"><span class="pre">[&quot;shared&quot;,k]</span></code> of its recipe in order (as the form’s text
-writes it, without spaces) gives source <code class="docutils literal notranslate"><span class="pre">k</span></code> the next number when it has
-none yet. Each form’s text is the producer’s with every such <code class="docutils literal notranslate"><span class="pre">k</span></code> replaced
-by its number, nothing else changed; <code class="docutils literal notranslate"><span class="pre">forms</span></code> are the distinct texts,
-sorted by their UTF-8 bytes, and <code class="docutils literal notranslate"><span class="pre">ir/shared</span></code> holds the sources by number.</p></li>
-<li><p><strong>Column runs.</strong> The elements are taken in order; for each element that
-is in no member of a column run found so far, its children
-<code class="docutils literal notranslate"><span class="pre">c_0,</span> <span class="pre">…,</span> <span class="pre">c_{k−1}</span></code> (in order) are folded from <code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">=</span> <span class="pre">0</span></code>:</p>
-<ul class="simple">
-<li><p>a child is <strong>eligible</strong> when its subtree has no derived element and no
-element in a derived space; two subtrees have <strong>one shape</strong> when they
-have the same number of elements and, element by element in order, the
-same kind, the same name, both or neither a length, and (all but the
-first) the same parent relative to the subtree’s first element;</p></li>
-<li><p>for each <strong>period</strong> <code class="docutils literal notranslate"><span class="pre">p</span></code> from 1 to 4, while <code class="docutils literal notranslate"><span class="pre">c_a</span> <span class="pre">…</span> <span class="pre">c_{a+p−1}</span></code> exist and
-are eligible: <code class="docutils literal notranslate"><span class="pre">r</span></code> is the largest count such that for every member
-<code class="docutils literal notranslate"><span class="pre">q</span> <span class="pre">&lt;</span> <span class="pre">r</span></code> and every <code class="docutils literal notranslate"><span class="pre">t</span> <span class="pre">&lt;</span> <span class="pre">p</span></code>, <code class="docutils literal notranslate"><span class="pre">c_{a+q·p+t}</span></code> exists, is eligible and has
-<code class="docutils literal notranslate"><span class="pre">c_{a+t}</span></code>’s shape;</p></li>
-<li><p>the period with the largest <code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">×</span> <span class="pre">p</span></code> among those with <code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">≥</span> <span class="pre">3</span></code> wins (the
-smaller period on a tie): children <code class="docutils literal notranslate"><span class="pre">c_a</span> <span class="pre">…</span> <span class="pre">c_{a+r·p−1}</span></code> are a column run
-of <code class="docutils literal notranslate"><span class="pre">r</span></code> members of <code class="docutils literal notranslate"><span class="pre">p</span></code> siblings each, and <code class="docutils literal notranslate"><span class="pre">a</span></code> moves past them; with none,
-<code class="docutils literal notranslate"><span class="pre">a</span></code> moves to the next child.</p></li>
-</ul>
-<p>Members’ subtrees are not searched for column runs of their own: a column
-run found folds whole subtrees, outermost first. Column runs are listed in
-order of their first row.</p>
-</li>
-<li><p><strong>Columns.</strong> For each column run, for each row offset <code class="docutils literal notranslate"><span class="pre">o</span></code> of a member,
-the fields are, in this order: name index (<code class="docutils literal notranslate"><span class="pre">0</span></code>), type (<code class="docutils literal notranslate"><span class="pre">1</span></code>), start (<code class="docutils literal notranslate"><span class="pre">6</span></code>,
-relative to the member’s first row, when <code class="docutils literal notranslate"><span class="pre">o</span> <span class="pre">&gt;</span> <span class="pre">0</span></code> and both row <code class="docutils literal notranslate"><span class="pre">o</span></code> and
-the member’s first row have a length; else <code class="docutils literal notranslate"><span class="pre">2</span></code>), length (<code class="docutils literal notranslate"><span class="pre">3</span></code>), form
-(<code class="docutils literal notranslate"><span class="pre">4</span></code>) and alias target (<code class="docutils literal notranslate"><span class="pre">5</span></code>). Member <code class="docutils literal notranslate"><span class="pre">j</span></code>’s value <code class="docutils literal notranslate"><span class="pre">v_j</span></code> is the row’s field
-(<code class="docutils literal notranslate"><span class="pre">-1</span></code> for no form or target; field <code class="docutils literal notranslate"><span class="pre">6</span></code> its start minus its member’s
-first row’s start, wrapping). When every <code class="docutils literal notranslate"><span class="pre">v_j</span></code> is <code class="docutils literal notranslate"><span class="pre">v_0</span></code>, there is no
-column; otherwise the column takes the first encoding that applies:</p>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">3</span></code>, for a name index: every member’s row has a length and <code class="docutils literal notranslate"><span class="pre">v_j</span></code> is
-its start;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">0</span></code>: <code class="docutils literal notranslate"><span class="pre">v_j</span> <span class="pre">=</span> <span class="pre">v_0</span> <span class="pre">+</span> <span class="pre">j</span> <span class="pre">×</span> <span class="pre">(v_1</span> <span class="pre">−</span> <span class="pre">v_0)</span></code> for every <code class="docutils literal notranslate"><span class="pre">j</span></code> (wrapping), with
-<code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">=</span> <span class="pre">v_0</span></code> and <code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">=</span> <span class="pre">v_1</span> <span class="pre">−</span> <span class="pre">v_0</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">2</span></code>, when one of the profile’s <strong>named array rules</strong> (below) gives,
-for this column, a value row <code class="docutils literal notranslate"><span class="pre">x</span></code> and an index <code class="docutils literal notranslate"><span class="pre">y</span></code>, and entries <code class="docutils literal notranslate"><span class="pre">y</span></code> to
-<code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">+</span> <span class="pre">count</span> <span class="pre">−</span> <span class="pre">1</span></code> of the array <code class="docutils literal notranslate"><span class="pre">x</span></code> holds are <code class="docutils literal notranslate"><span class="pre">v_0</span></code> to <code class="docutils literal notranslate"><span class="pre">v_{count−1}</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">4</span></code>, when its pieces are fewer than a third of the members (3 × <code class="docutils literal notranslate"><span class="pre">y</span></code> &lt;
-<code class="docutils literal notranslate"><span class="pre">count</span></code>): <code class="docutils literal notranslate"><span class="pre">x</span></code> is the length of <code class="docutils literal notranslate"><span class="pre">column_values</span></code> so far, and the pieces
-are taken from member 0 on, each as long as it can be: a piece starts at
-member <code class="docutils literal notranslate"><span class="pre">a</span></code> with <code class="docutils literal notranslate"><span class="pre">v</span> <span class="pre">=</span> <span class="pre">v_a</span></code>; with no member after it, it is <code class="docutils literal notranslate"><span class="pre">(v_a,</span> <span class="pre">0,</span> <span class="pre">1)</span></code>;
-else <code class="docutils literal notranslate"><span class="pre">d</span> <span class="pre">=</span> <span class="pre">v_{a+1}</span> <span class="pre">−</span> <span class="pre">v_a</span></code> (wrapping), and it holds every member from <code class="docutils literal notranslate"><span class="pre">a</span></code>
-on while each value is the one before it plus <code class="docutils literal notranslate"><span class="pre">d</span></code>. Its <code class="docutils literal notranslate"><span class="pre">(v,</span> <span class="pre">d,</span> <span class="pre">c)</span></code> are
-appended to <code class="docutils literal notranslate"><span class="pre">column_values</span></code>, and <code class="docutils literal notranslate"><span class="pre">y</span></code> is the number of pieces (a column
-of a source’s units in runs of one stride, such as an audio track’s
-samples, chunk by chunk, costs three values a run instead of one a
-member);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">1</span></code>: <code class="docutils literal notranslate"><span class="pre">x</span></code> is the length of <code class="docutils literal notranslate"><span class="pre">column_values</span></code> so far, <code class="docutils literal notranslate"><span class="pre">y</span> <span class="pre">=</span> <span class="pre">0</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">v_0,</span> <span class="pre">v_1</span> <span class="pre">−</span> <span class="pre">v_0,</span> <span class="pre">…,</span> <span class="pre">v_{count−1}</span> <span class="pre">−</span> <span class="pre">v_{count−2}</span></code> (wrapping) are appended
-to it.</p></li>
-</ul>
-<p>Columns are listed by column run, then row offset, then field, in that
-order.</p>
-<p><strong>Named array rules.</strong> Encoding 2 reads a column from an array the source
-holds, which pays only where a format’s layout keeps such arrays; each
-profile lists its rules, and a column takes encoding 2 only under one of
-them. A rule has a name and says, for a column run and a field: the
-conditions on the column run (at least 16 members, so that reading the
-array costs less than storing the column), the value row <code class="docutils literal notranslate"><span class="pre">x</span></code> (a value in
-space 0, with a length, of a one-dimensional unsigned integer array type,
-8.6) and the index <code class="docutils literal notranslate"><span class="pre">y</span></code>. The rules today:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>profile</p></th>
-<th class="head"><p>rule</p></th>
-<th class="head"><p>applies to</p></th>
-<th class="head"><p><code class="docutils literal notranslate"><span class="pre">x</span></code></p></th>
-<th class="head"><p><code class="docutils literal notranslate"><span class="pre">y</span></code></p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>TIFF, QPTIFF</p></td>
-<td><p>layout tables</p></td>
-<td><p>the start or length of a column run of at least 16 members of one data row each, with a name index, in a struct <code class="docutils literal notranslate"><span class="pre">tiles</span></code> (or <code class="docutils literal notranslate"><span class="pre">strips</span></code>) with no index</p></td>
-<td><p>the first child <code class="docutils literal notranslate"><span class="pre">value</span></code> (no index) of the first struct child <code class="docutils literal notranslate"><span class="pre">tags/</span></code> with index 324 for starts and 325 for lengths (273 and 279 for <code class="docutils literal notranslate"><span class="pre">strips</span></code>) of that struct’s parent: TileOffsets and TileByteCounts (StripOffsets, StripByteCounts)</p></td>
-<td><p>member 0’s name index</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The other profiles have none. A format adds a rule by a change of this
-section and its convention: a new row in this table, whose conditions
-depend only on the canonical IR (so that every producer finds the same
-columns), and whose array a reader can read from source 0.</p>
-</li>
-<li><p><strong>Rows and tables.</strong> The stored rows are every row but those of members
-1 and later of column runs, in id order. <code class="docutils literal notranslate"><span class="pre">tables</span></code> holds, in this order:
-an alias row (code 1) for each stored alias, in id order (target <code class="docutils literal notranslate"><span class="pre">-1</span></code>
-when the target was left out, step 3); a form row (code 2) for each
-stored row with a form, in id order; the column runs (code 3) and the
-columns (code 4) as above; and <code class="docutils literal notranslate"><span class="pre">column_values</span></code> (code 5), padded with
-zeros to a multiple of six.</p></li>
-<li><p><strong>Arrays.</strong> The chunk shapes are those of 8.2, and the codecs <code class="docutils literal notranslate"><span class="pre">bytes</span></code>
-(little-endian) alone: no <code class="docutils literal notranslate"><span class="pre">numcodecs.zlib</span></code>. The archive’s own entry compression
-(spec/bindings/vzip.md) does the work, and is not part of the output.</p></li>
-<li><p><strong>Description and view.</strong> <code class="docutils literal notranslate"><span class="pre">S</span></code> is <code class="docutils literal notranslate"><span class="pre">{&quot;ir&quot;:</span> <span class="pre">I}</span></code> of 8.2 with <code class="docutils literal notranslate"><span class="pre">version</span></code> 2,
-and the view is 8.7’s, from the elements in this order.</p></li>
-</ol>
-<p><strong>Readers accept, validators flag.</strong> A reader MUST NOT reject a valid table
-(8.2 to 8.4) for not being canonical, and a validator SHOULD flag one that
-is not. Canonical form serves producers: it makes outputs comparable entry
-for entry and the archive of a source reproducible. It adds nothing a reader
-needs: the rebuild, the elements and the view are read the same from any
-valid table. Checking it means folding the whole table again and, for the
-columns of encoding 2, reading arrays from the source, a cost a reader that
-wants one value or a rebuild should not pay; and a reader that rejected a
-valid but non-canonical table would turn a producer’s defect into a reader’s
-loss of the data. So the check belongs where producers are checked:
-<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/compare.py</span></code> loads each mirror, folds it again and
-compares the result with what is stored, flagging the first difference (a
-run row, a compressed chunk, unsorted strings, rows out of order, a fold or
-an encoding other than the one this section gives, a different entry). A
-canonical table is a fixed point: loaded and folded again, it is the same,
-byte for byte. The validator also rebuilds the view (8.7) from the table and
-the source: each shown value’s bytes from source 0 at its extent, or, in a
-derived space, from that space’s bytes, which it derives again by the
-derived element’s transform (<code class="docutils literal notranslate"><span class="pre">nd2-lv-zlib</span></code>: the record inflated;
-<code class="docutils literal notranslate"><span class="pre">gunzip</span></code>, <code class="docutils literal notranslate"><span class="pre">bunzip2</span></code>: the file decoded; <code class="docutils literal notranslate"><span class="pre">deflate</span></code> with a <code class="docutils literal notranslate"><span class="pre">prefix</span></code>
-(<a class="reference internal" href="#forms-and-recipes">8.5</a>): the first <code class="docutils literal notranslate"><span class="pre">prefix</span></code> bytes its raw deflate stream
-inflates to, of which the validator need read no more than they take;
-<code class="docutils literal notranslate"><span class="pre">xml-variant</span></code>: the chunk; an <code class="docutils literal notranslate"><span class="pre">xml</span></code> value is then its span with its
-references decoded); it compares the rebuilt view with the stored one group
-by group and member by member, and flags the first group or member missing,
-extra or different. So <strong>a derived transform may hold shown values only if
-validators can derive it again</strong> from source 0: of the transforms the
-parsers emit, <code class="docutils literal notranslate"><span class="pre">nd2-lv-zlib</span></code>, <code class="docutils literal notranslate"><span class="pre">xml-variant</span></code>, and <code class="docutils literal notranslate"><span class="pre">gunzip</span></code> and <code class="docutils literal notranslate"><span class="pre">bunzip2</span></code> (a compressed FITS file,
-<a class="reference internal" href="zarrify/fits.html#a-compressed-file"><span class="std std-ref">fits §2.1</span></a>: the file decoded) can; <code class="docutils literal notranslate"><span class="pre">deflate</span></code> with a
-<code class="docutils literal notranslate"><span class="pre">prefix</span></code> (a deflated <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member, <a class="reference internal" href="zarrify/npy.html#elements"><span class="std std-ref">npy.md §5.3</span></a>) can for the
-values that end at or before its prefix, and a shown value past it is flagged as one past its
-derived space; and <code class="docutils literal notranslate"><span class="pre">gzip</span></code> (a CZI’s
-compressed attachment) and <code class="docutils literal notranslate"><span class="pre">deflate</span></code> without a <code class="docutils literal notranslate"><span class="pre">prefix</span></code> (a SAFE zip entry’s raw deflate stream),
-whose spaces hold nothing, may hold none. A new
-transform that would hold shown values comes with its re-derivation, in a
-revision of this section.</p>
-</section>
-<section id="stores">
-<span id="89-stores"></span><h3>8.9 Stores<a class="headerlink" href="#stores" title="Link to this heading">¶</a></h3>
-<p>A store input (<a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) is
-a set of objects named by keys. Its IR, a <strong>store IR</strong>, has many sources: each
-object of the store is one. A file read as a store
-(<a class="reference internal" href="zarrify.html#files-read-as-stores"><span class="std std-ref">spec/zarrify.md §1.8</span></a>) has a store IR too,
-even when it is the only object: the objects are the files its profile read,
-which are then the store’s listing. Sections <a class="reference internal" href="#elements">§8.1</a> to
-<a class="reference internal" href="#canonical-form">§8.8</a> hold for a store IR with the changes this section
-gives. An IR without objects, a <strong>file IR</strong>, is the special case of one
-source, source 0: this section changes nothing in it, its table or its view.</p>
-<p><strong>Objects and directories.</strong> An element of kind <code class="docutils literal notranslate"><span class="pre">6</span></code> is an <strong>object</strong>: one
-object of the store, and a source of its own. Its extent is <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">s)</span></code>, where <code class="docutils literal notranslate"><span class="pre">s</span></code>
-is the object’s listed size (no extent when <code class="docutils literal notranslate"><span class="pre">s</span></code> is 0), in space 0. The extents
-in space 0 of its descendants are ranges of that object’s bytes, so an element
-names its source by the object it is in, its nearest ancestor of kind 6.
-Objects do not nest, and an object is not a run. The root is the store’s root
-directory: a struct named <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> with no name index, in space 0, with no extent
-(in place of 8.1’s <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">Z)</span></code>). Every other element outside every object is a
-<strong>directory</strong>: a struct with no extent, in space 0, that is not a run, one per
-directory of the store
-(<a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>). An object’s parent
-is the root or a directory. The path of an object or a directory is its key:
-the full name of each is its key’s segment, by the rule below. So the tree is
-the listing: the paths of the objects are the store’s keys, and the lengths of
-their extents its sizes. A key the listing does not have (a chunk an array
-does not store) has no element. The keys a store reader ignores
-(<a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) are not objects:
-the store conventions record them as they do without an IR.</p>
-<p><strong>Names.</strong> A key segment <code class="docutils literal notranslate"><span class="pre">t</span></code> has the name and name index:</p>
-<ul class="simple">
-<li><p>when <code class="docutils literal notranslate"><span class="pre">t</span></code> holds no <code class="docutils literal notranslate"><span class="pre">~</span></code> and is not the key of an object that is also a
-directory’s (S3 allows the keys <code class="docutils literal notranslate"><span class="pre">a</span></code> and <code class="docutils literal notranslate"><span class="pre">a/b</span></code> together): let <code class="docutils literal notranslate"><span class="pre">d</span></code> be the digits
-that end <code class="docutils literal notranslate"><span class="pre">t</span></code> (as many as there are). When there are none, the name is <code class="docutils literal notranslate"><span class="pre">t</span></code>, with
-no index. Otherwise the leading zeros of <code class="docutils literal notranslate"><span class="pre">d</span></code> but its last digit stay in the name:
-the index is the value of the rest of <code class="docutils literal notranslate"><span class="pre">d</span></code>, and the name is <code class="docutils literal notranslate"><span class="pre">t</span></code> without that rest.
-When that value is 2^64 − 1 or more, the name is <code class="docutils literal notranslate"><span class="pre">t</span></code>, with no index;</p></li>
-<li><p>otherwise the name is <code class="docutils literal notranslate"><span class="pre">t</span></code> with <code class="docutils literal notranslate"><span class="pre">%</span></code>, <code class="docutils literal notranslate"><span class="pre">/</span></code> and <code class="docutils literal notranslate"><span class="pre">~</span></code> written <code class="docutils literal notranslate"><span class="pre">%25</span></code>, <code class="docutils literal notranslate"><span class="pre">%2F</span></code> and <code class="docutils literal notranslate"><span class="pre">%7E</span></code>,
-then <code class="docutils literal notranslate"><span class="pre">~</span></code>, and the index 0, or 1 for an object whose key is also a directory’s.</p></li>
-</ul>
-<p>So <code class="docutils literal notranslate"><span class="pre">0</span></code> is (<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>, 0), <code class="docutils literal notranslate"><span class="pre">a.12</span></code> is (<code class="docutils literal notranslate"><span class="pre">a.</span></code>, 12), <code class="docutils literal notranslate"><span class="pre">007</span></code> is (<code class="docutils literal notranslate"><span class="pre">00</span></code>, 7), <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> is
-(<code class="docutils literal notranslate"><span class="pre">.zarray</span></code>, none), <code class="docutils literal notranslate"><span class="pre">c~d</span></code> is (<code class="docutils literal notranslate"><span class="pre">c%7Ed~</span></code>, 0), and the object <code class="docutils literal notranslate"><span class="pre">a</span></code> beside the directory
-<code class="docutils literal notranslate"><span class="pre">a</span></code> is (<code class="docutils literal notranslate"><span class="pre">a~</span></code>, 1). A full name without <code class="docutils literal notranslate"><span class="pre">~</span></code> is its segment; one with <code class="docutils literal notranslate"><span class="pre">~</span></code> is a
-segment the escape gives back. Siblings’ full names are therefore distinct, and
-hold no <code class="docutils literal notranslate"><span class="pre">/</span></code>: 8.1’s rules for names hold. The rule makes the chunk keys of one
-array siblings of one name with consecutive indexes (<code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code>, … in a nested
-directory, <code class="docutils literal notranslate"><span class="pre">3.0</span></code>, <code class="docutils literal notranslate"><span class="pre">3.1</span></code>, … after a <code class="docutils literal notranslate"><span class="pre">.</span></code>), which canonical form folds (below).</p>
-<p><strong>Held, referenced and empty objects.</strong> An object that has children and a
-length is <strong>held</strong>: the leaves among its descendants partition <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">s)</span></code> of its bytes, as
-the leaves of a file IR partition its source (8.1’s coverage and injectivity,
-for each object), and the table holds its bytes (<code class="docutils literal notranslate"><span class="pre">ir/held</span></code>, below), so the
-mirror alone rebuilds it. A store’s documents (an N5 <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code>, a Zarr
-<code class="docutils literal notranslate"><span class="pre">.zarray</span></code>, <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> or <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code>, a SAFE manifest) are held. An object with a
-length and no children is <strong>referenced</strong>: it is a leaf, which claims its whole
-source; the hierarchy references it whole (its convention says at which key,
-such as a chunk object at its own key), and the mirror does not rebuild it. An
-object whose size is 0 is <strong>empty</strong>: no element in it has a length.</p>
-<p><strong>Described in place.</strong> A held object’s bytes are copied into the archive,
-which suits documents, read whole and small. An object that a format reads
-in ranges (a SAFE band file: its boxes, main header and tile-part headers,
-a few kilobytes of a file of up to 160 MB) can be described without being
-held: an object that has children and whose form (<a class="reference internal" href="#forms-and-recipes">§8.5</a>)
-is <code class="docutils literal notranslate"><span class="pre">{&quot;bytes&quot;:&quot;source&quot;}</span></code> is <strong>described in place</strong>. Its leaves partition
-<code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">s)</span></code> of its bytes, as a held object’s do, but the table does not hold its
-bytes: they are its own source’s, which a reader reads at the object’s URL
-(<a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>), as it reads a file
-IR’s source 0 (<a class="reference internal" href="#reading-the-source-back">§8.4</a>). A producer reads every value
-the view shows in such an object (its parser holds them). A held object is
-then an object with children and a length that is not described in place.</p>
-<p>The invariants of 8.1 then become, for a store IR: the elements outside every object
-are the root and the directories above; each object’s leaves (a referenced
-object being its one leaf) partition <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">s)</span></code> of that object, every member of a
-run inside it included; and the objects number <code class="docutils literal notranslate"><span class="pre">o</span></code>, the description’s (below).
-A checker MAY check them at once on <strong>virtual offsets</strong>: byte <code class="docutils literal notranslate"><span class="pre">x</span></code> of object <code class="docutils literal notranslate"><span class="pre">j</span></code>
-at <code class="docutils literal notranslate"><span class="pre">b_j</span> <span class="pre">+</span> <span class="pre">x</span></code>, where <code class="docutils literal notranslate"><span class="pre">b_j</span></code> is the sum of the sizes of the objects before <code class="docutils literal notranslate"><span class="pre">j</span></code> in id
-order. The leaves then partition <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">Z)</span></code>, as a file’s do, once each leaf is
-checked to end within its object.</p>
-<p><strong>The table</strong> (changes to <a class="reference internal" href="#the-table">§8.2</a>). The description <code class="docutils literal notranslate"><span class="pre">I</span></code> has the
-member <code class="docutils literal notranslate"><span class="pre">&quot;objects&quot;:</span> <span class="pre">o</span></code> after <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">o</span></code> the number of objects; its presence is
-what makes the IR a store’s. <code class="docutils literal notranslate"><span class="pre">Z</span></code> is the sum of the objects’ sizes. An object
-row’s start (column 6) is stored as it is (0, since its extent is <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">s)</span></code>),
-and the next row with a length codes its start from the object’s start (its
-distance from 0), as if the object row were a row of length 0 ending there: an
-object’s descendants’ starts count from the start of their own source. The
-kinds of rows go to 6. When the IR has held objects, <code class="docutils literal notranslate"><span class="pre">refkv_source/ir/held</span></code> is a
-group of two arrays holding their bytes, <code class="docutils literal notranslate"><span class="pre">offsets</span></code> and <code class="docutils literal notranslate"><span class="pre">data</span></code>, as
-<code class="docutils literal notranslate"><span class="pre">refkv_source/ir/shared</span></code> holds the shared data sources (<a class="reference internal" href="#the-table">§8.2</a>):
-one byte string per held object, in id order, each the object’s <code class="docutils literal notranslate"><span class="pre">s</span></code> bytes. An object described in place has its form row (code 2) and no byte string
-in <code class="docutils literal notranslate"><span class="pre">ir/held</span></code>. A column of encoding 2 (<a class="reference internal" href="#column-runs">§8.3</a>) is invalid in a store IR (no
-profile has a named array rule for stores).</p>
-<p><strong>Limits</strong> (changes to <a class="reference internal" href="#column-runs">§8.3</a>). A store IR has at most 2^24
-objects, and its expanded table at most <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> rows;
-the distinct names (the description holds them) total at most 2^24 UTF-8 bytes.
-A producer rejects a store past one of these with the message
-<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span></code>,
-<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">mirror</span> <span class="pre">would</span> <span class="pre">have</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">rows</span></code> (N in decimal) or
-<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">the</span> <span class="pre">mirror's</span> <span class="pre">names</span> <span class="pre">would</span> <span class="pre">total</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">bytes</span></code>, and a reader
-rejects such a table. While it parses, refkv’s producer allows a store <code class="docutils literal notranslate"><span class="pre">N</span></code>
-elements as the parser stores them, and <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">=</span> <span class="pre">2^30</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> with
-every run expanded, and rejects a store past either with the messages of
-<a class="reference internal" href="#column-runs">§8.3</a>’s limits, <code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">IR</span> <span class="pre">records</span></code> and
-<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">M</span> <span class="pre">IR</span> <span class="pre">elements</span></code> (in decimal). A reader also rejects a table whose held objects (objects with
-children and a length, not described in place) are not as many as <code class="docutils literal notranslate"><span class="pre">ir/held</span></code>’s
-byte strings, or one of
-whose byte strings is not as long as its object.</p>
-<p><strong>Reading the store back</strong> (in place of <a class="reference internal" href="#reading-the-source-back">§8.4</a>). A
-reader reads <code class="docutils literal notranslate"><span class="pre">rows</span></code>, <code class="docutils literal notranslate"><span class="pre">tables</span></code> and <code class="docutils literal notranslate"><span class="pre">held</span></code>, expands the column runs, checks the
-invariants above, and then has:</p>
-<ul class="simple">
-<li><p><strong>the listing</strong>: every object’s path, its key, and the length of its extent,
-its size;</p></li>
-<li><p><strong>every held object, byte for byte</strong>: the bytes of its leaves, in order of
-their start, from its byte string in <code class="docutils literal notranslate"><span class="pre">ir/held</span></code>. (The byte string is the object;
-the leaves say what each of its bytes is.)</p></li>
-<li><p><strong>every object described in place, by its elements</strong>: its leaves, which
-partition it, say what each of its bytes is; its bytes are its source’s.</p></li>
-</ul>
-<p>It reads no source to do so: a referenced object is not rebuilt, since the
-hierarchy references it (a chunk’s bytes are the archive’s references to the
-store), and an object described in place is its own source (the hierarchy
-references its ranges; reading it rebuilds it).</p>
-<p><strong>The view</strong> (changes to <a class="reference internal" href="#the-view">§8.7</a>). Referenced and empty objects are
-neither shown nor visited (a store’s chunk objects would fill the view’s budget
-of visits); a held object is shown as a struct is, by its own document; a
-directory whose document would be empty is not shown. A shown value of a held
-object is read from that object’s bytes in <code class="docutils literal notranslate"><span class="pre">ir/held</span></code>, so a validator rebuilds
-the view from the archive alone; one of an object described in place, from
-that object’s source.</p>
-<p><strong>Canonical form</strong> (changes to <a class="reference internal" href="#canonical-form">§8.8</a>). An object’s first
-byte is 0, the start of its source, whether or not it has a length, so the
-first byte of a directory is 0 too: the objects and directories of one
-directory are ordered by name, then by name index, which is the order of the
-keys’ segments with each family of chunk keys in the order of its indexes.
-Within an object, 8.8’s order holds, its first bytes being those of that
-object’s source. The rest of 8.8 is unchanged. In particular, column runs fold
-sibling subtrees of one shape: the chunk objects of one array, siblings of one
-name with consecutive indexes, fold into a column run of one stored row whose
-columns are the name index (encoding 0) and, when the chunks’ sizes differ,
-the length (encoding 0 when each size differs from the one before by the
-same amount, 4 when the sizes fall in few such runs, else 1; chunks all of one
-size have no length column). Nested chunk keys (<code class="docutils literal notranslate"><span class="pre">i/j/k</span></code>) fold whole
-directories at once, one column run for a full grid; flat keys (<code class="docutils literal notranslate"><span class="pre">i.j.k</span></code>) fold one
-column run per name (<code class="docutils literal notranslate"><span class="pre">i.j.</span></code>). The held objects’ byte strings are in id order.</p>
-<p><strong>Producers.</strong> A producer lists the store
-(<a class="reference internal" href="zarrify.html#listing-a-store"><span class="std std-ref">spec/zarrify.md §1.5</span></a>), builds the
-directories and objects from the listing, then reads the objects its format
-names, whole, in as few rounds as the format’s structure allows: a round is the
-documents whose keys the listing and the documents read so far name (every
-<code class="docutils literal notranslate"><span class="pre">.zarray</span></code>, <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> and <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code> of a Zarr v2 store is one round), read
-concurrently, each read once. A held object is an object it read whole.</p>
-</section>
+<p><strong>Escaping.</strong> A last segment that a Zarr reader would take for a node’s document does not end a
+key under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>: when the last segment of <code class="docutils literal notranslate"><span class="pre">k</span></code> is <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> or
+<code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> followed by any number (zero included) of <code class="docutils literal notranslate"><span class="pre">~</span></code>, one <code class="docutils literal notranslate"><span class="pre">~</span></code> is appended to it. So
+<code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> is kept at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/zarr.json~</span></code>, <code class="docutils literal notranslate"><span class="pre">a/.zgroup</span></code> at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/a/.zgroup~</span></code>, and <code class="docutils literal notranslate"><span class="pre">zarr.json~</span></code> at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/zarr.json~~</span></code>. The
+escape is one to one: a key whose last segment is one of these names followed by at least one
+<code class="docutils literal notranslate"><span class="pre">~</span></code> is the object’s key with one <code class="docutils literal notranslate"><span class="pre">~</span></code> removed, and every other key is the object’s. No Zarr v3 or
+Zarr v2 reader then opens a node under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, and none opens one at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>.</p>
+<p><strong>Checking the source</strong> (informative). The source an archive references may change after it is
+made: a file re-published under one name, an object of a store replaced. The source table pins
+each of these references’ sources (<a class="reference internal" href="refkv.html#pins"><span class="std std-ref">spec/refkv.md §5.1</span></a>): a file input’s with its
+size, and its strong ETag when every response gave the same one (<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>);
+a store’s objects, and a file read as a store’s, with their sizes alone
+(<a class="reference internal" href="zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>, <a class="reference internal" href="zarrify.html#files-read-as-stores"><span class="std std-ref">§1.8</span></a>). A
+reader that reads any range of a pinned source, a chunk’s or this entry’s, fails rather than return
+the bytes of a source whose pin no longer holds; but a size pin does not tell apart two objects of
+one size. <strong>An object of a store replaced by another of the same size is detected only in an
+archive made with checksums</strong> (<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, <strong>Checksums</strong>): such an
+archive carries the CRC-32C of each referenced range, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>’s and each
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>’s among them, and reading that entry whole checks the whole file, or
+object, against the bytes the archive was made from, which a size pin does not, and which no ETag
+gives for a local file or for a server that sends none. To detect such a replacement, make a store’s
+archive with checksums. refkv’s <code class="docutils literal notranslate"><span class="pre">refkv.build.read_source</span></code>, which re-parses a
+file input for what the convention does not present, compares the file’s size with the one the
+root records.</p>
+<p>These entries are references, not nodes. A hierarchy whose root is an array has them, and
+<code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code>, as plain keys of the archive. A node of the presented hierarchy at
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> or below it rejects the input, as each convention says where its source can name
+such a node.</p>
 </section>
 <section id="dataset-layouts">
 <span id="9-dataset-layouts"></span><h2>9. Dataset layouts<a class="headerlink" href="#dataset-layouts" title="Link to this heading">¶</a></h2>
@@ -3137,8 +2275,8 @@ convention as a root declares its format’s (<a class="reference internal" href
 <code class="docutils literal notranslate"><span class="pre">source</span></code> and the source metadata member <code class="docutils literal notranslate"><span class="pre">&quot;&lt;p&gt;-dataset&quot;</span></code>, so that the group
 describes itself when it is copied out of the hierarchy. OME-NGFF readers
 ignore it, as they do <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>. The group has no source metadata
-node of its own: the source’s mirror (<a class="reference internal" href="#the-ir-mirror">§8</a>) is the root’s
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, which a copied-out group no longer has.</p>
+node of its own: the references to the source’s bytes (<a class="reference internal" href="#the-source-s-bytes">§8</a>) are the
+root’s <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, which a copied-out group no longer has.</p>
 <p><strong>Variables.</strong> Every array of the group is as in <a class="reference internal" href="#arrays">§3</a>, with
 <code class="docutils literal notranslate"><span class="pre">dimension_names</span></code>, and is a data variable or a coordinate variable:</p>
 <ul>
@@ -3398,11 +2536,10 @@ header states. Unless the declaration says otherwise:</p>
 <ul class="simple">
 <li><p>the root declares the convention with <code class="docutils literal notranslate"><span class="pre">&quot;profile&quot;:</span> <span class="pre">&quot;&lt;p&gt;&quot;</span></code>, the convention’s
 version as <code class="docutils literal notranslate"><span class="pre">version</span></code>, and the input’s URL as <code class="docutils literal notranslate"><span class="pre">source.url</span></code> (a file’s URL,
-or a store’s, ending in <code class="docutils literal notranslate"><span class="pre">/</span></code>);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declares it too, with the IR mirror’s description
-(<a class="reference internal" href="#the-table">§8.2</a>; a store’s, <a class="reference internal" href="#stores">§8.9</a>), and so does each
-group of the mirror’s view that has a member (<a class="reference internal" href="#the-view">§8.7</a>); the
-mirror’s arrays have no attributes.</p></li>
+or a store’s, ending in <code class="docutils literal notranslate"><span class="pre">/</span></code>), with a file’s size as <code class="docutils literal notranslate"><span class="pre">source.size</span></code>
+(<a class="reference internal" href="#the-source-s-bytes">§8</a>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declares it too when it has source metadata (<a class="reference internal" href="#attributes">§2</a>,
+<a class="reference internal" href="#the-source-s-bytes">§8</a>).</p></li>
 </ul>
 <p>The declaration names what is the format’s own: the root’s source metadata,
 the member <code class="docutils literal notranslate"><span class="pre">&quot;&lt;p&gt;&quot;</span></code>, when the root has any, the other nodes that declare the
@@ -3410,22 +2547,22 @@ convention, and the other arrays that have no attributes. A dataset layout’s
 declaration is <a class="reference internal" href="#dataset-layouts">§9</a>’s.</p>
 </section>
 <section id="id1">
-<span id="113-the-ir-mirror"></span><h3>11.3 The IR mirror<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
-<p>For a file’s convention, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s IR mirror
-(<a class="reference internal" href="#the-ir-mirror">§8</a>): its table, from which the file is rebuilt byte for
-byte, and its view, <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>; for a store’s, and for a file that
-its profile reads as a store
-(<a class="reference internal" href="zarrify.html#files-read-as-stores"><span class="std std-ref">spec/zarrify.md §1.8</span></a>), it is a store
-IR’s (<a class="reference internal" href="#stores">§8.9</a>). The format’s convention lists the IR’s elements, the
-format’s <strong>source model</strong>.</p>
+<span id="113-the-sources-bytes"></span><h3>11.3 The source’s bytes<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
+<p>Every format’s hierarchy references the source’s bytes as <a class="reference internal" href="#the-source-s-bytes">§8</a> says, and
+its entries table has the rows of <a class="reference internal" href="#table-source">the source’s entries</a> it can have: a file
+format’s, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>; a store’s, or a file read as a store’s, <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>.
+A format’s convention says nothing else of how its parser reads the source: refkv’s IR, and each
+format’s model of the source in it, are internal (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>). Part 2 may
+still describe the parser’s <strong>description</strong> of the source, which its projection, and a layout
+plugin through <code class="docutils literal notranslate"><span class="pre">refkv.build</span></code> (<a class="reference internal" href="layout.html"><span class="std std-doc">spec/layout.md</span></a>), read, in terms of that model, linking
+the format’s source model in <code class="docutils literal notranslate"><span class="pre">design/source-models/</span></code>: the convention’s output is what Part 1
+states, however the description gives it, and the description changes with the parser, under no
+version.</p>
 </section>
 <section id="equivalence">
 <span id="114-equivalence"></span><h3>11.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>The elements are determined by the source (a file, or a store’s listing and
-the documents the profile reads), and the mirror by its elements
-(<a class="reference internal" href="#canonical-form">§8.8</a>: one order, one folding, one encoding):
-hierarchies of one source are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>
-included (<a class="reference internal" href="zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>).</p>
+<p>Hierarchies of one source are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
+(<a class="reference internal" href="zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>).</p>
 </section>
 <section id="layout-tables">
 <span id="115-layout-tables"></span><h3>11.5 Layout tables<a class="headerlink" href="#layout-tables" title="Link to this heading">¶</a></h3>
@@ -3448,7 +2585,7 @@ of the hierarchy, root first, with these columns:</p>
 <td><p>the entry’s key below the hierarchy’s root. <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span></code> is a placeholder, defined in a table of placeholders after the entries table, for one key segment unless its definition says it stands for several; <code class="docutils literal notranslate"><span class="pre">*</span></code> is any one segment and <code class="docutils literal notranslate"><span class="pre">**</span></code> any number of segments. An attribute’s prefix is its document’s key followed by <code class="docutils literal notranslate"><span class="pre">#</span></code> and the JSON Pointer (RFC 6901) of the member in the document, <code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/ome</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>type</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">group</span></code> or <code class="docutils literal notranslate"><span class="pre">array</span></code> (a node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>), <code class="docutils literal notranslate"><span class="pre">attribute</span></code> (a member of a node’s attributes, or a member of one), <code class="docutils literal notranslate"><span class="pre">chunk</span></code> (a chunk’s key, or a shard’s), <code class="docutils literal notranslate"><span class="pre">object</span></code> (an entry that is a store’s object, held whole: under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, or at a key the format’s convention gives) or <code class="docutils literal notranslate"><span class="pre">subtree</span></code> (a family of entries another table lists)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">group</span></code> or <code class="docutils literal notranslate"><span class="pre">array</span></code> (a node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>), <code class="docutils literal notranslate"><span class="pre">attribute</span></code> (a member of a node’s attributes, or a member of one), <code class="docutils literal notranslate"><span class="pre">chunk</span></code> (a chunk’s key, or a shard’s), <code class="docutils literal notranslate"><span class="pre">object</span></code> (an entry that references a file or a store’s object whole: <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, or at a key the format’s convention gives) or <code class="docutils literal notranslate"><span class="pre">subtree</span></code> (a family of entries another table lists)</p></td>
 </tr>
 <tr class="row-even"><td><p>structure</p></td>
 <td><p>a link to what defines the entry: for a node, its document’s type; for an attribute, the member’s type; for a chunk, its bytes’ composition; for a subtree, its table. A constant is written as it is</p></td>
@@ -3460,12 +2597,9 @@ of the hierarchy, root first, with these columns:</p>
 </table>
 </div>
 <p>Every entry the format writes matches exactly one row of type <code class="docutils literal notranslate"><span class="pre">group</span></code>, <code class="docutils literal notranslate"><span class="pre">array</span></code>, <code class="docutils literal notranslate"><span class="pre">chunk</span></code>,
-<code class="docutils literal notranslate"><span class="pre">object</span></code> or <code class="docutils literal notranslate"><span class="pre">subtree</span></code>, except that the format’s own entries under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (its arrays,
-<a class="reference internal" href="#source-values-as-arrays">§7</a>, and a store convention’s kept objects) match both the
-subtree <code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code> and rows of their own, which say what they are. The mirror is one
-row, <code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code>, a subtree, which links <a class="reference internal" href="#table-mirror">the mirror’s entries</a>
-(<a class="reference internal" href="#the-table">§8.2</a>); a collection’s entries are <a class="reference internal" href="#images">§4</a>’s
-<a class="reference internal" href="#table-collection">table</a>.</p>
+<code class="docutils literal notranslate"><span class="pre">object</span></code> or <code class="docutils literal notranslate"><span class="pre">subtree</span></code>. The references to the source’s bytes are the rows of
+<a class="reference internal" href="#table-source">the source’s entries</a> (<a class="reference internal" href="#the-source-s-bytes">§8</a>) the format can have; a
+collection’s entries are <a class="reference internal" href="#images">§4</a>’s <a class="reference internal" href="#table-collection">table</a>.</p>
 <p><strong>Type tables.</strong> A structured value (a node’s document, an attribute, an object of the
 source metadata) is defined once, by a <strong>type table</strong>: a line naming the type in bold,
 <code class="docutils literal notranslate"><span class="pre">**</span></code>Name<code class="docutils literal notranslate"><span class="pre">**</span></code>, preceded by the anchor <code class="docutils literal notranslate"><span class="pre">[]{#type-&lt;name&gt;}</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span></code> the name in lower
@@ -3529,8 +2663,7 @@ ranges of the reference, in order, with these columns:</p>
 <p>A shard’s composition is <a class="reference internal" href="zarrify.html#virtual-shards"><span class="std std-ref">spec/zarrify.md §2.1</span></a>’s
 <a class="reference internal" href="zarrify.html#type-shard"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Shard</span></code></span></a>, of the inner chunks a format’s chunk type gives.</p>
 <p><strong>Unions and tuples.</strong> A type that is one of several forms is a table with the columns
-<code class="docutils literal notranslate"><span class="pre">form</span></code> and <code class="docutils literal notranslate"><span class="pre">when</span></code>, one row per form, as <a class="reference internal" href="#the-view">§8.7</a>’s
-<a class="reference internal" href="#type-viewvalue"><code class="docutils literal notranslate"><span class="pre">ViewValue</span></code></a>. A JSON array whose elements differ by position is a table
+<code class="docutils literal notranslate"><span class="pre">form</span></code> and <code class="docutils literal notranslate"><span class="pre">when</span></code>, one row per form. A JSON array whose elements differ by position is a table
 with the columns <code class="docutils literal notranslate"><span class="pre">element</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code> and <code class="docutils literal notranslate"><span class="pre">value</span></code>, one row per position.</p>
 <p><strong>Binary layouts.</strong> Bytes whose structure a type gives (a chunk’s header, a record of the
 source) are a table with the columns <code class="docutils literal notranslate"><span class="pre">part</span></code>, <code class="docutils literal notranslate"><span class="pre">encoding</span></code> and <code class="docutils literal notranslate"><span class="pre">value</span></code>, its rows in the order of
@@ -3610,24 +2743,13 @@ specified with its convention, in <a class="reference internal" href="zarrify/gr
 <li><a class="reference internal" href="#units">5. Units</a></li>
 <li><a class="reference internal" href="#source-metadata-as-json">6. Source metadata as JSON</a></li>
 <li><a class="reference internal" href="#source-values-as-arrays">7. Source values as arrays</a></li>
-<li><a class="reference internal" href="#the-ir-mirror">8. The IR mirror</a><ul>
-<li><a class="reference internal" href="#elements">8.1 Elements</a></li>
-<li><a class="reference internal" href="#the-table">8.2 The table</a></li>
-<li><a class="reference internal" href="#column-runs">8.3 Column runs</a></li>
-<li><a class="reference internal" href="#reading-the-source-back">8.4 Reading the source back</a></li>
-<li><a class="reference internal" href="#forms-and-recipes">8.5 Forms and recipes</a></li>
-<li><a class="reference internal" href="#types">8.6 Types</a></li>
-<li><a class="reference internal" href="#the-view">8.7 The view</a></li>
-<li><a class="reference internal" href="#canonical-form">8.8 Canonical form</a></li>
-<li><a class="reference internal" href="#stores">8.9 Stores</a></li>
-</ul>
-</li>
+<li><a class="reference internal" href="#the-source-s-bytes">8. The source’s bytes</a></li>
 <li><a class="reference internal" href="#dataset-layouts">9. Dataset layouts</a></li>
 <li><a class="reference internal" href="#coded-streams">10. Coded streams</a></li>
 <li><a class="reference internal" href="#format-documents">11. Format documents</a><ul>
 <li><a class="reference internal" href="#parts">11.1 Parts</a></li>
 <li><a class="reference internal" href="#declaration">11.2 Declaration</a></li>
-<li><a class="reference internal" href="#id1">11.3 The IR mirror</a></li>
+<li><a class="reference internal" href="#id1">11.3 The source’s bytes</a></li>
 <li><a class="reference internal" href="#equivalence">11.4 Equivalence</a></li>
 <li><a class="reference internal" href="#layout-tables">11.5 Layout tables</a></li>
 </ul>

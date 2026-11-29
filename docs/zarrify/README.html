@@ -714,7 +714,7 @@ distribution: the wheels on PyPI hold it as the Python module <code class="docut
 (a build from source, <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> in a clone included, compiles it, which needs
 a Rust toolchain). The core parses the file into an intermediate representation (IR),
 plans the range requests, projects the IR onto the format’s convention, and
-writes the source’s IR mirror (<a class="reference internal" href="#the-source-s-metadata-and-where-it-came-from-refkv-zarrified">below</a>).</p>
+references the source’s bytes (<a class="reference internal" href="#the-source-s-metadata-and-where-it-came-from-refkv-zarrified">below</a>).</p>
 <p>The command prints a one-line JSON summary. It exits with status 3 if the
 profile rejects the input, and with status 1 if the reader policy refuses the
 source, or a source the archive would name, such as a <code class="docutils literal notranslate"><span class="pre">--url</span></code> on a private
@@ -926,161 +926,126 @@ of its own, specified in <a class="reference internal" href="../../spec/conventi
 hierarchy’s whole Zarr layout, and the translation of the source’s header
 into JSON. Every output’s root records, under the key <code class="docutils literal notranslate"><span class="pre">refkv_zarrified</span></code>,
 the profile, the convention’s version and the source. The nodes also hold what the source says about
-them, under the same key. Metadata that is large, or that grows with the
-data, is on the group <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, a child of the root that OME-NGFF
-readers ignore and whose documents are fetched only when it is opened. Where
-each format’s metadata is:</p>
+them, under the same key. The rest of the source’s metadata stays in the
+source, whose bytes the hierarchy references under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, a prefix that
+OME-NGFF readers ignore. Where each format’s metadata is:</p>
 <ul class="simple">
-<li><p><strong>Every file format:</strong> <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the source’s <strong>IR
-mirror</strong> (<a class="reference internal" href="../../spec/conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>).
-It is a table under <code class="docutils literal notranslate"><span class="pre">refkv_source/ir/</span></code> that accounts for every byte of the
-file, so that, with the source’s bytes, the file is rebuilt byte for byte
-with no knowledge of the format, and a JSON view of it under
-<code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>: every TIFF tag of every IFD, every ND2 chunk, every CZI
-segment, every HDF5 object header, attribute and link of an IMS file. Values of more than 1024 bytes, such as a long OME-XML, are not
-copied into the view; it points to them in the source. The root keeps a
-little: a TIFF’s byte order and BigTIFF flag, an ND2 file’s decoded
-metadata chunks (attributes, experiment, picture metadata, text info) that
-fit its budget, and a CZI file’s header.</p></li>
-<li><p><strong>NDPI:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, as for TIFF: every IFD, tag,
-high word, strip and tile. The root keeps a fluorescence slide’s filter,
+<li><p><strong>Every file format:</strong> the hierarchy references the whole file at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, and the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.source</span></code> gives its URL and
+size (<a class="reference internal" href="../../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Whatever
+the convention does not present (a TIFF tag no layout uses, an ND2 chunk, a CZI
+segment, an HDF5 object header) is read from the file itself, by the format’s own
+specification. The root keeps a little: a TIFF’s byte order and BigTIFF flag, an
+ND2 file’s decoded metadata chunks (attributes, experiment, picture metadata, text
+info) that fit its budget, and a CZI file’s header.</p></li>
+<li><p><strong>Every store, and every file read as one</strong> (VSI, NRRD, GRIB, ENVI, and a set of
+TIFF, CZI, LIF, NIfTI or HDF5 files): each object that no other entry references
+whole is referenced at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;key&gt;</span></code>, and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source
+metadata lists the keys of the empty objects (<code class="docutils literal notranslate"><span class="pre">empty</span></code>) and those the listing
+ignored (<code class="docutils literal notranslate"><span class="pre">ignored</span></code>), so the listing is recovered from the hierarchy.</p></li>
+<li><p><strong>NDPI:</strong> as for TIFF. The root keeps a fluorescence slide’s filter,
 wavelength and exposure time.</p></li>
-<li><p><strong>DICOM:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, as for TIFF: the file’s data
-elements themselves, layout, padding and dead space included. The root
-keeps the File Meta Information and the dataset in the DICOM JSON Model,
-without the members that would make it large
-(<a class="reference internal" href="../../spec/zarrify/dicom.html#source-metadata"><span class="std std-ref">dicom §5</span></a>).</p></li>
-<li><p><strong>NIfTI:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the header, the extender, each
-extension and the voxel data. The root keeps the header, field by field,
-the scaling and the affine.</p></li>
-<li><p><strong>MRC:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the header, the extended header
-and the data. The root keeps the header, field by field, the kind of file,
-the data type, the axis map and the voxel size. The archive also holds the
+<li><p><strong>DICOM:</strong> the root keeps the File Meta Information and the dataset in the DICOM
+JSON Model, without the members that would make it large
+(<a class="reference internal" href="../../spec/zarrify/dicom.html#source-metadata"><span class="std std-ref">dicom §5</span></a>): those name their
+bytes in the file, as <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>.</p></li>
+<li><p><strong>NIfTI:</strong> the root keeps the header, field by field, the scaling and the affine.</p></li>
+<li><p><strong>MRC:</strong> the root keeps the header, field by field, the kind of file, the data
+type, the axis map and the voxel size. The archive also holds the
 file as a dataset for xarray under <code class="docutils literal notranslate"><span class="pre">dataset/</span></code>, declared by its own
 convention (<a class="reference internal" href="../../spec/conventions.html#dataset-layouts"><span class="std std-ref">conventions §9</span></a>).</p></li>
-<li><p><strong>LIF, LOF and LIFEXT:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the XML header, every memory
-block (an image’s or not) and any bytes after them. The root keeps the
+<li><p><strong>LIF, LOF and LIFEXT:</strong> the root keeps the
 file’s version; each image keeps its element of the XML (its name, its path
 in the file’s tree), its memory block, and every attribute of its dimensions
 and channels, as text, and a tile of a tile scan its stage position.</p></li>
-<li><p><strong>NRRD:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the header file, line by line,
-and the data (in the header file, or in a detached header’s data file): the
-files the chunks reference described in place, and a detached header’s file
-held, its bytes in the archive. The root keeps every field as written, every
+<li><p><strong>NRRD:</strong> read as a store: the header file, and a detached header’s data
+file. The root keeps every field as written, every
 key/value pair and comment, and what the layout derives from them (the data
 type, the encoding, each axis’s image axis, whether the orientation is
 applied).</p></li>
-<li><p><strong>ENVI:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the header file, line by line,
-held, its bytes in the archive, and the data file described in place. The
+<li><p><strong>ENVI:</strong> read as a store: the header file and the data file. The
 root keeps every field as written (wavelengths, map info, band names, a
 braced value with its line ends) and every comment, and what the layout
 derives from them (the data type, the interleave, the byte order, the
 compression and the data file’s key).</p></li>
-<li><p><strong>VSI:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file (its metadata
-tree field by field, and the IFDs inside it) and every tile file (its
-headers, tile directory and tiles), each described in place, so that the
-mirror rebuilds each file from the slide’s own bytes. The root keeps the
+<li><p><strong>VSI:</strong> read as a store: the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file and every tile file. The root keeps the
 metadata tree as JSON, the list of stacks, the IFD images it left out and the file’s size; each
 image keeps its stack’s properties (scale, origin, channels, creation
 time, magnification) and its tile file’s headers.</p></li>
-<li><p><strong>MP3:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the ID3v2 tags, the Xing or
-Info frame, every audio frame, and the ID3v1 and APE tags, so that the
-file is rebuilt from the archive. The root keeps the stream’s parameters
+<li><p><strong>MP3:</strong> the root keeps the stream’s parameters
 (version, sample rate, channels, frames, bitrate), the info frame’s
 counts and LAME fields, and the ID3v1 tag’s fields.</p></li>
-<li><p><strong>FLAC:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the ID3v2 tags, every metadata
-block and every frame, and the ID3v1 tag, so that the file is rebuilt from
-the archive. The root keeps the stream’s parameters, STREAMINFO (with its
+<li><p><strong>FLAC:</strong> the root keeps the stream’s parameters, STREAMINFO (with its
 MD5), the Vorbis comments, the cue sheet, the pictures’ fields and the tags’
 fields; each picture’s data is an array of bytes under <code class="docutils literal notranslate"><span class="pre">pictures</span></code>.</p></li>
-<li><p><strong>FITS:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: every HDU’s header, its data or
-table rows and heap, and its padding. The root keeps a row per HDU (its type,
+<li><p><strong>FITS:</strong> the root keeps a row per HDU (its type,
 name, <code class="docutils literal notranslate"><span class="pre">BITPIX</span></code>, axes, offsets and any tile compression) and the primary header’s
 cards. Each HDU’s node keeps its own header’s cards, as keyword, value and comment
 (<a class="reference internal" href="../../spec/zarrify/fits.html#source-metadata"><span class="std std-ref">fits §5</span></a>, where a budget applies),
 an image’s scaling and unit, and a table’s columns.</p></li>
-<li><p><strong>GRIB:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, of the GRIB file described in place and
-every index file the run read, held: every message’s sections, and their bytes.
+<li><p><strong>GRIB:</strong> read as a store: the GRIB file and every index file the run read.
 The root keeps the counts of messages and fields, the index it used, and each field
 it does not present, with the reason
 (<a class="reference internal" href="../../spec/zarrify/grib.html#source-metadata"><span class="std std-ref">grib §5</span></a>).</p></li>
-<li><p><strong>HDF5:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, whose elements are IMS’s: the
-superblock, every object and the global heap collections that attributes and
-datasets name. Each group keeps its address, each attribute’s HDF5 datatype, its
+<li><p><strong>HDF5:</strong> each group keeps its address, each attribute’s HDF5 datatype, its
 external links, and the children and attributes it does not present, with the
 reason. Each dataset’s array keeps its address, datatype, layout, chunk index,
 filters and fill value bytes
 (<a class="reference internal" href="../../spec/zarrify/hdf5.html#source-metadata"><span class="std std-ref">hdf5 §7</span></a>).</p></li>
-<li><p><strong>H5J:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the HDF5 file’s, with each channel’s MP4
-file in place of its dataset’s data, its boxes and tables down to each sample. The
+<li><p><strong>H5J:</strong> the
 root keeps the file’s attributes and <code class="docutils literal notranslate"><span class="pre">/Channels</span></code>’s, and each channel with its path or
 the reason it is not presented; each channel’s image keeps its dataset’s attributes,
 where its MP4 file is, and its track’s codec, profile, level, size and sync samples
 (<a class="reference internal" href="../../spec/zarrify/h5j.html#source-metadata"><span class="std std-ref">h5j §5</span></a>).</p></li>
-<li><p><strong>HDF4:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the descriptor blocks and every element
-they describe, the headers held and the data referenced. The root keeps the library
+<li><p><strong>HDF4:</strong> the root keeps the library
 version that wrote the file; each group its Vgroup’s ref and class, each attribute’s
 type and count, the members the walk reached again, and those it does not present,
 with the reason. Each dataset’s array keeps its refs, number type, storage, chunk
 shape and compression, and each table its ref, class, fields and record count
 (<a class="reference internal" href="../../spec/zarrify/hdf4.html#source-metadata"><span class="std std-ref">hdf4 §8</span></a>).</p></li>
-<li><p><strong>netCDF3:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the header held, each fixed-size
-variable’s data and the records referenced. The root keeps the format and version,
+<li><p><strong>netCDF3:</strong> the root keeps the format and version,
 the header’s record count and the one the arrays use, the record size, every
 dimension, each global attribute’s type and count, and the variables it does not
 present, with the reason. Each variable’s array keeps its position, type, <code class="docutils literal notranslate"><span class="pre">begin</span></code>
 and <code class="docutils literal notranslate"><span class="pre">vsize</span></code>, whether it is a record variable, and its attributes’ types
 (<a class="reference internal" href="../../spec/zarrify/netcdf3.html#source-metadata"><span class="std std-ref">netcdf3 §6</span></a>).</p></li>
-<li><p><strong>MP4:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, from the file’s boxes down. The root
+<li><p><strong>MP4:</strong> the root
 keeps the <code class="docutils literal notranslate"><span class="pre">ftyp</span></code> brands, the movie’s timescale and duration, and a row per track
 (its ID, handler and codec, with its path or the reason it is not presented). Each
 track’s group keeps its timescale, duration and edit list, and a video track’s
 size, bit depth, profile and level, or an audio track’s sample rate and channels
 (<a class="reference internal" href="../../spec/zarrify/mp4.html#source-metadata"><span class="std std-ref">mp4 §5</span></a>).</p></li>
-<li><p><strong>NumPy:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: each array’s preamble and header that
-was read in a range of the file, every <code class="docutils literal notranslate"><span class="pre">.npz</span></code> member, the ZIP structures and every
-byte between or after them. The root keeps a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s header, or each <code class="docutils literal notranslate"><span class="pre">.npz</span></code>
+<li><p><strong>NumPy:</strong> the root keeps a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s header, or each <code class="docutils literal notranslate"><span class="pre">.npz</span></code>
 member’s name, compression method and sizes, its header, and its path or the reason
 it is not presented
 (<a class="reference internal" href="../../spec/zarrify/npy.html#source-metadata"><span class="std std-ref">npy §5</span></a>).</p></li>
-<li><p><strong>QPTIFF:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, as for TIFF, which holds every QPI
-description, the ScanProfile included. The root keeps the byte order and BigTIFF
+<li><p><strong>QPTIFF:</strong> as for TIFF. The root keeps the byte order and BigTIFF
 flag; the channel names and colors the layout reads are also in <code class="docutils literal notranslate"><span class="pre">omero</span></code>
 (<a class="reference internal" href="../../spec/zarrify/qptiff.html#source-metadata"><span class="std std-ref">qptiff §5</span></a>).</p></li>
-<li><p><strong>safetensors:</strong> the IR mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>: the header length, the
-header with its padding, and every tensor’s data, so that the file is rebuilt
-from the archive. The root keeps the header’s length, its <code class="docutils literal notranslate"><span class="pre">__metadata__</span></code>
+<li><p><strong>safetensors:</strong> the root keeps the header’s length, its <code class="docutils literal notranslate"><span class="pre">__metadata__</span></code>
 members, and every tensor (its name, <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, shape, <code class="docutils literal notranslate"><span class="pre">data_offsets</span></code> and any
 other member of its entry), with its path or the reason it is not presented.
 A store of shards is one group
 (<a class="reference internal" href="../../spec/zarrify/safetensors.html#the-store-form"><span class="std std-ref">safetensors §9</span></a>): each
 presented shard’s group keeps that metadata, and the root keeps every shard’s key
 with its path or reason, each index’s agreement with the headers, and each
-configuration as written. Its mirror is a store’s: shards described in place,
-indexes and configurations held, and every other object referenced whole under
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
+configuration as written.</p></li>
 <li><p><strong>Zarr v3:</strong> none beside the store’s own: each node’s attributes stay in place, and only an
 attribute <code class="docutils literal notranslate"><span class="pre">refkv_zarrified</span></code>, or a <code class="docutils literal notranslate"><span class="pre">zarr_conventions</span></code> that is not a list of other conventions’
 CMOs, moves under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.zarr3.attributes</span></code>; the root lists the nodes left out.
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the store’s IR mirror, or, for a zip file, the zip file’s.</p></li>
+A zip file is a file: <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> references it whole.</p></li>
 <li><p><strong>Neuroglancer precomputed:</strong> the <code class="docutils literal notranslate"><span class="pre">info</span></code> document, every member, and each array’s scale;
 the scales it does not present, with the reason each.</p></li>
 <li><p><strong>N5, Zarr v2 and OME-Zarr:</strong> each node’s own attributes and the layout
 members its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> does not reproduce, on the node, as
 <code class="docutils literal notranslate"><span class="pre">{&quot;attributes&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;metadata&quot;:</span> <span class="pre">...}</span></code> (with <code class="docutils literal notranslate"><span class="pre">&quot;unversioned&quot;</span></code> for an
-OME-Zarr group). <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the store’s IR mirror
-(<a class="reference internal" href="../../spec/conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>): its table lists every
-object’s key and size, and holds the node documents the profile reads, so that
-each is rebuilt byte for byte. Every object that no chunk or document accounts for
-is referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
+OME-Zarr group). The node documents the profile reads, and every other object
+that no chunk accounts for, are referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
 <li><p><strong>SAFE:</strong> the product’s identity on the root (its URI, level, type, baseline, tile,
-sensing time and CRS), and each band’s radiometric values on its array.
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the product’s IR mirror
-(<a class="reference internal" href="../../spec/zarrify/safe.html#the-source-metadata-node"><span class="std std-ref">safe §6.3</span></a>), which keeps
-every file. A <code class="docutils literal notranslate"><span class="pre">.SAFE</span></code> directory’s is a store’s: the XML documents read whole are
-held, the band files described in place, and every other object referenced whole
-under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>. A <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code>’s describes the zip file, its
-structures and entries, and rebuilds it byte for byte.</p></li>
+sensing time and CRS), and each band’s radiometric values on its array. Every file
+of the product is kept: a <code class="docutils literal notranslate"><span class="pre">.SAFE</span></code> directory’s under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, but for
+those a chunk references whole, and a <code class="docutils literal notranslate"><span class="pre">.SAFE.zip</span></code> whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../../spec/zarrify/safe.html#the-source-metadata-node"><span class="std std-ref">safe §6.3</span></a>).</p></li>
 </ul>
 <p>So a reader who needs, say, an ND2 file’s objective or a DICOM series’
 acquisition parameters finds them in the hierarchy. For the NIfTI example
@@ -1122,14 +1087,12 @@ with <code class="docutils literal notranslate"><span class="pre">web</span></co
 <li><p><code class="docutils literal notranslate"><span class="pre">web</span></code>, the browser code under Node.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">py</span></code> and <code class="docutils literal notranslate"><span class="pre">web</span></code> run one core, so the independent check
-is <code class="docutils literal notranslate"><span class="pre">ref</span></code>, compared with both everywhere but <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>. <code class="docutils literal notranslate"><span class="pre">py</span></code> and <code class="docutils literal notranslate"><span class="pre">web</span></code> are
-compared entirely, the mirror included, which shows that the two hosts drive
-the core alike. The mirror has no second implementation. Instead,
-<code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks every mirror on its own: it holds the mirror’s
-invariants, it describes a source of the size the archive pins, and it is
-canonical. The
-verify scripts check that the source rebuilt from it is the file, byte for
-byte (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/HARNESS.md">HARNESS.md</a>). The
+is <code class="docutils literal notranslate"><span class="pre">ref</span></code>, compared with both everywhere but <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, which the reference does not
+write. <code class="docutils literal notranslate"><span class="pre">py</span></code> and <code class="docutils literal notranslate"><span class="pre">web</span></code> are compared entirely, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included, which shows that the
+two hosts drive the core alike. The IR itself is internal and is not in the archive: the
+Rust core’s tests check that every IR’s leaves partition its source
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/tests/partition.rs">rust/refkv-ir/tests/partition.rs</a>;
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/HARNESS.md">HARNESS.md</a>). The
 pixels are checked separately, per format, against an independent reader;
 each README says which.</p>
 </section>

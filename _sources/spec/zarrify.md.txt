@@ -96,17 +96,12 @@ sources with identical bytes), the same set of keys, and for every key:
   chunk of a dataset layout ([conventions §9](conventions.md#9-dataset-layouts)),
   compared by the values it decodes to.
 
-**IR mirrors.** For a file input, `refkv_source` is the
-source's IR mirror ([conventions §8](conventions.md#8-the-ir-mirror)); for
-a store input (a SAFE directory included) or a file read as a store ([§1.8](#18-files-read-as-stores)),
-a store IR's ([conventions §8.9](conventions.md#89-stores), whose limits replace those below).
-Its table and view are canonical: a function of the source's IR, folded and
-encoded one way only ([conventions §8.8](conventions.md#88-canonical-form)).
-Mirrors are therefore compared entry for entry, as above, like the rest of the
-output. A zarrifier **rejects** a source whose mirror would have more than
-`N = 2^22 + floor(size / 4)` rows, the runs expanded and the derived spaces
-left out ([conventions §8.3](conventions.md#83-column-runs), limits),
-with the message `budget: the mirror would have more than N rows`.
+**The source's bytes.** Every output a profile writes references the source's bytes under
+`refkv_source`, as [conventions §8](conventions.md#8-the-sources-bytes) says: a file whole, at
+`refkv_source/file`, or each object of a store that no other entry references whole, at
+`refkv_source/objects/<k>`. They are compared entry for entry, like the rest of the output. They
+record nothing of how a zarrifier read the source, so two zarrifiers that read it differently
+give the same entries.
 
 The archive's byte layout (entry order, compression, page index) is the
 writer's choice and is not part of the output. Neither are the sources'
@@ -227,6 +222,13 @@ implementation MAY also fail, rather than reject, when an input exceeds a
 resource limit that it states ([Appendix A](#appendix-a-conformance)); a failure is not an output, so it does
 not affect equivalence.
 
+**Budgets.** A source of `Z` bytes is rejected when refkv's parse of it would describe more than
+`N = 2^22 + floor(Z / 4)` structures, counting a repeated structure once (`budget: more than N IR
+records`), or more than `M = 2^30 + Z` counting each repeat (`budget: more than M IR elements`), `N`
+and `M` in decimal; for a store, or a file read as a store, of `o` objects of `Z` bytes in all,
+`N = 2^22 + floor(Z / 4) + 4 × o` and `M = 2^30 + floor(Z / 4) + 4 × o`. These bound what a small
+input makes refkv do; how refkv counts is its own ([design/IR.md](../design/IR.md), **Limits**).
+
 **Reader policy.** A zarrifier reads a remote input under a reader policy
 ([spec/refkv.md §6.7](refkv.md#67-reader-policy)) that the application chooses,
 applied to every request it makes for the input: a file's, and a store's
@@ -269,18 +271,18 @@ ranges is a `Concat` message: for each range, `0x0A varint(len(r)) r`, where
 `r` is that range's `Range` message. `varint` is the protobuf base-128
 encoding (1 byte below 2^7, 2 below 2^14, and so on).
 
-**The references' budget.** A profile that references the elements of the source's IR
-([conventions §8](conventions.md#8-the-ir-mirror)) bounds how many references it writes,
+**The references' budget.** A profile bounds how many references it writes,
 so that a small input cannot make a large output. Each chunk it references is one
 **reference** (for a sharded array, each inner chunk, counted before the chunks are put in
 shards, [§2.1](#21-virtual-shards)), but for a chunk that joins strips
 ([tiff.md §7.3](zarrify/tiff.md#73-chunks)) each strip it joins is one, and the chunk none of its
 own; a reference whose ranges of the file (or of the store's objects) are, in order,
-an earlier reference's, whatever elements or pieces of elements they are cut from, is also one
-**repeat** (a reference of no such range is none), as when two chunks name one element that two structures share
-(an alias, [conventions §8.1](conventions.md#81-elements)). A zarrifier MUST reject an input
+an earlier reference's, whatever structures or pieces of structures they are cut from, is also one
+**repeat** (a reference of no such range is none), as when two chunks name one structure of the
+source that two others share. The references to the source's bytes
+([conventions §8](conventions.md#8-the-sources-bytes)) are not counted. A zarrifier MUST reject an input
 whose output would have more than `2^22 + 4 × Z` references, `Z` the source's size (for a
-store IR, its objects' total size), with the message `budget: more than N refs`, or more than
+store, its objects' total size), with the message `budget: more than N refs`, or more than
 2^20 repeats, with the message `budget: more than 1048576 repeats` (`N` in decimal). The budget bounds the base a plugin layout is built from, not the plugin's
 output, which may put one reference at many keys and make references of its own. The
 budget applies to the CZI, DICOM, FITS, FLAC, HDF5, IMS, LIF, MP3, MP4, MRC, NDPI, NIfTI,
@@ -325,15 +327,14 @@ begins with the prefix `P` ([§1.5](#15-listing-a-store)); its **relative key** 
 (segments are the parts between `/`). An ignored object is not read, and
 its relative key is **recorded** unless its size is 0 and its relative key
 is empty or ends in `/` (a folder marker, which some tools write): the
-store conventions keep the recorded keys
-([the Zarr v2 convention §5](zarrify/zarr2.md#5-other-objects),
-[the N5 convention §6](zarrify/n5.md#6-other-objects)), so that
+output keeps the recorded keys ([conventions §8](conventions.md#8-the-sources-bytes)), so that
 no listed object is dropped without a trace. The store's objects are the
 listed objects that are not ignored, each with its relative key and its
 **size**, the listed size. From here on "key" means the relative key. A **directory**
 is a key prefix that ends just before a `/`: the store's directories are
 the root (the empty path) and every `d` such that some key starts with
-`d/`. The path of a node of the output is a directory's path.
+`d/`. The path of a node of the output is a directory's path. A store of more than 2^24 objects
+is rejected, with the message `budget: more than 16777216 objects`.
 
 **Choosing the profile.** The keys at the root (keys without a `/`)
 decide, by the first row that matches:
@@ -415,16 +416,12 @@ and the key `config.json` of the Hub store
 objects** of each array: objects whose keys are chunk keys of the array,
 and the other objects it references whole ([ome-zarr.md §11.2](zarrify/ome-zarr.md#112-chunks-and-ome-xml), the only one that does).
 Of these, an object of size 0 is not used: it has no entry (so the chunk
-reads as the fill value) and no source, and the store conventions keep its
-key (with the empty objects' keys, or, for the Zarr v2, Zarr v3, N5 and OME-Zarr profiles,
-as an object of size 0 of the store's IR mirror,
-[the Zarr v2 convention §4.1](zarrify/zarr2.md#41-elements),
-[the N5 convention §5.2](zarrify/n5.md#52-elements)). Every other chunk object `k` gives
+reads as the fill value) and no source, and its key is among the empty objects' keys
+([conventions §8](conventions.md#8-the-sources-bytes)). Every other chunk object `k` gives
 one entry, whose key is `k` itself, referencing the whole object. Every
-other object of the store that the hierarchy doesn't represent (the store
-conventions' "Other objects") gives one entry `refkv_source/objects/<k>` (with
-the last segment escaped as those conventions say, so that no entry reads as
-a Zarr document), referencing it whole in the same way. The
+other object of the store whose size is not 0 gives one entry `refkv_source/objects/<k>` (with
+the last segment escaped as [conventions §8](conventions.md#8-the-sources-bytes) says, so that no
+entry reads as a Zarr document), referencing it whole in the same way. The
 source table is one `url` source per such entry, with a `size` pin, the
 object's listed size ([§1.5](#15-listing-a-store)): the URL of its object. The sources are in ascending order of their entries' keys,
 compared as UTF-8 byte strings (which is the order of Unicode code points),
@@ -754,7 +751,10 @@ document says which keys it probes and how it reads each object, under the rules
 - **`source.url`** ([§2](#2-the-zarr-layout)) is the named file's object URL, the store URL
   followed by the key encoded as [§1.4](#14-store-inputs) says. It is not `U` as given when
   `U` encodes the key otherwise (`%7E` for `~`, or lowercase hex digits).
-- **The mirror** is a store IR ([conventions §8.9](conventions.md#89-stores)), with its limits.
+- **The source's bytes** are a store's ([conventions §8](conventions.md#8-the-sources-bytes)):
+  each of its objects (the named file, and every file it found) that is not empty and that no other
+  entry references whole is referenced at `refkv_source/objects/<k>`, a file the profile never reads
+  among them, and an empty one's key is in `refkv_source`'s `empty`.
 - **Rejection.** [§1.4](#14-store-inputs)'s rejection and failure rules apply to every object
   read, and [§1.2](#12-input)'s **References stay in the file** to every range, within its
   object.
@@ -770,10 +770,9 @@ but its profile follows **Pins**, **Identity** and **Bounds** for the objects on
 **When an input is read as a store.** A profile says which of two forms it has, as the table of
 [§1.8](#18-files-read-as-stores) lists:
 
-- **Always:** every input is a file read as a store, and its mirror is a store IR even when the named
-  file is the only object.
+- **Always:** every input is a file read as a store, even when the named file is the only object.
 - **On demand:** an input whose bytes name no sibling is a file input ([§1.2](#12-input)): source 0
-  is `U`, and its mirror is a file IR. An input that names one is a file read as a store. So a file
+  is `U`, and its bytes are `refkv_source/file`. An input that names one is a file read as a store. So a file
   that names only itself, such as an OME-TIFF whose `TiffData` elements give its own file name, has
   the output it would have had if it named none. A zarrifier MAY read the named file again when it
   finds a sibling: requests are not part of the output.
@@ -821,7 +820,7 @@ whose format's writers do this says so, and for it a host that can list the stor
 (a local directory, or a store [§1.5](#15-listing-a-store) lists) resolves a key it finds absent, one
 segment at a time: the entry of the directory equal to the segment, else the only one equal to it
 ignoring case (by Unicode's simple case folding). The found key, not the written one, is the object's
-key, in the mirror and in its URL. Two such entries reject the input: `the <noun> "<key>" matches
+key, in the output and in its URL. Two such entries reject the input: `the <noun> "<key>" matches
 both "<a>" and "<b>"`. A host that cannot list (a plain web server) finds such a sibling absent, and
 the input is rejected as **Probing** says. This listing is the only one a file input is ever read
 with.
@@ -853,15 +852,16 @@ output's reference entries in the order of their keys, and number each object as
 appears. A plugin's output ([spec/layout.md](layout.md)) is numbered by the same rule
 ([spec/layout.md §4](layout.md#4-sealing-the-output)): it is sealed as an output without a plugin is.
 
-**Pins.** A sibling is pinned as source 0 of a file input is ([§1.2](#12-input)): a `size` pin, and
-an `etag` pin when every response received for it had an `ETag` with the same strong value. Every
-sibling is an object of the mirror's store IR ([conventions §8.9](conventions.md#89-stores)), at its
-key. What the profile read of it is **described in place**, so that a mirror records each file's own
-metadata as a single file's mirror does, and a sibling of which it read nothing is **referenced**.
-The root's source metadata records every sibling's key.
+**Pins.** A sibling, like every object of a file read as a store, is pinned with a `size` pin, its
+size ([§1.8](#18-files-read-as-stores), **Sources**); it has no `etag` pin, which only a file
+input's source 0 has ([§1.2](#12-input)). Every
+sibling is an object of the store, at its key, and its bytes are referenced as
+[conventions §8](conventions.md#8-the-sources-bytes) says: so the output records every sibling's
+key, at `refkv_source/objects/<k>`, in `refkv_source`'s `empty`, or at a chunk that references it
+whole.
 
-**Identity.** The size and the ETag pin the file a key named when the input was read, but do not say
-that it was the right file. Where a format records which files belong together, the profile MUST
+**Identity.** The size pin pins the file a key named when the input was read, but does not say that
+it was the right file. Where a format records which files belong together, the profile MUST
 read that record from each sibling and reject one that does not match, `the <noun> "<key>" is not
 part of this <set>`, rather than present another file's bytes as this image. CZI's `PrimaryFileGuid`
 and `FilePart` are such a record, as are, in the files one of its writers makes, each attachment
@@ -880,8 +880,7 @@ read of what it named:
 - **Depth:** documents that name documents (an XLEF that names an XLIF that names a LOF) go at most
   16 levels deep, the named file being level 1, else `budget: documents name documents more than 16
   levels deep`.
-- **Reads:** the budget of a store run holds, each object found adding to it as a listed one does
-  ([conventions §8.9](conventions.md#89-stores)). A profile reads from a sibling only the ranges its
+- **Reads:** the budget of a store run holds, each object found adding to it as a listed one does. A profile reads from a sibling only the ranges its
   document gives, and a document it reads whole has a size limit of its own.
 - **References** stay within their objects: every reference's `offset + length` is at most the
   `size` its object's pin records ([§1.2](#12-input), **References stay in the file**).
@@ -912,7 +911,7 @@ the ones its listing gives.
 | probes | which keys, in which batches; required or optional; what is recorded for a name that dangles; when a family ends |
 | identity | what is checked in each sibling and the rejection's message, or that the format records nothing |
 | order | first use ([§1.2](#12-input)), and what it makes source 0 or 1 when the document names it |
-| reads and mirror | the ranges read of each sibling, and how the mirror describes it |
+| reads | the ranges read of each sibling |
 
 ## 2. The Zarr layout
 
@@ -1072,7 +1071,7 @@ This section is informative. There are two maintained implementations:
   `js/conformance/zarrify.ts`.
 
 Every profile is the Rust core's (`rust/refkv-ir`: its parser or store
-format, its projection and the mirror), which both implementations drive;
+format and its projection), which both implementations drive;
 each host holds what it shares across profiles (`common`, and `store` for
 store inputs: the listing, the object reader and the JSON reader of
 [§1.4](#14-store-inputs)–[§1.6](#16-json-documents)).
@@ -1083,8 +1082,8 @@ a store whose listing has more than 100000 objects (counting every listed
 250 bytes of archive held in memory, and the listing takes one request per
 1000 keys, so the limit bounds the archive at about 25 MB and the listing at
 100 sequential requests. The same limit applies to a SAFE zip file's
-entries. The Python reference has no limit of its own beyond the store IR's 2^24 objects
-([conventions §8.9](conventions.md#89-stores)), past which every zarrifier rejects the store;
+entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
+rejects the store (`budget: more than 16777216 objects`);
 its run on a 470000-chunk OpenOrganelle level is recorded in
 `spec/history/virtualize/REVISIONS.md` (revision 12). Store profiles do not shard
 ([§2.1](#21-virtual-shards)): no store convention asks for shards.

@@ -493,8 +493,8 @@ Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/
 <h1>Part 1. The convention<a class="headerlink" href="#part-1-the-convention" title="Link to this heading">¶</a></h1>
 <p>This convention gives a layout to every HDF5 file whose structure the profile reads
 (<a class="reference internal" href="#checks">§8.3</a>). An object or attribute it cannot present is left out of the hierarchy and
-recorded (<a class="reference internal" href="#what-is-not-presented">§7.4</a>); its bytes stay in the IR mirror, from which the file
-is rebuilt.</p>
+recorded (<a class="reference internal" href="#what-is-not-presented">§7.4</a>); its bytes stay in the source’s, which the hierarchy
+references (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="layout">
 <h2>Layout<a class="headerlink" href="#layout" title="Link to this heading">¶</a></h2>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -522,9 +522,17 @@ is rebuilt.</p>
 <td><p>chunk</p></td>
 <td><p>a chunk of a dataset’s array (<a class="reference internal" href="#chunks">§3.2</a>): <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;/c</span></code> for a dataset of rank 0</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§7.3</a>)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p>the source metadata node: present when the input is read as a store (<a class="reference internal" href="#external-files">§8.6</a>) and a file it read is empty, its member <code class="docutils literal notranslate"><span class="pre">empty</span></code> (<a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p>a file input’s bytes, whole: the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the file’s size, present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0 (<a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p>a file read as a store: each file it read that no other entry references whole, and whose size is not 0 (<a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -543,6 +551,9 @@ is rebuilt.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;coords&gt;</span></code></p></td>
 <td><p>the chunk’s grid coordinates, in decimal, one key segment each</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code></p></td>
+<td><p>a file’s key, escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -550,7 +561,8 @@ is rebuilt.</p>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
 <p>The root, every dataset’s array and every group with source metadata declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>. Its CMO is:</p>
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has
+source metadata (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"6c006834-424b-451b-b786-f8c502ec32af"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/hdf5/schema.json"</span><span class="p">,</span>
@@ -1030,7 +1042,7 @@ reads a member of that name in: for an integer dataset the integer, exactly, wha
 magnitude (a float’s value when it is an integer, any other keeping the table’s form; an integer
 the dataset’s type does not have too, which xarray reads as it is), and for a float dataset the Base64 of the
 8 little-endian bytes of the value as a binary64. Every other attribute of netCDF-4’s, such as
-<code class="docutils literal notranslate"><span class="pre">scale_factor</span></code>, keeps the table’s form. The attribute’s bytes stay in the IR mirror.</p>
+<code class="docutils literal notranslate"><span class="pre">scale_factor</span></code>, keeps the table’s form. The attribute’s bytes stay in the source’s.</p>
 <p>A <strong>float value</strong> is the encoding Zarr v3 gives a fill value of the data type <code class="docutils literal notranslate"><span class="pre">float16</span></code>,
 <code class="docutils literal notranslate"><span class="pre">float32</span></code> or <code class="docutils literal notranslate"><span class="pre">float64</span></code> of the float’s size
 (<a class="reference external" href="https://zarr-specs.readthedocs.io/en/latest/v3/data-types/index.html#fill-value-list">Zarr v3 data types, permitted fill values</a>),
@@ -1062,6 +1074,9 @@ order of equal ones, until the rest fit.</p>
 </section>
 <section id="source-metadata">
 <span id="7-source-metadata"></span><h2>7. Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
+<p>Everything else the file holds is in its bytes, which the hierarchy references at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, or, for a file read as a store, its files’ under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="groups">
 <span id="71-groups"></span><h3>7.1 Groups<a class="headerlink" href="#groups" title="Link to this heading">¶</a></h3>
 <p>A group’s <code class="docutils literal notranslate"><span class="pre">hdf5</span></code> member:</p>
@@ -1131,17 +1146,6 @@ bitfields); <code class="docutils literal notranslate"><span class="pre">order</
 <code class="docutils literal notranslate"><span class="pre">other</span></code>); <code class="docutils literal notranslate"><span class="pre">base</span></code> and <code class="docutils literal notranslate"><span class="pre">members</span></code>, by name (enumerations); <code class="docutils literal notranslate"><span class="pre">base</span></code> (sequences); <code class="docutils literal notranslate"><span class="pre">dims</span></code> and <code class="docutils literal notranslate"><span class="pre">base</span></code>
 (arrays).</p>
 </section>
-<section id="the-ir-mirror">
-<span id="73-the-ir-mirror"></span><h3>7.3 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s IR mirror (<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>),
-whose elements are the IMS convention’s (<a class="reference internal" href="ims.html#elements"><span class="std std-ref">ims.md §5.2</span></a>): the superblock,
-the objects in canonical order and then those no path reaches in ascending address order, and the
-global heap collections that attributes and datasets of strings and records name. The walk
-(<a class="reference internal" href="#reading">§8.2</a>) reaches every object; every dataset’s storage (its chunks and contiguous
-data) is described whatever the IR’s room, <code class="docutils literal notranslate"><span class="pre">2^21</span> <span class="pre">+</span> <span class="pre">floor(size</span> <span class="pre">/</span> <span class="pre">8)</span></code> elements, presented or not,
-and the other structures while it lasts. Every byte no element claims is a gap: the mirror rebuilds
-the file.</p>
-</section>
 <section id="what-is-not-presented">
 <span id="74-what-is-not-presented"></span><h3>7.4 What is not presented<a class="headerlink" href="#what-is-not-presented" title="Link to this heading">¶</a></h3>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -1182,13 +1186,8 @@ the file.</p>
 </tbody>
 </table>
 </div>
-<p>Every byte of an object not presented is in the mirror, so the hierarchy loses none of the
-file: what it does not present it records, and the mirror rebuilds.</p>
-</section>
-<section id="equivalence">
-<span id="75-equivalence"></span><h3>7.5 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
+<p>Every byte of an object not presented is in the source’s bytes, which the hierarchy references, so
+the hierarchy loses none of the file: what it does not present it records.</p>
 </section>
 </section>
 </section>
@@ -1232,7 +1231,7 @@ profile’s input is read by that profile alone
 first offset <code class="docutils literal notranslate"><span class="pre">b</span></code> of the late signature (<a class="reference internal" href="#hdf5-profile">§8</a>), tested to the end of the file.
 No such offset rejects the input. Every address is relative to <code class="docutils literal notranslate"><span class="pre">b</span></code>: the byte at address <code class="docutils literal notranslate"><span class="pre">a</span></code> is
 the byte at offset <code class="docutils literal notranslate"><span class="pre">b</span> <span class="pre">+</span> <span class="pre">a</span></code>, and a range of source 0 is such an offset. The bytes before <code class="docutils literal notranslate"><span class="pre">b</span></code> are not
-read, and the IR mirror keeps them as a gap (<a class="reference internal" href="#the-ir-mirror">§7.3</a>).</p></li>
+read.</p></li>
 <li><p><strong>Data layouts</strong> of classes 0 (compact) and 1 (contiguous) and 2 (chunked, with any fill
 value) are read for every dataset; class 3 (virtual) is recognized and not read further, and the
 external data files message (type 0x07) is read as <a class="reference internal" href="#external-files">§8.6</a> says.</p></li>
@@ -1254,7 +1253,7 @@ no objects.</p></li>
 </ul>
 <p><strong>The walk</strong> reads every object that hard links reach from the root group, by level: each
 level’s objects (each object header, a group’s links, the attributes, a dataset’s messages and
-chunk index, as the IMS walk’s <code class="docutils literal notranslate"><span class="pre">visit</span></code>, <a class="reference internal" href="ims.html#the-walk"><span class="std std-ref">ims.md §5.3</span></a>) in one round, until
+chunk index, as the IMS walk’s <code class="docutils literal notranslate"><span class="pre">visit</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk">design/source-models/ims.md</a>) in one round, until
 a level is empty. Then each object is read again in canonical order by the rules above, which
 reject; then the storage of strings, references and records; then the collections.</p>
 </section>
@@ -1281,14 +1280,11 @@ all at once; an input that needs more than 4096 rounds is rejected (<code class=
 or records of at most 2^26 bytes (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">a</span> <span class="pre">dataset</span> <span class="pre">of</span> <span class="pre">strings</span> <span class="pre">or</span> <span class="pre">references</span> <span class="pre">of</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">67108864</span> <span class="pre">bytes</span></code>); at most 2^20 strings presented in all, and a presented dataset of strings
 within the first 2^20 strings of the string datasets whose elements the profile decodes, in
 canonical order, presented or not (<a class="reference internal" href="#the-description">§8.7</a>), as the profile reads no more
-(<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1048576</span> <span class="pre">strings</span></code>); the mirror’s rows
-(<a class="reference internal" href="../zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>); the references
+(<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">1048576</span> <span class="pre">strings</span></code>); the references
 (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>).</p></li>
 </ul>
 <p>These limits bound what is read without rejecting: the walk reads at most 4096 of the global
-heap collections that one object’s attributes name; the mirror describes at most
-<code class="docutils literal notranslate"><span class="pre">2^21</span> <span class="pre">+</span> <span class="pre">floor(size</span> <span class="pre">/</span> <span class="pre">8)</span></code> elements, as the IMS walk’s room
-(<a class="reference internal" href="ims.html#the-walk"><span class="std std-ref">ims.md §5.3</span></a>), the structures past it its gaps; and a node’s attributes
+heap collections that one object’s attributes name; and a node’s attributes
 take at most 2^16 bytes (<a class="reference internal" href="#attributes">§6</a>, <strong>Budget</strong>).</p>
 <p>No datatype that decodes, and no filter or layout, rejects the input: <a class="reference internal" href="#what-is-not-presented">§7.4</a>
 records those the profile does not present.</p>
@@ -1360,8 +1356,8 @@ with nothing rejected.</p>
 <tr class="row-even"><td><p>order</p></td>
 <td><p>first use</p></td>
 </tr>
-<tr class="row-odd"><td><p>reads and mirror</p></td>
-<td><p>the structures of a file a link names, as for the named file (<a class="reference internal" href="#reading">§8.2</a>), its mirror described in place; a file that only external storage names is not read, and is referenced</p></td>
+<tr class="row-odd"><td><p>reads</p></td>
+<td><p>the structures of a file a link names, as for the named file (<a class="reference internal" href="#reading">§8.2</a>); a file that only external storage names is not read, and is referenced</p></td>
 </tr>
 </tbody>
 </table>
@@ -1482,7 +1478,7 @@ object with these members:</p>
 <td><p>a dataset with an external data files message: its data’s ranges in its files, <code class="docutils literal notranslate"><span class="pre">[key,</span> <span class="pre">offset,</span> <span class="pre">length]</span></code> each, in the data’s order, or null unless every file is found and holds its range (<a class="reference internal" href="#external-files">§8.6</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">storage</span></code></p></td>
-<td><p>compact: the <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">length</span></code> of the layout message’s data. Contiguous: <code class="docutils literal notranslate"><span class="pre">address</span></code>, null for unallocated data, <code class="docutils literal notranslate"><span class="pre">offset</span></code>, its offset in the file, <code class="docutils literal notranslate"><span class="pre">length</span></code>, and <code class="docutils literal notranslate"><span class="pre">outside</span></code>, true for data past the file’s end. Chunked: <code class="docutils literal notranslate"><span class="pre">count</span></code>, its allocated chunks, <code class="docutils literal notranslate"><span class="pre">shortest</span></code>, the size of the smallest one no filter skipped, and <code class="docutils literal notranslate"><span class="pre">masked</span></code>, each chunk a filter skipped (a filter mask other than 0): <code class="docutils literal notranslate"><span class="pre">index</span></code>, its grid coordinates in row-major order, <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">mask</span></code>, and <code class="docutils literal notranslate"><span class="pre">adler</span></code>, the Adler-32 of its bytes where deflate alone skipped it (<a class="reference internal" href="#chunks">§3.2</a>). And <code class="docutils literal notranslate"><span class="pre">element</span></code>, the IR element of its chunks or contiguous data, where the IR holds one, and in a store run <code class="docutils literal notranslate"><span class="pre">object</span></code>, its file’s object</p></td>
+<td><p>compact: the <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">length</span></code> of the layout message’s data. Contiguous: <code class="docutils literal notranslate"><span class="pre">address</span></code>, null for unallocated data, <code class="docutils literal notranslate"><span class="pre">offset</span></code>, its offset in the file, <code class="docutils literal notranslate"><span class="pre">length</span></code>, and <code class="docutils literal notranslate"><span class="pre">outside</span></code>, true for data past the file’s end. Chunked: <code class="docutils literal notranslate"><span class="pre">count</span></code>, its allocated chunks, <code class="docutils literal notranslate"><span class="pre">shortest</span></code>, the size of the smallest one no filter skipped, and <code class="docutils literal notranslate"><span class="pre">masked</span></code>, each chunk a filter skipped (a filter mask other than 0): <code class="docutils literal notranslate"><span class="pre">index</span></code>, its grid coordinates in row-major order, <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">mask</span></code>, and <code class="docutils literal notranslate"><span class="pre">adler</span></code>, the Adler-32 of its bytes where deflate alone skipped it (<a class="reference internal" href="#chunks">§3.2</a>). And <code class="docutils literal notranslate"><span class="pre">element</span></code>, the IR element of its chunks or contiguous data (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/hdf5.md">design/source-models/hdf5.md</a>), where the IR holds one, and in a store run <code class="docutils literal notranslate"><span class="pre">object</span></code>, its file’s object</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dimension_scale</span></code></p></td>
 <td><p>the dataset’s <code class="docutils literal notranslate"><span class="pre">CLASS</span></code> and <code class="docutils literal notranslate"><span class="pre">NAME</span></code>, each where it is a fixed-length string attribute, to its first NUL</p></td>

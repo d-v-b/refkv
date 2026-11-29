@@ -507,8 +507,8 @@ Each N5 dataset becomes an array that reads the blocks with the
 (<code class="docutils literal notranslate"><span class="pre">codecs/n5_default</span></code>), and each chunk holds a whole block object, header
 included: the codec parses the header, so a block that is smaller than the
 block size (the truncated edge blocks Java N5 writes) or larger (padded
-ones) reads correctly. Every object of the container that is neither a
-node’s document nor a block is kept whole (<a class="reference internal" href="#other-objects">§6</a>).</p>
+ones) reads correctly. Every object of the container that is not a block
+is kept whole, the nodes’ documents among them (<a class="reference internal" href="#other-objects">§6</a>).</p>
 <section id="layout">
 <h2>Layout<a class="headerlink" href="#layout" title="Link to this heading">¶</a></h2>
 <p>The hierarchy’s entries (<a class="reference internal" href="../conventions.html#layout-tables"><span class="std std-ref">conventions §11.5</span></a>):</p>
@@ -592,20 +592,20 @@ node’s document nor a block is kept whole (<a class="reference internal" href=
 <td><p><a class="reference internal" href="#type-n5object"><code class="docutils literal notranslate"><span class="pre">N5Object</span></code></a></p></td>
 <td><p>each present chunk of the dataset at <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;</span></code> (<a class="reference internal" href="#chunks">§3.1</a>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the store’s IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.1</a>), a store IR’s, with <code class="docutils literal notranslate"><span class="pre">ir/held</span></code>: every entry under <code class="docutils literal notranslate"><span class="pre">refkv_source/</span></code> but those under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>. Under a root dataset, plain keys of the archive (<a class="reference internal" href="#other-objects">§6</a>)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>the source metadata node, when it has source metadata (<a class="reference internal" href="#other-objects">§6</a>). Under a root dataset, a plain key of the archive</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json#/attributes/refkv_zarrified/n5</span></code></p></td>
 <td><p>attribute</p></td>
-<td><p><a class="reference internal" href="#type-n5mirror"><code class="docutils literal notranslate"><span class="pre">N5Mirror</span></code></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata (<a class="reference internal" href="#the-ir-mirror">§5.1</a>)</p></td>
+<td><p><a class="reference internal" href="#type-n5listing"><code class="docutils literal notranslate"><span class="pre">N5Listing</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata (<a class="reference internal" href="#other-objects">§6</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
 <td><p>object</p></td>
 <td><p><a class="reference internal" href="#type-n5object"><code class="docutils literal notranslate"><span class="pre">N5Object</span></code></a></p></td>
-<td><p>each other object, kept whole (<a class="reference internal" href="#other-objects">§6</a>)</p></td>
+<td><p>each object that is not empty and not a present chunk’s, a node’s <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> or an other object, kept whole (<a class="reference internal" href="#other-objects">§6</a>, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -625,7 +625,7 @@ node’s document nor a block is kept whole (<a class="reference internal" href=
 <td><p>a chunk key’s indexes below its dataset (<a class="reference internal" href="#chunks">§3.1</a>), <code class="docutils literal notranslate"><span class="pre">i0/i1/…/i(n−1)</span></code>, each in decimal without leading zeros; it stands for <code class="docutils literal notranslate"><span class="pre">n</span></code> segments</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code></p></td>
-<td><p>the other object’s key, its last segment escaped (<a class="reference internal" href="#other-objects">§6</a>); it stands for one or more segments</p></td>
+<td><p>the object’s key, its last segment escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); it stands for one or more segments</p></td>
 </tr>
 </tbody>
 </table>
@@ -633,9 +633,10 @@ node’s document nor a block is kept whole (<a class="reference internal" href=
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with its source
-metadata (<a class="reference internal" href="#source-metadata">§5</a>), if it has any, as the member <code class="docutils literal notranslate"><span class="pre">&quot;n5&quot;</span></code>. Every other
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with its source
+metadata (<a class="reference internal" href="#source-metadata">§5</a>), if it has any, as the member <code class="docutils literal notranslate"><span class="pre">&quot;n5&quot;</span></code>, and so does
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has source metadata (<a class="reference internal" href="#other-objects">§6</a>). Every other
 node that has source metadata (<a class="reference internal" href="#source-metadata">§5</a>) declares it with <code class="docutils literal notranslate"><span class="pre">{&quot;n5&quot;:</span> <span class="pre">S}</span></code>.
 Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
@@ -647,8 +648,6 @@ Its CMO is:</p>
 <span class="p">}</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata also holds the recorded ignored keys
-(<a class="reference internal" href="#the-ir-mirror">§5.1</a>).</p>
 </section>
 <section id="nodes">
 <span id="2-nodes"></span><h2>2. Nodes<a class="headerlink" href="#nodes" title="Link to this heading">¶</a></h2>
@@ -1271,8 +1270,7 @@ the object</p>
 <p>where each member is present only when its value is not empty, and
 the node has source metadata only when <code class="docutils literal notranslate"><span class="pre">S</span></code> has a member. An implicit group,
 which has no document, has none. Each node’s document is also kept whole,
-byte for byte, with the store’s listing, on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the store’s <strong>IR
-mirror</strong> (<a class="reference internal" href="#the-ir-mirror">§5.1</a>).</p>
+byte for byte, under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> (<a class="reference internal" href="#other-objects">§6</a>).</p>
 <p><span id="type-n5node"></span><strong><code class="docutils literal notranslate"><span class="pre">N5Node</span></code></strong>, a node’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1344,119 +1342,8 @@ with no fraction and no exponent) is kept exactly, every digit, beyond
 value, and a number whose binary64 value is infinite still rejects the
 input. Where <a class="reference internal" href="#datasets">§3</a> and <a class="reference internal" href="#multiscale-images">§4</a> use a number (a size, a level, a scale), they use
 its binary64 value.</p>
-<section id="the-ir-mirror">
-<span id="51-the-ir-mirror"></span><h3>5.1 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the store’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>): its table, from which every
-node’s <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> is rebuilt byte for byte and the listing (every
-object’s key and size) is read back, and its view, <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>. Its
-source metadata is <code class="docutils literal notranslate"><span class="pre">{&quot;ir&quot;:</span> <span class="pre">I,</span> <span class="pre">&quot;ignored&quot;:</span> <span class="pre">K}</span></code> (not a node’s <code class="docutils literal notranslate"><span class="pre">S</span></code> of <a class="reference internal" href="#source-metadata">§5</a>): <code class="docutils literal notranslate"><span class="pre">I</span></code> the mirror’s
-description (<a class="reference internal" href="../conventions.html#the-table"><span class="std std-ref">conventions §8.2</span></a>, with
-<code class="docutils literal notranslate"><span class="pre">objects</span></code>), and <code class="docutils literal notranslate"><span class="pre">K</span></code> the recorded ignored keys of
-<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a> in ascending order of their UTF-8
-bytes, present only when there is one (they are not objects, so the IR does
-not hold them). The IR’s elements (the N5 <strong>source model</strong>) are below:
-the documents the profile reads are held, and every other object (blocks,
-other objects, documents it does not read) is referenced, or empty.</p>
-<p><span id="type-n5mirror"></span><strong><code class="docutils literal notranslate"><span class="pre">N5Mirror</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata: a
-<a class="reference internal" href="../conventions.html#type-mirror"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Mirror</span></code></span></a> with these members, and no <code class="docutils literal notranslate"><span class="pre">empty_dirs</span></code>:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>member</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>presence</p></th>
-<th class="head"><p>value</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ir</span></code></p></td>
-<td><p><a class="reference internal" href="../conventions.html#type-irdescription"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">IrDescription</span></code></span></a></p></td>
-<td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">I</span></code>, the mirror’s description, a store IR’s, with <code class="docutils literal notranslate"><span class="pre">objects</span></code> (<a class="reference internal" href="../conventions.html#the-table"><span class="std std-ref">conventions §8.2</span></a>, <a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">§8.9</span></a>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
-<td><p>array of string</p></td>
-<td><p>optional</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">K</span></code>, the recorded ignored keys of <a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>, in ascending order of their UTF-8 bytes; present only when there is one</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-<section id="elements">
-<span id="52-elements"></span><h3>5.2 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>; the root and the
-directories are the listing’s (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>),
-so the path of an object is its key, each segment named by that section’s
-rule. <code class="docutils literal notranslate"><span class="pre">&lt;D&gt;</span></code> is a node’s path (<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> for the root), <code class="docutils literal notranslate"><span class="pre">&lt;m&gt;</span></code> a member’s name and
-<code class="docutils literal notranslate"><span class="pre">&lt;o&gt;</span></code> a decimal name index.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the store’s root directory (no extent)</p></td>
-</tr>
-<tr class="row-odd"><td><p>a directory’s path</p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>each directory of the store (no extent)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;D&gt;/attributes.json</span></code></p></td>
-<td><p>object</p></td>
-<td><p></p></td>
-<td><p>the document of a node (an explicit group or a dataset, <a class="reference internal" href="#nodes">§2</a>): held, extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">s)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;D&gt;/attributes.json/&lt;m&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code></p></td>
-<td><p>the value of the document’s top-level member named <code class="docutils literal notranslate"><span class="pre">&lt;m&gt;</span></code> (below), its bytes as written: the member’s JSON text</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;D&gt;/attributes.json/gaps/&lt;o&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>the rest of the document at offset <code class="docutils literal notranslate"><span class="pre">&lt;o&gt;</span></code>: braces, member names, colons, commas and whitespace (the whole document when it has no member)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;D&gt;/attributes.json/json</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[s]</span></code></p></td>
-<td><p>in place of the members and gaps, the whole document, when it has more than 4096 top-level members (so that a document’s rows stay few)</p></td>
-</tr>
-<tr class="row-even"><td><p>any other key</p></td>
-<td><p>object</p></td>
-<td><p></p></td>
-<td><p>every other object: a block, an other object (<a class="reference internal" href="#other-objects">§6</a>), a candidate’s document that is not read (<a class="reference internal" href="#nodes">§2</a>); referenced (one leaf, its whole source) when its size is not 0, empty otherwise</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p><strong>Members.</strong> A document’s top-level members are its values’ elements in the
-order the document writes them, a member written twice being two elements
-(the hierarchy reads the last, <a class="reference internal" href="../zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a>). They are named by
-the rule of <a class="reference internal" href="nd2.html#elements"><span class="std std-ref">ND2 §5.3</span></a>, with <code class="docutils literal notranslate"><span class="pre">gaps</span></code> and <code class="docutils literal notranslate"><span class="pre">json</span></code> the fixed
-names: among the members, in order, one whose name <code class="docutils literal notranslate"><span class="pre">t</span></code> is not empty, holds no
-<code class="docutils literal notranslate"><span class="pre">/</span></code> or <code class="docutils literal notranslate"><span class="pre">~</span></code>, is neither <code class="docutils literal notranslate"><span class="pre">gaps</span></code> nor <code class="docutils literal notranslate"><span class="pre">json</span></code> and is the first with name <code class="docutils literal notranslate"><span class="pre">t</span></code> is named <code class="docutils literal notranslate"><span class="pre">t</span></code>, with no
-name index; any other is named <code class="docutils literal notranslate"><span class="pre">t</span></code> with <code class="docutils literal notranslate"><span class="pre">%</span></code>, <code class="docutils literal notranslate"><span class="pre">/</span></code> and <code class="docutils literal notranslate"><span class="pre">~</span></code> percent-encoded,
-then <code class="docutils literal notranslate"><span class="pre">~</span></code>, with the number of earlier members named <code class="docutils literal notranslate"><span class="pre">t</span></code> as its name index. A
-name read from an escape that leaves a surrogate unpaired has U+FFFD in
-place of that surrogate (the bytes of the document keep the escape). The
-view (<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>) shows each member whose
-value is at most 1024 bytes as its JSON text, a string.</p>
-</section>
-<section id="equivalence">
-<span id="53-equivalence"></span><h3>5.3 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one store are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
+<p>Everything else the store holds is in its objects’ bytes, which the hierarchy references under
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> (<a class="reference internal" href="#other-objects">§6</a>, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="other-objects">
 <span id="6-other-objects"></span><h2>6. Other objects<a class="headerlink" href="#other-objects" title="Link to this heading">¶</a></h2>
@@ -1468,38 +1355,54 @@ size. Among them are READMEs and other files a writer put next to the
 data, the objects of directories that are not nodes, the objects under a
 dataset that are not chunk keys, and a dataset nested in a dataset (its
 <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> and its blocks), which is not a node (<a class="reference internal" href="#nodes">§2</a>). Each is kept
-whole: the hierarchy has the key <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, where <code class="docutils literal notranslate"><span class="pre">k</span></code> is the
-object’s key, escaped, and its bytes are the object’s. (An empty object
-holds nothing, and has no key: the mirror’s listing has it, <a class="reference internal" href="#the-ir-mirror">§5.1</a>.)</p>
-<p><strong>Escaping.</strong> A last segment that a Zarr reader would take for a node’s
-document must not end a key under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>: when the last
-segment of <code class="docutils literal notranslate"><span class="pre">k</span></code> is <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> or <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> followed by any
-number (zero included) of <code class="docutils literal notranslate"><span class="pre">~</span></code>, one <code class="docutils literal notranslate"><span class="pre">~</span></code> is appended to it. So <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>
-is kept at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/zarr.json~</span></code>, <code class="docutils literal notranslate"><span class="pre">a/.zgroup</span></code> at
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/a/.zgroup~</span></code>, and <code class="docutils literal notranslate"><span class="pre">zarr.json~</span></code> at
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/zarr.json~~</span></code>. The escape is one to one: a key whose
-last segment is one of these names followed by at least one <code class="docutils literal notranslate"><span class="pre">~</span></code> is the
-object’s key with one <code class="docutils literal notranslate"><span class="pre">~</span></code> removed, and every other key is the object’s.
-No Zarr v3 or Zarr v2 reader then opens a node under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p>
+whole, and so is the <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> of each node: the hierarchy has the key
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, where <code class="docutils literal notranslate"><span class="pre">k</span></code> is the object’s key, escaped as
+<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says, and its bytes are the object’s. (An
+empty object holds nothing, and has no key: <code class="docutils literal notranslate"><span class="pre">empty</span></code> names it, below.)</p>
+<p><strong>Escaping.</strong> <code class="docutils literal notranslate"><span class="pre">k</span></code>’s last segment is escaped as <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says.</p>
 <p><strong>Empty objects.</strong> The <strong>empty objects</strong> are the store’s objects of size
-0, the empty chunk objects (<a class="reference internal" href="#chunks">§3.1</a>) among them. They are objects of the
-mirror’s listing (<a class="reference internal" href="#the-ir-mirror">§5.1</a>), with no extent, and have no key in
-the hierarchy; the recorded <strong>ignored keys</strong> of
-<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a> are the member
-<code class="docutils literal notranslate"><span class="pre">ignored</span></code> of <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata.</p>
-<p><strong><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</strong> The hierarchy always has <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the mirror. When
-the root is a group, it is the group <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, a child of the root (the
+0, the empty chunk objects (<a class="reference internal" href="#chunks">§3.1</a>) among them. They have no key in
+the hierarchy, and their keys are the member <code class="docutils literal notranslate"><span class="pre">empty</span></code> of <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata; the
+recorded <strong>ignored keys</strong> of
+<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a> are its member
+<code class="docutils literal notranslate"><span class="pre">ignored</span></code>.</p>
+<p><strong><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>.</strong> When <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata has a member, and the root is a group,
+the hierarchy has the group <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, a child of the root (the
 source metadata node of <a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>), whose
 <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> is <code class="docutils literal notranslate"><span class="pre">{&quot;zarr_format&quot;:</span> <span class="pre">3,</span> <span class="pre">&quot;node_type&quot;:</span> <span class="pre">&quot;group&quot;,</span> <span class="pre">&quot;attributes&quot;:</span> <span class="pre">A}</span></code>,
-<code class="docutils literal notranslate"><span class="pre">A</span></code> declaring the convention (<a class="reference internal" href="#declaration">§1</a>) with the source metadata of
-<a class="reference internal" href="#the-ir-mirror">§5.1</a>; the mirror’s groups and arrays, and the other objects’
-keys, are below it, and the directories between it and the objects are not
+<code class="docutils literal notranslate"><span class="pre">A</span></code> declaring the convention (<a class="reference internal" href="#declaration">§1</a>) with the source metadata
+<a class="reference internal" href="#type-n5listing"><code class="docutils literal notranslate"><span class="pre">N5Listing</span></code></a> (not a node’s <code class="docutils literal notranslate"><span class="pre">S</span></code> of <a class="reference internal" href="#source-metadata">§5</a>); the objects’ keys
+are below it, and the directories between it and the objects are not
 nodes and have no <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>. A hierarchy that then has a node (<a class="reference internal" href="#nodes">§2</a>) at
 the path <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, or below it, is rejected, since its keys would mix
 with these. When the root is an array, which can have no children, the
-same keys (the mirror’s documents and arrays, and the objects’ keys) are
+same keys (<code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code> and the objects’ keys) are
 plain keys of the archive under <code class="docutils literal notranslate"><span class="pre">refkv_source/</span></code>, which a Zarr reader that
 opens the root never reads as nodes.</p>
+<p><span id="type-n5listing"></span><strong><code class="docutils literal notranslate"><span class="pre">N5Listing</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>member</p></th>
+<th class="head"><p>type</p></th>
+<th class="head"><p>presence</p></th>
+<th class="head"><p>value</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">empty</span></code></p></td>
+<td><p>array of string</p></td>
+<td><p>optional</p></td>
+<td><p>the keys of the empty objects, in ascending order of their UTF-8 bytes; present only when there is one</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
+<td><p>array of string</p></td>
+<td><p>optional</p></td>
+<td><p>the recorded ignored keys of <a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>, in ascending order of their UTF-8 bytes; present only when there is one</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 </section>
 <section id="example">
 <span id="7-example"></span><h2>7. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1627,8 +1530,7 @@ opens the root never reads as nodes.</p>
 (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>). The store is listed (<a class="reference internal" href="../zarrify.html#listing-a-store"><span class="std std-ref">§1.5</span></a>), and its documents are read as JSON
 (<a class="reference internal" href="../zarrify.html#json-documents"><span class="std std-ref">§1.6</span></a>): the <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> of each candidate of
 <a class="reference internal" href="#nodes">the convention §2</a>, which MUST be a
-JSON object. They are read in rounds
-(<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>, producers): each round is
+JSON object. They are read in rounds: each round is
 every candidate not read yet whose candidates above it are read and are
 groups, read concurrently, each document once and whole; a candidate inside
 a dataset is never read. Their integer literals are kept exactly where the convention
@@ -1647,15 +1549,14 @@ rejected, or that something MUST hold and it does not.</p>
 object of size 0 has no entry, and its key is one of <a class="reference internal" href="#other-objects">the convention §6</a>’s
 empty objects’ keys. The block’s header is not read: the output
 depends only on the keys and sizes in the listing.</p>
-<p>Every other object of <a class="reference internal" href="#other-objects">the convention §6</a>
-is referenced whole in the same way, by an entry under the key
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> (with a <code class="docutils literal notranslate"><span class="pre">~</span></code> appended when <a class="reference internal" href="#other-objects">the convention §6</a>
+<p>Every other object, and every node’s <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code>, is referenced whole in the same way
+(<a class="reference internal" href="#other-objects">the convention §6</a>), by an entry under the key
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> (with a <code class="docutils literal notranslate"><span class="pre">~</span></code> appended when <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>
 escapes <code class="docutils literal notranslate"><span class="pre">k</span></code>’s last segment) whose <code class="docutils literal notranslate"><span class="pre">url</span></code> source is the URL of the object <code class="docutils literal notranslate"><span class="pre">k</span></code>
 (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>). (This is the one place where an entry’s key is not its object’s
 key; <a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>’s rules otherwise apply: the sources are in ascending order of
 their entries’ keys, each entry referencing its object’s whole range.)
-The documents under <code class="docutils literal notranslate"><span class="pre">refkv_source/</span></code> (the mirror’s, <a class="reference internal" href="#the-ir-mirror">the convention §5.1</a>)
-are deflated and, like the chunks, not among the documents a reader fetches
+<code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code> is, like the chunks, not among the documents a reader fetches
 when it opens the archive (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>).</p>
 </section>
 <section id="the-description">
@@ -1683,7 +1584,7 @@ listing. It is a JSON object with these members:</p>
 <td><p>each node (<a class="reference internal" href="#nodes">the convention §2</a>), in the order the parser read them (by depth, then path): <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code> (<code class="docutils literal notranslate"><span class="pre">dataset</span></code>, a document with a member <code class="docutils literal notranslate"><span class="pre">dimensions</span></code>, or <code class="docutils literal notranslate"><span class="pre">group</span></code>), and <code class="docutils literal notranslate"><span class="pre">json</span></code>, its <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> as parsed, as text (its integers and strings as written, its members in order)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">documents</span></code></p></td>
-<td><p>the keys of the documents the IR holds (<a class="reference internal" href="#elements">the convention §5.2</a>), in the order of <code class="docutils literal notranslate"><span class="pre">nodes</span></code></p></td>
+<td><p>the keys of the documents the IR holds (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/n5.md#elements">N5’s source model</a>), in the order of <code class="docutils literal notranslate"><span class="pre">nodes</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
 <td><p>the keys the listing ignored (<a class="reference internal" href="#other-objects">the convention §6</a>), where there are any</p></td>
@@ -1722,7 +1623,7 @@ summary, with these members:</p>
 <td><p>the store’s objects</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">otherObjects</span></code></p></td>
-<td><p>the entries under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code></p></td>
+<td><p>the other objects (<a class="reference internal" href="#other-objects">the convention §6</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">images</span></code></p></td>
 <td><p>the recognized groups, each <code class="docutils literal notranslate"><span class="pre">{&quot;path&quot;,</span> <span class="pre">&quot;convention&quot;}</span></code></p></td>
@@ -1738,9 +1639,6 @@ summary, with these members:</p>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
 <td><p>from the Rust core: the IR’s elements</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">folded</span></code></p></td>
-<td><p>from the Rust core: what the mirror’s table folded</p></td>
 </tr>
 </tbody>
 </table>

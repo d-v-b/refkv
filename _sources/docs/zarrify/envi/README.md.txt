@@ -28,8 +28,8 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
   index to cut it by; a header offset is then counted in the inflated bytes, as GDAL counts it,
   and skipped by a `refkv.skip` codec.
 - **Header:** every field, as written (wavelengths, FWHM, band names, map info, a braced value
-  with its line ends), and every comment, under `refkv_zarrified.envi`. The header file is held
-  in the archive, and the data file described on `refkv_source` by the Rust core's IR mirror.
+  with its line ends), and every comment, under `refkv_zarrified.envi`. The header file, and the
+  data file where no chunk references it whole, are referenced under `refkv_source/objects/`.
 
 The image has scale 1 and no translation: `map info` and `projection info` are recorded, not
 applied, and the wavelengths are not made a coordinate yet.

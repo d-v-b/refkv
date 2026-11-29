@@ -510,7 +510,7 @@ refkv’s own layout’s; it drops what <code class="docutils literal notranslat
 …) with its header cards as attributes, presents an ENVI raster in its file’s axis order
 (<code class="docutils literal notranslate"><span class="pre">band</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">x</span></code> as the interleave orders them) under its data file’s name, gives a Zarr v2
 array its <code class="docutils literal notranslate"><span class="pre">_ARRAY_DIMENSIONS</span></code> as <code class="docutils literal notranslate"><span class="pre">dimension_names</span></code>, and writes no refkv declarations and no
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> mirror. It runs without the <code class="docutils literal notranslate"><span class="pre">layouts</span></code> extra. Its option <code class="docutils literal notranslate"><span class="pre">{&quot;nonfinite&quot;:</span> <span class="pre">&quot;text&quot;}</span></code>
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>. It runs without the <code class="docutils literal notranslate"><span class="pre">layouts</span></code> extra. Its option <code class="docutils literal notranslate"><span class="pre">{&quot;nonfinite&quot;:</span> <span class="pre">&quot;text&quot;}</span></code>
 writes a NaN or infinite attribute as text (<code class="docutils literal notranslate"><span class="pre">&quot;NaN&quot;</span></code>) rather than the bare token zarr-python
 writes. Each profile’s module of the package lists where it keeps refkv’s presentation because
 VirtualiZarr’s is a defect, such as <code class="docutils literal notranslate"><span class="pre">phony_dim_&lt;axis&gt;</span></code> names that give one dimension two sizes
@@ -528,7 +528,7 @@ VirtualiZarr’s is a defect, such as <code class="docutils literal notranslate"
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Bare</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""refkv's image layout, without refkv's declarations, the IR mirror or dataset layouts."""</span>
+<span class="w">    </span><span class="sd">"""refkv's image layout, without refkv's declarations, `refkv_source` or dataset layouts."""</span>
 
     <span class="n">name</span> <span class="o">=</span> <span class="s2">"acme.bare"</span>  <span class="c1"># &lt;distribution&gt;.&lt;layout&gt;</span>
     <span class="n">formats</span> <span class="o">=</span> <span class="s2">"*"</span>  <span class="c1"># every file and store profile; or {"tiff": {0}, "hdf5": {0}, "zarr2": {0}}</span>
@@ -538,7 +538,7 @@ VirtualiZarr’s is a defect, such as <code class="docutils literal notranslate"
 
     <span class="k">def</span><span class="w"> </span><span class="nf">write</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">inputs</span><span class="p">,</span> <span class="n">options</span><span class="p">):</span>
         <span class="p">[</span><span class="n">parsed</span><span class="p">]</span> <span class="o">=</span> <span class="n">inputs</span>  <span class="c1"># a zarrify call gives one input</span>
-        <span class="k">return</span> <span class="n">project</span><span class="p">(</span><span class="n">parsed</span><span class="p">)</span><span class="o">.</span><span class="n">entries</span><span class="p">(</span><span class="n">declarations</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">mirror</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">datasets</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">project</span><span class="p">(</span><span class="n">parsed</span><span class="p">)</span><span class="o">.</span><span class="n">entries</span><span class="p">(</span><span class="n">declarations</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">datasets</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">write</span></code> returns the output’s entries, keys from its root: bytes (documents among them) and
@@ -571,16 +571,16 @@ without a plugin, with every layout the format has: <code class="docutils litera
 <code class="docutils literal notranslate"><span class="pre">pr.array_entries(path)</span></code> (a document and its chunks), <code class="docutils literal notranslate"><span class="pre">pr.entries(prefix)</span></code>,
 <code class="docutils literal notranslate"><span class="pre">pr.attributes(path)</span></code> (without refkv’s declarations) and <code class="docutils literal notranslate"><span class="pre">pr.source_metadata(path)</span></code> (what refkv
 read of the node’s header). <code class="docutils literal notranslate"><span class="pre">copy(pr,</span> <span class="pre">path,</span> <span class="pre">order=...)</span></code> copies an array, transposed if you ask;
-<code class="docutils literal notranslate"><span class="pre">pr.entries(&quot;refkv_source/&quot;)</span></code> keeps the IR mirror, so that the source can be rebuilt from the
-output; <code class="docutils literal notranslate"><span class="pre">pr.elements(path)</span></code> says which IR elements an array’s chunks read. refkv makes this
+<code class="docutils literal notranslate"><span class="pre">pr.entries(&quot;refkv_source/&quot;)</span></code> keeps the references to the source’s bytes, from which a reader
+reads what the output does not present; <code class="docutils literal notranslate"><span class="pre">pr.elements(path)</span></code> says which IR elements an array’s chunks read. refkv makes this
 output the first time a plugin asks, and not at all for one that never does.</p></li>
 <li><p><strong>The routines</strong> of <code class="docutils literal notranslate"><span class="pre">refkv.zarrify.coding</span></code> turn a format’s coding parameters into the codecs and
 data type refkv writes, by the code refkv’s profiles call: <code class="docutils literal notranslate"><span class="pre">tiff_codecs(tiff_tags(parsed,</span> <span class="pre">i),</span> <span class="pre">...)</span></code> gives a TIFF IFD’s codecs, predictors and packed samples included, so that a plugin does
 not redo the step most likely to go silently wrong.</p></li>
 </ul>
 <p>Every reference refkv writes is checked to lie within a source refkv opened.</p>
-<p><code class="docutils literal notranslate"><span class="pre">pr.entries(...)</span></code> gives a <code class="docutils literal notranslate"><span class="pre">Written</span></code>, which carries the placement of each entry it keeps (the IR
-mirror’s documents are not read at open, say). Build the output in a <code class="docutils literal notranslate"><span class="pre">Written</span></code>
+<p><code class="docutils literal notranslate"><span class="pre">pr.entries(...)</span></code> gives a <code class="docutils literal notranslate"><span class="pre">Written</span></code>, which carries the placement of each entry it keeps (<code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code>
+is not read at open, say). Build the output in a <code class="docutils literal notranslate"><span class="pre">Written</span></code>
 (<code class="docutils literal notranslate"><span class="pre">out</span> <span class="pre">=</span> <span class="pre">Written();</span> <span class="pre">out</span> <span class="pre">|=</span> <span class="pre">pr.entries(&quot;refkv_source/&quot;)</span></code>) to keep them; a plain <code class="docutils literal notranslate"><span class="pre">dict</span></code> loses them,
 and every Zarr document in it is read at open.</p>
 </section>

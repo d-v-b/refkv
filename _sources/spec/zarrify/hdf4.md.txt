@@ -24,7 +24,8 @@ This version covers the first two steps of the plan's order of work
 (design/plans/hdf4.md, in [#326](https://github.com/d-v-b/refkv/pull/326)): the SD interface's datasets of numbers and of
 text, their attributes, the writer's Vdata tables, and the writer's Vgroups. Raster images, external
 elements and the codecs other than deflate are listed with a reason
-([§8.4](#84-what-is-not-presented)), and their bytes stay in the IR mirror.
+([§8.4](#84-what-is-not-presented)), and their bytes stay in the file's, which the hierarchy
+references ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 Like HDF5's, HDF4's datasets are not images: the hierarchy holds no OME-NGFF metadata.
 
@@ -39,7 +40,7 @@ Like HDF5's, HDF4's datasets are not images: the hierarchy holds no OME-NGFF met
 | `<path>/zarr.json` | array | a scientific dataset at its canonical path ([§3](#3-datasets)), with its source metadata ([§8.2](#82-datasets)) |
 | `<path>/zarr.json` | array or group | a table the writer made, at its canonical path ([§4](#4-tables)): an array of its records, or a group of an array per field |
 | `<path>/c/<coords>`, `<path>/c` | chunk | a chunk of a dataset's or table's array ([§3.2](#32-chunks), [§4](#4-tables)): `<path>/c` for a dataset of text of rank 1 |
-| `refkv_source/**` | subtree | the IR mirror ([§8.3](#83-the-ir-mirror)) |
+| `refkv_source/file` | object | the file's bytes, whole: the reference `(0, 0, Z)`, `Z` the file's size, present when `Z` is not 0 ([the source's entries](../conventions.md#table-source)) |
 
 | placeholder | value |
 |---|---|
@@ -49,7 +50,7 @@ Like HDF5's, HDF4's datasets are not images: the hierarchy holds no OME-NGFF met
 ## 1. Declaration
 
 The root, every dataset's array and every group declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), and so does `refkv_source`. Its CMO is:
+([conventions §11.2](../conventions.md#112-declaration)). Its CMO is:
 
 ```json
 {
@@ -326,6 +327,9 @@ interlace 0 whose records the file holds (`attribute`).
 
 ## 8. Source metadata
 
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+
 ### 8.1 Groups
 
 A group's `hdf4` member:
@@ -364,21 +368,6 @@ value); `interlace`; `records`, its record count; `fields`, each field's `{"name
 field's attributes as JSON, by the field's name, when it has any; and `attributes` and
 `unpresented_attributes` as a group's.
 
-### 8.3 The IR mirror
-
-`refkv_source` is the file's IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-Its elements:
-
-| path | kind | what |
-|---|---|---|
-| `magic` | value, `bytes[4]` | the magic number |
-| `descriptors/<k>` | value | the `k`-th descriptor block of the chain, from 0: `{count:>i2,next:>u4,descriptors:{tag:>u2,ref:>u2,offset:>u4,length:>u4}[count]}` |
-| `elements/<tag>/<ref>` | value or data | every element a descriptor describes with a length of at least 1: a value (`bytes[n]`; a number type `{version:u1,type:u1,width:u1,class:u1}`) when the profile reads it ([§9.2](#92-reading)), else data whose form is `{"recipe": [["src", 0, null]]}` |
-| `gaps/<offset>` | gap | bytes no element claims |
-
-Two descriptors whose elements overlap are an element and an alias of it. Every byte no element
-claims is a gap: the mirror rebuilds the file.
-
 ### 8.4 What is not presented
 
 | reason | what |
@@ -391,13 +380,8 @@ claims is a gap: the mirror rebuilds the file.
 | `version`, `datatype`, `fields`, `byte_order` | a table's ([§4](#4-tables)) |
 | `object` | any other member of a group: a raster image, a palette, an annotation, an interface's Vgroup |
 
-Every byte of an object not presented is in the mirror, so the hierarchy loses none of the file:
-what it does not present it records, and the mirror rebuilds.
-
-### 8.5 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Every byte of an object not presented is in the file's bytes, which the hierarchy references, so
+the hierarchy loses none of the file: what it does not present it records.
 
 ### 8.6 What the layout does not express
 
@@ -409,7 +393,7 @@ This section is informative.
   both coordinate variables and groups.
 - **HDF-EOS2 geolocation** ([§6](#6-hdf-eos2)), which a later layout may turn into coordinates.
 - **The SD interface's dimension metadata**: a dimension Vgroup's own attributes and Vdatas, and the
-  record count the `UDim0.0` Vgroup keeps for a netCDF file, are in the mirror only.
+  record count the `UDim0.0` Vgroup keeps for a netCDF file, are in the file's bytes only.
 
 # Part 2. The profile
 
@@ -446,8 +430,8 @@ The profile reads in rounds, each the reads that what was read so far calls for,
    cover the element's length (one round per table), the records of each attribute Vdata and chunk
    table, with the blocks that hold them, and each chunk's header.
 
-An element is read as its descriptor gives it, its offset and length exactly, and held in the IR
-mirror ([§8.3](#83-the-ir-mirror)). The data of a dataset is never read.
+An element is read as its descriptor gives it, its offset and length exactly. The data of a
+dataset is never read.
 
 Structures:
 
@@ -567,7 +551,7 @@ A dataset is an object:
 | `number_type` | its number type element (tag 106): `version`, `type`, `width` and `class`; null without one |
 | `dimension_sizes` | the sizes its dimension record (tag 701) gives; null without one |
 | `data` | its data's storage (below) |
-| `element` | the IR element that keys its stored array ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), its `Var0.0` Vgroup's; null where the parse describes none |
+| `element` | the IR element ([design/source-models/hdf4.md](../../design/source-models/hdf4.md)) that keys its stored array ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), its `Var0.0` Vgroup's; null where the parse describes none |
 
 A storage is null where no descriptor describes the element, else an object with `kind`:
 

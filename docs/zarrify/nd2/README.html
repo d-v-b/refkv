@@ -519,13 +519,11 @@ stage matrix, when the image is calibrated.</p></li>
 significant bits.</p></li>
 <li><p><strong>Metadata:</strong> the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.nd2</span></code> holds the file’s signature
 and its decoded metadata chunks (image attributes, experiment, picture
-metadata, text info and the like) that fit the root’s budget. Everything
-else is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s IR mirror
-(<a class="reference internal" href="../../../spec/conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>): a
-table under <code class="docutils literal notranslate"><span class="pre">refkv_source/ir/</span></code> that accounts for every byte of the file
-(every chunk, the chunk map, the frames and their timestamps, padding), so
-that the file can be rebuilt from it and the file’s bytes, and a JSON view
-of it under <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>.</p></li>
+metadata, text info and the like) that fit the root’s budget. The archive
+references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../../../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), so
+everything else (every chunk, the chunk map, the frames’ timestamps) is read
+from the file itself.</p></li>
 </ul>
 </section>
 <section id="try-it">
@@ -538,19 +536,17 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 <p>The outputs below were recorded at spec/zarrify.md revision 16
 (<a class="reference internal" href="../README.html#formats"><span class="std std-ref">overview</span></a>). The summary line now also has the
 members <code class="docutils literal notranslate"><span class="pre">planner</span></code> (the read planner’s counts of batches, ranges and
-requests), <code class="docutils literal notranslate"><span class="pre">elements</span></code> (the size of the file’s IR) and <code class="docutils literal notranslate"><span class="pre">folded</span></code> (how the
-mirror’s table was folded), shown as <code class="docutils literal notranslate"><span class="pre">…</span></code> here: their values were not
-measured again.</p>
+requests) and <code class="docutils literal notranslate"><span class="pre">elements</span></code> (the size of the file’s IR), shown as <code class="docutils literal notranslate"><span class="pre">…</span></code> here:
+their values were not measured again.</p>
 <p>A five-channel z-stack from BioImage Archive S-BIAD2077 (263 MB), from
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_nd2.txt">corpus_nd2.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/077/S-BIAD2077/Files/373_230614_A1_Blk_Reg2_40x.nd2<span class="w"> </span>373_A1.vzip
 </pre></div>
 </div>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "nd2", "sizes": {"z": 25, "c": 5, "y": 1024, "x": 1024}, "dataType": "uint16", "compressed": false, "paddedRows": false, "rowBlock": 1024, "positions": 1, "frames": 25.0, "missing": 0.0, "channels": ["DAPI", "EGFP", "dTomato", "Alx647", "TD"], "planner": {…}, "elements": …, "folded": {…}}
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>{"format": "nd2", "sizes": {"z": 25, "c": 5, "y": 1024, "x": 1024}, "dataType": "uint16", "compressed": false, "paddedRows": false, "rowBlock": 1024, "positions": 1, "frames": 25.0, "missing": 0.0, "channels": ["DAPI", "EGFP", "dTomato", "Alx647", "TD"], "planner": {…}, "elements": …}
 </pre></div>
 </div>
-<p>This took 3 s and wrote an 8 KB archive at revision 16; the archive now also
-holds the file’s IR mirror, so it is larger.</p>
+<p>This took 3 s and wrote an 8 KB archive at revision 16.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">zarr</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">refkv.zarr</span>
 
@@ -647,9 +643,7 @@ within their policy’s coalescing gap (<code class="docutils literal notranslat
 frames, padded rows, multi-phase time loops, disabled positions, missing
 frames, float data, and inputs to reject) with the browser code (the Rust
 core as WebAssembly) and compares every chunk with the pixels their
-generator wrote; the <code class="docutils literal notranslate"><span class="pre">nd2</span></code> package reads the same files. It also rebuilds
-each file from its archive’s IR mirror and checks that it is the file, byte
-for byte. <code class="docutils literal notranslate"><span class="pre">design/experiments/verify_nd2_vzip.py</span></code> compares archives of public files
+generator wrote; the <code class="docutils literal notranslate"><span class="pre">nd2</span></code> package reads the same files. <code class="docutils literal notranslate"><span class="pre">design/experiments/verify_nd2_vzip.py</span></code> compares archives of public files
 with the <code class="docutils literal notranslate"><span class="pre">nd2</span></code> package. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
 (<a class="reference internal" href="../README.html#the-implementations-agree"><span class="std std-ref">overview</span></a>) on the synthetic files
 and the 17 public files of

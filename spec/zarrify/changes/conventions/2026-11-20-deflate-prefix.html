@@ -476,10 +476,10 @@
           <p>Changed 2026-11-20: a derived element of transform <code class="docutils literal notranslate"><span class="pre">deflate</span></code> may give a <code class="docutils literal notranslate"><span class="pre">prefix</span></code> in its form, the
 bytes at the start of what its stream inflates to that hold its values, and its space may then hold
 shown values that end at or before it: a validator inflates the stream’s first <code class="docutils literal notranslate"><span class="pre">prefix</span></code> bytes to
-rebuild them (<a class="reference internal" href="../../../conventions.html#forms-and-recipes"><span class="std std-ref">§8.5</span></a>,
-<a class="reference internal" href="../../../conventions.html#canonical-form"><span class="std std-ref">§8.8</span></a>). A <code class="docutils literal notranslate"><span class="pre">deflate</span></code> element without one holds nothing, as
+rebuild them (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes">§8.5</a>,
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form">§8.8</a>). A <code class="docutils literal notranslate"><span class="pre">deflate</span></code> element without one holds nothing, as
 before. A <code class="docutils literal notranslate"><span class="pre">.npz</span></code> archive’s deflated members give one
-(<a class="reference internal" href="../../npy.html#elements"><span class="std std-ref">npy.md §5.3</span></a>).</p>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/npy.md#53-elements">npy.md §5.3</a>).</p>
 
         </article>
       </div>

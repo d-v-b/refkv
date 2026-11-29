@@ -474,7 +474,7 @@
         </div>
         <article role="main" id="furo-main-content">
           <p>Changed 2026-11-22: a placed subblock’s <code class="docutils literal notranslate"><span class="pre">data</span></code> form is in the file’s terms
-(<a class="reference internal" href="../../czi.html#elements"><span class="std std-ref">§5.3</span></a>): its geometry gives its shape, pixel type and compression with
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements">CZI’s source model</a>): its geometry gives its shape, pixel type and compression with
 no Zarr data type, and it has a codec only when its codec header says more than its compression
 (<code class="docutils literal notranslate"><span class="pre">{&quot;lossless&quot;:</span> <span class="pre">true}</span></code> for a lossless JpgFile stream, <code class="docutils literal notranslate"><span class="pre">{&quot;hi_lo_byte_unpacking&quot;:</span> <span class="pre">true}</span></code> for Zstd1’s
 hi-lo packing), in place of the Zarr codec chain. The projection decides the data type and codecs,

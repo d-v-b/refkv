@@ -579,10 +579,15 @@ images of <a class="reference internal" href="#the-images">§4</a>:</p>
 <td><p><a class="reference internal" href="#type-vsiifdchunk"><code class="docutils literal notranslate"><span class="pre">VsiIfdChunk</span></code></a></p></td>
 <td><p>its one chunk (<a class="reference internal" href="#the-macro-image">§4.3</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the store IR mirror (<a class="reference internal" href="#the-ir-mirror">§6.2</a>): its objects are the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file and the tile files read, its elements <a class="reference internal" href="#elements">§6.3</a>’s; the convention has no arrays of its own there</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>the source metadata node, when it has source metadata: <code class="docutils literal notranslate"><span class="pre">{&quot;empty&quot;:</span> <span class="pre">E}</span></code>, present when a file read is empty (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); the convention has no arrays of its own under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code></span></a></p></td>
+<td><p>each object read, the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file and the tile files (<a class="reference internal" href="#vsi-profile">§9</a>), whose size is not 0 and that no other entry references whole, <code class="docutils literal notranslate"><span class="pre">k</span></code> its key escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -619,11 +624,12 @@ images of <a class="reference internal" href="#the-images">§4</a>:</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code>
 file’s URL as <code class="docutils literal notranslate"><span class="pre">source.url</span></code> (the object URL of its key in the store,
 <a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) and its source metadata
-of <a class="reference internal" href="#the-root">§6.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;vsi&quot;</span></code>. Its CMO is:</p>
+of <a class="reference internal" href="#the-root">§6.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;vsi&quot;</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has source
+metadata (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/vsi/schema.json"</span><span class="p">,</span>
@@ -1116,8 +1122,7 @@ the next IFD’s offset (<code class="docutils literal notranslate"><span class=
 <strong>index</strong> <code class="docutils literal notranslate"><span class="pre">k</span></code>. An IFD whose entry of tag 34665 (<code class="docutils literal notranslate"><span class="pre">ExifIFD</span></code>, type <code class="docutils literal notranslate"><span class="pre">LONG</span></code>, <code class="docutils literal notranslate"><span class="pre">IFD</span></code>
 or <code class="docutils literal notranslate"><span class="pre">SHORT</span></code>) is not 0 also has an <strong>EXIF IFD</strong> at that offset, which is not
 in the chain. Every IFD, main or EXIF, lies inside a TIFF region of the tree
-(<a class="reference internal" href="#containers-and-fields">§2.1</a>); its elements go under that region’s field
-(<a class="reference internal" href="#elements">§6.3</a>).</p>
+(<a class="reference internal" href="#containers-and-fields">§2.1</a>).</p>
 <p>An IFD used as an <strong>image</strong> (the macro image, <a class="reference internal" href="#the-macro-image">§4.3</a>, or a
 stack’s default sample IFD) is one of <code class="docutils literal notranslate"><span class="pre">ImageWidth</span></code> (256) × <code class="docutils literal notranslate"><span class="pre">ImageLength</span></code> (257)
 pixels, with these tags; a tag that is absent has its TIFF default:</p>
@@ -1557,8 +1562,8 @@ image of a stack is named by its stack and placed by its properties.</p>
 <p>An IFD image that fails one of these, tested in order, has no group and no array, and the images
 that follow it take its place in the numbering of <a class="reference internal" href="#the-images">§4</a>. It is recorded, with the
 first reason that applied, in <a class="reference internal" href="#type-vsiroot"><code class="docutils literal notranslate"><span class="pre">VsiRoot</span></code></a>’s <code class="docutils literal notranslate"><span class="pre">not_presented</span></code>. Its stack, if it has
-one, is still listed in <code class="docutils literal notranslate"><span class="pre">stacks</span></code>, and every byte of its IFD is in the mirror
-(<a class="reference internal" href="#elements">§6.3</a>). <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code> is the IFD’s index and <code class="docutils literal notranslate"><span class="pre">&lt;what&gt;</span></code> is <code class="docutils literal notranslate"><span class="pre">macro</span> <span class="pre">image</span></code> or the stack’s name.</p>
+one, is still listed in <code class="docutils literal notranslate"><span class="pre">stacks</span></code>, and every byte of its IFD is in the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s bytes
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code> is the IFD’s index and <code class="docutils literal notranslate"><span class="pre">&lt;what&gt;</span></code> is <code class="docutils literal notranslate"><span class="pre">macro</span> <span class="pre">image</span></code> or the stack’s name.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1675,9 +1680,8 @@ units and translations.</p>
 <span id="6-source-metadata"></span><h2>6. Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>)
 is an object with the members of <a class="reference internal" href="#the-root">§6.1</a>, in that order, and each
-image’s is the object given there. Everything the files hold is on
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the input’s <strong>IR mirror</strong> (<a class="reference internal" href="#the-ir-mirror">§6.2</a>), from
-which every file read is described byte for byte.</p>
+image’s is the object given there. Everything else the files hold is in their bytes, which the
+hierarchy references under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-root">
 <span id="61-the-root"></span><h3>6.1 The root<a class="headerlink" href="#the-root" title="Link to this heading">¶</a></h3>
 <p><span id="type-vsiroot"></span><strong><code class="docutils literal notranslate"><span class="pre">VsiRoot</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
@@ -1974,7 +1978,7 @@ is JSON as <a class="reference internal" href="../conventions.html#source-metada
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p>integer</p></td>
 <td><p>required</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">n</span></code>, the data’s length: the bytes are in the mirror</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">n</span></code>, the data’s length: the bytes are in the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s</p></td>
 </tr>
 </tbody>
 </table>
@@ -2375,143 +2379,6 @@ defaults.</p>
 </table>
 </div>
 </section>
-<section id="the-ir-mirror">
-<span id="62-the-ir-mirror"></span><h3>6.2 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the input’s <strong>IR mirror</strong> (<a class="reference internal" href="../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>),
-a <strong>store IR</strong> (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>) whose objects
-are the files the profile read: the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file, at its key, and each
-stack’s tile file, at its key under the directories <code class="docutils literal notranslate"><span class="pre">_&lt;name&gt;_</span></code> and
-<code class="docutils literal notranslate"><span class="pre">stack&lt;N&gt;</span></code>. Every object is <strong>described in place</strong>: its leaves partition it,
-and its bytes stay in the file (the table holds none of them). The view,
-<code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>, shows the headers, the tree’s fields and values, the
-IFDs’ entries and the tile directories; tiles, strips and gaps are not
-shown. A tile file the profile did not probe (a <code class="docutils literal notranslate"><span class="pre">frame_t_0.ets</span></code> beside a
-<code class="docutils literal notranslate"><span class="pre">frame_t.ets</span></code>, <a class="reference internal" href="#id2">§9.2</a>) is not an object.</p>
-</section>
-<section id="elements">
-<span id="63-elements"></span><h3>6.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root (<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>),
-whose children are the objects and directories; the paths below are
-relative to each object. Types are those of <a class="reference internal" href="../conventions.html#types"><span class="std std-ref">conventions §8.6</span></a>.</p>
-<p>In the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{byte_order:ascii[2],magic:&lt;u2,first_ifd:&lt;u4}</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">8)</span></code>: the TIFF header</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tree</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(8,</span> <span class="pre">size</span> <span class="pre">−</span> <span class="pre">8)</span></code>: the root container</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.../header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{header_size:&lt;u2,version:&lt;u2,volume_version:&lt;i4,data_offset:&lt;i8,flags:&lt;u4,reserved:&lt;u4}</span></code></p></td>
-<td><p>a container’s 24-byte header</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.../fields/&lt;k&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>field <code class="docutils literal notranslate"><span class="pre">k</span></code> of a container: its region</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.../fields/&lt;k&gt;/header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{type:&lt;u4,tag:&lt;u4,next:&lt;u4,size:&lt;u4}</span></code>, or with <code class="docutils literal notranslate"><span class="pre">tag2:&lt;u4</span></code> last</p></td>
-<td><p>the field’s header</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.../fields/&lt;k&gt;/value</span></code></p></td>
-<td><p>value</p></td>
-<td><p>the field type’s (<code class="docutils literal notranslate"><span class="pre">&lt;i4[n]</span></code> for <code class="docutils literal notranslate"><span class="pre">n</span></code> <code class="docutils literal notranslate"><span class="pre">INT</span></code>s, <code class="docutils literal notranslate"><span class="pre">utf16[n]</span></code> for a text, <code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code> for a type the table lacks or a length that is not a multiple of the type’s)</p></td>
-<td><p>a plain field’s data, when it has any</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.../fields/&lt;k&gt;/container</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the container a volume, property set or mdim volume holds, with its <code class="docutils literal notranslate"><span class="pre">header</span></code> and <code class="docutils literal notranslate"><span class="pre">fields/&lt;k&gt;</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.../fields/&lt;k&gt;/ifds/&lt;j&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>IFD <code class="docutils literal notranslate"><span class="pre">j</span></code> of the chain, in the field’s data region or the rest of its region: <code class="docutils literal notranslate"><span class="pre">entry_count</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;u2</span></code>), <code class="docutils literal notranslate"><span class="pre">tags/&lt;tag&gt;</span></code> (a struct per entry, <code class="docutils literal notranslate"><span class="pre">tags/&lt;tag&gt;~&lt;d&gt;</span></code> for the <code class="docutils literal notranslate"><span class="pre">d</span></code>-th repeat of a tag: <code class="docutils literal notranslate"><span class="pre">entry</span></code>, its 12 bytes, or 8 and the inline <code class="docutils literal notranslate"><span class="pre">value</span></code> and <code class="docutils literal notranslate"><span class="pre">padding</span></code>; <code class="docutils literal notranslate"><span class="pre">value</span></code> for an out-of-line value), <code class="docutils literal notranslate"><span class="pre">next_ifd</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;u4</span></code>), and <code class="docutils literal notranslate"><span class="pre">strips/&lt;s&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">tiles/&lt;s&gt;</span></code>, data elements, the strips</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.../fields/&lt;k&gt;/exif/&lt;j&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the EXIF IFD of IFD <code class="docutils literal notranslate"><span class="pre">j</span></code>, likewise (no strips)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.../gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes of a region no element claims (padding, an IFD’s out-of-line values outside its region)</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A strip’s form is <code class="docutils literal notranslate"><span class="pre">{&quot;geometry&quot;:</span> <span class="pre">{&quot;shape&quot;:</span> <span class="pre">[rows,</span> <span class="pre">cols],</span> <span class="pre">&quot;samples&quot;:</span> <span class="pre">S,</span> <span class="pre">&quot;bits&quot;:</span> <span class="pre">b},</span> <span class="pre">&quot;codec&quot;:</span> <span class="pre">{&quot;compression&quot;:</span> <span class="pre">C},</span> <span class="pre">&quot;recipe&quot;:</span> <span class="pre">R}</span></code>,
-<code class="docutils literal notranslate"><span class="pre">R</span></code> <code class="docutils literal notranslate"><span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]</span></code>, or, for a JPEG strip of over 2 bytes with a
-prefix (<a class="reference internal" href="#the-macro-image">§4.3</a>), <code class="docutils literal notranslate"><span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">2],</span> <span class="pre">[&quot;shared&quot;,</span> <span class="pre">x],</span> <span class="pre">[&quot;src&quot;,</span> <span class="pre">2,</span> <span class="pre">null]]</span></code>,
-<code class="docutils literal notranslate"><span class="pre">x</span></code> the prefix as a shared data source.</p>
-<p>In a tile file:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{magic:ascii[4],header_size:&lt;i4,version:&lt;i4,coordinates:&lt;i4,ets_offset:&lt;i8,ets_size:&lt;i4,reserved:&lt;i4,tiles_offset:&lt;i8,tiles:&lt;i4,reserved2:&lt;i4,size:&lt;i8,reserved3:bytes[8]}</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">64)</span></code>: the SIS header</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ets</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{magic:ascii[4],version:&lt;i4,pixel_type:&lt;i4,channels:&lt;i4,colorspace:&lt;i4,compression:&lt;i4,quality:&lt;i4,tile_width:&lt;i4,tile_height:&lt;i4,tile_depth:&lt;i4,pixel_info_hints:&lt;i4[17],background:bytes[40],component_order:&lt;i4,use_pyramid:&lt;i4,reserved:bytes[28],dimensions:&lt;i4,dimension_sizes:&lt;i4[10]}</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(ets_offset,</span> <span class="pre">228)</span></code>: the ETS header</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ets_extra</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[ets_size</span> <span class="pre">−</span> <span class="pre">228]</span></code></p></td>
-<td><p>the rest of the ETS header, when <code class="docutils literal notranslate"><span class="pre">ets_size</span> <span class="pre">&gt;</span> <span class="pre">228</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">directory</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{coordinates:&lt;i4,coordinate:&lt;i4[n],offset:&lt;i8,size:&lt;i4,index:&lt;i4}[tiles]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(tiles_offset,</span> <span class="pre">tiles</span> <span class="pre">×</span> <span class="pre">(20</span> <span class="pre">+</span> <span class="pre">4n))</span></code>: the tile directory, when there are tiles</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tiles/&lt;k&gt;</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>tile <code class="docutils literal notranslate"><span class="pre">k</span></code> of the directory, <code class="docutils literal notranslate"><span class="pre">(offset,</span> <span class="pre">size)</span></code>; its form <code class="docutils literal notranslate"><span class="pre">{&quot;geometry&quot;:</span> <span class="pre">{&quot;shape&quot;:</span> <span class="pre">[th,</span> <span class="pre">tw],</span> <span class="pre">&quot;samples&quot;:</span> <span class="pre">S,</span> <span class="pre">&quot;bits&quot;:</span> <span class="pre">8</span> <span class="pre">×</span> <span class="pre">bytes},</span> <span class="pre">&quot;codec&quot;:</span> <span class="pre">{&quot;compression&quot;:</span> <span class="pre">&quot;raw&quot;</span> <span class="pre">|</span> <span class="pre">&quot;jpeg&quot;</span> <span class="pre">|</span> <span class="pre">&quot;jpeg2000&quot;</span> <span class="pre">|</span> <span class="pre">&quot;ljpeg&quot;</span> <span class="pre">|</span> <span class="pre">&quot;png&quot;</span> <span class="pre">|</span> <span class="pre">&quot;bmp&quot;},</span> <span class="pre">&quot;recipe&quot;:</span> <span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]}</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes no other element claims</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-<section id="equivalence">
-<span id="64-equivalence"></span><h3>6.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>The elements are determined by the files. Hierarchies of one
-slide are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
 </section>
 <section id="example">
 <span id="7-example"></span><h2>7. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -2610,7 +2477,7 @@ with the Adobe marker and the JPEG tables, and the rest of the strip).</p>
 <p>This section is informative. The layout keeps what OME-NGFF 0.5 can place:
 each stack’s pixels with a pixel size, a position and channel colors. The
 rest of what cellSens records is in <code class="docutils literal notranslate"><span class="pre">tree</span></code>, in each image’s source metadata,
-or in the mirror.</p>
+or in the files’ bytes.</p>
 <ul class="simple">
 <li><p><strong>The relation between stacks.</strong> An overview (type 1), the default image
 (type 0) it was the preview of, a focus map (type 4), a sample mask (2)
@@ -2624,9 +2491,9 @@ recorded, not expressed.</p></li>
 <li><p><strong>Dimensions the axes cannot hold.</strong> A <code class="docutils literal notranslate"><span class="pre">lambda</span></code>, <code class="docutils literal notranslate"><span class="pre">phase</span></code> or unknown
 dimension is accepted only when its size is 1 (<a class="reference internal" href="#tiles-and-levels">§9.3</a>).</p></li>
 <li><p><strong>The IFD images it cannot present</strong> (<a class="reference internal" href="#ifd-images-that-are-not-presented">§4.4</a>): recorded with
-their reasons, their bytes in the mirror.</p></li>
+their reasons, their bytes in the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s.</p></li>
 <li><p><strong>The thumbnails.</strong> Each stack’s coarse frame IFD (a small JPEG of the
-stack) is in the mirror but is no image: the pyramid’s levels serve.</p></li>
+stack) is in the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file’s bytes but is no image: the pyramid’s levels serve.</p></li>
 <li><p><strong>Display.</strong> The stack’s and channels’ display limits become windows;
 the LUT itself (a 256-entry colormap, of which the layout keeps the last
 entry as the channel’s color), the default background color (2034, the
@@ -2635,7 +2502,7 @@ stack’s) and the magnification are recorded only.</p></li>
 and its version, the objective and camera settings, and every other tag:
 in <code class="docutils literal notranslate"><span class="pre">tree</span></code>, by number and, where Bio-Formats names them, by name.</p></li>
 <li><p><strong>The tile index</strong> of each record and the file’s <code class="docutils literal notranslate"><span class="pre">colorspace</span></code> and
-<code class="docutils literal notranslate"><span class="pre">quality</span></code>: in the mirror and <code class="docutils literal notranslate"><span class="pre">ets</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">quality</span></code>: in the tile file’s bytes, and <code class="docutils literal notranslate"><span class="pre">ets</span></code>.</p></li>
 </ul>
 </section>
 </section>
@@ -2783,9 +2650,9 @@ presented (<a class="reference internal" href="#ifd-images-that-are-not-presente
 output’s data sources are the distinct JPEG prefixes (one per IFD image
 with a prefix, shared when equal). The output’s source table is one <code class="docutils literal notranslate"><span class="pre">url</span></code> source per object a
 reference uses (its object URL, with a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin), in order of first use, then the data sources
-in order of first use (the references taken in the order of their keys). A file no reference uses,
-such as a <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file whose IFD images are all left out, has no source: the mirror’s reader reads
-it at its object URL (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>).</p>
+in order of first use (the references taken in the order of their keys). Every object read whose
+size is not 0 is referenced whole at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), so each has a
+source, a <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file whose IFD images are all left out among them.</p>
 <p><span id="type-vsitilechunk"></span><strong><code class="docutils literal notranslate"><span class="pre">VsiTileChunk</span></code></strong>, a pyramid’s chunk, <code class="docutils literal notranslate"><span class="pre">i</span></code> the <code class="docutils literal notranslate"><span class="pre">url</span></code> source of its
 tile file’s object:</p>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -2846,9 +2713,9 @@ tile file’s object:</p>
 </tbody>
 </table>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror (<a class="reference internal" href="#the-ir-mirror">the convention §6.2</a>).
-The archive has no other entries than the root’s, the <code class="docutils literal notranslate"><span class="pre">OME</span></code> group’s, each
-image’s and each level’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the chunks, and the mirror’s.</p>
+<p>The archive has no other entries than the root’s, the <code class="docutils literal notranslate"><span class="pre">OME</span></code> group’s, each
+image’s and each level’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the chunks, the references to the source’s bytes, and
+<code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code> when <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> has source metadata (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="summary">
 <span id="95-summary"></span><h3>9.5 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
@@ -3027,7 +2894,7 @@ source metadata (<a class="reference internal" href="#source-metadata">§6</a>) 
 <td><p>each tag it has of those the profile reads (256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 322, 323, 324, 325, 339, 347 and 34665; the first entry of a tag), by its number: <code class="docutils literal notranslate"><span class="pre">type</span></code>, its field type; <code class="docutils literal notranslate"><span class="pre">count</span></code>, its count; and <code class="docutils literal notranslate"><span class="pre">value</span></code>, its values as unsigned integers for the types BYTE, SHORT, LONG and IFD, JPEGTables’ bytes in base64, or null for another type or a value outside the file</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">element</span></code></p></td>
-<td><p>of a main-chain IFD in a TIFF region (<a class="reference internal" href="#the-tiff-images">§2.3</a>), its IR struct (<a class="reference internal" href="#elements">§6.3</a>); else null</p></td>
+<td><p>of a main-chain IFD in a TIFF region (<a class="reference internal" href="#the-tiff-images">§2.3</a>), its IR struct (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#elements">design/source-models/vsi.md</a>); else null</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">strips</span></code>, <code class="docutils literal notranslate"><span class="pre">tiles</span></code></p></td>
 <td><p>of such an IFD with both fields of its strips’ (273 and 279) or tiles’ (324 and 325) table, of one length, the <code class="docutils literal notranslate"><span class="pre">data</span></code> element of each entry, or null for an entry of no bytes or outside the file; else null</p></td>

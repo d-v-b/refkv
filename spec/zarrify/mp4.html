@@ -524,7 +524,7 @@ chunks are the file’s bytes.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;mp4&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;mp4&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/mp4</span></code></p></td>
 <td><p>attribute</p></td>
@@ -596,10 +596,10 @@ chunks are the file’s bytes.</p>
 <td><p><a class="reference internal" href="#type-mp4audiochunk"><code class="docutils literal notranslate"><span class="pre">Mp4AudioChunk</span></code></a>, or <a class="reference internal" href="#type-mp4pcmchunk"><code class="docutils literal notranslate"><span class="pre">Mp4PcmChunk</span></code></a> for PCM</p></td>
 <td><p>every chunk of the samples (<a class="reference internal" href="#chunks">§8.3</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></span></a></p></td>
+<td><p>the file’s bytes, whole, <code class="docutils literal notranslate"><span class="pre">Z</span></code> its size; present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0 (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -630,9 +630,9 @@ chunks are the file’s bytes.</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with its source
-metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;mp4&quot;</span></code>. Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with its source
+metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;mp4&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> has no source metadata. Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"bbe3f6b9-488d-4d8d-85ce-60a1649dd27e"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/mp4/schema.json"</span><span class="p">,</span>
@@ -659,8 +659,8 @@ whose payload is boxes, the <strong>containers</strong>, are <code class="docuti
 <code class="docutils literal notranslate"><span class="pre">traf</span></code> in one. Any other box in a <code class="docutils literal notranslate"><span class="pre">moof</span></code> box than <code class="docutils literal notranslate"><span class="pre">traf</span></code>, and any other in a
 <code class="docutils literal notranslate"><span class="pre">traf</span></code> box than <code class="docutils literal notranslate"><span class="pre">tfhd</span></code>, <code class="docutils literal notranslate"><span class="pre">tfdt</span></code> and <code class="docutils literal notranslate"><span class="pre">trun</span></code>, is opaque. A full box’s payload starts with
 a byte of version and 3 bytes of flags. All numbers are big-endian.</p>
-<p>The convention reads these boxes. Types are those of
-<a class="reference internal" href="../conventions.html#types"><span class="std std-ref">conventions §8.6</span></a>; <code class="docutils literal notranslate"><span class="pre">n</span></code> is a table’s entry
+<p>The convention reads these boxes. Types are those of refkv’s IR
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#3-types">design/IR.md §3</a>); <code class="docutils literal notranslate"><span class="pre">n</span></code> is a table’s entry
 count, from the box’s fields.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1100,8 +1100,8 @@ a video track’s planes, a picture’s color conversion is the codec’s. <code
 members below (<a class="reference internal" href="#type-mp4root"><code class="docutils literal notranslate"><span class="pre">Mp4Root</span></code></a>, <a class="reference internal" href="#type-mp4videotrack"><code class="docutils literal notranslate"><span class="pre">Mp4VideoTrack</span></code></a>,
 <a class="reference internal" href="#type-mp4jpegtrack"><code class="docutils literal notranslate"><span class="pre">Mp4JpegTrack</span></code></a>, <a class="reference internal" href="#type-mp4audiotrack"><code class="docutils literal notranslate"><span class="pre">Mp4AudioTrack</span></code></a>), in that order, translated by
 <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>. Everything
-the file holds is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="#elements">§5.3</a>), from which the file is rebuilt byte for byte. A <strong>four-character
+else the file holds is in its bytes, which the hierarchy references at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). A <strong>four-character
 code</strong> (a brand, a handler, a sample entry’s type) is written as text: a string of its 4 bytes,
 each the character whose code point is its value (ISO 8859-1), whatever the bytes are, rather
 than a text value of <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>, which would tag bytes that are not UTF-8.</p>
@@ -1493,102 +1493,6 @@ are the same up to <code class="docutils literal notranslate"><span class="pre">
 </table>
 </div>
 </section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>). Paths are relative to
-the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>).</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;box&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a box: the whole box; a top-level box at the root, a child box under its parent box</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{size:&gt;u4,type:ascii[4]}</span></code> or <code class="docutils literal notranslate"><span class="pre">{size:&gt;u4,type:ascii[4],largesize:&gt;u8}</span></code></p></td>
-<td><p>the box’s header</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/fields</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/fields_v1</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/fields_v2</span></code></p></td>
-<td><p>value</p></td>
-<td><p>the box’s fields (<a class="reference internal" href="#boxes">§2</a>)</p></td>
-<td><p>after the header</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/entries</span></code></p></td>
-<td><p>value</p></td>
-<td><p>the box’s table (<a class="reference internal" href="#boxes">§2</a>)</p></td>
-<td><p>after the fields</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/name</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">cstr[k]</span></code></p></td>
-<td><p>an <code class="docutils literal notranslate"><span class="pre">hdlr</span></code> box’s name</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/data</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[k]</span></code></p></td>
-<td><p>the payload of a box the convention does not parse, opaque</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;box&gt;/rest</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[k]</span></code></p></td>
-<td><p>bytes of a box that are none of its fields, table or boxes</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">samples</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the samples of the file’s tracks</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">samples/&lt;T&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>track <code class="docutils literal notranslate"><span class="pre">T</span></code>’s samples</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">samples/&lt;T&gt;/&lt;j&gt;</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>sample <code class="docutils literal notranslate"><span class="pre">j</span></code> of track <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">(offset,</span> <span class="pre">size)</span></code>, or, for a PCM track of one sample size, the samples of its table’s chunk <code class="docutils literal notranslate"><span class="pre">j</span></code> together, and of a <code class="docutils literal notranslate"><span class="pre">trun</span></code> box with no table of its track fragments; its form’s codec is <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">E}</span></code>, <code class="docutils literal notranslate"><span class="pre">E</span></code> its track’s sample entry type, and its recipe <code class="docutils literal notranslate"><span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]</span></code>: the form has no geometry, which the stored arrays give (<a class="reference internal" href="../stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>), and does not depend on whether the track is zarrified</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes no other element claims: the media data in no sample, and fewer than 8 bytes after the last box</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A box is named by its type: printable ASCII as it is but for <code class="docutils literal notranslate"><span class="pre">/</span></code>, <code class="docutils literal notranslate"><span class="pre">~</span></code>, <code class="docutils literal notranslate"><span class="pre">%</span></code>
-and the space, every other byte as <code class="docutils literal notranslate"><span class="pre">%XX</span></code> (so <code class="docutils literal notranslate"><span class="pre">©nam</span></code> is <code class="docutils literal notranslate"><span class="pre">%A9nam</span></code>); a second
-box of one type among its siblings, or one whose name is one of a box’s own
-values (<code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">fields</span></code>, <code class="docutils literal notranslate"><span class="pre">fields_v1</span></code>, <code class="docutils literal notranslate"><span class="pre">fields_v2</span></code>, <code class="docutils literal notranslate"><span class="pre">entries</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">data</span></code>, <code class="docutils literal notranslate"><span class="pre">rest</span></code>,
-<code class="docutils literal notranslate"><span class="pre">gaps</span></code>), is named as <a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a> names
-a repeated source name (<code class="docutils literal notranslate"><span class="pre">trak~</span></code> with the index 1 for the second <code class="docutils literal notranslate"><span class="pre">trak</span></code>). A
-top-level box named <code class="docutils literal notranslate"><span class="pre">samples</span></code> would be so too. The <code class="docutils literal notranslate"><span class="pre">mdat</span></code> box has its header
-alone: its payload is the samples and gaps. The view
-(<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>) shows every box’s header,
-fields and table, its <code class="docutils literal notranslate"><span class="pre">hdlr</span></code> name and its sample entries’ fields, each that
-is at most 1024 bytes; opaque payloads are not shown.</p>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1599,7 +1503,7 @@ is at most 1024 bytes; opaque payloads are not shown.</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mp4"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/clip.mp4"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/clip.mp4"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">20107</span><span class="p">},</span>
 <span class="w">  </span><span class="nt">"mp4"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"brand"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"major"</span><span class="p">:</span><span class="w"> </span><span class="s2">"isom"</span><span class="p">,</span><span class="w"> </span><span class="nt">"minor"</span><span class="p">:</span><span class="w"> </span><span class="mi">512</span><span class="p">,</span><span class="w"> </span><span class="nt">"compatible"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"isom"</span><span class="p">,</span><span class="w"> </span><span class="s2">"iso2"</span><span class="p">,</span><span class="w"> </span><span class="s2">"avc1"</span><span class="p">,</span><span class="w"> </span><span class="s2">"mp41"</span><span class="p">]},</span>
 <span class="w">    </span><span class="nt">"timescale"</span><span class="p">:</span><span class="w"> </span><span class="mi">16000</span><span class="p">,</span>
@@ -1636,21 +1540,21 @@ The layout holds the media timeline and records the edit list, so a
 reader aligning two tracks applies it.</p></li>
 <li><p><strong>Color.</strong> The planes are the decoder’s Y, U and V samples. Their color
 primaries, transfer function, matrix and range (the SPS’s VUI, a <code class="docutils literal notranslate"><span class="pre">colr</span></code>
-box) are in the mirror; converting to RGB is the reader’s. So is an HDR
+box) are in the file; converting to RGB is the reader’s. So is an HDR
 stream’s transfer function: an iPhone’s HDR video is 10-bit HEVC with
 HLG’s, and its Dolby Vision metadata (a <code class="docutils literal notranslate"><span class="pre">dvcC</span></code> or <code class="docutils literal notranslate"><span class="pre">dvvC</span></code> box, and RPU NAL
-units in the samples, which an HEVC decoder ignores) is in the mirror,
+units in the samples, which an HEVC decoder ignores) is in the file,
 not applied: the planes are the HLG base layer’s.</p></li>
 <li><p><strong>Orientation.</strong> The <code class="docutils literal notranslate"><span class="pre">tkhd</span></code> box’s matrix, which turns a phone’s portrait
-video upright on the movie’s display, is in the mirror, not applied: the
+video upright on the movie’s display, is in the file, not applied: the
 planes are as coded.</p></li>
 <li><p><strong>Other tracks and codecs.</strong> AV1 of the Professional and High profiles, Motion JPEG B, Dolby Vision’s
 own sample entries (<code class="docutils literal notranslate"><span class="pre">dvh1</span></code>, <code class="docutils literal notranslate"><span class="pre">dvhe</span></code>), 4:2:2 H.264, 4:4:4 H.264, HEVC and VP9,
 24-bit PCM, which <code class="docutils literal notranslate"><span class="pre">bytes</span></code> has no data type for, other audio codecs, timecode, text, chapter and metadata tracks are
 recorded in <code class="docutils literal notranslate"><span class="pre">tracks</span></code> with the reason the profile does not zarrify them,
-and kept whole in the mirror.</p></li>
+and left in the file.</p></li>
 <li><p><strong>Metadata.</strong> <code class="docutils literal notranslate"><span class="pre">udta</span></code> and <code class="docutils literal notranslate"><span class="pre">meta</span></code> boxes (titles, iTunes tags, GPS) are
-opaque in the mirror.</p></li>
+left in the file, not read.</p></li>
 </ul>
 </section>
 </section>
@@ -1700,7 +1604,7 @@ track ID is a track’s of the <code class="docutils literal notranslate"><span 
 within the file (from its start to its end).</p></li>
 <li><p><strong>Samples:</strong> for every track: at most 2^24 samples, with its track fragments’, but for a PCM
 track of one sample size, which has an element a chunk of its table and a <code class="docutils literal notranslate"><span class="pre">trun</span></code> box with no
-table (<a class="reference internal" href="#elements">§5.3</a>); and for one with an <code class="docutils literal notranslate"><span class="pre">stsz</span></code> box: its
+table (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/mp4.md">design/source-models/mp4.md</a>); and for one with an <code class="docutils literal notranslate"><span class="pre">stsz</span></code> box: its
 <code class="docutils literal notranslate"><span class="pre">stts</span></code> box, its <code class="docutils literal notranslate"><span class="pre">ctts</span></code> box (when it has one) and its sample-to-chunk
 layout count as many samples as its <code class="docutils literal notranslate"><span class="pre">stsz</span></code> box; its <code class="docutils literal notranslate"><span class="pre">stsc</span></code> table is not
 empty (when it has samples), starts at chunk 1, its <code class="docutils literal notranslate"><span class="pre">first_chunk</span></code>s
@@ -1716,7 +1620,7 @@ is not checked: its payload is opaque.</p>
 <span id="82-tracks"></span><h3>8.2 Tracks<a class="headerlink" href="#tracks" title="Link to this heading">¶</a></h3>
 <p>A track is zarrified unless one of these holds, checked in this order;
 the first that holds is its <strong>reason</strong> (<a class="reference internal" href="#the-root">the convention §5.1</a>),
-and the track is kept in the mirror but has no group:</p>
+and the track has no group:</p>
 <ul class="simple">
 <li><p>its handler is neither <code class="docutils literal notranslate"><span class="pre">vide</span></code> nor <code class="docutils literal notranslate"><span class="pre">soun</span></code> (<code class="docutils literal notranslate"><span class="pre">a</span> <span class="pre">text</span> <span class="pre">track</span></code>);</p></li>
 <li><p>its sample sizes are in an <code class="docutils literal notranslate"><span class="pre">stz2</span></code> box;</p></li>
@@ -2010,10 +1914,10 @@ frames <code class="docutils literal notranslate"><span class="pre">q</span> <sp
 </table>
 </div>
 <p>The <code class="docutils literal notranslate"><span class="pre">time</span></code> array’s chunks are bytes entries. The output has no data
-sources: its source table is source 0 alone. <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror
-(<a class="reference internal" href="#elements">the convention §5.3</a>). The archive has no other entries than
+sources: its source table is source 0 alone. The archive has no other entries than
 the root’s, <code class="docutils literal notranslate"><span class="pre">tracks</span></code>’ and each track group’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the arrays’ and
-their chunks, and the mirror’s.</p>
+their chunks, and the reference to the file’s bytes, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="summary">
 <span id="84-summary"></span><h3>8.4 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
@@ -2127,7 +2031,7 @@ is <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/
 <td><p>of a track that has <code class="docutils literal notranslate"><span class="pre">pts</span></code>, its sync samples’ indexes in decode order, from 0 (every sample when it has no <code class="docutils literal notranslate"><span class="pre">stss</span></code> box); else null</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of IR elements (<a class="reference internal" href="#elements">§5.3</a>) by name: <code class="docutils literal notranslate"><span class="pre">trak</span></code>, its <code class="docutils literal notranslate"><span class="pre">trak</span></code> box, which keys a <code class="docutils literal notranslate"><span class="pre">vide</span></code> or <code class="docutils literal notranslate"><span class="pre">soun</span></code> track’s stored arrays (<a class="reference internal" href="../stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>), and <code class="docutils literal notranslate"><span class="pre">first</span></code>, its first sample’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element, which the others follow, or null without samples</p></td>
+<td><p>the ids of IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/mp4.md">design/source-models/mp4.md</a>) by name: <code class="docutils literal notranslate"><span class="pre">trak</span></code>, its <code class="docutils literal notranslate"><span class="pre">trak</span></code> box, which keys a <code class="docutils literal notranslate"><span class="pre">vide</span></code> or <code class="docutils literal notranslate"><span class="pre">soun</span></code> track’s stored arrays (<a class="reference internal" href="../stored-array.html#the-formats"><span class="std std-ref">spec/stored-array.md §7</span></a>), and <code class="docutils literal notranslate"><span class="pre">first</span></code>, its first sample’s <code class="docutils literal notranslate"><span class="pre">data</span></code> element, which the others follow, or null without samples</p></td>
 </tr>
 </tbody>
 </table>

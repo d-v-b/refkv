@@ -481,7 +481,7 @@ IFD was tiled when it had TileWidth and TileOffsets. A tiled image whose tiles a
 strips’ tags has the layout it would have with them under the tiles’ tags, where it was read as an
 image in strips, which rejected it when its tables did not have a strip image’s count of values;
 in the source metadata the members of its <code class="docutils literal notranslate"><span class="pre">…/strips</span></code> have a tile’s shape
-(<a class="reference internal" href="../../tiff.html#elements"><span class="std std-ref">§5.1</span></a>). An IFD with TileWidth and TileOffsets and no TileLength is in
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements">TIFF’s source model</a>). An IFD with TileWidth and TileOffsets and no TileLength is in
 strips, where it was rejected for its missing TileLength. The output of a file whose IFDs with
 TileWidth or TileLength have TileWidth, TileLength, TileOffsets and TileByteCounts does not change.</p>
 

@@ -474,8 +474,8 @@
         </div>
         <article role="main" id="furo-main-content">
           <p>Changed 2026-11-06: a producer reads every IFD’s tile and strip tables whatever their size, and
-lists the tiles or strips of every IFD with both tables, as <a class="reference internal" href="../../tiff.html#elements"><span class="std std-ref">§5.1</span></a>
-says (<a class="reference internal" href="../../tiff.html#values"><span class="std std-ref">§5.3</span></a>); it left the tables of more than 64 KiB of an IFD the
+lists the tiles or strips of every IFD with both tables, as <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements">TIFF’s source model</a>
+says (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#values">TIFF’s source model</a>); it left the tables of more than 64 KiB of an IFD the
 image does not use unread, and listed none of that IFD’s tiles. The source metadata of a file
 with such an IFD (an OME-TIFF’s other series, a large page beside the image) changes; its image
 does not.</p>

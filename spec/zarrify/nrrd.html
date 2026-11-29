@@ -539,10 +539,10 @@ Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/
 <td><p><a class="reference internal" href="#type-nrrdchunk"><code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code></a> or <a class="reference internal" href="#type-nrrdgzipchunk"><code class="docutils literal notranslate"><span class="pre">NrrdGzipChunk</span></code></a></p></td>
 <td><p>every chunk of the array (<a class="reference internal" href="#chunks">§8.5</a>): an <code class="docutils literal notranslate"><span class="pre">NrrdChunk</span></code> for the raw encoding, the one <code class="docutils literal notranslate"><span class="pre">NrrdGzipChunk</span></code> for the gzip encoding</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror, a store IR (<a class="reference internal" href="#the-ir-mirror">§5.2</a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s; a detached header’s file, held, is under <code class="docutils literal notranslate"><span class="pre">refkv_source/ir/held/**</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code></span></a></p></td>
+<td><p>each file read that no other entry references whole (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>): the header file (which holds the data for an attached header), and a detached header’s data file unless its one chunk references it whole</p></td>
 </tr>
 </tbody>
 </table>
@@ -564,8 +564,8 @@ Schema: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with the header file’s URL
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with the header file’s URL
 as <code class="docutils literal notranslate"><span class="pre">source.url</span></code> (the object URL of its key in the store,
 <a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) and its source metadata of
 <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;nrrd&quot;</span></code>. Its CMO is:</p>
@@ -1081,8 +1081,9 @@ none.</p>
 <span id="5-source-metadata"></span><h2>5. Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>) is an object
 with the members of <a class="reference internal" href="#the-root">§5.1</a>, in that order, translated by
-<a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>. Everything the files hold is on
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the input’s <strong>IR mirror</strong> (<a class="reference internal" href="#the-ir-mirror">§5.2</a>).</p>
+<a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>. Everything else the files hold is in
+their bytes, which the hierarchy references under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-root">
 <span id="51-the-root"></span><h3>5.1 The root<a class="headerlink" href="#the-root" title="Link to this heading">¶</a></h3>
 <p><span id="type-nrrdroot"></span><strong><code class="docutils literal notranslate"><span class="pre">NrrdRoot</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
@@ -1174,80 +1175,6 @@ measurement frame, or the full orientation of an oblique volume finds it here, a
 wrote it. The other members are derived from them, so that a reader need not repeat the rules of
 <a class="reference internal" href="#data-types-and-encodings">§3</a> and <a class="reference internal" href="#the-image">§4</a>.</p>
 </section>
-<section id="the-ir-mirror">
-<span id="52-the-ir-mirror"></span><h3>5.2 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the input’s <strong>IR mirror</strong> (<a class="reference internal" href="../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>),
-a <strong>store IR</strong> (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>) whose objects are the files the
-profile read. Its leaves partition each object. A file the chunks reference is <strong>described in
-place</strong>: its bytes stay in the file, which is a source of the archive (<a class="reference internal" href="#chunks">§8.5</a>), and
-the table holds none of them. A file no chunk references, and so no source names, is <strong>held</strong>:
-the table holds its bytes (<code class="docutils literal notranslate"><span class="pre">refkv_source/ir/held</span></code>), as a store’s documents are held
-(<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>), so that the mirror alone rebuilds it.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>object</p></th>
-<th class="head"><p>key</p></th>
-<th class="head"><p>in the mirror</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>an attached header’s file, which holds the data</p></td>
-<td><p>its key</p></td>
-<td><p>described in place</p></td>
-</tr>
-<tr class="row-odd"><td><p>a detached header’s file</p></td>
-<td><p>its key</p></td>
-<td><p>held</p></td>
-</tr>
-<tr class="row-even"><td><p>a detached header’s data file</p></td>
-<td><p>its key below the header’s directory (<a class="reference internal" href="#the-data-file">§8.3</a>)</p></td>
-<td><p>described in place</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The view, <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>, shows the header’s lines; the data and the gaps are not shown.</p>
-</section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root (<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>), whose
-children are the objects and directories; the paths below are relative to each object. Types are
-those of <a class="reference internal" href="../conventions.html#types"><span class="std std-ref">conventions §8.6</span></a>.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lines/&lt;i&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[k]</span></code></p></td>
-<td><p>in the header file: line <code class="docutils literal notranslate"><span class="pre">i</span></code> of the header, its line end included (<code class="docutils literal notranslate"><span class="pre">k</span></code> bytes): the magic first, the blank line last when one ends the header</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>in the data’s file (the header file for an attached header, the data file for a detached one): <code class="docutils literal notranslate"><span class="pre">(D,</span> <span class="pre">B)</span></code> for the raw encoding, <code class="docutils literal notranslate"><span class="pre">(D,</span> <span class="pre">size</span> <span class="pre">−</span> <span class="pre">D)</span></code>, the stream to the file’s end, for the gzip encoding (<a class="reference internal" href="#the-data">§8.4</a>); its form <code class="docutils literal notranslate"><span class="pre">{&quot;geometry&quot;:</span> <span class="pre">{&quot;type&quot;:</span> <span class="pre">T,</span> <span class="pre">&quot;shape&quot;:</span> <span class="pre">S},</span> <span class="pre">&quot;codec&quot;:</span> <span class="pre">{&quot;encoding&quot;:</span> <span class="pre">E,</span> <span class="pre">&quot;endian&quot;:</span> <span class="pre">e},</span> <span class="pre">&quot;recipe&quot;:</span> <span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]}</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code> the <code class="docutils literal notranslate"><span class="pre">type</span></code> field’s descriptor, trimmed, in lower case (a name of <a class="reference internal" href="#data-types-and-encodings">§3</a>’s table, not a Zarr data type, which is the projection’s, <a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>), <code class="docutils literal notranslate"><span class="pre">S</span></code> the shape of <code class="docutils literal notranslate"><span class="pre">V</span></code> (<a class="reference internal" href="#the-array">§4.1</a>) and <code class="docutils literal notranslate"><span class="pre">endian</span></code> present when the header has an <code class="docutils literal notranslate"><span class="pre">endian</span></code> field</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes no other element claims: the lines and bytes line skip and byte skip pass over, the bytes after the data, and a detached header’s bytes after its blank line</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>The elements are determined by the files. Hierarchies of one input are compared entry for entry,
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included (<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1311,8 +1238,9 @@ of the file, the data after the header’s 241 bytes.</p>
 <p>The detached header <code class="docutils literal notranslate"><span class="pre">fixtures/nrrd/nrrd_detached_gzip.nhdr</span></code> names the data file
 <code class="docutils literal notranslate"><span class="pre">./nrrd_detached_gzip_files/data.raw.gz</span></code>, whose first line its <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip:</span> <span class="pre">1</span></code> passes over: the
 array’s one chunk is the range <code class="docutils literal notranslate"><span class="pre">(8,</span> <span class="pre">140)</span></code> of the object <code class="docutils literal notranslate"><span class="pre">nrrd_detached_gzip_files/data.raw.gz</span></code>,
-the gzip stream to the file’s end, its codecs <code class="docutils literal notranslate"><span class="pre">bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">gzip</span></code>; the archive’s one url source is
-that file’s URL, and the root’s <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the header’s.</p>
+the gzip stream to the file’s end, its codecs <code class="docutils literal notranslate"><span class="pre">bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">gzip</span></code>; the archive’s url sources are
+that file’s URL and the header’s, which <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/nrrd_detached_gzip.nhdr</span></code> references
+whole, and the root’s <code class="docutils literal notranslate"><span class="pre">source.url</span></code> is the header’s.</p>
 </section>
 <section id="what-the-layout-does-not-express">
 <span id="7-what-the-layout-does-not-express"></span><h2>7. What the layout does not express<a class="headerlink" href="#what-the-layout-does-not-express" title="Link to this heading">¶</a></h2>
@@ -1353,7 +1281,7 @@ the header file’s object URL.</p>
 <p>The header file is read from its start: its first <code class="docutils literal notranslate"><span class="pre">min(size,</span> <span class="pre">65536)</span></code> bytes, then, while the
 bytes read hold no blank line after the magic and do not reach the file’s end, as many bytes
 again as are held (each read doubling them), up to 2^24 bytes in all. A detached header’s file,
-which the mirror holds (<a class="reference internal" href="#the-ir-mirror">the convention §5.2</a>), is read whole: by its first
+which <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> references whole, is read whole: by its first
 read when it is at most 65536 bytes, by the reads of its header when they reach its end, else in
 one request in the run’s last batch. The header
 (<a class="reference internal" href="#the-header">§2</a>) is the bytes through the blank line that ends it, or, when none does, the
@@ -1456,8 +1384,8 @@ and references the data’s file; the output copies no data, but an edge chunk b
 references a chunk of contiguous values of <code class="docutils literal notranslate"><span class="pre">V</span></code> at <code class="docutils literal notranslate"><span class="pre">D</span></code> (with the chunk limit 2^17 bytes): one
 range of the data’s file, followed for an edge chunk by its zero padding. Where
 <a class="reference internal" href="../conventions.html#source-values-as-arrays"><span class="std std-ref">conventions §7</span></a> makes that padding a literal
-range, it is instead the range <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">0,</span> <span class="pre">p)</span></code> of the output’s <strong>zero data source</strong>
-(<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>), <code class="docutils literal notranslate"><span class="pre">p</span></code> the padding’s bytes: the source holds as
+range, it is instead the range <code class="docutils literal notranslate"><span class="pre">(z,</span> <span class="pre">0,</span> <span class="pre">p)</span></code> of the output’s <strong>zero data source</strong>
+(<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>), <code class="docutils literal notranslate"><span class="pre">z</span></code> its index (below), <code class="docutils literal notranslate"><span class="pre">p</span></code> the padding’s bytes: the source holds as
 many zero bytes as the most padding any reference of the output holds. Where that section
 copies the chunk (when its reference, with the padding as a literal range, would not fit in a
 payload), the chunk is copied, with its padding (its bytes are read in the run’s last batch).</p></li>
@@ -1484,7 +1412,7 @@ and <code class="docutils literal notranslate"><span class="pre">p</span> <span 
 <td><p>the chunk’s bytes in the data’s file</p></td>
 </tr>
 <tr class="row-odd"><td><p>the padding</p></td>
-<td><p>source range <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">0,</span> <span class="pre">p)</span></code></p></td>
+<td><p>source range <code class="docutils literal notranslate"><span class="pre">(z,</span> <span class="pre">0,</span> <span class="pre">p)</span></code></p></td>
 <td><p>optional</p></td>
 <td><p>when <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>: the first <code class="docutils literal notranslate"><span class="pre">p</span></code> bytes of the zero data source</p></td>
 </tr>
@@ -1515,9 +1443,10 @@ instead <code class="docutils literal notranslate"><span class="pre">bytes</span
 </div>
 <p>The source table is one url source per file some reference uses, its size pinned
 (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>): the data’s file, which is the header
-file for an attached header. A detached header’s file is no source: the mirror holds it
-(<a class="reference internal" href="#the-ir-mirror">the convention §5.2</a>). The url source, source 0, is followed by the zero data
-source, source 1, when a reference is padded; the output has no other data source:</p>
+file for an attached header, and a detached header’s file, which <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>
+references whole (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>). The url sources are
+followed by the zero data source, source <code class="docutils literal notranslate"><span class="pre">z</span></code>, when a reference is padded; the output has no other
+data source:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1532,15 +1461,18 @@ source, source 1, when a reference is padded; the output has no other data sourc
 <td><p>always</p></td>
 </tr>
 <tr class="row-odd"><td><p>1</p></td>
-<td><p>the zero data source (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>): as many zero bytes as the most padding any reference holds</p></td>
+<td><p>a url source: a detached header’s file’s object URL, its size pinned</p></td>
+<td><p>for a detached header</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">z</span></code></p></td>
+<td><p>the zero data source (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>): as many zero bytes as the most padding any reference holds; <code class="docutils literal notranslate"><span class="pre">z</span></code> is 1 for an attached header, 2 for a detached one</p></td>
 <td><p>when a reference is padded (the raw encoding only)</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror (<a class="reference internal" href="#the-ir-mirror">the convention §5.2</a>). The archive
-has no other entries than the root’s and the array’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the array’s chunks, and the
-mirror’s.</p>
+<p>The archive has no other entries than the root’s and the array’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the array’s chunks,
+and the references to the source’s bytes.</p>
 </section>
 <section id="summary">
 <span id="86-summary"></span><h3>8.6 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
@@ -1594,7 +1526,7 @@ members:</p>
 <td><p>the files opened beyond the header file</p></td>
 </tr>
 <tr class="row-odd"><td><p>the run’s counts</p></td>
-<td><p>the other members the run gives (<code class="docutils literal notranslate"><span class="pre">reads</span></code>, <code class="docutils literal notranslate"><span class="pre">folded</span></code>, …)</p></td>
+<td><p>the other members the run gives (<code class="docutils literal notranslate"><span class="pre">reads</span></code>, …)</p></td>
 </tr>
 </tbody>
 </table>
@@ -1663,7 +1595,7 @@ the channels (<a class="reference internal" href="#channels">§4.4</a>), the chu
 <td><p>the data’s range in that file, <code class="docutils literal notranslate"><span class="pre">offset</span></code> and <code class="docutils literal notranslate"><span class="pre">bytes</span></code> (<a class="reference internal" href="#the-data">§8.4</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
-<td><p>the ids of its IR elements (<a class="reference internal" href="#elements">§5.3</a>) by name: <code class="docutils literal notranslate"><span class="pre">header_file</span></code> and <code class="docutils literal notranslate"><span class="pre">data_file</span></code>, the two objects (the same for an attached header); <code class="docutils literal notranslate"><span class="pre">lines</span></code>, the header’s lines in order; and <code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
+<td><p>the ids of its IR elements (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#elements">NRRD’s source model</a>) by name: <code class="docutils literal notranslate"><span class="pre">header_file</span></code> and <code class="docutils literal notranslate"><span class="pre">data_file</span></code>, the two objects (the same for an attached header); <code class="docutils literal notranslate"><span class="pre">lines</span></code>, the header’s lines in order; and <code class="docutils literal notranslate"><span class="pre">data</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -1676,7 +1608,7 @@ edge chunks the projection copies (<a class="reference internal" href="#the-data
 the description, by their offset and length in the data’s file, with its count of <code class="docutils literal notranslate"><span class="pre">batches</span></code>, which
 the summary holds (<a class="reference internal" href="#summary">§8.6</a>).</p>
 <p>The parser still makes one decision of the output: the <code class="docutils literal notranslate"><span class="pre">data</span></code> element’s form names the Zarr data
-type of <a class="reference internal" href="#data-types-and-encodings">§3</a> (<a class="reference internal" href="#elements">§5.3</a>). It checks the axes’ roles
+type of <a class="reference internal" href="#data-types-and-encodings">§3</a> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#elements">NRRD’s source model</a>). It checks the axes’ roles
 (<a class="reference internal" href="#the-fields">§8.2</a>), and the projection names the axes from them.</p>
 <div class="toctree-wrapper compound">
 </div>

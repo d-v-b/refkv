@@ -509,7 +509,7 @@ Python or with <code class="docutils literal notranslate"><span class="pre">pyth
 Instance Number when a file has none. <code class="docutils literal notranslate"><span class="pre">z</span></code> has a scale in millimeters when the gaps are uniform.</p></li>
 <li><p><strong>A whole-slide image</strong> becomes multiscales, <code class="docutils literal notranslate"><span class="pre">0</span></code> the largest level; thumbnails and labels stay
 out of them.</p></li>
-<li><p><strong>Each file stays too</strong>, under <code class="docutils literal notranslate"><span class="pre">instances/&lt;j&gt;</span></code>, with its own attributes and mirror. Nothing is
+<li><p><strong>Each file stays too</strong>, under <code class="docutils literal notranslate"><span class="pre">instances/&lt;j&gt;</span></code>, with its own attributes. Nothing is
 copied: both views reference the same bytes.</p></li>
 </ul>
 <p>A series that cannot be joined keeps its files under <code class="docutils literal notranslate"><span class="pre">instances/</span></code> with its <code class="docutils literal notranslate"><span class="pre">reason</span></code>: positions that
@@ -534,7 +534,7 @@ slide’s shape and one tile per chunk.</p></li>
 <li><p><strong>Palette images</strong> (<code class="docutils literal notranslate"><span class="pre">PALETTE</span> <span class="pre">COLOR</span></code>): <code class="docutils literal notranslate"><span class="pre">0</span></code> holds the stored indices, and the array
 <code class="docutils literal notranslate"><span class="pre">palette</span></code> the red, green and blue lookup tables, shape <code class="docutils literal notranslate"><span class="pre">[3,</span> <span class="pre">entries]</span></code>, with the
 first mapped value in the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.dicom.palette</span></code>, unless the tables are segmented: they then
-stay in the mirror. No color is applied.</p></li>
+stay in the file, unread. No color is applied.</p></li>
 <li><p><strong>Native and RLE <code class="docutils literal notranslate"><span class="pre">YBR_FULL</span></code>:</strong> channels <code class="docutils literal notranslate"><span class="pre">Y</span></code>, <code class="docutils literal notranslate"><span class="pre">Cb</span></code> and <code class="docutils literal notranslate"><span class="pre">Cr</span></code>, as stored, not converted.</p></li>
 <li><p><strong>Data types:</strong> <code class="docutils literal notranslate"><span class="pre">uint8</span></code>, <code class="docutils literal notranslate"><span class="pre">int8</span></code>, <code class="docutils literal notranslate"><span class="pre">uint16</span></code>, <code class="docutils literal notranslate"><span class="pre">int16</span></code>, <code class="docutils literal notranslate"><span class="pre">uint32</span></code>, <code class="docutils literal notranslate"><span class="pre">int32</span></code> (the
 stored cells, not rescaled), and <code class="docutils literal notranslate"><span class="pre">bool</span></code> for Bits Allocated 1, as
@@ -559,8 +559,9 @@ grayscale images, the Window Center and Width, converted to stored values.
 <li><p><strong>Metadata:</strong> the file’s elements, private ones included, in the DICOM
 JSON Model under the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.dicom</span></code>, but for
 <a class="reference internal" href="../../../spec/zarrify/dicom.html#the-datasets-as-json"><span class="std std-ref">those the convention omits</span></a>
-(group lengths and trailing padding, for example); the whole file, and
-the members that would make the root large, are on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, its IR mirror.</p></li>
+(group lengths and trailing padding, for example). The members that would make the root
+large name their bytes in the file, <code class="docutils literal notranslate"><span class="pre">refkv_source/file?offset=&lt;o&gt;&amp;length=&lt;n&gt;</span></code>, and the
+archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>.</p></li>
 </ul>
 </section>
 <section id="try-it">

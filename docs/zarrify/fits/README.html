@@ -540,8 +540,8 @@ a group with the header’s cards.</p></li>
 integers, reals, strings with <code class="docutils literal notranslate"><span class="pre">CONTINUE</span></code> joined, <code class="docutils literal notranslate"><span class="pre">HIERARCH</span></code> keywords), in
 order with duplicates, up to 64 KB of JSON; the root carries the table of
 HDUs (type, name, version, offsets, compression) and the primary’s cards.
-The whole file is described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s IR
-mirror, from which it is rebuilt byte for byte.</p></li>
+The archive references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so
+anything else is read from the file itself.</p></li>
 </ul>
 <p><strong>What is not expressed.</strong> The world coordinate system is kept as cards,
 not interpreted (astropy.wcs reads them from the node’s metadata); value

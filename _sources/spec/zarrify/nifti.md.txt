@@ -29,21 +29,25 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.3](#43-scales-units-and-position), and `omero` as [§4.4](#44-channels) says |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"nifti"`, `version` `0`, `source.url` the file's URL (of a pair, its header file's) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"nifti"`, `version` `0`, `source.url` the file's URL (of a pair, its header file's), and a file input's size as `source.size` |
 | `zarr.json#/attributes/refkv_zarrified/nifti` | attribute | [`NiftiRoot`](#type-niftiroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`NiftiArray`](#type-niftiarray) | the voxels ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`NiftiChunk`](#type-niftichunk) or [`NiftiGzipChunk`](#type-niftigzipchunk) | every chunk of the array ([§7.2](#72-chunks)), or the one chunk of a gzipped file ([§7.4](#74-gzipped-files)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | a pair's ([§7.5](#75-header-and-image-pairs)) source metadata node, present when its image file is empty: its member `empty` ([the source's entries](../conventions.md#table-source)) |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](../conventions.md#table-source): a file input's bytes, whole ([§5](#5-source-metadata)) |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | [the source's entries](../conventions.md#table-source): a pair's header file, and its image file unless a chunk references it whole ([§7.5](#75-header-and-image-pairs)) |
 
 | placeholder | value |
 |---|---|
 | `<coords>` | the chunk's coordinates along the array's axes, in decimal, one key segment each: `<t>/<c>/<z>/<y>/<x>`, each only for the axes present (so it stands for two to five segments) |
+| `<k>` | a file's key, escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
-metadata of [§5.1](#51-the-root) as the member `"nifti"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
+metadata of [§5.1](#51-the-root) as the member `"nifti"`, and so does a pair's `refkv_source` when
+it has source metadata ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -324,8 +328,9 @@ more than 64 channels `M` has no `"omero"` member: the window is the header's `c
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
 is an object with the members of [§5.1](#51-the-root), in that order,
 translated by [conventions §6](../conventions.md#6-source-metadata-as-json).
-Everything the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.2](#52-the-ir-mirror)), from which the file is rebuilt byte for byte.
+Everything the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file`, or, for a pair, its files' under `refkv_source/objects/`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -363,7 +368,8 @@ These values are a negative zero (bits `80000000` or `8000000000000000`), which 
 writers write as `0`, and every NaN but the canonical one (`7fc00000` or
 `7ff8000000000000`), which `"NaN"` stands for: one with a payload, a negative one or a
 signaling one. (The header's bytes, those after a character field's first NUL included, are
-also the mirror's `header` element.)
+also in the file's bytes, but in a file gzipped whole ([§7.4](#74-gzipped-files)), whose bytes do
+not show the header: `NiftiRoot` is all that holds it.)
 
 <a id="type-niftiscaling"></a>**`NiftiScaling`**:
 
@@ -384,54 +390,6 @@ use, so that a reader who needs, say, the slice timing (`slice_code`,
 `slice_duration`), the intent, or the full affine of a rotated image finds
 it here. `scaling` is derived from `header`; it is there so that a reader
 need not repeat the rules of [§4.2](#42-value-scaling).
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the NIfTI **source model**) are below; nothing is left out: the
-header, the extender, the extensions, the voxel data, and every byte between
-and after them.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`; `<i>` is a decimal
-name index ([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types), with `E` the file's byte order
-(`<` little, `>` big).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `header` | value | record | `(0, L)`: the header as one record, a field per field of [§2](#2-the-header) in its order and named as there: `Ei2`, `Ei4`, `Ei8`, `u1`, `Ef4` or `Ef8` for its type (`[k]` for `T[k]`), and `cstr[k]` for `char[k]` |
-| `extender` | value | `u1[4]` | `(L, 4)`: the extender bytes |
-| `extensions/<i>` | value | record | extension `i` of the chain, when the extender's first byte is not 0: `{esize:Ei4,ecode:Ei4,data:cstr[d]}` for the ecodes of text extensions, 4 (AFNI, XML), 6 (comment), 8 (XCEDE, XML), 32 (CIFTI, XML) and 44 (MRS, JSON), `{esize:Ei4,ecode:Ei4,data:bytes[d]}` for the others, and `{esize:Ei4,ecode:Ei4}` when `d` is 0, `d = esize − 8` |
-| `voxels` | data | | `(v, B)`: the voxel data; its form's geometry is `{"datatype": c, "samples": s}` ([§3](#3-data-types)), `c` the header's `datatype` code, in place of a data type (an output's data type is its projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), its codec `{"endian": "little" \| "big"}`, and its recipe `[["src", 0, null]]` |
-| `gaps/<offset>` | gap | | bytes no other element claims: padding, bytes the chain does not hold before the voxel data, and bytes after it |
-
-**The chain.** The first extension starts at `q = L + 4`; while `q + 8 ≤ v`,
-the extension at `q` has `esize` (`i32`) at `q` and `ecode` (`i32`) at
-`q + 4`, both in the file's byte order, and the next starts at `q + esize`.
-The chain stops, without the extension at `q`, when `esize < 8` or
-`q + esize > v`. (The standard's rule that `esize` is a multiple of 16 is not
-checked.)
-
-A file gzipped whole ([§7.4](#74-gzipped-files)) has one element beside the root: `voxels`, of
-extent `(0, size)`, the gzip stream, its codec `{"encoding": "gzip", "endian": "little" \| "big",
-"skip": v}`. The file's bytes do not show the header, so `NiftiRoot` is all that holds it.
-
-A pair's IR is a store's ([conventions §8.9](../conventions.md#89-stores)): these elements lie in its
-objects, as [§7.5](#75-header-and-image-pairs) says.
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows the header,
-the extender and each extension of at most 1024 bytes; a text extension's
-data is shown as its text up to the first NUL, with the bytes from the NUL
-on when they are not all NUL.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -454,7 +412,7 @@ root `zarr.json` has these attributes (`M` elided):
   "refkv_zarrified": {
     "profile": "nifti",
     "version": 0,
-    "source": {"url": "https://example.org/brain.nii"},
+    "source": {"url": "https://example.org/brain.nii", "size": 592},
     "nifti": {
       "nifti_version": 1,
       "byte_order": "big",
@@ -485,16 +443,6 @@ root `zarr.json` has these attributes (`M` elided):
 
 Its array has the chunk shape `[5, 2, 3, 4]`: its 240 bytes of voxels are
 a single chunk.
-
-A NIfTI-1 file whose one extension is followed by 4 bytes before the voxel
-data, too few for another (the fixture `nifti_region_chain_tail.nii`), has
-the elements `header`, `extender`, `extensions/0`, `gaps/368` (the 4 bytes)
-and `voxels`, and its view `refkv_source/tree` shows, after `header`:
-
-```json
-"extender": [1, 0, 0, 0],
-"extensions/0": {"esize": 16, "ecode": 6, "data": "abcdefg"}
-```
 
 A `200 × 700` uint8 slice (the fixture `nifti_rowblock_split.nii`) is
 140000 bytes, over `L`, so the cut axis is `y`, of rows of 200 bytes: `k =
@@ -551,10 +499,14 @@ window whose scaling overflows binary64 is left out, by the convention
 [§4.4](#44-channels), rather than rejected by [§1.3](../zarrify.md#13-arithmetic); no other number the layout computes can
 overflow.)
 
-**Extensions.** The 4 extender bytes at offset `L` and the extension chain
-when the first of them is not 0 ([the convention §5.3](#53-elements)) are read
-to make the source metadata. They never reject the input, and never change
-where the voxel data starts: it starts at `v` whatever they hold. A gzipped file is read as
+**Extensions.** The 4 extender bytes at offset `L` and, when the first of them is not 0, the
+extension **chain** are read. The first extension starts at `q = L + 4`; while `q + 8 ≤ v`, the
+extension at `q` has `esize` (`i32`) at `q` and `ecode` (`i32`) at `q + 4`, both in the file's byte
+order, and the next starts at `q + esize`. The chain stops, without the extension at `q`, when
+`esize < 8` or `q + esize > v`. (The standard's rule that `esize` is a multiple of 16 is not
+checked.) The **text ecodes** are 4 (AFNI, XML), 6 (comment), 8 (XCEDE, XML), 32 (CIFTI, XML) and
+44 (MRS, JSON). The extensions never reject the input, and never change where the voxel data
+starts: it starts at `v` whatever they hold. A gzipped file is read as
 [§7.4](#74-gzipped-files) says, and a header-and-image pair as
 [§7.5](#75-header-and-image-pairs) says.
 
@@ -596,9 +548,9 @@ and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis)
 Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk, it is
 instead `bytes`: the `l` bytes and the `p` zero bytes.
 
-`refkv_source` is the IR mirror ([the convention §5.2](#52-the-ir-mirror)). The
-archive has no other entries than the root's and the array's `zarr.json`, the
-array's chunks, and the mirror's.
+The archive has no other entries than the root's and the array's `zarr.json`, the
+array's chunks, and the references to the source's bytes
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 7.3 Summary
 
@@ -665,7 +617,7 @@ is followed by:
 |---|---|---|---|
 | `skip` | integer | required | `v` |
 | `extender` | array of integer | required | the 4 extender bytes |
-| `extensions` | array of [`NiftiGzipExtension`](#type-niftigzipextension) | required | the extensions of the chain ([§5.3](#53-elements)) in the bytes of `S` read, in chain order |
+| `extensions` | array of [`NiftiGzipExtension`](#type-niftigzipextension) | required | the extensions of the chain ([§7.1](#71-header)) in the bytes of `S` read, in chain order |
 
 <a id="type-niftigzipextension"></a>**`NiftiGzipExtension`**:
 
@@ -673,7 +625,7 @@ is followed by:
 |---|---|---|---|
 | `esize` | integer | required | its `esize` |
 | `ecode` | integer | required | its `ecode` |
-| `data` | [`Text`](../conventions.md#type-text) | optional | its data up to the first NUL, for a text ecode ([§5.3](#53-elements)) of an extension of at most 1024 bytes |
+| `data` | [`Text`](../conventions.md#type-text) | optional | its data up to the first NUL, for a text ecode ([§7.1](#71-header)) of an extension of at most 1024 bytes |
 
 **The cost is reads.** Nothing is copied and every value is exact, but the chunk is coarse: a
 gzip stream has no index, so a reader inflates the whole stream to read any value, even one slice,
@@ -702,19 +654,12 @@ magic, such as ANALYZE 7.5's, matches no signature and is rejected.
 | probes | one batch, of the one key; required: `the image file "<key>" does not exist` |
 | identity | the format records nothing that says which files belong together. So the profile checks what it can: that the voxel data lies within the image file |
 | order | first use: the image file is source 0, and the zero data source, when a reference is padded, source 1 |
-| reads and mirror | the header file's first 552 bytes, then the whole of it when it is longer, and the image file only for the edge chunks [§7.2](#72-chunks) copies. The mirror's store IR holds the header file, of at most 2^24 bytes (`the header file "<key>" of <size> bytes is more than 16777216, which the mirror holds`), and describes the image file in place |
+| reads | the header file's first 552 bytes, then the whole of it when it is longer, of at most 2^24 bytes (`the header file "<key>" of <size> bytes is more than 16777216, which the profile reads whole`), and the image file only for the edge chunks [§7.2](#72-chunks) copies |
 
 **The checks** are those of [§7.1](#71-header), of the header file, with two differences. `v`, the voxel
 offset, is a position in the image file, so it is an integer from 0 to 2^53 − 1, and is usually 0. `v
 + B` is at most the image file's size. The header file may end at its header, with no extender;
-when it has one, the chain ([§5.3](#53-elements)) lies in the header file, whose size takes the place of `v`.
-
-**The IR's objects** ([conventions §8.9](../conventions.md#89-stores)):
-
-| object | elements |
-|---|---|
-| the header file, held | `header`, `extender` and `extensions/<i>` as [§5.3](#53-elements) gives them, `gaps/<offset>` for the bytes after the chain |
-| the image file, described in place | `voxels`, of extent `(v, B)`, and `gaps/<offset>` for the bytes before and after them |
+when it has one, the chain ([§7.1](#71-header)) lies in the header file, whose size takes the place of `v`.
 
 **The array and its chunks** are the single file's ([§4.1](#41-the-array), [`NiftiChunk`](#type-niftichunk)), source 0
 being the image file. The root's `source.url` is the header file's object URL
@@ -741,7 +686,7 @@ It is a JSON object with these members:
 | `extender` | the 4 bytes after the header, as integers; null for a pair's header file that ends at its header ([§7.5](#75-header-and-image-pairs)) |
 | `voxels` | the voxel data's range: `offset`, `v`, and `bytes`, its size `B` ([§7.1](#71-header)); of a gzipped file ([§7.4](#74-gzipped-files)), in the stream; of a pair, in the image file |
 | `gzip` | of a gzipped file only: `skip`, `v`; `head`, the header's bytes in the stream, as lowercase hexadecimal; and `extensions`, each extension of the chain the stream's start holds, its `esize` and `ecode`, and the `data` of a text code's of at most 1024 bytes as a text value ([conventions §6](../conventions.md#6-source-metadata-as-json)) |
-| `elements` | the ids of its IR elements ([§5.3](#53-elements)) by name: `voxels`, and of a file that is not gzipped, `header`, `extender` (when there is one) and `extensions`, the chain's in its order |
+| `elements` | the ids of its IR elements ([design/source-models/nifti.md](../../design/source-models/nifti.md)) by name: `voxels`, and of a file that is not gzipped, `header`, `extender` (when there is one) and `extensions`, the chain's in its order |
 | `header_key`, `data_key` | of a pair only: the header file's and the image file's keys |
 
 The voxels' stored description is keyed by `header`, or of a gzipped file by `voxels`, the stream
@@ -753,4 +698,4 @@ which it gives the projection apart from the description, by their offset and le
 file.
 
 The parser still makes one decision of the output: the `voxels` element's form names the data type
-of [§3](#3-data-types) ([§5.3](#53-elements)).
+of [§3](#3-data-types) ([design/source-models/nifti.md](../../design/source-models/nifti.md)).

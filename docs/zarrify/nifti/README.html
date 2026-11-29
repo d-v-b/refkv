@@ -536,11 +536,9 @@ sform with a negative x step, gives no translation.</p></li>
 <code class="docutils literal notranslate"><span class="pre">&quot;nifti&quot;:</span> <span class="pre">{...,</span> <span class="pre">&quot;scaling&quot;:</span> <span class="pre">{&quot;slope&quot;:</span> <span class="pre">s,</span> <span class="pre">&quot;inter&quot;:</span> <span class="pre">i}}</span></code>; compute
 <code class="docutils literal notranslate"><span class="pre">s</span> <span class="pre">×</span> <span class="pre">raw</span> <span class="pre">+</span> <span class="pre">i</span></code>.</p></li>
 <li><p><strong>Header:</strong> every field of the NIfTI header and its affine, under
-<code class="docutils literal notranslate"><span class="pre">refkv_zarrified.nifti</span></code>. The whole file (the header, its extensions, the
-voxels and every byte between) is described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust
-core’s IR mirror, from which it is rebuilt byte for byte; its view
-<code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code> shows the header, the extender and each extension of
-at most 1024 bytes (since revision 26).</p></li>
+<code class="docutils literal notranslate"><span class="pre">refkv_zarrified.nifti</span></code>. The archive references the whole file at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else (the extender, the extensions, any
+bytes between) is read from the file itself.</p></li>
 <li><p><strong>omero:</strong> a display window from <code class="docutils literal notranslate"><span class="pre">cal_min</span></code>/<code class="docutils literal notranslate"><span class="pre">cal_max</span></code>, or R, G, B (A)
 channels for color voxels.</p></li>
 </ul>
@@ -642,8 +640,7 @@ and dimensions 6 and 7 (CIFTI).</p>
 <li><p>Zarrifying reads the first 552 bytes of the file: one range request,
 after one request for the file’s size.</p></li>
 <li><p>Reading a chunk is one range request of at most 128 KiB.</p></li>
-<li><p>The archive has one entry per chunk, 7 for this template, beside its 7 documents and the
-mirror’s 2 chunks.</p></li>
+<li><p>The archive has one entry per chunk, 7 for this template, beside its 7 documents.</p></li>
 </ul>
 </section>
 <section id="how-it-s-verified">

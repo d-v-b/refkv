@@ -519,6 +519,13 @@ from refkv’s own event loop;</p></li>
 </ul>
 <p>A structure refkv’s model of the format does not interpret is still an element, whose typed value
 (<code class="docutils literal notranslate"><span class="pre">p.ir.value(i)</span></code>) and bytes a caller decodes itself.</p>
+<p><code class="docutils literal notranslate"><span class="pre">refkv.build.read_source(archive)</span></code> reads again the source an archive refkv wrote was made from,
+and returns its <code class="docutils literal notranslate"><span class="pre">Parsed</span></code>: an archive holds what its convention presents and references the
+source’s bytes (<a class="reference internal" href="../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), so anything else
+(an unpresented TIFF tag, a DICOM attribute too large for the root) is read from the source this
+way. It finds the file where the archive’s <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> references it, or the store at the
+root’s <code class="docutils literal notranslate"><span class="pre">source.url</span></code>, each resolved against the archive’s own place, and raises
+<code class="docutils literal notranslate"><span class="pre">refkv.errors.ResolutionError</span></code> when a file’s size is no longer the one the root records.</p>
 </section>
 <section id="values">
 <h2>Values<a class="headerlink" href="#values" title="Link to this heading">¶</a></h2>
@@ -703,8 +710,8 @@ call, so that a caller’s output can keep any piece of refkv’s convention wit
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gzip_member(stream,</span> <span class="pre">crc32=,</span> <span class="pre">size=)</span></code></p></td>
 <td><p>a raw deflate stream (a ZIP member’s) framed as the gzip member the <code class="docutils literal notranslate"><span class="pre">gzip</span></code> codec reads, the stream referenced where it lies</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mirror(parsed)</span></code></p></td>
-<td><p>the IR mirror’s entries under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="../spec/conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>), with their placement: the table, the view, and the keys a store’s or an archive’s listing ignored, which the convention records there. A store’s objects under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects</span></code> are its projection’s to write</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">source(parsed)</span></code></p></td>
+<td><p>the references to the input’s bytes under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), with their placement: a file’s at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>; a store’s (or a file read as one’s) objects that are not empty under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, and <code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code> with the keys of its empty objects and those its listing ignored, when there are any. refkv’s own output leaves out the objects its other entries reference whole (a store’s chunk objects), and an output that keeps those references may too</p></td>
 </tr>
 <tr class="row-even"><td><p>the routines of a format’s convention</p></td>
 <td><p>each format’s routines are a module of <code class="docutils literal notranslate"><span class="pre">refkv.build.routines</span></code> named for the format, or for the convention formats share (<code class="docutils literal notranslate"><span class="pre">refkv.build.routines.hdf5</span></code> has <code class="docutils literal notranslate"><span class="pre">hdf5_hierarchy</span></code> and the class it returns, <code class="docutils literal notranslate"><span class="pre">Hdf5Hierarchy</span></code>; <code class="docutils literal notranslate"><span class="pre">refkv.build.routines.ome</span></code> has <code class="docutils literal notranslate"><span class="pre">ome_image</span></code>, the OME-Zarr image of an input of the TIFF family or IMS), whose docstrings say what they give, each made from the parser’s description by the function refkv’s own projection calls. <code class="docutils literal notranslate"><span class="pre">refkv.build</span></code> exports them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through <code class="docutils literal notranslate"><span class="pre">refkv.build</span></code> they are found at run time</p></td>
@@ -715,7 +722,7 @@ call, so that a caller’s output can keep any piece of refkv’s convention wit
 </tbody>
 </table>
 </div>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">refkv.build</span><span class="w"> </span><span class="kn">import</span> <span class="n">Array</span><span class="p">,</span> <span class="n">Written</span><span class="p">,</span> <span class="n">declaration</span><span class="p">,</span> <span class="n">filled</span><span class="p">,</span> <span class="n">grid</span><span class="p">,</span> <span class="n">mirror</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">seal</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">refkv.build</span><span class="w"> </span><span class="kn">import</span> <span class="n">Array</span><span class="p">,</span> <span class="n">Written</span><span class="p">,</span> <span class="n">declaration</span><span class="p">,</span> <span class="n">filled</span><span class="p">,</span> <span class="n">grid</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">seal</span><span class="p">,</span> <span class="n">source</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">refkv.zarrify.layouts.hierarchy</span><span class="w"> </span><span class="kn">import</span> <span class="n">group</span>
 
 <span class="k">with</span> <span class="n">read</span><span class="p">(</span><span class="s2">"volume.npy"</span><span class="p">)</span> <span class="k">as</span> <span class="n">p</span><span class="p">:</span>
@@ -725,17 +732,17 @@ call, so that a caller’s output can keep any piece of refkv’s convention wit
                   <span class="p">{</span><span class="n">coords</span><span class="p">:</span> <span class="n">filled</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">coords</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">chunks</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>
     <span class="n">out</span> <span class="o">=</span> <span class="n">Written</span><span class="p">({</span><span class="s2">"zarr.json"</span><span class="p">:</span> <span class="n">group</span><span class="p">(</span><span class="n">declaration</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">own</span><span class="o">=</span><span class="n">p</span><span class="o">.</span><span class="n">description</span><span class="p">[</span><span class="s2">"own"</span><span class="p">]))})</span>
     <span class="n">out</span> <span class="o">|=</span> <span class="n">array</span><span class="o">.</span><span class="n">entries</span><span class="p">(</span><span class="n">to</span><span class="o">=</span><span class="s2">"array"</span><span class="p">)</span>
-    <span class="n">out</span> <span class="o">|=</span> <span class="n">mirror</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">|=</span> <span class="n">source</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
     <span class="n">store</span> <span class="o">=</span> <span class="n">seal</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="p">[</span><span class="n">p</span><span class="p">])</span>
 </pre></div>
 </div>
 <p>A declaration is a claim: an output that keeps it says its subtree follows refkv’s convention.
-<code class="docutils literal notranslate"><span class="pre">seal</span></code> does not check that; <code class="docutils literal notranslate"><span class="pre">refkv.zarrify.layouts.hierarchy.check</span></code> does, against the IR mirror
-(<code class="docutils literal notranslate"><span class="pre">mirror</span></code>) and against refkv’s own outputs the caller gives it as <code class="docutils literal notranslate"><span class="pre">bases</span></code>: it never runs refkv’s
+<code class="docutils literal notranslate"><span class="pre">seal</span></code> does not check that; <code class="docutils literal notranslate"><span class="pre">refkv.zarrify.layouts.hierarchy.check</span></code> does, against the input’s
+references to its bytes (<code class="docutils literal notranslate"><span class="pre">source</span></code>) and against refkv’s own outputs the caller gives it as <code class="docutils literal notranslate"><span class="pre">bases</span></code>: it never runs refkv’s
 projection itself.</p>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/test_rebuild_npy.py</span></code> is the test of these tools: a NumPy projection written with
 them, and with <code class="docutils literal notranslate"><span class="pre">npy_array_type</span></code> and <code class="docutils literal notranslate"><span class="pre">gzip_codecs</span></code>, writes what <code class="docutils literal notranslate"><span class="pre">zarrify</span></code> writes for every NumPy
-fixture, with the same source table, IR mirror, declarations and placement, and without ever
+fixture, with the same source table, references to the source’s bytes, declarations and placement, and without ever
 asking for refkv’s own output.</p>
 </section>
 <section id="a-tiff-made-of-several">

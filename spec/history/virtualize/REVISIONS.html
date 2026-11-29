@@ -1785,7 +1785,7 @@ one file: every extent indexed source 0, the leaves partitioned <code class="doc
 the rebuild gave back that one file. A store is many objects and a listing.</p>
 <p><strong>The changes.</strong></p>
 <ul class="simple">
-<li><p><strong>Conventions <a class="reference internal" href="../../conventions.html#stores"><span class="std std-ref">§8.9</span></a></strong> (new): a store’s IR
+<li><p><strong>Conventions <a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores">§8.9</a></strong> (new): a store’s IR
 has many sources, each object of the store one. An object is an element of
 kind 6, whose extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">s)</span></code> its descendants’ extents index; the other
 elements outside every object are the root (now without an extent) and the
@@ -1799,8 +1799,8 @@ alone rebuilds every document and the listing. An object without children is
 code from it; the limits are 2^24 objects, <code class="docutils literal notranslate"><span class="pre">2^22</span> <span class="pre">+</span> <span class="pre">floor(Z</span> <span class="pre">/</span> <span class="pre">4)</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">×</span> <span class="pre">o</span></code> rows
 and 2^24 bytes of names. The view skips referenced and empty objects;
 canonical order puts each directory’s children in the order of their names.</p></li>
-<li><p><strong>Conventions §8, <a class="reference internal" href="../../conventions.html#elements"><span class="std std-ref">§8.1</span></a> and
-<a class="reference internal" href="../../conventions.html#reading-the-source-back"><span class="std std-ref">§8.4</span></a></strong> point to §8.9; for
+<li><p><strong>Conventions §8, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#81-elements">§8.1</a> and
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#84-reading-the-source-back">§8.4</a></strong> point to §8.9; for
 a file’s IR (TIFF, ND2, CZI, DICOM, IMS) nothing changes.</p></li>
 </ul>
 <p><strong>Output.</strong> None yet: no store profile writes the store IR’s mirror until its
@@ -1825,7 +1825,7 @@ the Rust IR core, as TIFF, ND2 and CZI already are (revisions 21 to 24).</p>
 <p><strong>The changes.</strong></p>
 <ul class="simple">
 <li><p><strong>DICOM <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/virtualize/dicom.md#5-source-metadata">§5</a>:</strong> <code class="docutils literal notranslate"><span class="pre">vzip_source</span></code> is the file’s IR mirror
-(<a class="reference internal" href="../../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>). Its elements
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror">conventions §8</a>). Its elements
 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/virtualize/dicom.md#54-elements">DICOM §5.4</a>) are the file’s data
 elements: an element of defined length that is not a sequence is one value, a
 record of its header and <code class="docutils literal notranslate"><span class="pre">v</span></code>, its value typed by its VR (the data dictionary’s
@@ -1911,7 +1911,7 @@ trailing bytes), which the IR mirror replaces.</p>
 unchanged. <code class="docutils literal notranslate"><span class="pre">header_rest</span></code>, <code class="docutils literal notranslate"><span class="pre">extender</span></code>, <code class="docutils literal notranslate"><span class="pre">extensions</span></code>, <code class="docutils literal notranslate"><span class="pre">extensions_truncated</span></code>,
 <code class="docutils literal notranslate"><span class="pre">unparsed</span></code> and <code class="docutils literal notranslate"><span class="pre">trailing</span></code> are gone, with the arrays of <code class="docutils literal notranslate"><span class="pre">vzip_source</span></code> they
 named: <code class="docutils literal notranslate"><span class="pre">vzip_source</span></code> is the file’s IR mirror
-(<a class="reference internal" href="../../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>), and <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/virtualize/nifti.md#53-elements">NIfTI §5.3</a> lists the
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror">conventions §8</a>), and <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/virtualize/nifti.md#53-elements">NIfTI §5.3</a> lists the
 elements (the header as one record, the extender, each extension as one
 record value, the voxel data, gaps). Its view shows the header, the
 extender and each extension of at most 1024 bytes.</p></li>
@@ -1959,11 +1959,11 @@ JSON budget are gone.</p></li>
 the reads are those of the IR’s held objects (no budget), every deflated
 XML document is inflated once and checked and no longer copied, and the
 directory form’s url sources are numbered by first use.</p></li>
-<li><p><strong>Conventions <a class="reference internal" href="../../conventions.html#stores"><span class="std std-ref">§8.9</span></a>:</strong> an object with
+<li><p><strong>Conventions <a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores">§8.9</a>:</strong> an object with
 children whose form is <code class="docutils literal notranslate"><span class="pre">{&quot;bytes&quot;:&quot;source&quot;}</span></code> is <strong>described in place</strong>: its
 leaves partition it, the table does not hold its bytes, and the view’s
-values in it are read from its source. <strong><a class="reference internal" href="../../conventions.html#forms-and-recipes"><span class="std std-ref">§8.5</span></a>
-and <a class="reference internal" href="../../conventions.html#canonical-form"><span class="std std-ref">§8.8</span></a>:</strong> the form of such an
+values in it are read from its source. <strong><a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes">§8.5</a>
+and <a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form">§8.8</a>:</strong> the form of such an
 object, and the transform <code class="docutils literal notranslate"><span class="pre">deflate</span></code>, whose space holds nothing.</p></li>
 <li><p><strong>Conventions:</strong> the root property records <code class="docutils literal notranslate"><span class="pre">&quot;revision&quot;:</span> <span class="pre">26</span></code>; the schemas
 were regenerated.</p></li>
@@ -1993,7 +1993,7 @@ objects it could map: an unsupported object kept its record, not its bytes.</p>
 <p><strong>The changes.</strong></p>
 <ul class="simple">
 <li><p><strong>IMS §5:</strong> <code class="docutils literal notranslate"><span class="pre">vzip_source</span></code> is the file’s IR mirror
-(<a class="reference internal" href="../../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>), as for TIFF, ND2 and
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror">conventions §8</a>), as for TIFF, ND2 and
 CZI. Its elements are the HDF5 structures the <strong>walk</strong> reads: the
 superblock (and its extension’s object header), each object’s header
 (prefix, messages, continuation blocks and checksums; attribute and link
@@ -2111,7 +2111,7 @@ TypeScript).</p>
 <li><p><strong>N5 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/virtualize/n5.md#5-source-metadata">§5</a>:</strong> a node’s source
 metadata is unchanged; new subsections <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/virtualize/n5.md#51-the-ir-mirror">§5.1</a>
 to <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/virtualize/n5.md#53-equivalence">§5.3</a> make <code class="docutils literal notranslate"><span class="pre">vzip_source</span></code> the store’s IR
-mirror (<a class="reference internal" href="../../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>), whose source metadata is
+mirror (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores">conventions §8.9</a>), whose source metadata is
 <code class="docutils literal notranslate"><span class="pre">{&quot;ir&quot;:</span> <span class="pre">I,</span> <span class="pre">&quot;ignored&quot;:</span> <span class="pre">K}</span></code>. Every node’s <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> is a held object,
 one <code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code> value per top-level member (named by ND2 §5.3’s rule, with
 <code class="docutils literal notranslate"><span class="pre">gaps</span></code> and <code class="docutils literal notranslate"><span class="pre">json</span></code> fixed) and gaps for the rest, or one value <code class="docutils literal notranslate"><span class="pre">json</span></code> when it has more

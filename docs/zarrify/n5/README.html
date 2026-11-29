@@ -513,13 +513,10 @@ attributes, so they cannot be mistaken for OME-NGFF metadata.</p></li>
 <li><p><strong>Other objects:</strong> any object of the store that is neither an
 <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> nor a block (a README, say) is kept whole, referenced in
 place, under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>.</p></li>
-<li><p><strong>The store itself:</strong> <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the store’s IR mirror
-(<a class="reference internal" href="../../../spec/conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>): the listing (every
-object’s key and size, empty ones included) and every node’s
-<code class="docutils literal notranslate"><span class="pre">attributes.json</span></code>, byte for byte, with a view of each document’s members
-under <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>. The Rust core (<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-ir">rust/refkv-ir</a>)
-reads and checks the documents and writes it, natively from Python and as
-WebAssembly in the browser.</p></li>
+<li><p><strong>The store itself:</strong> every node’s <code class="docutils literal notranslate"><span class="pre">attributes.json</span></code> is referenced whole under
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> too, and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata lists the
+empty objects, so the listing is recovered from the hierarchy
+(<a class="reference internal" href="../../../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p></li>
 <li><p><strong>Multiscales:</strong> a group with COSEM <code class="docutils literal notranslate"><span class="pre">multiscales</span></code> (as on OpenOrganelle) or
 n5-viewer <code class="docutils literal notranslate"><span class="pre">scales</span></code>/<code class="docutils literal notranslate"><span class="pre">downsamplingFactors</span></code> (BigDataViewer, Paintera) also
 gets <code class="docutils literal notranslate"><span class="pre">&quot;ome&quot;</span></code>: an OME-NGFF 0.5 multiscale with axes, units, scales and
@@ -548,7 +545,7 @@ trailing <code class="docutils literal notranslate"><span class="pre">/</span></
 (<a class="reference internal" href="../README.html#formats"><span class="std std-ref">overview</span></a>). (<code class="docutils literal notranslate"><span class="pre">otherObjects</span></code>, the objects kept under
 <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, is new since then; it is 0 here, as the store’s 1618
 objects are its 6 documents and 1612 blocks. Since revision 26 the summary also
-has the store run’s <code class="docutils literal notranslate"><span class="pre">reads</span></code>, the IR’s <code class="docutils literal notranslate"><span class="pre">elements</span></code> and the mirror’s <code class="docutils literal notranslate"><span class="pre">folded</span></code>.)</p>
+has the store run’s <code class="docutils literal notranslate"><span class="pre">reads</span></code> and the IR’s <code class="docutils literal notranslate"><span class="pre">elements</span></code>.)</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">zarr</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">refkv.zarr</span>
 

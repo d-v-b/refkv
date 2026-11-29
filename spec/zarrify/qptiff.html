@@ -479,8 +479,7 @@
 the whole-slide scans of the Vectra and Vectra Polaris scanners (<code class="docutils literal notranslate"><span class="pre">.qptiff</span></code>),
 and the unmixed component data inForm writes (<code class="docutils literal notranslate"><span class="pre">.tif</span></code>). QPTIFF is a TIFF
 whose images each carry a <code class="docutils literal notranslate"><span class="pre">PerkinElmer-QPI-ImageDescription</span></code> XML; this
-convention builds on the <a class="reference internal" href="tiff.html"><span class="std std-doc">TIFF convention</span></a>, and its source model is
-the TIFF source model. What all of refkv’s conventions share is in
+convention builds on the <a class="reference internal" href="tiff.html"><span class="std std-doc">TIFF convention</span></a>. What all of refkv’s conventions share is in
 <a class="reference internal" href="../conventions.html"><span class="std std-doc">spec/conventions.md</span></a>, cited here as “conventions §n”.
 How refkv produces this layout as a reference store is the QPTIFF profile,
 <a class="reference internal" href="#part-2-the-profile">Part 2</a> below.</p>
@@ -531,7 +530,7 @@ convention, and the profile rejects it.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;qptiff&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;qptiff&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/qptiff</span></code></p></td>
 <td><p>attribute</p></td>
@@ -548,10 +547,10 @@ convention, and the profile rejects it.</p>
 <td><p><a class="reference internal" href="#type-qptiffchunk"><code class="docutils literal notranslate"><span class="pre">QptiffChunk</span></code></a></p></td>
 <td><p>a tile or strip of an image of level <code class="docutils literal notranslate"><span class="pre">L</span></code>, present when its byte count is more than 0 (<a class="reference internal" href="#arrays">§4.3</a>, <strong>Chunks</strong>; <a class="reference internal" href="#qptiff-profile">§7</a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#source-metadata">§5</a>): its elements are the <a class="reference internal" href="tiff.html#elements"><span class="std std-ref">TIFF source model’s</span></a></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></span></a></p></td>
+<td><p>the file’s bytes, whole, <code class="docutils literal notranslate"><span class="pre">Z</span></code> its size; present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0 (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -576,9 +575,9 @@ convention, and the profile rejects it.</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with the source
-metadata of <a class="reference internal" href="#source-metadata">§5</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;qptiff&quot;</span></code>. Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with the source
+metadata of <a class="reference internal" href="#source-metadata">§5</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;qptiff&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> has no source metadata. Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"329ea136-2f55-4c27-b6f4-8e60ca2109b8"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/qptiff/schema.json"</span><span class="p">,</span>
@@ -912,19 +911,11 @@ the window’s in the order min, max, start, end.</p>
 <section id="source-metadata">
 <span id="5-source-metadata"></span><h2>5. Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> is a <a class="reference internal" href="tiff.html#type-tiffroot"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">TiffRoot</span></code></span></a>
-(<code class="docutils literal notranslate"><span class="pre">{&quot;byte_order&quot;:</span> <span class="pre">&quot;little&quot;</span> <span class="pre">|</span> <span class="pre">&quot;big&quot;,</span> <span class="pre">&quot;bigtiff&quot;:</span> <span class="pre">true</span> <span class="pre">|</span> <span class="pre">false}</span></code>), as the TIFF convention’s. Everything else the
-file holds is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, which is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>).
-The QPTIFF <strong>source model</strong> is the <a class="reference internal" href="tiff.html#source-metadata"><span class="std std-ref">TIFF source model</span></a>
-(its elements, which IFDs, its values), and with the TIFF convention’s named array rule
-(“layout tables”, <a class="reference internal" href="../conventions.html#canonical-form"><span class="std std-ref">conventions §8.8</span></a>),
-so that a level’s thousands of tiles fold into one row of the table, whose
-extents are read from the TIFF’s own TileOffsets and TileByteCounts (or
-StripOffsets and StripByteCounts). Every QPI description, the ScanProfile
-included, is a value of its IFD’s ImageDescription, held in the mirror; the
-channel names and colors the layout reads are also in <code class="docutils literal notranslate"><span class="pre">omero</span></code>.</p>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
+(<code class="docutils literal notranslate"><span class="pre">{&quot;byte_order&quot;:</span> <span class="pre">&quot;little&quot;</span> <span class="pre">|</span> <span class="pre">&quot;big&quot;,</span> <span class="pre">&quot;bigtiff&quot;:</span> <span class="pre">true</span> <span class="pre">|</span> <span class="pre">false}</span></code>), as the TIFF convention’s. Everything
+else the file holds is in its bytes, which the hierarchy references at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>): every QPI description, the ScanProfile
+included, is in its IFD’s ImageDescription; the channel names and colors the layout reads are also
+in <code class="docutils literal notranslate"><span class="pre">omero</span></code>.</p>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -937,7 +928,7 @@ OME metadata:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"qptiff"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/slide.qptiff"</span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/slide.qptiff"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">65154</span><span class="p">},</span>
 <span class="w">  </span><span class="nt">"qptiff"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"byte_order"</span><span class="p">:</span><span class="w"> </span><span class="s2">"little"</span><span class="p">,</span><span class="w"> </span><span class="nt">"bigtiff"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">}</span>
 <span class="p">}</span>
 </pre></div>
@@ -970,10 +961,9 @@ and codecs <code class="docutils literal notranslate"><span class="pre">[{&quot;
 <code class="docutils literal notranslate"><span class="pre">0/c/1/2/3</span></code> is tile 11 of IFD 1 (channel 1, tile row 2, column 3). Level
 <code class="docutils literal notranslate"><span class="pre">2</span></code>, in strips, has shape <code class="docutils literal notranslate"><span class="pre">[3,</span> <span class="pre">24,</span> <span class="pre">32]</span></code> and chunk shape <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">16,</span> <span class="pre">32]</span></code>; its
 chunk <code class="docutils literal notranslate"><span class="pre">2/c/0/1/0</span></code> is the second strip of the level’s DAPI image, 8 rows
-high, padded to 16 by a tail spliced into its LZW stream. <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror (<a class="reference internal" href="#source-metadata">§5</a>): the TIFF
-source model’s elements, among them each IFD’s ImageDescription (IFD 0’s
-holds the ScanProfile) and the tiles and strips of the thumbnail, overview
-and label, which the layout leaves out.</p>
+high, padded to 16 by a tail spliced into its LZW stream. The thumbnail, overview and label, which
+the layout leaves out, and each IFD’s ImageDescription (IFD 0’s holds the ScanProfile) are in the
+file’s bytes, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>.</p>
 </section>
 </section>
 <section id="part-2-the-profile">
@@ -1093,9 +1083,8 @@ when LZW, the ranges <code class="docutils literal notranslate"><span class="pre
 single range <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">offset[k],</span> <span class="pre">n)</span></code>. The sources are numbered by
 <a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">§1.2</span></a>’s order of first use, over the references in the order of their
 keys. Besides
-the references and the root’s and the arrays’ <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the archive’s entries are
-those of the source metadata node <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s IR mirror
-(<a class="reference internal" href="#source-metadata">the convention §5</a>, <a class="reference internal" href="../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>).</p>
+the references and the root’s and the arrays’ <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the archive’s entry is the reference to
+the file’s bytes, <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-description">
 <span id="71-the-description"></span><h3>7.1 The description<a class="headerlink" href="#the-description" title="Link to this heading">¶</a></h3>
 <p>This section is not part of the convention. The parser returns, beside the IR, a description of the

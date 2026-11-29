@@ -512,9 +512,9 @@ decodes the slices before it too.</p></li>
 attributes (<code class="docutils literal notranslate"><span class="pre">channel_spec</span></code>, <code class="docutils literal notranslate"><span class="pre">voxel_size</span></code>, <code class="docutils literal notranslate"><span class="pre">image_size</span></code>, <code class="docutils literal notranslate"><span class="pre">objective</span></code>,
 <code class="docutils literal notranslate"><span class="pre">alignment_space</span></code>, …) and <code class="docutils literal notranslate"><span class="pre">/Channels</span></code>’s, and lists every channel with its
 path or the reason it isn’t presented; each image’s holds its dataset’s
-attributes and its stream’s codec, profile, level and size. The whole file,
-each MP4 file’s boxes included, is described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the IR
-mirror, from which it is rebuilt byte for byte.</p></li>
+attributes and its stream’s codec, profile, level and size. The archive
+references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else, each MP4
+file’s boxes included, is read from the file itself.</p></li>
 </ul>
 <p><strong>Not presented, and recorded instead:</strong> a channel that is not an MP4 file of
 one monochrome video track in a contiguous dataset of bytes. The HEVC streams
@@ -597,7 +597,8 @@ profile’s size and of 7 slices; and every attribute with h5py. Four public
 files of the bucket (two and four channels, padded and not, one and two
 keyframes) match the same way. <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_h5j_stored.py</span></code> checks the
 stored-array descriptions against h5py and ffmpeg’s demuxer and decoder. The
-Rust tests rebuild every fixture byte for byte from its mirror.</p>
+Rust tests check that every fixture’s IR partitions the file (its leaves rebuild it byte for
+byte, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/tests/partition.rs">rust/refkv-ir/tests/partition.rs</a>).</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../../../spec/zarrify/h5j.html"><span class="std std-doc">spec/zarrify/h5j.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/src/h5j.rs">rust/refkv-ir/src/h5j.rs</a>, the HDF5 parser’s last phase, and the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/src/project/h5j.rs">rust/refkv-ir/src/project/h5j.rs</a></p></li>

@@ -503,9 +503,8 @@ the attributes, moves into the source metadata the two attributes that would col
 (<a class="reference internal" href="#source-metadata">§4</a>), and drops consolidated metadata, which would describe the store and
 not the hierarchy (<a class="reference internal" href="#nodes">§2</a>). It decodes nothing: codecs, data types, fill values and chunk
 grids pass through as written (<a class="reference internal" href="#arrays">§3</a>), so an array reads through the output exactly as
-it reads from the store. The store’s listing and every document read, byte for byte, are its IR
-mirror on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="#elements">§4.1</a>); every other object of the store is kept whole
-(<a class="reference internal" href="#other-objects">§5</a>).</p>
+it reads from the store. Every other object of a listed store, its documents among them, is kept
+whole under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, as a zip file is (<a class="reference internal" href="#other-objects">§5</a>).</p>
 <section id="layout">
 <h2>Layout<a class="headerlink" href="#layout" title="Link to this heading">¶</a></h2>
 <p>The hierarchy’s entries (<a class="reference internal" href="../conventions.html#layout-tables"><span class="std std-ref">conventions §11.5</span></a>):</p>
@@ -537,7 +536,7 @@ mirror on <code class="docutils literal notranslate"><span class="pre">refkv_sou
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;zarr3&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the store’s URL, ending in <code class="docutils literal notranslate"><span class="pre">/</span></code>, or the zip file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;zarr3&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the store’s URL, ending in <code class="docutils literal notranslate"><span class="pre">/</span></code>, or the zip file’s URL, with <code class="docutils literal notranslate"><span class="pre">source.size</span></code> the zip file’s size</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/zarr3</span></code></p></td>
 <td><p>attribute</p></td>
@@ -579,20 +578,25 @@ mirror on <code class="docutils literal notranslate"><span class="pre">refkv_sou
 <td><p><a class="reference internal" href="#type-zarr3object"><code class="docutils literal notranslate"><span class="pre">Zarr3Object</span></code></a></p></td>
 <td><p>each present chunk of the presented array at <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;</span></code> (<a class="reference internal" href="#chunks">§3.2</a>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#elements">§4.1</a>): a store IR’s, with <code class="docutils literal notranslate"><span class="pre">ir/held</span></code>, for a listed store; a file IR’s for a zip file. Under a root array, plain keys of the archive (<a class="reference internal" href="#other-objects">§5</a>)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>the source metadata node, when it has source metadata (<a class="reference internal" href="#other-objects">§5</a>). Under a root array, a plain key of the archive</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json#/attributes/refkv_zarrified/zarr3</span></code></p></td>
 <td><p>attribute</p></td>
-<td><p><a class="reference internal" href="#type-zarr3mirror"><code class="docutils literal notranslate"><span class="pre">Zarr3Mirror</span></code></a></p></td>
+<td><p><a class="reference internal" href="#type-zarr3listing"><code class="docutils literal notranslate"><span class="pre">Zarr3Listing</span></code></a></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata (<a class="reference internal" href="#other-objects">§5</a>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></span></a></p></td>
+<td><p>a zip file’s bytes, whole (<a class="reference internal" href="#other-objects">§5</a>, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
 <td><p>object</p></td>
 <td><p><a class="reference internal" href="#type-zarr3object"><code class="docutils literal notranslate"><span class="pre">Zarr3Object</span></code></a></p></td>
-<td><p>each other object of a listed store, kept whole (<a class="reference internal" href="#other-objects">§5</a>)</p></td>
+<td><p>each object of a listed store that is not empty and not a present chunk’s, a node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> or an other object, kept whole (<a class="reference internal" href="#other-objects">§5</a>, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -612,7 +616,7 @@ mirror on <code class="docutils literal notranslate"><span class="pre">refkv_sou
 <td><p>a chunk key of the array (<a class="reference internal" href="#chunk-grids-and-chunk-keys">§3.1</a>); it stands for one or more segments</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code></p></td>
-<td><p>the other object’s key, its last segment escaped (<a class="reference internal" href="#other-objects">§5</a>); it stands for one or more segments</p></td>
+<td><p>the object’s key, its last segment escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); it stands for one or more segments</p></td>
 </tr>
 </tbody>
 </table>
@@ -620,9 +624,10 @@ mirror on <code class="docutils literal notranslate"><span class="pre">refkv_sou
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with its source metadata
-(<a class="reference internal" href="#source-metadata">§4</a>), if it has any, as the member <code class="docutils literal notranslate"><span class="pre">&quot;zarr3&quot;</span></code>. Every other node that has
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with its source metadata
+(<a class="reference internal" href="#source-metadata">§4</a>), if it has any, as the member <code class="docutils literal notranslate"><span class="pre">&quot;zarr3&quot;</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>
+when it has source metadata (<a class="reference internal" href="#other-objects">§5</a>). Every other node that has
 source metadata declares it with <code class="docutils literal notranslate"><span class="pre">{&quot;zarr3&quot;:</span> <span class="pre">S}</span></code>. Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"95203d0a-6586-426a-b920-3db2f4f1e97e"</span><span class="p">,</span>
@@ -649,8 +654,8 @@ presented.</p></li>
 <p>Every directory that is a proper ancestor of a node, and is not one itself, is an <strong>implicit
 group</strong>: its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> is <code class="docutils literal notranslate"><span class="pre">{&quot;zarr_format&quot;:</span> <span class="pre">3,</span> <span class="pre">&quot;node_type&quot;:</span> <span class="pre">&quot;group&quot;,</span> <span class="pre">&quot;attributes&quot;:</span> <span class="pre">{}}</span></code>. (Zarr
 v3 has no implicit groups; the output gives the node a document, as the Zarr v2 convention does,
-so that every reader can walk to the nodes below it. The mirror’s listing says the store had
-none.) No other directory is a node.</p>
+so that every reader can walk to the nodes below it. The source’s bytes, which the hierarchy
+references (<a class="reference internal" href="#other-objects">§5</a>), say the store had none.) No other directory is a node.</p>
 <p>A node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> is read as JSON (<a class="reference internal" href="../zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a>).
 It MUST be an object with these members:</p>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -697,7 +702,7 @@ It MUST be an object with these members:</p>
 <code class="docutils literal notranslate"><span class="pre">consolidated_metadata</span></code> of its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>. It is never read: nodes come from the listing and
 documents from their own objects, so stale consolidated metadata cannot change the output, and
 the output leaves the member out, since it would describe the store’s documents and not the
-hierarchy’s. The mirror holds the document it was in, byte for byte (<a class="reference internal" href="#elements">§4.1</a>).</p>
+hierarchy’s. The document it was in is kept whole (<a class="reference internal" href="#other-objects">§5</a>).</p>
 </section>
 <section id="arrays">
 <span id="3-arrays"></span><h2>3. Arrays<a class="headerlink" href="#arrays" title="Link to this heading">¶</a></h2>
@@ -817,9 +822,9 @@ is not one of them (a chunk index outside the grid, <code class="docutils litera
 whatever their size. A chunk is <strong>present</strong> when its chunk object is not empty: its bytes are the
 whole object, as the store holds it. A chunk without an object reads as the fill value, as in the
 store. An empty chunk object is one of <a class="reference internal" href="#other-objects">§5</a>’s empty objects: its chunk is absent
-too, and reads as the fill value, and the mirror lists it (<a class="reference internal" href="#elements">§4.1</a>). (zarr-python
-fails on an empty chunk object, which an interrupted write can leave, rather than read the fill
-value; the mirror records that the object was there.)</p>
+too, and reads as the fill value, and, in a listed store, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s member <code class="docutils literal notranslate"><span class="pre">empty</span></code> names it
+(<a class="reference internal" href="#other-objects">§5</a>). (zarr-python fails on an empty chunk object, which an interrupted write
+can leave, rather than read the fill value; <code class="docutils literal notranslate"><span class="pre">empty</span></code> records that the object was there.)</p>
 <p><strong>Sharded arrays.</strong> An array whose codecs hold <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> has shards as its chunks: the
 chunk grid’s chunks are the shards, and each shard object is a chunk object, referenced whole,
 with the codec and its index passing through. The inner chunks are not referenced one by one,
@@ -829,8 +834,8 @@ which would need every shard’s index read: the profile reads no chunk
 it reads as ranges of the shard’s object, so partial reads stay exact. A shard of a sharded
 array is the same reference as any chunk; VirtualiZarr’s <code class="docutils literal notranslate"><span class="pre">ZarrParser</span></code> references shards whole
 too.</p>
-<p><span id="type-zarr3object"></span><strong><code class="docutils literal notranslate"><span class="pre">Zarr3Object</span></code></strong>, a present chunk, or an other object
-(<a class="reference internal" href="#other-objects">§5</a>): the whole of an object of the store, of size <code class="docutils literal notranslate"><span class="pre">z</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>:</p>
+<p><span id="type-zarr3object"></span><strong><code class="docutils literal notranslate"><span class="pre">Zarr3Object</span></code></strong>, a present chunk, or an object under
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> (<a class="reference internal" href="#other-objects">§5</a>): the whole of an object of the store, of size <code class="docutils literal notranslate"><span class="pre">z</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -859,9 +864,9 @@ root’s source metadata (<a class="reference internal" href="#type-zarr3source"
 nodes’ paths. In the zip form, an array a chunk of which is compressed is not presented either
 (<a class="reference internal" href="#the-zip-form">§7.4</a>). A node that is not presented is still a node of <a class="reference internal" href="#nodes">§2</a>: a
 candidate inside it is not a node (its node type may be unknown, so it is taken for an array),
-and its ancestors are groups. Its document is held in the mirror (<a class="reference internal" href="#elements">§4.1</a>) (a
-document that is not JSON as one gap), but for one too large to read, which is an other object.
-Its objects are other objects (<a class="reference internal" href="#other-objects">§5</a>), so the hierarchy keeps every byte of it.</p>
+and its ancestors are groups. Its document is read, but for one too large to read, which is an
+other object. Its objects are other objects, and they and its document are kept whole
+(<a class="reference internal" href="#other-objects">§5</a>), so the hierarchy keeps every byte of it.</p>
 <p>A root that fails is the whole store, and the input is rejected, with its reason.</p>
 <p><span id="type-zarr3notpresented"></span><strong><code class="docutils literal notranslate"><span class="pre">Zarr3NotPresented</span></code></strong>, a node left out:</p>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -939,128 +944,42 @@ when <code class="docutils literal notranslate"><span class="pre">S</span></code
 <p>So a node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> is recovered from the output: its <code class="docutils literal notranslate"><span class="pre">attributes</span></code> are the output’s, without
 the declaration (and without <code class="docutils literal notranslate"><span class="pre">C</span></code> in <code class="docutils literal notranslate"><span class="pre">zarr_conventions</span></code>), with <code class="docutils literal notranslate"><span class="pre">S.attributes</span></code> set over them; its
 other members are the output’s; <code class="docutils literal notranslate"><span class="pre">consolidated_metadata</span></code> and the document’s formatting (whitespace,
-member order within nested objects, how a number that is not an integer is spelled) are the
-mirror’s (<a class="reference internal" href="#elements">§4.1</a>). Members are copied as
+member order within nested objects, how a number that is not an integer is spelled) are in the
+document, which is kept whole (<a class="reference internal" href="#other-objects">§5</a>). Members are copied as
 <a class="reference internal" href="../zarrify.html#json-documents"><span class="std std-ref">spec/zarrify.md §1.6</span></a> reads them, except that a number written
 as an integer (a JSON number with no fraction and no exponent) is kept exactly, every digit,
 beyond 2^53 − 1 too, as a <code class="docutils literal notranslate"><span class="pre">uint64</span></code> fill value of 18446744073709551615 needs; any other number is
 its binary64 value.</p>
-<section id="elements">
-<span id="41-elements"></span><h3>4.1 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Everything else the store holds that the hierarchy does not reference is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, which
-is the store’s <strong>IR mirror</strong> (<a class="reference internal" href="../conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>).</p>
-<p><strong>A listed store</strong> has a store’s IR (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>): its table,
-from which the listing and every document read are rebuilt byte for byte, and its view,
-<code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>. Its elements are <a class="reference internal" href="zarr2.html#elements"><span class="std std-ref">the Zarr v2 convention’s</span></a>, a
-node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> read being a <strong>held</strong> object as a <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> is (a value per top-level member,
-the rest gaps; one of more than 4096 top-level members one value, <code class="docutils literal notranslate"><span class="pre">json</span></code>); every other object is
-referenced, or empty.</p>
-<p><strong>A zip file</strong> has a file’s IR of the zip file (<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>):
-its leaves partition the zip file, which the mirror rebuilds byte for byte from source 0. Types
-are those of <a class="reference internal" href="../conventions.html#types"><span class="std std-ref">conventions §8.6</span></a>:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the zip file, <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">end</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{signature:&lt;u4,disk:&lt;u2,cd_disk:&lt;u2,entries_here:&lt;u2,entries:&lt;u2,cd_size:&lt;u4,cd_offset:&lt;u4,comment_length:&lt;u2}</span></code></p></td>
-<td><p>the EOCD record</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">end_comment</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code></p></td>
-<td><p>its comment (when not empty)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zip64_locator</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{signature:&lt;u4,cd_disk:&lt;u4,record_offset:&lt;u8,disks:&lt;u4}</span></code></p></td>
-<td><p>the ZIP64 EOCD locator (ZIP64 only)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zip64_end</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{signature:&lt;u4,size:&lt;u8,version_made:&lt;u2,version_needed:&lt;u2,disk:&lt;u4,cd_disk:&lt;u4,entries_here:&lt;u8,entries:&lt;u8,cd_size:&lt;u8,cd_offset:&lt;u8}</span></code></p></td>
-<td><p>the ZIP64 EOCD record’s first 56 bytes (ZIP64 only)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">central_directory</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the central directory (when not empty)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">central_directory/entries/&lt;i&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>central directory entry <code class="docutils literal notranslate"><span class="pre">i</span></code>: its <code class="docutils literal notranslate"><span class="pre">header</span></code> (<code class="docutils literal notranslate"><span class="pre">{signature:&lt;u4,version_made:&lt;u2,version_needed:&lt;u2,flags:&lt;u2,method:&lt;u2,time:&lt;u2,date:&lt;u2,crc32:&lt;u4,compressed_size:&lt;u4,size:&lt;u4,name_length:&lt;u2,extra_length:&lt;u2,comment_length:&lt;u2,disk:&lt;u2,internal:&lt;u2,external:&lt;u4,local_header_offset:&lt;u4}</span></code>), <code class="docutils literal notranslate"><span class="pre">name</span></code> (<code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code>), <code class="docutils literal notranslate"><span class="pre">extra</span></code> (<code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code>) and <code class="docutils literal notranslate"><span class="pre">comment</span></code> (<code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code>), each when not empty</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the local header and data of central directory entry <code class="docutils literal notranslate"><span class="pre">i</span></code>, for each object of the store that is not empty, <code class="docutils literal notranslate"><span class="pre">[lho,</span> <span class="pre">ds</span> <span class="pre">+</span> <span class="pre">cs)</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/local_header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{signature:&lt;u4,version:&lt;u2,flags:&lt;u2,method:&lt;u2,time:&lt;u2,date:&lt;u2,crc32:&lt;u4,compressed_size:&lt;u4,size:&lt;u4,name_length:&lt;u2,extra_length:&lt;u2}</span></code></p></td>
-<td><p>its local header</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/name</span></code>, <code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/extra</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code>, <code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code></p></td>
-<td><p>its local header’s name and extra field (when not empty)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/data</span></code></p></td>
-<td><p>value or derived</p></td>
-<td><p></p></td>
-<td><p>a node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> read: <code class="docutils literal notranslate"><span class="pre">ascii[us]</span></code> when stored, a derived element of the form <code class="docutils literal notranslate"><span class="pre">{&quot;transform&quot;:&quot;deflate&quot;}</span></code> over <code class="docutils literal notranslate"><span class="pre">[ds,</span> <span class="pre">ds</span> <span class="pre">+</span> <span class="pre">cs)</span></code> when deflated; any other object: <code class="docutils literal notranslate"><span class="pre">bytes[us]</span></code> when stored, <code class="docutils literal notranslate"><span class="pre">bytes[cs]</span></code> (its compressed bytes) otherwise</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes no other element claims: the local headers and data of empty objects, ignored entries and superseded entries (<a class="reference internal" href="#the-zip-form">§7.4</a>), data descriptors, padding</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p><strong>Equivalence.</strong> Hierarchies of one store are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
+<p>Everything else the store holds is in its bytes, which the hierarchy references under
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="#other-objects">§5</a>, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="other-objects">
 <span id="5-other-objects"></span><h2>5. Other objects<a class="headerlink" href="#other-objects" title="Link to this heading">¶</a></h2>
 <p>An <strong>other object</strong> is an object of a listed store
 (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) whose size is not 0 and which is neither
-a node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> read (<a class="reference internal" href="#elements">§4.1</a>) nor a chunk object of a presented array
+a node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> read (<a class="reference internal" href="#nodes">§2</a>) nor a chunk object of a presented array
 (<a class="reference internal" href="#chunks">§3.2</a>). Among them are READMEs, a Zarr v2 document (<code class="docutils literal notranslate"><span class="pre">.zgroup</span></code>, <code class="docutils literal notranslate"><span class="pre">.zarray</span></code>) beside
 the hierarchy, the <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> of a candidate that is not a node, the objects under an array that
 are not chunk keys, and all the objects of a node that is not presented
-(<a class="reference internal" href="#nodes-that-are-not-presented">§3.3</a>) but for the document the mirror holds. Each is kept
-whole: the hierarchy has the key <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code> the object’s key escaped as
-<a class="reference internal" href="zarr2.html#other-objects"><span class="std std-ref">the Zarr v2 convention §5</span></a> escapes it (a last segment <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>,
-<code class="docutils literal notranslate"><span class="pre">.zarray</span></code> or <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code>, followed by any number of <code class="docutils literal notranslate"><span class="pre">~</span></code>, gets one <code class="docutils literal notranslate"><span class="pre">~</span></code> more), and its bytes are the
-object’s. A zip file has no other objects in the hierarchy: its mirror rebuilds the zip file,
-every object’s bytes included.</p>
+(<a class="reference internal" href="#nodes-that-are-not-presented">§3.3</a>) but for its document. Every object of a listed store
+whose size is not 0 and that is not a present chunk’s object, each other object and each node’s
+<code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> read, is kept whole: the hierarchy has the key <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code> the
+object’s key escaped as <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says (a last
+segment <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, <code class="docutils literal notranslate"><span class="pre">.zarray</span></code> or <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code>, followed by any number of <code class="docutils literal notranslate"><span class="pre">~</span></code>, gets one <code class="docutils literal notranslate"><span class="pre">~</span></code> more), and
+its bytes are the object’s. A zip file has no objects in the hierarchy: <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+references the zip file whole, every object’s bytes included
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <p><strong>Empty objects and ignored keys</strong> are as in <a class="reference internal" href="zarr2.html#other-objects"><span class="std std-ref">the Zarr v2 convention §5</span></a>:
-the empty objects have no entry, and the mirror lists them, each an object of the IR of size 0 (in
-a zip file, a gap of its local header); the ignored keys, a listing’s
+a listed store’s empty objects have no entry, and their keys are <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s member <code class="docutils literal notranslate"><span class="pre">empty</span></code>
+(a zip file’s are in its bytes); the ignored keys, a listing’s
 (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">spec/zarrify.md §1.4</span></a>) or a zip file’s
 (<a class="reference internal" href="#the-zip-form">§7.4</a>), are <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s member <code class="docutils literal notranslate"><span class="pre">ignored</span></code>.</p>
-<p><strong>The group <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></strong> is as in <a class="reference internal" href="zarr2.html#other-objects"><span class="std std-ref">the Zarr v2 convention §5</span></a>: a
-child of the root that declares the convention with the source metadata
-<a class="reference internal" href="#type-zarr3mirror"><code class="docutils literal notranslate"><span class="pre">Zarr3Mirror</span></code></a>, and holds the mirror and the other objects. A hierarchy that
+<p><strong>The group <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></strong> is as in <a class="reference internal" href="zarr2.html#other-objects"><span class="std std-ref">the Zarr v2 convention §5</span></a>: when
+its source metadata has a member, a child of the root that declares the convention with the source
+metadata <a class="reference internal" href="#type-zarr3listing"><code class="docutils literal notranslate"><span class="pre">Zarr3Listing</span></code></a>. A hierarchy that
 has a node, an implicit group included, at the path <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> or below it is rejected (<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">node</span> <span class="pre">&lt;p&gt;</span> <span class="pre">is</span> <span class="pre">where</span> <span class="pre">the</span> <span class="pre">store's</span> <span class="pre">source</span> <span class="pre">metadata</span> <span class="pre">goes</span> <span class="pre">(refkv_source/)</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;p&gt;</span></code> the first such path).
-When the root is an array, the mirror’s keys and the objects’ keys are plain keys of the archive.</p>
-<p><span id="type-zarr3mirror"></span><strong><code class="docutils literal notranslate"><span class="pre">Zarr3Mirror</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata: a
-<a class="reference internal" href="../conventions.html#type-mirror"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Mirror</span></code></span></a> with these members, and no <code class="docutils literal notranslate"><span class="pre">empty_dirs</span></code>:</p>
+When the root is an array, the keys under <code class="docutils literal notranslate"><span class="pre">refkv_source/</span></code> are plain keys of the archive.</p>
+<p><span id="type-zarr3listing"></span><strong><code class="docutils literal notranslate"><span class="pre">Zarr3Listing</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1071,10 +990,10 @@ When the root is an array, the mirror’s keys and the objects’ keys are plain
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ir</span></code></p></td>
-<td><p><a class="reference internal" href="../conventions.html#type-irdescription"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">IrDescription</span></code></span></a></p></td>
-<td><p>required</p></td>
-<td><p>the mirror’s description: a store IR’s, with <code class="docutils literal notranslate"><span class="pre">objects</span></code>, for a listed store (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>); a file IR’s for a zip file</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">empty</span></code></p></td>
+<td><p>array of string</p></td>
+<td><p>optional</p></td>
+<td><p>a listed store’s: the keys of the empty objects in ascending order of their UTF-8 bytes; present only when there is at least one</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
 <td><p>array of string</p></td>
@@ -1142,14 +1061,14 @@ written.</p>
 <ul class="simple">
 <li><p><strong>Inner chunks of a shard</strong> are not entries: a shard is one reference (<a class="reference internal" href="#chunks">§3.2</a>). A
 reader that does not know <code class="docutils literal notranslate"><span class="pre">sharding_indexed</span></code> reads neither the store nor the output.</p></li>
-<li><p><strong>Consolidated metadata</strong> is only in the mirror (<a class="reference internal" href="#nodes">§2</a>); a reader that opens the
+<li><p><strong>Consolidated metadata</strong> is only in the source’s bytes (<a class="reference internal" href="#nodes">§2</a>); a reader that opens the
 output with consolidated metadata required finds none.</p></li>
 <li><p><strong>Implicit groups</strong>: the output gives them a <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> the store does not have
-(<a class="reference internal" href="#nodes">§2</a>); only the mirror’s listing tells them apart.</p></li>
+(<a class="reference internal" href="#nodes">§2</a>); only the source’s bytes tell them apart.</p></li>
 <li><p><strong>Codecs are not checked</strong> (<a class="reference internal" href="#arrays">§3</a>): an archive may name a codec no reader has, as its
 store does.</p></li>
 <li><p><strong>Compressed zip entries</strong>: an array whose chunks are compressed in the zip file is left out
-(<a class="reference internal" href="#the-zip-form">§7.4</a>); its bytes are the mirror’s.</p></li>
+(<a class="reference internal" href="#the-zip-form">§7.4</a>); its bytes are in the zip file, which <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> references.</p></li>
 </ul>
 </section>
 </section>
@@ -1185,8 +1104,8 @@ document. What every profile’s Part 2 shares is in
 </table>
 </div>
 <p>The two forms give the same hierarchy for the same store, but for <code class="docutils literal notranslate"><span class="pre">source.url</span></code>, the chunks’
-sources, the other objects, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (the IR mirror of a store or of a file,
-<a class="reference internal" href="#elements">§4.1</a>), and the nodes only a zip file leaves out: an array with a compressed chunk,
+sources, the entries under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (a store’s objects, or the zip file,
+<a class="reference internal" href="#other-objects">§5</a>), and the nodes only a zip file leaves out: an array with a compressed chunk,
 and a node whose <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> is compressed with a method other than deflate
 (<a class="reference internal" href="#the-zip-form">§7.4</a>). Every other document is the same, and every chunk holds the same
 bytes.</p>
@@ -1217,8 +1136,7 @@ store whose root has no <code class="docutils literal notranslate"><span class="
 <span id="72-reading"></span><h3>7.2 Reading<a class="headerlink" href="#reading" title="Link to this heading">¶</a></h3>
 <p><strong>Listed form.</strong> The store is listed (<a class="reference internal" href="../zarrify.html#listing-a-store"><span class="std std-ref">§1.5</span></a>), then every
 candidate’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> (<a class="reference internal" href="#nodes">§2</a>) that is neither empty nor larger than
-<a class="reference internal" href="../zarrify.html#json-documents"><span class="std std-ref">§1.6</span></a> allows is read whole, in one round, concurrently
-(<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>), each once; then the documents are checked from
+<a class="reference internal" href="../zarrify.html#json-documents"><span class="std std-ref">§1.6</span></a> allows is read whole, in one round, concurrently, each once; then the documents are checked from
 the root down. So a document that cannot be read is a failure even when another document read in
 the same round would reject the input. The <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> of a candidate below an array is read
 with the others, since which candidates are arrays is known only once they are read; it is then an
@@ -1230,12 +1148,14 @@ other object. No other object is read.</p>
 key, referencing the whole chunk object: in the listed form through its own <code class="docutils literal notranslate"><span class="pre">url</span></code> source
 (<a class="reference internal" href="../zarrify.html#store-inputs"><span class="std std-ref">§1.4</span></a>), in the zipped form as the range of the zip file its
 entry’s data is (<a class="reference internal" href="#the-zip-form">§7.4</a>). A chunk object of size 0 has no entry.</p>
-<p>In the listed form every other object of <a class="reference internal" href="#other-objects">§5</a> is referenced whole in the same
-way, by an entry under the key <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, as
+<p>In the listed form every other object and every node’s <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> of <a class="reference internal" href="#other-objects">§5</a> is
+referenced whole in the same way, by an entry under the key <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, as
 <a class="reference internal" href="zarr2.html#chunks-and-other-objects"><span class="std std-ref">the Zarr v2 profile</span></a> does; the sources are in ascending
-order of their entries’ keys. The ignored keys are the member <code class="docutils literal notranslate"><span class="pre">ignored</span></code> of <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s
-source metadata (<a class="reference internal" href="#other-objects">§5</a>). The documents under <code class="docutils literal notranslate"><span class="pre">refkv_source/</span></code> (the mirror) are
-deflated and, like the chunks, not among the documents a reader fetches when it opens the archive
+order of their entries’ keys. In the zipped form <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> references the zip file whole,
+and the root’s <code class="docutils literal notranslate"><span class="pre">source</span></code> gives its <code class="docutils literal notranslate"><span class="pre">size</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).
+The keys of the empty objects (listed) and the ignored keys are the members <code class="docutils literal notranslate"><span class="pre">empty</span></code> and <code class="docutils literal notranslate"><span class="pre">ignored</span></code>
+of <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata (<a class="reference internal" href="#other-objects">§5</a>). <code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code> is, like
+the chunks, not among the documents a reader fetches when it opens the archive
 (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>).</p>
 </section>
 <section id="the-zip-form">
@@ -1251,8 +1171,7 @@ empty, <code class="docutils literal notranslate"><span class="pre">.</span></co
 the entry’s size <code class="docutils literal notranslate"><span class="pre">us</span></code> as its size: a directory entry of size 0 is not recorded. (Unlike SAFE,
 the store’s root is the zip file’s root, not a directory in it.)</p></li>
 <li><p><strong>Superseded entries.</strong> When several entries have one name, the last in the central directory
-is the object, and the others are <strong>superseded</strong>: they are not read, and their bytes are the
-mirror’s gaps. zarr-python’s <code class="docutils literal notranslate"><span class="pre">ZipStore</span></code> rewrites a document by adding an entry of the same
+is the object, and the others are <strong>superseded</strong>: they are not read. zarr-python’s <code class="docutils literal notranslate"><span class="pre">ZipStore</span></code> rewrites a document by adding an entry of the same
 name, and reads the last, as Python’s <code class="docutils literal notranslate"><span class="pre">zipfile</span></code> does.</p></li>
 <li><p><strong>The store’s objects</strong> are the other entries, the last of each name, with size <code class="docutils literal notranslate"><span class="pre">us</span></code>. The
 candidates and the nodes are theirs, as in <a class="reference internal" href="#nodes">§2</a>; a zip file whose root has no
@@ -1282,8 +1201,7 @@ VirtualiZarr’s <code class="docutils literal notranslate"><span class="pre">Zi
 </ul>
 <p>The profile reads, in rounds: the file’s last <code class="docutils literal notranslate"><span class="pre">min(size,</span> <span class="pre">65557)</span></code> bytes; the ZIP64 locator and
 record, when there are; the central directory; every object’s local header; then the candidates’
-documents; then the values the view shows that it did not read
-(<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>). It reads no chunk. Each local header is a
+documents. It reads no chunk. Each local header is a
 read of 30 bytes, which the read planner merges where they are close; a zip file of many large
 chunks costs a request per chunk here. (VirtualiZarr presumes that a local header’s lengths are
 the central directory’s, and reads none when the entries are then contiguous; this profile reads
@@ -1328,7 +1246,7 @@ is a JSON object with these members:</p>
 <td><p>each candidate (<a class="reference internal" href="#nodes">the convention §2</a>), the root first, then by depth and path: <code class="docutils literal notranslate"><span class="pre">path</span></code>, and one of <code class="docutils literal notranslate"><span class="pre">json</span></code>, its <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> as parsed, as text (its integers and strings as written, its members in order, a repeated key kept); <code class="docutils literal notranslate"><span class="pre">error</span></code>, why it does not parse; or <code class="docutils literal notranslate"><span class="pre">unread</span></code>, why it was not read (empty, too large, or, zipped, of a compression method the profile does not read)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">documents</span></code></p></td>
-<td><p>the keys of the documents the IR holds (<a class="reference internal" href="#elements">the convention §4.1</a>): those of the candidates the classification of <a class="reference internal" href="#nodes">the convention §2</a> reaches, in the order of their paths</p></td>
+<td><p>the keys of the documents the IR holds (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr3.md#a-listed-store">Zarr v3’s source model</a>): those of the candidates the classification of <a class="reference internal" href="#nodes">the convention §2</a> reaches, in the order of their paths</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
 <td><p>the keys the listing, or the zip file’s names, ignored (<a class="reference internal" href="#other-objects">the convention §5</a>); listed, where there are any</p></td>
@@ -1358,7 +1276,7 @@ is a JSON object with these members:</p>
 </table>
 </div>
 <p>Which documents the IR holds follows the classification, so the parser classifies the candidates
-as the projection does, and its mirror follows the profile’s.</p>
+as the projection does.</p>
 </section>
 <section id="summary">
 <span id="77-summary"></span><h3>7.7 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
@@ -1394,7 +1312,7 @@ members:</p>
 <td><p>the store’s objects</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">otherObjects</span></code></p></td>
-<td><p>the listed form’s entries under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code></p></td>
+<td><p>the listed form’s other objects (<a class="reference internal" href="#other-objects">§5</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">form</span></code>, <code class="docutils literal notranslate"><span class="pre">entries</span></code>, <code class="docutils literal notranslate"><span class="pre">superseded</span></code>, <code class="docutils literal notranslate"><span class="pre">emptyObjects</span></code></p></td>
 <td><p>the zipped form’s: <code class="docutils literal notranslate"><span class="pre">&quot;zip&quot;</span></code>, the zip file’s entries, the superseded ones, and the objects of size 0</p></td>
@@ -1407,9 +1325,6 @@ members:</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements</span></code></p></td>
 <td><p>the Rust core’s count: the IR’s elements</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">folded</span></code></p></td>
-<td><p>the Rust core’s count: what the mirror’s table folded</p></td>
 </tr>
 </tbody>
 </table>

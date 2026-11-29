@@ -31,14 +31,14 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-layout)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"flac"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"flac"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/flac` | attribute | [`FlacRoot`](#type-flacroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `samples/zarr.json` | array | [`FlacArray`](#type-flacarray) | the decoded samples, a sharded array ([§4.1](#41-the-array)) |
 | `samples/c/<q>/0` | chunk | a [`Shard`](../zarrify.md#type-shard) of [`FlacInnerChunk`](#type-flacinnerchunk)s | every shard of the array, a run of `F` frames ([§8.2](#82-shards)) |
 | `pictures/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes `{}` | present only when some PICTURE block's data is not empty ([§4.2](#42-the-pictures)) |
 | `pictures/<i>/zarr.json` | array | [`SourceArray`](../conventions.md#type-sourcearray), of the [bytes](../conventions.md#type-bytes) form | the data of the `i`-th PICTURE block, when not empty ([§4.2](#42-the-pictures)) |
 | `pictures/<i>/c/<k>` | chunk | [`FlacPictureChunk`](#type-flacpicturechunk) | every chunk of a picture's array ([§8.2](#82-shards)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](../conventions.md#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
 |---|---|
@@ -48,8 +48,8 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"flac"`. Its CMO is:
 
 ```json
@@ -288,8 +288,8 @@ The sample rate is `sample_rate` of [§5.1](#51-the-root); sample `i` is at
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
 is a [`FlacRoot`](#type-flacroot), an object with the members of [§5.1](#51-the-root), in that order,
 translated by [conventions §6](../conventions.md#6-source-metadata-as-json).
-Everything the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.2](#52-the-ir-mirror)), from which the file is rebuilt byte for byte.
+Everything the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -344,8 +344,7 @@ Everything the file holds is on `refkv_source`, the file's **IR mirror**
 | `placeholders` | integer | required | its placeholders |
 
 The points themselves are where the frames are, which the array's shard indexes
-hold too: they are in the mirror (conventions, Reconstruction: the
-layout may be left out).
+hold too: they are in the file's bytes.
 
 <a id="type-flacvorbiscomment"></a>**`FlacVorbisComment`**, the VORBIS_COMMENT block's:
 
@@ -399,59 +398,12 @@ layout may be left out).
 | member | type | presence | value |
 |---|---|---|---|
 | `id` | [`Text`](../conventions.md#type-text) | required | its ID as text |
-| `size` | integer | required | the length of its data, which the mirror holds |
+| `size` | integer | required | the length of its data, which the file's bytes hold |
 
 `sample_rate` to `duration` describe the array, so that a reader need not
 read STREAMINFO; the blocks' fields are there so that a reader finds the
 recording's description, labels, cue points and pictures without decoding
 the blocks.
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the FLAC **source model**) are below; nothing is left
-out: the tags, the marker, every metadata block and every frame.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types); `n` is a tag's size or a
-block's body's, `f` the length of a picture's fields and `d` of its data, `L`
-a frame's length.
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `id3v2/<k>` | struct | | the `k`-th ID3v2 tag at the start, `k` from 0: the whole tag |
-| `id3v2/<k>/header` | value | `{id:ascii[3],version:u1[2],flags:u1,size:u1[4]}` | its 10-byte header |
-| `id3v2/<k>/data` | value | `bytes[n]` | its `n` bytes of frames and padding, when `n > 0`, opaque |
-| `id3v2/<k>/footer` | value | `bytes[10]` | its footer, when it has one |
-| `marker` | value | `ascii[4]` | `fLaC` |
-| `metadata/<k>` | struct | | the `k`-th metadata block, `k` from 0: the whole block |
-| `metadata/<k>/header` | value | `{type:u1,length:u1[3]}` | its 4-byte header |
-| `metadata/<k>/streaminfo` | value | `{min_block_size:>u2,max_block_size:>u2,min_frame_size:u1[3],max_frame_size:u1[3],rate_channels_bits_samples:>u8,md5:bytes[16]}` | a STREAMINFO body |
-| `metadata/<k>/padding` | value | `bytes[n]` | a PADDING body, when `n > 0` |
-| `metadata/<k>/id` | value | `ascii[4]` | an APPLICATION block's ID |
-| `metadata/<k>/data` | value | `bytes[n]` | an APPLICATION block's data, a PICTURE block's picture (`d` bytes), or a reserved type's body, when not empty, opaque |
-| `metadata/<k>/seek_points` | value | `{sample:>u8,offset:>u8,samples:>u2}[n / 18]` | a SEEKTABLE body, when `n > 0` |
-| `metadata/<k>/vorbis_comment` | value | `bytes[n]` | a VORBIS_COMMENT body, opaque ([§5.1](#51-the-root) decodes it) |
-| `metadata/<k>/cuesheet` | value | `bytes[n]` | a CUESHEET body, opaque ([§5.1](#51-the-root) decodes it) |
-| `metadata/<k>/fields` | value | `bytes[f]` | a PICTURE block's fields before its data, opaque ([§5.1](#51-the-root) decodes them) |
-| `frames` | struct | | the frames: from the first's start to the last's end |
-| `frames/<j>` | data | | frame `j`, `j` from 0, `(offset, L)`, header and footer included; its form's geometry is `{"samples": B, "channels": C}` (`B` its block size; no data type, which is the plan's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), its codec `{"name": "flac", "sample_rate": r, "bits_per_sample": b}`, and its recipe `[["src", 0, null]]` |
-| `id3v1` | value | `{tag:ascii[3],title:cstr[30],artist:cstr[30],album:cstr[30],year:ascii[4],comment:cstr[30],genre:u1}` | the ID3v1 tag, `(size − 128, 128)`, when there is one |
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows each ID3v2
-header, the marker, each block's header, STREAMINFO, an application's ID, a
-seek table of at most 56 points, and the ID3v1 tag; opaque bytes are not
-shown.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -475,7 +427,7 @@ with no tags and no blocks but STREAMINFO, at `https://example.org/tone.flac`
     "refkv_zarrified": {
       "profile": "flac",
       "version": 0,
-      "source": {"url": "https://example.org/tone.flac"},
+      "source": {"url": "https://example.org/tone.flac", "size": 10209},
       "flac": {
         "sample_rate": 16000,
         "channels": 1,
@@ -528,7 +480,7 @@ This section is informative.
   convention keeps the comment and does not apply it.
 - **The seek table's points**, the reserved bytes of a cue sheet and the
   frames' per-frame coding (channel decorrelation, predictors) are in the
-  mirror, not in the root.
+  file's bytes, not in the root.
 - **Pictures as images.** A picture is kept as its bytes, not decoded.
 
 # Part 2. The profile
@@ -680,10 +632,10 @@ whose data, `d` bytes, starts at `s`, in chunks of `c` bytes, with `m = min(c, d
 | the padding | literal | optional | when `m < c` (the last chunk): `c − m` zero bytes |
 
 The ranges lie within the file. The output has no data sources: its source
-table is source 0 alone. `refkv_source` is the IR mirror
-([the convention §5.2](#52-the-ir-mirror)). The archive has no other entries
+table is source 0 alone. The archive has no other entries
 than the root's, the array's and the pictures' `zarr.json`, the shards, the
-pictures' chunks, and the mirror's.
+pictures' chunks, and the reference to the file's bytes
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 8.3 Summary
 
@@ -729,7 +681,7 @@ and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
 | `applications` | each APPLICATION block's, a [`FlacApplication`](#type-flacapplication), in file order |
 | `id3v2` | each ID3v2 tag's header at the start, an [`Mp3Id3v2`](mp3.md#type-mp3id3v2), in order |
 | `id3v1` | the ID3v1 tag's fields, an [`Mp3Id3v1`](mp3.md#type-mp3id3v1), or null |
-| `elements` | the ids of IR elements ([§5.3](#53-elements)) by name: `frames`, the first frame's `data` element, which the others follow; `streaminfo`, the STREAMINFO block's value, which keys the samples' stored array ([spec/stored-array.md §7](../stored-array.md#7-the-formats)); `id3v1`, the ID3v1 tag's value, or null; and `pictures`, each picture's `data` value, in the order of `pictures`, null for a picture of no data |
+| `elements` | the ids of IR elements ([design/source-models/flac.md](../../design/source-models/flac.md)) by name: `frames`, the first frame's `data` element, which the others follow; `streaminfo`, the STREAMINFO block's value, which keys the samples' stored array ([spec/stored-array.md §7](../stored-array.md#7-the-formats)); `id3v1`, the ID3v1 tag's value, or null; and `pictures`, each picture's `data` value, in the order of `pictures`, null for a picture of no data |
 
 The root's source metadata of [§5.1](#51-the-root) follows from the description: `sample_rate`,
 `channels` and `bits_per_sample` from `streaminfo`, `duration` from `samples` and the sample rate,

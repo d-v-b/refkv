@@ -32,7 +32,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"h5j"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"h5j"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/h5j` | attribute | [`H5jRoot`](#type-h5jroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<name>/zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | a channel the profile zarrifies: its image ([§4.1](#41-a-channel), [§8.2](#82-channels)) |
 | `<name>/zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | one level, the array `0`, with the axes, scale and `omero` channel of [§4.1](#41-a-channel) |
@@ -41,7 +41,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `<name>/zarr.json#/attributes/refkv_zarrified/h5j` | attribute | [`H5jChannel`](#type-h5jchannel) | the channel's source metadata ([§5.2](#52-a-channel)) |
 | `<name>/0/zarr.json` | array | [`H5jArray`](#type-h5jarray) | the channel's slices ([§4.1](#41-a-channel)) |
 | `<name>/0/c/<q>/0/0` | chunk | [`H5jChunk`](#type-h5jchunk) | every chunk of the slices ([§8.4](#84-chunks)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](../conventions.md#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
 |---|---|
@@ -50,7 +50,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root, each channel's group and `refkv_source` declare the convention
+The root and each channel's group declare the convention
 ([conventions §11.2](../conventions.md#112-declaration)). Its CMO is:
 
 ```json
@@ -146,7 +146,8 @@ array's end along `y` and `x`, so a reader drops them, and no codec crops a pict
 ## 5. Source metadata
 
 The HDF5 attributes are written as the HDF5 convention writes them
-([hdf5.md §6](hdf5.md#6-attributes)).
+([hdf5.md §6](hdf5.md#6-attributes)). Everything else the file holds is in its bytes, which the
+hierarchy references at `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -182,18 +183,6 @@ The HDF5 attributes are written as the HDF5 convention writes them
 | `track` | object | required | the track, as [mp4.md §5.2](mp4.md#52-the-tracks) gives a video track's `id`, `codec`, `format`, `timescale`, `duration`, `edits`, `width`, `height`, `chroma` (`"4:0:0"`), `bit_depth`, `profile`, `level` and `sync_samples`, and `frames`, its pictures |
 | `chunk_frames` | integer | required | `F` of [§8.4](#84-chunks) |
 
-### 5.3 Elements
-
-The IR ([conventions §8](../conventions.md#8-the-ir-mirror)) is the HDF5 file's IR
-([hdf5.md §7.3](hdf5.md#73-the-ir-mirror)), but that the contiguous data of each channel whose
-bytes the MP4 profile reads as a file, zarrified or not, is not one `data` element: it is a struct
-`data` of the same extent whose children are the elements of its MP4 file's IR
-([mp4.md §5.3](mp4.md#53-elements)) but that file's root, each extent moved `a` bytes on (`a` where
-the dataset's bytes start). So the mirror holds the MP4 file's boxes, and its samples are `data`
-elements, `data/samples/<T>/<j>` under the dataset's object. A channel whose bytes don't read as an
-MP4 file (the first four reasons of [§8.2](#82-channels), not the fifth, refkv's MP4 convention
-zarrifying none of its tracks) keeps its `data` element.
-
 ### 5.4 Equivalence
 
 Two outputs are equivalent as [spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)
@@ -213,7 +202,7 @@ Channel_0/zarr.json           ome: axes z, y, x in micrometer, scale [1.0, 0.518
 Channel_0/0/zarr.json         shape [174, 566, 1210], uint16, chunks [24, 568, 1216], refkv.stream hevc y
 Channel_0/0/c/0/0/0 … c/7/0/0 eight chunks of 24 pictures, the last of 6; chunk q decodes from picture 0
 Channel_1/…                   "reference", the same shape
-refkv_source/…                the mirror
+refkv_source/file             the file's 7,666,989 bytes, whole
 ```
 
 ## 7. What the layout does not express
@@ -226,7 +215,7 @@ This section is informative.
 - **The other attributes' meanings.** `channel_spec`, `image_size`, `objective`, `alignment_space`
   and the rest are recorded, not interpreted.
 - **The time stamps.** The pictures' presentation times order the slices and mean nothing more;
-  they are in the mirror, and no array holds them.
+  they are in the file's bytes, and no array holds them.
 - **Pictures of chroma.** A channel of 4:2:0 or 4:2:2 pictures, which no public file has, is not
   zarrified ([§8.2](#82-channels)).
 
@@ -259,9 +248,7 @@ HDF5, an H5J file among them.
 ### 8.2 Channels
 
 A channel is each object `/Channels/Channel_<n>`, in order of `n`. It is zarrified unless one of
-these holds, checked in this order; the first that holds is its **reason** ([§5.1](#51-the-root)).
-A channel with one of the first four, whose bytes don't read as an MP4 file, keeps its dataset's
-`data` element ([§5.3](#53-elements)):
+these holds, checked in this order; the first that holds is its **reason** ([§5.1](#51-the-root)):
 
 - it is no dataset: `not a dataset of bytes`;
 - its data type is not `uint8`, or it has other than one dimension;
@@ -320,7 +307,8 @@ each channel `/Channels/Channel_<n>`, in order of `n`:
 | `offset`, `length` | where its contiguous data is in the file, and its bytes |
 | `attributes` | its dataset's attributes, as the HDF5 hierarchy presents them |
 | `unread` | why its bytes are not read as an MP4 file (the first four reasons of [§8.2](#82-channels)), or null |
-| `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](mp4.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's ([§5.3](#53-elements)), or null when `unread` is not |
+| `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](mp4.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's
+([design/source-models/h5j.md](../../design/source-models/h5j.md)), or null when `unread` is not |
 
 It holds none of an output's decisions: which channels are zarrified and each one's reason
 ([§8.2](#82-channels)), the padding, and the arrays' data types, shapes, chunks and codecs

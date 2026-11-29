@@ -29,12 +29,12 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.2](#42-scales-units-and-position), and `omero` as [§4.3](#43-channels) says |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mrc"`, `version` `0`, `source.url` the file's URL, and `layouts` `{"dataset": "dataset"}` unless the dataset layout is left out ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mrc"`, `version` `0`, `source.url` the file's URL, `source.size` its size, and `layouts` `{"dataset": "dataset"}` unless the dataset layout is left out ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/mrc` | attribute | [`MrcRoot`](#type-mrcroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`MrcArray`](#type-mrcarray) | the values ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`MrcChunk`](#type-mrcchunk) or [`MrcGzipChunk`](#type-mrcgzipchunk) | every chunk of the array ([§8.2](#82-chunks)), or the one chunk of a gzipped file ([§8.4](#84-gzipped-files)) |
 | `dataset/**` | subtree | [the dataset's entries](mrc-dataset.md#layout) | the dataset layout ([§1](#1-declaration), [mrc-dataset.md](mrc-dataset.md)), unless a zarrifier leaves it out |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](../conventions.md#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
 |---|---|
@@ -42,8 +42,8 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"mrc"`. Its CMO is:
 
 ```json
@@ -304,8 +304,8 @@ not `complex64` or a mode 3 `struct`, and `dmin` and `dmax` are finite with `dma
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
 is an object with the members of [§5.1](#51-the-root), in that order,
 translated by [conventions §6](../conventions.md#6-source-metadata-as-json).
-Everything the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.2](#52-the-ir-mirror)), from which the file is rebuilt byte for byte.
+Everything the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -343,7 +343,8 @@ that matches it applies):
 
 These values are a negative zero (`80000000`), and every NaN but the canonical one
 (`7fc00000`), which `"NaN"` stands for. (The header's bytes, those after a text field's first
-NUL included, are also the mirror's `header` element.)
+NUL included, are also the first 1024 bytes of `refkv_source/file`, but in a file gzipped whole
+([§8.4](#84-gzipped-files)), whose bytes do not show the header: `MrcRoot` is all that holds it.)
 
 <a id="type-mrcaxismap"></a>**`MrcAxisMap`**:
 
@@ -365,41 +366,6 @@ use (`nxstart`, `cellb`, `ispg`, `nversion`, the statistics, the labels), so
 that a reader who needs, say, the cell angles or IMOD's flags finds it here.
 `kind`, `data_type`, `axis_map` and `voxel_size` are derived from `header`;
 they are there so that a reader need not repeat the rules of [§4](#4-the-image).
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the MRC **source model**) are below; nothing is left out: the
-header, the extended header, the data, and every byte after them.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types), with `E` the file's byte order
-(`<` little, `>` big) and `n` the extended header's length (`nsymbt`).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `header` | value | record | `(0, 1024)`: the header as one record, a field per field of [§2](#2-the-header) in its order and named as there: `Ei4` or `Ef4` for its type (`[k]` for `T[k]`), `u1[4]` for `machst`, `bytes[k]` for `bytes[k]`, `cstr[k]` for `char[k]`, and `{text:cstr[80]}[10]` for `label` |
-| `extended` | value | `bytes[n]` | `(1024, n)`, when `n > 0`: the extended header, opaque |
-| `data` | data | | `(1024 + n, B)`, `B` the data's size ([§8.1](#81-header)): the data; its form's geometry is `{"mode": M, "samples": 1}`, `M` the header's mode, with `"bits": 4` for mode 101 ([§3](#3-data-types)), in place of a data type (an output's data type is its projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), its codec `{"endian": "little" \| "big"}`, and its recipe `[["src", 0, null]]` |
-| `gaps/<offset>` | gap | | bytes no other element claims: those after the data |
-
-A file gzipped whole ([§8.4](#84-gzipped-files)) has one element beside the root: `data`, of extent
-`(0, size)`, the gzip stream, its codec `{"encoding": "gzip", "endian": "little" \| "big", "skip":
-1024 + n}`. The file's bytes do not show the header, so `MrcRoot` is all that holds it.
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows the header;
-the extended header, opaque bytes, is not shown, and a zarrifier never
-reads it.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -437,7 +403,7 @@ with the origin `(-1.5, 2, 7.25)` and the values from −100 to 150. Its root
   "refkv_zarrified": {
     "profile": "mrc",
     "version": 0,
-    "source": {"url": "https://example.org/map.mrc"},
+    "source": {"url": "https://example.org/map.mrc", "size": 1120},
     "mrc": {
       "byte_order": "little",
       "kind": "volume",
@@ -478,7 +444,7 @@ This section is informative. OME-NGFF 0.5 places an image by a scale and a
 translation per axis, names its axes as space, time or channel, and has no
 per-index coordinates, so several things an MRC header or extended header
 says have no expression in the layout. They are all kept in `header`
-([§5.1](#51-the-root)) or in the mirror ([§5.2](#52-the-ir-mirror)), and a
+([§5.1](#51-the-root)) or in the file's bytes ([§5](#5-source-metadata)), and a
 reader that needs them must read them there.
 
 - **The unit cell's angles** (`cellb`). Angles other than 90° make the grid
@@ -558,8 +524,7 @@ output as the convention says, and never reject the input. A file whose `map` fi
 and a file shorter than 212 bytes, are rejected by [§1.2](../zarrify.md#12-input). A gzipped map
 is read as [§8.4](#84-gzipped-files) says.
 
-**The extended header** is described ([the convention §5.3](#53-elements))
-and never read: the data starts at `1024 + nsymbt` whatever it holds.
+**The extended header** is never read: the data starts at `1024 + nsymbt` whatever it holds.
 
 ### 8.2 Chunks
 
@@ -597,12 +562,12 @@ and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis)
 Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk, it is
 instead `bytes`: the `l` bytes and the `p` zero bytes.
 
-`refkv_source` is the IR mirror ([the convention §5.2](#52-the-ir-mirror)). The
-dataset layout ([mrc-dataset.md](mrc-dataset.md)) is written from the same
+The dataset layout ([mrc-dataset.md](mrc-dataset.md)) is written from the same
 read: its data variable's chunks are these chunks again, entry for entry,
 and its coordinates are deflated index chunks, bytes entries. The archive has no other entries than the
 root's and the array's `zarr.json`, the array's chunks, the dataset's
-documents and chunks, and the mirror's.
+documents and chunks, and the reference to the file's bytes
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 8.3 Summary
 
@@ -638,7 +603,7 @@ below, and a file is too short when `S` is.
 **Reads.** The file's first bytes, doubling from 64 KiB up to 16 MiB until they inflate to the
 first 1024 bytes of `S`, and the last 4 bytes of the file, its trailer's `ISIZE`. A stream whose
 start holds less than that is taken to end where it stops. No other byte is inflated: the
-extended header is not read, as [§5.3](#53-elements) says.
+extended header is not read ([§8.1](#81-header)).
 
 **The trailer.** The input is rejected when `ISIZE`, the stream's size modulo 2^32, is not `(1024 +
 nsymbt + B) mod 2^32`: `the gzip trailer records a stream of <ISIZE> bytes modulo 2^32, not the
@@ -700,7 +665,7 @@ It is a JSON object with these members:
 | `header` | every field of the header, as [`MrcHeader`](#type-mrcheader) gives it |
 | `data` | the data's range: `offset`, `1024 + nsymbt`, and `bytes`, its size `B` ([§8.1](#81-header)); of a gzipped file ([§8.4](#84-gzipped-files)), in the stream `S` |
 | `gzip` | of a gzipped file only: `skip`, `1024 + nsymbt`, and `head`, the first 1024 bytes of `S`, the header, as lowercase hexadecimal |
-| `elements` | the ids of its IR elements ([§5.3](#53-elements)) by name: `data`, and of a file that is not gzipped, `header` and, when `nsymbt > 0`, `extended` |
+| `elements` | the ids of its IR elements ([design/source-models/mrc.md](../../design/source-models/mrc.md)) by name: `data`, and of a file that is not gzipped, `header` and, when `nsymbt > 0`, `extended` |
 
 The array's stored description is keyed by `header`, or of a gzipped file by `data`, the stream
 ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). The projection reads the header
@@ -708,4 +673,4 @@ from the IR's `header` value, or a gzipped file's from `gzip.head`, and makes ev
 [§3](#3-data-types), [§4](#4-the-image), [§5](#5-source-metadata) and [§8.2](#82-chunks) from it.
 
 The parser still makes one decision of the output: the `data` element's form names the data type
-of [§3](#3-data-types) ([§5.3](#53-elements)).
+of [§3](#3-data-types) ([design/source-models/mrc.md](../../design/source-models/mrc.md)).

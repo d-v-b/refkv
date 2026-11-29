@@ -528,7 +528,7 @@ per position (<a class="reference internal" href="#output">§4.3</a>):</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nd2&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;nd2&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL, <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/nd2</span></code></p></td>
 <td><p>attribute</p></td>
@@ -560,10 +560,10 @@ per position (<a class="reference internal" href="#output">§4.3</a>):</p>
 <td><p><a class="reference internal" href="#type-nd2framechunk"><code class="docutils literal notranslate"><span class="pre">Nd2FrameChunk</span></code></a></p></td>
 <td><p>a frame, or one row block of it (<a class="reference internal" href="#output">§4.3</a>, <a class="reference internal" href="#chunk-references">§7.4</a>); absent for a missing frame</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s; the convention has no arrays of its own there</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code></span></a></p></td>
+<td><p>the file’s bytes, whole, <code class="docutils literal notranslate"><span class="pre">Z</span></code> its size; present when <code class="docutils literal notranslate"><span class="pre">Z</span></code> is not 0 (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); the convention has no arrays of its own under <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -588,9 +588,9 @@ per position (<a class="reference internal" href="#output">§4.3</a>):</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with the source
-metadata of <a class="reference internal" href="#source-metadata">§5</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;nd2&quot;</span></code>. Its CMO is:</p>
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with the source
+metadata of <a class="reference internal" href="#source-metadata">§5</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;nd2&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> has no source metadata. Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"59612f14-e314-4207-ba00-8f422ba71490"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"</span><span class="p">,</span>
@@ -985,8 +985,8 @@ counts (1 if there are none), which MUST be at most 2^53 − 1. Frame <code clas
 index over the loops in list order (the last loop fastest). Frame <code class="docutils literal notranslate"><span class="pre">f</span></code> is the
 chunk named <code class="docutils literal notranslate"><span class="pre">ImageDataSeq|&lt;f&gt;!</span></code> (<code class="docutils literal notranslate"><span class="pre">f</span></code> in decimal, without leading zeros); a
 frame absent from the chunk map is missing (no entry). The image ignores
-other chunk names, and frames with <code class="docutils literal notranslate"><span class="pre">f</span> <span class="pre">≥</span> <span class="pre">N</span></code>; the source metadata keeps them
-(<a class="reference internal" href="#elements">§5.3</a>).</p>
+other chunk names, and frames with <code class="docutils literal notranslate"><span class="pre">f</span> <span class="pre">≥</span> <span class="pre">N</span></code>; the file’s bytes keep them
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="channels">
 <span id="42-channels"></span><h3>4.2 Channels<a class="headerlink" href="#channels" title="Link to this heading">¶</a></h3>
@@ -1179,8 +1179,8 @@ does not list is missing: its chunks are absent (the fill value).</p>
 <section id="source-metadata">
 <span id="5-source-metadata"></span><h2>5. Source metadata<a class="headerlink" href="#source-metadata" title="Link to this heading">¶</a></h2>
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> is <code class="docutils literal notranslate"><span class="pre">{&quot;signature&quot;:</span> <span class="pre">T,</span> <span class="pre">&quot;chunks&quot;:</span> <span class="pre">{...}}</span></code>.
-Everything the file holds is on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="#the-ir-mirror">§5.2</a>), from which it is rebuilt byte for byte.</p>
+Everything else the file holds is in its bytes, which the hierarchy references at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <p><span id="type-nd2root"></span><strong><code class="docutils literal notranslate"><span class="pre">Nd2Root</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1252,7 +1252,7 @@ others in map order.</p>
 <code class="docutils literal notranslate"><span class="pre">CustomData|ExperimentEventsV1_0!</span></code>), the picture metadata of frames after
 the first (<code class="docutils literal notranslate"><span class="pre">ImageMetadataSeqLV|&lt;n&gt;!</span></code>, where <code class="docutils literal notranslate"><span class="pre">&lt;n&gt;</span></code> is decimal digits whose
 value as an integer is at least 1, leading zeros allowed), and every chunk
-whose JSON is larger than 16384 bytes, which are in the mirror only.</p>
+whose JSON is larger than 16384 bytes, which are in the file’s bytes only.</p>
 <p><span id="type-nd2chunks"></span><strong><code class="docutils literal notranslate"><span class="pre">Nd2Chunks</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">chunks</span></code>:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -1276,7 +1276,7 @@ whose JSON is larger than 16384 bytes, which are in the mirror only.</p>
 size below) is larger than 65536 bytes, the chunk of the root with the
 largest member (the size of its name as a JSON string, plus 1, plus the
 size of its JSON), and of members of equal size the first in map order,
-leaves it (it is in the mirror only). The members of <code class="docutils literal notranslate"><span class="pre">chunks</span></code> are in map
+leaves it (it is in the file’s bytes only). The members of <code class="docutils literal notranslate"><span class="pre">chunks</span></code> are in map
 order, and its size counts 2 for the braces, each member’s size, and 1
 between members. Since each LV record, and each byte of a byte array, is at
 least one byte of its chunk’s JSON, a producer may stop decoding a chunk’s
@@ -1287,7 +1287,7 @@ whitespace: numbers in the form of ECMAScript’s <code class="docutils literal 
 <code class="docutils literal notranslate"><span class="pre">2.5</span></code>, <code class="docutils literal notranslate"><span class="pre">1e-7</span></code>, <code class="docutils literal notranslate"><span class="pre">1e+21</span></code>), and strings with its escapes (<code class="docutils literal notranslate"><span class="pre">\&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">\\</span></code>, <code class="docutils literal notranslate"><span class="pre">\b</span></code>,
 <code class="docutils literal notranslate"><span class="pre">\f</span></code>, <code class="docutils literal notranslate"><span class="pre">\n</span></code>, <code class="docutils literal notranslate"><span class="pre">\r</span></code>, <code class="docutils literal notranslate"><span class="pre">\t</span></code>, and <code class="docutils literal notranslate"><span class="pre">\u00XX</span></code> for the other code points below
 U+0020).</p>
-<p>A chunk that does not decode is in the mirror as bytes (<a class="reference internal" href="#elements">§5.3</a>).</p>
+<p>A chunk that does not decode is in the file’s bytes only.</p>
 <p><strong>Budget.</strong> The chunks above share a budget of 2^26 bytes (64 MiB), in the
 order above. A chunk is <strong>tried</strong> when its <code class="docutils literal notranslate"><span class="pre">d</span></code>, added to the bytes charged
 before it, is at most 2^26; a compressed LV record may then inflate to at
@@ -1298,7 +1298,7 @@ not inflate within the limit (the stream is invalid, does not end, is
 followed by other bytes, or inflates past the limit), the most it could
 have inflated to: <code class="docutils literal notranslate"><span class="pre">1032</span> <span class="pre">×</span> <span class="pre">d</span></code> bytes (deflate makes at most 1032 bytes of each
 byte), capped at the limit. A chunk that is not tried, or that does not
-decode, is in the mirror as bytes.</p>
+decode, is in the file’s bytes only.</p>
 <p><strong>The lossless test.</strong> A chunk’s data passes when it decodes as a lite
 variant (<a class="reference internal" href="#lite-variant">§2.2</a>) and its JSON keeps every byte of it, up to <strong>layout</strong>: what a
 reader rebuilds from the JSON by the canonical choices below. A compressed
@@ -1329,7 +1329,7 @@ inflates to. Every record, at every depth, MUST then be canonical:</p>
 </table>
 </div>
 <p>A reader rebuilds such a chunk’s bytes from its JSON, up to layout, given
-the record type of each scalar (which the JSON does not keep; the mirror does): it writes each
+the record type of each scalar (which the JSON does not keep; the file’s bytes do): it writes each
 level’s skipped bytes as zero or as an offset table in any valid order (in
 name order to match Nikon’s writer for distinct names), and compresses the
 chunk or not.</p>
@@ -1497,150 +1497,6 @@ a document element other than <code class="docutils literal notranslate"><span c
 <code class="docutils literal notranslate"><span class="pre">value</span></code> attribute, or an element nested more than 100 deep (the <code class="docutils literal notranslate"><span class="pre">variant</span></code>
 element is at depth 0, its children at depth 1).</p>
 </section>
-<section id="the-ir-mirror">
-<span id="52-the-ir-mirror"></span><h3>5.2 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>).
-The IR’s elements (the ND2 <strong>source model</strong>) are below; nothing is left out: every
-chunk, the chunk map, frames beyond the image, padding and dead space.</p>
-</section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>); <code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;f&gt;</span></code> are decimal name
-indexes. Every chunk struct holds <code class="docutils literal notranslate"><span class="pre">header</span></code>
-(<code class="docutils literal notranslate"><span class="pre">{magic:&lt;u4,name_length:&lt;u4,data_length:&lt;u8}</span></code>) and <code class="docutils literal notranslate"><span class="pre">name</span></code> (<code class="docutils literal notranslate"><span class="pre">bytes[n]</span></code>).</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">signature</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the signature chunk: <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code> (<code class="docutils literal notranslate"><span class="pre">ascii[32]</span></code>), <code class="docutils literal notranslate"><span class="pre">data</span></code> (<code class="docutils literal notranslate"><span class="pre">ascii[64]</span></code>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">map</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the chunk map: <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">records/&lt;i&gt;</span></code> (<code class="docutils literal notranslate"><span class="pre">{name:bytes[k],offset:&lt;u8,size:&lt;u8}</span></code>), <code class="docutils literal notranslate"><span class="pre">end</span></code> (<code class="docutils literal notranslate"><span class="pre">bytes[32]</span></code>), <code class="docutils literal notranslate"><span class="pre">rest</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tail</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{signature:ascii[32],offset:&lt;u8}</span></code></p></td>
-<td><p>the file’s last 40 bytes</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chunks/&lt;name&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>each chunk of the map (its name’s last record) that is not a frame, in map order, named (below) by its name read as text (<a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chunks/&lt;name&gt;/lv</span></code></p></td>
-<td><p>struct or derived</p></td>
-<td><p></p></td>
-<td><p>a chunk that decodes as a lite variant (<a class="reference internal" href="#decoded-chunks">§5.1</a>): its records in the source, or, for a compressed record (derived, transform <code class="docutils literal notranslate"><span class="pre">nd2-lv-zlib</span></code>, its inflated size in its form), in its inflated bytes</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chunks/&lt;name&gt;/xml</span></code></p></td>
-<td><p>derived</p></td>
-<td><p></p></td>
-<td><p>an XML variant (transform <code class="docutils literal notranslate"><span class="pre">xml-variant</span></code>): its elements as structs, its <code class="docutils literal notranslate"><span class="pre">value</span></code> attributes as values of type <code class="docutils literal notranslate"><span class="pre">xml:&lt;runtype&gt;</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chunks/&lt;name&gt;/data</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[d]</span></code></p></td>
-<td><p>a chunk that does not decode</p></td>
-</tr>
-<tr class="row-even"><td><p>an LV scalar</p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{lv:u1,k:u1,name:bytes[2k],v:T}</span></code></p></td>
-<td><p>named (below) by the record’s name as JSON (<a class="reference internal" href="#decoded-chunks">§5.1</a>); <code class="docutils literal notranslate"><span class="pre">T</span></code> its value’s type (<code class="docutils literal notranslate"><span class="pre">u1</span></code> bool, <code class="docutils literal notranslate"><span class="pre">&lt;i4</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;u4</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;u8</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;f8</span></code>, <code class="docutils literal notranslate"><span class="pre">utf16[n]</span></code> string, <code class="docutils literal notranslate"><span class="pre">{n:&lt;u8,v:bytes[n]}</span></code> byte array)</p></td>
-</tr>
-<tr class="row-odd"><td><p>an LV level</p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>named as a scalar is; <code class="docutils literal notranslate"><span class="pre">header</span></code> (<code class="docutils literal notranslate"><span class="pre">{lv:u1,k:u1,name:bytes[2k],count:&lt;u4,length:&lt;u8}</span></code>), its records, and <code class="docutils literal notranslate"><span class="pre">table</span></code> (<code class="docutils literal notranslate"><span class="pre">bytes[8c]</span></code>, the bytes it skips)</p></td>
-</tr>
-<tr class="row-even"><td><p>an XML element</p></td>
-<td><p>struct or value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">xml:&lt;runtype&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">xml</span></code></p></td>
-<td><p>under <code class="docutils literal notranslate"><span class="pre">chunks/&lt;name&gt;/xml</span></code>, named (below) by its tag: an element with a <code class="docutils literal notranslate"><span class="pre">value</span></code> attribute is a value (its attribute’s text), any other a struct of its child elements</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">frames/&lt;f&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>each chunk <code class="docutils literal notranslate"><span class="pre">ImageDataSeq|&lt;f&gt;!</span></code>: <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code>, and for a placed frame (<a class="reference internal" href="#frames">§4.1</a>) <code class="docutils literal notranslate"><span class="pre">timestamp</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;f8</span></code>), <code class="docutils literal notranslate"><span class="pre">pixels</span></code> (data: the frame’s pixels, row padding included, with the form below) and <code class="docutils literal notranslate"><span class="pre">trailing</span></code> (<code class="docutils literal notranslate"><span class="pre">bytes</span></code>, data after the pixels), else <code class="docutils literal notranslate"><span class="pre">data</span></code> (<code class="docutils literal notranslate"><span class="pre">bytes[d]</span></code>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>name padding, replaced map records and any other bytes no element claims</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>A chunk whose bytes an earlier element claims is an alias of it.</p>
-<p><strong>The form of <code class="docutils literal notranslate"><span class="pre">pixels</span></code>.</strong> With <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">uiWidth</span> <span class="pre">×</span> <span class="pre">uiComp</span> <span class="pre">×</span> <span class="pre">uiBpcInMemory</span> <span class="pre">/</span> <span class="pre">8</span></code>, it is
-<code class="docutils literal notranslate"><span class="pre">{&quot;geometry&quot;:{&quot;shape&quot;:[uiHeight,uiWidth,uiComp],&quot;bits&quot;:uiBpcInMemory},&quot;codec&quot;:{&quot;compression&quot;:&quot;zlib&quot;},&quot;recipe&quot;:P}</span></code>
-for a compressed frame and the same without <code class="docutils literal notranslate"><span class="pre">codec</span></code> for an uncompressed one, in the file’s terms:
-the data type and codecs of <a class="reference internal" href="#output">§4.3</a> are the projection’s
-(<a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>). <code class="docutils literal notranslate"><span class="pre">P</span></code> is</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>frame</p></th>
-<th class="head"><p><code class="docutils literal notranslate"><span class="pre">P</span></code></p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>compressed</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[[&quot;src&quot;,0,d</span> <span class="pre">−</span> <span class="pre">8]]</span></code>, <code class="docutils literal notranslate"><span class="pre">d</span></code> its chunk’s data length</p></td>
-</tr>
-<tr class="row-odd"><td><p>uncompressed, <code class="docutils literal notranslate"><span class="pre">uiWidthBytes</span> <span class="pre">=</span> <span class="pre">R</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[[&quot;src&quot;,0,uiHeight</span> <span class="pre">×</span> <span class="pre">R]]</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p>uncompressed, padded rows</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[[&quot;rows&quot;,0,uiWidthBytes,R,uiHeight]]</span></code> (<a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>)</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The recipe describes the whole frame, whatever row blocks its chunks are (<a class="reference internal" href="#id2">§7.3</a>).
-An uncompressed frame’s <code class="docutils literal notranslate"><span class="pre">pixels</span></code> has the extent of its <code class="docutils literal notranslate"><span class="pre">uiHeight</span> <span class="pre">×</span> <span class="pre">uiWidthBytes</span></code> bytes, or of those
-that lie within the file.</p>
-<p><strong>Names.</strong> The chunks under <code class="docutils literal notranslate"><span class="pre">chunks</span></code>, the records of a decoded chunk or of a
-level, and the child elements of an XML element take their names from the
-source, which may be empty (a list’s members), repeat (an object with a
-repeated name; chunk names that read alike), or hold <code class="docutils literal notranslate"><span class="pre">/</span></code>; they are named so
-that <a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>’s rules hold. Among such siblings, in the source’s
-order (map order for chunks, record order for records, document order for
-elements), one whose
-text <code class="docutils literal notranslate"><span class="pre">t</span></code> is not empty, holds no <code class="docutils literal notranslate"><span class="pre">/</span></code> or <code class="docutils literal notranslate"><span class="pre">~</span></code>, is not <code class="docutils literal notranslate"><span class="pre">header</span></code> or <code class="docutils literal notranslate"><span class="pre">table</span></code> (in
-an LV level, whose own children have those names) and is the first of its
-siblings with text <code class="docutils literal notranslate"><span class="pre">t</span></code> is named <code class="docutils literal notranslate"><span class="pre">t</span></code>, with no name index. Any other is named
-<code class="docutils literal notranslate"><span class="pre">t</span></code> with each <code class="docutils literal notranslate"><span class="pre">%</span></code>, <code class="docutils literal notranslate"><span class="pre">/</span></code> and <code class="docutils literal notranslate"><span class="pre">~</span></code> percent-encoded (<code class="docutils literal notranslate"><span class="pre">%25</span></code>, <code class="docutils literal notranslate"><span class="pre">%2F</span></code>, <code class="docutils literal notranslate"><span class="pre">%7E</span></code>) and
-then <code class="docutils literal notranslate"><span class="pre">~</span></code>, with the number of earlier siblings of text <code class="docutils literal notranslate"><span class="pre">t</span></code> as its name index.
-So the members of a list are <code class="docutils literal notranslate"><span class="pre">~0</span></code>, <code class="docutils literal notranslate"><span class="pre">~1</span></code>, …, the second record named
-<code class="docutils literal notranslate"><span class="pre">uiWidth</span></code> in a level is <code class="docutils literal notranslate"><span class="pre">uiWidth~1</span></code>, and a chunk <code class="docutils literal notranslate"><span class="pre">CustomData|a/b!</span></code> is
-<code class="docutils literal notranslate"><span class="pre">CustomData|a%2Fb!~0</span></code>. The rule is reversible: a name that ends in <code class="docutils literal notranslate"><span class="pre">~</span></code> and
-has an index is a text so encoded, any other is its text. The records’ own
-names are in their <code class="docutils literal notranslate"><span class="pre">name</span></code> fields (and the chunks’ in their <code class="docutils literal notranslate"><span class="pre">name</span></code> values),
-so the rule loses nothing.</p>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1723,8 +1579,6 @@ channels:</p>
 <span class="p">}</span>
 </pre></div>
 </div>
-<p>Its <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>), whose elements hold every chunk,
-the frames’ timestamps (<code class="docutils literal notranslate"><span class="pre">frames/&lt;f&gt;/timestamp</span></code>) among them.</p>
 </section>
 </section>
 <section id="part-2-the-profile">
@@ -1898,7 +1752,7 @@ a JSON object:</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">SLxPictureMetadata</span></code>’s members as <a class="reference internal" href="#metadata">§3</a> reads them (<code class="docutils literal notranslate"><span class="pre">bCalibrated</span></code>, <code class="docutils literal notranslate"><span class="pre">dCalibration</span></code>, <code class="docutils literal notranslate"><span class="pre">dAspect</span></code>, <code class="docutils literal notranslate"><span class="pre">dStgLgCT11</span></code> to <code class="docutils literal notranslate"><span class="pre">dStgLgCT22</span></code>, <code class="docutils literal notranslate"><span class="pre">dXPos</span></code>, <code class="docutils literal notranslate"><span class="pre">dYPos</span></code>, <code class="docutils literal notranslate"><span class="pre">sPicturePlanes</span></code>), an absent member at its default or null without one, <code class="docutils literal notranslate"><span class="pre">sPicturePlanes</span></code> <code class="docutils literal notranslate"><span class="pre">{}</span></code> where absent; of its planes, <code class="docutils literal notranslate"><span class="pre">uiCount</span></code> and <code class="docutils literal notranslate"><span class="pre">sPlaneNew</span></code>, plane <code class="docutils literal notranslate"><span class="pre">a&lt;i&gt;</span></code> for each <code class="docutils literal notranslate"><span class="pre">i</span></code> below <code class="docutils literal notranslate"><span class="pre">uiCount</span></code> the file has, with <code class="docutils literal notranslate"><span class="pre">sDescription</span></code>, <code class="docutils literal notranslate"><span class="pre">uiColor</span></code> (modulo 2^32) and <code class="docutils literal notranslate"><span class="pre">uiCompCount</span></code>; null where the chunk or the member is absent</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chunks</span></code></p></td>
-<td><p>the chunks the IR holds decoded for the source metadata (<a class="reference internal" href="#decoded-chunks">§5.1</a>), in the chunk map’s order: each <code class="docutils literal notranslate"><span class="pre">name</span></code> (text, <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>), <code class="docutils literal notranslate"><span class="pre">element</span></code>, the IR element of its decoding (<code class="docutils literal notranslate"><span class="pre">lv</span></code> or <code class="docutils literal notranslate"><span class="pre">xml</span></code>, <a class="reference internal" href="#elements">§5.3</a>), and <code class="docutils literal notranslate"><span class="pre">records</span></code>, the LV records and byte-array bytes its decoding spent (0 for an XML variant)</p></td>
+<td><p>the chunks the IR holds decoded for the source metadata (<a class="reference internal" href="#decoded-chunks">§5.1</a>), in the chunk map’s order: each <code class="docutils literal notranslate"><span class="pre">name</span></code> (text, <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>), <code class="docutils literal notranslate"><span class="pre">element</span></code>, the IR element of its decoding (<code class="docutils literal notranslate"><span class="pre">lv</span></code> or <code class="docutils literal notranslate"><span class="pre">xml</span></code>, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements">design/source-models/nd2.md</a>), and <code class="docutils literal notranslate"><span class="pre">records</span></code>, the LV records and byte-array bytes its decoding spent (0 for an XML variant)</p></td>
 </tr>
 </tbody>
 </table>

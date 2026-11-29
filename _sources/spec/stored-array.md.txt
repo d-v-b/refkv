@@ -5,10 +5,9 @@ source stores it, at the byte level: its shape, the size of its elements in bits
 pack, how the source cuts it into units and whether it may leave a unit out, the codecs that
 decode a unit to the elements' bytes, the fill value of a unit it leaves out, where the source
 declares what its elements are, and a map of the units the source holds. Parsers build the descriptions and the map into the IR
-([conventions §8](conventions.md#8-the-ir-mirror)); projections and profiles read them, together
+([design/IR.md](../design/IR.md)); projections and profiles read them, together
 with the source's own declarations, and decide everything about the output, starting with the data
-type. This document is not a convention: nothing it specifies is written in an output, and the IR
-mirror does not record it.
+type. This document is not a convention: nothing it specifies is written in an output.
 
 Version: 0 (draft) · Schema: [stored-array.json](stored-array.json)
 
@@ -43,7 +42,7 @@ the format is described and what is not yet; the parser of a format with no para
 describes nothing.
 
 These rules are of the descriptions. An element's form
-([conventions §8.5](conventions.md#85-forms-and-recipes)) is older, and still gives a format's own
+([design/IR.md §2](../design/IR.md#2-forms-and-recipes)) is older, and still gives a format's own
 geometry of a unit, a data type's name among it.
 
 ## 2. The description
@@ -405,7 +404,7 @@ list names its objects, once each, none of which holds a description's key or a 
 - `range` is set only with `element`, at least one byte long, its end within the element's bytes
   and below 2^64, and not the element's whole extent where the element's recipe is the identity:
   the element has no form, or its form no recipe (`"recipe": null` is none), or a recipe, by the
-  grammar of [conventions §8.5](conventions.md#85-forms-and-recipes), of only `["src", o, n]`
+  grammar of [design/IR.md §2](../design/IR.md#2-forms-and-recipes), of only `["src", o, n]`
   parts (`n` null or left out: to the element's end) and `["rows", o, s, n, c]` parts that, read
   as ranges of the element's extent, cover all of it in order with no gap or overlap
   (`[["src", 0]]`, `[["src", 0, null]]`, `src` parts end to end, `rows` runs of `n` bytes each `n`
@@ -460,9 +459,6 @@ makes from it ([§1](#1-stored-arrays)), and so may any layout, from the parsed 
   member j's subtree moves to member j's copy, and `member` is cleared on every element that was
   in the run.
 
-The mirror's canonical form ([conventions §8.8](conventions.md#88-canonical-form)) leaves the
-descriptions and the chunk map out before it unfolds the runs, so its unfolds renumber none.
-
 **Limits.** The IR's budget counts the descriptions' entries and the chunk map's in fields of its
 own, each against a limit of its own, never against the IR's room (its records and elements). The
 descriptions' entries are each description, each axis of its shape, each run of a listed axis (an
@@ -473,7 +469,7 @@ a codec's parameter names. The chunk map's are each row, each of its coordinates
 The descriptions' limit is `2^22 + floor(Z / 4)` entries for a source of `Z` bytes, and the chunk
 map's `2^22 + 4 × Z`. A store's are `2^22 + floor(Z / 4) + 4 × o` and `2^22 + 4 × Z + 4 × o`, for
 its `o` objects of `Z` bytes in all: a file's of `Z` bytes, and 4 more for each object, as the limit
-of its table's rows is ([conventions §8.9](conventions.md#89-stores)). The floor is of the total,
+of its records is ([design/IR.md §4](../design/IR.md#4-store-irs), **Limits**). The floor is of the total,
 not of each object's size. A store's limits grow as it lists its objects, and not when a file is
 grafted. Every unit in space 0 has at
 least one byte of its own (an HDF5 chunk of an implicit index may be a single byte), or an index

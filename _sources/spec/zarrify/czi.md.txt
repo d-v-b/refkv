@@ -30,7 +30,7 @@ Every convention is held to reconstruction and efficiency (conventions,
 introduction). For CZI this means: every segment the file holds (subblocks
 with their data, metadata and attachments, the metadata XML, attachments,
 deleted and unreferenced segments, and bytes after the last segment) can be
-rebuilt from the hierarchy, byte for byte (its IR mirror, [§5.2](#52-the-ir-mirror));
+rebuilt from the hierarchy, byte for byte (it references the source's bytes, [conventions §8](../conventions.md#8-the-sources-bytes));
 and no document grows with the number of subblocks, segments or channels
 beyond the stated limits: the documents that one subblock adds (a tile
 array's, [§4.4](#44-tiles)) are of a bounded size, and every value that grows with the
@@ -48,7 +48,7 @@ the tile arrays beside it:
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`CollectionRoot`](../conventions.md#type-collectionroot) | the root ([§4.1](#41-the-hierarchy)) |
 | `zarr.json#/attributes/ome` | attribute | `{"version": "0.5", "bioformats2raw.layout": 3}` | when some series has an image ([§3.5](#35-regular-levels)); absent when none has (no subblock, or every placed subblock a tile, or none placed), and then there is no `OME` group |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"czi"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"czi"`, `version` `0`, `source.url` the file's URL (the named file's, for an input read as a store, [§7.9](#79-several-files)), `source.size` a file input's size |
 | `zarr.json#/attributes/refkv_zarrified/czi` | attribute | [`CziRoot`](#type-cziroot) | the root's source metadata, the file header ([§5.1](#51-the-root)) |
 | `OME/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`SeriesGroup`](../conventions.md#type-seriesgroup) | when some series has an image: `series` `"0"`, `"1"`, ..., one per image |
 | `<k>/zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | image `k` ([§4.2](#42-images)) |
@@ -64,7 +64,9 @@ the tile arrays beside it:
 | `tiles/<n>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](../conventions.md#type-nodeproperty) | |
 | `tiles/<n>/zarr.json#/attributes/refkv_zarrified/czi` | attribute | [`CziTile`](#type-czitile) | the tile array's source metadata ([§4.4](#44-tiles)) |
 | `tiles/<n>/c/<coords>` | chunk | [`CziChunk`](#type-czichunk) | a tile, or a band of it ([§4.4](#44-tiles)); a plane without a tile has no chunk |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s; the convention writes no arrays of its own under it |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of an input read as a store ([§7.9](#79-several-files)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention writes no arrays of its own under `refkv_source` |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a file input's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of an input read as a store, each file read whose size is not 0 and that no other entry references whole, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -75,9 +77,10 @@ the tile arrays beside it:
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the source
-metadata of [§5.1](#51-the-root) as the member `"czi"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the source
+metadata of [§5.1](#51-the-root) as the member `"czi"`, and so does `refkv_source` when it has
+source metadata, of an input read as a store ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -275,8 +278,8 @@ file:
 | 144–255 | spare bytes to 256 |
 | `s` bytes from 256 | the **attachment data** |
 
-Attachment `k` is the `k`-th entry. An entry of another schema is kept as it is
-([§5.3](#53-elements)) and not followed, as libCZI does.
+Attachment `k` is the `k`-th entry. An entry of another schema is left as it is
+and not followed, as libCZI does.
 
 Writers use these ContentFileTypes:
 
@@ -294,8 +297,8 @@ Writers use these ContentFileTypes:
 
 ### 2.7 The metadata XML
 
-The layout reads a few values of the metadata XML ([§4](#4-output)); all of it is kept
-as bytes ([§5.3](#53-elements)). When the XML's bytes (after a leading `EF BB BF`, which is
+The layout reads a few values of the metadata XML ([§4](#4-output)); all of it is in
+the file's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)). When the XML's bytes (after a leading `EF BB BF`, which is
 skipped) are valid UTF-8 and at most 2^26 bytes, its text `X` is read by the
 tag scan of [the TIFF convention §3](tiff.md#3-ome-xml) (skipped
 sections, tags, attribute values with references decoded). Otherwise no
@@ -439,7 +442,7 @@ stream is lossless. Its coded size, by its Compression (`W`, `H` its stored widt
 A subblock is **unplaced** when its copy of its entry does not agree ([§2.4](#24-subblocks)),
 or when it has no coded size by these rules (its data is too short, or its
 codec header cannot be read or does not match). An unplaced subblock is in
-no image and is no tile: its data is kept as bytes ([§5.3](#53-elements)). Every other
+no image and is no tile: its data is in the file's bytes only ([conventions §8](../conventions.md#8-the-sources-bytes)). Every other
 subblock is **placed**, and **conforming** when its coded size is its stored
 size. (Some writers store a pyramid edge tile of `ceil(N/2)` pixels in the
 directory but encode `floor(N/2)`; such a JPEG, lossless JPEG or JPEG XR subblock is placed
@@ -544,11 +547,11 @@ The nodes, whose entries are listed in [Layout](#layout):
 | `OME/zarr.json` | some series has an image | a group with `{"ome": {"version": "0.5", "series": ["0", "1", ...]}}`, one per image |
 | `<k>/zarr.json` and its arrays `<k>/<d>` | for each image | image `k` ([§4.2](#42-images), [§4.3](#43-image-arrays)), the images numbered from 0 in series order |
 | `tiles/zarr.json` | there is a tile | a group with empty attributes, holding the tile arrays `tiles/<n>`, numbered from 0 ([§4.4](#44-tiles)) |
-| `refkv_source` | always | the source metadata ([§5](#5-source-metadata)) |
+| `refkv_source/zarr.json` | an input read as a store, whose source metadata node has a member | `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 A file in which no series has an image (no subblock is placed, or every placed subblock is a
 tile) is accepted: its output is the root, without `ome`, the tiles if any, and
-`refkv_source`.
+the references to the source's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 4.2 Images
 
@@ -676,7 +679,7 @@ divisor of `gcd(H, H')` with `b' × W × q ≤ 2^24` (at least 1):
 
 `PX'` is `PX` in micrometers or 1 without it, and `PY'` likewise (computed in that order:
 `F − 1`, the division, the sum, the product). No time step is derived from a TimeStamps
-attachment when `INC` is absent: its times are kept ([§5.3](#53-elements)), and need not
+attachment when `INC` is absent: its times are in the file's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)), and need not
 be evenly spaced. Translations are in CZI's **global pixel
 frame**, scaled by the pixel size: subblock positions are pixels of one
 frame for the whole file (X Start may be negative), so images of
@@ -787,7 +790,7 @@ A tile array's document has these members only ([`CziTileArray`](#type-czitilear
 [`CziTile`](#type-czitile)), so its size is bounded
 whatever the number of planes; the number of tile arrays is at most the
 number of subblocks. Which subblock each chunk holds follows from the
-directory entries ([§5.3](#53-elements)): subblock `i`, of series key, position and plane
+directory entries ([§2.3](#23-the-subblock-directory)): subblock `i`, of series key, position and plane
 as its entry's dimension entries give, is the chunk of its plane in the array of its position
 and copy. Tiles carry no OME-NGFF metadata: their place in an image's frame
 is `x`, `y`, `size`, and their pixel size the image's scaled by `size` over
@@ -810,59 +813,9 @@ scan has 1000 tile arrays, not 200000.)
 | `update_pending` | integer | required | UpdatePending |
 | `parts` | array of string | when the input is read as a store ([§7.9](#79-several-files)) | the key of each part, in order |
 
-Everything else is on `refkv_source`.
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the CZI **source model**) are below; nothing is left out, deleted
-and unreferenced segments, spare bytes and dead space included.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)); `<i>`, `<k>` are decimal name indexes.
-Every segment struct's extent is its 32-byte header and its allocated
-size (or the header alone when the allocation does not lie within the
-file), and holds `header`, a value of type
-`{id:cstr[16],allocated_size:<i8,used_size:<i8}`.
-
-| path | kind | type | what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, extent `(0, size)` |
-| `file_header` | struct | | the `ZISRAWFILE` segment |
-| `file_header/fields` | value | record | its fields (version, GUIDs, FilePart, the positions of the directory, metadata and attachment directory segments, UpdatePending) |
-| `directory` | struct | | the `ZISRAWDIRECTORY` segment |
-| `directory/entry_count` | value | `<i4` | `N` |
-| `directory/entries/<i>` | value | record | entry `i`'s 32 bytes (schema, pixel type, FilePosition, FilePart, compression, pyramid type, spare, dimension count) |
-| `directory/dimensions/<i>` | value | `{dimension:ascii[4],start:<i4,size:<i4,start_coordinate:<f4,stored_size:<i4}[d]` | entry `i`'s dimension entries |
-| `subblocks/<i>` | struct | | the `ZISRAWSUBBLOCK` segment entry `i` names; an alias when an earlier entry names the same segment |
-| `subblocks/<i>/sizes` | value | `{metadata_size:<i4,attachment_size:<i4,data_size:<i8}` | its sizes |
-| `subblocks/<i>/entry`, `subblocks/<i>/dimensions` | value | as the directory's | its own copy of its entry |
-| `subblocks/<i>/metadata` | value | `ascii[m]` | its metadata |
-| `subblocks/<i>/data` | data | | a placed subblock's pixels ([§3.2](#32-conforming-and-unplaced-subblocks)): after a Zstd1 header, or the first `w × h × q` bytes of uncompressed data; form geometry `{"shape": [h, w(, samples)], "pixel_type", "compression"}`, in the file's terms, and a codec only when its codec header says more: `{"lossless": true}` for a lossless JpgFile stream, `{"hi_lo_byte_unpacking": true}` for Zstd1's hi-lo packing; the data type and codecs of [§3.1](#31-pixel-types-and-codecs) are the projection's ([conventions §8.5](../conventions.md#85-forms-and-recipes)) |
-| `subblocks/<i>/data` | value | `bytes[n]` | an unplaced subblock's data |
-| `subblocks/<i>/zstd1_header` | value | `bytes[n]` | a Zstd1 subblock's header |
-| `subblocks/<i>/trailing` | value | `bytes[n]` | uncompressed data after the pixels |
-| `subblocks/<i>/attachment` | value | `bytes[a]` | its attachment |
-| `metadata` | struct | | the `ZISRAWMETADATA` segment |
-| `metadata/sizes` | value | `{xml_size:<i4,attachment_size:<i4}` | |
-| `metadata/xml`, `metadata/attachment` | value | `ascii[n]`, `bytes[n]` | the metadata XML ([§2.7](#27-the-metadata-xml)) and its attachment |
-| `attachment_directory` | struct | | the `ZISRAWATTDIR` segment |
-| `attachment_directory/entry_count` | value | `<i4` | `K` |
-| `attachment_directory/entries/<k>` | value | record (A1) or `bytes[128]` | entry `k` |
-| `attachments/<k>` | struct | | the `ZISRAWATTACH` segment entry `k` names (an alias when an earlier entry names it) |
-| `attachments/<k>/data_size`, `attachments/<k>/entry` | value | `<i8`, record | |
-| `attachments/<k>/data` | struct, value or derived | | the attachment data: for TimeStamps and FocusPositions, a struct of `size` (`<i4`), `count` (`<i4`) and `values` (`<f8[n]` or `<f4[n]`); for an EventList, `size`, `count` and `events` (`{size:<i4,time:<f8,type:<i4,description_size:<i4}[n]`) or `events/<e>` and `descriptions/<e>`; for `Zip-Comp` and `ZIP`, a derived element (transform gzip, not inflated); otherwise `bytes[s]` |
-| `segments/<k>` | struct | | the walk's other segments (deleted, or referenced by nothing), in file order, with `header` and `data` (`bytes[n]`) |
-| `tail` | value | `bytes[n]` | the bytes after the last segment the walk reads |
-| `gaps/<offset>` | gap | | spare bytes, unused allocations and any other bytes no element claims |
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file`, or, for an input read as a store, its files' at `refkv_source/objects/`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## 6. Example
 
@@ -922,13 +875,7 @@ Its level `0` (16 columns, 10 rows of 1024 × 1024 tiles, the last column
 `{"name": "rectilinear", "configuration": {"kind": "inline", "chunk_shapes":
 [1024, [[1024, 15], 959]]}}` and codecs
 `[{"name": "imagecodecs_jpegxr"}]`. Each of the 264 overlapping layer-0 tiles
-is a position of its own, the array `tiles/<n>` of shape `[2048, 1504]`;
-`refkv_source` is the IR mirror ([§5.2](#52-the-ir-mirror)): its elements include the metadata
-XML (`metadata/xml`), the directory's entries and dimensions, each subblock's
-segment, `attachments/0` to `attachments/5` (EventList, TimeStamps, the
-embedded Label and SlidePreview CZIs as bytes, the gzip Profile as a derived
-element, and the JPEG Thumbnail), and the two `DELETED` segments the walk
-finds (`segments/<k>`). (The display channel's `High` is 0.25: the window ends at
+is a position of its own, the array `tiles/<n>` of shape `[2048, 1504]`. (The display channel's `High` is 0.25: the window ends at
 0.25 × 65535.)
 
 # Part 2. The profile
@@ -1005,8 +952,8 @@ rejects the input:
 
 | limit | value | bounds |
 |---|---|---|
-| directory entries `N` | 2^21 | requests (one subblock header each), the mirror's table ([conventions §8](../conventions.md#8-the-ir-mirror)) |
-| attachment entries `K` | 2^16 | the mirror's table |
+| directory entries `N` | 2^21 | requests (one subblock header each), the parse |
+| attachment entries `K` | 2^16 | the parse |
 | series with an image | 2^16 | the `OME` series list (about 7 bytes per series), as for ND2 positions |
 | levels per image | 64 | the image's `multiscales` (the layer tables give at most 18) |
 | array extent | every dimension of an image's or tile array's shape (`t`, `c` with its samples, `z`, and the stored extent of `y` and `x`) at most 2^31 | shapes |
@@ -1017,8 +964,7 @@ lists are decoded only up to 2^20 events and 2^26 bytes; past those the
 convention keeps the bytes as they are, without rejecting. Every document
 is then bounded: the root's and each image's by the limits above (`omero`
 has at most 64 channels), each tile array's by its fixed members (the
-convention [§4.4](#44-tiles)), whatever its number of planes, and `refkv_source`'s by
-the mirror's budgets ([conventions §8.7](../conventions.md#87-the-view)). The tile arrays number at most `N`.
+convention [§4.4](#44-tiles)), whatever its number of planes. The tile arrays number at most `N`.
 
 ### 7.4 Codec headers
 
@@ -1099,11 +1045,11 @@ The references by kind:
 - **Image chunks and tiles** ([the convention §4.3](#43-image-arrays), [§4.4](#44-tiles)): each
   is a [`CziChunk`](#type-czichunk) (above), one range of the subblock's data by its codec
   form. Pixels are never copied.
-- **`refkv_source`** is the IR mirror ([the convention §5.2](#52-the-ir-mirror)), with
-  [the mirror's entries](../conventions.md#table-mirror) only: the elements of
-  [the convention §5.3](#53-elements) are in its table, and the profile writes no
-  arrays of its own under it.
-- **Documents** of `tiles/<n>` are stored, like those of `refkv_source`, so
+- **`refkv_source`** holds the references to the source's bytes, and, of an input read as a store,
+  its source metadata node when it has source metadata
+  ([conventions §8](../conventions.md#8-the-sources-bytes)); the profile writes no arrays of its
+  own under it.
+- **Documents** of `tiles/<n>` are stored so
   that a reader fetches them only when it opens the node ([conventions §2](../conventions.md#2-attributes)):
   there is one per tile position and copy.
 
@@ -1163,12 +1109,12 @@ table:
 
 | what | it says |
 |---|---|
-| form | on demand. A file whose bytes call for no part is a file input with a file IR, whose output has no `parts` |
+| form | on demand. A file whose bytes call for no part is a file input, whose output has no `parts` |
 | names | derived: for part `p` of `<base>.czi`, `<base>(<p>).czi`, then `<base> (<p>).czi` when that is absent. A key not ending in `.czi` (in any case) is all `<base>`, and its parts' keys end in `.czi` |
 | probes | one key at a time, from `p` = 1, each spelling in turn. Up to the highest part an entry of the master names, each required: `the file "<key>" does not exist`, the key in its first spelling. Past that, only while the file is **short** (below), ending at the first absent part, or when it no longer is. A file that is not short and names no part costs no probe |
 | identity | either the file's PrimaryFileGuid is the master's FileGuid and its FilePart is `p`, or it is **its own primary**, PrimaryFileGuid its own FileGuid and FilePart 0, with at least one `A1` attachment entry, all of them naming FilePart `p`, and with the `Name` and the `CreationDate` of the XML's `Information/Document` the master's, each where both have it. Else: `the file "<key>" is not part of this image` |
 | order | first use |
-| reads and mirror | each file as [§7.2](#72-structures-and-the-walk) reads a file, one after the other, and the mirror describes each in place at its key, under its object as a file IR describes the file ([§5.3](#53-elements)), the master's XML alone giving the image's values ([§2.7](#27-the-metadata-xml)) |
+| reads | each file as [§7.2](#72-structures-and-the-walk) reads a file, one after the other, the master's XML alone giving the image's values ([§2.7](#27-the-metadata-xml)) |
 
 **Short.** A file is short when its directory has fewer planes or tiles than its metadata XML says
 the image has, which reads `Information/Image`'s `SizeC`, `SizeZ`, `SizeT`, `SizeS`, `SizeB`,
@@ -1187,8 +1133,8 @@ whose XML gives `SizeM` 4 and whose directory has M 0.
 
 A file short of planes with no parts, such as an acquisition that stopped early, is therefore
 probed for part 1 in both spellings, and is a file read as a store whose only object is the named
-file, with an empty `parts`: its image is the same, its source a `url` source, and its mirror a store
-IR.
+file, with an empty `parts`: its image is the same, its source a `url` source, and its bytes are at
+`refkv_source/objects/<k>`, not `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 **Entries.** A directory entry of the master naming FilePart `p`, above 0, is of a subblock in part
 `p`, at its FilePosition there; entry `i`'s other checks ([§2.3](#23-the-subblock-directory)) are
@@ -1262,7 +1208,7 @@ An entry is an object:
 
 | member | value |
 |---|---|
-| `element` | its IR value (`directory/entries/<i>`, [§5.3](#53-elements)); null of an entry the file's IR holds no value of (one the named file gives a part, or a copy a part's walk finds) |
+| `element` | its IR value (`directory/entries/<i>`, [design/source-models/czi.md](../../design/source-models/czi.md#elements)); null of an entry the file's IR holds no value of (one the named file gives a part, or a copy a part's walk finds) |
 | `schema`, `pixel_type`, `file_position`, `file_part`, `compression`, `pyramid_type` | its fields ([§2.3](#23-the-subblock-directory)), the pyramid type its byte 22 |
 | `dimensions` | its dimension entries, in order, each `dimension` (the letter), `start`, `size`, `start_coordinate` and `stored_size` |
 | `subblock` | its subblock ([§2.4](#24-subblocks)), below; null of an entry of the named file whose subblock is in a part |
@@ -1271,12 +1217,12 @@ A subblock is an object:
 
 | member | value |
 |---|---|
-| `element` | its segment's IR struct, the key of its stored array ([§5.3](#53-elements)): one struct for every entry that names the segment |
+| `element` | its segment's IR struct, the key of its stored array ([design/source-models/czi.md](../../design/source-models/czi.md#elements)): one struct for every entry that names the segment |
 | `metadata_size`, `attachment_size`, `data_size` | its sizes |
 | `header_length` | its header length `L` |
 | `agrees` | whether its copy of its entry agrees with the entry; null of an entry that names a segment an earlier entry named, whose copy is not compared |
 | `stream` | where its copy agrees and its data is what the entry says ([§7.4](#74-codec-headers)), the image the data holds: `width` and `height`, as its codec header gives them (an uncompressed, LZW or Zstd0 stream's are the entry's stored size), with, of a JpgFile stream, `lossless`, whether its frame is lossless, and, of a Zstd1 stream, `hilo`, whether its header says hi-lo packing, and `header_size`, its header's bytes; else null |
-| `data` | the IR element of its pixels ([§5.3](#53-elements)); null without a `stream`, and of an entry that names a segment an earlier entry named |
+| `data` | the IR element of its pixels ([design/source-models/czi.md](../../design/source-models/czi.md#elements)); null without a `stream`, and of an entry that names a segment an earlier entry named |
 
 `values` holds the values [§2.7](#27-the-metadata-xml) reads, as it reads them, before any
 conversion: `px`, `py` and `pz` (in meters), `inc` (in seconds) and `bits`; `info` and `display`,

@@ -518,7 +518,7 @@ member.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified</span></code></p></td>
 <td><p>attribute</p></td>
 <td><p><a class="reference internal" href="../conventions.html#type-rootproperty"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">RootProperty</span></code></span></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;npy&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;npy&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">version</span></code> <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">source.url</span></code> the file’s URL and <code class="docutils literal notranslate"><span class="pre">source.size</span></code> its size</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">zarr.json#/attributes/refkv_zarrified/npy</span></code></p></td>
 <td><p>attribute</p></td>
@@ -535,10 +535,10 @@ member.</p>
 <td><p><a class="reference internal" href="#type-npychunk"><code class="docutils literal notranslate"><span class="pre">NpyChunk</span></code></a></p></td>
 <td><p>every chunk of the array (<a class="reference internal" href="#chunks">§8.4</a>); <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;/c</span></code> for an array of rank 0</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the IR mirror (<a class="reference internal" href="#the-ir-mirror">§5.2</a>): its elements are <a class="reference internal" href="#elements">§5.3</a>’s</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code></p></td>
+<td><p>object</p></td>
+<td><p>the reference <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">0,</span> <span class="pre">Z)</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code> the file’s size</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the source’s entries</span></a>: the file’s bytes, whole (<a class="reference internal" href="#source-metadata">§5</a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -563,8 +563,8 @@ member.</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with its source
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with its source
 metadata of <a class="reference internal" href="#the-root">§5.1</a> as the member <code class="docutils literal notranslate"><span class="pre">&quot;npy&quot;</span></code>. Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"62b1d1ba-8eb3-465c-a333-75e096fce519"</span><span class="p">,</span>
@@ -768,7 +768,7 @@ the bytes its deflate data inflates to, and its data ends the stream.</p></li>
 </ul>
 <p>A presented member’s array is what <code class="docutils literal notranslate"><span class="pre">np.load</span></code> gives for the key <code class="docutils literal notranslate"><span class="pre">K</span></code>: NumPy’s <code class="docutils literal notranslate"><span class="pre">NpzFile</span></code> names
 its arrays so. Every other member is <strong>not presented</strong>, with a reason
-(<a class="reference internal" href="#the-root">§5.1</a>): it is in the root’s source metadata, and its bytes are in the mirror.</p>
+(<a class="reference internal" href="#the-root">§5.1</a>): it is in the root’s source metadata, and its bytes are in the file’s.</p>
 </section>
 <section id="the-arrays">
 <span id="43-the-arrays"></span><h3>4.3 The arrays<a class="headerlink" href="#the-arrays" title="Link to this heading">¶</a></h3>
@@ -847,8 +847,8 @@ zarr-python, numcodecs or imagecodecs drops a prefix of more than a checksum’s
 <p>The root’s source metadata <code class="docutils literal notranslate"><span class="pre">S</span></code> (<a class="reference internal" href="../conventions.html#attributes"><span class="std std-ref">conventions §2</span></a>) is an
 <a class="reference internal" href="#type-npyroot"><code class="docutils literal notranslate"><span class="pre">NpyRoot</span></code></a>, translated by
 <a class="reference internal" href="../conventions.html#source-metadata-as-json"><span class="std std-ref">conventions §6</span></a>. Everything the file holds is
-on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the file’s <strong>IR mirror</strong> (<a class="reference internal" href="#the-ir-mirror">§5.2</a>), from which the file
-is rebuilt byte for byte.</p>
+in its bytes, which the hierarchy references at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 <section id="the-root">
 <span id="51-the-root"></span><h3>5.1 The root<a class="headerlink" href="#the-root" title="Link to this heading">¶</a></h3>
 <p><span id="type-npyroot"></span><strong><code class="docutils literal notranslate"><span class="pre">NpyRoot</span></code></strong>, the root’s <code class="docutils literal notranslate"><span class="pre">S</span></code>:</p>
@@ -899,7 +899,7 @@ is rebuilt byte for byte.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">descr</span></code></p></td>
 <td><p>string or array</p></td>
 <td><p>required</p></td>
-<td><p>the header’s <code class="docutils literal notranslate"><span class="pre">descr</span></code>: a type string as it is, or an array of fields, each <code class="docutils literal notranslate"><span class="pre">[name,</span> <span class="pre">descr]</span></code> (<code class="docutils literal notranslate"><span class="pre">[name,</span> <span class="pre">descr,</span> <span class="pre">shape]</span></code> for a field of shape, its shape an array of integers)</p></td>
+<td><p>the header’s <code class="docutils literal notranslate"><span class="pre">descr</span></code>: a type string as it is, or an array of fields, each <code class="docutils literal notranslate"><span class="pre">[name,</span> <span class="pre">descr]</span></code> (<code class="docutils literal notranslate"><span class="pre">[name,</span> <span class="pre">descr,</span> <span class="pre">shape]</span></code> for a field of shape, its shape an array of integers); a field’s <code class="docutils literal notranslate"><span class="pre">descr</span></code> may be a sub-array type, <code class="docutils literal notranslate"><span class="pre">[descr,</span> <span class="pre">shape]</span></code>, in a member’s header that <a class="reference internal" href="#an-npz-archive">§4.2</a> does not present (<code class="docutils literal notranslate"><span class="pre">datatype</span></code>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fortran_order</span></code></p></td>
 <td><p>boolean</p></td>
@@ -969,104 +969,6 @@ is rebuilt byte for byte.</p>
 </table>
 </div>
 </section>
-<section id="the-ir-mirror">
-<span id="52-the-ir-mirror"></span><h3>5.2 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the file’s <strong>IR mirror</strong>
-(<a class="reference internal" href="../conventions.html#id1"><span class="std std-ref">conventions §11.3</span></a>). The IR’s elements (the NumPy
-<strong>source model</strong>) are below; nothing is left out: the preamble and header of every NPY
-array the profile read, every member (a deflated member’s preamble, header and data are in
-what its deflate data inflates to, and are elements of that space), the ZIP structures, and
-every byte between or after them.</p>
-</section>
-<section id="elements">
-<span id="53-elements"></span><h3>5.3 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root, whose path is <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>
-(<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>). Types are those of
-<a class="reference internal" href="../conventions.html#types"><span class="std std-ref">conventions §8.6</span></a>. In a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file the NPY elements are the
-root’s children, at offsets from 0; in a <code class="docutils literal notranslate"><span class="pre">.npz</span></code> archive, a member’s, below its entry’s
-<code class="docutils literal notranslate"><span class="pre">data</span></code>: a stored member’s at its offsets in the file, and a deflated member’s in the space of
-its <code class="docutils literal notranslate"><span class="pre">data</span></code> element (<a class="reference internal" href="../conventions.html#elements"><span class="std std-ref">conventions §8.1</span></a>), at its offsets in what
-its deflate stream inflates to.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>extent: what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the whole file, <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">size)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">…/preamble</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">{magic:bytes[6],major:u1,minor:u1,header_length:&lt;u2}</span></code>, or <code class="docutils literal notranslate"><span class="pre">&lt;u4</span></code> for <code class="docutils literal notranslate"><span class="pre">header_length</span></code></p></td>
-<td><p>its preamble, <code class="docutils literal notranslate"><span class="pre">(o,</span> <span class="pre">p)</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">…/header</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code></p></td>
-<td><p>its header, <code class="docutils literal notranslate"><span class="pre">(o</span> <span class="pre">+</span> <span class="pre">p,</span> <span class="pre">n)</span></code>, when <code class="docutils literal notranslate"><span class="pre">n</span> <span class="pre">&gt;</span> <span class="pre">0</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">…/data</span></code></p></td>
-<td><p>data</p></td>
-<td><p></p></td>
-<td><p>its data, <code class="docutils literal notranslate"><span class="pre">(o</span> <span class="pre">+</span> <span class="pre">p</span> <span class="pre">+</span> <span class="pre">n,</span> <span class="pre">B)</span></code>, when it is presented and <code class="docutils literal notranslate"><span class="pre">B</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>; its form is its recipe alone, <code class="docutils literal notranslate"><span class="pre">{&quot;recipe&quot;:</span> <span class="pre">[[&quot;src&quot;,</span> <span class="pre">0,</span> <span class="pre">null]]}</span></code>: its type, order and shape are its header’s, and an output’s data type and codec are its projection’s (<a class="reference internal" href="../conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">end</span></code>, <code class="docutils literal notranslate"><span class="pre">end_comment</span></code>, <code class="docutils literal notranslate"><span class="pre">zip64_locator</span></code>, <code class="docutils literal notranslate"><span class="pre">zip64_end</span></code>, <code class="docutils literal notranslate"><span class="pre">central_directory/**</span></code></p></td>
-<td><p></p></td>
-<td><p></p></td>
-<td><p>a <code class="docutils literal notranslate"><span class="pre">.npz</span></code> archive’s end records and central directory, as <a class="reference internal" href="safe.html#the-source-metadata-node"><span class="std std-ref">safe.md §6.3</span></a> names the zip form’s</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a <code class="docutils literal notranslate"><span class="pre">.npz</span></code> archive’s central directory entry <code class="docutils literal notranslate"><span class="pre">i</span></code>: its local header and data, <code class="docutils literal notranslate"><span class="pre">[lho,</span> <span class="pre">ds</span> <span class="pre">+</span> <span class="pre">cs)</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/local_header</span></code>, <code class="docutils literal notranslate"><span class="pre">…/name</span></code>, <code class="docutils literal notranslate"><span class="pre">…/extra</span></code></p></td>
-<td><p>value</p></td>
-<td><p></p></td>
-<td><p>as <a class="reference internal" href="safe.html#the-source-metadata-node"><span class="std std-ref">safe.md §6.3</span></a> names them</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/data</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>a stored member whose preamble and header were read, <code class="docutils literal notranslate"><span class="pre">(ds,</span> <span class="pre">cs)</span></code>: the NPY elements above</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/data</span></code></p></td>
-<td><p>derived</p></td>
-<td><p></p></td>
-<td><p>a deflated member, <code class="docutils literal notranslate"><span class="pre">(ds,</span> <span class="pre">cs)</span></code>. One whose preamble and header were read has the form <code class="docutils literal notranslate"><span class="pre">{&quot;transform&quot;:&quot;deflate&quot;,&quot;prefix&quot;:p</span> <span class="pre">+</span> <span class="pre">n}</span></code>, with <code class="docutils literal notranslate"><span class="pre">&quot;size&quot;:us</span></code> when its array is presented, and the NPY elements above in its space, at their offsets in what its stream inflates to: <code class="docutils literal notranslate"><span class="pre">…/preamble</span></code> at <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">p)</span></code>, <code class="docutils literal notranslate"><span class="pre">…/header</span></code> at <code class="docutils literal notranslate"><span class="pre">(p,</span> <span class="pre">n)</span></code> and <code class="docutils literal notranslate"><span class="pre">…/data</span></code> at <code class="docutils literal notranslate"><span class="pre">(p</span> <span class="pre">+</span> <span class="pre">n,</span> <span class="pre">B)</span></code>. Any other has the form <code class="docutils literal notranslate"><span class="pre">{&quot;transform&quot;:&quot;deflate&quot;}</span></code> and nothing in its space</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">entries/&lt;i&gt;/data</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bytes[cs]</span></code></p></td>
-<td><p>any other member, when <code class="docutils literal notranslate"><span class="pre">cs</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>, opaque</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gaps/&lt;offset&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>bytes no other element claims: a stored member’s bytes after its header when it is not presented, and after its data; data descriptors; and the bytes after a <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file’s data</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The view (<a class="reference internal" href="../conventions.html#the-view"><span class="std std-ref">conventions §8.7</span></a>) shows the values its rules
-show: the preambles, the headers of at most 1024 bytes (a deflated member’s too, which a
-validator inflates again from the start of its stream,
-<a class="reference internal" href="../conventions.html#canonical-form"><span class="std std-ref">conventions §8.8</span></a>), and the ZIP structures and names; not
-the data, nor the opaque values. A parser reads them all, a member’s local file name
-included.</p>
-</section>
-<section id="equivalence">
-<span id="54-equivalence"></span><h3>5.4 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one file are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
-</section>
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1084,7 +986,7 @@ then 96 bytes of data. Its root <code class="docutils literal notranslate"><span
 <span class="w">  </span><span class="nt">"refkv_zarrified"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"profile"</span><span class="p">:</span><span class="w"> </span><span class="s2">"npy"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
-<span class="w">    </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/a.npy"</span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"source"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://example.org/a.npy"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="mi">224</span><span class="p">},</span>
 <span class="w">    </span><span class="nt">"npy"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"npy"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"array"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">],</span><span class="w"> </span><span class="nt">"descr"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;f8"</span><span class="p">,</span><span class="w"> </span><span class="nt">"fortran_order"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"shape"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">],</span><span class="w"> </span><span class="nt">"offset"</span><span class="p">:</span><span class="w"> </span><span class="mi">128</span><span class="p">}</span>
@@ -1143,12 +1045,12 @@ with another method (bzip2, LZMA) are not presented (<code class="docutils liter
 is not presented, and <code class="docutils literal notranslate"><span class="pre">np.load</span></code> reads one only with <code class="docutils literal notranslate"><span class="pre">allow_pickle=True</span></code>.</p></li>
 <li><p><strong>Long doubles</strong> (<code class="docutils literal notranslate"><span class="pre">f16</span></code>, <code class="docutils literal notranslate"><span class="pre">c32</span></code>, and <code class="docutils literal notranslate"><span class="pre">f12</span></code> on some platforms) have no Zarr data type.</p></li>
 <li><p><strong>Structures</strong> with padding, fields of shape, or string fields have no <code class="docutils literal notranslate"><span class="pre">struct</span></code> of the
-zarr-extensions that holds them field for field; the record’s bytes are in the mirror.</p></li>
+zarr-extensions that holds them field for field; the record’s bytes are in the file’s.</p></li>
 <li><p><strong>Fixed-length bytes and voids</strong> (<code class="docutils literal notranslate"><span class="pre">|S&lt;n&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">|V&lt;n&gt;</span></code>) are <code class="docutils literal notranslate"><span class="pre">uint8</span></code> with a trailing axis, as the
 HDF5 convention’s fixed-length strings are (<a class="reference internal" href="hdf5.html#data-types"><span class="std std-ref">hdf5.md §3.1</span></a>): a reader
 that wants NumPy’s <code class="docutils literal notranslate"><span class="pre">S&lt;n&gt;</span></code> views the last axis as one element.</p></li>
 <li><p><strong>Field titles and the header’s other text.</strong> The header’s spacing, its member order, and
-anything a later NumPy writes beyond the three members are in the mirror (<code class="docutils literal notranslate"><span class="pre">header</span></code>), not in
+anything a later NumPy writes beyond the three members are in the file’s bytes, not in
 the layout.</p></li>
 </ul>
 </section>
@@ -1289,7 +1191,7 @@ never copied: its literals are 18 bytes. With <code class="docutils literal notr
 </table>
 </div>
 <p>The archive has no other entries than the root’s and the arrays’ <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, the arrays’
-chunks, and the mirror’s.</p>
+chunks, and the reference to the file’s bytes (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 <section id="summary">
 <span id="85-summary"></span><h3>8.5 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
@@ -1367,7 +1269,8 @@ types, codecs or chunks. It is a JSON object with two members:</p>
 <p>The profile’s projection reads an array’s shape and its order from its stored array, its data
 from the chunk map (one unit, its <code class="docutils literal notranslate"><span class="pre">data</span></code> element), and its data type, byte order and fill value
 from <code class="docutils literal notranslate"><span class="pre">header</span></code>’s <code class="docutils literal notranslate"><span class="pre">descr</span></code> (<a class="reference internal" href="#data-types">§3</a>). A deflated member’s <code class="docutils literal notranslate"><span class="pre">header</span></code> and <code class="docutils literal notranslate"><span class="pre">data</span></code> are in
-the space of the derived element that is its stream (<a class="reference internal" href="#elements">§5.3</a>): the stream is that
+the space of the derived element that is its stream
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md">design/source-models/npy.md</a>): the stream is that
 element’s extent in the file, and the offset the <code class="docutils literal notranslate"><span class="pre">refkv.skip</span></code> codec skips to
 (<a class="reference internal" href="#chunks">§8.4</a>) is its <code class="docutils literal notranslate"><span class="pre">data</span></code> element’s in that space (its header’s end, for an array of
 no elements). A stored array may have no grid, and so no unit, for an array the profile presents all
@@ -1377,7 +1280,8 @@ as <code class="docutils literal notranslate"><span class="pre">S&lt;n&gt;</span
 beside its header.</p>
 <p>The parser still decides which members are presented and at which path
 (<a class="reference internal" href="#the-archive">§8.3</a>), and gives the <code class="docutils literal notranslate"><span class="pre">data</span></code> element a form that names its data type
-(<a class="reference internal" href="#elements">§5.3</a>): both are in the IR and the source metadata as before.</p>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md">design/source-models/npy.md</a>): both are in the IR and the
+source metadata as before.</p>
 <div class="toctree-wrapper compound">
 </div>
 </section>

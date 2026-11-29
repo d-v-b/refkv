@@ -519,10 +519,9 @@ meters) and seconds. No translation.</p></li>
 <li><p><strong>omero:</strong> a channel per channel, colored by its LUT (<code class="docutils literal notranslate"><span class="pre">Red</span></code>, <code class="docutils literal notranslate"><span class="pre">Green</span></code>, …).</p></li>
 <li><p><strong>Metadata:</strong> each image’s group holds its element of the XML (its name,
 path in the file’s tree, <code class="docutils literal notranslate"><span class="pre">UniqueID</span></code>), its memory block, and every attribute of
-its dimensions and channels, as text, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.lif</span></code>. The whole
-file (the XML header, every block and any bytes after them) is described on
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s IR mirror, from which it is rebuilt byte for
-byte.</p></li>
+its dimensions and channels, as text, under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.lif</span></code>. The archive
+references the whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else (the XML
+header, every block and any bytes after them) is read from the file itself.</p></li>
 </ul>
 <p>A LOF is one image with this layout, and a LIFEXT file (pyramid levels and
 histograms of a LIF file’s images) its images with this layout, each with the
@@ -531,7 +530,7 @@ and its LIFEXT file do not name each other, so each is an input of its own.</p>
 <p>A LAS X project, saved as an XLEF, XLCF, XLIF or XLLF document that names others and
 the LOFs that hold its images, has the same layout: name the document at the top of the
 set, and every image in a LOF is an image of the output, with its path in the tree of
-elements, and the documents kept in the mirror. LAS X writes names in lower case, as in
+elements, and the documents referenced under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>. LAS X writes names in lower case, as in
 <code class="docutils literal notranslate"><span class="pre">.%5Cmetadata%5Cseries010.xlif</span></code> for <code class="docutils literal notranslate"><span class="pre">Metadata/Series010.xlif</span></code>, so read a project from a
 local directory, which refkv lists to find the file’s real name. A plain web server cannot
 list a directory, so over HTTP such a set is rejected, with a message that says to download
@@ -541,7 +540,7 @@ it. <code class="docutils literal notranslate"><span class="pre">--url</span></c
 </div>
 <p><strong>What is not read.</strong> The images of a project in <code class="docutils literal notranslate"><span class="pre">Frame</span></code>s of TIFF, JPEG, PNG or BMP files are
 not presented; the root’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.lif.not_presented</span></code> lists each, with its reason. FLIM
-raw data (photon histograms) has no image; its block is kept in the mirror.
+raw data (photon histograms) has no image; its block stays in the file.
 <a class="reference internal" href="../../../spec/zarrify/lif.html#what-the-profile-does-not-read"><span class="std std-ref">spec/zarrify/lif.md §7.5</span></a>
 says so.</p>
 </section>
@@ -606,15 +605,14 @@ another case than the file has.</p></li>
 are neither planar nor interleaved
 (<a class="reference internal" href="../../../spec/zarrify/lif.html#decisions"><span class="std std-ref">spec §7.6</span></a>).</p></li>
 </ul>
-<p>Kept but not presented: FLIM raw data, whose blocks are in the IR mirror.</p>
+<p>Kept but not presented: FLIM raw data, whose blocks stay in the file.</p>
 </section>
 <section id="checked-against">
 <h2>Checked against<a class="headerlink" href="#checked-against" title="Link to this heading">¶</a></h2>
 <p>liffile, the reference Python reader (<code class="docutils literal notranslate"><span class="pre">js/test/lif/verify.py</span></code> and
 <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_lif.py</span></code>): every image of every synthetic file
 (<code class="docutils literal notranslate"><span class="pre">fixtures/lif</span></code>, written byte for byte by
-<code class="docutils literal notranslate"><span class="pre">fixtures/generators/lif/write_fixtures.py</span></code>) reads as liffile reads it, and the
-mirror rebuilds each file. The five public files of the corpus, from 227 KB to
+<code class="docutils literal notranslate"><span class="pre">fixtures/generators/lif/write_fixtures.py</span></code>) reads as liffile reads it. The five public files of the corpus, from 227 KB to
 3 GB, read as liffile reads them.</p>
 </section>
 </section>

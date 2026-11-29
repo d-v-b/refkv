@@ -478,7 +478,7 @@
 <p>A <strong>plugin layout</strong> is the whole output of a zarrify call, written by a program other than
 refkv’s profiles: a Python package’s plugin, named by the call
 (<a class="reference internal" href="zarrify.html#named-inputs-and-layouts"><span class="std std-ref">spec/zarrify.md §1.7</span></a>), builds it from the input as a
-built-in profile’s parser read it, its IR (<a class="reference internal" href="conventions.html#the-ir-mirror"><span class="std std-ref">conventions §8</span></a>). A
+built-in profile’s parser read it, its IR (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md">design/IR.md</a>). A
 plugin layout is a projection of the IR, as the profile’s own output is: neither is built from
 the other, and a plugin is given no output of refkv’s. The plugin has total control over the
 output’s hierarchy: refkv writes exactly the entries the plugin returns, once it has checked that
@@ -504,7 +504,7 @@ convention, or a map from profile names, file or store profiles (exactly: <code 
 nor <code class="docutils literal notranslate"><span class="pre">ome-zarr</span></code> <code class="docutils literal notranslate"><span class="pre">zarr2</span></code>), to the versions of that profile’s convention it reads. Names a refkv’s
 registry has no file or store profile of are ignored, and at least one of the names must be one
 it has. A store input’s IR is a store IR
-(<a class="reference internal" href="conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>); the DICOM store form
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs">design/IR.md §4</a>); the DICOM store form
 (<a class="reference internal" href="zarrify/dicom.html#the-store-form"><span class="std std-ref">zarrify/dicom.md §9</span></a>) keeps no IR, and takes no plugin. A call whose input is of a profile or version the plugin
 does not read is a rejection of the layout request (<a class="reference internal" href="#errors">§6</a>), made once the input is
 parsed and before anything is built of it.</p>
@@ -523,9 +523,9 @@ several. An input gives, read only:</p>
 <li><p>its profile and the version of that profile’s convention;</p></li>
 <li><p>its sources, in the IR’s order, each url source with its size and pins as refkv found them
 (<a class="reference internal" href="zarrify.html#input"><span class="std std-ref">zarrify §1.2</span></a>): one for a file, one for each object of a store or of a
-file read with those beside it (<a class="reference internal" href="conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>);</p></li>
+file read with those beside it (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs">design/IR.md §4</a>);</p></li>
 <li><p>the IR, its elements’ paths, kinds, types, extents, values, forms
-(<a class="reference internal" href="conventions.html#forms-and-recipes"><span class="std std-ref">conventions §8.5</span></a>), targets and data members, and its
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes">design/IR.md §2</a>), targets and data members, and its
 stored arrays and chunk map (<a class="reference internal" href="stored-array.html"><span class="std std-doc">stored-array.md</span></a>);</p></li>
 <li><p>the <strong>reference</strong> of an IR element (or of a data member of one): a range of the source that
 holds its bytes, or, when its form has a recipe, the parts of the recipe. An alias is read by
@@ -664,7 +664,7 @@ parameters the section rejects.</p>
 <td><p><a class="reference internal" href="zarrify/tiff.html#data-types-and-codecs"><span class="std std-ref">tiff.md §4.3</span></a> (<code class="docutils literal notranslate"><span class="pre">format</span></code>, <code class="docutils literal notranslate"><span class="pre">image</span></code>, <code class="docutils literal notranslate"><span class="pre">samples</span></code>, <code class="docutils literal notranslate"><span class="pre">predictor</span></code>); EER’s for a chunk shape the plugin gives, as its codec decodes one</p></td>
 </tr>
 <tr class="row-even"><td><p>a TIFF IFD’s byte order, its own file’s header’s</p></td>
-<td><p><a class="reference internal" href="zarrify/tiff.html#elements"><span class="std std-ref">tiff.md §5.1</span></a></p></td>
+<td><p><a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements">TIFF’s source model</a></p></td>
 </tr>
 <tr class="row-odd"><td><p>a CZI subblock form’s codecs</p></td>
 <td><p><a class="reference internal" href="zarrify/czi.html#pixel-types-and-codecs"><span class="std std-ref">czi.md §3.1</span></a></p></td>

@@ -36,10 +36,9 @@ Zarr v3 hierarchy with a node at the path of every Zarr v2 node; each
 array's chunks are its chunk objects, referenced whole, under the same keys
 (the Zarr v3 `v2` chunk key encoding produces exactly the Zarr v2 keys).
 Each node's attributes, and the members of its documents that the Zarr v3
-metadata does not reproduce, are its source metadata ([§4](#4-source-metadata)); the store's
-listing and every document read, byte for byte, are its IR mirror on
-`refkv_source` ([§4.1](#41-elements)). Every other object of the store, but
-consolidated metadata, is kept whole ([§5](#5-other-objects)).
+metadata does not reproduce, are its source metadata ([§4](#4-source-metadata)). Every other
+object of the store, its documents among them, is kept whole under `refkv_source`, and the
+keys of its empty objects are recorded there ([§5](#5-other-objects)).
 
 ## Layout
 
@@ -59,21 +58,22 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `<path>/zarr.json#/attributes/refkv_zarrified/zarr2` | attribute | [`Zarr2Node`](#type-zarr2node) | `S`, the node's source metadata ([§4](#4-source-metadata)) |
 | `<chunk>` | chunk | [`Zarr2Object`](#type-zarr2object) | each present chunk of the root, when it is an array ([§3.2](#32-chunks)) |
 | `<path>/<chunk>` | chunk | [`Zarr2Object`](#type-zarr2object) | each present chunk of the presented array at `<path>` ([§3.2](#32-chunks)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the store's IR mirror ([§4.1](#41-elements)), a store IR's, with `ir/held`: every entry under `refkv_source/` but those under `refkv_source/objects/`. Under a root array, plain keys of the archive ([§5](#5-other-objects)) |
-| `refkv_source/zarr.json#/attributes/refkv_zarrified/zarr2` | attribute | [`Zarr2Mirror`](#type-zarr2mirror) | `refkv_source`'s source metadata ([§5](#5-other-objects)) |
-| `refkv_source/objects/<k>` | object | [`Zarr2Object`](#type-zarr2object) | each other object, kept whole ([§5](#5-other-objects)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata ([§5](#5-other-objects)). Under a root array, a plain key of the archive |
+| `refkv_source/zarr.json#/attributes/refkv_zarrified/zarr2` | attribute | [`Zarr2Listing`](#type-zarr2listing) | `refkv_source`'s source metadata ([§5](#5-other-objects)) |
+| `refkv_source/objects/<k>` | object | [`Zarr2Object`](#type-zarr2object) | each object that is not empty and not a present chunk's, a document or an other object, kept whole ([§5](#5-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<path>` | a node's path, the path of a directory of the store ([§2](#2-nodes)); it stands for one or more segments |
 | `<chunk>` | a chunk key of the array ([§3.2](#32-chunks)): `0` for an array of no dimensions; otherwise its `n` indexes, in decimal, joined by its separator `s`, so one segment when `s` is `"."` and `n` segments when it is `"/"`, with the index `0` of a trailing axis after them |
-| `<k>` | the other object's key, its last segment escaped ([§5](#5-other-objects)); it stands for one or more segments |
+| `<k>` | the object's key, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
-metadata ([§4](#4-source-metadata)), if it has any, as the member `"zarr2"`. Every
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
+metadata ([§4](#4-source-metadata)), if it has any, as the member `"zarr2"`, and so does
+`refkv_source` when it has source metadata ([§5](#5-other-objects)). Every
 other node that has source metadata declares it with `{"zarr2": S}`. Its CMO is:
 
 ```json
@@ -312,9 +312,9 @@ store's objects with these keys, whatever their size. A chunk is present
 when its chunk object is not empty: its bytes are the whole object, the
 chunk as Zarr v2 stored it. A chunk without an object reads as the fill
 value, as in Zarr v2. An empty chunk object is one of [§5](#5-other-objects)'s empty objects:
-its chunk is absent too, and reads as the fill value, and the mirror lists
-it ([§4.1](#41-elements)). (Zarr v2 readers fail on an empty chunk object, which an interrupted
-write can leave behind, rather than read the fill value; the mirror records
+its chunk is absent too, and reads as the fill value, and `refkv_source`'s member `empty` names
+it ([§5](#5-other-objects)). (Zarr v2 readers fail on an empty chunk object, which an interrupted
+write can leave behind, rather than read the fill value; `empty` records
 that the object was there.) Every other object under `D` is one of [§5](#5-other-objects)'s
 other objects.
 
@@ -322,8 +322,8 @@ A trailing axis has one chunk, and its index adds to the Zarr v3 chunk key: a pr
 entry is its chunk object's key followed by `s` and `0`, but for `n = 0`, whose entry stays `0`,
 the `v2` key of the one chunk of a one-dimensional array. Its bytes are still the whole object.
 
-<a id="type-zarr2object"></a>**`Zarr2Object`**, a present chunk, or an other object
-([§5](#5-other-objects)): the whole of an object of the store, of size `s > 0`:
+<a id="type-zarr2object"></a>**`Zarr2Object`**, a present chunk, or an object under
+`refkv_source/objects/` ([§5](#5-other-objects)): the whole of an object of the store, of size `s > 0`:
 
 | part | range | presence | value |
 |---|---|---|---|
@@ -356,9 +356,9 @@ large or empty to read, or whose `.zattrs` is not an object or not JSON, is **no
 it is not the root: it has no `zarr.json`, and its reason, the rule it failed first, is in the
 root's source metadata ([`Zarr2Node`](#type-zarr2node)'s `not_presented`), in order of the arrays'
 paths. It is still an array of [§2](#2-nodes): a candidate inside it is not a node, and its
-ancestors are groups. Its documents are read and held in the mirror
-([§4.1](#41-elements)) (a document that is not JSON as one gap), but for one too large to read,
-which is an other object. Its chunk objects are other objects ([§5](#5-other-objects)), so the
+ancestors are groups. Its documents are read, but for one too large to read,
+which is an other object. Its chunk objects are other objects ([§5](#5-other-objects)), and they
+and its documents are kept whole under `refkv_source/objects/`, so the
 hierarchy keeps every byte of it.
 
 A root array that fails is the whole store, and the input is rejected, with its reason. Nothing else
@@ -420,7 +420,9 @@ recovered from its `zarr.json`: `.zattrs` is `A`, and `.zgroup` or
 `.zarray` is the document that [§2](#2-nodes) and [§3](#3-arrays) read back from the Zarr v3
 metadata, with the members of `M` set over it (those of `M.compressor`
 over the compressor object). The documents themselves, formatting included,
-are the mirror's ([§4.1](#41-elements)).
+are kept whole under `refkv_source/objects/` ([§5](#5-other-objects)). Everything else the store
+holds is in its objects' bytes, which the hierarchy references
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 Members are copied as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents)
 reads them, except that a number written as an integer (a JSON number
@@ -429,42 +431,6 @@ with no fraction and no exponent) is kept exactly, every digit, beyond
 value, and a number whose binary64 value is infinite still rejects the
 input. Where [§3](#3-arrays) uses a number (a size, a fill value, a level), it uses its
 binary64 value.
-
-### 4.1 Elements
-
-Everything else the store holds that the hierarchy does not reference is on
-`refkv_source`, which is the store's **IR mirror**
-([conventions §8](../conventions.md#8-the-ir-mirror), as a store's IR,
-[conventions §8.9](../conventions.md#89-stores)): its table, from which the
-listing and every document read are rebuilt byte for byte, and its view,
-`refkv_source/tree`. This section is the Zarr v2 **source model**: the
-elements of a Zarr v2 store's IR.
-
-Paths are relative to the IR's root, whose path is `""`; `<d>`, `<k>` are a
-directory's and an object's key segments, named by
-[conventions §8.9](../conventions.md#89-stores) (so a chunk key's trailing
-digits are its name index). Types are those of
-[conventions §8.6](../conventions.md#86-types).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the store's root directory (no extent) |
-| `…/<d>` | struct | | a directory of the store (no extent) |
-| `…/<k>` | object | | an object of the store: `(0, s)`, `s` its listed size. It is **held** when it is a document [§2](#2-nodes) reads (the `.zgroup` of an explicit group, the `.zarray` of an array, the `.zattrs` of either), and otherwise **referenced** (a chunk object, an other object of [§5](#5-other-objects)) or empty |
-| `…/<k>/<m>` | value | `ascii[n]` | in a held object: the text of the value of its top-level member `m`, as written (`n` its bytes); the members' keys are named as [conventions §8.1](../conventions.md#81-elements) names source texts (a key that is empty, holds `/` or `~`, is `gaps` or `json`, or repeats an earlier one is escaped and indexed, as ND2's names are, [ND2 §5.3](nd2.md#53-elements), so that no member takes the gaps' name or the whole document's) |
-| `…/<k>/json` | value | `ascii[s]` | in a held object of more than 4096 top-level members: the whole document, in place of a value per member (the view would show only the first few thousand of them) |
-| `…/<k>/gaps/<offset>` | gap | | in a held object: the bytes between its members' values (the braces, the keys, the colons, commas and whitespace), or the whole object when it has no member |
-
-The view shows each member's text of at most 1024 bytes as a string
-([conventions §8.7](../conventions.md#87-the-view)); a member past that is
-the spill form, its bytes in `refkv_source/ir/held`. The mirror lists every
-object of the store, documents nested under arrays, `.zmetadata` and empty
-objects included, with its size; the hierarchy references the chunk objects
-and the other objects ([§5](#5-other-objects)), and the mirror rebuilds the
-rest.
-
-**Equivalence.** Hierarchies of one store are compared entry for entry,
-`refkv_source` included ([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 5. Other objects
 
@@ -482,52 +448,42 @@ OME-XML outside the place that [the OME-Zarr convention
 directory that is not a node, documents nested under an array (the
 `.zgroup` or `.zarray` of a candidate inside an array), the objects
 under an array that are not chunk keys, and all the objects of an array that is not presented
-([§3.4](#34-arrays-that-are-not-presented)) but for the documents the mirror holds. Each is kept whole: the hierarchy has the key `refkv_source/objects/<k>`, where `k` is the
-object's key, escaped, and its bytes are the object's. (An empty object
-holds nothing, and has no key; the mirror lists it, below.)
+([§3.4](#34-arrays-that-are-not-presented)) but for its documents.
 
-**Escaping.** A last segment that a Zarr reader would take for a node's
-document must not end a key under `refkv_source/objects/`: when the last
-segment of `k` is `zarr.json`, `.zarray` or `.zgroup` followed by any
-number (zero included) of `~`, one `~` is appended to it. So `zarr.json`
-is kept at `refkv_source/objects/zarr.json~`, `a/.zgroup` at
-`refkv_source/objects/a/.zgroup~`, and `zarr.json~` at
-`refkv_source/objects/zarr.json~~`. The escape is one to one: a key whose
-last segment is one of these names followed by at least one `~` is the
-object's key with one `~` removed, and every other key is the object's.
-No Zarr v3 or Zarr v2 reader then opens a node under `refkv_source/objects/`.
+Every object of the store whose size is not 0 and that is not a present chunk's object, each other
+object and each document that [§2](#2-nodes) reads, is kept whole: the hierarchy has the key
+`refkv_source/objects/<k>`, where `k` is the object's key, escaped, and its bytes are the
+object's ([conventions §8](../conventions.md#8-the-sources-bytes)). (An empty object holds
+nothing, and has no key; `empty` names it, below.)
+
+**Escaping.** `k`'s last segment is escaped as [conventions §8](../conventions.md#8-the-sources-bytes) says.
 
 **Empty objects and ignored keys.** The **empty objects** are the store's
 objects of size 0, the empty chunk objects ([§3.2](#32-chunks)) among them: they have no
-entry, and the mirror lists them, each an object of the IR of size 0
-([§4.1](#41-elements)). The **ignored keys** are the relative keys of the
+entry, and their keys are the member `"empty": E` of `refkv_source`'s source metadata, `E` in
+ascending order of their UTF-8 bytes, present only when there is one. The **ignored keys** are the relative keys of the
 listed objects that
 [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs) ignores and
-records, which are not objects of the IR. When there is at least one,
-`refkv_source`'s source metadata has, beside the mirror's description `ir`,
+records. When there is at least one, `refkv_source`'s source metadata has
 the member `"ignored": I`, `I` the ignored keys in ascending order of their
 UTF-8 bytes; otherwise it has no such member.
 
-**The group `refkv_source`.** The hierarchy has the group `refkv_source`, a
-child of the root (the source metadata node of
+**The group `refkv_source`.** When `refkv_source`'s source metadata has a member, the hierarchy
+has the group `refkv_source`, a child of the root (the source metadata node of
 [conventions §2](../conventions.md#2-attributes)), whose `zarr.json` declares
-the convention with the source metadata `{"ir": D, "ignored": I}` (`D` the
-mirror's description, [conventions §8.2](../conventions.md#82-the-table);
-`ignored` as above), and the mirror's arrays
-and view groups below it. The directories between it and the other objects are
+the convention with the source metadata `{"empty": E, "ignored": I}`, each member present only
+when it is not empty. The directories between it and the objects are
 not nodes and have no `zarr.json`. A hierarchy that has a node ([§2](#2-nodes)),
 an implicit group included, at the path `refkv_source`, or below it, is
 rejected, since its keys would mix with these. When the root is an array,
-which can have no children, the mirror's keys (`refkv_source/zarr.json`
-among them) and the objects' keys under `refkv_source/objects/` are plain keys
-of the archive, which Zarr readers do not read as nodes.
+which can have no children, `refkv_source/zarr.json` and the objects' keys under
+`refkv_source/objects/` are plain keys of the archive, which Zarr readers do not read as nodes.
 
-<a id="type-zarr2mirror"></a>**`Zarr2Mirror`**, `refkv_source`'s source metadata: a
-[`Mirror`](../conventions.md#type-mirror) with these members, and no `empty_dirs`:
+<a id="type-zarr2listing"></a>**`Zarr2Listing`**, `refkv_source`'s source metadata:
 
 | member | type | presence | value |
 |---|---|---|---|
-| `ir` | [`IrDescription`](../conventions.md#type-irdescription) | required | `D`, the mirror's description, a store IR's, with `objects` ([conventions §8.9](../conventions.md#89-stores)) |
+| `empty` | array of string | optional | `E`, the keys of the empty objects in ascending order of their UTF-8 bytes; present only when there is at least one |
 | `ignored` | array of string | optional | `I`, the ignored keys in ascending order of their UTF-8 bytes; present only when there is at least one |
 
 ## 6. Example
@@ -659,24 +615,24 @@ Every chunk that the convention says is present
 ([the convention §3.2](#32-chunks)) is an
 entry under its own key, referencing the whole chunk object through its own
 `url` source ([§1.4](../zarrify.md#14-store-inputs)). A chunk object of size 0 has no entry: it is
-one of [the convention §5](#5-other-objects)'s empty objects, which the mirror lists.
+one of [the convention §5](#5-other-objects)'s empty objects, which `refkv_source`'s member
+`empty` names.
 
-Every other object of [the convention §5](#5-other-objects)
-is referenced whole in the same way, by an entry under the key
-`refkv_source/objects/<k>` (with a `~` appended when [the convention §5](#5-other-objects)
+Every other object, and every document [the convention §2](#2-nodes) reads, is referenced whole
+in the same way ([the convention §5](#5-other-objects)), by an entry under the key
+`refkv_source/objects/<k>` (with a `~` appended when [conventions §8](../conventions.md#8-the-sources-bytes)
 escapes `k`'s last segment) whose `url` source is the URL of the object `k`
 ([§1.4](../zarrify.md#14-store-inputs)). (This is the one place where an entry's key is not its object's
 key; [§1.4](../zarrify.md#14-store-inputs)'s rules otherwise apply: the sources are in ascending order of
 their entries' keys, each entry referencing its object's whole range.)
-The ignored keys are the member `ignored` of `refkv_source`'s source metadata
-([the convention §5](#5-other-objects)). The documents under `refkv_source/`
-(the mirror) are deflated and, like the chunks, not among the documents a
-reader fetches when it opens the archive
+The keys of the empty objects and the ignored keys are the members `empty` and `ignored` of
+`refkv_source`'s source metadata ([the convention §5](#5-other-objects)). `refkv_source/zarr.json`
+is, like the chunks, not among the documents a reader fetches when it opens the archive
 ([conventions §2](../conventions.md#2-attributes)).
 
 **Reading.** The store is listed, then every document that
 [the convention §2](#2-nodes) reads, which the listing names, is read whole in
-one round, concurrently ([conventions §8.9](../conventions.md#89-stores)), each
+one round, concurrently, each
 once; then the documents are checked in path order. So a document that cannot
 be read is a failure even when another document read in the same round would
 reject the input. No other object is read.
@@ -698,7 +654,7 @@ with these members:
 |---|---|
 | `profile` | `zarr2`, or `ome-zarr` where the root declares OME-NGFF 0.4 ([§1.4](../zarrify.md#14-store-inputs)) |
 | `nodes` | each node ([the convention §2](#2-nodes)) in ascending order of its path, then each implicit group: `path`, `kind` (`array`, `group` or `implicit`), and, for an explicit node, `document`, its `.zarray` or `.zgroup`, and `attributes`, its `.zattrs`, where the listing has one |
-| `documents` | the keys of the documents the parser read, which the IR holds ([the convention §4.1](#41-elements)), in the order it holds them: each node's, in the order of `nodes`, its own document first |
+| `documents` | the keys of the documents the parser read, which the IR holds ([Zarr v2's source model](../../design/source-models/zarr2.md#elements)), in the order it holds them: each node's, in the order of `nodes`, its own document first |
 | `ignored` | the keys the listing ignored, where there are any ([the convention §5](#5-other-objects)) |
 
 A document is `key`, its key, and one of: `json`, its JSON as parsed, as text (its integers and
@@ -719,8 +675,7 @@ summary, with these members:
 | `chunks` | the number of chunk entries |
 | `emptyChunks` | the chunk objects of size 0 |
 | `objects` | the store's objects |
-| `otherObjects` | the entries under `refkv_source/objects/` |
+| `otherObjects` | the other objects ([the convention §5](#5-other-objects)) |
 | `listingRequests` | the listing's requests |
 | `reads` | the Rust core's count: the object reads |
 | `elements` | the Rust core's count: the IR's elements |
-| `folded` | the Rust core's count: what the mirror's table folded |

@@ -1,7 +1,6 @@
 # NDPI
 
-The Zarr layout of a Hamamatsu NDPI slide, and its source model: the
-elements of its IR, which `refkv_source` holds as the IR mirror. NDPI is a variant of TIFF; this convention builds on the
+The Zarr layout of a Hamamatsu NDPI slide. NDPI is a variant of TIFF; this convention builds on the
 [TIFF convention](tiff.md). What all of refkv's conventions share is
 in [spec/conventions.md](../conventions.md), cited here as "conventions §n".
 How refkv produces this layout as a reference store is the NDPI profile,
@@ -35,11 +34,11 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one multiscale, without a name, with the axes `c`, `y`, `x`, or `c`, `z`, `y`, `x` with focal planes ([§3](#3-levels)), one level per array with the scale and translation of [§4](#4-the-image); `omero` one [`OmeroChannel`](../conventions.md#type-omerochannel) per sample, as [§4](#4-the-image) says |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"ndpi"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"ndpi"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/ndpi` | attribute | [`NdpiRoot`](#type-ndpiroot) | the root's source metadata ([§5](#5-source-metadata)), when `S` is not empty: the first image has one of the acquisition tags, with a value, a level has more than one plane, or an image is left out |
 | `<L>/zarr.json` | array | [`NdpiArray`](#type-ndpiarray) | level `L` ([§3](#3-levels), [§4](#4-the-image)) |
 | `<L>/c/0/<u>/<v>`, or `<L>/c/0/<k>/<u>/<v>` with focal planes | chunk | [`NdpiStripChunk`](#type-ndpistripchunk), [`NdpiMcuChunk`](#type-ndpimcuchunk) or [`NdpiJpegXrChunk`](#type-ndpijpegxrchunk) | the chunks of level `L` ([§4](#4-the-image)), of its plane `k`: of a JPEG image without McuStarts, its one chunk (`u` and `v` 0), an `NdpiStripChunk`; of a JPEG image with McuStarts, chunk `(u, v)`, an `NdpiMcuChunk`; of a JPEG XR image, each tile whose byte count is above 0, or its one strip, an `NdpiJpegXrChunk` ([§7](#7-ndpi-profile)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5](#5-source-metadata)): its elements are [§5.1](#51-elements)'s |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -49,9 +48,9 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)); the root has a source
-metadata member when `S` of [§5](#5-source-metadata) is not empty. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)); `refkv_source` has no source metadata. The
+root has a source metadata member when `S` of [§5](#5-source-metadata) is not empty. Its CMO is:
 
 ```json
 {
@@ -98,7 +97,7 @@ reject the input. The names are tifffile's; the meanings are Bio-Formats'.
 | 65454 | ExposureTime | SHORT or LONG (3, 4) | the exposure time, in microseconds |
 
 (Tag 65433 is in fluorescence and brightfield files alike, with no known meaning. It is kept
-in the source model, like every other tag.)
+in the file's bytes, like every other tag.)
 
 An image's **focal offset** is tag 65424, ZOffsetFromSlideCenter, in nanometers, signed: its first
 value, when its field type is SHORT, LONG, SSHORT or SLONG (3, 4, 8, 9), it lies within the file, and
@@ -171,7 +170,7 @@ A coarse level commonly has fewer planes than the finer ones, or just one. This
 keeps every plane of the finer levels and leaves such a level out. Dropping the
 axis instead would keep one plane of each level, and rejecting the input would
 keep none. What is left out stays in the source metadata
-([§5](#5-source-metadata)), and its bytes in the mirror, so nothing is lost. The
+([§5](#5-source-metadata)), and its bytes at `refkv_source/file`, so nothing is lost. The
 multiscale stays valid: its levels have one set of axes, the same length along
 `z`, and strictly decreasing sizes. When the hierarchy's offsets are one, it has
 no `z` axis either.
@@ -196,7 +195,7 @@ writes 6, 3 and 8, 8, 8 whatever the streams hold: in a fluorescence slide,
 every level says 8-bit YCbCr with 3 samples, and every stream is 16-bit
 grayscale. Where the stream header and these tags disagree, the stream
 header decides, because a decoder gives what the stream holds. The tags are
-kept, as they are, in the source model ([§5](#5-source-metadata)), and their
+kept, as they are, in the file's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)), and their
 disagreement never rejects the input. (tifffile and Bio-Formats take a CaptureMode,
 tag 65441, above 6 to mean 16-bit grayscale. The stream header says that
 too, and it also says what every other pixel format is.)
@@ -309,11 +308,10 @@ own size, its intervals, and restart markers and an EOI of its own, so:
 - the chunk's width `a × R × mw` and height `b × mh` MUST each be at most
   65535, the largest a frame header holds, else the input is rejected;
 - the strip's SOF0 segment, which every chunk replaces, is kept where it
-  is: the strip is an element of the source model ([§5](#5-source-metadata)), so the mirror
-  rebuilds it byte for byte;
+  is: the hierarchy references the whole file at `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes));
 - the strip's own restart markers and final EOI are referenced by no chunk:
   each chunk puts the standard sequence that every valid JPEG stream has.
-  The mirror keeps the strip's own, whatever they are.
+  The file's bytes, `refkv_source/file`, keep the strip's own, whatever they are.
 
 ## 5. Source metadata
 
@@ -336,87 +334,18 @@ translates it; then what [§3](#3-levels) decided of the focal planes.
 
 | member | type | presence | value |
 |---|---|---|---|
-| `ifd` | [`Integer`](../conventions.md#type-integer) | required | its main-chain index `i`: it is `ifds/<i>` of the source model ([§5.1](#51-elements)) |
+| `ifd` | [`Integer`](../conventions.md#type-integer) | required | its main-chain index `i` |
 | `magnification` | [`Float`](../conventions.md#type-float) | required | its Magnification |
 | `width`, `height` | [`Integer`](../conventions.md#type-integer) | required | its ImageWidth and ImageLength |
 | `reason` | string | required | why, one of the reasons of [§3](#3-levels) |
 | `offset` | [`Integer`](../conventions.md#type-integer) | optional | its focal offset ([§2](#2-the-source)), when it has one that was read: focal offsets are read only when two images have one Magnification |
 
 A tag that [§2](#2-the-source) treats as absent, or that has no value, is left out. With none of these, `S` is empty, and the root has no source
-metadata member (as for a brightfield slide). They are also in the source model, the
-values of their tags, and the images left out are there in full.
+metadata member (as for a brightfield slide). Their tags' values, and the images left out, are
+also in the file's bytes, in full.
 
-Everything else the file holds is on
-`refkv_source`, which is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-This section is the NDPI **source model**: the elements of an NDPI's IR. It is the
-[TIFF source model](tiff.md#5-source-metadata) read in NDPI's layout. Nothing is
-left out, layout and dead space included (they are elements too, the dead
-space as gaps): a level's strip, its JPEG header, restart markers and EOI
-included, is one element, which the chunks of [§4](#4-the-image) cut along McuStarts.
-
-### 5.1 Elements
-
-Paths are relative to the IR's root, whose path is `""`; `<i>`, `<j>`,
-`<tag>` are decimal name indexes ([conventions §8.1](../conventions.md#81-elements)). Types are those of [conventions §8.6](../conventions.md#86-types);
-an NDPI is little-endian.
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `header` | struct | | the header, bytes 0 to 12 |
-| `header/byte_order` | value | `ascii[2]` | `II` |
-| `header/magic` | value | `<u2` | 42 |
-| `header/first_ifd` | value | `<u8` | the first IFD's offset `V` ([§7](#7-ndpi-profile)) |
-| `ifds/<i>` | struct | | main-chain IFD `i` ([§2](#2-the-source)): its entry count, entries, next-IFD offset and high words, `2 + 16 n + 8` bytes for `n` entries |
-| `…/entry_count` | value | `<u2` | the entry count `n` |
-| `…/tags/<tag>` | struct | | the first entry of tag `<tag>` (12 bytes); a later one of the same tag is `…/tags/<tag>~<k>`, `k` = 1, 2, … |
-| `…/tags/<tag>/entry` | value | record | the entry's tag, field type and count (`{tag:<u2,type:<u2,count:<u4}`), with `offset:<u4` (the low 32 bits of the value's offset) when the value is out of line, or `field:bytes[4]` when the field type is unknown |
-| `…/tags/<tag>/value` | value | by field type | the value: in the entry's field (the bytes it uses; the rest of the field is a gap), or at its offset `low + high × 2^32` when it lies within the file, as an ASCII value always is ([§7](#7-ndpi-profile)); its type as in the [TIFF source model](tiff.md#51-elements) (`<u4[n]`, `<u4[n,2]`, `<f4[n]`, …) |
-| `…/tags/<tag>/high` | value | `<u4` | the entry's **high word**, after the next-IFD offset: the high 32 bits of an out-of-line value's offset, and of an in-line LONG or IFD of count 1 but for the high tables ([§7](#7-ndpi-profile)) |
-| `…/next_ifd` | value | `<u8` | the next-IFD offset |
-| `…/strips` | struct | | an IFD's strips (by StripOffsets, with high words, and StripByteCounts), when it has both tables |
-| `…/strips/<j>` | data | | strip `j`, when its byte count is not 0 and it lies within the file; its form's geometry is `{"shape": [rows, columns], "samples": s, "bits": b}`, its codec `{"compression": c}`, and its recipe its bytes: a level's strip is a whole JPEG or JPEG XR stream |
-| `…/tiles` | struct | | an IFD's tiles (by TileOffsets and TileByteCounts, with OffsetHighBytes and ByteCountHighBytes, [§7](#7-ndpi-profile)), when it has both tables |
-| `…/tiles/<j>` | data | | tile `j`, when its byte count is not 0 and it lies within the file; its form as a strip's, the shape `[TileLength, TileWidth]`; `s` and `b` are the tags', which a JPEG XR stream need not hold ([§3](#3-levels)) |
-| `…/subifds/<j>`, `…/exif`, `…/gps`, `…/interoperability`, `…/ifd_<tag>` | struct | | the IFD a pointer tag ([§5.2](#52-which-ifds)) leads to (`…/<name>/<j>` when the tag has several values), as an IFD |
-| `gaps/<offset>` | gap | | bytes no other element claims (padding, unused space, bytes 12 to 16 when no element claims them) |
-
-An IFD whose strip (tile) tables, and their high bytes, are at the offsets
-of an earlier IFD's, with the same counts and codec, names that IFD's
-`strips` (`tiles`) by an alias. An element
-whose bytes an earlier element claims (an IFD read twice through a pointer,
-a strip at another's offset) is an alias of that element.
-
-### 5.2 Which IFDs
-
-The IFDs of [§2](#2-the-source), the main chain, at depth 0 (`ifds/<i>`); then the IFDs that
-pointer tags lead to, as the [TIFF source model §5.2](tiff.md#52-which-ifds)
-says, with these differences:
-- the main-chain IFDs are the only IFDs of the tree: an NDPI's SubIFDs tag
-  (330) is followed like the other pointer tags;
-- the other pointer tags of type IFD or IFD8 are those that are neither in
-  the table of [§2](#2-the-source) nor layout tags, McuStarts (65426) and McuStartsHighBytes
-  (65432) among the latter;
-- every IFD is read in NDPI's layout ([§7](#7-ndpi-profile)): one a pointer leads to is read
-  when its offset is at least 16 and its entry count, entries, next-IFD
-  offset and high words lie within the file, has at least one entry, and
-  overlaps no IFD already read; an in-line LONG or IFD of count 1 leads to
-  `low + high × 2^32`, and an out-of-line value is at its 64-bit offset.
-
-### 5.3 Values
-
-An entry's value is an element when it lies within the file. Its bytes are
-in the source; the view shows it when it is a number, a record or text
-(ASCII) of at most 1024 bytes ([conventions §8.7](../conventions.md#87-the-view)), and a producer reads
-every such value. A value element holds the bytes of its extent: an in-line
-LONG or IFD of count 1 shows its low 32 bits, and its `high` sibling the
-rest. Every high word is shown.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence); NDPI has no named array rule).
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## 6. Example
 
@@ -429,58 +358,11 @@ two have McuStarts. The root's property:
   "profile": "ndpi",
   "version": 0,
   "source": {
-    "url": "https://example.org/slide.ndpi"
+    "url": "https://example.org/slide.ndpi",
+    "size": 207434
   }
 }
 ```
-
-`refkv_source` is the IR mirror ([§5](#5-source-metadata)). Its property:
-
-```json
-{
- "ndpi": {
-  "ir": {
-   "version": 2,
-   "size": 207434,
-   "elements": 292,
-   "rows": 146,
-   "names": ["", "byte_order", "entry", "entry_count", "first_ifd", "gaps/", "header", "high", "ifds/", "magic",
-             "next_ifd", "strips", "tags/", "value"],
-   "types": ["", "<f4[1]", "<i4[1]", "<u2", "<u2[1]", "<u2[3]", "<u4", "<u4[1,2]", "<u4[1500]", "<u4[1]",
-             "<u4[60]", "<u8", "ascii[2]", "{tag:<u2,type:<u2,count:<u4,offset:<u4}", "{tag:<u2,type:<u2,count:<u4}"],
-   "forms": ["{\"geometry\":{\"shape\":[1200,1280],\"samples\":3,\"bits\":8},\"codec\":{\"compression\":7},\"recipe\":[[\"src\",0,null]]}",
-             "…"]
-  }
- }
-}
-```
-
-(abridged: four forms, one per strip shape). The view, `refkv_source/tree`,
-is the root's document, and begins:
-
-```json
-{
- "ndpi": {
-  "header": {"byte_order": "II", "magic": 42, "first_ifd": 198686},
-  "ifds/0": {
-   "strips": {},
-   "entry_count": 16,
-   "tags/256": {"entry": {"tag": 256, "type": 4, "count": 1}, "value": [1280], "high": 0},
-   "tags/273": {"entry": {"tag": 273, "type": 4, "count": 1}, "value": [12], "high": 0},
-   "tags/282": {"value": [[5477, 1]], "entry": {"tag": 282, "type": 5, "count": 1, "offset": 192670}, "high": 0},
-   "tags/65421": {"entry": {"tag": 65421, "type": 11, "count": 1}, "value": [20.0], "high": 0},
-   "tags/65426": {"value": {"$vz": "element", "id": 89},
-                  "entry": {"tag": 65426, "type": 4, "count": 1500, "offset": 192686}, "high": 0},
-   "next_ifd": 202450
-  }
- }
-}
-```
-
-(abridged: the other tags are like these). Level 0's strip, `ifds/0/strips/0`,
-starts at byte 12, before its IFD, so `strips` comes first; its 1,500
-McuStarts values (6,000 bytes) are more than the view shows, so the view
-names the element by its row, and a reader reads them from the source.
 
 # Part 2. The profile
 
@@ -523,8 +405,8 @@ tag 65459's `RGB\0` is 4 bytes out of line, past 4 GiB) and as
 [tifffile](https://github.com/cgohlke/tifffile) reads NDPI. Only the main
 chain is read for the layout: an NDPI's SubIFDs, like the IFDs of its other
 pointer tags, are read in this layout for the IR only, and
-never reject the input ([the convention
-§5](#5-source-metadata)). The limits and checks
+never reject the input
+([design/source-models/ndpi.md](../../design/source-models/ndpi.md#which-ifds)). The limits and checks
 of [tiff.md §7.1](tiff.md#71-reading) apply, with these values read ([tiff.md §7.1](tiff.md#71-reading), **Values read**): the
 Magnification of every main-chain IFD, and every tag of the table of each
 image ([the convention §3](#3-levels)); of a
@@ -607,7 +489,7 @@ down, so the chunk shape is `[3, b × mh, a × R × mw]`. `a × R × mw` MUST be
 at most 65535. The 2 bytes of `S` before `M[i]` (for `i ≥ 1`) and its last
 2 bytes, its restart markers and EOI, are not referenced: the chunks put
 their own, the standard sequence `FF D0 + (t mod 8)` and `FF D9`, and the
-mirror keeps the strip's ([the convention §5](#5-source-metadata)).
+file's bytes, `refkv_source/file`, keep the strip's ([conventions §8](../conventions.md#8-the-sources-bytes)).
 `b` is the largest
 number from 1 to `min(r, floor(1024 / mh))` (at least 1) for which every
 chunk's payload is at most 65519 bytes ([§1.2](../zarrify.md#12-input)); `b × mh` MUST be at most
@@ -656,8 +538,8 @@ in line, of type LONG, already has its high bits from its entry's high word
 not added to it. (TileOffsets, a LONG
 array, holds only offsets below 2^32, so Hamamatsu writes the high tables
 with it; in a file of less than 4 GiB they are 0s.) The sums are
-what the layout and the source model's `tiles` use ([the convention
-§5.1](#51-elements)), for every IFD whose tile tables and high tables are
+what the layout and the source model's `tiles` use
+([design/source-models/ndpi.md](../../design/source-models/ndpi.md#elements)), for every IFD whose tile tables and high tables are
 read.
 
 **JPEG XR streams.** A JPEG XR level's first stream ([the convention
@@ -704,7 +586,7 @@ the main chain's IFDs, each:
 
 | member | value |
 |---|---|
-| `offset`, `element` | its offset, and its IR element (`ifds/<i>`, [§5.1](#51-elements)) |
+| `offset`, `element` | its offset, and its IR element (`ifds/<i>`, [design/source-models/ndpi.md](../../design/source-models/ndpi.md#elements)) |
 | `tags` | each tag of [§2](#2-the-source)'s table it has, by its number: `type`, `count`, and `value`, the values the profile reads (a scalar's first, an array's every value; an in-line LONG of count 1 with its high word, but the high tables' own values), integers as a list, floats as numbers ([conventions §6](../conventions.md#6-source-metadata-as-json)), rationals as `[numerator, denominator]` pairs |
 | `tiles` | the IR's struct of its tiles, or null |
 

@@ -521,9 +521,9 @@ duration; STREAMINFO’s every field (its MD5 as hex); each metadata
 block’s type and size; the Vorbis comments, whole and in order
 (<code class="docutils literal notranslate"><span class="pre">TITLE=...</span></code>); the cue sheet’s tracks and index points; each picture’s
 type, media type, description and size; the seek table’s counts; the
-ID3v2 and ID3v1 tags some tools add. The whole file is described on
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s IR mirror, from which it is rebuilt
-byte for byte.</p></li>
+ID3v2 and ID3v1 tags some tools add. The archive references the whole
+file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else is read from the file
+itself.</p></li>
 <li><p><strong>No <code class="docutils literal notranslate"><span class="pre">ome</span></code> metadata:</strong> the hierarchy is not an image; zarr-python, xarray
 and any Zarr v3 reader with the codec read it.</p></li>
 </ul>
@@ -550,8 +550,7 @@ stereo at 96 kHz, from
 </pre></div>
 </div>
 <p>The archive is 21 KB: one shard’s reference (a 4-byte header and a range
-per frame, and the 3.3 KB index) and the mirror’s table of 205 frames. Read
-the recording:</p>
+per frame, and the 3.3 KB index). Read the recording:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">zarr</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">refkv.zarr</span>
 
@@ -616,8 +615,7 @@ requests and under a second over HTTPS.</p></li>
 <li><p>Reading samples is one request of the frames that hold them, after the
 shard’s index (at most 8 KB) is read once.</p></li>
 <li><p>The archive has one entry per 512 frames, each at most about 21 KB (a
-4-byte header and a range per frame, and 16 bytes of index per frame), and
-the mirror’s table describes every frame, folded where frames repeat.</p></li>
+4-byte header and a range per frame, and 16 bytes of index per frame).</p></li>
 <li><p>zarr-python’s sharding codec merges the byte ranges of a read whose gaps
 are under 1 MiB (<code class="docutils literal notranslate"><span class="pre">array.sharding_coalesce_max_gap_bytes</span></code>); frames are
 contiguous, so a read of a run of samples asks for no bytes it does not

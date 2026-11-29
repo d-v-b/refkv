@@ -475,16 +475,16 @@
         <article role="main" id="furo-main-content">
           <p>Changed 2026-11-16, with no change to any output: the IR mirror’s text says what refkv’s producer and
 reader do where it said otherwise or nothing
-(<a class="reference internal" href="../../../conventions.html#the-ir-mirror"><span class="std std-ref">§8</span></a>). Leaves that claim one byte are taken in order of
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror">§8</a>). Leaves that claim one byte are taken in order of
 their start, and in canonical order only among those that start at one byte; one that overlaps the
 last one kept becomes an alias of it
-(<a class="reference internal" href="../../../conventions.html#canonical-form"><span class="std std-ref">§8.8</span></a>). A column names its column run by its position
-among the rows of code 3 (<a class="reference internal" href="../../../conventions.html#the-table"><span class="std std-ref">§8.2</span></a>). The leaves of one member of a
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form">§8.8</a>). A column names its column run by its position
+among the rows of code 3 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#82-the-table">§8.2</a>). The leaves of one member of a
 run lie within its stride, and the gaps a producer adds are named <code class="docutils literal notranslate"><span class="pre">gaps/</span></code> with their offset as name index
-(<a class="reference internal" href="../../../conventions.html#elements"><span class="std std-ref">§8.1</span></a>). A producer may reject a source while it parses, with
-<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">IR</span> <span class="pre">records</span></code> (<a class="reference internal" href="../../../conventions.html#column-runs"><span class="std std-ref">§8.3</span></a>). In a store’s IR, a
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#81-elements">§8.1</a>). A producer may reject a source while it parses, with
+<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">N</span> <span class="pre">IR</span> <span class="pre">records</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#83-column-runs">§8.3</a>). In a store’s IR, a
 held object has children and a length, chunks of one size have no length column, and Zarr v3 and
-Precomputed stores are named among the stores (<a class="reference internal" href="../../../conventions.html#stores"><span class="std std-ref">§8.9</span></a>).</p>
+Precomputed stores are named among the stores (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores">§8.9</a>).</p>
 
         </article>
       </div>

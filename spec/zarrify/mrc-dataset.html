@@ -790,9 +790,9 @@ variable, a bytes entry:</p>
 <p>The group’s source metadata <code class="docutils literal notranslate"><span class="pre">&quot;mrc-dataset&quot;</span></code> is the object of
 <a class="reference internal" href="mrc.html#the-root"><span class="std std-ref">the MRC convention §5.1</span></a>, an <a class="reference internal" href="mrc.html#type-mrcroot"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">MrcRoot</span></code></span></a>, member for member
 (<code class="docutils literal notranslate"><span class="pre">byte_order</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">data_type</span></code>, <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">axis_map</span></code>, <code class="docutils literal notranslate"><span class="pre">voxel_size</span></code>),
-so that the group describes its source by itself. The file’s IR mirror is
-the root’s <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> (<a class="reference internal" href="mrc.html#the-ir-mirror"><span class="std std-ref">the MRC convention §5.2</span></a>);
-the group has none.</p>
+so that the group describes its source by itself. The file’s bytes are referenced at the root’s
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code> (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); the group has no
+reference of its own.</p>
 </section>
 <section id="example">
 <span id="5-example"></span><h2>5. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>

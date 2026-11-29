@@ -562,20 +562,20 @@ store’s listing alone: the profile reads no chunk and no shard.</p>
 <td><p><a class="reference internal" href="#type-precomputedchunk"><code class="docutils literal notranslate"><span class="pre">PrecomputedChunk</span></code></a></p></td>
 <td><p>each chunk object (<a class="reference internal" href="#chunk-objects">§3.2</a>) or shard (<a class="reference internal" href="#shards-as-zarr-chunks">§4.3</a>) of the scale</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/**</span></code></p></td>
-<td><p>subtree</p></td>
-<td><p><a class="reference internal" href="../conventions.html#table-mirror"><span class="std std-ref">the mirror’s entries</span></a></p></td>
-<td><p>the store’s IR mirror (<a class="reference internal" href="#the-ir-mirror">§7.1</a>): every entry under <code class="docutils literal notranslate"><span class="pre">refkv_source/</span></code> but those under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json</span></code></p></td>
+<td><p>group</p></td>
+<td><p><a class="reference internal" href="../conventions.html#type-groupdocument"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">GroupDocument</span></code></span></a>, attributes a <a class="reference internal" href="../conventions.html#type-declaration"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Declaration</span></code></span></a></p></td>
+<td><p>the source metadata node, present when it has source metadata (<a class="reference internal" href="#the-source-metadata-node">§7.1</a>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/zarr.json#/attributes/refkv_zarrified/precomputed</span></code></p></td>
 <td><p>attribute</p></td>
-<td><p><a class="reference internal" href="#type-precomputedmirror"><code class="docutils literal notranslate"><span class="pre">PrecomputedMirror</span></code></a></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata (<a class="reference internal" href="#the-ir-mirror">§7.1</a>)</p></td>
+<td><p><a class="reference internal" href="#type-precomputedlisting"><code class="docutils literal notranslate"><span class="pre">PrecomputedListing</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata (<a class="reference internal" href="#the-source-metadata-node">§7.1</a>)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code></p></td>
 <td><p>object</p></td>
-<td><p>whole object</p></td>
-<td><p>each other object (<a class="reference internal" href="#other-objects">§8</a>)</p></td>
+<td><p><a class="reference internal" href="../conventions.html#table-source"><span class="std std-ref">the reference <code class="docutils literal notranslate"><span class="pre">(i,</span> <span class="pre">0,</span> <span class="pre">s)</span></code></span></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">info</span></code> and each other object, kept whole (<a class="reference internal" href="#other-objects">§8</a>, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -595,7 +595,7 @@ store’s listing alone: the profile reads no chunk and no shard.</p>
 <td><p>the Zarr chunk’s indexes: <code class="docutils literal notranslate"><span class="pre">&lt;z&gt;/&lt;y&gt;/&lt;x&gt;</span></code>, or <code class="docutils literal notranslate"><span class="pre">0/&lt;z&gt;/&lt;y&gt;/&lt;x&gt;</span></code> with more than one channel, each in decimal without leading zeros; it stands for 3 or 4 segments</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code></p></td>
-<td><p>the other object’s key, its last segment escaped (<a class="reference internal" href="#other-objects">§8</a>); it stands for one or more segments</p></td>
+<td><p>an object’s key, its last segment escaped (<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>); it stands for one or more segments</p></td>
 </tr>
 </tbody>
 </table>
@@ -603,9 +603,10 @@ store’s listing alone: the profile reads no chunk and no shard.</p>
 </section>
 <section id="declaration">
 <span id="1-declaration"></span><h2>1. Declaration<a class="headerlink" href="#declaration" title="Link to this heading">¶</a></h2>
-<p>The root and <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> declare the convention
-(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), the root with its source metadata
-(<a class="reference internal" href="#source-metadata">§7</a>) as the member <code class="docutils literal notranslate"><span class="pre">&quot;precomputed&quot;</span></code>. Each array declares it with
+<p>The root declares the convention
+(<a class="reference internal" href="../conventions.html#declaration"><span class="std std-ref">conventions §11.2</span></a>), with its source metadata
+(<a class="reference internal" href="#source-metadata">§7</a>) as the member <code class="docutils literal notranslate"><span class="pre">&quot;precomputed&quot;</span></code>, and so does <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> when it has
+source metadata (<a class="reference internal" href="#the-source-metadata-node">§7.1</a>). Each array declares it with
 <code class="docutils literal notranslate"><span class="pre">{&quot;precomputed&quot;:</span> <span class="pre">S}</span></code>. Its CMO is:</p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"uuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c499987a-9518-4b2b-a804-a70a8de1a911"</span><span class="p">,</span>
@@ -1230,13 +1231,10 @@ array copied out of the hierarchy still describes itself:</p>
 </tbody>
 </table>
 </div>
-<section id="the-ir-mirror">
-<span id="71-the-ir-mirror"></span><h3>7.1 The IR mirror<a class="headerlink" href="#the-ir-mirror" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> is the store’s <strong>IR mirror</strong> (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>): its
-table, from which <code class="docutils literal notranslate"><span class="pre">info</span></code> is rebuilt byte for byte and the listing (every object’s key and size) is
-read back, and its view, <code class="docutils literal notranslate"><span class="pre">refkv_source/tree</span></code>.</p>
-<p><span id="type-precomputedmirror"></span><strong><code class="docutils literal notranslate"><span class="pre">PrecomputedMirror</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata: a
-<a class="reference internal" href="../conventions.html#type-mirror"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">Mirror</span></code></span></a> with these members, and no <code class="docutils literal notranslate"><span class="pre">empty_dirs</span></code>:</p>
+<section id="the-source-metadata-node">
+<span id="71-the-source-metadata-node"></span><h3>7.1 The source metadata node<a class="headerlink" href="#the-source-metadata-node" title="Link to this heading">¶</a></h3>
+<p><span id="type-precomputedlisting"></span><strong><code class="docutils literal notranslate"><span class="pre">PrecomputedListing</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s source metadata
+(<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>), present when one of its members is:</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -1247,10 +1245,10 @@ read back, and its view, <code class="docutils literal notranslate"><span class=
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ir</span></code></p></td>
-<td><p><a class="reference internal" href="../conventions.html#type-irdescription"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">IrDescription</span></code></span></a></p></td>
-<td><p>required</p></td>
-<td><p>the mirror’s description, a store IR’s, with <code class="docutils literal notranslate"><span class="pre">objects</span></code> (<a class="reference internal" href="../conventions.html#the-table"><span class="std std-ref">conventions §8.2</span></a>, <a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">§8.9</span></a>)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">empty</span></code></p></td>
+<td><p>array of string</p></td>
+<td><p>optional</p></td>
+<td><p>the keys of the objects of size 0, in ascending order of their UTF-8 bytes; present only when there is one</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ignored</span></code></p></td>
 <td><p>array of string</p></td>
@@ -1260,64 +1258,8 @@ read back, and its view, <code class="docutils literal notranslate"><span class=
 </tbody>
 </table>
 </div>
-</section>
-<section id="elements">
-<span id="72-elements"></span><h3>7.2 Elements<a class="headerlink" href="#elements" title="Link to this heading">¶</a></h3>
-<p>Paths are relative to the IR’s root; the root and the directories are the listing’s, so the path of
-an object is its key, each segment named by <a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>.</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>path</p></th>
-<th class="head"><p>kind</p></th>
-<th class="head"><p>type</p></th>
-<th class="head"><p>what</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code></p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>the root: the store’s root directory (no extent)</p></td>
-</tr>
-<tr class="row-odd"><td><p>a directory’s path</p></td>
-<td><p>struct</p></td>
-<td><p></p></td>
-<td><p>each directory of the store (no extent)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">info</span></code></p></td>
-<td><p>object</p></td>
-<td><p></p></td>
-<td><p>the document: held, extent <code class="docutils literal notranslate"><span class="pre">(0,</span> <span class="pre">s)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">info/&lt;m&gt;</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[n]</span></code></p></td>
-<td><p>the value of the document’s top-level member named <code class="docutils literal notranslate"><span class="pre">&lt;m&gt;</span></code>, its bytes as written: the member’s JSON text, named by the rule of <a class="reference internal" href="n5.html#elements"><span class="std std-ref">the N5 convention §5.2</span></a></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">info/gaps/&lt;o&gt;</span></code></p></td>
-<td><p>gap</p></td>
-<td><p></p></td>
-<td><p>the rest of the document at offset <code class="docutils literal notranslate"><span class="pre">&lt;o&gt;</span></code>: braces, member names, colons, commas and whitespace</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">info/json</span></code></p></td>
-<td><p>value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">ascii[s]</span></code></p></td>
-<td><p>in place of the members and gaps, the whole document, when it has more than 4096 top-level members</p></td>
-</tr>
-<tr class="row-even"><td><p>any other key</p></td>
-<td><p>object</p></td>
-<td><p></p></td>
-<td><p>every other object: referenced (one leaf, its whole source) when its size is not 0, empty otherwise</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-</section>
-<section id="equivalence">
-<span id="73-equivalence"></span><h3>7.3 Equivalence<a class="headerlink" href="#equivalence" title="Link to this heading">¶</a></h3>
-<p>Hierarchies of one store are compared entry for entry, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included
-(<a class="reference internal" href="../conventions.html#equivalence"><span class="std std-ref">conventions §11.4</span></a>).</p>
+<p>Everything else the store holds is in its objects’ bytes, which the hierarchy references under
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code> (<a class="reference internal" href="#other-objects">§8</a>, <a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
 </section>
 </section>
 <section id="other-objects">
@@ -1325,10 +1267,12 @@ an object is its key, each segment named by <a class="reference internal" href="
 <p>An <strong>other object</strong> is an object of the store whose size is not 0 and that is neither <code class="docutils literal notranslate"><span class="pre">info</span></code> nor a
 chunk object of a presented scale (<a class="reference internal" href="#chunk-objects">§3.2</a>) nor a shard of one
 (<a class="reference internal" href="#shards-as-zarr-chunks">§4.3</a>): <code class="docutils literal notranslate"><span class="pre">provenance</span></code>, meshes, skeletons, segment properties, the objects
-of a scale that is not presented, and anything else. Each has a reference
-<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> to the whole object, <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code> its key with <code class="docutils literal notranslate"><span class="pre">~</span></code> appended to a last segment
-that a Zarr reader would open, as <a class="reference internal" href="zarr2.html#other-objects"><span class="std std-ref">the Zarr v2 convention §5</span></a> says. No
-listed object is dropped: an empty one is in the mirror’s listing.</p>
+of a scale that is not presented, and anything else. Each, and <code class="docutils literal notranslate"><span class="pre">info</span></code>, has a reference
+<code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code> to the whole object, <code class="docutils literal notranslate"><span class="pre">&lt;k&gt;</span></code> its key escaped as
+<a class="reference internal" href="../conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a> says. A chunk object or a shard of a
+presented scale has none: its chunk’s reference holds the whole object, after its literal position
+(<a class="reference internal" href="#a-zarr-chunk-s-value">§6.1</a>). No listed object is dropped: the key of an empty one is in
+<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>’s member <code class="docutils literal notranslate"><span class="pre">empty</span></code> (<a class="reference internal" href="#the-source-metadata-node">§7.1</a>).</p>
 </section>
 <section id="example">
 <span id="9-example"></span><h2>9. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
@@ -1340,6 +1284,7 @@ chunk objects. The hierarchy has, among others:</p>
 <span class="mi">0</span><span class="o">/</span><span class="n">zarr</span><span class="o">.</span><span class="n">json</span>                             <span class="n">shape</span> <span class="p">[</span><span class="mi">91</span><span class="p">,</span> <span class="mi">8192</span><span class="p">,</span> <span class="mi">8192</span><span class="p">],</span> <span class="n">chunk</span> <span class="n">shape</span> <span class="p">[</span><span class="mi">16</span><span class="p">,</span> <span class="mi">512</span><span class="p">,</span> <span class="mi">512</span><span class="p">]</span>
 <span class="mi">0</span><span class="o">/</span><span class="n">c</span><span class="o">/</span><span class="mi">5</span><span class="o">/</span><span class="mi">0</span><span class="o">/</span><span class="mi">0</span>                               <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">]</span> <span class="k">as</span> <span class="mi">3</span> <span class="n">uint32</span><span class="p">,</span> <span class="n">then</span> <span class="mf">2.0_2.0_50.0</span><span class="o">/</span><span class="mi">0</span><span class="o">-</span><span class="mi">512_0</span><span class="o">-</span><span class="mi">512_80</span><span class="o">-</span><span class="mi">91</span>
 <span class="mi">2</span><span class="o">/</span><span class="n">zarr</span><span class="o">.</span><span class="n">json</span>                             <span class="n">of</span> <span class="mf">8.0_8.0_50.0</span><span class="p">,</span> <span class="n">shape</span> <span class="p">[</span><span class="mi">91</span><span class="p">,</span> <span class="mi">2048</span><span class="p">,</span> <span class="mi">2048</span><span class="p">]</span>
+<span class="n">refkv_source</span><span class="o">/</span><span class="n">objects</span><span class="o">/</span><span class="n">info</span>               <span class="n">the</span> <span class="n">info</span> <span class="n">document</span><span class="p">,</span> <span class="n">whole</span>
 <span class="n">refkv_source</span><span class="o">/</span><span class="n">objects</span><span class="o">/</span><span class="n">provenance</span>         <span class="n">the</span> <span class="nb">object</span><span class="p">,</span> <span class="n">whole</span>
 </pre></div>
 </div>
@@ -1477,11 +1422,13 @@ volume with no scale it can present has a root with no <code class="docutils lit
 </section>
 <section id="chunks-and-other-objects">
 <span id="113-chunks-and-other-objects"></span><h3>11.3 Chunks and other objects<a class="headerlink" href="#chunks-and-other-objects" title="Link to this heading">¶</a></h3>
-<p>Every chunk object, shard and other object has one reference, whole, its source a <code class="docutils literal notranslate"><span class="pre">url</span></code> source with
-a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin, its listed size. The url sources are one per object some reference uses, in the order
-of first use, the references in ascending order of their keys’ UTF-8 bytes, as for SAFE
-(<a class="reference internal" href="safe.html#the-source-table"><span class="std std-ref">safe.md §8.8</span></a>). A chunk’s reference is a <code class="docutils literal notranslate"><span class="pre">Concat</span></code> of the literal
-position and that range (<a class="reference internal" href="#a-zarr-chunk-s-value">§6.1</a>); an other object’s is that range alone.
+<p>Every chunk object and shard of a presented scale has one reference, its chunk’s, a <code class="docutils literal notranslate"><span class="pre">Concat</span></code> of
+the literal position and the whole object (<a class="reference internal" href="#a-zarr-chunk-s-value">§6.1</a>); <code class="docutils literal notranslate"><span class="pre">info</span></code> and every
+other object have one, at <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/&lt;k&gt;</span></code>, the whole object alone
+(<a class="reference internal" href="#other-objects">§8</a>). Each range’s source is a <code class="docutils literal notranslate"><span class="pre">url</span></code> source with a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin, its
+listed size. The url sources are one per object some reference uses, in the order of first use, the
+references in ascending order of their keys’ UTF-8 bytes, as for SAFE
+(<a class="reference internal" href="safe.html#the-source-table"><span class="std std-ref">safe.md §8.8</span></a>).
 No other entry is a reference, and the output has no data sources.</p>
 </section>
 <section id="the-description">
@@ -1523,7 +1470,7 @@ members:</p>
 <span id="115-summary"></span><h3>11.5 Summary<a class="headerlink" href="#summary" title="Link to this heading">¶</a></h3>
 <p>The summary line holds <code class="docutils literal notranslate"><span class="pre">arrays</span></code> (presented scales), <code class="docutils literal notranslate"><span class="pre">notPresented</span></code>, <code class="docutils literal notranslate"><span class="pre">sharded</span></code> (the arrays with
 shards), <code class="docutils literal notranslate"><span class="pre">chunks</span></code> (the references to chunk objects and shards), <code class="docutils literal notranslate"><span class="pre">emptyChunks</span></code>, <code class="docutils literal notranslate"><span class="pre">objects</span></code> and
-<code class="docutils literal notranslate"><span class="pre">otherObjects</span></code>, then what every store’s holds (<a class="reference internal" href="../conventions.html#stores"><span class="std std-ref">conventions §8.9</span></a>).</p>
+<code class="docutils literal notranslate"><span class="pre">otherObjects</span></code>, then the store run’s counts.</p>
 <div class="toctree-wrapper compound">
 </div>
 </section>

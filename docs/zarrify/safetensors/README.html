@@ -507,13 +507,13 @@ the outermost axis that allows it. A scalar is one chunk; an empty tensor has no
 <li><p><strong>Dimension names:</strong> <code class="docutils literal notranslate"><span class="pre">dim_0</span></code>, <code class="docutils literal notranslate"><span class="pre">dim_1</span></code>, …, as xarray names unnamed axes.</p></li>
 <li><p><strong>Source metadata:</strong> under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.safetensors</span></code>, the header’s length, its
 <code class="docutils literal notranslate"><span class="pre">__metadata__</span></code> (often <code class="docutils literal notranslate"><span class="pre">{&quot;format&quot;:</span> <span class="pre">&quot;pt&quot;}</span></code>), and every tensor as the header writes it (name,
-<code class="docutils literal notranslate"><span class="pre">dtype</span></code>, shape, <code class="docutils literal notranslate"><span class="pre">data_offsets</span></code>), with its path. The whole file is described on
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s IR mirror, from which it is rebuilt byte for byte.</p></li>
+<code class="docutils literal notranslate"><span class="pre">dtype</span></code>, shape, <code class="docutils literal notranslate"><span class="pre">data_offsets</span></code>), with its path. The archive references the
+whole file at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else is read from the file itself.</p></li>
 </ul>
 <p><strong>Not presented.</strong> A tensor whose name is not a Zarr path (an empty part, <code class="docutils literal notranslate"><span class="pre">.</span></code>, <code class="docutils literal notranslate"><span class="pre">..</span></code>, a part
 starting with <code class="docutils literal notranslate"><span class="pre">__</span></code>, or <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>; <code class="docutils literal notranslate"><span class="pre">name</span></code>), whose path starts with <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>
 (<code class="docutils literal notranslate"><span class="pre">reserved</span></code>), or whose path is another tensor’s group (<code class="docutils literal notranslate"><span class="pre">a</span></code> beside <code class="docutils literal notranslate"><span class="pre">a/b</span></code>; <code class="docutils literal notranslate"><span class="pre">path</span></code>) is left out,
-and listed with its reason. Its bytes stay in the mirror.</p>
+and listed with its reason. Its bytes stay in the file.</p>
 <p><strong>A model’s shards as one group.</strong> A store of safetensors files (a local directory, an S3
 bucket or prefix, or a Hugging Face Hub repository) is zarrified as one group: each <code class="docutils literal notranslate"><span class="pre">.safetensors</span></code> file is a group at its key,
 holding its tensors as above, and the root’s source metadata lists the shards, checks each
@@ -585,8 +585,7 @@ by hand where it cannot write a case,
 and compares every tensor with the library’s reading (<code class="docutils literal notranslate"><span class="pre">safetensors.deserialize</span></code>), bit for bit,
 in its shape and data type; it checks the names it leaves out and their reasons, the groups, the
 chunk shapes and each data type’s codecs. <code class="docutils literal notranslate"><span class="pre">js/test/safetensors/verify.py</span></code> does the same for the
-browser code. Every archive’s mirror rebuilds its file, and the inputs the profile rejects are
-listed with their messages in
+browser code. The inputs the profile rejects are listed with their messages in
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/rejects/safetensors.json">conformance/zarrify/rejects/safetensors.json</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../../../spec/zarrify/safetensors.html#part-2-the-profile"><span class="std std-ref">spec/zarrify/safetensors.md</span></a></p></li>

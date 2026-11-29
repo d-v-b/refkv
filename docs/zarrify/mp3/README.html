@@ -519,15 +519,15 @@ duration and bitrate (constant or variable), whether frames carry CRCs;
 the Xing or Info frame’s frame and byte counts, encoder (<code class="docutils literal notranslate"><span class="pre">LAME3.99r</span></code>),
 delay and padding; the ID3v2 tags’ versions and sizes; the ID3v1 tag’s
 title, artist, album, year, comment, track and genre; an APE tag’s
-version and item count. The whole file (the tags, the info frame, every
-frame and any bytes between them) is described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the
-Rust core’s IR mirror, from which it is rebuilt byte for byte.</p></li>
+version and item count. The archive references the whole file at
+<code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else (the tags, the info frame, every
+frame and any bytes between them) is read from the file itself.</p></li>
 <li><p><strong>No <code class="docutils literal notranslate"><span class="pre">ome</span></code> metadata:</strong> the hierarchy is not an image, so OME-Zarr
 viewers do not open it; zarr-python, xarray and any Zarr v3 reader with
 the codec do.</p></li>
 </ul>
 <p><strong>What is not decoded.</strong> The ID3v2 tag’s frames (title, cover art, lyrics)
-and an APE tag’s items are kept whole in the mirror, not translated; the
+and an APE tag’s items stay in the file, not translated; the
 samples a decoder gives are not bit-exact across decoders (the standards
 allow a difference of a few units); a stream whose frames borrow bits from
 frames that are not there (two files joined) decodes as the reader’s
@@ -552,8 +552,8 @@ Lippmann’s <em>Public Opinion</em>, public domain, 3.9 MB), from
 </div>
 <p>The archive is 167 KB: 73 chunk references, each with a header of about 4
 bytes a frame that gives the codec each frame’s size and place (the
-archive stores it twice, in the reference and in its entry), and the
-mirror’s table of 18576 frames. Read the recording:</p>
+archive stores it twice, in the reference and in its entry). Read the
+recording:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">zarr</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">refkv.zarr</span>
 
@@ -593,7 +593,7 @@ with or without the bit reservoir.</p></li>
 <li><p>Xing, Info and VBRI frames (read, not counted as audio), LAME tags,
 ID3v2 tags (several, with footers), ID3v1 and APE tags.</p></li>
 <li><p>Junk between frames, a truncated last frame and bytes after the last
-frame: skipped, kept in the mirror, counted in <code class="docutils literal notranslate"><span class="pre">stray_bytes</span></code>.</p></li>
+frame: skipped, left in the file, counted in <code class="docutils literal notranslate"><span class="pre">stray_bytes</span></code>.</p></li>
 </ul>
 <p>Rejected:</p>
 <ul class="simple">
@@ -614,7 +614,7 @@ decoder needs before it (the bit reservoir); the <code class="docutils literal n
 a chunk when it is read (in Python, with ffmpeg’s float MP3 decoder through
 PyAV).</p></li>
 <li><p>The stream’s parameters, the Xing or Info frame’s fields and the ID3v1
-tag under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified</span></code>; the ID3v2 and APE tags in the mirror.</p></li>
+tag under <code class="docutils literal notranslate"><span class="pre">refkv_zarrified</span></code>; the ID3v2 and APE tags stay in the file.</p></li>
 </ul>
 <p>Not supported, and refused with HTTP 422: Layer I and II streams, free-format
 bitrates, and files whose frames change sample rate, version or channel count.</p>
@@ -630,10 +630,9 @@ above takes under a second over HTTP.</p></li>
 (two frames, plus the fewest frames holding 511 bytes of main data for
 MPEG-1 or 255 for MPEG-2: about 3 to 8 frames, a few percent of the
 chunk), then decoding them.</p></li>
-<li><p>The archive has one entry per chunk, beside its documents and the
-mirror’s chunks, and the mirror’s table describes every frame, folded
-where frames repeat (the file above: 167 KB in all, most of it the
-chunks’ headers, about 4 bytes a frame).</p></li>
+<li><p>The archive has one entry per chunk, beside its documents (the file
+above: 167 KB in all, most of it the chunks’ headers, about 4 bytes a
+frame).</p></li>
 </ul>
 </section>
 <section id="how-it-s-verified">

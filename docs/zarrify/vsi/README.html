@@ -520,19 +520,19 @@ display limits for fluorescence; <code class="docutils literal notranslate"><spa
 them), with the list of stacks beside it; on each image, its stack’s
 properties (scale, origin, magnification, creation time, channels) and
 its tile file’s headers. The <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file and every tile file are
-described on <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the Rust core’s IR mirror, each in place,
-so that each is rebuilt from the slide’s own bytes.</p></li>
+referenced whole under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>, so anything else is read
+from the slide’s own files.</p></li>
 <li><p><strong>The macro image and focus maps:</strong> the JPEG photograph of the slide and
 the small <code class="docutils literal notranslate"><span class="pre">uint16</span></code> focus maps, stored as TIFF strips inside the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code>
 file, as images of their own. One the layout can’t present (a macro image
 in another compression, say) is left out, and the rest of the slide is
 presented. <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.vsi.not_presented</span></code> on the root says which and
-why, and its bytes stay in the mirror:
+why, and its bytes stay in the file:
 <code class="docutils literal notranslate"><span class="pre">{&quot;id&quot;:</span> <span class="pre">null,</span> <span class="pre">&quot;name&quot;:</span> <span class="pre">&quot;macro</span> <span class="pre">image&quot;,</span> <span class="pre">&quot;ifd&quot;:</span> <span class="pre">0,</span> <span class="pre">&quot;reason&quot;:</span> <span class="pre">&quot;IFD</span> <span class="pre">0</span> <span class="pre">(macro</span> <span class="pre">image)</span> <span class="pre">has</span> <span class="pre">compression</span> <span class="pre">5&quot;}</span></code>.</p></li>
 </ul>
 <p><strong>What is not expressed.</strong> A sample mask and a focus points stack that
 have no pixels are listed but are no image; the thumbnails of each stack
-(its coarse IFDs) are in the mirror only; the z and time start values, the
+(its coarse IFDs) stay in the file; the z and time start values, the
 wavelengths and the full LUTs stay in the metadata.
 <a class="reference internal" href="../../../spec/zarrify/vsi.html#what-the-layout-does-not-express"><span class="std std-ref">spec/zarrify/vsi.md §8</span></a>
 lists them.</p>
@@ -694,8 +694,7 @@ then one request per tile file to open it, two to read its headers and
 its tile directory: a slide of <code class="docutils literal notranslate"><span class="pre">n</span></code> scans takes about <code class="docutils literal notranslate"><span class="pre">3n</span> <span class="pre">+</span> <span class="pre">4</span></code> requests.</p></li>
 <li><p>Reading a chunk is one range request of one tile, 20 to 200 KB for a
 512 × 512 JPEG tile.</p></li>
-<li><p>The archive has one entry per tile, about 100 bytes each after the
-mirror’s folding, and the metadata tree on the root.</p></li>
+<li><p>The archive has one entry per tile, and the metadata tree on the root.</p></li>
 </ul>
 </section>
 <section id="how-it-s-verified">
@@ -709,9 +708,7 @@ image with Bio-Formats (bioio-bioformats). <code class="docutils literal notrans
 does the same through Python, and against Bio-Formats on the public samples
 when they are at hand. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser
 outputs are equivalent on the synthetic slides and on the public slides of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_vsi.txt">corpus_vsi.txt</a>. Every file
-of each slide is rebuilt from the archive’s mirror and compared with the
-original.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_vsi.txt">corpus_vsi.txt</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../../../spec/zarrify/vsi.html#part-2-the-profile"><span class="std std-ref">spec/zarrify/vsi.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-ir/src/vsi">rust/refkv-ir/src/vsi/</a></p></li>

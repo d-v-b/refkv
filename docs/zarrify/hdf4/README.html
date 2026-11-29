@@ -534,8 +534,8 @@ kept whole and verbatim.</p></li>
 <li><p><strong>Source metadata:</strong> each node’s <code class="docutils literal notranslate"><span class="pre">refkv_zarrified.hdf4</span></code> holds its Vgroup’s
 ref and class, or a dataset’s number type, storage, chunk shape and
 compression, and each attribute’s type and count. A group lists what it
-does not present, each with the reason; the whole file is described on
-<code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> by the IR mirror, from which it is rebuilt byte for byte.</p></li>
+does not present, each with the reason; the archive references the whole file
+at <code class="docutils literal notranslate"><span class="pre">refkv_source/file</span></code>, so anything else is read from the file itself.</p></li>
 </ul>
 <p><strong>What is not presented yet</strong>, and recorded instead: SZIP and the other codecs
 (RLE, N-bit, skipping Huffman, JPEG); external elements; raster images and
@@ -624,13 +624,13 @@ has no wrapper, the HDF4 library itself, by
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/hdf4/write_fixtures.py">the generator</a>) and
 compares every dataset and table with what the HDF4 library reads through pyhdf:
 values, shape, dimension names, fields and attributes. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">hdf4</span></code>
-does the same through the browser code, and checks that the mirror rebuilds
-each file; given a directory, it checks the files of
+does the same through the browser code; given a directory, it checks the files of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_hdf4.txt">corpus_hdf4.txt</a>: all 103
 datasets of GDAL’s 7 HDF4 samples and MO36’s <code class="docutils literal notranslate"><span class="pre">Calibration</span></code> table, and every SD
-dataset and table of the HDF4 library’s test files that pyhdf reads, match. The Rust tests rebuild every
-fixture byte for byte from its mirror and parse thousands of corrupted copies
-without a panic.</p>
+dataset and table of the HDF4 library’s test files that pyhdf reads, match. The Rust tests check that every
+fixture’s IR partitions the file (its leaves rebuild it byte for byte,
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/tests/partition.rs">rust/refkv-ir/tests/partition.rs</a>) and parse
+thousands of corrupted copies without a panic.</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../../../spec/zarrify/hdf4.html"><span class="std std-doc">spec/zarrify/hdf4.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-ir/src/hdf4">rust/refkv-ir/src/hdf4/</a>, the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/src/project/hdf4.rs">rust/refkv-ir/src/project/hdf4.rs</a></p></li>
