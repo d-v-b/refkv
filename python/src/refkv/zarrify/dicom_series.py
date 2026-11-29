@@ -383,7 +383,8 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
     reason, and the store is rejected only when none is left. `sizes`, every object's size by key,
     and `ignored`, the keys its listing ignored, give the references to the objects no instance
     references (`_source_bytes`), with each one's CRC-32C when `checksum` gives it. A series whose
-    path, its UID, is `refkv_source` rejects the store: that node is where its objects go."""
+    path, its UID, has a segment `refkv_source` rejects the store: that node is where its objects
+    go."""
     limit = asyncio.Semaphore(workers)
 
     async def one(key: str) -> Instance | tuple[str, str]:
@@ -405,8 +406,10 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
     by_series: dict[str, list[Instance]] = {}
     for instance in instances:
         by_series.setdefault(instance.text(SERIES_UID) or "unknown", []).append(instance)
-    if SOURCE in by_series:
-        raise Rejected(f"the series {SOURCE!r} would be the node {SOURCE}, where the store's other objects go")
+    for uid in by_series:
+        if SOURCE in uid.split("/"):
+            raise Rejected(f"the series {uid!r} would be a node at or under {SOURCE}, where the store's other "
+                           "objects go")
     all_series = [_series_of(uid, by_series[uid]) for uid in sorted(by_series)]
     documents: dict[str, bytes] = {}
     parts: list[ReferenceStore] = []

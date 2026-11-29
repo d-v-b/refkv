@@ -1388,9 +1388,9 @@ that is no file) is referenced whole at the root's `refkv_source/objects/<k>`, a
 empty objects and of those the listing ignored are the root `refkv_source`'s members `empty` and
 `ignored`, each only when it is not empty ([conventions §8](../conventions.md#8-the-sources-bytes)):
 so every object of the store is referenced whole, by an instance's `refkv_source/file` or at
-`refkv_source/objects/<k>`, or named in `empty`. A series whose path, its UID, is `refkv_source`
-would be that node, and rejects the store (`the series 'refkv_source' would be the node
-refkv_source, where the store's other objects go`). A store of more than 2^24 objects is rejected,
+`refkv_source/objects/<k>`, or named in `empty`. A series whose path, its UID, has a segment
+`refkv_source` would be a node at or under that one, and rejects the store (`the series '<uid>'
+would be a node at or under refkv_source, where the store's other objects go`). A store of more than 2^24 objects is rejected,
 as every store is ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)).
 
 <a id="type-dicomstore"></a>**`DicomStore`**, the root's `S`:

@@ -721,7 +721,8 @@ def _combine(stores: Sequence[ReferenceStore], agree: bool, options: Options) ->
                 if key in targets:  # what a key source reads: the bytes held, before any rewrite
                     form: object = ("target", held) if isinstance(held, bytes) else ("target-reference", i)
                 else:
-                    form = _form(key, kept, identity(i))
+                    # a source's object is its bytes, whatever its name: compared as it reads
+                    form = _form(key, kept, identity(i), documents=not _source_object(key))
                 first = seen.setdefault(key, (form, i, set()))
                 if first[0] != form:
                     raise ValueError(f"{key!r}: stores {first[1]} and {i} hold different values")

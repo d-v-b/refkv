@@ -133,15 +133,16 @@ def test_rejects_a_store_of_more_objects_than_a_store_has(monkeypatch):
         zarrify(str(SERIES / "slices"), URL)
 
 
-def test_rejects_a_series_at_the_node_of_the_stores_objects(tmp_path):
-    """A series whose path, its UID, is `refkv_source` would be the node the store's objects go
-    under (spec/conventions.md §8
+@pytest.mark.parametrize("uid", ["refkv_source", "refkv_source/objects/x", "a/refkv_source"])
+def test_rejects_a_series_at_the_node_of_the_stores_objects(tmp_path, uid):
+    """A series whose path, its UID, has a segment `refkv_source` would be a node at or under the
+    one the store's objects go under (spec/conventions.md §8
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
     for f in (SERIES / "slices").glob("[a-e].dcm"):
         ds = pydicom.dcmread(f)
-        ds.SeriesInstanceUID = "refkv_source"
+        ds.SeriesInstanceUID = uid
         ds.save_as(tmp_path / f.name)
-    with pytest.raises(Rejected, match="would be the node refkv_source"):
+    with pytest.raises(Rejected, match="would be a node at or under refkv_source"):
         zarrify(f"{tmp_path}/", url=URL)
 
 
