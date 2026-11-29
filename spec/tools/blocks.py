@@ -41,7 +41,7 @@ DESCRIPTION = re.compile(r"^#{2,4} ([\d.]+ The description)$", re.MULTILINE)
 # a format document's part of the convention's general rules (docs/format-documents.md §1)
 GENERAL = re.compile(r"^# Part \d\. The convention's general rules$", re.MULTILINE)
 # a shared type's anchor, and the name a document gives it there
-SHARED = re.compile(r'<a id="((?:type|table)-[a-z0-9]+)"></a>(?:\*\*`?([^*`]+)`?\*\*|`([^`]+)`)?')
+SHARED = re.compile(r'<a id="((?:type|table)-[a-z0-9]+)"></a>(?:\*\*`?([^*`]+)`?\*\*|`([^`]+)`|([^|`*\n]+?) \|)?')
 # a block of spec/conventions.md listing the documents that state one of the general rules
 RULE = "rule-"
 
@@ -203,22 +203,26 @@ def shared_types(entries: list[dict], link: Link) -> str:
     """Each type a convention may share, under its old anchor: the documents that state it, in
     their section 1 or their general rules, each linked by the section that holds it (the site
     resolves an anchor several documents share only within its own document)."""
-    found: dict[str, tuple[str, list[str]]] = {}
+    docs: dict[str, list[str]] = {}
+    labels: dict[str, str] = {}
     for e in entries:
         doc, part = general(e)
         text = (ROOT / doc).read_text(encoding="utf-8")
-        first = re.search(r"^## 1\. .+$(.*?)^## 2\. ", text, re.MULTILINE | re.DOTALL)
-        for scope in ([first.group(1)] if first else []) + [part]:
+        first = re.search(r"^## 1\. [^\n]*\n.*?(?=^## 2\. )", text, re.MULTILINE | re.DOTALL)
+        for scope in ([first.group(0)] if first else []) + [part]:
             headings = [(h.start(), h.group(1)) for h in re.finditer(r"^#{2,6} (.+)$", scope, re.MULTILINE)]
             for m in SHARED.finditer(scope):
                 at = [t for start, t in headings if start < m.start()]
-                name = m.group(2) or m.group(3) or m.group(1)
-                label, docs = found.setdefault(m.group(1), (name, []))
-                docs.append(f"[{e['name']}]({link(f'{doc}#{profiles.slug(at[-1])}')})")
+                if not at:
+                    raise ValueError(f"{doc}: the anchor {m.group(1)!r} is under no heading")
+                docs.setdefault(m.group(1), []).append(f"[{e['name']}]({link(f'{doc}#{profiles.slug(at[-1])}')})")
+                if name := m.group(2) or m.group(3) or m.group(4):
+                    labels.setdefault(m.group(1), name.strip())
     lines = []
-    for anchor, (label, docs) in sorted(found.items()):
+    for anchor, where in sorted(docs.items()):
+        label = labels.get(anchor, anchor)
         shown = f"**`{label}`**" if re.fullmatch(r"[A-Z]\w*", label) else f"**{label}**"
-        lines.append(f'<a id="{anchor}"></a>{shown}: ' + ", ".join(docs) + ".")
+        lines.append(f'<a id="{anchor}"></a>{shown}: ' + ", ".join(where) + ".")
     return "\n\n".join(lines)
 
 

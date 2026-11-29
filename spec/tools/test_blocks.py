@@ -17,6 +17,15 @@ def test_every_document_renders():
             assert m.group(3) != make(entries, blocks.linker(path)), path
 
 
+def test_the_shared_types_keep_their_anchors():
+    """The shared-types block lists every shared type a document states, in its section 1 (the
+    CMO's) or its general rules, under its anchor."""
+    shown = blocks.shared_types(profiles.load(), blocks.linker("spec/conventions.md"))
+    for anchor in ("type-conventionmetadata", "type-arraydocument", "table-source", "type-integer"):
+        assert f'<a id="{anchor}"></a>' in shown, anchor
+    assert "zarrify/czi.md#1-declaration" in shown
+
+
 def test_blocks_render_from_where_they_are():
     """A block's links are made from the page it is rendered on, a page's own included text's are
     rebased, and links in code stay as they are."""

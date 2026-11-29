@@ -328,7 +328,7 @@ the payload limit ([precomputed](../spec/zarrify/precomputed.md)).
 
 ## 4. Write the document
 
-`spec/zarrify/<p>.md` has three parts ([docs/format-documents.md §1](format-documents.md#1-parts)),
+`spec/zarrify/<p>.md` has three parts (a dataset layout's, two: [docs/format-documents.md §1](format-documents.md#1-parts)),
 and reads alone: it includes nothing from another file.
 [nrrd.md](../spec/zarrify/nrrd.md) and [mrc.md](../spec/zarrify/mrc.md) are
 good models.
