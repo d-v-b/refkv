@@ -21,6 +21,19 @@ writes) with the `RICE_1`, `GZIP_1`, `GZIP_2` and `NOCOMPRESS` algorithms;
 `HCOMPRESS_1` and `PLIO_1` are rejected ([§9.3](#93-checks)). The design is
 [design/plans/fits.md](../../design/plans/fits.md).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§6](#6-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is in arrays ([§13](#13-source-values-as-arrays)) or on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 A FITS file is a sequence of **HDUs** (header-data units), each an integral
@@ -995,7 +1008,7 @@ they give; the members they do not name are as here.
 | `[{"name": "bytes"}]` (no `configuration`) | an array of a 1-byte data type, or of rows whose fields are all one byte ([§3.1](#31-the-array), [§4](#4-tables)) |
 | `[{"name": "bytes", "configuration": {"endian": "big"}}]` | an array of a larger data type: FITS data are big-endian |
 | `[{"name": "refkv.fits_tiles", "configuration": C}]` | a tile-compressed image ([§3.3](#33-tile-compressed-images)) |
-| `{"name": "gzip", "configuration": {"level": 1}}` or `{"name": "numcodecs.bz2", "configuration": {"level": 1}}`, then `{"name": "refkv.skip", "configuration": {"length": k, "keep": n}}`, before the `bytes` codec above | an array with data in a compressed file ([§2.1](#21-a-compressed-file)) |
+| the `bytes` codec above, then `{"name": "refkv.skip", "configuration": {"length": k, "keep": n}}`, then `{"name": "gzip", "configuration": {"level": 1}}` or `{"name": "numcodecs.bz2", "configuration": {"level": 1}}`, in that order in `codecs` (decoding runs the other way: decompress, keep the array's bytes, then read them) | an array with data in a compressed file ([§2.1](#21-a-compressed-file)) |
 
 **Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
 name: zarr-python's own (and its names for numcodecs' codecs), or refkv's own, which are named
@@ -1044,8 +1057,10 @@ fraction or an exponent among them, stays a binary64); an engine whose `JSON.par
 no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
 exactly. This convention reads integers from decimal text, a card's value ([§5.3](#53-cards)),
 within the range the FITS Standard declares for the value, or, where it declares none, within the
-range the convention says: [§5.3](#53-cards) reads an integer card's value exactly, whatever its
-magnitude.
+range the convention says: an integer outside that range is no value of the format, and the
+convention reads it as it reads text that is not a number. The FITS Standard declares no range for
+an integer card's value, and the convention's is every integer: [§5.3](#53-cards) reads one
+exactly, whatever its magnitude.
 
 ## 13. Source values as arrays
 

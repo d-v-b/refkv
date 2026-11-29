@@ -22,6 +22,19 @@ decodes them when a chunk is read. The HEVC stream is lossy against the microsco
 arrays are the decoded stream, as every H5J reader gives it. The survey of public files and the
 design are in [design/plans/h5j.md](../../design/plans/h5j.md).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
@@ -591,7 +604,13 @@ is still used).
   | kind of value | type | JSON |
   |---|---|---|
   | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a name taken from the source (an HDF5 attribute's name, a member of an `attributes` object, [§5](#5-source-metadata)) | <a id="type-name"></a>`Name` | a string: its bytes read as UTF-8 if they are valid UTF-8, else as ISO 8859-1 (each byte `b` the code point U+00`bb`), with no tag |
   | an array of values | `array of T` | an array, in order |
+
+- **Names from the source.** When two names of one object read alike, the first, in the order the
+  convention gives (an `attributes` object's, ascending byte order of the names, as
+  [hdf5.md §6](hdf5.md#6-attributes) gives it), is kept and the others are left out (their values
+  are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
 strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).

@@ -20,6 +20,19 @@ name, up to
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 This convention gives a layout only to the files that meet its
@@ -1458,7 +1471,7 @@ a <a id="type-declaration"></a>**`Declaration`**:
 | member | type | presence | value |
 |---|---|---|---|
 | `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the CMO of [§1](#1-declaration) |
-| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root and, in the store form, on each series's group and each file's root at `instances/<j>`; a `NodeProperty` on any other node |
 
 **The property.** On the root, `refkv_zarrified` is the object
 
@@ -1466,21 +1479,25 @@ a <a id="type-declaration"></a>**`Declaration`**:
 {"profile": "dicom", "version": N, "source": {"url": "<U>"}, "dicom": S}
 ```
 
-and on any other node `{"dicom": S}`. `N` is the convention's version, and `S` is the node's
+and on any other node `{"dicom": S}`. In the store form, a series's group and a file's root at
+`instances/<j>` are roots too, of their series and of their file, and have the root's object: the
+series's with `U` the store URL, the file's as the file form gives it, with its `source.size`
+([§9.3](#93-source-metadata)); only the root's `refkv_source` has the other node's object, when it
+has source metadata. `N` is the convention's version, and `S` is the node's
 **source metadata**, an object whose content [§5](#5-source-metadata) (and, for the store form,
 [§9.3](#93-source-metadata)) specifies: what the source's metadata holds for that node, translated
 by [§13](#13-source-metadata-as-json).
 
-<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified` (and, in the store form, a series group's and a file root's):
 
 | member | type | presence | value |
 |---|---|---|---|
 | `profile` | string | required | `"dicom"` |
 | `version` | integer | required | `N`, the convention's version |
 | `source` | [`Source`](#type-source) | required | the source |
-| `"dicom"` | object | optional | `S`, the root's source metadata, a [`DicomRoot`](#type-dicomroot) (of the store form, a [`DicomStore`](#type-dicomstore)); present only when `S` has at least one member |
+| `"dicom"` | object | optional | `S`, the node's source metadata: a [`DicomRoot`](#type-dicomroot) for a file's root, a file form's or one at `instances/<j>`; a [`DicomStore`](#type-dicomstore) for the store form's root; a [`DicomSeries`](#type-dicomseries) for a series's group; present only when `S` has at least one member |
 
-<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified` (in this convention, only the store form's `refkv_source`):
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -1490,8 +1507,8 @@ by [§13](#13-source-metadata-as-json).
 
 | member | type | presence | value |
 |---|---|---|---|
-| `url` | string | required | `U`, the URL of the source: of the file for a file, and of the store, ending in `/`, for the store form |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no store ([§14](#14-the-sources-bytes)) |
+| `url` | string | required | `U`, the URL of the source: of the file for a file's root (the file form's, and the store form's at `instances/<j>`), and of the store, ending in `/`, for the store form's root and series groups |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file's root, the file form's ([spec/zarrify.md §1.2](../zarrify.md#12-input)) and the store form's at `instances/<j>`, and absent for the store form's root and series groups, which name the store ([§14](#14-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
@@ -1518,7 +1535,7 @@ hierarchy's target formats define, where this convention places them:
 
 | member | defined by | on |
 |---|---|---|
-| `ome` | OME-NGFF 0.5 ([§12](#12-images)) | images: the root of the file form, and the store form's series groups but those of the kind `instances` ([§9.3](#93-source-metadata)) |
+| `ome` | OME-NGFF 0.5 ([§12](#12-images)) | images: the file form's roots, those nested at `instances/<j>` in the store form included, and the store form's series groups but those of the kind `instances` ([§9.3](#93-source-metadata)) |
 | `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
 
 Everything taken from the source goes under the key, on the node it belongs to, so it can neither
@@ -1807,17 +1824,19 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name, an object of a store replaced. The source table pins each of
 these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
-and its strong ETag when every response gave the same one
-([spec/zarrify.md §1.2](../zarrify.md#12-input)); a store's objects with their sizes alone
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned
-source, a chunk's or this entry's, fails rather than return the bytes of a source whose pin no
-longer holds; but a size pin does not tell apart two objects of one size. An archive made with
-checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C
-of each referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them:
-reading that entry whole checks the whole file, or object, against the bytes the archive was made
-from, which a size pin does not, and which no ETag gives for a local file or for a server that sends
-none. refkv's `refkv.build.read_source`, which re-parses a file input for what the convention does
-not present, compares the file's size with the one the root records.
+and its strong ETag when every response gave the same one ([spec/zarrify.md
+§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
+size pin does not tell apart two objects of one size. **An object replaced by another of the same
+size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
+checks the whole file, or object, against the bytes the archive was made from, which a size pin does
+not, and which no ETag gives for a local file or for a server that sends none. refkv's
+`refkv.build.read_source`, which re-parses a file input for what the convention does not present,
+compares the file's size with the one the root records. To detect such a replacement, make the
+archive with checksums.
 
 These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
 below it rejects the input, as [§9.3](#93-source-metadata) says of a series whose path would be one.

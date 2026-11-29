@@ -1057,8 +1057,10 @@ key, and a key without a colon is not mistaken for a namespace prefix. Each conv
   the document's page or a redirect to it) wherever the files live, and its build fails when it
   does not.
 - **At refkv 1.0**, every convention becomes version 1, tagged `zarrify-<p>-v1` in the refkv
-  repository. From then on a convention's version increases by 1 whenever its output changes for
-  some input, including whether the input is accepted (a **breaking change**), and only then: an
+  repository. From then on a convention's version increases by 1 whenever the format's output
+  ([§1.1](#11-output-and-equivalence): the hierarchy its convention specifies, with the references
+  its profile specifies) changes for some input, including whether the input is accepted (a
+  **breaking change**), and only then: an
   editorial change, a change to another format, or a change to refkv's implementation that leaves
   every output as it was, leaves it as it is. Version `N` of the convention for format `p` is
   tagged `zarrify-<p>-v<N>`, and its CMO's URLs name the files at that tag; a tag's files never

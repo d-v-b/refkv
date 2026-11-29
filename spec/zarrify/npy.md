@@ -20,6 +20,19 @@ Zarr array, with no OME-NGFF metadata. The values stay in the file; each chunk i
 it, or, for a member that `np.savez_compressed` deflated, the member's deflate stream as a gzip
 member.
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§13](#13-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is in arrays ([§12](#12-source-values-as-arrays)) or on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
@@ -128,8 +141,8 @@ Python: `(3,)`.
 `shape`, each once, in any order:
 
 - `fortran_order` is `True` or `False`;
-- `shape` is a tuple of integers, the array's size along each of its axes, at most 64 of them
-  (NumPy's limit);
+- `shape` is a tuple of integers, the array's size along each of its axes, each from 0 to
+  2^64 − 1, at most 64 of them (NumPy's limit);
 - `descr` is a **type string** ([§3](#3-data-types)), or a list of **fields**, a structured
   data type: each field a tuple `(name, descr)`, `name` a string and `descr` a type string or
   a list of fields.
@@ -698,7 +711,9 @@ a lossless JSON parser instead. Python's `json` module reads every integer
 exactly. Where the convention reads an integer from decimal text (a header's `shape`), it reads it
 within the range the NPY format declares for the value, or, where it declares none, within a range
 the convention sets and says: an integer outside that range is no value of the format, and the
-convention reads it as it reads text that is not a number. An integer of the source's binary
+convention reads it as it reads text that is not a number. The NPY format declares none for a size
+of `shape`, and the convention's is 0 to 2^64 − 1 ([§2](#2-the-npy-format)): a size of 2^64 or more,
+like a size that is not an integer, rejects the input. An integer of the source's binary
 fields is within its field's width.
 
 These rules apply to values the convention translates from the source's bytes; it copies no JSON

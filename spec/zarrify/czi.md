@@ -19,6 +19,19 @@ name, up to
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§13](#13-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§8](#8-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 This convention gives a layout only to the files that meet its
@@ -26,9 +39,7 @@ requirements. Where it says that "the input is rejected", or that
 something MUST hold, a file that fails has no layout under this
 convention, and the profile rejects it.
 
-The convention is held to two requirements: **reconstruction**, that a reader of the hierarchy can
-recover all the information of the source, and **efficiency**, that the hierarchy reads well. For
-CZI this means: every segment the file holds (subblocks
+For CZI, the two requirements above mean: every segment the file holds (subblocks
 with their data, metadata and attachments, the metadata XML, attachments,
 deleted and unreferenced segments, and bytes after the last segment) can be
 rebuilt from the hierarchy, byte for byte (it references the source's bytes, [§13](#13-the-sources-bytes));
@@ -1662,15 +1673,17 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 a file re-published under one name, a part replaced. The source table pins each of these references'
 sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong
 ETag when every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file
-read as a store's objects with their sizes alone
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a
-pinned source, a chunk's or this entry's, fails rather than return the bytes of a source whose pin
-no longer holds; but a size pin does not tell apart two objects of one size. An archive made with
-checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C
-of each referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them:
-reading that entry whole checks the whole file against the bytes the archive was made from, which a
-size pin does not, and which no ETag gives for a local file or for a server that sends none. refkv's
+read as a store's objects with their sizes alone ([spec/zarrify.md
+§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
+but a size pin does not tell apart two objects of one size. **An object replaced by another of the
+same size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
+checks the whole file, or object, against the bytes the archive was made from, which a size pin does
+not, and which no ETag gives for a local file or for a server that sends none. refkv's
 `refkv.build.read_source`, which re-parses a file input for what the convention does not present,
-compares the file's size with the one the root records.
+compares the file's size with the one the root records. To detect such a replacement, make the
+archive with checksums.
 
 These entries are references, not nodes.

@@ -18,6 +18,19 @@ name, up to
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§13](#13-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§8](#8-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 This convention gives a layout only to the files that meet its
@@ -1136,7 +1149,11 @@ collide with nor masquerade as the target formats' metadata.
 ## 9. Arrays
 
 Every array's `zarr.json` is the JSON object below, but that a level whose short last strip cannot
-be padded has the zarr-extensions `rectilinear` chunk grid ([§4.5](#45-strips)). The object:
+be padded has the zarr-extensions `rectilinear` chunk grid ([§4.5](#45-strips)), and that a level
+that shards its strips is a [`ShardedArray`](../zarrify.md#type-shardedarray) of it
+([§4.5](#45-strips), [zarrify §2.1](../zarrify.md#21-virtual-shards)): its chunk shape is the
+shard's, and its `codecs` are `[{"name": "sharding_indexed", ...}]`, whose inner chunks have the
+chunk shape and the codecs below. The object:
 
 ```json
 {
@@ -1164,10 +1181,10 @@ does not contain has no entry (it reads as the fill value).
 | `node_type` | string | required | `"array"` |
 | `shape` | array of integer | required | the array's size along each axis |
 | `data_type` | string | required | a Zarr v3 data type, which [§4.3](#43-data-types-and-codecs) gives |
-| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis (or, for a level whose short last strip cannot be padded, the `rectilinear` grid of [§4.5](#45-strips)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis (or, for a level whose short last strip cannot be padded, the `rectilinear` grid of [§4.5](#45-strips); for a level that shards its strips, the shard's shape) |
 | `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
 | `fill_value` | number or string | required | `0` |
-| `codecs` | array of object | required | the codecs below, in their order |
+| `codecs` | array of object | required | the codecs below, in their order (for a level that shards its strips, one `sharding_indexed` codec whose `codecs` are those, [§4.5](#45-strips)) |
 | `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
 | `attributes` | object | required | `{}` |
 
@@ -1219,6 +1236,7 @@ which are named `refkv.<codec>`. This table lists them, one row per codec, by na
 | codec | whose name | its Python package | specified in |
 |---|---|---|---|
 | `bytes` | zarr-python | zarr-python |  |
+| `crc32c` | zarr-python | zarr-python |  |
 | `imagecodecs_ccittfax4` | imagecodecs-zarr | imagecodecs-zarr |  |
 | `imagecodecs_delta` | imagecodecs-zarr | imagecodecs-zarr |  |
 | `imagecodecs_eer` | imagecodecs-zarr | imagecodecs-zarr |  |
@@ -1237,7 +1255,8 @@ which are named `refkv.<codec>`. This table lists them, one row per codec, by na
 | `transpose` | zarr-python | zarr-python |  |
 | `zstd` | zarr-python | zarr-python |  |
 
-(`sharding_indexed` is the codec of a level that shards its strips, [§4.5](#45-strips).) refkv
+(`sharding_indexed` is the codec of a level that shards its strips, [§4.5](#45-strips), and
+`bytes` and `crc32c` are its `index_codecs`.) refkv
 names a codec of its own only where none of the others decodes the chunks as the convention says:
 a TIFF's LZW streams can run past their tile, which `imagecodecs_lzw` does not allow
 ([§4.3](#43-data-types-and-codecs)). refkv's Python package provides its own codecs to zarr-python
@@ -1492,15 +1511,17 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 a file re-published under one name. The source table pins each of these references' sources
 ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong ETag when
 every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file read as a
-store's objects with their sizes alone
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a
-pinned source, a chunk's or this entry's, fails rather than return the bytes of a source whose pin
-no longer holds; but a size pin does not tell apart two objects of one size. An archive made with
-checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C
-of each referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them:
-reading that entry whole checks the whole file against the bytes the archive was made from, which a
-size pin does not, and which no ETag gives for a local file or for a server that sends none. refkv's
+store's objects with their sizes alone ([spec/zarrify.md
+§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
+but a size pin does not tell apart two objects of one size. **An object replaced by another of the
+same size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
+checks the whole file, or object, against the bytes the archive was made from, which a size pin does
+not, and which no ETag gives for a local file or for a server that sends none. refkv's
 `refkv.build.read_source`, which re-parses a file input for what the convention does not present,
-compares the file's size with the one the root records.
+compares the file's size with the one the root records. To detect such a replacement, make the
+archive with checksums.
 
 These entries are references, not nodes.

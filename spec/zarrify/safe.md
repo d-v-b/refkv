@@ -19,6 +19,19 @@ name, up to
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§12](#12-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 This convention gives a layout only to the products that meet its
@@ -1479,17 +1492,19 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens o
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name, an object of a store replaced. The source table pins each of
 these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
-and its strong ETag when every response gave the same one
-([spec/zarrify.md §1.2](../zarrify.md#12-input)); a store's objects with their sizes alone
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned
-source, a chunk's or this entry's, fails rather than return the bytes of a source whose pin no
-longer holds; but a size pin does not tell apart two objects of one size. An archive made with
-checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C
-of each referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them:
-reading that entry whole checks the whole file, or object, against the bytes the archive was made
-from, which a size pin does not, and which no ETag gives for a local file or for a server that sends
-none. refkv's `refkv.build.read_source`, which re-parses the zip form's file for what the convention
-does not present, compares the file's size with the one the root records.
+and its strong ETag when every response gave the same one ([spec/zarrify.md
+§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
+size pin does not tell apart two objects of one size. **An object replaced by another of the same
+size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
+checks the whole file, or object, against the bytes the archive was made from, which a size pin does
+not, and which no ETag gives for a local file or for a server that sends none. refkv's
+`refkv.build.read_source`, which re-parses the zip form's file for what the convention does not
+present, compares the file's size with the one the root records. To detect such a replacement, make
+the archive with checksums.
 
 These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
 below it rejects the input; the convention's nodes, the root, its resolution groups and their

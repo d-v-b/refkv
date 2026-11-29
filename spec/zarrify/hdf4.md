@@ -29,6 +29,19 @@ references ([§14](#14-the-sources-bytes)).
 
 Like HDF5's, HDF4's datasets are not images: the hierarchy holds no OME-NGFF metadata.
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is in arrays ([§13](#13-source-values-as-arrays)) or on the source metadata node ([§7](#7-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
@@ -711,11 +724,13 @@ an interlace 1 table's):
 | `node_type` | string | required | `"group"` |
 | `attributes` | object | required | the node's HDF4 attributes ([§7](#7-attributes)), and a [`Declaration`](#type-declaration) ([§10](#10-attributes)) |
 
-**Codecs.** `codecs` is `{"name": "bytes"}` (no `configuration`) for a 1-byte data type, and
-`{"name": "bytes", "configuration": {"endian": E}}` for a larger one, `E` `"big"` or `"little"` by
-the source's byte order ([§3.1](#31-data-types), [§4](#4-tables)), followed, for data compressed
-with deflate, by `{"name": "numcodecs.zlib", "configuration": {"level": 1}}`
-([§3.2](#32-chunks)).
+**Codecs.** `codecs` is `bytes`: of a dataset of a number type, `{"name": "bytes"}` (no
+`configuration`) for a 1-byte data type, and `{"name": "bytes", "configuration": {"endian": E}}`
+for a larger one, `E` `"big"` or `"little"` by the source's byte order ([§3.1](#31-data-types));
+of a dataset of text, `{"name": "bytes"}`, whatever its strings' length ([§3.3](#33-text)); of a
+table, or a column of one, `bytes` with or without `endian` as [§4](#4-tables) gives it. It is
+followed, for data compressed with deflate, by `{"name": "numcodecs.zlib", "configuration":
+{"level": 1}}` ([§3.2](#32-chunks)).
 
 **Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
 name, zarr-python's own (and its names for numcodecs' codecs):

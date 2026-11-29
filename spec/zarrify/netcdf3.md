@@ -26,6 +26,19 @@ This document has three parts ([docs/format-documents.md §1](../../docs/format-
 Like HDF5's and HDF4's, a netCDF3 file's variables are not images: the hierarchy holds no OME-NGFF
 metadata.
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§12](#12-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is in arrays ([§11](#11-source-values-as-arrays)) or on the source metadata node ([§5](#5-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
@@ -522,7 +535,7 @@ file does not contain has no entry (it reads as the fill value).
 | `data_type` | string or object | required | a Zarr v3 data type, by the variable's type ([§3.1](#31-data-types)) |
 | `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis ([§3.2](#32-chunks)) |
 | `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
-| `fill_value` | number or string | required | the variable's `_FillValue`, or its type's default fill value ([§3](#3-variables)), not `0` |
+| `fill_value` | number or string | required | the variable's `_FillValue`, or its type's default fill value ([§3](#3-variables)), not always `0` |
 | `codecs` | array of object | required | the codecs below |
 | `dimension_names` | array of string | required | the names of the variable's dimensions, in order ([§4](#4-dimensions)) |
 | `attributes` | object | required | a [`Declaration`](#type-declaration) with the variable's source metadata ([§8](#8-attributes)), and the variable's attributes ([§5](#5-attributes)) |

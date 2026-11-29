@@ -16,6 +16,19 @@ Added 2026-10-21.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
@@ -1408,7 +1421,7 @@ Its types, from the group's document down:
 | `label` | string | required | the channel's name |
 | `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
 | `active` | boolean | required | `true` |
-| `window` | [`Window`](#type-window) | optional | present when the convention gives the channel a window: for a data type of at most 32 bits ([§4.2](#42-channels)) |
+| `window` | [`Window`](#type-window) | optional | present when the convention gives the channel a window: for an integer data type of at most 32 bits; a 64-bit or float type has none ([§4.2](#42-channels)) |
 
 <a id="type-window"></a>**`Window`**:
 
@@ -1516,9 +1529,11 @@ a file re-published under one name. The source table pins each of these referenc
 ([spec/refkv.md §5.1](../refkv.md#51-pins)), the objects of the file read as a store, with their
 sizes alone ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any
 range of one, a chunk's or this entry's, fails rather than return the bytes of an object whose pin
-no longer holds; but a size pin does not tell apart two objects of one size. An archive made with
-checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C
-of each referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry whole
-checks the whole object against the bytes the archive was made from, which a size pin does not.
+no longer holds; but a size pin does not tell apart two objects of one size. **An object replaced by
+another of the same size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+each `refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole object
+against the bytes the archive was made from, which a size pin does not. To detect such a
+replacement, make the archive with checksums.
 
 These entries are references, not nodes.

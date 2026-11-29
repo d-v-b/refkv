@@ -18,6 +18,19 @@ Added 2026-10-25.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§15](#15-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is in arrays ([§14](#14-source-values-as-arrays)) or on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
@@ -729,8 +742,11 @@ hierarchies from the same source. A separate convention records the program, on 
 only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
-`Declaration`, and their CMOs in `zarr_conventions`; the layout of [§1](#1-declaration) and
-[§4](#4-the-image) is what a producer of the convention writes. A reader ignores the members it
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else (as [§11](#11-images) says of the image's,
+beside its `ome`);
+the layout of [§1](#1-declaration), [§4](#4-the-image) and [§11](#11-images) is what a producer of
+the convention writes. A reader ignores the members it
 does not know, and the convention's JSON Schema accepts them without checking them.
 
 **The source metadata node.** The convention has no metadata that grows with the data, and keeps
@@ -1046,9 +1062,11 @@ a file re-published under one name. The source table pins each of these referenc
 ([spec/refkv.md §5.1](../refkv.md#51-pins)), the objects of the file read as a store, with their
 sizes alone ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any
 range of one, a chunk's or this entry's, fails rather than return the bytes of an object whose pin
-no longer holds; but a size pin does not tell apart two objects of one size. An archive made with
-checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C
-of each referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry whole
-checks the whole file against the bytes the archive was made from, which a size pin does not.
+no longer holds; but a size pin does not tell apart two objects of one size. **An object replaced by
+another of the same size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+each `refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole file against
+the bytes the archive was made from, which a size pin does not. To detect such a replacement, make
+the archive with checksums.
 
 These entries are references, not nodes.

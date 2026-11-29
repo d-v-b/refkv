@@ -28,17 +28,20 @@ its general rules are its Part 2.
 
 A format's convention starts with its declaration, its section 1, which shows its convention
 metadata object (CMO) at the version its header states, and the CMO's type and the rules of its
-versions ([spec/zarrify.md, Profiles](../spec/zarrify.md#profiles), **Versions**). Unless the
+versions ([spec/zarrify.md, Profiles](../spec/zarrify.md#profiles), **Conventions and versions**).
+Its section 1 also states the CMO's type, `ConventionMetadata`, which is the convention's own and so
+not repeated in Part 3. Unless the
 declaration says otherwise:
 
 - the root declares the convention with `"profile": "<p>"`, the convention's version as `version`,
-  and the input's URL as `source.url` (a file's URL, or a store's, ending in `/`), with a file's
-  size as `source.size`;
+  and the input's URL as `source.url` (a file's URL; a store's, ending in `/`; or, for a file read
+  as a store, the named file's object URL), with a file's size as `source.size`;
 - `refkv_source` declares it too when it has source metadata.
 
 The declaration names what is the format's own: the root's source metadata, the member `"<p>"`,
 when the root has any, the other nodes that declare the convention, and the other arrays that
-have no attributes.
+have no attributes. A dataset layout's declaration is its own section **Dataset layouts**'s: its
+group's `source` is the file's `url` alone, with no `size`.
 
 ## 3. The source's bytes
 
@@ -96,8 +99,8 @@ case), then a table of its members:
 The members are in the order the producer writes them, which the reader need not keep (the
 document's section **Source metadata as JSON**). A format's own types are named with its own
 prefix (`Nifti…`). The types every convention has (`ArrayDocument`, `GroupDocument`,
-`Declaration`, `RootProperty`, `ConventionMetadata`, `Integer`, ...) keep their names in every
-document, which states each one it uses in its Part 3, so that the document reads alone; the
+`Declaration`, `RootProperty`, `Integer`, ...) keep their names in every document, which states
+each one it uses in its Part 3 (`ConventionMetadata` in its section 1), so that the document reads alone; the
 types of [spec/zarrify.md](../spec/zarrify.md) (`Range`, `Shard`, `ShardedArray`) are linked there.
 A type that is a shared one but for some members (an array's `ArrayDocument`) lists those
 members only, and says so. A shared type's anchor (`type-arraydocument`) is the same in every document that states it,
