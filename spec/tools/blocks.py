@@ -38,6 +38,12 @@ ZARRIFY = ROOT / "spec" / "zarrify"
 BLOCK = re.compile(r"(<!-- profiles:([\w-]+) -->\n)(.*?)(\n[ \t]*<!-- /profiles -->)", re.DOTALL)
 # a format document's section titled "The description" (python/tests/test_description_documented.py)
 DESCRIPTION = re.compile(r"^#{2,4} ([\d.]+ The description)$", re.MULTILINE)
+# a format document's part of the convention's general rules (docs/format-documents.md §1)
+GENERAL = re.compile(r"^# Part \d\. The convention's general rules$", re.MULTILINE)
+# a shared type's anchor, and the name a document gives it there
+SHARED = re.compile(r'<a id="((?:type|table)-[a-z0-9]+)"></a>(?:\*\*`?([^*`]+)`?\*\*|`([^`]+)`)?')
+# a block of spec/conventions.md listing the documents that state one of the general rules
+RULE = "rule-"
 
 Link = Callable[[str], str]
 
@@ -164,6 +170,58 @@ def descriptions(entries: list[dict], link: Link) -> str:
     return ";\n".join(items) + "."
 
 
+def general(e: dict) -> tuple[str, str]:
+    """A document's path, and its part of the general rules (docs/format-documents.md §1)."""
+    doc = document(e)
+    text = (ROOT / doc).read_text(encoding="utf-8")
+    m = GENERAL.search(text)
+    if m is None:
+        raise ValueError(f"{e['name']}: {doc} has no part of the convention's general rules")
+    return doc, text[m.start():]
+
+
+def rule(title: str) -> Callable[[list[dict], Link], str]:
+    """The renderer of the block `rule-<title>`: each document whose general rules have a section
+    whose title's anchor is `title` (spec/conventions.md's old sections)."""
+
+    def make(entries: list[dict], link: Link) -> str:
+        items = []
+        for e in entries:
+            doc, part = general(e)
+            for m in re.finditer(r"^## (\d+)\. (.+)$", part, re.MULTILINE):
+                if profiles.slug(m.group(2)) == title:
+                    anchor = profiles.slug(f"{m.group(1)}. {m.group(2)}")
+                    items.append(f"[{e['name']} §{m.group(1)}]({link(f'{doc}#{anchor}')})")
+        if not items:
+            raise ValueError(f"no document's general rules have a section {title!r}")
+        return "Stated in each document whose output follows it: " + ", ".join(items) + "."
+
+    return make
+
+
+def shared_types(entries: list[dict], link: Link) -> str:
+    """Each type a convention may share, under its old anchor: the documents that state it, in
+    their section 1 or their general rules, each linked by the section that holds it (the site
+    resolves an anchor several documents share only within its own document)."""
+    found: dict[str, tuple[str, list[str]]] = {}
+    for e in entries:
+        doc, part = general(e)
+        text = (ROOT / doc).read_text(encoding="utf-8")
+        first = re.search(r"^## 1\. .+$(.*?)^## 2\. ", text, re.MULTILINE | re.DOTALL)
+        for scope in ([first.group(1)] if first else []) + [part]:
+            headings = [(h.start(), h.group(1)) for h in re.finditer(r"^#{2,6} (.+)$", scope, re.MULTILINE)]
+            for m in SHARED.finditer(scope):
+                at = [t for start, t in headings if start < m.start()]
+                name = m.group(2) or m.group(3) or m.group(1)
+                label, docs = found.setdefault(m.group(1), (name, []))
+                docs.append(f"[{e['name']}]({link(f'{doc}#{profiles.slug(at[-1])}')})")
+    lines = []
+    for anchor, (label, docs) in sorted(found.items()):
+        shown = f"**`{label}`**" if re.fullmatch(r"[A-Z]\w*", label) else f"**{label}**"
+        lines.append(f'<a id="{anchor}"></a>{shown}: ' + ", ".join(docs) + ".")
+    return "\n\n".join(lines)
+
+
 RENDERERS: dict[str, Callable[[list[dict], Link], str]] = {
     "spec-table": spec_table,
     "spec-list": spec_list,
@@ -173,7 +231,15 @@ RENDERERS: dict[str, Callable[[list[dict], Link], str]] = {
     "docs-table": docs_table,
     "stored-arrays": stored_arrays,
     "descriptions": descriptions,
+    "shared-types": shared_types,
 }
+
+
+def renderer(name: str) -> Callable[[list[dict], Link], str] | None:
+    """The renderer of a block: one of RENDERERS, or `rule-<title>`'s."""
+    if name.startswith(RULE):
+        return rule(name.removeprefix(RULE))
+    return RENDERERS.get(name)
 
 
 def render(text: str, page: str, entries: list[dict]) -> str:
@@ -181,7 +247,7 @@ def render(text: str, page: str, entries: list[dict]) -> str:
     link = linker(page)
 
     def one(m: re.Match[str]) -> str:
-        make = RENDERERS.get(m.group(2))
+        make = renderer(m.group(2))
         if make is None:
             raise ValueError(f"{page}: no renderer of the block {m.group(2)!r} (spec/tools/blocks.py)")
         return m.group(1) + make(entries, link) + m.group(4)
@@ -254,7 +320,11 @@ def main(argv: list[str]) -> int:
         return 1 if errors else 0
     if argv[:1] == ["show"] and len(argv) in (2, 3):
         page = argv[2] if len(argv) == 3 else "spec/zarrify.md"
-        print(RENDERERS[argv[1]](profiles.load(), linker(page)))
+        make = renderer(argv[1])
+        if make is None:
+            print(f"no renderer of the block {argv[1]!r}", file=sys.stderr)
+            return 1
+        print(make(profiles.load(), linker(page)))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

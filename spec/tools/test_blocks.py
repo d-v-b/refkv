@@ -12,7 +12,9 @@ def test_every_document_renders():
     entries = profiles.load()
     for path, text in profiles.documents().items():
         for m in blocks.BLOCK.finditer(text):
-            assert m.group(3) != blocks.RENDERERS[m.group(2)](entries, blocks.linker(path)), path
+            make = blocks.renderer(m.group(2))
+            assert make is not None, path
+            assert m.group(3) != make(entries, blocks.linker(path)), path
 
 
 def test_blocks_render_from_where_they_are():
