@@ -1,8 +1,8 @@
 # GRIB
 
 The Zarr layout of a GRIB edition 2 file: the gridded fields of a weather or climate model's
-output, as labeled arrays with CF coordinates and GeoZarr georeferencing. What all of refkv's
-conventions share is in [spec/conventions.md](../conventions.md), cited here as "conventions §n".
+output, as labeled arrays with CF coordinates and GeoZarr georeferencing. The rules it shares with refkv's
+other conventions are stated for it in [Part 3](#part-3-the-conventions-general-rules).
 How refkv produces this layout as a reference store, which files it reads and which inputs it
 rejects, is the GRIB profile, [Part 2](#part-2-the-profile) below. The format is WMO's FM 92
 GRIB edition 2, in WMO-No. 306, *Manual on Codes*, Volume I.2, and its code and template tables
@@ -10,38 +10,51 @@ GRIB edition 2, in WMO-No. 306, *Manual on Codes*, Volume I.2, and its code and 
 its number, as 3.30 (grid definition template 30), and an octet by its number in its section,
 from 1.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `c9bbe039-8dfa-49f9-a655-756f822a42d6` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c9bbe039-8dfa-49f9-a655-756f822a42d6` ·
 Schema: [schema.json](grib/schema.json)
 
 Changes: [changes/grib/](changes/grib/), one file per change.
 
 Added 2026-10-30.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 Like MP3, HDF5 and NumPy, GRIB's fields are not images: the hierarchy holds no OME-NGFF metadata.
 As with [SAFE](safe.md), it is georeferenced with the GeoZarr conventions. The values stay in the
 file: each chunk is one field's message, decoded by the codec `refkv.grib`
 ([§3.4](#34-the-codec-refkvgrib)).
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§11](#11-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
 | `zarr.json` | group | [`GribRootGroup`](#type-gribrootgroup) | the root ([§3](#3-the-hierarchy)) |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"grib"`, `version` `0`, `source.url` the GRIB file's object URL ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)) |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"grib"`, `version` `0`, `source.url` the GRIB file's object URL ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)) |
 | `zarr.json#/attributes/refkv_zarrified/grib` | attribute | [`GribRoot`](#type-gribroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `grid<g>/zarr.json` | group | [`GribGridGroup`](#type-gribgridgroup) | grid `g`'s group, its georeferencing ([§4](#4-georeferencing)) |
 | `grid<g>/<variable>/zarr.json` | array | [`GribVariable`](#type-gribvariable) | a variable ([§3.1](#31-variables)) |
 | `grid<g>/<variable>/c/<coords>` | chunk | [`GribChunk`](#type-gribchunk) | a field ([§8.5](#85-chunks)) |
 | `grid<g>/<coordinate>/zarr.json`, `grid<g>/<coordinate>/c/<k>` | array, chunk | [`GribCoordinate`](#type-gribcoordinate) | a coordinate ([§3.3](#33-coordinates)) |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, present when an index file found is empty: its source metadata the member `empty` ([conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | each file found that is not empty and that no other entry references whole ([conventions §8](../conventions.md#8-the-sources-bytes)): the GRIB file, unless a chunk references it whole, and every index file ([§8.2](#82-finding-the-messages)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node, present when an index file found is empty: its source metadata the member `empty` ([§11](#11-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | each file found that is not empty and that no other entry references whole ([§11](#11-the-sources-bytes)): the GRIB file, unless a chunk references it whole, and every index file ([§8.2](#82-finding-the-messages)) |
 
 | placeholder | value |
 |---|---|
@@ -53,9 +66,9 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with the GRIB file's object URL as
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the GRIB file's object URL as
 `source.url` and its source metadata of [§5.1](#51-the-root) as the member `"grib"`, and so does
-`refkv_source` when it has source metadata ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
+`refkv_source` when it has source metadata ([§11](#11-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -66,6 +79,19 @@ The root declares the convention
   "description": "The Zarr layout of a GRIB source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"c9bbe039-8dfa-49f9-a655-756f822a42d6"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-grib-v<N>/spec/zarrify/grib/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-grib-v<N>/spec/zarrify/grib.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a GRIB source zarrified by refkv, and the source's metadata"` |
+
+There are no other members. The convention's version is in the URLs, and changes as
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
 
 ## 2. The source
 
@@ -81,7 +107,7 @@ A field's sections are the last of each number at or before its section 7.
 | section | what this convention reads of it |
 |---|---|
 | 1, identification | the reference time (octets 13–19); the rest identifies the field |
-| 2, local use | nothing (it stays in the file's bytes, [conventions §8](../conventions.md#8-the-sources-bytes)) |
+| 2, local use | nothing (it stays in the file's bytes, [§11](#11-the-sources-bytes)) |
 | 3, grid definition | the grid ([§2.4](#24-grids)) |
 | 4, product definition | the parameter, the surfaces, the step, the ensemble member and the statistic ([§2.2](#22-identity), [§2.3](#23-dimensions)) |
 | 5, data representation | the number of values and the packing template |
@@ -212,7 +238,7 @@ and reading its chunk is a decode error
 
 A field that this convention cannot present is recorded in the root's source metadata
 ([§5.1](#51-the-root)) with its reason, and is not in any variable. Its bytes stay in the
-GRIB file, which the hierarchy references ([conventions §8](../conventions.md#8-the-sources-bytes)).
+GRIB file, which the hierarchy references ([§11](#11-the-sources-bytes)).
 
 | reason | the field's |
 |---|---|
@@ -267,7 +293,7 @@ and `GRIB_centre`, `GRIB_discipline`,
 it, and for a statistic `GRIB_typeOfStatisticalProcessing` and `GRIB_lengthOfTimeRange` (its
 length in seconds, or null), under cfgrib's names.
 
-<a id="type-gribvariable"></a>**`GribVariable`**: an [`ArrayDocument`](../conventions.md#type-arraydocument)
+<a id="type-gribvariable"></a>**`GribVariable`**: an [`ArrayDocument`](#type-arraydocument)
 with the data type `float64`, the fill value `"NaN"`, the codecs above, the `dimension_names` of
 its dimensions and the attributes above.
 
@@ -323,8 +349,8 @@ A grid's group holds these coordinates, each a 1-D array named as its dimension 
 
 The `float64` coordinates are one chunk each, little-endian and deflated (gzip, level 6), but a
 reduced grid's two, which are in chunks of at most 2^17 values
-([conventions §9](../conventions.md#9-dataset-layouts)). The grid's evenly spaced dimensions are
-the index of [conventions §9](../conventions.md#9-dataset-layouts)'s regular steps, whose
+([§12](#12-dataset-layouts)). The grid's evenly spaced dimensions are
+the index of [§12](#12-dataset-layouts)'s regular steps, whose
 `scale_factor` and `add_offset` give the positions: `units` `"degrees_north"`, `"degrees_east"` and
 `standard_name` `"latitude"`, `"longitude"` for 3.0 and 3.40; `units` `"degrees"` and
 `standard_name` `"grid_latitude"`, `"grid_longitude"` for 3.1; and `units` `"m"` and `standard_name`
@@ -332,7 +358,7 @@ the index of [conventions §9](../conventions.md#9-dataset-layouts)'s regular st
 `point` has no coordinate: section 3 names the grid that holds its positions
 ([§4](#4-georeferencing)).
 
-<a id="type-gribcoordinate"></a>**`GribCoordinate`**: an [`ArrayDocument`](../conventions.md#type-arraydocument)
+<a id="type-gribcoordinate"></a>**`GribCoordinate`**: an [`ArrayDocument`](#type-arraydocument)
 of the table's row, a `float64` coordinate with the fill value `"NaN"`.
 
 ### 3.4 The codec `refkv.grib`
@@ -522,7 +548,7 @@ index in that file.
 `zarr_conventions` and `refkv_zarrified` alone.
 
 Everything else the files hold is in their bytes, which the hierarchy references under
-`refkv_source/objects/` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+`refkv_source/objects/` ([§11](#11-the-sources-bytes)).
 
 ## 6. Example
 
@@ -576,7 +602,7 @@ ends in `.grib2`, `.grb2`, `.grib` or `.grb`, the key with that suffix replaced 
 (ECMWF's: JSON lines with `_offset`). It reads every index found that is not empty and at most 16 MiB
 (2^24 bytes) long, whole. Each index file found is referenced whole at `refkv_source/objects/<k>`,
 or, when it is empty, named in `refkv_source`'s member `empty`
-([conventions §8](../conventions.md#8-the-sources-bytes)). The run uses
+([§11](#11-the-sources-bytes)). The run uses
 the first index, in that order, that lists offsets, the first 0 and all below the file's size.
 With one, the run reads the first 16 KiB of each listed message, from 4 bytes before it, at
 once; with none, or from the first offset where the file and the index disagree (a listed offset
@@ -683,3 +709,252 @@ A field is an object:
 | `parts` | its sections 1 to 7 as a message of its own holds them, each `[offset, length]` in the file ([§8.5](#85-chunks)) |
 | `element`, `array`, `mask` | the key of its values' stored array, its message's element and its index among the arrays the message declares, and the index of the bitmap that says which points its values are, or null ([spec/stored-array.md §7](../stored-array.md#7-the-formats)) |
 | `unread` | what of its grid or product the parser does not interpret, as [§2.6](#26-what-is-not-presented)'s reasons `grid_source`, `reduced`, `grid`, `grid_size`, `gaussian`, `earth`, `projection`, `product`, `statistic` or `time`; null where it interprets both |
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 9. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in this
+convention, `refkv_source`, when an index file found is empty ([§1](#1-declaration)). A node that
+declares it has, in its attributes, the members of a
+<a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on `refkv_source` |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "grib", "version": N, "source": {"url": "<U>"}, "grib": S}
+```
+
+and on any other node `{"grib": S}`. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§5](#5-source-metadata) and
+[§11](#11-the-sources-bytes) specify.
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"grib"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"grib"` | [`GribRoot`](#type-gribroot) | required | `S`, the root's source metadata ([§5.1](#51-the-root)) |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, `refkv_source`'s `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"grib"` | object | required | `S`, `refkv_source`'s source metadata, its member `empty` ([§11](#11-the-sources-bytes)) |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the GRIB file's object URL ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores), [§8](#8-grib-profile)) |
+
+There are no other members: a file read as a store has no `size`
+([§11](#11-the-sources-bytes)). The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the format
+writes. A reader ignores the members it does not know, and the convention's JSON Schema accepts them
+without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, holds the source
+metadata of the listing of the files found ([§11](#11-the-sources-bytes)). It declares the
+convention, with its own source metadata, when it has any. This convention keeps no source metadata
+that grows with the data and no source values as arrays. Producers SHOULD store its documents so
+that a reader fetches them only when it opens the node (refkv writes them with the chunks, not with
+the documents read when an archive is opened). The node's `zarr.json` exists only when it has
+source metadata: the member `empty`. The references to the source's bytes are under it too, as keys
+that are not nodes ([§11](#11-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where the convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `proj:wkt2`, `spatial:*` | the GeoZarr members of the zarr-conventions `proj` and `spatial` conventions | [the grid groups](#4-georeferencing), which list their CMOs in `zarr_conventions` |
+| the CF attributes | the CF conventions ([§12](#12-dataset-layouts)) | [the variables and coordinates](#3-the-hierarchy), with the `GRIB_<key>` numbers that identify a variable, and [a grid group of template 3.101](#4-georeferencing), the `GRIB_<key>` numbers that name its grid |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the nodes that declare the convention, and the grid groups that hold the GeoZarr members above |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 10. Arrays
+
+Every array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members, and the values [§3](#3-the-hierarchy) gives. Chunk keys are
+`<array path>/c/<i0>/<i1>/...`. A chunk whose data the file does not contain has no entry (it reads
+as the fill value): a variable's cell that no field has ([§3.1](#31-variables)).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | `"float64"`, but `"uint32"` for the index of a grid's evenly spaced dimension ([§3.3](#33-coordinates)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis ([§3.1](#31-variables), [§3.3](#33-coordinates)) |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `"NaN"` for a variable and a `float64` coordinate; `0` for an index |
+| `codecs` | array of object | required | a variable's `[{"name": "refkv.grib"}]` ([§3.1](#31-variables)); a `float64` coordinate's `bytes`, little-endian, then `gzip` at level 6 ([§3.3](#33-coordinates)); an index's those of [§12](#12-dataset-layouts) |
+| `dimension_names` | array of string | required | the array's dimensions, in order ([§3.1](#31-variables), [§3.3](#33-coordinates)) |
+| `attributes` | object | required | the CF attributes [§3.1](#31-variables) and [§3.3](#33-coordinates) give, or `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (the root's,
+[`GribRootGroup`](#type-gribrootgroup); a grid's; `refkv_source`'s):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | a [`Declaration`](#type-declaration) when the group declares the convention ([§9](#9-attributes)); a grid group's [`GribGridGroup`](#type-gribgridgroup) |
+
+The array types of [§3](#3-the-hierarchy) are named after this one, by the members they give; the
+members they do not name are as here.
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own (and its names for numcodecs' codecs), or refkv's own, which are named
+`refkv.<codec>`:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `gzip` | zarr-python | zarr-python |  |
+| `numcodecs.delta` | zarr-python | zarr-python |  |
+| `refkv.grib` | refkv | refkv | [§3.4](#34-the-codec-refkvgrib) |
+
+refkv names a codec of its own only where none of the others decodes the chunks as the convention
+says (no other codec decodes a field of a GRIB message). refkv's Python package provides its own
+codecs to zarr-python through the `zarr.codecs` entry points.
+
+## 11. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by FM 92. A GRIB file
+is a file read as a store ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores),
+[§8](#8-grib-profile)), whose objects are the files it found: the GRIB file and the index files
+probed for, read or not ([§8.2](#82-finding-the-messages)). Every object whose size `s` is not 0,
+and that no other entry of the hierarchy references whole (by a range of that object from 0, of `s`
+bytes, as a chunk of a message that holds a whole file's one field does), is the entry
+`refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single range is the
+whole object. The keys of the objects of size 0 are the member `empty` of `refkv_source`'s source
+metadata ([§9](#9-attributes)), in ascending order of their UTF-8 bytes, present only when it is not
+empty. So every object is referenced whole, in one range, by an entry, or named in `empty`, and the
+listing is recovered from the hierarchy.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§9](#9-attributes)), present when it has source metadata: its `empty` member |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | a file found that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a key
+under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or `.zgroup`
+followed by any number (zero included) of `~`, one `~` is appended to it. So `zarr.json` is kept at
+`refkv_source/objects/zarr.json~`, `a/.zgroup` at `refkv_source/objects/a/.zgroup~`, and
+`zarr.json~` at `refkv_source/objects/zarr.json~~`. The escape is one to one: a key whose last
+segment is one of these names followed by at least one `~` is the object's key with one `~` removed,
+and every other key is the object's. No Zarr v3 or Zarr v2 reader then opens a node under
+`refkv_source/objects/`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins each of these references' sources
+([spec/refkv.md §5.1](../refkv.md#51-pins)), the objects of the file read as a store, with their
+sizes alone ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any
+range of one, a chunk's or this entry's, fails rather than return the bytes of an object whose pin
+no longer holds; but a size pin does not tell apart two objects of one size. **An object pinned by
+its size alone and replaced by another of the same size is detected only in an archive made with
+checksums** ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the
+CRC-32C of each referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry
+whole checks the whole file against the bytes the archive was made from, which a size pin does not.
+To detect such a replacement, make the archive with checksums.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it would reject the input; this convention presents none there, since its nodes are the grid
+groups `grid<g>` and their arrays ([§3](#3-the-hierarchy)).
+
+## 12. Dataset layouts
+
+A **dataset** is a group that xarray and other labeled-array readers open as a dataset, whose
+arrays are its data variables and coordinate variables, with dimensions named by `dimension_names`
+and coordinates that give each index a position. This convention has no separate dataset layout
+(no convention `grib-dataset`, and no member `layouts` on the root): each grid's group is itself a
+dataset ([§3](#3-the-hierarchy)), its variables the data variables and its coordinates the
+coordinate variables, with the CF attributes [§3.1](#31-variables) and [§3.3](#33-coordinates)
+give. Of the rules every dataset layout shares, its coordinates follow those of this section.
+
+**Coordinate variables.** A coordinate variable gives the positions along one dimension: a 1-D
+array named as the dimension, of that dimension's length `n`, with the attribute `units`, a UDUNITS
+symbol or name. Its values are derived from the source's header (the source holds no such bytes),
+so its chunks are bytes entries. A grid's evenly spaced dimension ([§3.3](#33-coordinates)) is
+stored in the form of **regular steps**, and a reduced grid's `latitude` and `longitude` are in
+chunks of `min(n, 2^17)` values:
+
+- **regular steps** `o + i × s` are stored as the **index**: a `uint32` array of the values
+  `0 … n − 1`, of the chunk shape `[min(n, 2^17)]`, with the CF attributes `scale_factor` (`s`) and
+  `add_offset` (`o`), both binary64, which a CF-decoding reader (xarray) turns into `i × s + o` in
+  binary64 (the product first), and the codecs `[{"name": "numcodecs.delta", "configuration":
+  {"dtype": "<u4"}}, {"name": "bytes", "configuration": {"endian": "little"}}, {"name": "gzip",
+  "configuration": {"level": 6}}]`. A chunk's bytes are its indexes delta-coded (the first as it
+  is, each other less the one before: `q × c, 1, 1, …`, the ramp going on past `n` into the last
+  chunk's padding), as little-endian `uint32`, then one gzip member (RFC 1952, no name, time or
+  extra field) of a deflate stream at level 6. A ramp of a million positions is then a few
+  kilobytes.
+
+A dimension without a coordinate variable is allowed, and is how this convention leaves out a
+position it cannot give: a 3.101 grid's `point` ([§3.3](#33-coordinates)).
+
+<a id="type-coordinatevariable"></a>**`CoordinateVariable`**, the index of an evenly spaced
+dimension `d`: an [`ArrayDocument`](#type-arraydocument) of one dimension, of its length `n`, with
+the chunk shape `[min(n, 2^17)]` and the `dimension_names` `[d]`, and:
+
+| member | the index |
+|---|---|
+| `data_type` | `"uint32"` |
+| `codecs` | `[{"name": "numcodecs.delta", "configuration": {"dtype": "<u4"}}, {"name": "bytes", "configuration": {"endian": "little"}}, {"name": "gzip", "configuration": {"level": 6}}]` |
+| `attributes` | `units` (string), the `standard_name` of [§3.3](#33-coordinates), `scale_factor` (`s`, number) and `add_offset` (`o`, number), in that order |
+| a chunk's bytes | its indexes, delta-coded, as little-endian `uint32`, in one gzip member |
+
+**Equivalence.** The coordinates are compared entry for entry with the rest of the hierarchy
+([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)): their values are the numbers
+this convention computes, in binary64, from the header's values, with the operations it gives in
+their order, so that every producer writes the same values. A deflated (gzipped) coordinate chunk,
+an index's or a `float64` coordinate's ([§3.3](#33-coordinates)), is a place a producer compresses
+bytes it computed, and deflate streams differ between encoders, so such chunks are compared by the
+values they decode to, not byte for byte.

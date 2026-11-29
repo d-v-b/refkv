@@ -19,7 +19,7 @@ projection decides the output. Read these before designing a parser:
 - [design/IR.md](../../../design/IR.md): the rules for the IR's elements, which the
   core's checker enforces, so that the IR's leaves partition the source. The IR is
   internal: no output holds it, and every output references the source's bytes
-  instead ([conventions §8](../../../spec/conventions.md#8-the-sources-bytes)).
+  instead (each format document's section **The source's bytes**).
 - [spec/stored-array.md](../../../spec/stored-array.md): how the IR describes each array
   the source stores, at the byte level. [§6](../../../spec/stored-array.md#6-in-the-ir)
   says when a parser builds the descriptions, and
@@ -69,8 +69,8 @@ feasibility.
    - For a file read as a store, or a store input: the registry's `store_run`,
      `store_parser` and `store_project`. The hosts read the rest from the registry.
    - A codec, only if none fits. Every codec the profile writes, even another
-     package's, needs a row in the codec names table of
-     [conventions §3](../../../spec/conventions.md#3-arrays).
+     package's, needs a row in the codec names table of the format document's
+     section **Arrays** (its Part 3, the convention's general rules).
 6. **Fixtures, tests and verification.** See
    [§6](../../../docs/adding-a-format.md#6-fixtures-tests-and-verification).
 7. **Docs and the demo.** See [§7](../../../docs/adding-a-format.md#7-docs-and-the-demo).

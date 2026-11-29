@@ -1,12 +1,11 @@
 # ND2
 
 The Zarr layout of a Nikon ND2 file (format version 3 and later), and the
-translation of its metadata chunks into JSON. What all of refkv's
-conventions share is in [spec/conventions.md](../conventions.md), cited here as
-"conventions §n". How refkv produces this layout as a reference store is the
-ND2 profile, [Part 2](#part-2-the-profile) below.
+translation of its metadata chunks into JSON. The rules every refkv convention may follow that
+this one follows are stated for it in [Part 3](#part-3-the-conventions-general-rules). How refkv
+produces this layout as a reference store is the ND2 profile, [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `59612f14-e314-4207-ba00-8f422ba71490` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `59612f14-e314-4207-ba00-8f422ba71490` ·
 Schema: [schema.json](nd2/schema.json)
 
 Changes: [changes/nd2/](changes/nd2/), one file per change.
@@ -16,7 +15,20 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§13](#13-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§8](#8-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -27,23 +39,23 @@ convention, and the profile rejects it.
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)), a
-bioformats2raw collection ([conventions §4](../conventions.md#table-collection)) of one image
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)), a
+bioformats2raw collection ([§10](#table-collection)) of one image
 per position ([§4.3](#43-output)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`CollectionRoot`](../conventions.md#type-collectionroot) | the root, which declares the convention ([§1](#1-declaration)) |
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root, which declares the convention ([§1](#1-declaration)) |
 | `zarr.json#/attributes/ome` | attribute | object | `{"version": "0.5", "bioformats2raw.layout": 3}`: there is always at least one position |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"nd2"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nd2"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/nd2` | attribute | [`Nd2Root`](#type-nd2root) | the root's source metadata ([§5](#5-source-metadata)) |
-| `OME/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`SeriesGroup`](../conventions.md#type-seriesgroup) | one series per position (one if there is no position loop) |
-| `<p>/zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | position `p`'s image; it does not declare the convention |
-| `<p>/zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: the name `"position <p>"`, one level, the array `0`, with the scales, units and translation of [§4.3](#43-output), and `omero` |
+| `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | one series per position (one if there is no position loop) |
+| `<p>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | position `p`'s image; it does not declare the convention |
+| `<p>/zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: the name `"position <p>"`, one level, the array `0`, with the scales, units and translation of [§4.3](#43-output), and `omero` |
 | `<p>/0/zarr.json` | array | [`Nd2Array`](#type-nd2array) | the frames at position `p` ([§4.3](#43-output)) |
 | `<p>/0/c/<coords>` | chunk | [`Nd2FrameChunk`](#type-nd2framechunk) | a frame, or one row block of it ([§4.3](#43-output), [§7.4](#74-chunk-references)); absent for a missing frame |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention has no arrays of its own under `refkv_source` |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([§13](#13-the-sources-bytes)); the convention has no arrays of its own under `refkv_source` |
 
 | placeholder | value |
 |---|---|
@@ -53,7 +65,7 @@ per position ([§4.3](#43-output)):
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with the source
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the source
 metadata of [§5](#5-source-metadata) as the member `"nd2"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
@@ -65,6 +77,19 @@ metadata of [§5](#5-source-metadata) as the member `"nd2"`; `refkv_source` has 
   "description": "The Zarr layout of a ND2 source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"59612f14-e314-4207-ba00-8f422ba71490"`, the same at every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nd2-v<N>/spec/zarrify/nd2/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nd2-v<N>/spec/zarrify/nd2.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a ND2 source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, and what the URLs of each name, are those of
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -265,7 +290,7 @@ index over the loops in list order (the last loop fastest). Frame `f` is the
 chunk named `ImageDataSeq|<f>!` (`f` in decimal, without leading zeros); a
 frame absent from the chunk map is missing (no entry). The image ignores
 other chunk names, and frames with `f ≥ N`; the file's bytes keep them
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§13](#13-the-sources-bytes)).
 
 ### 4.2 Channels
 
@@ -284,24 +309,24 @@ green and blue.
 
 ### 4.3 Output
 
-The output is a bioformats2raw layout ([conventions §4](../conventions.md#table-collection);
+The output is a bioformats2raw layout ([§10](#table-collection);
 its entries are in [Layout](#layout)):
 
 | entry | what |
 |---|---|
-| `zarr.json` | the root, a group ([`CollectionRoot`](../conventions.md#type-collectionroot)) with attributes `{"ome": {"version": "0.5", "bioformats2raw.layout": 3}}`, with the convention declared ([§1](#1-declaration)). The images below it do not declare it. |
-| `OME/zarr.json` | a group ([`SeriesGroup`](../conventions.md#type-seriesgroup)) with attributes `{"ome": {"version": "0.5", "series": ["0", "1", ...]}}`, one series per position (one if there is no position loop) |
-| `"<p>/zarr.json"` | for each position `p`: an image ([conventions §4](../conventions.md#4-images)) with `"name": "position <p>"` and one level, the array `"<p>/0"` |
+| `zarr.json` | the root, a group ([`CollectionRoot`](#type-collectionroot)) with attributes `{"ome": {"version": "0.5", "bioformats2raw.layout": 3}}`, with the convention declared ([§1](#1-declaration)). The images below it do not declare it. |
+| `OME/zarr.json` | a group ([`SeriesGroup`](#type-seriesgroup)) with attributes `{"ome": {"version": "0.5", "series": ["0", "1", ...]}}`, one series per position (one if there is no position loop) |
+| `"<p>/zarr.json"` | for each position `p`: an image ([§10](#10-images)) with `"name": "position <p>"` and one level, the array `"<p>/0"` |
 
 <a id="type-nd2array"></a>**`Nd2Array`**, each array's `zarr.json` (`<p>/0/zarr.json`): an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `shape` | array of integer | required | the loops' counts, `uiComp`, then `uiHeight`, `uiWidth` (each only for the axes present) |
 | `data_type` | string | required | `uint8`, `uint16` or `float32`, by `uiBpcInMemory` ([§3](#3-metadata)) |
 | `chunk_grid` | object | required | regular, its chunk shape 1 for `t` and `z`, `uiComp` for `c`, then `h` and `uiWidth`: one frame, or one row block, per chunk. `h` is `uiHeight`, except for uncompressed frames with padded rows (`uiWidthBytes` more than a row), which the profile splits into blocks of `h` rows, a divisor of `uiHeight` that it chooses to keep each chunk's reference within refkv's limits ([§7.3](#73-frames)) |
-| `codecs` | array of object | required | ([conventions §3](../conventions.md#3-arrays)) transpose when `c` is present (frames are interleaved), bytes (with `"endian": "little"` when the data type is larger than 1 byte), and `numcodecs.zlib` if compressed |
+| `codecs` | array of object | required | ([§9](#9-arrays)) transpose when `c` is present (frames are interleaved), bytes (with `"endian": "little"` when the data type is larger than 1 byte), and `numcodecs.zlib` if compressed |
 | `dimension_names` | array of string | required | the **axes**: `t` if there is a time loop (even of count 1), `c` if `uiComp > 1`, `z` if there is a z loop, then `y`, `x` |
 
 **Units and scales** of each image's axes:
@@ -314,8 +339,8 @@ its entries are in [Layout](#layout)):
 | `t` | `period / 1000` when the period is positive, else 1 | `second` when the period is positive, else none |
 | `c` | 1 | none |
 
-**Stage positions:** each image also has a translation ([conventions §4](../conventions.md#4-images), a
-[`Translation`](../conventions.md#type-translation)) placing it
+**Stage positions:** each image also has a translation ([§10](#10-images), a
+[`Translation`](#type-translation)) placing it
 where the stage was, when all of these hold: the image is calibrated;
 every position's stage position is present (with a position loop,
 `dPosX` and `dPosY` of the position loop's `p`-th valid member of
@@ -336,8 +361,8 @@ differences.) The position loop is the one in the flattened list ([§3](#3-metad
 when rule 3 replaces a loop, the replacing node's `Points` are used.
 
 **omero:** every image's `M` has
-`"omero": {"channels": [...]}` (an [`Omero`](../conventions.md#type-omero)), one
-[`OmeroChannel`](../conventions.md#type-omerochannel) per channel (even when there is
+`"omero": {"channels": [...]}` (an [`Omero`](#type-omero)), one
+[`OmeroChannel`](#type-omerochannel) per channel (even when there is
 no `c` axis):
 
 | member | value |
@@ -364,13 +389,13 @@ does not list is missing: its chunks are absent (the fill value).
 
 The root's source metadata `S` is `{"signature": T, "chunks": {...}}`.
 Everything else the file holds is in its bytes, which the hierarchy references at
-`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+`refkv_source/file` ([§13](#13-the-sources-bytes)).
 
 <a id="type-nd2root"></a>**`Nd2Root`**, the root's `S`:
 
 | member | type | presence | value |
 |---|---|---|---|
-| `signature` | [`Text`](../conventions.md#type-text) | required | `T`, the signature chunk's 64 bytes of data up to the first NUL, as a text value |
+| `signature` | [`Text`](#type-text) | required | `T`, the signature chunk's 64 bytes of data up to the first NUL, as a text value |
 | `chunks` | [`Nd2Chunks`](#type-nd2chunks) | required | the decoded chunks of [§5.1](#51-decoded-chunks) that the root keeps |
 
 The chunks are taken in the order of each name's first record in the map
@@ -379,7 +404,7 @@ only when its 16-byte header lies within the file and starts with the
 magic, and its `d` bytes of data (after its name) lie within the file. A
 chunk's name is its bytes up to and including the `!`; where a name is a
 key of `chunks`, it is read by
-[conventions §6](../conventions.md#6-source-metadata-as-json). Of chunks whose
+[§12](#12-source-metadata-as-json). Of chunks whose
 names read alike, the first in map order is the one `chunks` names.
 
 ### 5.1 Decoded chunks
@@ -415,7 +440,7 @@ whose JSON is larger than 16384 bytes, which are in the file's bytes only.
 
 | member | type | presence | value |
 |---|---|---|---|
-| each kept chunk's name, read as a [`Name`](../conventions.md#type-name) ([§5](#5-source-metadata)) | [`Nd2Document`](#type-nd2document) | optional | a chunk that decodes and that the root keeps (above, and **The root's budget**), in map order |
+| each kept chunk's name, read as a [`Name`](#type-name) ([§5](#5-source-metadata)) | [`Nd2Document`](#type-nd2document) | optional | a chunk that decodes and that the root keeps (above, and **The root's budget**), in map order |
 
 **The root's budget.** While the root's `chunks` object (its JSON, with the
 size below) is larger than 65536 bytes, the chunk of the root with the
@@ -492,7 +517,7 @@ object is written below.
 | array of integer | a byte array: its bytes (decoded as one value, however long) |
 | boolean | a bool (type 1): `true` or `false` |
 | string | a string (type 8) that is well-formed |
-| number | an integer (types 2–5, and 7), a JSON integer exact whatever its magnitude ([`Integer`](../conventions.md#type-integer)); a binary64 (type 6), with its exact value, when it is finite and not −0 |
+| number | an integer (types 2–5, and 7), a JSON integer exact whatever its magnitude ([`Integer`](#type-integer)); a binary64 (type 6), with its exact value, when it is finite and not −0 |
 | [`Nd2Tag`](#type-nd2tag) | any other string or binary64 |
 
 <a id="type-nd2pairs"></a>**`Nd2Pairs`**, a JSON array of **pairs**, one per record (or list
@@ -508,7 +533,7 @@ member), in order: each pair is the array `[name, value]`:
 | form | when |
 |---|---|
 | `{"utf16": B}` | a string (type 8) that is not well-formed: `B` is the base64 of its UTF-16LE code units (without the NUL) |
-| `{"float": "NaN"}`, `{"float": "Infinity"}`, `{"float": "-Infinity"}`, `{"float": "-0"}` | a binary64 (type 6) that is not finite or is −0, so that it reads apart from a string, and −0 apart from 0 (which ECMAScript's `JSON.stringify` writes for both; this replaces the latitude of [conventions §6](../conventions.md#6-source-metadata-as-json)) |
+| `{"float": "NaN"}`, `{"float": "Infinity"}`, `{"float": "-Infinity"}`, `{"float": "-0"}` | a binary64 (type 6) that is not finite or is −0, so that it reads apart from a string, and −0 apart from 0 (which ECMAScript's `JSON.stringify` writes for both; this replaces the latitude of [§12](#12-source-metadata-as-json)) |
 
 **Reading back.** A chunk's top level is always an object (pairs there
 are an object, even when their names are all empty). Elsewhere, a
@@ -534,7 +559,7 @@ A value is:
 
 | runtype | and the value | as JSON |
 |---|---|---|
-| `lx_int8` … `lx_int64` or `lx_uint8` … `lx_uint64` | matches `[+-]?[0-9]+` | an integer: its value, a JSON integer exact (as for LV, above), when it is within its runtype's width (`lx_int<N>` from −2^(N−1) to 2^(N−1) − 1, `lx_uint<N>` from 0 to 2^N − 1); any other is the value as a string, which the runtype does not have ([conventions §6](../conventions.md#6-source-metadata-as-json)) |
+| `lx_int8` … `lx_int64` or `lx_uint8` … `lx_uint64` | matches `[+-]?[0-9]+` | an integer: its value, a JSON integer exact (as for LV, above), when it is within its runtype's width (`lx_int<N>` from −2^(N−1) to 2^(N−1) − 1, `lx_uint<N>` from 0 to 2^N − 1); any other is the value as a string, which the runtype does not have ([§12](#12-source-metadata-as-json)) |
 | `double` or `float` | is a decimal ([TIFF §3](tiff.md#3-ome-xml)) | a number: its binary64 value (rounding to nearest), or, when that is not finite or is −0, the tag `{"float": "Infinity"}`, `{"float": "-Infinity"}` or `{"float": "-0"}` |
 | `bool` | is `true` or `false` | `true` or `false`, that word |
 | otherwise | | the value as a string |
@@ -766,4 +791,369 @@ a JSON object:
 | `attributes` | `SLxImageAttributes`'s members as [§3](#3-metadata) reads them (`uiWidth`, `uiHeight`, `uiWidthBytes`, `uiComp`, `uiBpcInMemory`, `uiBpcSignificant`, `eCompression`, `uiTileWidth`, `uiTileHeight`), an absent member at its default; an integer exactly, a number as a number |
 | `loops` | the experiment's loops, flattened by [§3](#3-metadata)'s rules (none without `SLxExperiment`): each `kind` (`t`, `z` or `p`), `count` and `depth`, and a time loop's `period` (ms), a z loop's `step` (µm) and `flip` (whether `dZStep` is negative), or a position loop's `stage`, each valid point's `[dPosX, dPosY]` (µm), an absent coordinate null |
 | `picture` | `SLxPictureMetadata`'s members as [§3](#3-metadata) reads them (`bCalibrated`, `dCalibration`, `dAspect`, `dStgLgCT11` to `dStgLgCT22`, `dXPos`, `dYPos`, `sPicturePlanes`), an absent member at its default or null without one, `sPicturePlanes` `{}` where absent; of its planes, `uiCount` and `sPlaneNew`, plane `a<i>` for each `i` below `uiCount` the file has, with `sDescription`, `uiColor` (modulo 2^32) and `uiCompCount`; null where the chunk or the member is absent |
-| `chunks` | the chunks the IR holds decoded for the source metadata ([§5.1](#51-decoded-chunks)), in the chunk map's order: each `name` (text, [conventions §6](../conventions.md#6-source-metadata-as-json)), `element`, the IR element of its decoding (`lv` or `xml`, [design/source-models/nd2.md](../../design/source-models/nd2.md#elements)), and `records`, the LV records and byte-array bytes its decoding spent (0 for an XML variant) |
+| `chunks` | the chunks the IR holds decoded for the source metadata ([§5.1](#51-decoded-chunks)), in the chunk map's order: each `name` (text, [§12](#12-source-metadata-as-json)), `element`, the IR element of its decoding (`lv` or `xml`, [design/source-models/nd2.md](../../design/source-models/nd2.md#elements)), and `records`, the LV records and byte-array bytes its decoding spent (0 for an XML variant) |
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 8. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's ND2 profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata: in this
+convention none has, so the root alone declares it ([§1](#1-declaration)). The root has, in its
+attributes, the members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the CMO of [§1](#1-declaration) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) | required | the property (below) |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "nd2", "version": N, "source": {"url": "<U>", "size": Z}, "nd2": S}
+```
+
+`N` is the convention's version, and `S` is the root's **source metadata**, an object whose content
+[§5](#5-source-metadata) specifies: what the source's metadata holds, translated by
+[§12](#12-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"nd2"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"nd2"` | object | optional | `S`, the root's source metadata, an [`Nd2Root`](#type-nd2root); present only when `S` has at least one member (it always has `signature` and `chunks`) |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the file |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), which every ND2 input is ([§13](#13-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+format writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is where a convention
+puts the source metadata that grows with the data and the source's values kept as arrays. This
+convention puts neither there: the node has no source metadata and no arrays, so it has no
+`zarr.json`. The references to the source's bytes are under `refkv_source`, as keys that are not
+nodes ([§13](#13-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§10](#10-images)) | the images, and the collection's root and `OME` group |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the root, which declares the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 9. Arrays
+
+Every array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file
+does not contain has no entry (it reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which [§4.3](#43-output) gives |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `0` |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (an image's is an
+[`ImageGroup`](#type-imagegroup), [§10](#10-images)):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | the members this convention gives: the root's a [`CollectionRoot`](#type-collectionroot), with a [`Declaration`](#type-declaration) ([§8](#8-attributes)), and `OME`'s a [`SeriesGroup`](#type-seriesgroup) ([§10](#10-images)) |
+
+This document names its arrays' type, [`Nd2Array`](#type-nd2array), after this one, by the members
+it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape, `codecs` and `dimension_names`); the
+members it does not name are as here.
+
+**Axes.** An image's axes are a subsequence of `t, c, z, y, x`, in that order: `t` (time), `c`
+(channel), `z`, `y`, `x` (space). `y` and `x` are always present; [§4.3](#43-output) says when the
+others are.
+
+**Codecs.** `codecs` is built from these, in the order of their step: at most one codec of each
+step, and always one of step 2.
+
+| step | codec | when |
+|---|---|---|
+| 1 | `{"name": "transpose", "configuration": {"order": [...]}}` | a chunk's bytes hold the channel axis last ("interleaved"). `order` lists the array's axis indices in stored order: every axis except `c` in array order, then `c` |
+| 2 | `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| 2 | `{"name": "bytes", "configuration": {"endian": "little"}}` | a larger data type |
+| 3 | `{"name": "numcodecs.zlib", "configuration": {"level": 1}}` | the bytes are zlib streams (RFC 1950) |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name, zarr-python's own (and its names for numcodecs' codecs):
+
+| codec | whose name | its Python package |
+|---|---|---|
+| `bytes` | zarr-python | zarr-python |
+| `numcodecs.zlib` | zarr-python | zarr-python |
+| `transpose` | zarr-python | zarr-python |
+
+## 10. Images
+
+An image is a group whose `zarr.json` is
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M}}`, where `M` is the OME-NGFF 0.5
+object below, and no other member is allowed: an ND2 image does not declare the convention
+([§1](#1-declaration)). `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "name": "...",
+    "axes": [{"name": "t", "type": "time", "unit": "second"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}]}]
+  }],
+  "omero": {"channels": [...]}
+}
+```
+
+Its types, from the group's document down:
+
+<a id="type-imagegroup"></a>**`ImageGroup`**, an image's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `ome`, an [`OmeImage`](#type-omeimage) |
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`; in this convention every image has it ([§4.3](#43-output), **omero**) |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | optional | present only when the convention gives one: in this convention, always, `"position <p>"` ([§4.3](#43-output)) |
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the image's arrays, in their order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | the pyramid levels, full resolution first: in this convention one, the array `0` |
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"t"`, `"c"`, `"z"`, `"y"` or `"x"` (**Axes**, [§9](#9-arrays)) |
+| `type` | string | required | `"time"` for `t`, `"channel"` for `c`, `"space"` for the others |
+| `unit` | string | optional | an OME-NGFF unit ([§11](#11-units)), only when [§4.3](#43-output) gives one (**Units and scales**) |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | the level's array, `"0"` |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale), followed by a [`Translation`](#type-translation) only where [§4.3](#43-output) gives one (**Stage positions**) |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-translation"></a>**`Translation`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"translation"` |
+| `translation` | array of number | required | one number per axis ([§11](#11-units), **Translations**) |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one per channel, as [§4.3](#43-output) gives them |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | optional | present when [§4.3](#43-output) gives the channel a window: for every data type but `float32` |
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+**A collection.** The ND2 source holds an image per position, laid out as a **bioformats2raw
+collection** (the OME-NGFF 0.5 `bioformats2raw.layout`), whose
+<a id="table-collection"></a>entries are:
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root, which declares the convention ([§8](#8-attributes)) |
+| `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | the list of the images |
+| `<k>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | image `k`, numbered from 0 |
+
+`<k>` is an image's index in decimal (the position `<p>` of [Layout](#layout)). The collection
+always has at least one image ([§4.3](#43-output)).
+
+<a id="type-collectionroot"></a>**`CollectionRoot`**, the root's attributes:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `ome` | object | optional | `{"version": "0.5", "bioformats2raw.layout": 3}`, present when the collection has an image: in this convention, always |
+| `zarr_conventions`, `refkv_zarrified` | | required | a [`Declaration`](#type-declaration) |
+
+<a id="type-seriesgroup"></a>**`SeriesGroup`**, `OME/zarr.json`'s attributes; it declares no convention:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `ome` | object | required | `{"version": "0.5", "series": [...]}`, `series` the images' paths, `"0"`, `"1"`, ..., in order |
+
+## 11. Units
+
+The convention's units are the OME-NGFF units `micrometer` and `second`, which
+[§4.3](#43-output) gives the axes (**Units and scales**); it reads no unit symbol from the source.
+
+**Translations.** Where the convention places an image in space ([§4.3](#43-output), **Stage
+positions**), the translation applies to every level (an ND2 image has one), and is 0 for every
+axis it does not name. A position given for the center of an image of level-0 size `W0 × H0` with x
+and y scales `sx`, `sy` becomes the translation `x = cx − W0 × sx / 2`, `y = cy − H0 × sy / 2`
+(products first).
+
+## 12. Source metadata as JSON
+
+[§5](#5-source-metadata) lists, for the root, the source's fields and how each becomes a member of
+`S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as ND2 names the field, and members appear in the order the
+  section lists them. A field the source does not have is absent (not `null`). The order of an
+  object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a floating-point number | <a id="type-float"></a>`Float` | a number, the source's value converted to binary64 exactly (a binary32 value included); NaN, +∞ and −∞ are the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Zarr fill values are. −0 may be written as `0` or `-0.0`; the two are equal |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | a name taken from the source (a chunk's name) | <a id="type-name"></a>`Name` | a string, read as a text value is but without the tag: UTF-8 if valid, else ISO 8859-1 |
+  | an array of values | `array of T` | an array, in order |
+  | opaque bytes (binary fields and payloads the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+- **Names from the source.** When two names of one object read alike, the first, in the order the
+  convention gives, is kept and the others are left out (their values are not read).
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
+that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
+reviver that turns into a `BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any other number, one with a
+fraction or an exponent among them, stays a binary64); an engine whose `JSON.parse` gives a reviver
+no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. Where the convention reads an integer from decimal text, it reads it within the range ND2
+declares for the value (an XML variant's by its runtype, [§5.1](#51-decoded-chunks)), or, where
+ND2 declares none, within a range the convention sets and says: an integer outside that range is
+no value of the format, and the convention reads it as it reads text that is not a number. An
+integer of the source's binary fields is within its field's width.
+
+These rules apply to values the convention translates from the source's bytes; it copies no JSON
+document of the source.
+
+## 13. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by ND2's own
+specification. Every ND2 input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the
+entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
+size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
+when `Z` is 0.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the file's bytes, whole; present when `Z` is not 0 |
+
+No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins the file
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
+
+These entries are references, not nodes.

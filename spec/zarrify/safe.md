@@ -2,12 +2,12 @@
 
 The Zarr v3 layout of a Sentinel-2 Level-1C or Level-2A product in the SAFE
 format (a `.SAFE` directory, or the `.SAFE.zip` archive of one), and the
-translation of its metadata into JSON. What all of refkv's conventions share
-is in [spec/conventions.md](../conventions.md), cited here as "conventions §n".
-How refkv produces this layout as a reference store is the SAFE profile,
+translation of its metadata into JSON. The rules this convention shares with
+refkv's other conventions are stated in [Part 3](#part-3-the-conventions-general-rules), for it
+alone. How refkv produces this layout as a reference store is the SAFE profile,
 [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `ef81346c-19e8-42ad-93b0-a279ccaf44c1` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `ef81346c-19e8-42ad-93b0-a279ccaf44c1` ·
 Schema: [schema.json](safe/schema.json)
 
 Changes: [changes/safe/](changes/safe/), one file per change.
@@ -17,7 +17,20 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§12](#12-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -44,7 +57,7 @@ object of a `.SAFE` directory that is not empty, or a `.SAFE.zip` file, whole, u
 
 Unlike the other conventions, the hierarchy has no OME-NGFF metadata. It is
 geospatial data, and its target formats are Zarr v3 and the GeoZarr
-conventions of [§5](#5-georeferencing-geozarr). This section extends [conventions §2](../conventions.md#2-attributes) ("Nothing else"): the
+conventions of [§5](#5-georeferencing-geozarr). As [§9](#9-attributes) ("Nothing else") says, the
 attributes of this convention's nodes may hold, besides `zarr_conventions`
 and `refkv_zarrified`, the members that [§5](#5-georeferencing-geozarr) gives them (`proj:code`,
 `proj:wkt2`, `spatial:*` and `multiscales`), and only on the groups that [§5](#5-georeferencing-geozarr)
@@ -52,13 +65,13 @@ names.
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
 | `zarr.json` | group | [`SafeGroup`](#type-safegroup) | the root ([§3](#3-the-hierarchy)); its attributes are a [`SafeRootAttributes`](#type-saferootattributes) ([§5.3](#53-the-root)) |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) or [`SafeGeoCmo`](#type-safegeocmo) | this convention's CMO ([§1](#1-declaration)), then, for Level-2A, the multiscales CMO, then the proj and spatial CMOs ([§5](#5-georeferencing-geozarr)) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safe"`, `version` `0`, `source.url` the input's URL: a `.SAFE` directory's store URL, ending in `/`, or a `.SAFE.zip` file's URL, with `source.size` its size ([§1](#1-declaration)) |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) or [`SafeGeoCmo`](#type-safegeocmo) | this convention's CMO ([§1](#1-declaration)), then, for Level-2A, the multiscales CMO, then the proj and spatial CMOs ([§5](#5-georeferencing-geozarr)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"safe"`, `version` `0`, `source.url` the input's URL: a `.SAFE` directory's store URL, ending in `/`, or a `.SAFE.zip` file's URL, with `source.size` its size ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeRoot`](#type-saferoot) | the root's source metadata: the product's identity ([§6.3](#63-the-source-metadata-node)) |
 | `zarr.json#/attributes/proj:code` | attribute | string | the CRS code ([§5.3](#53-the-root)) |
 | `zarr.json#/attributes/proj:wkt2` | attribute | string | the CRS's WKT2, for a WGS 84 / UTM CRS code ([§5.2](#52-resolution-groups)) |
@@ -76,27 +89,27 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `r<r>m/zarr.json#/attributes/spatial:bbox` | attribute | array of number | the bounding box of resolution `r` ([§5.1](#51-the-grid-of-a-resolution)) |
 | `r<r>m/zarr.json#/attributes/spatial:registration` | attribute | `"pixel"` | [§5.2](#52-resolution-groups) |
 | `r<r>m/<band>/zarr.json` | array | [`SafeArray`](#type-safearray) | a band array, one per band file of resolution `r` ([§4](#4-arrays)) |
-| `r<r>m/<band>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | `[C]`, `C` this convention's CMO ([§1](#1-declaration)) |
-| `r<r>m/<band>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](../conventions.md#type-nodeproperty) | the band's property ([§1](#1-declaration)) |
+| `r<r>m/<band>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C]`, `C` this convention's CMO ([§1](#1-declaration)) |
+| `r<r>m/<band>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](#type-nodeproperty) | the band's property ([§1](#1-declaration)) |
 | `r<r>m/<band>/zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeBand`](#type-safeband) | the band's source metadata ([§6.2](#62-band-arrays)) |
 | `r<r>m/<band>/c/<v>/<u>` | chunk | [`SafeChunk`](#type-safechunk) | the tile `t = v × nx + u` of a band file of one component; every chunk is present ([§4](#4-arrays), [§8.6](#86-chunks)) |
 | `r<r>m/<band>/c/0/<v>/<u>` | chunk | [`SafeChunk`](#type-safechunk) | the tile `t = v × nx + u` of a band file of three components; every chunk is present ([§4](#4-arrays), [§8.6](#86-chunks)) |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata ([§6.3](#63-the-source-metadata-node)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node, when it has source metadata ([§6.3](#63-the-source-metadata-node)) |
 | `refkv_source/zarr.json#/attributes/refkv_zarrified/safe` | attribute | [`SafeListing`](#type-safelisting) | `refkv_source`'s source metadata ([§6.3](#63-the-source-metadata-node)) |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | zip form only: the zip file's bytes, whole ([§6.3](#63-the-source-metadata-node), [conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/objects/<k>` | object | the source range `(i, 0, size)` of the object's url source `i` | directory form only: each object that is not empty, whole ([§6.3](#63-the-source-metadata-node), [§8.7](#87-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | zip form only: the zip file's bytes, whole ([§6.3](#63-the-source-metadata-node), [§12](#12-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | the source range `(i, 0, size)` of the object's url source `i` | directory form only: each object that is not empty, whole ([§6.3](#63-the-source-metadata-node), [§8.7](#87-other-objects), [§12](#12-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<r>` | a resolution `r` of a band file, in metres, in decimal ([§2.5](#25-band-files)); the groups are in ascending order of `r` |
 | `<band>` | a band file's band name ([§2.5](#25-band-files)) |
 | `<v>`, `<u>` | the tile's row `v` (`0 ≤ v < ny`) and column `u` (`0 ≤ u < nx`) in the band file's grid of tiles, in decimal ([§4](#4-arrays)) |
-| `<k>` | an object's key, escaped as [conventions §8](../conventions.md#8-the-sources-bytes) says; it stands for one or more segments |
+| `<k>` | an object's key, escaped as [§12](#12-the-sources-bytes) says; it stands for one or more segments |
 
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with the input's URL (the
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the input's URL (the
 store URL, ending in `/`, of a directory, or the URL of a zip file) and its source
 metadata ([§6.1](#61-values)) as the member `"safe"`. Each band
 array declares it with its own source metadata ([§6.2](#62-band-arrays)), and so does
@@ -111,6 +124,22 @@ array declares it with its own source metadata ([§6.2](#62-band-arrays)), and s
   "description": "The Zarr layout of a Sentinel-2 SAFE source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+this and the other type tables), with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"ef81346c-19e8-42ad-93b0-a279ccaf44c1"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safe-v<N>/spec/zarrify/safe/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safe-v<N>/spec/zarrify/safe.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a Sentinel-2 SAFE source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, its tags and the URLs at each, and what a reader does with a version it
+does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+versions**.
 
 A node's `zarr_conventions` lists the CMOs of the conventions it uses, in
 this order: this convention's, then `multiscales`, `proj` and `spatial`
@@ -281,15 +310,15 @@ Every group's `zarr.json` is
 |---|---|---|---|
 | `zarr_format` | integer | required | `3` |
 | `node_type` | string | required | `"group"` |
-| `attributes` | [`SafeRootAttributes`](#type-saferootattributes), [`SafeResolutionAttributes`](#type-saferesolutionattributes) or object | required | `A` as this document gives it: a `SafeRootAttributes` on the root ([§5.3](#53-the-root)), a `SafeResolutionAttributes` on a resolution group ([§5.2](#52-resolution-groups)), `refkv_source`'s a [`Declaration`](../conventions.md#type-declaration) with its source metadata ([§6.3](#63-the-source-metadata-node)), or `{}` for a group it gives no attributes |
+| `attributes` | [`SafeRootAttributes`](#type-saferootattributes), [`SafeResolutionAttributes`](#type-saferesolutionattributes) or object | required | `A` as this document gives it: a `SafeRootAttributes` on the root ([§5.3](#53-the-root)), a `SafeResolutionAttributes` on a resolution group ([§5.2](#52-resolution-groups)), `refkv_source`'s a [`Declaration`](#type-declaration) with its source metadata ([§6.3](#63-the-source-metadata-node)), or `{}` for a group it gives no attributes |
 
 ## 4. Arrays
 
 A band file of `C` components, precision `p`, image size `W × H` and tile
 size `T × U` is an array whose `zarr.json` is as in
-[conventions §3](../conventions.md#3-arrays), a
+[§10](#10-arrays), a
 <a id="type-safearray"></a>**`SafeArray`**: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) (its `fill_value` 0, as there) with
+[`ArrayDocument`](#type-arraydocument) (its `fill_value` 0, as there) with
 these members:
 
 | member | type | presence | value |
@@ -299,7 +328,7 @@ these members:
 | `chunk_grid` | object | required | regular, its `chunk_shape` `[U, T]` when `C = 1`, and `[3, U, T]` when `C = 3` |
 | `codecs` | array of object | required | `[{"name": "imagecodecs_jpeg2k"}]` when `C = 1`, and `[{"name": "transpose", "configuration": {"order": [1, 2, 0]}}, {"name": "imagecodecs_jpeg2k"}]` when `C = 3` (the codestream decodes to `[y, x, c]`) |
 | `dimension_names` | array of string | required | `["y", "x"]` when `C = 1`, or `["c", "y", "x"]` when `C = 3` |
-| `attributes` | [`Declaration`](../conventions.md#type-declaration) | required | the declaration of [§1](#1-declaration) with the band's source metadata, a [`SafeBand`](#type-safeband) ([§6.2](#62-band-arrays)) |
+| `attributes` | [`Declaration`](#type-declaration) | required | the declaration of [§1](#1-declaration) with the band's source metadata, a [`SafeBand`](#type-safeband) ([§6.2](#62-band-arrays)) |
 
 **Chunks.** The chunk at `<group>/<band>/c/<v>/<u>` (`<group>/<band>/c/0/<v>/<u>`
 when `C = 3`), for `0 ≤ u < nx` and `0 ≤ v < ny`, is the tile `t = v × nx + u`
@@ -461,8 +490,8 @@ The root's attributes are the declaration of [§1](#1-declaration) and the GeoZa
 
 | member | type | presence | value |
 |---|---|---|---|
-| `zarr_conventions` | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) or [`SafeGeoCmo`](#type-safegeocmo) | required | this convention's CMO, then, for a Level-2A product, the multiscales CMO, then the CMOs of `proj` and `spatial` ([§1](#1-declaration)) |
-| `refkv_zarrified` | [`RootProperty`](../conventions.md#type-rootproperty) | required | the declaration's property ([§1](#1-declaration)), its `"safe"` member a [`SafeRoot`](#type-saferoot) |
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) or [`SafeGeoCmo`](#type-safegeocmo) | required | this convention's CMO, then, for a Level-2A product, the multiscales CMO, then the CMOs of `proj` and `spatial` ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) | required | the declaration's property ([§1](#1-declaration)), its `"safe"` member a [`SafeRoot`](#type-saferoot) |
 | `proj:code` | string | required | the CRS code |
 | `proj:wkt2` | string | optional | present, right after `proj:code`, when the CRS code is one of the WGS 84 / UTM zones; as [§5.2](#52-resolution-groups) gives it |
 | `spatial:bbox` | array of number | required | the bounding box of the first resolution group ([§5.1](#51-the-grid-of-a-resolution)), so that a reader finds where the product is without opening a group |
@@ -514,12 +543,12 @@ arrays.
 ### 6.1 Values
 
 The values this section copies from the XML are translated as follows (in
-place of [conventions §6](../conventions.md#6-source-metadata-as-json)'s rules for
+place of [§11](#11-source-metadata-as-json)'s rules for
 binary fields, which do not apply):
 
 | of the XML | in JSON |
 |---|---|
-| an element's **value** | its text ([§2.1](#21-objects)). If it is a **decimal number** (an optional `-` or `+`, one or more digits, optionally `.` and one or more digits, and optionally `e` or `E`, an optional sign and one or more digits), it is a JSON number: an integer when it has neither a fraction nor an exponent (an [`Integer`](../conventions.md#type-integer), exact, when it is from −2^63 to 2^64 − 1, a range this convention sets, since the products' metadata, read without its schemas, declares none; any other is the JSON string of the text, [conventions §6](../conventions.md#6-source-metadata-as-json)), and otherwise its binary64 value (a [`Float`](../conventions.md#type-float), so one that overflows binary64 is `"Infinity"` or `"-Infinity"`). A `+` and leading zeros are not kept. Otherwise the value is the JSON string of the text. Its type is number or string |
+| an element's **value** | its text ([§2.1](#21-objects)). If it is a **decimal number** (an optional `-` or `+`, one or more digits, optionally `.` and one or more digits, and optionally `e` or `E`, an optional sign and one or more digits), it is a JSON number: an integer when it has neither a fraction nor an exponent (an [`Integer`](#type-integer), exact, when it is from −2^63 to 2^64 − 1, a range this convention sets, since the products' metadata, read without its schemas, declares none; any other is the JSON string of the text, [§11](#11-source-metadata-as-json)), and otherwise its binary64 value (a [`Float`](#type-float), so one that overflows binary64 is `"Infinity"` or `"-Infinity"`). A `+` and leading zeros are not kept. Otherwise the value is the JSON string of the text. Its type is number or string |
 | a **measure**, an element with an attribute `unit` | the object `{"value": V, "unit": T}`, a [`SafeMeasure`](#type-safemeasure) |
 | a measure without the attribute `unit` | its value alone |
 | a field that is missing, or found more than once where one is named | absent |
@@ -582,7 +611,7 @@ order, each present only when its value is, a
 | `AOT_QUANTIFICATION_VALUE` | [`SafeMeasure`](#type-safemeasure), number or string | optional | for the band `AOT` (Level-2A): the measure `X/QUANTIFICATION_VALUES_LIST/AOT_QUANTIFICATION_VALUE` |
 | `WVP_QUANTIFICATION_VALUE` | [`SafeMeasure`](#type-safemeasure), number or string | optional | for the band `WVP` (Level-2A): the measure `X/QUANTIFICATION_VALUES_LIST/WVP_QUANTIFICATION_VALUE` |
 | `Scene_Classification_List` | array of [`SafeSceneClassification`](#type-safesceneclassification) | optional | for the band `SCL` (Level-2A): one object per element `X/Scene_Classification_List/Scene_Classification_ID`, in order (and absent when there are more than 64 such elements, or none; a product has 12) |
-| `siz` | [`Base64`](../conventions.md#type-base64) | required | the base64 ([conventions §6](../conventions.md#6-source-metadata-as-json)) of the band file's SIZ marker segment, from its `FF 51` marker to its end, which the chunks replace with their own |
+| `siz` | [`Base64`](#type-base64) | required | the base64 ([§11](#11-source-metadata-as-json)) of the band file's SIZ marker segment, from its `FF 51` marker to its end, which the chunks replace with their own |
 
 <a id="type-safewavelength"></a>**`SafeWavelength`**, present when it has a member:
 
@@ -673,13 +702,13 @@ the values of its children, those present:
 | `SPECIAL_VALUE_INDEX` | number or string | optional | the value of its child `SPECIAL_VALUE_INDEX` |
 
 **`refkv_source`.** Everything else the product holds is in its bytes, which the hierarchy
-references ([conventions §8](../conventions.md#8-the-sources-bytes)): in the directory form, every
+references ([§12](#12-the-sources-bytes)): in the directory form, every
 object that is not empty, band files, XML documents, folder markers and other objects alike, at
 `refkv_source/objects/<k>`, with `k` the object's key escaped as
-[conventions §8](../conventions.md#8-the-sources-bytes) says (the directories between
+[§12](#12-the-sources-bytes) says (the directories between
 `refkv_source` and the objects are not nodes); in the zip form, the zip file, at
 `refkv_source/file`. The group `refkv_source` (the source metadata node of
-[conventions §2](../conventions.md#2-attributes)) is present when its source metadata `S` has a
+[§9](#9-attributes)) is present when its source metadata `S` has a
 member. `S` is the object
 
 ```json
@@ -1103,10 +1132,10 @@ the band files, whose chunks reference only ranges of them, the XML documents, t
 and the other objects) is the entry `refkv_source/objects/<k>`, which references the whole object,
 the range `(i, 0, size)` of its own source. In the zip form there is no such entry:
 `refkv_source/file` references the zip file whole, every entry included, and the root's `source`
-gives its `size` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+gives its `size` ([the convention §12](#12-the-sources-bytes)).
 
 `refkv_source/zarr.json`, when present, is, like the chunks, not among the documents a reader
-fetches when it opens the archive ([conventions §2](../conventions.md#2-attributes)).
+fetches when it opens the archive ([the convention §9](#9-attributes)).
 
 ### 8.8 The source table
 
@@ -1213,3 +1242,270 @@ A band is an object:
 | `base` | where its band file's bytes start: 0 in the directory form, its zip entry's data offset in the zip form |
 | `element` | the IR element that keys its stored array, its `codestream` struct ([spec/stored-array.md §7](../stored-array.md#7-the-formats)) |
 | `codestream` | what the profile read of its codestream ([§8.3](#83-band-files)): `n`, the band file's size; `c0`, where the codestream starts; `siz`, its SIZ marker segment, and `rest`, its main header after SIZ, in hex; `width`, `height`, `tile_w`, `tile_h`, `components`, `precision` and `layers`; `coding`, each component's decomposition levels with each level's precinct exponents `[PPx, PPy]`; and `tiles`, each tile-part's `[offset, Psot]`, in order |
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 9. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
+convention, in an output refkv's profiles write. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): every
+band array does ([§6.2](#62-band-arrays)), and `refkv_source` when it has source metadata
+([§6.3](#63-the-source-metadata-node)). A node that declares it has, in its attributes, the
+members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) or [`SafeGeoCmo`](#type-safegeocmo) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)), followed by the CMOs of the GeoZarr conventions the node uses ([§5](#5-georeferencing-geozarr)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "safe", "version": N, "source": {"url": "<U>"}, "safe": S}
+```
+
+(with `source.size` in the zip form, below), and on any other node `{"safe": S}`. `N` is the
+convention's version, and `S` is the node's **source metadata**, an object whose content
+[§6](#6-source-metadata) specifies: what the product's metadata and listing hold for that node,
+translated by [§11](#11-source-metadata-as-json) and [§6.1](#61-values).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"safe"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"safe"` | [`SafeRoot`](#type-saferoot) | required | `S`, the root's source metadata, which always has the member `HORIZONTAL_CS_CODE` |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"safe"` | [`SafeBand`](#type-safeband) or [`SafeListing`](#type-safelisting) | required | `S`, the node's source metadata, which has at least one member: a band array's is a `SafeBand`, `refkv_source`'s a `SafeListing` |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the source: of the `.SAFE.zip` file in the zip form, and of the `.SAFE` directory's store, ending in `/`, in the directory form |
+| `size` | integer | optional | `Z`, the zip file's size in bytes, after `url`: present in the zip form, a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and absent in the directory form, a store ([§12](#12-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that
+made the hierarchy, so that two conforming producers make equivalent
+hierarchies from the same source. A separate convention records the program, on the root
+only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+convention writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. It declares the convention, with its own source metadata, when it has any
+([§6.3](#63-the-source-metadata-node)). Producers SHOULD store its documents so that a reader
+fetches them only when it opens the node (refkv writes them with the chunks, not with the
+documents read when an archive is opened). The node's `zarr.json` exists only when it has source
+metadata (the product's `empty_dirs`, and its `empty` and `ignored` keys,
+[§12](#12-the-sources-bytes)). The references to the source's bytes are under it too, as keys
+that are not nodes ([§12](#12-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `proj:code`, `proj:wkt2`, `spatial:*`, `multiscales` | the GeoZarr members of the zarr-conventions `proj`, `spatial` and `multiscales` conventions ([§5](#5-georeferencing-geozarr)) | the root and the resolution groups, as [§5](#5-georeferencing-geozarr) gives them, which list their CMOs in `zarr_conventions`, after the convention's own on a node that declares the convention |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention, and nodes that hold the GeoZarr members above |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 10. Arrays
+
+Every array's `zarr.json` is the JSON object below, a band's [`SafeArray`](#type-safearray)
+([§4](#4-arrays)):
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {...}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. Every chunk of a band
+array is present ([§4](#4-arrays)).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which the convention gives ([§4](#4-arrays)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `0` |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | a [`Declaration`](#type-declaration), with the band's source metadata ([§9](#9-attributes)) |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (the convention's groups
+are [`SafeGroup`](#type-safegroup)s, [§3](#3-the-hierarchy)):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or the members the convention gives: a [`Declaration`](#type-declaration) when the group declares the convention ([§9](#9-attributes)) |
+
+`SafeArray` names the members it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape,
+`codecs`, `dimension_names` and `attributes`); the members it does not name are as here.
+
+**Axes.** A band's axes are a subsequence of `t, c, z, y, x`, in that order: `c` (channel), `y`,
+`x` (space). `y` and `x` are always present; `c` is present when the band file has 3 components
+([§4](#4-arrays)).
+
+**Codecs.** `codecs` is built from these, in the order of their step: at most one codec of each
+step, and always one of step 3.
+
+| step | codec | when |
+|---|---|---|
+| 1 | `{"name": "transpose", "configuration": {"order": [...]}}` | a chunk's bytes hold the channel axis last ("interleaved"). `order` lists the array's axis indices in stored order: every axis except `c` in array order, then `c` |
+| 3 | `{"name": "imagecodecs_jpeg2k"}` | JPEG 2000: one codestream per chunk, decoding to the chunk's `[y, x]`, or, when interleaved, to `[y, x, c]`, after which `transpose` applies |
+
+**Codec names.** Every codec the convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, or imagecodecs-zarr's. This table lists them, one row per codec, by
+name:
+
+| codec | whose name | its Python package |
+|---|---|---|
+| `imagecodecs_jpeg2k` | imagecodecs-zarr | imagecodecs-zarr |
+| `transpose` | zarr-python | zarr-python |
+
+refkv's Python package's `images` extra installs imagecodecs-zarr.
+
+JPEG 2000 decoding follows OpenJPEG, as imagecodecs does: a 3-component codestream whose
+first component is at full resolution and whose other two are subsampled holds YCbCr, and
+decodes to RGB.
+
+## 11. Source metadata as JSON
+
+The convention's "Source metadata" section ([§6](#6-source-metadata)) lists, for each node, the
+source's fields and how each becomes a member of `S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as the format's own specification names the field (an
+  XML element's local name, [§2.1](#21-objects)), and members appear in the order the section
+  lists them. A field the source does not have is absent (not `null`). The order of an object's
+  members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says ([§6.1](#61-values) gives which kind an
+  XML value is); the convention's tables name these types:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a floating-point number | <a id="type-float"></a>`Float` | a number, the source's value converted to binary64 ([§6.1](#61-values)); NaN, +∞ and −∞ are the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Zarr fill values are. −0 may be written as `0` or `-0.0`; the two are equal |
+  | an array of values | `array of T` | an array, in order |
+  | opaque bytes (binary fields and payloads the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
+
+Producers compare these as JSON values: numbers by their values (an integer
+exactly, every digit), strings by their characters
+([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64
+value holds, so a consumer that needs its exact value parses integers as
+big integers. In JavaScript, `JSON.parse` with a reviver that turns into a
+`BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any
+other number, one with a fraction or an exponent among them, stays a
+binary64); an engine whose `JSON.parse` gives a reviver no source text needs
+a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. The convention reads an integer from decimal text within a range it sets and says, from
+−2^63 to 2^64 − 1 ([§6.1](#61-values)), since the products' metadata, read without its schemas,
+declares none: an integer outside that range is no value of the format, and the convention reads
+it as it reads text that is not a number.
+
+## 12. The source's bytes
+
+The convention's hierarchy references the bytes it was made from, under `refkv_source`, and
+records nothing of how a producer read them: no structure of the source beyond what the
+convention presents. A reader that wants a value the hierarchy does not present reads it from
+those bytes, by the format's own specification. Which entries hold them depends on the input
+([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)):
+
+- **The zip form**, a file. The entry `refkv_source/file` is a reference whose single range is
+  `(0, 0, Z)`, the whole file, `Z` its size, and the root's [`Source`](#type-source) has the
+  member `size`, `Z`. There is no such entry when `Z` is 0.
+- **The directory form**, a store. Every object whose size `s` is not 0, and that no other entry
+  of the hierarchy references whole (by a range of that object from 0, of `s` bytes), is the
+  entry `refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single range
+  is the whole object: every object that is not empty, since no chunk references a band file
+  whole ([§8.7](#87-other-objects)). The keys of the objects of size 0 are the member `empty` of
+  `refkv_source`'s source metadata ([§9](#9-attributes)), and the keys the listing ignores and
+  records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in
+  ascending order of their UTF-8 bytes, and each present only when it is not empty. So every
+  object of the store is referenced whole, in one range, by an entry, or named in `empty`, and
+  the listing is recovered from the hierarchy.
+
+The zip form is an archive of entries, and still a file: its bytes are `refkv_source/file`, and
+the names its listing ignores and records are `refkv_source`'s `ignored`, as a store's are
+([§8.4](#84-the-zip-form)). The convention records more of its listing beside them, in both
+forms: the product's empty directories, `empty_dirs` ([§6.3](#63-the-source-metadata-node)).
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§9](#9-attributes)), present when it has source metadata: at least its `empty_dirs`, `empty` or `ignored` member when one is present |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the zip form: the file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | the directory form: an object of the store that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a
+key under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or
+`.zgroup` followed by any number (zero included) of `~`, one `~` is appended to it. So
+`zarr.json` is kept at `refkv_source/objects/zarr.json~`, `a/.zgroup` at
+`refkv_source/objects/a/.zgroup~`, and `zarr.json~` at `refkv_source/objects/zarr.json~~`. The
+escape is one to one: a key whose last segment is one of these names followed by at least one
+`~` is the object's key with one `~` removed, and every other key is the object's. No Zarr v3 or
+Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens one at
+`refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name, an object of a store replaced. The source table pins each of
+these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
+and its strong ETag when every response gave the same one ([spec/zarrify.md
+§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
+size pin does not tell apart two objects of one size. **An object pinned by its size alone and
+replaced by another of the same size is detected only in an archive made with checksums**
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
+that entry whole checks the whole file, or object, against the bytes the archive was made from,
+which a size pin does not, and which no ETag gives for a local file or for a server that sends none.
+refkv's `refkv.build.read_source`, which re-parses the zip form's file for what the convention does
+not present, compares the file's size with the one the root records. To detect such a replacement,
+make the archive with checksums.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it rejects the input; the convention's nodes, the root, its resolution groups and their
+band arrays ([§3](#3-the-hierarchy)), are never there.

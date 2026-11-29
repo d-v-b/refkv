@@ -1,40 +1,53 @@
 # NumPy
 
 The Zarr layout of a NumPy file: a `.npy` file, which holds one array, or a `.npz`
-archive, a ZIP file of `.npy` members such as `np.savez` and `np.savez_compressed` write. What all of refkv's
-conventions share is in [spec/conventions.md](../conventions.md), cited here as
-"conventions §n". How refkv produces this layout as a reference store, and which files it
+archive, a ZIP file of `.npy` members such as `np.savez` and `np.savez_compressed` write. The rules this convention
+shares with refkv's other conventions are stated in
+[Part 3](#part-3-the-conventions-general-rules), for it alone. How refkv produces this layout as a reference store, and which files it
 accepts, is the NumPy profile, [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `62b1d1ba-8eb3-465c-a333-75e096fce519` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `62b1d1ba-8eb3-465c-a333-75e096fce519` ·
 Schema: [schema.json](npy/schema.json)
 
 Changes: [changes/npy/](changes/npy/), one file per change.
 
 Added 2026-10-30.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 Like MP3 and HDF5, NumPy's arrays are not images: the hierarchy holds each array as a plain
 Zarr array, with no OME-NGFF metadata. The values stay in the file; each chunk is a range of
 it, or, for a member that `np.savez_compressed` deflated, the member's deflate stream as a gzip
 member.
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§13](#13-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)): no `ome` member, since the hierarchy is not an image |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"npy"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)): no `ome` member, since the hierarchy is not an image |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"npy"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/npy` | attribute | [`NpyRoot`](#type-npyroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<name>/zarr.json` | array | [`NpyArray`](#type-npyarray) | an array ([§4.3](#43-the-arrays)): `array` for a `.npy` file, each presented member for a `.npz` archive ([§4.2](#42-an-npz-archive)) |
 | `<name>/c/<coords>`, `<name>/c` | chunk | [`NpyChunk`](#type-npychunk) | every chunk of the array ([§8.4](#84-chunks)); `<name>/c` for an array of rank 0 |
-| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](../conventions.md#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
 |---|---|
@@ -44,7 +57,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with its source
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"npy"`. Its CMO is:
 
 ```json
@@ -56,6 +69,22 @@ metadata of [§5.1](#51-the-root) as the member `"npy"`. Its CMO is:
   "description": "The Zarr layout of a NumPy source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+this and the other type tables), with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"62b1d1ba-8eb3-465c-a333-75e096fce519"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-npy-v<N>/spec/zarrify/npy/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-npy-v<N>/spec/zarrify/npy.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a NumPy source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, its tags and the URLs at each, and what a reader does with a version it
+does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+versions**.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and nothing else: there is
 no `ome` member, since the hierarchy is not an image. The arrays have no attributes.
@@ -112,8 +141,8 @@ Python: `(3,)`.
 `shape`, each once, in any order:
 
 - `fortran_order` is `True` or `False`;
-- `shape` is a tuple of integers, the array's size along each of its axes, at most 64 of them
-  (NumPy's limit);
+- `shape` is a tuple of integers, the array's size along each of its axes, each from 0 to
+  2^64 − 1, at most 64 of them (NumPy's limit);
 - `descr` is a **type string** ([§3](#3-data-types)), or a list of **fields**, a structured
   data type: each field a tuple `(name, descr)`, `name` a string and `descr` a type string or
   a list of fields.
@@ -194,7 +223,7 @@ type with a trailing axis (`|S<n>` and `|V<n>`) adds `n` to the end of both: an 
 bytes are its last, fastest axis whatever the order.
 
 <a id="type-npyarray"></a>**`NpyArray`**, an array's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -223,11 +252,11 @@ zarr-python, numcodecs or imagecodecs drops a prefix of more than a checksum's 4
 
 ## 5. Source metadata
 
-The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes)) is an
+The root's source metadata `S` ([§9](#9-attributes)) is an
 [`NpyRoot`](#type-npyroot), translated by
-[conventions §6](../conventions.md#6-source-metadata-as-json). Everything the file holds is
+[§11](#11-source-metadata-as-json). Everything the file holds is
 in its bytes, which the hierarchy references at `refkv_source/file`
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§13](#13-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -253,7 +282,7 @@ in its bytes, which the hierarchy references at `refkv_source/file`
 
 | member | type | presence | value |
 |---|---|---|---|
-| `name` | [`Text`](../conventions.md#type-text) | required | its file name |
+| `name` | [`Text`](#type-text) | required | its file name |
 | `method` | integer | required | its compression method (0 stored, 8 deflated) |
 | `size` | integer | required | its size, uncompressed |
 | `compressed_size` | integer | required | its size as stored |
@@ -417,7 +446,7 @@ whatever its size. Besides:
 
 A stored array's data is `B` contiguous bytes at offset `v`, its elements in the order of its
 stored shape ([the convention §4.3](#43-the-arrays)), C order. Every chunk of the array is
-present. The data is cut as [conventions §7](../conventions.md#7-source-values-as-arrays)
+present. The data is cut as [the convention §12](#12-source-values-as-arrays)
 cuts contiguous values of the stored shape (the trailing axis included, with the element its
 byte), with the **chunk limit 2^20 bytes** (1 MiB); the chunk shape along each axis is the
 cut's, put in the array's axis order. An array of rank 0 is one chunk, `<name>/c`, the range
@@ -425,7 +454,7 @@ cut's, put in the array's axis order. An array of rank 0 is one chunk, `<name>/c
 
 <a id="type-npychunk"></a>**`NpyChunk`**, the chunk that starts `o` bytes into the data and
 holds `l` of its bytes, padded with `p` zero bytes
-([conventions §7](../conventions.md#7-source-values-as-arrays); `p` is 0 but for an edge chunk
+([the convention §12](#12-source-values-as-arrays); `p` is 0 but for an edge chunk
 along the cut axis):
 
 | part | range | presence | value |
@@ -433,7 +462,7 @@ along the cut axis):
 | the values | source range `(0, v + o, l)` | required | the chunk's bytes in the file |
 | the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the output's **zero data source** ([spec/zarrify.md §1.2](../zarrify.md#12-input)), which holds as many zero bytes as the most padding any reference of the output holds |
 
-Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk (its
+Where [the convention §12](#12-source-values-as-arrays) copies the chunk (its
 reference, with the padding as a literal range, would not fit in a payload), it is instead
 `bytes`: the `l` bytes and the `p` zero bytes. The output's source table is source 0,
 followed by the zero data source when a reference is padded.
@@ -452,7 +481,7 @@ never copied: its literals are 18 bytes. With `B = 0` it has none.
 | the gzip trailer | literal | required | the member's CRC-32 (the central directory's), then `us` modulo 2^32, each a `u32` |
 
 The archive has no other entries than the root's and the arrays' `zarr.json`, the arrays'
-chunks, and the reference to the file's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)).
+chunks, and the reference to the file's bytes ([the convention §13](#13-the-sources-bytes)).
 
 ### 8.5 Summary
 
@@ -504,3 +533,258 @@ The parser still decides which members are presented and at which path
 ([§8.3](#83-the-archive)), and gives the `data` element a form that names its data type
 ([design/source-models/npy.md](../../design/source-models/npy.md)): both are in the IR and the
 source metadata as before.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 9. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
+convention, in an output refkv's profiles write. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below); in
+this convention no other node has any, so the root alone declares it. It has, in its attributes,
+the members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) | required | the property (below) |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "npy", "version": N, "source": {"url": "<U>", "size": Z}, "npy": S}
+```
+
+`N` is the convention's version, and `S` is the root's **source metadata**, an object whose
+content [§5](#5-source-metadata) specifies: what the file's NPY headers, or the archive's central
+directory, hold, translated by [§11](#11-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"npy"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"npy"` | [`NpyRoot`](#type-npyroot) | required | `S`, the root's source metadata, which always has at least one member |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the file |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url`: the input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§13](#13-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that
+made the hierarchy, so that two conforming producers make equivalent
+hierarchies from the same source. A separate convention records the program, on the root
+only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else ([§1](#1-declaration)); that layout is what
+a producer of the convention writes. A reader ignores the members it does not know, and the
+convention's JSON Schema accepts them without checking them.
+
+**The source metadata node.** The convention has no metadata that grows with the data, and keeps
+no source value as an array, so the group `refkv_source`, the source metadata node, has no
+source metadata and no arrays, and no `zarr.json`. The reference to the source's bytes is under
+it, as a key that is not a node ([§13](#13-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the root |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 10. Arrays
+
+Every array's `zarr.json` is an [`NpyArray`](#type-npyarray) ([§4.3](#43-the-arrays)), an
+`ArrayDocument`:
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...` (`<array path>/c` for an
+array of rank 0). A chunk whose data the file does not contain has no entry (it reads as the fill
+value): only an array of size 0 has none ([§3](#3-data-types)).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which the convention gives ([§3](#3-data-types)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | the data type's zero ([§3](#3-data-types)) |
+| `codecs` | array of object | required | the codecs [§4.3](#43-the-arrays) gives, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (`dim_0`, `dim_1`, …, then `byte` for a trailing axis, [§4.3](#43-the-arrays)) |
+| `attributes` | object | required | `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | the members the convention gives: the root's, a [`Declaration`](#type-declaration) ([§9](#9-attributes)) |
+
+`NpyArray` names the members it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape,
+`fill_value`, `codecs`, `dimension_names` and `attributes`); the members it does not name are as
+here.
+
+**Codec names.** Every codec the convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, or refkv's own, which are named `refkv.<codec>`. This table lists them,
+one row per codec, by name:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `gzip` | zarr-python | zarr-python |  |
+| `refkv.skip` | refkv | refkv | [§4.4](#44-the-refkvskip-codec) |
+| `transpose` | zarr-python | zarr-python |  |
+
+refkv names a codec of its own only where none of the others decodes the chunks as the convention
+says: no codec of the others drops the NPY header a deflated `.npz` member inflates to. refkv's
+Python package provides its own codecs to zarr-python through the `zarr.codecs` entry points.
+
+## 11. Source metadata as JSON
+
+[§5](#5-source-metadata) lists the source's fields and how each becomes a member of `S`. Unless it
+says otherwise:
+
+- **Names.** A field's member is named as the NPY format and the ZIP format name the field, and
+  members appear in the order the section lists them. A field the source does not have is absent
+  (not `null`). The order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | an array of values | `array of T` | an array, in order |
+
+- **Text values.** If a text's bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64
+value holds, so a consumer that needs its exact value parses integers as
+big integers. In JavaScript, `JSON.parse` with a reviver that turns into a
+`BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any
+other number, one with a fraction or an exponent among them, stays a
+binary64); an engine whose `JSON.parse` gives a reviver no source text needs
+a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. Where the convention reads an integer from decimal text (a header's `shape`), it reads it
+within the range the NPY format declares for the value, or, where it declares none, within a range
+the convention sets and says: an integer outside that range is no value of the format, and the
+convention reads it as it reads text that is not a number. The NPY format declares none for a size
+of `shape`, and the convention's is 0 to 2^64 − 1 ([§2](#2-the-npy-format)): a size of 2^64 or more,
+like a size that is not an integer, rejects the input. An integer of the source's binary
+fields is within its field's width.
+
+These rules apply to values the convention translates from the source's bytes; it copies no JSON
+document of the source.
+
+## 12. Source values as arrays
+
+This convention keeps no source value as an array of `refkv_source`, but a stored array's data is
+cut as contiguous values are ([§8.4](#84-chunks)), of its stored shape, the trailing axis
+included, with the chunk limit `L` = 2^20 bytes:
+
+- <a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose
+  elements of `e` bytes the source holds contiguously in row-major order) are cut so that no chunk
+  holds more than `L` bytes and none lies outside the array. With `s_j = e × S[j+1] × … × S[r−1]`,
+  the bytes of one index along axis `j`, an axis `j` with `s_j ≤ L` and `n = S[j]` is cut into
+  `k = ceil(n / floor(L / s_j))` chunks, or rather, among the counts `q = k`, …, `min(2k, n)` (each
+  with chunks of `c = ceil(n / q)` indices and the edge padding `(ceil(n / c) × c − n) × s_j`
+  bytes), the first whose padding is at most 1024 bytes, or, if none is, the one with the least
+  padding (the first of equals), when that padding is at most 64512 bytes (2^16 − 2^10) and, times
+  the number of edge chunks (`S[0] × … × S[j−1]`), at most 2^20 bytes or 1/64 of the array's bytes
+  (`floor(e × S[0] × … × S[r−1] / 64)`), whichever is larger. The cut axis `a` is the first `j`
+  with `s_j ≤ L` (`e` is at most `L`) that some such count fits, or the last axis, with `k` chunks,
+  if none does. The chunk shape is 1 along the axes before `a`, `c` along `a` and `S[j]` along
+  those after, and the grid has `ceil(n / c)` chunks along `a`. The chunk at
+  `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
+  `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
+  when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
+  reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+  chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
+  data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is
+  copied all the same when the reference, with the literal, would not fit.) An array of rank 0 is
+  one chunk; an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
+
+What each chunk holds is these bytes. A producer references them in the source where it can, and
+copies them where it must.
+
+## 13. The source's bytes
+
+The convention's hierarchy references the bytes it was made from, under `refkv_source`, and
+records nothing of how a producer read them: no structure of the source beyond what the
+convention presents. A reader that wants a value the hierarchy does not present reads it from
+those bytes, by the NPY and ZIP formats. The input is a file
+([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry `refkv_source/file` is a reference
+whose single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
+[`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z` is 0.
+
+A `.npz` archive, an archive of entries, is a file: its bytes are `refkv_source/file`, and its
+members are in the root's source metadata ([§5.1](#51-the-root)).
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the file's bytes, whole; present when `Z` is not 0 |
+
+No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins the file
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
+
+These entries are references, not nodes. No node of the presented hierarchy is at `refkv_source`
+or below it: a member whose name would be `refkv_source` is not presented, its reason `reserved`
+([§4.2](#42-an-npz-archive)).

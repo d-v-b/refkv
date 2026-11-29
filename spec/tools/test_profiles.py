@@ -16,7 +16,7 @@ def test_the_derived_files_are_current():
 
 def test_every_profile_has_its_documents():
     """Each entry has its convention document, whose header states the registry's version and
-    UUID, with its schema and (a profile's) its Part 2, whose profile heading is numbered after
+    UUID, with its schema and (a profile's) its Part 2, the profile, whose heading is numbered after
     Part 1; a profile has its rules schema and fixtures."""
     for e in profiles.load():
         doc = ROOT / "spec" / "zarrify" / f"{e['name']}.md"
@@ -24,9 +24,9 @@ def test_every_profile_has_its_documents():
         assert re.search(rf"^Convention version: {e['version']} .*UUID: `{e['uuid']}`", text, re.MULTILINE), doc
         assert (ROOT / "spec" / "zarrify" / e["name"] / "schema.json").is_file(), doc
         if e["kind"] == "layout":
-            assert "# Part 2" not in text, doc
+            assert "# Part 2. The profile" not in text, doc
             continue
-        part1 = text[: text.index("\n# Part 2")]
+        part1 = text[: text.index("\n# Part 2. The profile")]
         last = max(int(n) for n in re.findall(r"^## (\d+)\. ", part1, re.MULTILINE))
         assert profiles.profile_heading(e)[0] == str(last + 1), doc
         assert (ROOT / "rust" / "refkv-ir" / "schema" / f"{e['name']}.json").is_file(), doc

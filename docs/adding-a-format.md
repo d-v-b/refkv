@@ -328,7 +328,8 @@ the payload limit ([precomputed](../spec/zarrify/precomputed.md)).
 
 ## 4. Write the document
 
-`spec/zarrify/<p>.md` has two parts ([conventions §11](../spec/conventions.md#11-format-documents)).
+`spec/zarrify/<p>.md` has three parts (a dataset layout's, two: [docs/format-documents.md §1](format-documents.md#1-parts)),
+and reads alone: it includes nothing from another file.
 [nrrd.md](../spec/zarrify/nrrd.md) and [mrc.md](../spec/zarrify/mrc.md) are
 good models.
 
@@ -357,10 +358,16 @@ good models.
   - the checks, "in this order", each with its message;
   - chunks and the source table;
   - the summary line both implementations print.
+- **Part 3, the convention's general rules:** those of the rules every convention may follow
+  (attributes, arrays, images, units, source metadata as JSON, source values as arrays, the
+  source's bytes, dataset layouts, coded streams) that the format's output follows, numbered after
+  Part 2 and written for this format alone, with the shared type tables under their usual anchors.
+  Copy them from a model document's Part 3 and adapt each to the format; `spec/conventions.md`
+  lists, for each rule, the documents that state it.
 
 Name type tables `<P>…` (`NrrdRoot`, `FitsHdu`), each with an
 `<a id="type-…">` anchor. Every section reference is a link, never a bare
-"§n" ([conventions §11](../spec/conventions.md#11-format-documents)); `just
+"§n" ([docs/format-documents.md](format-documents.md)); `just
 sections` fails CI on one. Cite other standards with their name, as in "ITU-T
 H.265 §7.4.2".
 
@@ -522,14 +529,16 @@ reaches:
 - the wasm export, for the browser;
 - a section in the profile's own document, as
   [precomputed §6](../spec/zarrify/precomputed.md#6-the-codec-refkvprecomputed) is, or, for a
-  codec several profiles share, in `spec/conventions.md`, as
-  [`refkv.stream`](../spec/conventions.md#10-coded-streams) is.
+  codec several profiles share, in each of their documents, as `refkv.stream` is in each
+  document's section **Coded streams**.
 
-Every codec an archive may name, refkv's own or another package's, is a row of the table of codec
-names in [conventions §3](../spec/conventions.md#3-arrays), sorted by name; a codec the profile
-decodes chunks with also gets a row of that section's codec table. `spec/tools/test_codecs.py` fails
-when the Rust core writes a codec name the table lacks, or when refkv's `zarr.codecs` entry points
-and the table's codecs of the package refkv differ.
+Every codec an archive of the format may name, refkv's own or another package's, is a row of the
+table of codec names in the document's section **Arrays**, sorted by name; a codec the profile
+decodes chunks with also gets a row of that section's table of codecs and their JSON forms.
+`spec/tools/test_codecs.py` fails when the Rust core writes a codec name no document's table has,
+when two documents give a codec different packages, when a document names a codec its own table
+lacks, or when refkv's `zarr.codecs` entry points and the tables' codecs of the package refkv
+differ.
 
 Make each chunk self-describing. FITS puts every tile's parameters in a
 literal prefix, so "the decoder never needs the chunk's position". For a
