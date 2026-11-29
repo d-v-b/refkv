@@ -95,6 +95,26 @@ def test_records_what_it_did_not_read():
     assert summary["others"] == 1
 
 
+def test_references_every_object_no_instance_references(tmp_path):
+    """Every object no instance's hierarchy references whole (a rejected file, an object that is not
+    one) is referenced at `refkv_source/objects/<k>`, an empty one is named in `refkv_source`'s
+    `empty`, and an accepted file's bytes are its instance's `refkv_source/file`
+    (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    for f in (SERIES / "slices").iterdir():
+        (tmp_path / f.name).write_bytes(f.read_bytes())
+    (tmp_path / "empty.bin").write_bytes(b"")
+    store = zarrify(f"{tmp_path}/", url=URL)
+    kept = {k for k in store.mapping if k.startswith("refkv_source/objects/")}
+    assert kept == {"refkv_source/objects/broken.dcm", "refkv_source/objects/notes.txt"}
+    for k in kept:
+        [r] = store.mapping[k].parts if hasattr(store.mapping[k], "parts") else [store.mapping[k]]
+        name = k.removeprefix("refkv_source/objects/")
+        assert (store.sources[r.source].url, r.offset, r.length) == (URL + name, 0, (tmp_path / name).stat().st_size)
+    assert json.loads(store.mapping["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["dicom"] == \
+        {"empty": ["empty.bin"]}
+    assert sum(k.endswith("/refkv_source/file") for k in store.mapping) == 5
+
+
 def test_groups_files_by_series_and_keeps_a_single_file_as_it_is():
     root, _ = joined("two_series")
     assert [at(s, "kind") for s in sequence(own(root)["series"])] == ["stack", "single"]
@@ -157,4 +177,6 @@ def test_chooses_the_form_for_a_store_of_dcm_files():
         assert root["shape"] == [5, 4, 6]
         reference = store.mapping["1.2.3.4/0/c/0/0/0"]
         assert not isinstance(reference, bytes)
-        assert sorted(s.url for s in store.sources if s.url) == [f"{URL}{k}.dcm" for k in "abcde"]
+        # the files, and the objects no instance references (a rejected file, an object that is not one)
+        assert sorted(s.url for s in store.sources if s.url) == \
+            sorted([f"{URL}{k}.dcm" for k in "abcde"] + [f"{URL}broken.dcm", f"{URL}notes.txt"])

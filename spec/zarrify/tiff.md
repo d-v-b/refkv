@@ -38,9 +38,9 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json#/attributes/refkv_zarrified/tiff` | attribute | [`TiffRoot`](#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
 | `<L>/zarr.json` | array | [`TiffArray`](#type-tiffarray) | level `L` ([§4.2](#42-pyramid-levels), [§4.4](#44-arrays)); as a [`ShardedArray`](../zarrify.md#type-shardedarray) when the level shards its strips ([§4.5](#45-strips)) |
 | `<L>/c/<coords>` | chunk | [`TiffChunk`](#type-tiffchunk) | a tile or strip of a plane of level `L`, present when its byte count is more than 0 ([§4.4](#44-arrays), **Chunks**; [§7.3](#73-chunks)); of a level that shards its strips, a [`Shard`](../zarrify.md#type-shard) of them, present when one of them is |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of an input read as a store ([§7.4](#74-several-files)), when it has source metadata: `{"empty": E, "ignored": I}`, each member only when not empty ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of an input read as a store ([§7.4](#74-several-files)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 | `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a file input's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of an input read as a store, each file read, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of an input read as a store, each file read whose size is not 0 and that no other entry references whole, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|

@@ -41,8 +41,8 @@ images of [§4](#4-the-images):
 | `<s>/<l>/c/<coords>` | chunk | [`VsiTileChunk`](#type-vsitilechunk) | each tile inside its level ([§4.1](#41-the-pyramid)); a tile the directory lacks, or outside its level, has none |
 | `<f>/0/zarr.json` | array | [`VsiIfdArray`](#type-vsiifdarray) | an IFD image's one array ([§4.3](#43-the-macro-image)) |
 | `<f>/0/c/<origin>` | chunk | [`VsiIfdChunk`](#type-vsiifdchunk) | its one chunk ([§4.3](#43-the-macro-image)) |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata: `{"empty": E, "ignored": I}`, each member only when not empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention has no arrays of its own under `refkv_source` |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | each object read, the `.vsi` file and the tile files ([§9](#9-vsi-profile)), whose size is not 0, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata: `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention has no arrays of its own under `refkv_source` |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | each object read, the `.vsi` file and the tile files ([§9](#9-vsi-profile)), whose size is not 0 and that no other entry references whole, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|

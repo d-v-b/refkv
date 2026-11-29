@@ -32,18 +32,21 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-hierarchy)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safetensors"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"safetensors"`, `version` `0`, `source.url` the file's URL and `source.size` its size, or, for the store form ([§9](#9-the-store-form)), the store's URL alone |
 | `zarr.json#/attributes/refkv_zarrified/safetensors` | attribute | [`SafetensorsRoot`](#type-safetensorsroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<group>/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes `{}` | a group that holds tensors whose names have a `/` ([§4.1](#41-paths)) |
 | `<path>/zarr.json` | array | [`SafetensorsArray`](#type-safetensorsarray) | a presented tensor ([§4.2](#42-the-arrays)) |
 | `<path>/c/<coords>`, `<path>/c` | chunk | [`SafetensorsChunk`](#type-safetensorschunk) | every chunk of the tensor ([§8.3](#83-chunks)); `<path>/c` for a tensor of rank 0 |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole ([conventions §8](../conventions.md#8-the-sources-bytes)); a file's only |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the store form's ([§9.4](#94-chunks-and-sources)), when the store has an empty object or an ignored key: its source metadata `{"empty": E, "ignored": I}`, each member only when it is not empty |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | the store form's: each object that is not empty, whole, at its key `<k>` escaped ([conventions §8](../conventions.md#8-the-sources-bytes)), every shard among them |
 
 | placeholder | value |
 |---|---|
 | `<path>` | a presented tensor's path, its name ([§4.1](#41-paths)) |
 | `<group>` | a proper prefix of a presented tensor's path that ends before one of its `/` |
 | `<coords>` | the chunk's coordinates along the tensor's axes, in decimal, one key segment each |
+| `<k>` | an object's key of the store form, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
@@ -492,9 +495,9 @@ never read.
 
 A presented shard's tensors are cut into chunks as [§8.3](#83-chunks) cuts a file's, each chunk a
 range of the shard's object (its offsets the file form's), its padding a range of the output's zero
-data source; no chunk is copied. Every object of the store that is not empty (a shard, presented
-or not, whose header no chunk references; an index or a configuration; and every other file, such
-as a tokenizer, a README or code) is referenced whole at `refkv_source/objects/<k>`, and the keys
+data source; no chunk is copied. Every object of the store that is not empty (every shard,
+presented or not, since no chunk references a shard whole; an index or a configuration; and every
+other file, such as a tokenizer, a README or code) is referenced whole at `refkv_source/objects/<k>`, and the keys
 of the empty objects and of those the listing ignored are the members `empty` and `ignored` of
 `refkv_source`'s source metadata, which then declares the convention, each only when it is not
 empty ([conventions §8](../conventions.md#8-the-sources-bytes)). As the

@@ -52,7 +52,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 The root declares the convention
 ([conventions §11.2](../conventions.md#112-declaration)), with the source
-metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` has no source metadata. Its CMO is:
+metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` has no source metadata but in the store form ([§9.3](#93-source-metadata)). Its CMO is:
 
 ```json
 {
@@ -1380,7 +1380,12 @@ URL and `S` a [`DicomStore`](#type-dicomstore). Each series's group, at its path
 [`DicomSeries`](#type-dicomseries), and holds an `ome` member unless its kind is `instances`.
 Every file's own hierarchy, as the file form gives it, its root's `S` and its own
 `refkv_source/file` included, is under its series at `instances/<j>`, `j` its index in `instances`. The arrays of the kinds above
-reference the same bytes as those hierarchies do.
+reference the same bytes as those hierarchies do. Every other object of the store that is not empty (a file the file form rejected, an object
+that is no file) is referenced whole at the root's `refkv_source/objects/<k>`, and the keys of the
+empty objects and of those the listing ignored are the root `refkv_source`'s members `empty` and
+`ignored`, each only when it is not empty ([conventions §8](../conventions.md#8-the-sources-bytes)):
+so every object of the store is referenced whole, by an instance's `refkv_source/file` or at
+`refkv_source/objects/<k>`, or named in `empty`.
 
 <a id="type-dicomstore"></a>**`DicomStore`**, the root's `S`:
 

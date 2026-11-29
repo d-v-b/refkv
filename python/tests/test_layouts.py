@@ -441,10 +441,18 @@ def test_the_cuts_of_a_value_join_to_it(parts, start, stop):
         assert joined.size == value.size
 
 
+STORES = ["zarr2/zarr2_hierarchy", "zarr2/zarr2_root_array_objects", "zarr2/zarr2_root_array_empty",
+          "n5/n5_root_dataset_objects", "zarr3/zarr3_scalar_root"]
+
+
 @pytest.mark.parametrize("source", [TIFF, NWB, NETCDF, str(FIXTURES / "hdf5" / "hdf5_filters.h5"),
-                                    str(FIXTURES / "tiff" / "strips_rgb_contig_deflate_short.tif")])
+                                    str(FIXTURES / "tiff" / "strips_rgb_contig_deflate_short.tif"),
+                                    *(f"{FIXTURES / s}/" for s in STORES)])
 def test_check_finds_nothing_in_refkv_s_own_output(source):
-    with opened(source) as (p, pr):
+    """refkv's own output, a store's among them (its documents and other objects referenced under
+    `refkv_source/objects/`, under a root array too), has no problem."""
+    url = f"https://data.example/{source.split('/fixtures/')[1]}" if source.endswith("/") else None
+    with opened(source, url=url) as (p, pr):
         assert check(pr.entries(), [p], bases=[pr]) == []
 
 

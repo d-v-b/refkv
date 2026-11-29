@@ -190,12 +190,16 @@ class Projected:
 
     def array_entries(self, path: str) -> tuple[dict[str, Any], dict[str, bytes | Value]]:
         """The array at `path`: its document, parsed (a copy), and its chunk entries by key relative
-        to the array, each bytes or a value. KeyError for a path that is no array of the output."""
+        to the array, each bytes or a value; a root array's keys under `refkv_source/`, which are no
+        chunks of it (spec/conventions.md §8
+        <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>), left out.
+        KeyError for a path that is no array of the output."""
         doc = self._node(path)
         if doc.get("node_type") != "array":
             raise KeyError(f"{path!r} is a group of the output, not an array")
         prefix = _prefix(path)
-        return doc, {k[len(prefix):]: self.written[k] for k in self._under(prefix) if not _is_document(k[len(prefix):])}
+        return doc, {k[len(prefix):]: self.written[k] for k in self._under(prefix)
+                     if not _is_document(k[len(prefix):]) and (path or not k.startswith(f"{SOURCE}/"))}
 
     def _under(self, prefix: str) -> list[str]:
         """The output's keys that start with `prefix`, sorted."""

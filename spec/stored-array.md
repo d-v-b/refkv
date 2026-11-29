@@ -469,7 +469,7 @@ a codec's parameter names. The chunk map's are each row, each of its coordinates
 The descriptions' limit is `2^22 + floor(Z / 4)` entries for a source of `Z` bytes, and the chunk
 map's `2^22 + 4 × Z`. A store's are `2^22 + floor(Z / 4) + 4 × o` and `2^22 + 4 × Z + 4 × o`, for
 its `o` objects of `Z` bytes in all: a file's of `Z` bytes, and 4 more for each object, as the limit
-of its table's rows is ([design/IR.md §4](../design/IR.md#4-store-irs)). The floor is of the total,
+of its records is ([design/IR.md §4](../design/IR.md#4-store-irs), **Limits**). The floor is of the total,
 not of each object's size. A store's limits grow as it lists its objects, and not when a file is
 grafted. Every unit in space 0 has at
 least one byte of its own (an HDF5 chunk of an implicit index may be a single byte), or an index

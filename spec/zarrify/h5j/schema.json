@@ -142,227 +142,234 @@
     "sourceMetadata": {
       "anyOf": [
         {
-          "type": "object",
-          "description": "The root's: the root group's and /Channels's attributes, and every channel, with where it is or why it is not zarrified (spec/zarrify/h5j.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#51-the-root>)",
-          "properties": {
-            "attributes": {
+          "anyOf": [
+            {
               "type": "object",
-              "description": "The HDF5 object's attributes, as the HDF5 convention writes them"
-            },
-            "channels_attributes": {
-              "type": "object",
-              "description": "The HDF5 object's attributes, as the HDF5 convention writes them"
-            },
-            "channels": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "path": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "reason": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "name",
-                  "path",
-                  "reason"
-                ],
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": [
-            "attributes",
-            "channels_attributes",
-            "channels"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "description": "A channel's image group: its dataset, its attributes and its MP4 file's track (spec/zarrify/h5j.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#52-a-channel>)",
-          "properties": {
-            "dataset": {
-              "type": "string",
-              "description": "The channel's dataset, Channels/Channel_<n>"
-            },
-            "offset": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Where the dataset's bytes, the MP4 file, start in the H5J file"
-            },
-            "length": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "The dataset's bytes"
-            },
-            "attributes": {
-              "type": "object",
-              "description": "The HDF5 object's attributes, as the HDF5 convention writes them"
-            },
-            "brand": {
-              "type": [
-                "object",
-                "null"
-              ],
+              "description": "The root's: the root group's and /Channels's attributes, and every channel, with where it is or why it is not zarrified (spec/zarrify/h5j.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#51-the-root>)",
               "properties": {
-                "major": {
-                  "type": "string"
+                "attributes": {
+                  "type": "object",
+                  "description": "The HDF5 object's attributes, as the HDF5 convention writes them"
                 },
-                "minor": {
-                  "type": "integer"
+                "channels_attributes": {
+                  "type": "object",
+                  "description": "The HDF5 object's attributes, as the HDF5 convention writes them"
                 },
-                "compatible": {
+                "channels": {
                   "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              }
-            },
-            "movie_timescale": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "movie_duration": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "track": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "codec": {
-                  "type": "string"
-                },
-                "format": {
-                  "enum": [
-                    "h264",
-                    "hevc",
-                    "av1",
-                    "vp9"
-                  ]
-                },
-                "timescale": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "duration": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "edits": {
-                  "type": "array",
-                  "description": "The track's edit list (its elst box's entries), recorded and not applied",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "duration": {
-                        "type": "integer",
-                        "minimum": 0
+                      "name": {
+                        "type": "string"
                       },
-                      "media_time": {
-                        "type": "integer"
+                      "path": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
-                      "rate": {
-                        "type": "number"
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
-                      "duration",
-                      "media_time",
-                      "rate"
+                      "name",
+                      "path",
+                      "reason"
                     ],
                     "additionalProperties": false
                   }
-                },
-                "bit_depth": {
-                  "enum": [
-                    8,
-                    10,
-                    12
-                  ]
-                },
-                "profile": {
-                  "type": "integer"
-                },
-                "level": {
-                  "type": "integer"
-                },
-                "width": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The coded pictures' width, padding included"
-                },
-                "height": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The coded pictures' height, padding included"
-                },
-                "chroma": {
-                  "const": "4:0:0"
-                },
-                "frames": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The pictures: the slices"
-                },
-                "sync_samples": {
-                  "type": "integer",
-                  "minimum": 1
                 }
               },
               "required": [
-                "id",
-                "codec",
-                "format",
-                "timescale",
-                "duration",
-                "edits",
-                "bit_depth",
-                "profile",
-                "level",
-                "width",
-                "height",
-                "chroma",
-                "frames",
-                "sync_samples"
+                "attributes",
+                "channels_attributes",
+                "channels"
               ],
               "additionalProperties": false
             },
-            "chunk_frames": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "The slices of a chunk"
+            {
+              "type": "object",
+              "description": "A channel's image group: its dataset, its attributes and its MP4 file's track (spec/zarrify/h5j.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#52-a-channel>)",
+              "properties": {
+                "dataset": {
+                  "type": "string",
+                  "description": "The channel's dataset, Channels/Channel_<n>"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Where the dataset's bytes, the MP4 file, start in the H5J file"
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The dataset's bytes"
+                },
+                "attributes": {
+                  "type": "object",
+                  "description": "The HDF5 object's attributes, as the HDF5 convention writes them"
+                },
+                "brand": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "major": {
+                      "type": "string"
+                    },
+                    "minor": {
+                      "type": "integer"
+                    },
+                    "compatible": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "movie_timescale": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "movie_duration": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "track": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "codec": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "enum": [
+                        "h264",
+                        "hevc",
+                        "av1",
+                        "vp9"
+                      ]
+                    },
+                    "timescale": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "duration": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "edits": {
+                      "type": "array",
+                      "description": "The track's edit list (its elst box's entries), recorded and not applied",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "duration": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "media_time": {
+                            "type": "integer"
+                          },
+                          "rate": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "duration",
+                          "media_time",
+                          "rate"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bit_depth": {
+                      "enum": [
+                        8,
+                        10,
+                        12
+                      ]
+                    },
+                    "profile": {
+                      "type": "integer"
+                    },
+                    "level": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The coded pictures' width, padding included"
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The coded pictures' height, padding included"
+                    },
+                    "chroma": {
+                      "const": "4:0:0"
+                    },
+                    "frames": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The pictures: the slices"
+                    },
+                    "sync_samples": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "codec",
+                    "format",
+                    "timescale",
+                    "duration",
+                    "edits",
+                    "bit_depth",
+                    "profile",
+                    "level",
+                    "width",
+                    "height",
+                    "chroma",
+                    "frames",
+                    "sync_samples"
+                  ],
+                  "additionalProperties": false
+                },
+                "chunk_frames": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The slices of a chunk"
+                }
+              },
+              "required": [
+                "dataset",
+                "offset",
+                "length",
+                "attributes",
+                "brand",
+                "movie_timescale",
+                "movie_duration",
+                "track",
+                "chunk_frames"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "dataset",
-            "offset",
-            "length",
-            "attributes",
-            "brand",
-            "movie_timescale",
-            "movie_duration",
-            "track",
-            "chunk_frames"
-          ],
-          "additionalProperties": false
+          ]
+        },
+        {
+          "$ref": "#/$defs/storeSource"
         }
       ]
     },
@@ -409,6 +416,38 @@
           "additionalProperties": false
         }
       ]
+    },
+    "storeSource": {
+      "type": "object",
+      "description": "refkv_source's: the keys its references to a store's objects, or an archive file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
+      "properties": {
+        "empty_dirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+        },
+        "empty": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The keys of the objects of size 0, in the order of their UTF-8 bytes"
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The recorded keys of the listed objects that spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs> ignores, in the order of their UTF-8 bytes"
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
     },
     "nodeProperty": {
       "type": "object",

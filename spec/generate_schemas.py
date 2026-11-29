@@ -33,17 +33,17 @@ MODULES = {e["name"]: importlib.import_module(f"source_metadata.{string(e['name'
            for e in REGISTRY}
 
 
-# The profiles whose input may be read as a store (a store, or a file read as one): their
-# refkv_source records the keys no reference names (spec/conventions.md §8
-# <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)
-READ_AS_STORES = tuple(e["name"] for e in REGISTRY if e["kind"] in ("store", "both") or e.get("store_run"))
+# The profiles that write refkv_source, every one but a dataset layout's: its source metadata records the
+# keys no reference names, of a store or a file read as one, or of an archive file's listing (spec/conventions.md
+# §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)
+SOURCES = tuple(e["name"] for e in REGISTRY if e["kind"] != "layout")
 # The profiles whose input may be a file, whose root's source gives its size
 FILES = tuple(e["name"] for e in REGISTRY if e["kind"] in ("file", "both"))
 STORE_SOURCE_DEFS = {
     "storeSource": {
         "type": "object",
-        "description": "refkv_source's, for an input read as a store: the keys its references to the "
-                       "objects do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
+        "description": "refkv_source's: the keys its references to a store's objects, or an archive "
+                       "file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
         "properties": {
             "empty_dirs": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                            "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"},
@@ -109,7 +109,7 @@ def schema(profile: str) -> dict:
         },
         "rootProperty": root,
         "sourceMetadata": ({"anyOf": [module.SCHEMA, {"$ref": "#/$defs/storeSource"}]}
-                           if profile in READ_AS_STORES else module.SCHEMA),
+                           if profile in SOURCES else module.SCHEMA),
         "headerValue": {
             "description": "A translated header value (spec/conventions.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)",
             "anyOf": [{"type": "number"}, {"$ref": "#/$defs/text"},
@@ -121,7 +121,7 @@ def schema(profile: str) -> dict:
                                            "required": ["latin1"], "additionalProperties": False}],
         },
     }
-    if profile in READ_AS_STORES:
+    if profile in SOURCES:
         defs.update(STORE_SOURCE_DEFS)
     defs.update(getattr(module, "DEFS", {}))
     defs["nodeProperty"] = node

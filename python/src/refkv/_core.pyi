@@ -348,6 +348,9 @@ def seal(urls: list[tuple[str, int | None, str | None]], data: list[bytes], firs
     ("data", index) or ("zeros", length); its values in key order, each (key, ranges), a range
     (source, offset, length) or bytes). Raises SealRefused."""
 
+def object_key(key: str) -> str:
+    """The key under `refkv_source/objects/` of a store's object `key`, its last segment escaped
+    (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
 def crc32c(data: bytes, crc: int = 0) -> int:
     """CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); given `crc`, the CRC-32C of

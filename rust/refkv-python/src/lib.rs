@@ -914,6 +914,14 @@ fn seal<'py>(py: Python<'py>, urls: Vec<(String, Option<u64>, Option<String>)>, 
     Ok((table, out))
 }
 
+/// The key under `refkv_source/objects/` of a store's object `key`, its last segment escaped
+/// (spec/conventions.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>).
+#[pyfunction]
+fn object_key(key: &str) -> String {
+    refkv_ir::project::store::object_key(key)
+}
+
 /// CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); given `crc`, the CRC-32C
 /// of the bytes it is the CRC-32C of followed by `data`, so that a long range is checked in pieces.
@@ -1060,6 +1068,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyStoreRun>()?;
     m.add_function(wrap_pyfunction!(plan_spans, m)?)?;
     m.add_function(wrap_pyfunction!(range_crc32c, m)?)?;
+    m.add_function(wrap_pyfunction!(object_key, m)?)?;
     m.add_function(wrap_pyfunction!(seal, m)?)?;
     m.add_function(wrap_pyfunction!(sniff, m)?)?;
     m.add_function(wrap_pyfunction!(registry, m)?)?;

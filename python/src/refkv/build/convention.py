@@ -122,9 +122,10 @@ def source(parsed: Parsed) -> Written:
     It reads nothing, so it may be made of a closed input, and while the input's built-in output
     is being made."""
     _, entries, refs, _, lazy, _ = parsed._source.entries()  # noqa: SLF001 (the parse's IR and description)
+    index = {k: i for i, k in enumerate(parsed._objects)}  # noqa: SLF001 (the listed keys, in source order)
     out = Written()
     for key, parts in refs:
-        out[key] = tuple(_ref(parsed, p) for p in parts)
+        out[key] = tuple(_ref(parsed, p, index) for p in parts)
     prefixes = tuple(lazy)
     for key, document in entries:
         out[key] = bytes(document)
@@ -133,12 +134,13 @@ def source(parsed: Parsed) -> Written:
     return out
 
 
-def _ref(parsed: Parsed, part: bytes | tuple[Any, ...]) -> Ref:
+def _ref(parsed: Parsed, part: bytes | tuple[Any, ...], index: Mapping[str, int]) -> Ref:
     """A part of a reference the core gives (`_core.SourceEntries.entries`) as a `Ref` of `parsed`'s
-    sources: (offset, length) of a file, or ("object", key, offset, length) of a store's object."""
+    sources: (offset, length) of a file, or ("object", key, offset, length) of a store's object,
+    `index` giving each object's source by its key."""
     if isinstance(part, tuple) and len(part) == 4 and part[0] == "object":
         _, key, offset, length = part
-        return Ref(parsed, parsed._objects.index(key), offset, length)  # noqa: SLF001 (the listed keys, in source order)
+        return Ref(parsed, index[key], offset, length)
     if isinstance(part, tuple) and len(part) == 2:
         offset, length = part
         return Ref(parsed, 0, offset, length)

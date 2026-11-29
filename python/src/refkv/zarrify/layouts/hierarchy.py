@@ -496,10 +496,18 @@ def check(written: Mapping[str, object] | Written, inputs: Sequence[Parsed],
         return problems
     if any(not isinstance(k, str) for k in values):
         return problems
+    # the entries that are an input's references to its bytes, as refkv writes them (spec/conventions.md
+    # §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>): keys that
+    # are no node's, whatever their last segment, and refkv's own declaration of them
+    sourced: set[str] = set()
     if any(k.startswith(f"{SOURCE}/") for k in values):
-        kept += [source(p) for p in inputs]
+        sources = [source(p) for p in inputs]
+        kept += sources
+        sourced = {k for k in values if k.startswith(f"{SOURCE}/") and any(w.get(k) == values[k] for w in sources)}
     docs: dict[str, Any] = {}
     for k in sorted(values):
+        if k in sourced:
+            continue
         v = values[k]
         last = k.rpartition("/")[2]
         if last not in DOCUMENTS:
@@ -571,16 +579,12 @@ def check(written: Mapping[str, object] | Written, inputs: Sequence[Parsed],
                                                     f"{parent or '(the root)'} Zarr v{versions.get(parent)}"))
     held: dict[str, dict[str, Value]] = {}
     for k in sorted(values):
-        if k.rpartition("/")[2] in DOCUMENTS:
+        if k.rpartition("/")[2] in DOCUMENTS or k in sourced:
             continue
         holder = _dir(k)
         while holder not in nodes and holder:
             holder = _dir(holder)
         if nodes.get(holder) != "array":
-            if k.startswith(f"{SOURCE}/") and any(w.get(k) == values[k] for w in kept):
-                # the references to the source's bytes, as refkv writes them (spec/zarrify.md §1.1
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>)
-                continue
             problems.append(Problem(k, "orphan", "a chunk without its array's document above it"))
             continue
         held.setdefault(holder, {})[k[len(holder) + 1:] if holder else k] = values[k]

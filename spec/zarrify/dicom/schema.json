@@ -142,76 +142,83 @@
     "sourceMetadata": {
       "anyOf": [
         {
-          "type": "object",
-          "description": "The root's (spec/zarrify/dicom.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>)",
-          "properties": {
-            "preamble": {
-              "type": "string",
-              "contentEncoding": "base64",
-              "description": "The 128-byte preamble, unless all zero"
-            },
-            "meta": {
-              "$ref": "#/$defs/dataset",
-              "description": "The File Meta Information, without its large attributes (in the file only)"
-            },
-            "dataset": {
-              "$ref": "#/$defs/dataset",
-              "description": "The dataset, without the per-frame groups and the large attributes (in the file only)"
-            },
-            "pixel_extra": {
-              "type": "string",
-              "pattern": "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$",
-              "description": "refkv_source/file?offset=<o>&length=<n>: the native pixel data after the frames"
-            },
-            "pixel_unreferenced": {
-              "const": true,
-              "description": "Whether the Extended Offset Table skips pixel data"
-            },
-            "pixel_unreferenced_headers": {
-              "const": true,
-              "description": "Whether the skipped pixel data also hold the frames' item headers"
-            },
-            "pixel_fragments": {
-              "const": true,
-              "description": "Whether a frame has more than one fragment"
-            },
-            "pixel_offset_table": {
-              "const": true,
-              "description": "Whether the Basic Offset Table is not empty"
-            },
-            "palette": {
+          "anyOf": [
+            {
               "type": "object",
+              "description": "The root's (spec/zarrify/dicom.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>)",
               "properties": {
-                "path": {
-                  "const": "palette"
+                "preamble": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "description": "The 128-byte preamble, unless all zero"
                 },
-                "first_mapped": {
-                  "type": "integer"
+                "meta": {
+                  "$ref": "#/$defs/dataset",
+                  "description": "The File Meta Information, without its large attributes (in the file only)"
                 },
-                "bits": {
-                  "type": "integer",
-                  "minimum": 1
+                "dataset": {
+                  "$ref": "#/$defs/dataset",
+                  "description": "The dataset, without the per-frame groups and the large attributes (in the file only)"
+                },
+                "pixel_extra": {
+                  "type": "string",
+                  "pattern": "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$",
+                  "description": "refkv_source/file?offset=<o>&length=<n>: the native pixel data after the frames"
+                },
+                "pixel_unreferenced": {
+                  "const": true,
+                  "description": "Whether the Extended Offset Table skips pixel data"
+                },
+                "pixel_unreferenced_headers": {
+                  "const": true,
+                  "description": "Whether the skipped pixel data also hold the frames' item headers"
+                },
+                "pixel_fragments": {
+                  "const": true,
+                  "description": "Whether a frame has more than one fragment"
+                },
+                "pixel_offset_table": {
+                  "const": true,
+                  "description": "Whether the Basic Offset Table is not empty"
+                },
+                "palette": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "const": "palette"
+                    },
+                    "first_mapped": {
+                      "type": "integer"
+                    },
+                    "bits": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "first_mapped",
+                    "bits"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The palette array's path, its first mapped value and its entries' bits"
+                },
+                "trailing": {
+                  "type": "string",
+                  "pattern": "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$",
+                  "description": "refkv_source/file?offset=<o>&length=<n>: the bytes after the last element"
                 }
               },
               "required": [
-                "path",
-                "first_mapped",
-                "bits"
+                "meta",
+                "dataset"
               ],
-              "additionalProperties": false,
-              "description": "The palette array's path, its first mapped value and its entries' bits"
-            },
-            "trailing": {
-              "type": "string",
-              "pattern": "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$",
-              "description": "refkv_source/file?offset=<o>&length=<n>: the bytes after the last element"
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "meta",
-            "dataset"
-          ],
-          "additionalProperties": false
+          ]
+        },
+        {
+          "$ref": "#/$defs/storeSource"
         }
       ]
     },
@@ -258,6 +265,38 @@
           "additionalProperties": false
         }
       ]
+    },
+    "storeSource": {
+      "type": "object",
+      "description": "refkv_source's: the keys its references to a store's objects, or an archive file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
+      "properties": {
+        "empty_dirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+        },
+        "empty": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The keys of the objects of size 0, in the order of their UTF-8 bytes"
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The recorded keys of the listed objects that spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs> ignores, in the order of their UTF-8 bytes"
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
     },
     "dataset": {
       "type": "object",

@@ -728,11 +728,16 @@ those bytes, by the format's own specification. Which entries hold them depends 
   object of the store is referenced whole, in one range, by an entry, or named in `empty`, and the
   listing is recovered from the hierarchy.
 
+A file that is an archive of entries (a Zarr v3 zip, a `.SAFE.zip`) is a file: its bytes are
+`refkv_source/file`, and the names its listing ignores and records are `refkv_source`'s `ignored`,
+as a store's are. A format's convention may record more of its listing beside them (a SAFE
+product's empty directories, `empty_dirs`), and says so.
+
 <a id="table-source"></a>**The source's entries**, under `refkv_source` ([§11.5](#115-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§2](#2-attributes)), present when it has source metadata or arrays: of a store, at least its `empty` or `ignored` member when either is present |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§2](#2-attributes)), present when it has source metadata or arrays: at least its `empty` or `ignored` member when either is present |
 | `refkv_source/file` | object | the reference `(0, 0, Z)` | a file's bytes, whole; present when `Z` is not 0 |
 | `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of a store (or of a file read as one) that no other entry references whole, and whose size `s` is not 0 |
 
@@ -985,8 +990,12 @@ declaration is [§9](#9-dataset-layouts)'s.
 Every format's hierarchy references the source's bytes as [§8](#8-the-sources-bytes) says, and
 its entries table has the rows of [the source's entries](#table-source) it can have: a file
 format's, `refkv_source/file`; a store's, or a file read as a store's, `refkv_source/objects/<k>`.
-A format's document says nothing else of how its parser reads the source: refkv's IR, and each
-format's model of the source in it, are internal ([design/IR.md](../design/IR.md)).
+A format's convention says nothing else of how its parser reads the source: refkv's IR, and each
+format's model of the source in it, are internal ([design/IR.md](../design/IR.md)). Part 2 may
+still describe what the profile's parser hands a layout plugin ([spec/layout.md](layout.md)), its
+**description**, in terms of that model, linking the format's source model in
+`design/source-models/`; no output depends on it, and it changes with the parser, under no
+version.
 
 ### 11.4 Equivalence
 

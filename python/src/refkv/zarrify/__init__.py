@@ -273,7 +273,8 @@ async def _zarrify_dicom_store(store: Listed, location: str, url: str | None, *,
         return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
                                        info={"format": fmt, **out.summary})
 
-    return await zarrify_series_async(keys, others, store.url, read, workers=workers)
+    return await zarrify_series_async(keys, others, store.url, read, workers=workers, sizes=store.objects,
+                                      ignored=list(getattr(store, "ignored", [])))
 
 
 def _zarrify_store(location: str, url: str | None = None, *, max_objects: int | None = None,

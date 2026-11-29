@@ -222,6 +222,13 @@ implementation MAY also fail, rather than reject, when an input exceeds a
 resource limit that it states ([Appendix A](#appendix-a-conformance)); a failure is not an output, so it does
 not affect equivalence.
 
+**Budgets.** A source of `Z` bytes is rejected when refkv's parse of it would describe more than
+`N = 2^22 + floor(Z / 4)` structures, counting a repeated structure once (`budget: more than N IR
+records`), or more than `M = 2^30 + Z` counting each repeat (`budget: more than M IR elements`), `N`
+and `M` in decimal; for a store, or a file read as a store, of `o` objects of `Z` bytes in all,
+`N = 2^22 + floor(Z / 4) + 4 × o` and `M = 2^30 + floor(Z / 4) + 4 × o`. These bound what a small
+input makes refkv do; how refkv counts is its own ([design/IR.md](../design/IR.md), **Limits**).
+
 **Reader policy.** A zarrifier reads a remote input under a reader policy
 ([spec/refkv.md §6.7](refkv.md#67-reader-policy)) that the application chooses,
 applied to every request it makes for the input: a file's, and a store's
@@ -326,7 +333,8 @@ listed objects that are not ignored, each with its relative key and its
 **size**, the listed size. From here on "key" means the relative key. A **directory**
 is a key prefix that ends just before a `/`: the store's directories are
 the root (the empty path) and every `d` such that some key starts with
-`d/`. The path of a node of the output is a directory's path.
+`d/`. The path of a node of the output is a directory's path. A store of more than 2^24 objects
+is rejected, with the message `budget: more than 16777216 objects`.
 
 **Choosing the profile.** The keys at the root (keys without a `/`)
 decide, by the first row that matches:
@@ -744,8 +752,8 @@ document says which keys it probes and how it reads each object, under the rules
   followed by the key encoded as [§1.4](#14-store-inputs) says. It is not `U` as given when
   `U` encodes the key otherwise (`%7E` for `~`, or lowercase hex digits).
 - **The source's bytes** are a store's ([conventions §8](conventions.md#8-the-sources-bytes)):
-  each file read that no other entry references whole is referenced at
-  `refkv_source/objects/<k>`, the named file among them.
+  each of its objects (the named file, and every file it found) that no other entry references
+  whole is referenced at `refkv_source/objects/<k>`, a file the profile never reads among them.
 - **Rejection.** [§1.4](#14-store-inputs)'s rejection and failure rules apply to every object
   read, and [§1.2](#12-input)'s **References stay in the file** to every range, within its
   object.
@@ -846,8 +854,9 @@ appears. A plugin's output ([spec/layout.md](layout.md)) is numbered by the same
 **Pins.** A sibling is pinned as source 0 of a file input is ([§1.2](#12-input)): a `size` pin, and
 an `etag` pin when every response received for it had an `ETag` with the same strong value. Every
 sibling is an object of the store, at its key, and its bytes are referenced as
-[conventions §8](conventions.md#8-the-sources-bytes) says. The root's source metadata records every
-sibling's key.
+[conventions §8](conventions.md#8-the-sources-bytes) says: so the output records every sibling's
+key, at `refkv_source/objects/<k>`, in `refkv_source`'s `empty`, or at a chunk that references it
+whole.
 
 **Identity.** The size and the ETag pin the file a key named when the input was read, but do not say
 that it was the right file. Where a format records which files belong together, the profile MUST

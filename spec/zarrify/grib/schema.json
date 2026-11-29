@@ -230,7 +230,7 @@
     },
     "storeSource": {
       "type": "object",
-      "description": "refkv_source's, for an input read as a store: the keys its references to the objects do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
+      "description": "refkv_source's: the keys its references to a store's objects, or an archive file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
       "properties": {
         "empty_dirs": {
           "type": "array",

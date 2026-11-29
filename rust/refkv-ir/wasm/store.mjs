@@ -102,7 +102,7 @@ for (const dir of args) {
   }
   if (out === null) {
     const [up, un] = put(enc.encode("https://example.org/s/"));
-    const n = Number(w.vz_store_output(r, up, un, 1));
+    const n = Number(w.vz_store_output(r, up, un, 0)); // flags bit 0: checksums, which this run records none of
     out = n < 0 ? { rejected: text(-n) } : decode(new Uint8Array(w.memory.buffer, w.vz_out(), n).slice());
   }
   if (out.rejected !== undefined) process.exitCode = 1;

@@ -80,11 +80,42 @@ fn sized(out: &mut Out, profile: &str, size: u64) -> Res<()> {
     let open = &property[..property.len() - 2]; // without the source's and the property's `}`
     let needle = format!("\"{CONVENTION_KEY}\":{open}");
     let text = std::str::from_utf8(&out.entries[at].1).map_err(|e| Error::internal(format!("{key}: {e}")))?;
-    let i = text.find(&needle).ok_or_else(|| Error::internal("the root declares no source of the output's URL"))?;
+    let i = declaration_at(text, &needle).ok_or_else(|| Error::internal("the root declares no source of the output's URL"))?;
     let end = i + needle.len();
     let edited = format!("{},\"size\":{size}{}", &text[..end], &text[end..]);
     out.bytes(key, edited.into_bytes());
     Ok(())
+}
+
+/// Where the root's own declaration starts in its compact JSON `text`: the member of the root's
+/// `attributes` that starts with `needle` (`"refkv_zarrified":{…`), not one nested deeper, which a
+/// source's attributes copied into the root may hold. Strings are skipped whole, so none matches.
+fn declaration_at(text: &str, needle: &str) -> Option<usize> {
+    let b = text.as_bytes();
+    let (mut depth, mut i, mut in_attributes) = (0usize, 0usize, false);
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                let start = i;
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                if b.get(i + 1) == Some(&b':') {
+                    if depth == 1 {
+                        in_attributes = &text[start..=i] == "\"attributes\"";
+                    } else if depth == 2 && in_attributes && text[start..].starts_with(needle) {
+                        return Some(start);
+                    }
+                }
+            }
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        i += 1;
+    }
+    None
 }
 
 /// Sets `members` on `refkv_source`'s source metadata: on its `zarr.json`, which the projection may
@@ -132,6 +163,21 @@ mod tests {
         sized(&mut out, "dicom", 42).unwrap();
         let text = String::from_utf8(out.entries[0].1.clone()).unwrap();
         assert!(text.contains(r#""source":{"url":"https://h/a.dcm","size":42}"#), "{}", &text[..200]);
+    }
+
+    /// The size goes on the root's own declaration, not on an object of the same form that the
+    /// root's attributes copied from a source hold before it (a Zarr v3 zip's root keeps its own).
+    #[test]
+    fn the_size_is_set_on_the_roots_own_declaration() {
+        let mut out = Out::new("a.zip");
+        let decoy = json!({"refkv_zarrified": {"profile": "zarr3", "version": 0, "source": {"url": "a.zip"}}, "s": "\"refkv_zarrified\":{"});
+        let mut attributes = Map::new();
+        attributes.insert("a".into(), decoy.clone());
+        out.json("zarr.json", &group_doc(declare(attributes, "zarr3", Some("a.zip"), None)));
+        sized(&mut out, "zarr3", 7).unwrap();
+        let doc: J = serde_json::from_slice(&out.entries[0].1).unwrap();
+        assert_eq!(doc["attributes"]["a"], decoy);
+        assert_eq!(doc["attributes"][CONVENTION_KEY]["source"], json!({"url": "a.zip", "size": 7}));
     }
 
     /// A root that declares another URL than the output's is a bug of the projection.

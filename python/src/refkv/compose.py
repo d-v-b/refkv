@@ -396,7 +396,13 @@ def _object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def _unconsolidated(key: str, value: Value) -> Value | None:
     """`value` without the consolidated metadata a combination makes stale: None for a v2
-    `.zmetadata` document, and a v3 `zarr.json` without its `consolidated_metadata`."""
+    `.zmetadata` document, and a v3 `zarr.json` without its `consolidated_metadata`. A key below
+    a `refkv_source/` is a source's own object, which a refkv hierarchy references
+    (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>), not the
+    result's metadata: it is kept as it is."""
+    if SOURCE in key.split("/")[:-1]:
+        return value
     name = key.rpartition("/")[2]
     if name == ".zmetadata":
         return None

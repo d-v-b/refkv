@@ -139,7 +139,14 @@
       ],
       "additionalProperties": false
     },
-    "sourceMetadata": false,
+    "sourceMetadata": {
+      "anyOf": [
+        false,
+        {
+          "$ref": "#/$defs/storeSource"
+        }
+      ]
+    },
     "headerValue": {
       "description": "A translated header value (spec/conventions.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)",
       "anyOf": [
@@ -183,6 +190,38 @@
           "additionalProperties": false
         }
       ]
+    },
+    "storeSource": {
+      "type": "object",
+      "description": "refkv_source's: the keys its references to a store's objects, or an archive file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
+      "properties": {
+        "empty_dirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+        },
+        "empty": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The keys of the objects of size 0, in the order of their UTF-8 bytes"
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The recorded keys of the listed objects that spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs> ignores, in the order of their UTF-8 bytes"
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
     },
     "nodeProperty": {
       "type": "object",

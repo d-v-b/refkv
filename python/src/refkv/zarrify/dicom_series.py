@@ -15,17 +15,21 @@ import asyncio
 import itertools
 import json
 import math
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from refkv import _core
 from refkv._narrow import mapping
 from refkv.bounds import Bound, ChunkBox, Key, Prefix
 from refkv.compose import Options, map_keys, mount, normalize, union
+from refkv.entries import SOURCE
 from refkv.errors import Rejected
+from refkv.host.urls import object_url
 from refkv.ir.output import reading_own_files
 from refkv.policy import Policy
 from refkv.reader import Registry
+from refkv.pb import Range, Source
 from refkv.refstore import ReferenceStore
 
 Doc = dict[str, Any]
@@ -344,12 +348,36 @@ class SeriesOutput:
         return normalize(joined, **options)
 
 
+def _source_bytes(sizes: Mapping[str, int], held: set[str], ignored: Sequence[str], url: str,
+                  conventions: object) -> tuple[dict[str, bytes], list[ReferenceStore]]:
+    """The references to the store's objects that no instance's hierarchy references whole (an
+    accepted file's is its `refkv_source/file`): each other object that is not empty at
+    `refkv_source/objects/<k>`, and the root `refkv_source`'s `empty` and `ignored` keys
+    (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    kept = sorted((k for k, n in sizes.items() if n > 0 and k not in held), key=lambda k: k.encode())
+    parts = [ReferenceStore({_core.object_key(k): Range(0, 0, sizes[k])}, [Source(url=object_url(url, k), size=sizes[k])])
+             for k in kept]
+    own: Doc = {}
+    empty = sorted((k for k, n in sizes.items() if n == 0), key=lambda k: k.encode())
+    if empty:
+        own["empty"] = empty
+    if ignored:
+        own["ignored"] = sorted(ignored, key=lambda k: k.encode())
+    documents = {f"{SOURCE}/zarr.json": _group({"zarr_conventions": conventions, "refkv_zarrified": {"dicom": own}})} \
+        if own else {}
+    return documents, parts
+
+
 async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: str,
                                read: Callable[[str], Awaitable[ReferenceStore]], *,
-                               workers: int) -> SeriesOutput:
+                               workers: int, sizes: Mapping[str, int] | None = None,
+                               ignored: Sequence[str] = ()) -> SeriesOutput:
     """The store at `url` of the files `keys`, `others` its other objects' keys; `read` zarrifies
     the file at a key, up to `workers` at a time. A file the profile rejects is recorded with its
-    reason, and the store is rejected only when none is left."""
+    reason, and the store is rejected only when none is left. `sizes`, every object's size by key,
+    and `ignored`, the keys its listing ignored, give the references to the objects no instance
+    references (`_source_bytes`)."""
     limit = asyncio.Semaphore(workers)
 
     async def one(key: str) -> Instance | tuple[str, str]:
@@ -387,6 +415,10 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
         own["other_objects"] = list(others)
     conventions = instances[0].root["attributes"]["zarr_conventions"]
     documents["zarr.json"] = _group(_attributes(conventions, url, own))
+    held = {i.key for i in instances}
+    d, p = _source_bytes(sizes or {}, held, ignored, url, conventions)
+    documents.update(d)
+    parts += p
     summary = {
         "series": [{"uid": s.uid, "kind": s.kind, "instances": len(s.instances)} for s in all_series],
         "rejected": len(rejected),

@@ -7,4 +7,4 @@ is referenced at `refkv_source/objects/<k>`, and the keys of the empty objects a
 and their declarations leave every output, and so do the mirror's budget and its rejection.
 [§11.3](../../../conventions.md#113-the-sources-bytes) says what a format document gives in place
 of its source model, which is internal now ([design/IR.md](../../../../design/IR.md)). Every
-format's output changes with it (d-v-b/refkv#459, step 2d).
+format's output changes with it (d-v-b/refkv#459, step 2d). A file that is an archive of entries records the names its listing ignores as `ignored` too.
