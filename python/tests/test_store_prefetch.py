@@ -170,7 +170,7 @@ def test_a_short_read_is_the_same_failure(monkeypatch):
 
 def test_a_failed_read_of_a_document_fails_the_run_whatever_the_others_say(monkeypatch):
     # The Rust core reads every node's documents in one batch before it checks any (conventions
-    # §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): b/.zarray's
+    # design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): b/.zarray's
     # failed read fails the run, at any concurrency, though a/.zarray would reject it.
     objects = {".zgroup": b'{"zarr_format": 2}', "a/.zarray": b'{"zarr_format": 3}', "b/.zarray": 404}
     failed = outcome(monkeypatch, FakeS3(objects), 8)

@@ -67,7 +67,9 @@ All of them return a new store.
 - **`normalize(store)`.** Makes the store a valid hierarchy:
   - an array owns everything below it;
   - any other key not under an array is dropped: a chunk left under a group by an
-    overlay, or a stray file at the root;
+    overlay, or a stray file at the root; but the keys below a group's `refkv_source/`,
+    which reference the bytes a refkv hierarchy was made from
+    ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), stay;
   - a group is added wherever a node's parent is missing, in that node's Zarr
     version.
 

@@ -1,8 +1,8 @@
 //! A sans-IO parser of GRIB edition 2 files (spec/zarrify/grib.md, the profile's §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#8-grib-profile>) as a store run
 //! ([`crate::store::StoreParser`]) whose objects are the GRIB file and, when one exists beside it,
-//! its index: NOAA's `<file>.idx` or ECMWF's `<stem>.index`, probed by key (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>). The GRIB file, whose
+//! its index: NOAA's `<file>.idx` or ECMWF's `<stem>.index`, probed by key (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The GRIB file, whose
 //! messages the chunks reference, is described in place; an index, which no chunk references, is
 //! held.
 //!
@@ -366,8 +366,8 @@ impl Grib {
         }
     }
 
-    /// The IR (spec/zarrify/grib.md §5.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#53-elements>) and the facts.
+    /// The IR (design/source-models/grib.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>) and the facts.
     fn emit(&mut self) -> Res<J> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let file = self.elems[0];
@@ -443,8 +443,8 @@ impl Grib {
             claimed.push((m.start, m.length));
             fields.extend(found);
         }
-        // the gaps (spec/zarrify/grib.md §5.3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#53-elements>): padding
+        // the gaps (design/source-models/grib.md
+        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>): padding
         for &(o, n) in &self.gaps {
             ir.add(GAP, file, "gaps/", o, "", 0, Some((o, n)))?;
         }

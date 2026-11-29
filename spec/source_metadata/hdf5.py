@@ -67,8 +67,6 @@ SCHEMA = {"anyOf": [
         "required": ["address", "datatype", "layout"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}
 
 DEFS = {"hdf5Datatype": _DATATYPE}

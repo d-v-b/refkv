@@ -370,8 +370,8 @@ pub unsafe extern "C" fn vz_run_stats(p: *mut Run) -> i64 {
     set_out(unsafe { &*p }.planner.stats_json().to_string().into_bytes()) as i64
 }
 
-/// Finishes the run (consumed), projects it and, with `flags` bit 0, mirrors it, for a host
-/// that records the ranges' checksums with bit 1 (`Run::into_output`): the output
+/// Finishes the run (consumed) and projects it, for a host that records the ranges' checksums
+/// with `flags` bit 0 (`Run::into_output`): the output
 /// (`Out::encode`) at `vz_out()`, its length, or minus the length of a refusal's message
 /// (`vz_failed` tells a failure from a rejection). `url` (UTF-8, from `vz_alloc`, consumed) is the
 /// source's.
@@ -382,7 +382,7 @@ pub unsafe extern "C" fn vz_run_stats(p: *mut Run) -> i64 {
 pub unsafe extern "C" fn vz_run_output(p: *mut Run, url: *mut u8, n: usize, flags: u32) -> i64 {
     let r = *unsafe { Box::from_raw(p) };
     let url = String::from_utf8(unsafe { Vec::from_raw_parts(url, n, n) }).unwrap_or_default();
-    match r.into_output(&url, flags & 1 != 0, flags & 2 != 0) {
+    match r.into_output(&url, flags & 1 != 0) {
         Ok(o) => set_out(o.encode()) as i64,
         Err(e) => err_out(e),
     }
@@ -397,8 +397,8 @@ pub unsafe extern "C" fn vz_run_free(p: *mut Run) {
     drop(unsafe { Box::from_raw(p) });
 }
 
-// ---- store runs (src/store.rs; conventions §8.9
-// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>)
+// ---- store runs (src/store.rs; design/IR.md §4
+// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>)
 
 use crate::store::{StoreFormat, StoreRun};
 
@@ -482,8 +482,8 @@ pub unsafe extern "C" fn vz_store_complete(p: *mut StoreRun, k: u32, data: *mut 
     }
 }
 
-/// Finishes the store run (consumed) and, with `flags` bit 0, mirrors it, for a host that records
-/// the ranges' checksums with bit 1 (`StoreRun::into_output`): the output (`Out::encode`, its
+/// Finishes the store run (consumed), for a host that records the ranges' checksums with `flags`
+/// bit 0 (`StoreRun::into_output`): the output (`Out::encode`, its
 /// references to objects of part kind 3) at `vz_out()`, its length, or minus the length of a
 /// refusal's message (`vz_failed` tells a failure from a rejection). `url` (UTF-8, from
 /// `vz_alloc`, consumed) is the store's.
@@ -494,7 +494,7 @@ pub unsafe extern "C" fn vz_store_complete(p: *mut StoreRun, k: u32, data: *mut 
 pub unsafe extern "C" fn vz_store_output(p: *mut StoreRun, url: *mut u8, n: usize, flags: u32) -> i64 {
     let r = *unsafe { Box::from_raw(p) };
     let url = String::from_utf8(unsafe { Vec::from_raw_parts(url, n, n) }).unwrap_or_default();
-    match r.into_output(&url, flags & 1 != 0, flags & 2 != 0) {
+    match r.into_output(&url, flags & 1 != 0) {
         Ok(o) => set_out(o.encode()) as i64,
         Err(e) => err_out(e),
     }
@@ -581,52 +581,3 @@ pub unsafe extern "C" fn vz_store_free(p: *mut StoreRun) {
 
 // ---- test hooks (feature `test-hooks`, built by `wasm/build.sh test` into
 // rust/target/web-test; never in the shipped module)
-
-/// The mirror of a crafted IR, for the browser's tests of the mirror's rejections:
-/// `json` (from `vz_alloc`, consumed) is `{"size", "kind", "parent", "name", "nidx",
-/// "start", "len", "runs": [[root, count, stride]]}` (a parent of -1: none; a name
-/// index of -1: none), `profile` (UTF-8 of `np` bytes, from `vz_alloc`, consumed) the name of
-/// a format of `Format::from_name`. The output's length, or minus the rejection's.
-///
-/// # Safety
-/// `json`/`n` and `profile`/`np` from `vz_alloc`.
-#[cfg(feature = "test-hooks")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn vz_test_mirror(json: *mut u8, n: usize, profile: *mut u8, np: usize) -> i64 {
-    let b = unsafe { Vec::from_raw_parts(json, n, n) };
-    let profile = String::from_utf8(unsafe { Vec::from_raw_parts(profile, np, np) }).unwrap_or_default();
-    let built = (|| -> crate::error::Res<crate::out::Out> {
-        let v: serde_json::Value = serde_json::from_slice(&b).map_err(|e| Error::Internal(e.to_string()))?;
-        let nums = |k: &str| -> Vec<i64> { v[k].as_array().map(|a| a.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default() };
-        let mut ir = crate::ir::Ir { size: v["size"].as_u64().unwrap_or(0), budget: None, ..Default::default() };
-        ir.types.id("");
-        let names = v["name"].as_array().cloned().unwrap_or_default();
-        let (kind, parent, nidx, start, len) = (nums("kind"), nums("parent"), nums("nidx"), nums("start"), nums("len"));
-        for k in 0..kind.len() {
-            ir.kind.push(kind[k] as u8);
-            ir.parent.push(if parent[k] < 0 { crate::ir::NONE } else { parent[k] as u32 });
-            let name = names.get(k).and_then(|x| x.as_str()).unwrap_or("");
-            let id = ir.names.id(name);
-            ir.name.push(id);
-            ir.nidx.push(nidx[k] as u64);
-            ir.ty.push(0);
-            ir.space.push(0);
-            ir.start.push(start[k] as u64);
-            ir.len.push(len[k] as u64);
-        }
-        for r in v["runs"].as_array().cloned().unwrap_or_default() {
-            let r: Vec<u64> = r.as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
-            ir.runs.push((r[0] as u32, r[1], r[2]));
-        }
-        ir.finished = true;
-        ir.build_children();
-        let format = Format::from_name(&profile).ok_or_else(|| Error::Internal("no such profile".into()))?;
-        let mut out = crate::out::Out::new("");
-        crate::mirror::mirror(&ir, &mut out, format.name())?;
-        Ok(out)
-    })();
-    match built {
-        Ok(o) => set_out(o.encode()) as i64,
-        Err(e) => err_out(e),
-    }
-}

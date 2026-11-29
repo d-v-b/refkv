@@ -74,22 +74,22 @@ the [Zarr v2 convention's layout](zarr2.md#layout) with this convention's types,
 | `<path>/<chunk>` | chunk | [`Zarr2Object`](zarr2.md#type-zarr2object) | each present chunk of the array at `<path>` ([§7](#7-chunks-and-ome-xml)) |
 | `OME/METADATA.ome.xml` | object | [`Zarr2Object`](zarr2.md#type-zarr2object) | the OME-XML of a collection at the root, at its own key, when the store has it and its size is not 0 ([§7](#7-chunks-and-ome-xml)) |
 | `<path>/OME/METADATA.ome.xml` | object | [`Zarr2Object`](zarr2.md#type-zarr2object) | the OME-XML of the collection at `<path>`, likewise ([§7](#7-chunks-and-ome-xml)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the store's IR mirror ([§8.2](#82-the-store-ir)), a store IR's, with `ir/held`: every entry under `refkv_source/` but those under `refkv_source/objects/`. Under a root array, plain keys of the archive |
-| `refkv_source/zarr.json#/attributes/refkv_zarrified/ome-zarr` | attribute | [`Zarr2Mirror`](zarr2.md#type-zarr2mirror) | `refkv_source`'s source metadata ([§8.2](#82-the-store-ir)) |
-| `refkv_source/objects/<k>` | object | [`Zarr2Object`](zarr2.md#type-zarr2object) | each other object, kept whole ([the Zarr v2 convention §5](zarr2.md#5-other-objects)), OME-XML elsewhere than [§7](#7-chunks-and-ome-xml)'s included |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata ([§2](#2-hierarchy)). Under a root array, a plain key of the archive |
+| `refkv_source/zarr.json#/attributes/refkv_zarrified/ome-zarr` | attribute | [`Zarr2Listing`](zarr2.md#type-zarr2listing) | `refkv_source`'s source metadata ([§2](#2-hierarchy)) |
+| `refkv_source/objects/<k>` | object | [`Zarr2Object`](zarr2.md#type-zarr2object) | each object that is not empty, not a present chunk's and not [§7](#7-chunks-and-ome-xml)'s OME-XML, a document or an other object, kept whole ([the Zarr v2 convention §5](zarr2.md#5-other-objects)), OME-XML elsewhere than [§7](#7-chunks-and-ome-xml)'s included |
 
 | placeholder | value |
 |---|---|
 | `<path>` | a node's path, the path of a directory of the store ([the Zarr v2 convention §2](zarr2.md#2-nodes)); it stands for one or more segments |
 | `<chunk>` | a chunk key of the array ([the Zarr v2 convention §3.2](zarr2.md#32-chunks)): `0` for an array of no dimensions; otherwise its `n` indexes, in decimal, joined by its separator `s`, so one segment when `s` is `"."` and `n` segments when it is `"/"` |
-| `<k>` | the other object's key, its last segment escaped ([the Zarr v2 convention §5](zarr2.md#5-other-objects)); it stands for one or more segments |
+| `<k>` | the object's key, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
-metadata ([§8](#8-source-metadata)), if it has any, as the member `"ome-zarr"`, and
-`refkv_source` with that of [§8.2](#82-the-store-ir). Every other node that has source
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
+metadata ([§8](#8-source-metadata)), if it has any, as the member `"ome-zarr"`, and so does
+`refkv_source` when it has source metadata ([§2](#2-hierarchy)). Every other node that has source
 metadata declares it with `{"ome-zarr": S}`. Its CMO is:
 
 ```json
@@ -124,15 +124,18 @@ implicit groups, explicit groups without OME members (such as the row
 groups of a plate, or a group of tables next to an image), and arrays that
 are not image levels, with their source metadata ([§8](#8-source-metadata)). The objects that are
 not part of [the Zarr v2 convention](zarr2.md)'s nodes or chunks
-are its other objects, kept whole under `refkv_source/objects/`
+are its other objects, kept whole under `refkv_source/objects/` with the node documents
 ([the Zarr v2 convention §5](zarr2.md#5-other-objects)), except
 [§7](#7-chunks-and-ome-xml)'s.
 
 **Empty objects, ignored keys and `refkv_source`.** They are
 [the Zarr v2 convention §5](zarr2.md#5-other-objects)'s: the empty objects have no entry and
-the mirror lists them, and the group `refkv_source` holds the store's IR mirror
-([§8.2](#82-the-store-ir)), so a node at `refkv_source`, or below it, rejects the input. The
-ignored keys are `refkv_source`'s source metadata ([§8.2](#82-the-store-ir)).
+their keys are `refkv_source`'s member `empty`, the ignored keys its member `ignored`, and a node
+at `refkv_source`, or below it, rejects the input. When either member is present, `refkv_source`
+declares this convention with the source metadata `{"empty": E, "ignored": I}` (that is,
+`{"ome-zarr": {"empty": E, "ignored": I}}`), a [`Zarr2Listing`](zarr2.md#type-zarr2listing).
+Everything else the store holds is in its objects' bytes, which the hierarchy references
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 2.1 Groups that are not OME
 
@@ -445,7 +448,7 @@ collection `C`, the object `C/OME/METADATA.ome.xml` (`OME/METADATA.ome.xml`
 for the root), if the store has it and its size is not 0, is in the
 hierarchy under that key, as the object is. It is not read. (An empty one
 holds nothing: it is one of [the Zarr v2 convention §5](zarr2.md#5-other-objects)'s empty objects,
-which the mirror lists.) (The
+which `refkv_source`'s member `empty` names.) (The
 group `OME` itself is a node only if it has a `.zgroup`; the object is kept
 either way.) Every other object that is not a node's document or a chunk,
 OME-XML elsewhere included, is one of the
@@ -484,21 +487,6 @@ none, and does not declare the convention unless it is the root.
 | `unversioned` | array of string | optional | `U`, an OME group's, present when not empty: the names of its unversioned members ([§5](#5-group-attributes)), in the order `multiscales`, `omero`, `image-label`, `plate`, `well` |
 | `not_presented` | array of [`Zarr2NotPresented`](zarr2.md#type-zarr2notpresented) | optional | the root's, when an array is left out ([§2.1](#21-groups-that-are-not-ome)), in order of their paths |
 | `not_ome` | array of [`OmeZarrNotOme`](#type-omezarrnotome) | optional | the root's, when a group is not OME ([§2.1](#21-groups-that-are-not-ome)), in order of their paths |
-
-### 8.2 The store IR
-
-`refkv_source` is the store's IR mirror, as for the Zarr v2 convention: the store's IR is
-[its §4.1](zarr2.md#41-elements)'s, element for element (the listing, each node document held
-as a value per top-level member, every other object referenced or empty), and its view
-`refkv_source/tree`. `refkv_source` declares this convention with the source metadata
-`{"ir": D, "ignored": I}` (that is, `{"ome-zarr": {"ir": D, "ignored": I}}`), a
-[`Zarr2Mirror`](zarr2.md#type-zarr2mirror): `D` the mirror's description
-([conventions §8.9](../conventions.md#89-stores)), `I` the ignored keys of
-[the Zarr v2 convention §5](zarr2.md#5-other-objects) in ascending order of their UTF-8 bytes,
-present only when not empty. The OME layer adds no element: what
-it reads is in the node documents the mirror holds. Hierarchies of one store are compared
-entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 9. Not checked
 
@@ -680,9 +668,10 @@ referencing the whole object through its own `url` source ([§1.4](../zarrify.md
 OME-XML object of [the convention §7](#7-chunks-and-ome-xml)
 is referenced whole in the same way: an entry under its key, with its own
 source, in the order of [§1.4](../zarrify.md#14-store-inputs) among the chunk entries (an object of size 0
-has no entry; it is an empty object, which the mirror lists, as an empty chunk object is).
-Every other object is as [zarr2.md §7.2](zarr2.md#72-chunks-and-other-objects) says; the ignored keys are
-`refkv_source`'s source metadata ([the convention §8.2](#82-the-store-ir)).
+has no entry; it is an empty object, which `refkv_source`'s member `empty` names, as an empty
+chunk object is). Every other object is as [zarr2.md §7.2](zarr2.md#72-chunks-and-other-objects)
+says; the keys of the empty objects and the ignored keys are `refkv_source`'s source metadata
+([the convention §2](#2-hierarchy)).
 
 ### 11.3 Summary
 
@@ -705,7 +694,7 @@ summary, with these members:
 | `wells` | the wells |
 | `fields` | the images wells list |
 | `omeXml` | the OME-XML entries |
-| `otherObjects` | the entries under `refkv_source/objects/` |
+| `otherObjects` | the other objects ([the Zarr v2 convention §5](zarr2.md#5-other-objects)) |
 | `listingRequests` | the listing's requests |
 
 and the Rust core's counts ([zarr2.md §7.4](zarr2.md#74-summary)).

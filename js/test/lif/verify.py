@@ -8,9 +8,9 @@ zarr-python, which must equal liffile's data, in its type, with the image's axes
 t, c, z, y, x (spec/zarrify/lif.md §4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#4-output>); its source metadata
 must hold the image's dimensions and channels as the XML writes them (§5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>). The file must be
-rebuilt byte for byte from the archive's IR mirror (refkv_source, §5.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#53-the-ir-mirror>).
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>). The archive must
+reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `edge_reject_lif_*` files must be rejected.
 
 Usage: uv run python js/test/lif/verify.py [<dir of .lif files>]
@@ -33,8 +33,7 @@ import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, mapping, ndarray, sequence, string  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 # liffile's dimension codes as axes; any other is a field dimension
 AXIS = {"T": "t", "C": "c", "S": "c", "Z": "z", "Y": "y", "X": "x"}
@@ -80,7 +79,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
                 s += 1
     if s != len(series):
         problems.append(f"{len(series)} series, not {s}")
-    return problems if path.suffix == ".xlef" else problems + mirror_problems(out, path)
+    return problems if path.suffix == ".xlef" else problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:

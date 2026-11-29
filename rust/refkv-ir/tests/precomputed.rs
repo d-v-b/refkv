@@ -1,15 +1,14 @@
 //! The precomputed store format (src/precomputed.rs, src/project/precomputed.rs,
-//! schema/precomputed.json): every accepted fixture store is a valid store IR whose mirror
-//! rebuilds its `info` and listing, is canonical and shows the view it rebuilds, and whose chunk
-//! references are each a position header and one object; one test per rejected fixture, one of
+//! schema/precomputed.json): every accepted fixture store is a valid store IR whose objects are its
+//! listing and whose leaves rebuild its `info`, whose output references the store's objects, and
+//! whose chunk references are each a position header and one object; one test per rejected fixture, one of
 //! the scales that are not presented, and one of the shard arithmetic on BANC's numbers.
 
 mod common;
 
-use common::{drive, listing, walk};
+use common::{assert_source_referenced, assert_store_rebuilt, drive, kept, listing, walk};
 use refkv_ir::check::check;
 use refkv_ir::json;
-use refkv_ir::mirror::{canonical_problem, rebuild_store, view_problem};
 use refkv_ir::out::{Out, Part};
 use refkv_ir::precomputed::{read_scale, shard_box};
 use refkv_ir::store::{store_output, StoreFormat};
@@ -26,19 +25,18 @@ fn zarrify(files: &BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<(Out, refk
     let mut r = refkv_ir::store::StoreRun::new(StoreFormat::Precomputed, keys, 4)?;
     drive(&mut r, &bytes)?;
     let (ir, facts, stats, read) = r.finish()?;
-    Ok((store_output(StoreFormat::Precomputed, &ir, &facts, stats, &read, "https://example.org/v/", true, false)?, ir))
+    Ok((store_output(StoreFormat::Precomputed, &ir, &facts, stats, &read, "https://example.org/v/", false)?, ir))
 }
 
 fn entry(out: &Out) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone())
 }
 
-fn no_source(_: u64, _: u64) -> refkv_ir::error::Res<Vec<u8>> {
-    Err("a store's mirror reads no source".into())
-}
-
+/// Every accepted fixture store is a valid store IR whose objects are its files, of which only
+/// `info` is held and rebuilt from its leaves; each chunk references a position header and one
+/// object, whole, which no other chunk references; and the output references every object.
 #[test]
-fn accepted_fixtures_mirror_their_info_and_listing() {
+fn accepted_fixtures_are_valid_store_irs_that_rebuild_their_info() {
     let mut accepted = 0;
     for p in std::fs::read_dir(fixtures()).unwrap().map(|e| e.unwrap().path()) {
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
@@ -48,22 +46,11 @@ fn accepted_fixtures_mirror_their_info_and_listing() {
         let files = walk(&p);
         let (out, ir) = zarrify(&files).unwrap_or_else(|e| panic!("{name}: {e}"));
         check(&ir).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let back = rebuild_store(&entry(&out)).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(back.len(), files.len(), "{name}");
-        let mut held = 0;
-        for (k, n, b) in back {
-            assert_eq!(n, files[&k].len() as u64, "{name}: {k}");
-            if let Some(b) = b {
-                assert_eq!(b, files[&k], "{name}: {k}");
-                held += 1;
-            }
-        }
-        assert_eq!(held, 1, "{name}: only info is held");
-        assert_eq!(canonical_problem(&entry(&out), &mut no_source), None, "{name}");
-        let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-        assert_eq!(view_problem(&keys, &entry(&out), &mut no_source), None, "{name}");
-        // every object is referenced once, or empty, or info
-        let mut referenced = BTreeMap::new();
+        assert_eq!(assert_store_rebuilt(&ir, &files), ["info"], "{name}: only info is held");
+        assert_source_referenced(&out, &ir, "precomputed");
+        // a chunk is a position header and one object, whole; any other reference is an object,
+        // whole, under refkv_source/objects/
+        let mut chunks = BTreeMap::new();
         for (k, parts) in &out.refs {
             let obj = parts.iter().find_map(|p| match p {
                 Part::Obj(o, 0, n) => Some((o.clone(), *n)),
@@ -72,14 +59,13 @@ fn accepted_fixtures_mirror_their_info_and_listing() {
             let (o, n) = obj.unwrap_or_else(|| panic!("{name}: {k} references no object"));
             assert_eq!(n, files[&o].len() as u64, "{name}: {k}");
             match parts.as_slice() {
-                [Part::Lit(h), Part::Obj(..)] => assert!(h.len() == 12 && k.contains("/c/"), "{name}: {k}"),
+                [Part::Lit(h), Part::Obj(..)] => {
+                    assert!(h.len() == 12 && k.contains("/c/"), "{name}: {k}");
+                    assert!(chunks.insert(o.clone(), ()).is_none(), "{name}: {o} is two chunks");
+                }
                 [Part::Obj(..)] => assert!(k.starts_with("refkv_source/objects/"), "{name}: {k}"),
                 _ => panic!("{name}: {k}: {parts:?}"),
             }
-            assert!(referenced.insert(o.clone(), ()).is_none(), "{name}: {o} referenced twice");
-        }
-        for (k, b) in &files {
-            assert_eq!(referenced.contains_key(k), !b.is_empty() && k != "info", "{name}: {k}");
         }
         accepted += 1;
     }
@@ -150,8 +136,10 @@ fn a_volume_with_no_scale_to_present_has_no_image_and_keeps_its_objects() {
     let doc: serde_json::Value = serde_json::from_slice(&entry(&out)("zarr.json").unwrap()).unwrap();
     assert!(doc["attributes"].get("ome").is_none());
     assert!(entry(&out)("0/zarr.json").is_none());
-    assert_eq!(out.refs.len(), 1);
-    assert_eq!(out.refs[0].0, "refkv_source/objects/a/0-1_0-1_0-1");
+    let info = files["info"].len() as u64;
+    let mut refs = out.refs.clone();
+    refs.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(refs, vec![kept("a/0-1_0-1_0-1", 1), kept("info", info)]);
 }
 
 #[test]

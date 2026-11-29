@@ -19,9 +19,4 @@ SCHEMA = {"anyOf": [
         "minProperties": 1,
         "additionalProperties": False,
     },
-    # refkv_source's: a store IR's description, and the recorded ignored keys (§5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>)
-    {"allOf": [{"$ref": "#/$defs/storeMirror"},
-               {"properties": {"ir": {"required": ["objects"]}, "empty_dirs": False}}]},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

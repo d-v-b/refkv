@@ -1,6 +1,6 @@
 //! A sans-IO parser of NIfTI-1 and NIfTI-2 single files into the IR (spec/zarrify/nifti.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#7-nifti-profile>, and the
-//! source model of §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#53-elements>).
+//! source model of design/source-models/nifti.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md#elements>).
 //!
 //! Rounds: (1) the first 552 bytes (the header and its extender); (2) the extension
 //! chain, a window of up to 1 MiB at a time from the extension it stopped at. The
@@ -38,8 +38,7 @@ use serde_json::{Value as J, json};
 const HEAD: u64 = 552;
 /// The bytes of the chain read at a time.
 const SCAN: u64 = 1 << 20;
-/// The largest value the view shows, which the parser keeps (conventions §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>).
+/// The largest value the parser keeps whatever its type (`ir::SMALL_VALUE`).
 const SHOWN: u64 = 1024;
 /// The ecodes of text extensions: AFNI, XCEDE and CIFTI XML, comments, MRS JSON.
 pub const TEXT_CODES: [i32; 5] = [4, 6, 8, 32, 44];
@@ -339,8 +338,8 @@ impl Nifti {
             )?;
             let endian = if h.little { "little" } else { "big" };
             // its type as the header's `datatype` code gives it, not an output's data type, which is
-            // its projection's (conventions §8.5
-            // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+            // its projection's (design/IR.md §2
+            // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
             let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": samples},
                               "codec": {"encoding": "gzip", "endian": endian, "skip": vox},
                               "recipe": [["src", 0, null]]});
@@ -359,8 +358,8 @@ impl Nifti {
         let extender = self.ir.value(0, "extender", NO_INDEX, "u1[4]", 0, (length, 4), Some(&ext))?;
         let endian = if h.little { "little" } else { "big" };
         // its type as the header's `datatype` code gives it, not an output's data type, which is
-        // its projection's (conventions §8.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // its projection's (design/IR.md §2
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": samples}, "codec": {"endian": endian},
                           "recipe": [["src", 0, null]]});
         let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (vox, total as u64), &form.to_string())?;

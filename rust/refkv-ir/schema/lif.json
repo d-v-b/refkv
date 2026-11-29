@@ -1,7 +1,7 @@
 {
   "source_model": "lif",
   "version": 1,
-  "about": "The source model of a Leica LIF, LOF or LIFEXT file (spec/zarrify/lif.md §5.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#54-elements>): the elements a parser emits, and the roles the file, its header block, a LOF's parts, its XML header, an image, a dimension, a channel, an image's layout, its memory block and the series play, each with the constraints a file must meet to have the LIF convention's layout (spec/zarrify/lif.md §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#73-rejection>). The parser checks them in this order, the images in document order; projections read a valid IR and check nothing.",
+  "about": "The source model of a Leica LIF, LOF or LIFEXT file (design/source-models/lif.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>): the elements a parser emits, and the roles the file, its header block, a LOF's parts, its XML header, an image, a dimension, a channel, an image's layout, its memory block and the series play, each with the constraints a file must meet to have the LIF convention's layout (spec/zarrify/lif.md §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#73-rejection>). The parser checks them in this order, the images in document order; projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "head": 13,

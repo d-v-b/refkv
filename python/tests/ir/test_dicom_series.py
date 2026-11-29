@@ -12,6 +12,7 @@ import pydicom
 import pytest
 import zarr
 from ir_helpers import FIXTURES
+from zarr.core.sync import sync
 
 import refkv.zarr
 from refkv._narrow import at, ndarray, sequence
@@ -47,7 +48,8 @@ def own(group: Any) -> Any:
 ])
 def test_stacks_a_series_by_position_or_number(name, uid, order):
     """The array `0` holds each file's image at its place, along `z`, after `c`; each file's own
-    hierarchy is under `instances/`, and each chunk references its file."""
+    hierarchy is under `instances/`, with the reference to its bytes, and each chunk references its
+    file."""
     root, _ = joined(name)
     group = root[uid]
     described = own(group)
@@ -67,7 +69,7 @@ def test_stacks_a_series_by_position_or_number(name, uid, order):
         plane = np.moveaxis(planes[j], -1, 0) if rgb else planes[j]
         np.testing.assert_array_equal(ndarray(instance["0"][...]), plane)
         assert at(instance.attrs, "refkv_zarrified", "profile") == "dicom"
-        assert "refkv_source" in instance, key
+        assert sync(instance.store.exists(f"{instance.path}/refkv_source/file")), key
     scale: Any = at(image, "datasets", 0, "coordinateTransformations", 0, "scale")
     if name == "slices":
         assert described["spacing"] == pytest.approx(2.5)

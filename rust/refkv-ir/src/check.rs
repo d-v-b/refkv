@@ -23,8 +23,8 @@
 //! overlap another claim, and makes every other overlapping leaf an alias of its
 //! first claimant.
 //!
-//! **Stores.** A store IR (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>) has many sources, its
+//! **Stores.** A store IR (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>) has many sources, its
 //! objects. The checks run on **virtual offsets**: the objects end to end, in id order, each
 //! byte of object `o` at `x` at `base(o) + x` ([`Sources`]). A referenced object (one of a
 //! length with no children) is one leaf, its whole source; a held object's leaves partition it.
@@ -146,9 +146,9 @@ pub struct Layout {
     pub src: Sources,
 }
 
-/// Whether element `i` is a leaf (conventions §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>, §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): a value, data, derived
+/// Whether element `i` is a leaf (design/IR.md §1
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>, design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): a value, data, derived
 /// element or gap with a length in space 0, or a referenced object (`kids`: whether each element
 /// has children).
 pub fn claims(ir: &Ir, kids: &[bool], i: usize) -> bool {
@@ -257,8 +257,8 @@ fn bytes_text(ir: &Ir, src: &Sources, s: u64, e: u64) -> String {
     }
 }
 
-/// The shape of a store IR (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), or of a file IR's
+/// The shape of a store IR (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), or of a file IR's
 /// lack of objects: outside its objects a store IR has only the root and directories (structs
 /// with no extent, in space 0, not runs); an object's parent is the root or a directory, its
 /// extent is `(0, size)` in space 0, and it is not a run; an empty object (size 0) has no
@@ -402,18 +402,17 @@ fn who(ir: &Ir, i: u32) -> String {
     )
 }
 
-/// `N` of the limits of conventions §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#83-column-runs> (a store IR's, of
-/// §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the parser's
-/// record budget, or that of a table read back.
+/// The records an IR may expand to (design/IR.md §1
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>, its limits; a store IR's, of
+/// design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the parser's
+/// record budget, or, for an IR without one, the limit of its size.
 fn expansion_limit(ir: &Ir) -> u64 {
-    ir.budget.as_ref().map(|b| b.records).unwrap_or_else(|| crate::mirror::limit_of(ir))
+    ir.budget.as_ref().map(|b| b.records).unwrap_or_else(|| if ir.store { store_record_limit(ir.size, ir.objects) } else { record_limit(ir.size) })
 }
 
-/// The rules of runs (conventions §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>), and the rows they
-/// expand to (the limits of §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#83-column-runs>). Parents precede
+/// The rules of runs (design/IR.md §1
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>), and the rows they
+/// expand to (its limits). Parents precede
 /// their children.
 pub fn runs(ir: &Ir) -> Res<()> {
     if ir.runs.is_empty() {
@@ -446,10 +445,9 @@ pub fn runs(ir: &Ir) -> Res<()> {
         };
         return Err(Error::rejected(format!("the run at row {r} holds {what} (row {i})")));
     }
-    // a table's rows; of a parser's IR, those outside derived spaces, as `mirror::mirror` counts
-    // them before canonical form leaves derived descendants out
+    // the rows outside derived spaces
     let limit = expansion_limit(ir);
-    let rows = if ir.loaded { n as u64 } else { ir.space.iter().filter(|&&d| d == 0).count() as u64 };
+    let rows = ir.space.iter().filter(|&&d| d == 0).count() as u64;
     if rows.saturating_add(ir.run_rows()) > limit {
         return Err(Error::budget(format!("more than {limit} rows")));
     }
@@ -584,8 +582,8 @@ fn who_member(ir: &Ir, i: u32, j: u64) -> String {
     }
 }
 
-/// The root and the names (conventions §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>). Element 0 is the
+/// The root and the names (design/IR.md §1
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>). Element 0 is the
 /// **root**: a struct named `""` with no name index, in space 0, whose extent is `(0, size)`, the
 /// whole source, and which is not a run. Every other element has a full name that
 /// is not empty. Among the children of one element (each member of a run a child),
@@ -685,8 +683,8 @@ pub fn names(ir: &Ir) -> Res<()> {
 /// Coverage and injectivity (the leaves partition [0, size)); parents precede
 /// their children; aliases name an element; the root and the names (`names`);
 /// each derived space with a size is partitioned by its leaves. A table read back may have
-/// left out an alias's target or a derived element's descendants (conventions §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>).
+/// left out an alias's target or a derived element's descendants (design/IR.md §1
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>).
 pub fn check(ir: &Ir) -> Res<()> {
     let n = ir.len();
     for i in 0..n {
@@ -701,8 +699,7 @@ pub fn check(ir: &Ir) -> Res<()> {
                 j = ir.target(j);
                 seen += 1;
             }
-            let left_out = ir.loaded && j == NONE && seen < 64;
-            if !left_out && (j == NONE || j as usize >= n || seen >= 64) {
+            if j == NONE || j as usize >= n || seen >= 64 {
                 return Err(Error::rejected(format!("{} names no element (target {})",
                     who(ir, i as u32),
                     ir.target(i as u32)
@@ -767,7 +764,7 @@ fn check_derived(ir: &Ir) -> Res<()> {
         }
     }
     for i in 0..ir.len() as u32 {
-        if ir.kind[i as usize] != DERIVED || (ir.loaded && !has_children[i as usize]) {
+        if ir.kind[i as usize] != DERIVED {
             continue;
         }
         let Some(form) = ir.form(i) else { continue };
@@ -817,8 +814,8 @@ pub fn leaves(ir: &Ir) -> Res<Vec<(u64, u64)>> {
     Ok(out)
 }
 
-/// The rebuild of a store IR's held objects (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): for each held object
+/// The rebuild of a store IR's held objects (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): for each held object
 /// (one with children), in id order, its leaves in order of their start as ranges (offset,
 /// length) of its own source, adjacent ranges merged. Referenced objects are not rebuilt.
 pub fn held_leaves(ir: &Ir) -> Res<Vec<(u32, Vec<(u64, u64)>)>> {

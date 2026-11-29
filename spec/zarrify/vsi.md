@@ -41,7 +41,8 @@ images of [§4](#4-the-images):
 | `<s>/<l>/c/<coords>` | chunk | [`VsiTileChunk`](#type-vsitilechunk) | each tile inside its level ([§4.1](#41-the-pyramid)); a tile the directory lacks, or outside its level, has none |
 | `<f>/0/zarr.json` | array | [`VsiIfdArray`](#type-vsiifdarray) | an IFD image's one array ([§4.3](#43-the-macro-image)) |
 | `<f>/0/c/<origin>` | chunk | [`VsiIfdChunk`](#type-vsiifdchunk) | its one chunk ([§4.3](#43-the-macro-image)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the store IR mirror ([§6.2](#62-the-ir-mirror)): its objects are the `.vsi` file and the tile files read, its elements [§6.3](#63-elements)'s; the convention has no arrays of its own there |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata: `{"empty": E, "ignored": I}`, each member only when not empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention has no arrays of its own under `refkv_source` |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | each object read, the `.vsi` file and the tile files ([§9](#9-vsi-profile)), whose size is not 0, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -54,11 +55,12 @@ images of [§4](#4-the-images):
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the `.vsi`
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the `.vsi`
 file's URL as `source.url` (the object URL of its key in the store,
 [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) and its source metadata
-of [§6.1](#61-the-root) as the member `"vsi"`. Its CMO is:
+of [§6.1](#61-the-root) as the member `"vsi"`, and so does `refkv_source` when it has source
+metadata ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -268,8 +270,7 @@ the next IFD's offset (`u32`), as classic TIFF; IFD `k` of the chain has the
 **index** `k`. An IFD whose entry of tag 34665 (`ExifIFD`, type `LONG`, `IFD`
 or `SHORT`) is not 0 also has an **EXIF IFD** at that offset, which is not
 in the chain. Every IFD, main or EXIF, lies inside a TIFF region of the tree
-([§2.1](#21-containers-and-fields)); its elements go under that region's field
-([§6.3](#63-elements)).
+([§2.1](#21-containers-and-fields)).
 
 An IFD used as an **image** (the macro image, [§4.3](#43-the-macro-image), or a
 stack's default sample IFD) is one of `ImageWidth` (256) × `ImageLength` (257)
@@ -474,8 +475,8 @@ image of a stack is named by its stack and placed by its properties.
 An IFD image that fails one of these, tested in order, has no group and no array, and the images
 that follow it take its place in the numbering of [§4](#4-the-images). It is recorded, with the
 first reason that applied, in [`VsiRoot`](#type-vsiroot)'s `not_presented`. Its stack, if it has
-one, is still listed in `stacks`, and every byte of its IFD is in the mirror
-([§6.3](#63-elements)). `<k>` is the IFD's index and `<what>` is `macro image` or the stack's name.
+one, is still listed in `stacks`, and every byte of its IFD is in the `.vsi` file's bytes
+([conventions §8](../conventions.md#8-the-sources-bytes)). `<k>` is the IFD's index and `<what>` is `macro image` or the stack's name.
 
 | condition | reason recorded |
 |---|---|
@@ -525,9 +526,8 @@ units and translations.
 
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
 is an object with the members of [§6.1](#61-the-root), in that order, and each
-image's is the object given there. Everything the files hold is on
-`refkv_source`, the input's **IR mirror** ([§6.2](#62-the-ir-mirror)), from
-which every file read is described byte for byte.
+image's is the object given there. Everything else the files hold is in their bytes, which the
+hierarchy references under `refkv_source/objects/` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 6.1 The root
 
@@ -618,7 +618,7 @@ is JSON as [conventions §6](../conventions.md#6-source-metadata-as-json) writes
 
 | member | type | presence | value |
 |---|---|---|---|
-| `bytes` | integer | required | `n`, the data's length: the bytes are in the mirror |
+| `bytes` | integer | required | `n`, the data's length: the bytes are in the `.vsi` file's |
 
 An **image's** source metadata is a [`VsiImage`](#type-vsiimage) for a stack (a pyramid or an
 IFD image), and a [`VsiMacro`](#type-vsimacro) for the macro image.
@@ -721,62 +721,6 @@ defaults.
 | `name` | string | required | `"macro image"` |
 | `ifd` | [`VsiIfd`](#type-vsiifd) | required | its IFD |
 
-### 6.2 The IR mirror
-
-`refkv_source` is the input's **IR mirror** ([conventions §8](../conventions.md#8-the-ir-mirror)),
-a **store IR** ([conventions §8.9](../conventions.md#89-stores)) whose objects
-are the files the profile read: the `.vsi` file, at its key, and each
-stack's tile file, at its key under the directories `_<name>_` and
-`stack<N>`. Every object is **described in place**: its leaves partition it,
-and its bytes stay in the file (the table holds none of them). The view,
-`refkv_source/tree`, shows the headers, the tree's fields and values, the
-IFDs' entries and the tile directories; tiles, strips and gaps are not
-shown. A tile file the profile did not probe (a `frame_t_0.ets` beside a
-`frame_t.ets`, [§9.2](#92-the-tile-files)) is not an object.
-
-### 6.3 Elements
-
-Paths are relative to the IR's root ([conventions §8.1](../conventions.md#81-elements)),
-whose children are the objects and directories; the paths below are
-relative to each object. Types are those of [conventions §8.6](../conventions.md#86-types).
-
-In the `.vsi` file:
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `header` | value | `{byte_order:ascii[2],magic:<u2,first_ifd:<u4}` | `(0, 8)`: the TIFF header |
-| `tree` | struct | | `(8, size − 8)`: the root container |
-| `.../header` | value | `{header_size:<u2,version:<u2,volume_version:<i4,data_offset:<i8,flags:<u4,reserved:<u4}` | a container's 24-byte header |
-| `.../fields/<k>` | struct | | field `k` of a container: its region |
-| `.../fields/<k>/header` | value | `{type:<u4,tag:<u4,next:<u4,size:<u4}`, or with `tag2:<u4` last | the field's header |
-| `.../fields/<k>/value` | value | the field type's (`<i4[n]` for `n` `INT`s, `utf16[n]` for a text, `bytes[n]` for a type the table lacks or a length that is not a multiple of the type's) | a plain field's data, when it has any |
-| `.../fields/<k>/container` | struct | | the container a volume, property set or mdim volume holds, with its `header` and `fields/<k>` |
-| `.../fields/<k>/ifds/<j>` | struct | | IFD `j` of the chain, in the field's data region or the rest of its region: `entry_count` (`<u2`), `tags/<tag>` (a struct per entry, `tags/<tag>~<d>` for the `d`-th repeat of a tag: `entry`, its 12 bytes, or 8 and the inline `value` and `padding`; `value` for an out-of-line value), `next_ifd` (`<u4`), and `strips/<s>` or `tiles/<s>`, data elements, the strips |
-| `.../fields/<k>/exif/<j>` | struct | | the EXIF IFD of IFD `j`, likewise (no strips) |
-| `.../gaps/<offset>` | gap | | bytes of a region no element claims (padding, an IFD's out-of-line values outside its region) |
-
-A strip's form is `{"geometry": {"shape": [rows, cols], "samples": S, "bits": b}, "codec": {"compression": C}, "recipe": R}`,
-`R` `[["src", 0, null]]`, or, for a JPEG strip of over 2 bytes with a
-prefix ([§4.3](#43-the-macro-image)), `[["src", 0, 2], ["shared", x], ["src", 2, null]]`,
-`x` the prefix as a shared data source.
-
-In a tile file:
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `header` | value | `{magic:ascii[4],header_size:<i4,version:<i4,coordinates:<i4,ets_offset:<i8,ets_size:<i4,reserved:<i4,tiles_offset:<i8,tiles:<i4,reserved2:<i4,size:<i8,reserved3:bytes[8]}` | `(0, 64)`: the SIS header |
-| `ets` | value | `{magic:ascii[4],version:<i4,pixel_type:<i4,channels:<i4,colorspace:<i4,compression:<i4,quality:<i4,tile_width:<i4,tile_height:<i4,tile_depth:<i4,pixel_info_hints:<i4[17],background:bytes[40],component_order:<i4,use_pyramid:<i4,reserved:bytes[28],dimensions:<i4,dimension_sizes:<i4[10]}` | `(ets_offset, 228)`: the ETS header |
-| `ets_extra` | value | `bytes[ets_size − 228]` | the rest of the ETS header, when `ets_size > 228` |
-| `directory` | value | `{coordinates:<i4,coordinate:<i4[n],offset:<i8,size:<i4,index:<i4}[tiles]` | `(tiles_offset, tiles × (20 + 4n))`: the tile directory, when there are tiles |
-| `tiles/<k>` | data | | tile `k` of the directory, `(offset, size)`; its form `{"geometry": {"shape": [th, tw], "samples": S, "bits": 8 × bytes}, "codec": {"compression": "raw" \| "jpeg" \| "jpeg2000" \| "ljpeg" \| "png" \| "bmp"}, "recipe": [["src", 0, null]]}` |
-| `gaps/<offset>` | gap | | bytes no other element claims |
-
-### 6.4 Equivalence
-
-The elements are determined by the files. Hierarchies of one
-slide are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
-
 ## 7. Example
 
 The fixture `fixtures/vsi/vsi_raw_tzc.vsi`, served at `https://example.org/slides/vsi_raw_tzc.vsi`
@@ -878,7 +822,7 @@ with the Adobe marker and the JPEG tables, and the rest of the strip).
 This section is informative. The layout keeps what OME-NGFF 0.5 can place:
 each stack's pixels with a pixel size, a position and channel colors. The
 rest of what cellSens records is in `tree`, in each image's source metadata,
-or in the mirror.
+or in the files' bytes.
 
 - **The relation between stacks.** An overview (type 1), the default image
   (type 0) it was the preview of, a focus map (type 4), a sample mask (2)
@@ -892,9 +836,9 @@ or in the mirror.
 - **Dimensions the axes cannot hold.** A `lambda`, `phase` or unknown
   dimension is accepted only when its size is 1 ([§9.3](#93-tiles-and-levels)).
 - **The IFD images it cannot present** ([§4.4](#44-ifd-images-that-are-not-presented)): recorded with
-  their reasons, their bytes in the mirror.
+  their reasons, their bytes in the `.vsi` file's.
 - **The thumbnails.** Each stack's coarse frame IFD (a small JPEG of the
-  stack) is in the mirror but is no image: the pyramid's levels serve.
+  stack) is in the `.vsi` file's bytes but is no image: the pyramid's levels serve.
 - **Display.** The stack's and channels' display limits become windows;
   the LUT itself (a 256-entry colormap, of which the layout keeps the last
   entry as the channel's color), the default background color (2034, the
@@ -903,7 +847,7 @@ or in the mirror.
   and its version, the objective and camera settings, and every other tag:
   in `tree`, by number and, where Bio-Formats names them, by name.
 - **The tile index** of each record and the file's `colorspace` and
-  `quality`: in the mirror and `ets`.
+  `quality`: in the tile file's bytes, and `ets`.
 
 # Part 2. The profile
 
@@ -1057,9 +1001,9 @@ presented ([the convention §4.4](#44-ifd-images-that-are-not-presented)). The
 output's data sources are the distinct JPEG prefixes (one per IFD image
 with a prefix, shared when equal). The output's source table is one `url` source per object a
 reference uses (its object URL, with a `size` pin), in order of first use, then the data sources
-in order of first use (the references taken in the order of their keys). A file no reference uses,
-such as a `.vsi` file whose IFD images are all left out, has no source: the mirror's reader reads
-it at its object URL ([conventions §8.9](../conventions.md#89-stores)).
+in order of first use (the references taken in the order of their keys). Every object read whose
+size is not 0 is referenced whole at `refkv_source/objects/<k>` ([conventions §8](../conventions.md#8-the-sources-bytes)), so each has a
+source, a `.vsi` file whose IFD images are all left out among them.
 
 <a id="type-vsitilechunk"></a>**`VsiTileChunk`**, a pyramid's chunk, `i` the `url` source of its
 tile file's object:
@@ -1079,9 +1023,9 @@ tile file's object:
 | the strip | source range `(i, o, n)` | optional | JPEG, when the prefix is empty or the strip is 2 bytes or fewer |
 | a run of contiguous strips | source range `(i, o, m)`, `o` the run's first strip's offset and `m` the run's length | optional | uncompressed: one range per run, in order |
 
-`refkv_source` is the IR mirror ([the convention §6.2](#62-the-ir-mirror)).
 The archive has no other entries than the root's, the `OME` group's, each
-image's and each level's `zarr.json`, the chunks, and the mirror's.
+image's and each level's `zarr.json`, the chunks, the references to the source's bytes, and
+`refkv_source/zarr.json` when `refkv_source` has source metadata ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 9.5 Summary
 
@@ -1153,7 +1097,7 @@ An IFD is an object:
 | `exif` | whether it is an EXIF IFD |
 | `offset`, `next` | its offset, and its next-IFD word |
 | `tags` | each tag it has of those the profile reads (256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 322, 323, 324, 325, 339, 347 and 34665; the first entry of a tag), by its number: `type`, its field type; `count`, its count; and `value`, its values as unsigned integers for the types BYTE, SHORT, LONG and IFD, JPEGTables' bytes in base64, or null for another type or a value outside the file |
-| `element` | of a main-chain IFD in a TIFF region ([§2.3](#23-the-tiff-images)), its IR struct ([§6.3](#63-elements)); else null |
+| `element` | of a main-chain IFD in a TIFF region ([§2.3](#23-the-tiff-images)), its IR struct ([design/source-models/vsi.md](../../design/source-models/vsi.md#elements)); else null |
 | `strips`, `tiles` | of such an IFD with both fields of its strips' (273 and 279) or tiles' (324 and 325) table, of one length, the `data` element of each entry, or null for an entry of no bytes or outside the file; else null |
 
 A stack is an object. Each value it takes from the tree is the value of the first field of its tag

@@ -1,18 +1,17 @@
 //! The SAFE parser in both forms (src/safe/; spec/zarrify/safe.md): every product fixture
-//! it accepts is a valid IR whose mirror is canonical, whose view is the one it rebuilds, and
-//! that rebuilds its source (a directory's held documents from the mirror alone, a zip file
-//! byte for byte from its leaves); its band files are described in place; and one test per
-//! rejected fixture (each the role the schema names).
+//! it accepts is a valid IR that rebuilds its source from its leaves (a directory's held
+//! documents, a zip file byte for byte), and whose output references the source's bytes; its band
+//! files are described in place; and one test per rejected fixture (each the role the schema
+//! names).
 
 mod common;
 
 use refkv_ir::error::Error;
-use common::{listing, walk};
+use common::{assert_source_referenced, assert_store_rebuilt, listing, walk};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_ir::check;
 use refkv_ir::ir::{Ir, OBJECT};
-use refkv_ir::mirror::{canonical_problem, load, rebuild_store, table_from_out, view_problem};
 use refkv_ir::out::Out;
 use refkv_ir::run::{output, run_bytes, Format};
 use refkv_ir::store::{run_store, store_output, StoreFormat};
@@ -21,71 +20,42 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/safe")
 }
 
-fn entry(out: &Out) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
-    |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone())
-}
-
-/// The directory form's output (mirrored), its IR, or the rejection.
+/// The directory form's output, its IR, or the rejection.
 fn directory(files: &BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<(Out, Ir)> {
-    let keys = listing(&files);
+    let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
     let (ir, facts, stats, read) = run_store(StoreFormat::Safe, keys, &|k| bytes[k].clone())?;
-    Ok((store_output(StoreFormat::Safe, &ir, &facts, stats, &read, "https://example.org/p/", true, false)?, ir))
+    Ok((store_output(StoreFormat::Safe, &ir, &facts, stats, &read, "https://example.org/p/", false)?, ir))
 }
 
-/// The zip form's output (mirrored), its IR, or the rejection.
+/// The zip form's output, its IR, or the rejection.
 fn zip(data: &[u8]) -> refkv_ir::error::Res<(Out, Ir)> {
     let (ir, facts, stats) = run_bytes(Format::Safe, data)?;
-    Ok((output(Format::Safe, &ir, &facts, &serde_json::json!({}), stats, "https://example.org/p.SAFE.zip", true, &Default::default(), &refkv_ir::run::Options { written: true, ..Default::default() })?, ir))
+    Ok((output(Format::Safe, &ir, &facts, &serde_json::json!({}), stats, "https://example.org/p.SAFE.zip", &Default::default(), &refkv_ir::run::Options { written: true, ..Default::default() })?, ir))
 }
 
+/// The directory form's IR is valid, its objects are the product's files, and each held document
+/// rebuilds from its leaves; the band files are described in place and the XML documents read
+/// whole are held; the output references every file.
 fn check_directory(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &Ir) {
     check::check(ir).unwrap_or_else(|m| panic!("{path:?}: {m}"));
-    let get = entry(out);
-    // every held document from the mirror alone, the listing whole
-    let rebuilt = rebuild_store(&get).unwrap();
-    assert_eq!(rebuilt.len(), files.len(), "{path:?}");
-    for (k, n, b) in &rebuilt {
-        assert_eq!(*n as usize, files[k].len(), "{path:?} {k}");
-        if let Some(b) = b {
-            assert!(b == &files[k], "{path:?}: {k} is not rebuilt");
-        }
-    }
-    // the band files are described in place; the XML documents read whole are held
-    let back = load(&table_from_out(out).unwrap(), &mut |_, _| Err("no source".into())).unwrap();
-    let src = back.sources();
-    let jp2 = src.objects.iter().filter(|&&o| back.in_place(o)).count();
-    assert!(jp2 > 0 && src.objects.iter().all(|&o| back.kind[o as usize] == OBJECT), "{path:?}");
-    let mut read = |v: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> {
-        let (o, base) = src.at(&back, v).ok_or("no object at that virtual offset")?;
-        let x = v - base;
-        if x + n > back.len[o as usize] {
-            return Err(Error::Internal(format!("[{x}, {}) runs past {:?}", x + n, back.key(o))));
-        }
-        Ok(files[&back.key(o)][x as usize..(x + n) as usize].to_vec())
-    };
-    assert_eq!(canonical_problem(&get, &mut read), None, "{path:?}");
-    let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-    assert_eq!(view_problem(&keys, &get, &mut read), None, "{path:?}");
+    assert!(!assert_store_rebuilt(ir, files).is_empty(), "{path:?}");
+    let src = ir.sources();
+    let jp2 = src.objects.iter().filter(|&&o| ir.in_place(o)).count();
+    assert!(jp2 > 0 && src.objects.iter().all(|&o| ir.kind[o as usize] == OBJECT), "{path:?}");
+    assert_source_referenced(out, ir, "safe");
 }
 
+/// The zip form's IR is valid and its leaves rebuild the file byte for byte; the output references
+/// the file.
 fn check_zip(path: &Path, data: &[u8], out: &Out, ir: &Ir) {
     check::check(ir).unwrap_or_else(|m| panic!("{path:?}: {m}"));
-    let get = entry(out);
-    let mut read = |o: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> { Ok(data[o as usize..(o + n) as usize].to_vec()) };
-    let back = load(&table_from_out(out).unwrap(), &mut read).unwrap();
-    let mut rebuilt = Vec::new();
-    for (o, n) in check::leaves(&back).unwrap() {
-        rebuilt.extend_from_slice(&data[o as usize..(o + n) as usize]);
-    }
-    assert!(rebuilt == data, "{path:?} does not rebuild");
-    assert_eq!(canonical_problem(&get, &mut read), None, "{path:?}");
-    let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-    assert_eq!(view_problem(&keys, &get, &mut read), None, "{path:?}");
+    assert!(common::rebuilt(ir, data) == data, "{path:?} does not rebuild");
+    assert_source_referenced(out, ir, "safe");
 }
 
 #[test]
-fn accepted_products_are_valid_irs_whose_mirrors_rebuild_them() {
+fn accepted_products_are_valid_irs_that_rebuild_them() {
     let (mut dirs, mut zips) = (0, 0);
     let mut paths: Vec<PathBuf> = std::fs::read_dir(fixtures()).unwrap().map(|e| e.unwrap().path()).collect();
     paths.sort();
@@ -174,18 +144,6 @@ macro_rules! reject {
 
 // one test per case of conformance/zarrify/rejects/safe.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_safe.rs"));
-
-#[test]
-fn a_value_the_view_shows_unread_in_an_object_described_in_place_is_refused() {
-    let mut ir = Ir::new_store();
-    let o = ir.listing(&[("a".to_string(), 4)]).unwrap()[0];
-    ir.describe_in_place(o).unwrap();
-    ir.value(o, "v", refkv_ir::ir::NO_INDEX, ">u4", 0, (0, 4), None).unwrap();
-    check::finish(&mut ir).unwrap();
-    let mut out = Out::new("https://example.org/s/");
-    let e = refkv_ir::mirror::mirror(&ir, &mut out, "safe").unwrap_err();
-    assert!(e.to_string().contains("described in place, was not read"), "{e}");
-}
 
 #[test]
 fn a_band_file_whose_main_header_passes_64_kib_is_refused_near_the_bound() {

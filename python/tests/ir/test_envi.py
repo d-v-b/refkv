@@ -2,7 +2,7 @@
 NumPy's reading of every accepted input's data file and GDAL's reading of the raster, the chunks'
 byte ranges against VirtualiZarr's `ENVIParser`'s rule (restated here from its source,
 https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc68e6bded5e149/virtualizarr/parsers/envi.py:
-the VirtualiZarr this project locks predates the parser), the mirror's rebuild of both files, and
+the VirtualiZarr this project locks predates the parser), the references to both files, and
 the host's side: the data file probed beside the header, from a local directory and over HTTP, where a
 missing file is a 404. ENVI has no frozen Python reference; rust/refkv-ir/tests/envi.rs checks the
 layout's details, and conformance/zarrify/rejects/envi.json each rejection's message."""
@@ -19,10 +19,9 @@ import numpy as np
 import pytest
 import zarr
 from gdal_envi import gdal
-from ir_helpers import FIXTURES, ROOT
+from ir_helpers import FIXTURES, ROOT, unreferenced
 
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import at, mapping, ndarray
 from refkv.host import object_url
 from refkv.ir.store import StoreIrOutput
@@ -65,12 +64,12 @@ def numpy_read(data: Path, fields: dict[str, str]) -> np.ndarray:
 
 
 @pytest.mark.parametrize("path", INPUTS, ids=lambda p: p.name)
-def test_inputs_match_numpy_gdal_and_virtualizarr_and_rebuild(path, tmp_path):
+def test_inputs_match_numpy_gdal_and_virtualizarr_and_reference_both_files(path, tmp_path):
     """Every accepted input's array, read back through zarr-python, is NumPy's reading of its data
     file and GDAL's of the raster (values, data type, axes `c`, `y`, `x`); its chunks are the byte
     ranges VirtualiZarr's `ENVIParser` gives (a band or a line each, or a gzip file whole); and
-    both files are rebuilt from the mirror alone: the data file, which the chunks reference, is
-    described in place, and the header file, which none does, is held."""
+    both files are referenced whole: the header file, which no chunk references, and the data file
+    where no chunk references it whole, under `refkv_source/objects/`."""
     out, root = zarrified(path)
     data = path.parent / out.summary["dataFile"]
     want, fields = gdal(data)
@@ -95,19 +94,17 @@ def test_inputs_match_numpy_gdal_and_virtualizarr_and_rebuild(path, tmp_path):
             coords = [0, 0, 0]
             coords[order[0]] = i
             ranges["0/c/" + "/".join(map(str, coords))] = (offset + i * slab, slab)
-    assert {k: [("object", data.name, *r)] for k, r in ranges.items()} == {k: list(v) for k, v in out.refs.items()}
+    chunks = {k: list(v) for k, v in out.refs.items() if not k.startswith("refkv_source/")}
+    assert {k: [("object", data.name, *r)] for k, r in ranges.items()} == chunks
 
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k for k, _, _ in rebuilt} == {path.name, data.name}
+    sizes = {path.name: path.stat().st_size, data.name: data.stat().st_size}
+    assert out.sizes == sizes
+    assert unreferenced(out) == []
+    whole = (0, sizes[data.name]) in ranges.values()
+    assert {k: list(v) for k, v in out.refs.items() if k.startswith("refkv_source/")} == {
+        f"refkv_source/objects/{k}": [("object", k, 0, n)] for k, n in sizes.items() if k == path.name or not whole}
     sources = out.table()[0]
-    for key, size, held in rebuilt:
-        b = (path.parent / key).read_bytes()
-        assert size == len(b), key
-        if key == path.name:
-            assert held == b, key
-        else:
-            assert held is None, key
-            assert object_url(out.url, key) in sources, key
+    assert all(object_url(out.url, k) in sources for k in sizes)
     out.write(str(tmp_path / "a.vzip"))
 
 

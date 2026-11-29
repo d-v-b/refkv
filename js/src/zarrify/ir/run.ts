@@ -1,6 +1,6 @@
 // Zarrifying a file with the Rust core (rust/refkv-ir; the file profiles of the registry,
 // spec/zarrify/profiles/, whose names are the `IrFormat`s): its
-// parser, read planner, image projection and source mirror run in WebAssembly;
+// parser, read planner and image projection run in WebAssembly;
 // this host performs the requests a run asks for (`RangeSource`) and turns its
 // output (`Out::encode`) into the writer's archive description. The twin of
 // `new_run` and `drive` in python/src/refkv/ir/planner.py.
@@ -51,7 +51,7 @@ export async function zarrifyIr(
   format: IrFormat,
   url: string,
   source: RangeSource,
-  options: { mirror?: boolean; checksums?: boolean; signal?: AbortSignal } = {},
+  options: { checksums?: boolean; signal?: AbortSignal } = {},
 ): Promise<IrOutput> {
   const w = await ir();
   const f = utf8.encode(format);
@@ -78,8 +78,8 @@ export async function zarrifyIr(
     if (w.vz_run_beside(p) !== 0) throw new NamesSiblings(format);
     live = false; // vz_run_output consumes the run
     const u = utf8.encode(url);
-    // bit 0: mirror; bit 1: the ranges will carry checksums, so a shard's are not joined
-    const flags = (options.mirror === false ? 0 : 1) | (options.checksums ? 2 : 0);
+    // bit 0: the ranges will carry checksums, so a shard's are not joined
+    const flags = options.checksums ? 1 : 0;
     const n = Number(w.vz_run_output(p, put(w, u), u.length, flags));
     if (n < 0) throw rejection(w, n);
     const o = decodeOutput(out(w, n));

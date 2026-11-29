@@ -24,7 +24,8 @@ that format's file. A line of it is one input's record, a JSON object:
   - `entries`: how many entries it has;
   - `layout`: its entries outside `refkv_source/`, each key with its value (bytes, or a
     reference's parts with their checksums);
-  - `mirror`: its entries under `refkv_source/`;
+  - `source`: its entries under `refkv_source/`, which reference the source's bytes
+    (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>);
   - `sources`: its source table;
   - `order`: its keys in the order the store holds them, which is the order `save_vzip` writes
     their values in;
@@ -84,7 +85,7 @@ from refkv import ReferenceStore  # noqa: E402
 from refkv.pb import Reference, parts  # noqa: E402
 from refkv.zarrify import zarrify  # noqa: E402
 
-MIRROR = "refkv_source/"
+SOURCE = "refkv_source/"
 MODES = ("plain", "checksums")
 HEX = 12  # hex digits kept of each SHA-256
 
@@ -142,8 +143,8 @@ def result(name: str, checksums: bool) -> dict[str, Any]:
     return {
         "profile": store.info.get("format"),
         "entries": len(lines),
-        "layout": digest([x for x in lines if not x.startswith(MIRROR)]),
-        "mirror": digest([x for x in lines if x.startswith(MIRROR)]),
+        "layout": digest([x for x in lines if not x.startswith(SOURCE)]),
+        "source": digest([x for x in lines if x.startswith(SOURCE)]),
         "sources": digest(sources(store)),
         "order": digest(list(store.mapping)),
         "placement": digest([f"open {k}" for k in sorted(store.read_at_open)]

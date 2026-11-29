@@ -33,9 +33,8 @@ the attributes, moves into the source metadata the two attributes that would col
 ([§4](#4-source-metadata)), and drops consolidated metadata, which would describe the store and
 not the hierarchy ([§2](#2-nodes)). It decodes nothing: codecs, data types, fill values and chunk
 grids pass through as written ([§3](#3-arrays)), so an array reads through the output exactly as
-it reads from the store. The store's listing and every document read, byte for byte, are its IR
-mirror on `refkv_source` ([§4.1](#41-elements)); every other object of the store is kept whole
-([§5](#5-other-objects)).
+it reads from the store. Every other object of a listed store, its documents among them, is kept
+whole under `refkv_source`, as a zip file is ([§5](#5-other-objects)).
 
 ## Layout
 
@@ -46,7 +45,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json` | group | [`Zarr3Node`](#type-zarr3node) | the root, when the store's root is a group ([§2](#2-nodes)) |
 | `zarr.json` | array | [`Zarr3Node`](#type-zarr3node) | the root, when the store's root is an array ([§3](#3-arrays)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | `[C, …]`, `C` the CMO of [§1](#1-declaration), then the root's own CMOs, if it keeps them in place ([§4](#4-source-metadata)) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"zarr3"`, `version` `0`, `source.url` the store's URL, ending in `/`, or the zip file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"zarr3"`, `version` `0`, `source.url` the store's URL, ending in `/`, or the zip file's URL, with `source.size` the zip file's size |
 | `zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Source`](#type-zarr3source) | the root's source metadata ([§4](#4-source-metadata)), when it has any |
 | `<path>/zarr.json` | group | [`Zarr3Node`](#type-zarr3node) | every other group, implicit or not ([§2](#2-nodes)) |
 | `<path>/zarr.json` | array | [`Zarr3Node`](#type-zarr3node) | every other array that is presented ([§3](#3-arrays)) |
@@ -55,21 +54,23 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `<path>/zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Source`](#type-zarr3source) | `S`, the node's source metadata ([§4](#4-source-metadata)) |
 | `<chunk>` | chunk | [`Zarr3Object`](#type-zarr3object) | each present chunk of the root, when it is an array ([§3.2](#32-chunks)) |
 | `<path>/<chunk>` | chunk | [`Zarr3Object`](#type-zarr3object) | each present chunk of the presented array at `<path>` ([§3.2](#32-chunks)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§4.1](#41-elements)): a store IR's, with `ir/held`, for a listed store; a file IR's for a zip file. Under a root array, plain keys of the archive ([§5](#5-other-objects)) |
-| `refkv_source/zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Mirror`](#type-zarr3mirror) | `refkv_source`'s source metadata ([§5](#5-other-objects)) |
-| `refkv_source/objects/<k>` | object | [`Zarr3Object`](#type-zarr3object) | each other object of a listed store, kept whole ([§5](#5-other-objects)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata ([§5](#5-other-objects)). Under a root array, a plain key of the archive |
+| `refkv_source/zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Listing`](#type-zarr3listing) | `refkv_source`'s source metadata ([§5](#5-other-objects)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a zip file's bytes, whole ([§5](#5-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [`Zarr3Object`](#type-zarr3object) | each object of a listed store that is not empty and not a present chunk's, a node's `zarr.json` or an other object, kept whole ([§5](#5-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<path>` | a node's path, the path of a directory of the store ([§2](#2-nodes)); it stands for one or more segments |
 | `<chunk>` | a chunk key of the array ([§3.1](#31-chunk-grids-and-chunk-keys)); it stands for one or more segments |
-| `<k>` | the other object's key, its last segment escaped ([§5](#5-other-objects)); it stands for one or more segments |
+| `<k>` | the object's key, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source metadata
-([§4](#4-source-metadata)), if it has any, as the member `"zarr3"`. Every other node that has
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source metadata
+([§4](#4-source-metadata)), if it has any, as the member `"zarr3"`, and so does `refkv_source`
+when it has source metadata ([§5](#5-other-objects)). Every other node that has
 source metadata declares it with `{"zarr3": S}`. Its CMO is:
 
 ```json
@@ -98,8 +99,8 @@ order of their number of segments, then of their paths):
 Every directory that is a proper ancestor of a node, and is not one itself, is an **implicit
 group**: its `zarr.json` is `{"zarr_format": 3, "node_type": "group", "attributes": {}}`. (Zarr
 v3 has no implicit groups; the output gives the node a document, as the Zarr v2 convention does,
-so that every reader can walk to the nodes below it. The mirror's listing says the store had
-none.) No other directory is a node.
+so that every reader can walk to the nodes below it. The source's bytes, which the hierarchy
+references ([§5](#5-other-objects)), say the store had none.) No other directory is a node.
 
 A node's `zarr.json` is read as JSON ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)).
 It MUST be an object with these members:
@@ -124,7 +125,7 @@ and an array's MUST meet [§3](#3-arrays). Its other members are not read.
 `consolidated_metadata` of its `zarr.json`. It is never read: nodes come from the listing and
 documents from their own objects, so stale consolidated metadata cannot change the output, and
 the output leaves the member out, since it would describe the store's documents and not the
-hierarchy's. The mirror holds the document it was in, byte for byte ([§4.1](#41-elements)).
+hierarchy's. The document it was in is kept whole ([§5](#5-other-objects)).
 
 ## 3. Arrays
 
@@ -200,9 +201,9 @@ The **chunk objects** of a presented array are the store's objects whose keys ar
 whatever their size. A chunk is **present** when its chunk object is not empty: its bytes are the
 whole object, as the store holds it. A chunk without an object reads as the fill value, as in the
 store. An empty chunk object is one of [§5](#5-other-objects)'s empty objects: its chunk is absent
-too, and reads as the fill value, and the mirror lists it ([§4.1](#41-elements)). (zarr-python
-fails on an empty chunk object, which an interrupted write can leave, rather than read the fill
-value; the mirror records that the object was there.)
+too, and reads as the fill value, and, in a listed store, `refkv_source`'s member `empty` names it
+([§5](#5-other-objects)). (zarr-python fails on an empty chunk object, which an interrupted write
+can leave, rather than read the fill value; `empty` records that the object was there.)
 
 **Sharded arrays.** An array whose codecs hold `sharding_indexed` has shards as its chunks: the
 chunk grid's chunks are the shards, and each shard object is a chunk object, referenced whole,
@@ -214,8 +215,8 @@ it reads as ranges of the shard's object, so partial reads stay exact. A shard o
 array is the same reference as any chunk; VirtualiZarr's `ZarrParser` references shards whole
 too.
 
-<a id="type-zarr3object"></a>**`Zarr3Object`**, a present chunk, or an other object
-([§5](#5-other-objects)): the whole of an object of the store, of size `z > 0`:
+<a id="type-zarr3object"></a>**`Zarr3Object`**, a present chunk, or an object under
+`refkv_source/objects/` ([§5](#5-other-objects)): the whole of an object of the store, of size `z > 0`:
 
 | part | range | presence | value |
 |---|---|---|---|
@@ -230,9 +231,9 @@ root's source metadata ([`Zarr3Source`](#type-zarr3source)'s `not_presented`), i
 nodes' paths. In the zip form, an array a chunk of which is compressed is not presented either
 ([§7.4](#74-the-zip-form)). A node that is not presented is still a node of [§2](#2-nodes): a
 candidate inside it is not a node (its node type may be unknown, so it is taken for an array),
-and its ancestors are groups. Its document is held in the mirror ([§4.1](#41-elements)) (a
-document that is not JSON as one gap), but for one too large to read, which is an other object.
-Its objects are other objects ([§5](#5-other-objects)), so the hierarchy keeps every byte of it.
+and its ancestors are groups. Its document is read, but for one too large to read, which is an
+other object. Its objects are other objects, and they and its document are kept whole
+([§5](#5-other-objects)), so the hierarchy keeps every byte of it.
 
 A root that fails is the whole store, and the input is rejected, with its reason.
 
@@ -277,81 +278,51 @@ when `S` has a member:
 So a node's `zarr.json` is recovered from the output: its `attributes` are the output's, without
 the declaration (and without `C` in `zarr_conventions`), with `S.attributes` set over them; its
 other members are the output's; `consolidated_metadata` and the document's formatting (whitespace,
-member order within nested objects, how a number that is not an integer is spelled) are the
-mirror's ([§4.1](#41-elements)). Members are copied as
+member order within nested objects, how a number that is not an integer is spelled) are in the
+document, which is kept whole ([§5](#5-other-objects)). Members are copied as
 [spec/zarrify.md §1.6](../zarrify.md#16-json-documents) reads them, except that a number written
 as an integer (a JSON number with no fraction and no exponent) is kept exactly, every digit,
 beyond 2^53 − 1 too, as a `uint64` fill value of 18446744073709551615 needs; any other number is
 its binary64 value.
 
-### 4.1 Elements
-
-Everything else the store holds that the hierarchy does not reference is on `refkv_source`, which
-is the store's **IR mirror** ([conventions §8](../conventions.md#8-the-ir-mirror)).
-
-**A listed store** has a store's IR ([conventions §8.9](../conventions.md#89-stores)): its table,
-from which the listing and every document read are rebuilt byte for byte, and its view,
-`refkv_source/tree`. Its elements are [the Zarr v2 convention's](zarr2.md#41-elements), a
-node's `zarr.json` read being a **held** object as a `.zarray` is (a value per top-level member,
-the rest gaps; one of more than 4096 top-level members one value, `json`); every other object is
-referenced, or empty.
-
-**A zip file** has a file's IR of the zip file ([conventions §8.1](../conventions.md#81-elements)):
-its leaves partition the zip file, which the mirror rebuilds byte for byte from source 0. Types
-are those of [conventions §8.6](../conventions.md#86-types):
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the zip file, `(0, size)` |
-| `end` | value | `{signature:<u4,disk:<u2,cd_disk:<u2,entries_here:<u2,entries:<u2,cd_size:<u4,cd_offset:<u4,comment_length:<u2}` | the EOCD record |
-| `end_comment` | value | `ascii[n]` | its comment (when not empty) |
-| `zip64_locator` | value | `{signature:<u4,cd_disk:<u4,record_offset:<u8,disks:<u4}` | the ZIP64 EOCD locator (ZIP64 only) |
-| `zip64_end` | value | `{signature:<u4,size:<u8,version_made:<u2,version_needed:<u2,disk:<u4,cd_disk:<u4,entries_here:<u8,entries:<u8,cd_size:<u8,cd_offset:<u8}` | the ZIP64 EOCD record's first 56 bytes (ZIP64 only) |
-| `central_directory` | struct | | the central directory (when not empty) |
-| `central_directory/entries/<i>` | struct | | central directory entry `i`: its `header` (`{signature:<u4,version_made:<u2,version_needed:<u2,flags:<u2,method:<u2,time:<u2,date:<u2,crc32:<u4,compressed_size:<u4,size:<u4,name_length:<u2,extra_length:<u2,comment_length:<u2,disk:<u2,internal:<u2,external:<u4,local_header_offset:<u4}`), `name` (`ascii[n]`), `extra` (`bytes[n]`) and `comment` (`ascii[n]`), each when not empty |
-| `entries/<i>` | struct | | the local header and data of central directory entry `i`, for each object of the store that is not empty, `[lho, ds + cs)` |
-| `entries/<i>/local_header` | value | `{signature:<u4,version:<u2,flags:<u2,method:<u2,time:<u2,date:<u2,crc32:<u4,compressed_size:<u4,size:<u4,name_length:<u2,extra_length:<u2}` | its local header |
-| `entries/<i>/name`, `entries/<i>/extra` | value | `ascii[n]`, `bytes[n]` | its local header's name and extra field (when not empty) |
-| `entries/<i>/data` | value or derived | | a node's `zarr.json` read: `ascii[us]` when stored, a derived element of the form `{"transform":"deflate"}` over `[ds, ds + cs)` when deflated; any other object: `bytes[us]` when stored, `bytes[cs]` (its compressed bytes) otherwise |
-| `gaps/<offset>` | gap | | bytes no other element claims: the local headers and data of empty objects, ignored entries and superseded entries ([§7.4](#74-the-zip-form)), data descriptors, padding |
-
-**Equivalence.** Hierarchies of one store are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Everything else the store holds is in its bytes, which the hierarchy references under
+`refkv_source` ([§5](#5-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## 5. Other objects
 
 An **other object** is an object of a listed store
 ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) whose size is not 0 and which is neither
-a node's `zarr.json` read ([§4.1](#41-elements)) nor a chunk object of a presented array
+a node's `zarr.json` read ([§2](#2-nodes)) nor a chunk object of a presented array
 ([§3.2](#32-chunks)). Among them are READMEs, a Zarr v2 document (`.zgroup`, `.zarray`) beside
 the hierarchy, the `zarr.json` of a candidate that is not a node, the objects under an array that
 are not chunk keys, and all the objects of a node that is not presented
-([§3.3](#33-nodes-that-are-not-presented)) but for the document the mirror holds. Each is kept
-whole: the hierarchy has the key `refkv_source/objects/<k>`, `k` the object's key escaped as
-[the Zarr v2 convention §5](zarr2.md#5-other-objects) escapes it (a last segment `zarr.json`,
-`.zarray` or `.zgroup`, followed by any number of `~`, gets one `~` more), and its bytes are the
-object's. A zip file has no other objects in the hierarchy: its mirror rebuilds the zip file,
-every object's bytes included.
+([§3.3](#33-nodes-that-are-not-presented)) but for its document. Every object of a listed store
+whose size is not 0 and that is not a present chunk's object, each other object and each node's
+`zarr.json` read, is kept whole: the hierarchy has the key `refkv_source/objects/<k>`, `k` the
+object's key escaped as [conventions §8](../conventions.md#8-the-sources-bytes) says (a last
+segment `zarr.json`, `.zarray` or `.zgroup`, followed by any number of `~`, gets one `~` more), and
+its bytes are the object's. A zip file has no objects in the hierarchy: `refkv_source/file`
+references the zip file whole, every object's bytes included
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 **Empty objects and ignored keys** are as in [the Zarr v2 convention §5](zarr2.md#5-other-objects):
-the empty objects have no entry, and the mirror lists them, each an object of the IR of size 0 (in
-a zip file, a gap of its local header); the ignored keys, a listing's
+a listed store's empty objects have no entry, and their keys are `refkv_source`'s member `empty`
+(a zip file's are in its bytes); the ignored keys, a listing's
 ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) or a zip file's
 ([§7.4](#74-the-zip-form)), are `refkv_source`'s member `ignored`.
 
-**The group `refkv_source`** is as in [the Zarr v2 convention §5](zarr2.md#5-other-objects): a
-child of the root that declares the convention with the source metadata
-[`Zarr3Mirror`](#type-zarr3mirror), and holds the mirror and the other objects. A hierarchy that
+**The group `refkv_source`** is as in [the Zarr v2 convention §5](zarr2.md#5-other-objects): when
+its source metadata has a member, a child of the root that declares the convention with the source
+metadata [`Zarr3Listing`](#type-zarr3listing). A hierarchy that
 has a node, an implicit group included, at the path `refkv_source` or below it is rejected (`the
 node <p> is where the store's source metadata goes (refkv_source/)`, `<p>` the first such path).
-When the root is an array, the mirror's keys and the objects' keys are plain keys of the archive.
+When the root is an array, the keys under `refkv_source/` are plain keys of the archive.
 
-<a id="type-zarr3mirror"></a>**`Zarr3Mirror`**, `refkv_source`'s source metadata: a
-[`Mirror`](../conventions.md#type-mirror) with these members, and no `empty_dirs`:
+<a id="type-zarr3listing"></a>**`Zarr3Listing`**, `refkv_source`'s source metadata:
 
 | member | type | presence | value |
 |---|---|---|---|
-| `ir` | [`IrDescription`](../conventions.md#type-irdescription) | required | the mirror's description: a store IR's, with `objects`, for a listed store ([conventions §8.9](../conventions.md#89-stores)); a file IR's for a zip file |
+| `empty` | array of string | optional | a listed store's: the keys of the empty objects in ascending order of their UTF-8 bytes; present only when there is at least one |
 | `ignored` | array of string | optional | the ignored keys in ascending order of their UTF-8 bytes; present only when there is at least one |
 
 ## 6. Example
@@ -415,14 +386,14 @@ This section is informative.
 
 - **Inner chunks of a shard** are not entries: a shard is one reference ([§3.2](#32-chunks)). A
   reader that does not know `sharding_indexed` reads neither the store nor the output.
-- **Consolidated metadata** is only in the mirror ([§2](#2-nodes)); a reader that opens the
+- **Consolidated metadata** is only in the source's bytes ([§2](#2-nodes)); a reader that opens the
   output with consolidated metadata required finds none.
 - **Implicit groups**: the output gives them a `zarr.json` the store does not have
-  ([§2](#2-nodes)); only the mirror's listing tells them apart.
+  ([§2](#2-nodes)); only the source's bytes tell them apart.
 - **Codecs are not checked** ([§3](#3-arrays)): an archive may name a codec no reader has, as its
   store does.
 - **Compressed zip entries**: an array whose chunks are compressed in the zip file is left out
-  ([§7.4](#74-the-zip-form)); its bytes are the mirror's.
+  ([§7.4](#74-the-zip-form)); its bytes are in the zip file, which `refkv_source/file` references.
 
 # Part 2. The profile
 
@@ -440,8 +411,8 @@ A Zarr v3 store is read in one of two forms:
 | **zipped** | a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)) | the zip file's URL | its entries ([§7.4](#74-the-zip-form)) |
 
 The two forms give the same hierarchy for the same store, but for `source.url`, the chunks'
-sources, the other objects, `refkv_source` (the IR mirror of a store or of a file,
-[§4.1](#41-elements)), and the nodes only a zip file leaves out: an array with a compressed chunk,
+sources, the entries under `refkv_source` (a store's objects, or the zip file,
+[§5](#5-other-objects)), and the nodes only a zip file leaves out: an array with a compressed chunk,
 and a node whose `zarr.json` is compressed with a method other than deflate
 ([§7.4](#74-the-zip-form)). Every other document is the same, and every chunk holds the same
 bytes.
@@ -475,8 +446,7 @@ store whose root has no `zarr.json`, and rejects.
 
 **Listed form.** The store is listed ([§1.5](../zarrify.md#15-listing-a-store)), then every
 candidate's `zarr.json` ([§2](#2-nodes)) that is neither empty nor larger than
-[§1.6](../zarrify.md#16-json-documents) allows is read whole, in one round, concurrently
-([conventions §8.9](../conventions.md#89-stores)), each once; then the documents are checked from
+[§1.6](../zarrify.md#16-json-documents) allows is read whole, in one round, concurrently, each once; then the documents are checked from
 the root down. So a document that cannot be read is a failure even when another document read in
 the same round would reject the input. The `zarr.json` of a candidate below an array is read
 with the others, since which candidates are arrays is known only once they are read; it is then an
@@ -489,12 +459,14 @@ key, referencing the whole chunk object: in the listed form through its own `url
 ([§1.4](../zarrify.md#14-store-inputs)), in the zipped form as the range of the zip file its
 entry's data is ([§7.4](#74-the-zip-form)). A chunk object of size 0 has no entry.
 
-In the listed form every other object of [§5](#5-other-objects) is referenced whole in the same
-way, by an entry under the key `refkv_source/objects/<k>`, as
+In the listed form every other object and every node's `zarr.json` of [§5](#5-other-objects) is
+referenced whole in the same way, by an entry under the key `refkv_source/objects/<k>`, as
 [the Zarr v2 profile](zarr2.md#72-chunks-and-other-objects) does; the sources are in ascending
-order of their entries' keys. The ignored keys are the member `ignored` of `refkv_source`'s
-source metadata ([§5](#5-other-objects)). The documents under `refkv_source/` (the mirror) are
-deflated and, like the chunks, not among the documents a reader fetches when it opens the archive
+order of their entries' keys. In the zipped form `refkv_source/file` references the zip file whole,
+and the root's `source` gives its `size` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+The keys of the empty objects (listed) and the ignored keys are the members `empty` and `ignored`
+of `refkv_source`'s source metadata ([§5](#5-other-objects)). `refkv_source/zarr.json` is, like
+the chunks, not among the documents a reader fetches when it opens the archive
 ([conventions §2](../conventions.md#2-attributes)).
 
 ### 7.4 The zip form
@@ -510,8 +482,7 @@ Then:
   the entry's size `us` as its size: a directory entry of size 0 is not recorded. (Unlike SAFE,
   the store's root is the zip file's root, not a directory in it.)
 - **Superseded entries.** When several entries have one name, the last in the central directory
-  is the object, and the others are **superseded**: they are not read, and their bytes are the
-  mirror's gaps. zarr-python's `ZipStore` rewrites a document by adding an entry of the same
+  is the object, and the others are **superseded**: they are not read. zarr-python's `ZipStore` rewrites a document by adding an entry of the same
   name, and reads the last, as Python's `zipfile` does.
 - **The store's objects** are the other entries, the last of each name, with size `us`. The
   candidates and the nodes are theirs, as in [§2](#2-nodes); a zip file whose root has no
@@ -540,8 +511,7 @@ Then:
 
 The profile reads, in rounds: the file's last `min(size, 65557)` bytes; the ZIP64 locator and
 record, when there are; the central directory; every object's local header; then the candidates'
-documents; then the values the view shows that it did not read
-([conventions §8.7](../conventions.md#87-the-view)). It reads no chunk. Each local header is a
+documents. It reads no chunk. Each local header is a
 read of 30 bytes, which the read planner merges where they are close; a zip file of many large
 chunks costs a request per chunk here. (VirtualiZarr presumes that a local header's lengths are
 the central directory's, and reads none when the entries are then contiguous; this profile reads
@@ -574,7 +544,7 @@ is a JSON object with these members:
 | `form` | `store` (listed) or `zip` |
 | `profile` | `zarr3` |
 | `candidates` | each candidate ([the convention §2](#2-nodes)), the root first, then by depth and path: `path`, and one of `json`, its `zarr.json` as parsed, as text (its integers and strings as written, its members in order, a repeated key kept); `error`, why it does not parse; or `unread`, why it was not read (empty, too large, or, zipped, of a compression method the profile does not read) |
-| `documents` | the keys of the documents the IR holds ([the convention §4.1](#41-elements)): those of the candidates the classification of [the convention §2](#2-nodes) reaches, in the order of their paths |
+| `documents` | the keys of the documents the IR holds ([Zarr v3's source model](../../design/source-models/zarr3.md#a-listed-store)): those of the candidates the classification of [the convention §2](#2-nodes) reaches, in the order of their paths |
 | `ignored` | the keys the listing, or the zip file's names, ignored ([the convention §5](#5-other-objects)); listed, where there are any |
 
 and, zipped, these:
@@ -586,7 +556,7 @@ and, zipped, these:
 | `counts` | `entries`, the zip file's entries; `objects`, the store's objects; `superseded`, the entries a later one of the same name supersedes; `emptyObjects`, the objects of no bytes |
 
 Which documents the IR holds follows the classification, so the parser classifies the candidates
-as the projection does, and its mirror follows the profile's.
+as the projection does.
 
 ### 7.7 Summary
 
@@ -602,9 +572,8 @@ members:
 | `chunks` | the number of chunk entries |
 | `emptyChunks` | the chunk objects of size 0 |
 | `objects` | the store's objects |
-| `otherObjects` | the listed form's entries under `refkv_source/objects/` |
+| `otherObjects` | the listed form's other objects ([§5](#5-other-objects)) |
 | `form`, `entries`, `superseded`, `emptyObjects` | the zipped form's: `"zip"`, the zip file's entries, the superseded ones, and the objects of size 0 |
 | `listingRequests` | the listed form's listing requests |
 | `reads` or `planner` | the Rust core's counts: the object reads, or the file run's requests |
 | `elements` | the Rust core's count: the IR's elements |
-| `folded` | the Rust core's count: what the mirror's table folded |

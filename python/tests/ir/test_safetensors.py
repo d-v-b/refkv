@@ -1,7 +1,7 @@
 """The safetensors IR: the Rust parser and its schema, the projection
 (spec/zarrify/safetensors.md) against the safetensors library's reading
 (`safetensors.deserialize`) of every synthetic file, read back through zarr-python with
-refkv's ml_dtypes data types and `packbits` codec, the mirror's rebuild, the tensors it does
+refkv's ml_dtypes data types and `packbits` codec, the references to the file, the tensors it does
 not present, and the chunks. safetensors has no frozen Python reference: the library is the
 independent reader."""
 
@@ -66,9 +66,9 @@ def same_bits(got: np.ndarray, want: np.ndarray, where: str) -> None:
 
 
 @pytest.mark.parametrize("path", ACCEPTED, ids=[p.name for p in ACCEPTED])
-def test_matches_the_library_and_rebuilds(path, tmp_path):
+def test_matches_the_library(path, tmp_path):
     """Every presented tensor is the library's, in its shape, data type and bits; every tensor
-    is in the source metadata, in the header's order; and the mirror rebuilds the file
+    is in the source metadata, in the header's order; and the output references the file whole
     (zarrified checks it)."""
     out, root, _ = zarrified(path, tmp_path)
     meta = mapping(mapping(root.attrs["refkv_zarrified"])["safetensors"])

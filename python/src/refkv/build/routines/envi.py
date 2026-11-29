@@ -19,7 +19,7 @@ __all__ = ["EnviImage", "envi_image"]
 class EnviImage:
     """The ENVI convention's image of an ENVI raster (spec/zarrify/envi.md §4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#4-the-image>), as refkv's own
-    output presents it but for its declarations and its IR mirror: the root's source metadata, and
+    output presents it but for its declarations and its `refkv_source`: the root's source metadata, and
     the array at `0`, its document and its chunks as values of the data file. `envi_image` makes
     it."""
 

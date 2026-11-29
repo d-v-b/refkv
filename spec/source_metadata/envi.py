@@ -24,6 +24,4 @@ SCHEMA = {"anyOf": [{
     "required": ["fields", "comments", "data_type", "interleave", "compression", "data_file"],
     "additionalProperties": False,
 },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

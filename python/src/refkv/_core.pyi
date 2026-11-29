@@ -25,12 +25,6 @@ type StorePart = tuple[Literal["object"], str, int, int] | tuple[int, int, int] 
 # prefixes, summary JSON).
 type Out[P] = tuple[str, list[tuple[str, bytes]], list[tuple[str, list[P]]], list[bytes], list[str], str]
 
-# `get(key)`: an archive's entry, or None.
-type Get = Callable[[str], bytes | None]
-
-# `read(offset, length)`: bytes of the source.
-type Read = Callable[[int, int], bytes]
-
 class Rejected(Exception):  # noqa: N818 (the core's name)
     """A parser, a run or a projection rejected its input."""
 
@@ -44,8 +38,8 @@ class Failed(ValueError):  # noqa: N818 (the core's name)
     invariant, or a host's misuse of a run)."""
 
 class Violation(Exception):  # noqa: N818 (the core's name)
-    """An IR broke an invariant (conventions §8.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>)."""
+    """An IR broke an invariant (design/IR.md §1
+    <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>)."""
 
 class NoCodec(ValueError):  # noqa: N818 (the core's name)
     """No codec undoes the coding parameters a routine was given (`coding`)."""
@@ -119,8 +113,8 @@ class Ir:
     def child(self, i: int, name: str) -> int | None: ...
     def check(self) -> None:
         """Coverage, injectivity, the root and the names, and the other invariants
-        (conventions §8.1
-        <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>); raises
+        (design/IR.md §1
+        <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>); raises
         Violation."""
     def leaves(self) -> list[tuple[int, int]]:
         """The leaves in source order, as ranges (adjacent ones merged)."""
@@ -132,7 +126,7 @@ class Ir:
         """The shared data sources recipes name."""
     def object_bases(self) -> list[tuple[str, int, int]]:
         """A store IR's objects in id order: (key, virtual offset of its byte 0, size) (conventions
-        §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), for reading
+        design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), for reading
         an object described in place at virtual offsets; empty for a file IR."""
     def digest(self) -> int:
         """A digest of every row (for comparing builds)."""
@@ -153,12 +147,6 @@ class Ir:
     def runs_count(self) -> int: ...
     def budget(self) -> dict[str, tuple[int, int]]: ...
     @staticmethod
-    def from_archive(get: Get, read: Read) -> Ir:
-        """The IR a mirror's table describes (`refkv_source/ir/...`, its entries given by
-        `get(key) -> bytes | None`), its column runs expanded; `read(offset, length)`
-        gives bytes of the source, for the columns read from arrays in it. Raises
-        Violation for a bad table."""
-    @staticmethod
     def from_table(
         size: int,
         kind: bytes | Sequence[int],
@@ -171,9 +159,9 @@ class Ir:
         name: Sequence[str] | None = None,
         nidx: Sequence[int | None] | None = None,
     ) -> Ir:
-        """An IR from a stored table (the mirror's), for checking and rebuilding: each
-        element's name (default `""`) and name index (default none) are `name` and
-        `nidx` when given. Raises ValueError for columns of different lengths."""
+        """An IR from its columns, for tests of the checker: each element's name (default `""`)
+        and name index (default none) are `name` and `nidx` when given. Raises ValueError for
+        columns of different lengths."""
 
 @final
 class Chunking:
@@ -240,10 +228,10 @@ class Run:
         """The run's format: "tiff" becomes "ndpi" once its parser finds the file is NDPI."""
     def stats(self) -> str:
         """The planner's counts and model (JSON)."""
-    def output(self, url: str, mirror: bool = True, layouts: list[str] | None = None,
+    def output(self, url: str, layouts: list[str] | None = None,
                checksums: bool = False, written: bool = True) -> tuple[Out[FilePart], Ir]:
-        """Finishes, projects and (with `mirror`) mirrors: (the output in `out_py`'s form,
-        the IR). `layouts`, when given, names the layouts the projection writes beside the
+        """Finishes and projects: (the output in `out_py`'s form, the IR). `layouts`, when given,
+        names the layouts the projection writes beside the
         image (a format's dataset layout, "dataset"; conventions §9
         <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>); by
         default, every one. `checksums`: the host records the ranges' checksums, so that a
@@ -265,30 +253,31 @@ class Run:
         """The input as its format's own class gives it (rust/refkv-python/src/formats/<profile>.rs),
         its IR and description shared with the run; None for a format that has none. A caller
         narrows it with `isinstance`."""
-    def mirror(self) -> Mirror:
-        """What makes the mirror of a run that is done: its IR and description, shared with the run,
-        which is kept and may be used while the mirror is made."""
-    def project(self, url: str, mirror: bool = True, layouts: list[str] | None = None,
+    def source(self) -> SourceEntries:
+        """What makes the references to the source's bytes of a run that is done: its IR and
+        description, shared with the run, which is kept."""
+    def project(self, url: str, layouts: list[str] | None = None,
                 checksums: bool = False, written: bool = True) -> Out[FilePart]:
         """`output`, of a run that is kept: the output alone."""
 
 @final
-class Mirror:
-    """What makes the IR mirror of an input a run parsed: its IR and its description, shared with the
-    run and never changed, so `entries()` may be called from any thread, as often as the host
-    likes, while the run is used for something else (its output) or after it is gone."""
+class SourceEntries:
+    """What makes the references to the bytes of an input a run parsed: its IR and its description,
+    shared with the run and never changed, so `entries()` may be called from any thread, as often as
+    the host likes, while the run is used for something else (its output) or after it is gone."""
 
     def entries(self) -> Out[FilePart] | Out[StorePart]:
-        """The mirror under `refkv_source` (the url empty), with what the input's convention
-        records beside it from the run's description, the keys and directories a listing ignored: what
-        the built-in output writes there, but for a store's objects; or Rejected, and Failed for a
-        failure of refkv's."""
+        """The entries under `refkv_source` that reference the source's bytes (the url empty):
+        `refkv_source/file`, a file's; for a store, every object that is not empty under
+        `refkv_source/objects/`, with the keys of the empty objects and those its listing ignored on
+        `refkv_source`'s source metadata. A built-in output leaves out the objects its other entries
+        reference whole. Failed for a failure of refkv's."""
 
 class StoreRun:
     """A store run (src/store.rs): `StoreRun(format, listing, concurrency)` over the listing
     [(key, size)]; the host loops `poll()` (the requests to make now, concurrently: (object
     index, key, spans [(start, end)])) and `complete(k, parts)` (each span's bytes) until
-    `poll()` gives None; then `output(url, mirror)` or `finish()`. `ignore(keys, folders)`,
+    `poll()` gives None; then `output(url)` or `finish()`. `ignore(keys, folders)`,
     before the first poll, gives the keys the listing ignores.
 
     The constructor raises ValueError for an unknown store `format`. A call raises Rejected when
@@ -324,29 +313,23 @@ class StoreRun:
         listing's the host may be asked to probe, each a key or a directory's key followed by `/`."""
     def profile(self) -> str:
         """The profile the run's store is decided to be so far (`StoreRun::profile`)."""
-    def output(self, url: str, mirror: bool = True, checksums: bool = False) -> tuple[Out[StorePart], Ir]: ...
+    def output(self, url: str, checksums: bool = False) -> tuple[Out[StorePart], Ir]: ...
     def finish(self) -> tuple[Ir, str, str]: ...
     def parse(self) -> Ir:
         """Finishes without an output: the IR, which the run keeps with its description and counts, so
         that `project(...)` gives the built-in output of it, as often as the host likes."""
     def description(self) -> str:
         """The profile's description of the input (JSON), of a run `parse` finished."""
-    def mirror(self) -> Mirror:
-        """What makes the mirror of a run `parse` finished: its IR and description, shared with the
-        run."""
+    def source(self) -> SourceEntries:
+        """What makes the references to the store's objects of a run `parse` finished: its IR and
+        description, shared with the run."""
     def view(self) -> object | None:
         """The input as its format's own class gives it, of a run `parse` finished: its IR and
         description shared with the run, with the bytes the run read for its projection; None for
         a format that has none. A caller narrows it with `isinstance`."""
-    def project(self, url: str, mirror: bool = True, checksums: bool = False) -> Out[StorePart]:
+    def project(self, url: str, checksums: bool = False) -> Out[StorePart]:
         """`output`, of a run `parse` finished: the output alone."""
 
-def rebuild_store(get: Get) -> list[tuple[str, int, bytes | None]]:
-    """The rebuild of a store's mirror (conventions §8.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>) from an archive's
-    entries (`get(key)`: bytes or None): every object as (key, size, bytes), the bytes of a held
-    object rebuilt from its leaves, None for a referenced or empty one; or Rejected, and Failed for a
-        failure of refkv's."""
 def plan_spans(
     ranges: Sequence[tuple[int, int]], threshold: int, cap: float, concurrency: int
 ) -> list[tuple[int, int]]:
@@ -365,9 +348,10 @@ def seal(urls: list[tuple[str, int | None, str | None]], data: list[bytes], firs
     ("data", index) or ("zeros", length); its values in key order, each (key, ranges), a range
     (source, offset, length) or bytes). Raises SealRefused."""
 
-def crc32c(data: bytes) -> int:
+def crc32c(data: bytes, crc: int = 0) -> int:
     """CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>)."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); given `crc`, the CRC-32C of
+    the bytes it is the CRC-32C of followed by `data`."""
 def sniff(head: bytes) -> str | None:
     """The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its
     profile's name."""
@@ -483,20 +467,6 @@ def gzip_frame(crc32: int, size: int) -> tuple[bytes, bytes]:
     """What frames a raw deflate stream as a gzip member, as the built-in projections write one:
     the 10-byte header, and the trailer, the stream's CRC-32 and the size of what it inflates to,
     modulo 2^32."""
-def mirror(ir: Ir, profile: str) -> tuple[Out[FilePart], str]:
-    """The mirror of an IR under `profile`'s convention (a name of spec/zarrify/profiles/): its
-    entries and references under `refkv_source` (`out_py`'s form, the url empty), and what the
-    table folded (JSON)."""
-def canonical_problem(get: Get, read: Read) -> str | None:
-    """What makes a stored mirror non-canonical (conventions §8.8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>), or None:
-    `get(key)` gives the archive's entries (bytes or None), `read(offset, length)` the source's
-    bytes."""
-def view_problem(keys: Sequence[str], get: Get, read: Read) -> str | None:
-    """Where a stored mirror's view differs from the one its table and the source give
-    (conventions §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>, the
-    validator's check), or None: `keys` are the archive's entry
-    names, `get(key)` its entries, `read(offset, length)` the source's bytes."""
 def czi_xml_values(data: bytes) -> str:
     """The values the CZI layout reads from a metadata XML (JSON), as the parser streams them."""
 def czi_bands(h: int, h2: int, r: int, w: int, q: int, uncompressed: bool) -> tuple[str, int, int]:

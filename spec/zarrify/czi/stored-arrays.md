@@ -14,7 +14,7 @@ encoding: the source cuts nothing into a grid of them. Assembling subblocks into
 is the profile's ([czi.md §3](../czi.md#3-placement)), which reads each subblock's
 place from its declarations. An array is keyed by its segment's struct (`subblocks/<i>`), with no
 index; a segment that several entries name is one array, keyed by the struct of the first of them,
-of which the others are aliases ([czi.md §5.3](../czi.md#53-elements)). The facts
+of which the others are aliases ([CZI's source model](../../../design/source-models/czi.md#elements)). The facts
 give the keys: `declared_by` lists, for each entry in order, the id of its subblock's struct, null
 for an entry of a subblock in another file, which that file's entries list again; and each
 level's and each tile array's `declared_by` lists the ids of its subblocks' structs in the order

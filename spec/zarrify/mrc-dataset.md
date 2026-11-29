@@ -153,9 +153,9 @@ variable, a bytes entry:
 The group's source metadata `"mrc-dataset"` is the object of
 [the MRC convention §5.1](mrc.md#51-the-root), an [`MrcRoot`](mrc.md#type-mrcroot), member for member
 (`byte_order`, `kind`, `data_type`, `header`, `axis_map`, `voxel_size`),
-so that the group describes its source by itself. The file's IR mirror is
-the root's `refkv_source` ([the MRC convention §5.2](mrc.md#52-the-ir-mirror));
-the group has none.
+so that the group describes its source by itself. The file's bytes are referenced at the root's
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)); the group has no
+reference of its own.
 
 ## 5. Example
 

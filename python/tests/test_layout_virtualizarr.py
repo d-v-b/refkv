@@ -391,7 +391,7 @@ def _chunks(out, doc: Json, path: str) -> dict[tuple[int, ...], Any]:
 
 
 def _own_chunks(pr: Projected) -> list[list[str]]:
-    """The chunk values of each array of refkv's own output, sorted, the mirror's left out."""
+    """The chunk values of each array of refkv's own output, sorted, those under `refkv_source` left out."""
     return [sorted(map(repr, pr.array_entries(p)[1].values())) for p in pr.nodes() if pr.node_type(p) == "array"]
 
 
@@ -572,7 +572,7 @@ def test_a_binary_table_is_refkv_s_group_under_its_name():
     path = str(FIXTURES / "fits/fits_bintable.fits")
     with read(path) as parsed:
         out = VirtualiZarr().write([parsed], {"nonfinite": "token"})
-        kept = project(parsed).entries("1/", declarations=False, mirror=False)
+        kept = project(parsed).entries("1/", declarations=False)
         assert isinstance(out, Written)
         assert _as_equivalent({k: v for k, v in out.items() if k.startswith("TAB/")}) == \
             _as_equivalent({f"TAB/{k[2:]}": v for k, v in kept.items()})
@@ -718,7 +718,7 @@ def test_where_virtualizarr_fails_the_layout_reads_as_refkv_s_default_layout(tmp
 
 def test_a_zarr_v2_root_array_is_its_chunks_alone():
     """A Zarr v2 store whose root is an array, which ZarrParser does not open as a group: the
-    array's own chunks, not the mirror's keys beside them, and it reads as refkv's default
+    array's own chunks, not the keys under `refkv_source` beside them, and it reads as refkv's default
     layout's."""
     path = str(FIXTURES / "zarr2/zarr2_root_array_objects")
     with read(path) as parsed:

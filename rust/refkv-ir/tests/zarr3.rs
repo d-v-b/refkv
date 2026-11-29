@@ -1,14 +1,13 @@
 //! The Zarr v3 store format (src/zarr3.rs, src/project/zarr3.rs; spec/zarrify/zarr3.md), in both
 //! forms: one test over the fixture stores and zip files it accepts (their hierarchies' counts,
-//! the documents it writes, the references, and the mirror rebuilding the listing and every
-//! document read, or the zip file byte for byte), and one test per rejected fixture, each with
-//! its reason.
+//! the documents it writes, the references, the IR rebuilding every document read, or the zip
+//! file byte for byte, and the output referencing the source's bytes), and one test per rejected
+//! fixture, each with its reason.
 
 mod common;
 
-use common::{listing, walk};
+use common::{assert_source_referenced, assert_store_rebuilt, listing, walk};
 use refkv_ir::check;
-use refkv_ir::mirror::{canonical_problem, load, rebuild_store, table_from_out, view_problem};
 use refkv_ir::out::{Out, Part};
 use refkv_ir::project::zarr3::is_chunk;
 use refkv_ir::run::{output, run_bytes, Format};
@@ -24,18 +23,23 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zarr3")
 }
 
-/// The store `files`' output, mirrored.
-fn directory(files: &BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<Out> {
+/// The store `files`' output, and its IR.
+fn directory_and_ir(files: &BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<(Out, refkv_ir::ir::Ir)> {
     let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
     let (ir, facts, stats, read) = run_store(StoreFormat::Zarr3, keys, &|k| bytes[k].clone())?;
-    store_output(StoreFormat::Zarr3, &ir, &facts, stats, &read, "https://data.test/s/", true, false)
+    Ok((store_output(StoreFormat::Zarr3, &ir, &facts, stats, &read, "https://data.test/s/", false)?, ir))
 }
 
-/// The zip file's output, mirrored, and its IR.
+/// The store `files`' output.
+fn directory(files: &BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<Out> {
+    directory_and_ir(files).map(|r| r.0)
+}
+
+/// The zip file's output, and its IR.
 fn zip(data: &[u8]) -> refkv_ir::error::Res<(Out, refkv_ir::ir::Ir)> {
     let (ir, facts, stats) = run_bytes(Format::Zarr3, data)?;
-    Ok((output(Format::Zarr3, &ir, &facts, &serde_json::json!({}), stats, "https://data.test/s.zip", true, &Default::default(), &refkv_ir::run::Options { written: true, ..Default::default() })?, ir))
+    Ok((output(Format::Zarr3, &ir, &facts, &serde_json::json!({}), stats, "https://data.test/s.zip", &Default::default(), &refkv_ir::run::Options { written: true, ..Default::default() })?, ir))
 }
 
 fn run(name: &str) -> refkv_ir::error::Res<Out> {
@@ -56,24 +60,16 @@ fn refs(out: &Out) -> BTreeMap<&str, &[Part]> {
     out.refs.iter().map(|(k, p)| (k.as_str(), p.as_slice())).collect()
 }
 
-/// The zip file's mirror rebuilds it byte for byte, and is canonical, with the view it shows.
+/// The zip file's IR is valid and its leaves rebuild it byte for byte; the output references the
+/// file.
 fn check_zip(path: &Path, data: &[u8], out: &Out, ir: &refkv_ir::ir::Ir) {
     check::check(ir).unwrap_or_else(|m| panic!("{path:?}: {m}"));
-    let get = |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone());
-    let mut read = |o: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> { Ok(data[o as usize..(o + n) as usize].to_vec()) };
-    let back = load(&table_from_out(out).unwrap(), &mut read).unwrap();
-    let mut rebuilt = Vec::new();
-    for (o, n) in check::leaves(&back).unwrap() {
-        rebuilt.extend_from_slice(&data[o as usize..(o + n) as usize]);
-    }
-    assert!(rebuilt == data, "{path:?} does not rebuild");
-    assert_eq!(canonical_problem(&get, &mut read), None, "{path:?}");
-    let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-    assert_eq!(view_problem(&keys, &get, &mut read), None, "{path:?}");
+    assert!(common::rebuilt(ir, data) == data, "{path:?} does not rebuild");
+    assert_source_referenced(out, ir, "zarr3");
 }
 
 #[test]
-fn the_fixtures_have_their_hierarchies_and_mirrors() {
+fn the_fixtures_have_their_hierarchies_and_rebuild() {
     let cases = [
         ("zarr3_hierarchy", json!({"arrays": 7, "groups": 4, "shardedArrays": 1, "chunks": 12, "emptyChunks": 1, "otherObjects": 5})),
         ("zarr3_hierarchy.zip", json!({"arrays": 7, "groups": 4, "chunks": 12, "emptyChunks": 1, "superseded": 2, "form": "zip"})),
@@ -103,16 +99,10 @@ fn the_fixtures_have_their_hierarchies_and_mirrors() {
         assert!(cases.iter().any(|c| c.0 == name), "{name} is not tested");
         if p.is_dir() {
             let files = walk(&p);
-            let out = directory(&files).unwrap();
-            let get = |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone());
-            let rebuilt = rebuild_store(&get).unwrap();
-            assert_eq!(rebuilt.len(), files.len(), "{name}");
-            for (k, n, b) in rebuilt {
-                assert_eq!(n, files[&k].len() as u64, "{name} {k}");
-                if let Some(b) = b {
-                    assert!(b == files[&k], "{name} {k}");
-                }
-            }
+            let (out, ir) = directory_and_ir(&files).unwrap();
+            check::check(&ir).unwrap_or_else(|m| panic!("{name}: {m}"));
+            assert_store_rebuilt(&ir, &files);
+            assert_source_referenced(&out, &ir, "zarr3");
         } else {
             let data = std::fs::read(&p).unwrap();
             assert!(is_zipped(&data[..data.len().min(552)]), "{name}");
@@ -160,7 +150,10 @@ fn documents_pass_through_with_the_declaration() {
     assert_eq!(doc(&z, "zarr.json")["attributes"]["title"], "a hierarchy"); // the last entry of the name
     let [Part::Src(at, n)] = refs(&z)["sharded/c/1/0"] else { panic!() };
     assert_eq!(&data[*at as usize..(at + n) as usize], &files["sharded/c/1/0"][..]);
-    assert!(!refs(&z).keys().any(|k| k.starts_with("refkv_source/")));
+    // of refkv_source, only the whole file: the zip form keeps no objects
+    let size = data.len() as u64;
+    assert_eq!(refs(&z).into_iter().filter(|(k, _)| k.starts_with("refkv_source/")).collect::<Vec<_>>(),
+               [(refkv_ir::source::FILE, &[Part::Src(0, size)][..])]);
     // the rectilinear grid's chunks, and not the one beyond it
     let rect = refs(&run("zarr3_rectilinear").unwrap()).keys().map(|k| k.to_string()).collect::<Vec<_>>();
     assert!(rect.contains(&"r/c/2/1".into()) && rect.contains(&"refkv_source/objects/r/c/3/0".into()), "{rect:?}");
@@ -229,7 +222,7 @@ fn nodes_that_fail_below_the_root_are_left_out_with_their_reasons() {
     let z = run("zarr3_compressed_chunks.zip").unwrap();
     assert_eq!(doc(&z, "zarr.json")["attributes"]["refkv_zarrified"]["zarr3"]["not_presented"],
                json!([{"path": "z", "reason": "z: chunk z/c/0 is compressed in the zip file (method 8)"}]));
-    // the ignored entries, beside the zip form's mirror
+    // the ignored entries, on the zip form's refkv_source
     let d = run("zarr3_deflated_documents.zip").unwrap();
     assert_eq!(doc(&d, "refkv_source/zarr.json")["attributes"]["refkv_zarrified"]["zarr3"]["ignored"], json!(["b/./c", "notes/"]));
 }

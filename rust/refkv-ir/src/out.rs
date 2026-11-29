@@ -26,8 +26,8 @@ pub enum Part {
     Src(u64, u64),
     Data(u32, u64, u64),
     Lit(Vec<u8>),
-    /// (key, offset, length): bytes of a store's object (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), whose url source
+    /// (key, offset, length): bytes of a store's object (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), whose url source
     /// the host makes (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>: one per
     /// object referenced, its size pinned, in order of the entries' keys).
@@ -892,8 +892,7 @@ pub fn grid_chunks(offset: u64, shape: &[u64], item: u64, limit: u64, max_payloa
 }
 
 // ---- JSON sizes, as ECMAScript's JSON.stringify writes values (spec/zarrify/nd2.md §5.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>,
-// conventions §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)
+// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>)
 
 /// The length of ECMAScript's Number::toString of a finite binary64.
 pub fn js_number_size(x: f64) -> usize {

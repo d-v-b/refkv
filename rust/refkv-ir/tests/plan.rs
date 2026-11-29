@@ -124,7 +124,8 @@ fn plans_by_the_server() {
     assert!(requests >= 3);
 
     // the merge itself: (ranges, threshold, cap) -> requests
-    let cases: Vec<(Vec<(u64, u64)>, u64, f64, Vec<(u64, u64)>)> = vec![
+    type Ranges = Vec<(u64, u64)>;
+    let cases: Vec<(Ranges, u64, f64, Ranges)> = vec![
         (vec![(0, 100), (200, 100)], 10_000, 4.0, vec![(0, 300)]),
         (vec![(0, 100), (20_000, 100)], 10_000, 4.0, vec![(0, 100), (20_000, 20_100)]),
         // three gaps of 5000, 6000, 7000 bytes: within the cap of 3 x 400 + 64 KiB, all merge

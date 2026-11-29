@@ -34,11 +34,13 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4.4](#44-arrays)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one multiscale, with the name, axes, scales and translation of [§4.4](#44-arrays), one level per array; `omero` as [§4.4](#44-arrays) says, its channels [`TiffOmeroChannel`](#type-tiffomerochannel)s |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"tiff"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"tiff"`, `version` `0`, `source.url` the file's URL (the named file's, for an input read as a store, [§7.4](#74-several-files)), `source.size` a file input's size |
 | `zarr.json#/attributes/refkv_zarrified/tiff` | attribute | [`TiffRoot`](#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
 | `<L>/zarr.json` | array | [`TiffArray`](#type-tiffarray) | level `L` ([§4.2](#42-pyramid-levels), [§4.4](#44-arrays)); as a [`ShardedArray`](../zarrify.md#type-shardedarray) when the level shards its strips ([§4.5](#45-strips)) |
 | `<L>/c/<coords>` | chunk | [`TiffChunk`](#type-tiffchunk) | a tile or strip of a plane of level `L`, present when its byte count is more than 0 ([§4.4](#44-arrays), **Chunks**; [§7.3](#73-chunks)); of a level that shards its strips, a [`Shard`](../zarrify.md#type-shard) of them, present when one of them is |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5](#5-source-metadata)): its elements are [§5.1](#51-elements)'s |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of an input read as a store ([§7.4](#74-several-files)), when it has source metadata: `{"empty": E, "ignored": I}`, each member only when not empty ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a file input's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of an input read as a store, each file read, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -47,9 +49,10 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the source
-metadata of [§5](#5-source-metadata) as the member `"tiff"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the source
+metadata of [§5](#5-source-metadata) as the member `"tiff"`, and so does `refkv_source` when it
+has source metadata, of an input read as a store ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -693,81 +696,9 @@ The root's source metadata `S` is a [`TiffRoot`](#type-tiffroot):
 | `files` | array of string | optional | the keys of the other files of an image across files, in the order the named file's parser found them ([§7.4](#74-several-files)); present for an input read as a store only |
 | `micromanager` | object | optional | a Micro-Manager stack's summary metadata, the JSON object as the file holds it ([§7.5](#75-micro-manager-stacks)); present for such a stack only |
 
-Everything else the file holds is on
-`refkv_source`, which is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-This section is the TIFF **source model**: the elements of a TIFF's IR. Nothing is
-left out, layout and dead space included (they are elements too, the dead
-space as gaps).
-
-### 5.1 Elements
-
-Paths are relative to the IR's root, whose path is `""`; `<i>`, `<j>`,
-`<tag>` are decimal name indexes ([conventions §8.1](../conventions.md#81-elements)). Types are those of [conventions §8.6](../conventions.md#86-types), with `E` the
-file's byte order (`<` little, `>` big), `W` the offset type (`u4`, or `u8`
-for BigTIFF) and `C` the entry-count type (`u2`, or `u8`).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `header` | struct | | the header (8 or 16 bytes) |
-| `header/byte_order` | value | `ascii[2]` | `II` or `MM` |
-| `header/magic` | value | `Eu2` | 42 or 43 |
-| `header/offset_size`, `header/reserved` | value | `Eu2` | BigTIFF only |
-| `header/first_ifd` | value | `EW` | the first IFD's offset |
-| `ifds/<i>` | struct | | main-chain IFD `i` ([§2](#2-the-source)): its entry count, entries and next-IFD offset |
-| `…/entry_count` | value | `EC` | the entry count `n` |
-| `…/tags/<tag>` | struct | | the first entry of tag `<tag>` (12 or 20 bytes); a later one of the same tag is `…/tags/<tag>~<k>`, `k` = 1, 2, … |
-| `…/tags/<tag>/entry` | value | record | the entry's tag, field type and count (`{tag:Eu2,type:Eu2,count:EW}`), with `offset:EW` when the value is out of line, or `field:bytes[4\|8]` when the field type is unknown |
-| `…/tags/<tag>/value` | value | by field type | the value: in the entry's field (the bytes it uses; the rest of the field is a gap), or at its offset when it lies within the file. Its type is `ascii[n]` (ASCII), `u1[n]`, `i1[n]` (one-byte integers, which have no byte order), `Eu2[n]`, `Eu4[n]`, `Eu8[n]`, `Ei2[n]` … (larger integers), `Eu4[n,2]`, `Ei4[n,2]` (rationals), `Ef4[n]`, `Ef8[n]`, or `bytes[n]` (UNDEFINED) |
-| `…/next_ifd` | value | `EW` | the next-IFD offset |
-| `…/tiles`, `…/strips` | struct | | an IFD's tiles or strips (by its TileOffsets and TileByteCounts, or StripOffsets and StripByteCounts), when it has both tables |
-| `…/tiles/<j>`, `…/strips/<j>` | data | | tile or strip `j`, when its byte count is not 0 and it lies within the file; its form's geometry is `{"shape": [rows, columns], "samples": s, "bits": b}` (`rows`, `columns`: a tile's TileLength and TileWidth, which a member of `…/strips` has too in a tiled IFD ([§2](#2-the-source)) without `…/tiles`, the tiles its stored-array description takes them for ([stored-array §7](../stored-array.md#7-the-formats)); a strip's RowsPerStrip, or ImageLength without one, and ImageWidth, the same for a short last strip), its codec `{"compression": c}`, and its recipe the bytes (`[["src", 0, null]]`), or, when the IFD's JPEG prefix `P` (a [`TiffJpegPrefix`](#type-tiffjpegprefix): for JPEG (7), the Adobe marker for 3 samples, then the JPEGTables, when the IFD has them, without their SOI and EOI; empty for every other compression) is not empty and the tile or strip is more than 2 bytes, the first 2 bytes, `P` (shared data source `x`, [conventions §8.2](../conventions.md#82-the-table)), and the rest: `[["src", 0, 2], ["shared", x], ["src", 2, null]]` |
-| `…/subifds/<j>` | struct | | SubIFD `j` of the IFD (to depth 4), as an IFD |
-| `…/exif`, `…/gps`, `…/interoperability`, `…/ifd_<tag>` | struct | | the IFD a pointer tag ([§5.2](#52-which-ifds)) leads to (`…/<name>/<j>` when the tag has several values), as an IFD |
-| `imagej/planes/<p>` | alias, or struct | | plane `p` of an ImageJ hyperstack ([§4.1](#41-planes)): an alias of its main-chain IFD; of a stack in one IFD, plane 0 is an alias of IFD 0 and each later plane a struct |
-| `imagej/planes/<p>/strips/<j>` | data | | strip `j` of plane `p ≥ 1` of a stack in one IFD: the bytes of IFD 0's strip `j` shifted by `p × P` ([§4.1](#41-planes)), with that strip's form |
-| `gaps/<offset>` | gap | | bytes no other element claims (padding, unused space, image data of tables that do not lie within the file) |
-
-An IFD whose tile (or strip) tables are at the offsets of an earlier IFD's,
-with the same counts and codec, names that IFD's `tiles` by an alias. An
-element whose bytes an earlier element claims (an IFD read twice through a
-pointer, a tile at another's offset) is an alias of that element.
-
-### 5.2 Which IFDs
-
-The IFDs of [§2](#2-the-source), at depth 0 (`ifds/<i>`) and their SubIFDs (to depth 4); then
-the IFDs that these pointer tags lead to, each named in [§5.1](#51-elements) as shown (a name
-without `<j>` becomes `…/<name>/<j>` when the tag has several values):
-
-| tag | name | followed when | element |
-|---|---|---|---|
-| 330 | SubIFDs | its field type is an unsigned integer type | `…/subifds/<j>` |
-| 34665 | ExifIFD | its field type is an unsigned integer type | `…/exif` |
-| 34853 | GPSIFD | its field type is an unsigned integer type | `…/gps` |
-| 40965 | InteroperabilityIFD | its field type is an unsigned integer type | `…/interoperability` |
-| 400 | GlobalParametersIFD | its field type is LONG | `…/ifd_400` |
-| any other | | its field type is IFD (13) or IFD8 (18), and it is neither a tag the layout uses nor a layout table | `…/ifd_<tag>` |
-
-The IFDs of [§2](#2-the-source) are visited in order (each
-IFD, then its SubIFDs, depth first), and each pointer value in order; an IFD
-that a value leads to is read when it lies within the file, has at least one
-entry and does not overlap an IFD already read, at depth at most 4, while at
-most 100000 IFDs are read and 10000 offsets tried. An IFD already read is an
-alias.
-
-### 5.3 Values
-
-An entry's value is an element when it lies within the file. Its bytes are
-in the source; the view shows it when it is a number, a record, a GUID or
-text (ASCII) of at most 1024 bytes ([conventions §8.7](../conventions.md#87-the-view)), and a producer reads
-every such value. A producer also reads every IFD's tile and strip tables whose tiles or strips
-it lists ([§5.1](#51-elements)), whatever their size, and holds them as their elements' values.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file`, or, for an input read as a store, its files' at `refkv_source/objects/`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## 6. Example
 
@@ -788,57 +719,6 @@ property:
   }
 }
 ```
-
-`refkv_source` is the IR mirror ([§5](#5-source-metadata)). For the 5,319-byte JPEG-tiled file
-`jpeg_gray.tif` of refkv's test fixtures, its property is:
-
-```json
-{
- "tiff": {
-  "ir": {
-   "version": 2,
-   "size": 5319,
-   "elements": 73,
-   "rows": 14,
-   "names": ["", "byte_order", "entry", "entry_count", "first_ifd", "gaps/", "header", "ifds/", "magic",
-             "next_ifd", "tags/", "tiles", "value"],
-   "types": ["", "<u2", "<u2[12]", "<u2[1]", "<u4", "<u4[1,2]", "<u4[12]", "<u4[1]", "ascii[12]",
-             "ascii[21]", "ascii[2]", "{tag:<u2,type:<u2,count:<u4,offset:<u4}", "{tag:<u2,type:<u2,count:<u4}"],
-   "forms": ["{\"geometry\":{\"shape\":[32,32],\"samples\":1,\"bits\":8},\"codec\":{\"compression\":7},\"recipe\":[[\"src\",0,null]]}"]
-  }
- }
-}
-```
-
-Its 73 elements are 14 rows: IFD 0's 15 tags fold into one column run, its
-12 tiles into another, whose starts and lengths are stored as differences
-([conventions §8.8](../conventions.md#88-canonical-form): encoding 2, which reads them from TileOffsets and
-TileByteCounts, needs 16 tiles or more), and the 7 gaps into a third, whose
-name indexes are their starts (encoding 3). The names and types are sorted,
-so `names[0]` is `""`, the root's name; the root is row 0, with the extent
-`(0, 5319)`. The view, `refkv_source/tree`, is the root's document, and
-begins:
-
-```json
-{
- "tiff": {
-  "header": {"byte_order": "II", "magic": 42, "first_ifd": 8},
-  "ifds/0": {
-   "entry_count": 15,
-   "tags/256": {"entry": {"tag": 256, "type": 4, "count": 1}, "value": [128]},
-   "tags/257": {"entry": {"tag": 257, "type": 4, "count": 1}, "value": [96]},
-   "tags/305": {"entry": {"tag": 305, "type": 2, "count": 12, "offset": 246}, "value": "tifffile.py"},
-   "tags/324": {"entry": {"tag": 324, "type": 4, "count": 12, "offset": 258},
-                "value": [336, 752, 1166, 1581, 1997, 2413, 2827, 3242, 3658, 4074, 4488, 4903]},
-   "next_ifd": 0,
-   "tiles": {}
-  }
- }
-}
-```
-
-(abridged: the other tags are like 256's; a text value is shown up to its first
-NUL, so tag 305's 12 bytes are `tifffile.py`).
 
 # Part 2. The profile
 
@@ -953,11 +833,9 @@ TileOffsets and TileByteCounts are its tile tables ([the convention §2](#2-the-
 StripOffsets and StripByteCounts, where it has neither. The sources are numbered by
 [§1.2](../zarrify.md#12-input)'s order of first use, over the references in the order of their
 keys. Besides the references and the
-root's and the arrays' `zarr.json`, the archive's entries are those of the
-source metadata node `refkv_source`, the file's IR mirror
-([the convention §5](#5-source-metadata),
-[conventions §8](../conventions.md#8-the-ir-mirror)): its table's
-arrays, whose chunks hold copied bytes, and its view's groups.
+root's and the arrays' `zarr.json`, the archive's entries are the references to the source's
+bytes, and, of an input read as a store, `refkv_source/zarr.json` when it has source metadata
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 **JPEG tiles.** A JPEG-in-TIFF tile is a JPEG stream that may omit its
 tables (which are in the IFD's JPEGTables) and the color transform (which
@@ -1009,12 +887,12 @@ profile's sibling table:
 
 | what | it says |
 |---|---|
-| form | on demand. A file that names one file, or none, is a file input with a file IR |
+| form | on demand. A file that names one file, or none, is a file input |
 | names | written: each `FileName`, with none of the optional steps (no percent-decoding, no `\`, no `..`, case kept). Derived: a Micro-Manager stack's later files, `<stem>_<n>.ome.tif` |
 | probes | the document's files, all in one batch, in the order the `TiffData` elements first name them, each required: `the file "<key>" does not exist`. A Micro-Manager stack's, one at a time, from `n` = 1, while its index maps hold fewer planes than its summary says, ending at the first absent |
 | identity | OME-XML: a `UUID`'s text and the `UUID` attribute of the `OME` element of the file it names, when both are there, MUST be equal. A sibling with no OME-XML records nothing to compare. Micro-Manager: every file's summary MUST have the first's `UUID`. Else: `the file "<key>" is not part of this image` |
 | order | first use ([zarrify §1.2](../zarrify.md#12-input): the references in the order of their keys) |
-| reads and mirror | each file as [§7.1](#71-reading) reads a TIFF, its main chain and the tags of its IFDs, and the mirror describes each in place at its key, under its object as a file IR describes the file ([§5](#5-source-metadata)) |
+| reads | each file as [§7.1](#71-reading) reads a TIFF, its main chain and the tags of its IFDs |
 
 A `UUID` with a `FileName` names the file by that name, which is a written name: one that is not a
 key below the file's directory is rejected, `the TiffData's file name "<name>" is not a path below
@@ -1121,10 +999,10 @@ An IFD is an object:
 
 | member | value |
 |---|---|
-| `offset`, `element` | its offset, and its IR element (`ifds/<i>` or a SubIFD's, [§5.1](#51-elements)) |
+| `offset`, `element` | its offset, and its IR element (`ifds/<i>` or a SubIFD's, [design/source-models/tiff.md](../../design/source-models/tiff.md#elements)) |
 | `subifds` | its SubIFDs the profile read, as indexes into `ifds` |
 | `tags` | each tag of the profile's table it has ([§2](#2-the-source)) but SubIFDs, and EER's 65007 to 65009 where they are unsigned, by its number: `type`, its field type; `count`, its count; and `value`, the values the profile reads, a scalar's first and an array's every value, integers as a list, rationals as `[numerator, denominator]` pairs, an ASCII ImageDescription as a text value up to its first NUL ([conventions §6](../conventions.md#6-source-metadata-as-json)), and JPEGTables in base64. An ImageDescription of another field type is left out, as the profile does not read it. |
-| `tiles`, `strips` | the IR's struct of its tiles and of its strips ([§5.1](#51-elements)), or of the earlier IFD whose tables its own alias; null without one |
+| `tiles`, `strips` | the IR's struct of its tiles and of its strips ([design/source-models/tiff.md](../../design/source-models/tiff.md#elements)), or of the earlier IFD whose tables its own alias; null without one |
 | `qpi` | of a QPTIFF only: its ImageDescription's QPI elements |
 
 `ome` holds the OME-XML as [§3](#3-ome-xml) reads it: `uuid`, the root's `UUID`; `name`, the first
@@ -1136,7 +1014,7 @@ attributes. Attribute values have their references decoded.
 `imagej` holds the description's `images`, `frames`, `channels` and `slices` (each 1 without its
 line), `plane_bytes`, the bytes of a plane of a stack in one IFD (null when its planes are the main
 chain's IFDs), and `planes`, of such a stack, each later plane's IR struct (`imagej/planes/<p>`,
-[§5.1](#51-elements)) as `element`, its `strips` struct, and its strips' `data` elements in IFD 0's
+[design/source-models/tiff.md](../../design/source-models/tiff.md#elements)) as `element`, its `strips` struct, and its strips' `data` elements in IFD 0's
 order.
 
 A **short last LZW strip** is the last strip of a sample plane of an IFD in strips under compression

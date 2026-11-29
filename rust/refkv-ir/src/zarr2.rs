@@ -1,7 +1,7 @@
 //! The Zarr v2 store format on the IR (spec/zarrify/zarr2.md §2
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>–§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>,
 //! the store IR of conventions
-//! §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), sans-IO.
+//! design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), sans-IO.
 //!
 //! From the listing it finds the nodes (the candidates, classified from the root down), then
 //! reads every node's documents (its `.zarray` or `.zgroup`, and its `.zattrs` if listed) in
@@ -39,8 +39,8 @@ pub fn schema() -> &'static Rules {
     S.get_or_init(|| Rules::new(ZARR2_SCHEMA).expect("the Zarr v2 schema is valid"))
 }
 
-/// The group the mirror and the other objects go in (spec/zarrify/zarr2.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+/// The group the references to the store's objects go in (spec/conventions.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>).
 pub const SOURCE_GROUP: &str = "refkv_source";
 pub use crate::json::MAX_MEMBERS;
 

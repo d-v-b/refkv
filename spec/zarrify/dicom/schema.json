@@ -107,6 +107,11 @@
             "url": {
               "type": "string",
               "description": "The URL of the source file"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "A file input's size in bytes (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)"
             }
           },
           "required": [
@@ -138,7 +143,7 @@
       "anyOf": [
         {
           "type": "object",
-          "description": "The root's (spec/zarrify/dicom.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>); a path refkv_source/<p> names the IR's element at <p>",
+          "description": "The root's (spec/zarrify/dicom.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>)",
           "properties": {
             "preamble": {
               "type": "string",
@@ -147,35 +152,59 @@
             },
             "meta": {
               "$ref": "#/$defs/dataset",
-              "description": "The File Meta Information, without its large attributes (in the mirror only)"
+              "description": "The File Meta Information, without its large attributes (in the file only)"
             },
             "dataset": {
               "$ref": "#/$defs/dataset",
-              "description": "The dataset, without the per-frame groups and the large attributes (in the mirror only)"
+              "description": "The dataset, without the per-frame groups and the large attributes (in the file only)"
             },
             "pixel_extra": {
               "type": "string",
-              "description": "refkv_source/pixel_extra: the IR's element holding the native pixel data after the frames"
+              "pattern": "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$",
+              "description": "refkv_source/file?offset=<o>&length=<n>: the native pixel data after the frames"
             },
             "pixel_unreferenced": {
-              "type": "string",
-              "description": "refkv_source/pixel_unreferenced: the IR's struct holding the pixel data the Extended Offset Table skips"
+              "const": true,
+              "description": "Whether the Extended Offset Table skips pixel data"
             },
             "pixel_unreferenced_headers": {
               "const": true,
-              "description": "Whether pixel_unreferenced also holds the frames' item headers"
+              "description": "Whether the skipped pixel data also hold the frames' item headers"
             },
             "pixel_fragments": {
-              "type": "string",
-              "description": "refkv_source/pixel_fragments, when a frame has more than one fragment (the fragments are the IR's dataset/7FE00010/fragments/<j>)"
+              "const": true,
+              "description": "Whether a frame has more than one fragment"
             },
             "pixel_offset_table": {
               "const": true,
               "description": "Whether the Basic Offset Table is not empty"
             },
+            "palette": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "const": "palette"
+                },
+                "first_mapped": {
+                  "type": "integer"
+                },
+                "bits": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "path",
+                "first_mapped",
+                "bits"
+              ],
+              "additionalProperties": false,
+              "description": "The palette array's path, its first mapped value and its entries' bits"
+            },
             "trailing": {
               "type": "string",
-              "description": "refkv_source/trailing: the IR's element holding the bytes after the last element"
+              "pattern": "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$",
+              "description": "refkv_source/file?offset=<o>&length=<n>: the bytes after the last element"
             }
           },
           "required": [
@@ -183,12 +212,6 @@
             "dataset"
           ],
           "additionalProperties": false
-        },
-        {
-          "$ref": "#/$defs/mirror"
-        },
-        {
-          "$ref": "#/$defs/mirrorView"
         }
       ]
     },
@@ -236,148 +259,6 @@
         }
       ]
     },
-    "mirror": {
-      "type": "object",
-      "description": "refkv_source's: the IR mirror's description (spec/conventions.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#82-the-table>)",
-      "properties": {
-        "ir": {
-          "type": "object",
-          "properties": {
-            "version": {
-              "const": 2
-            },
-            "size": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "The source's size in bytes (a store IR's: its objects' sizes, summed)"
-            },
-            "objects": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "A store IR's objects (spec/conventions.md §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>); a file IR has none"
-            },
-            "elements": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "The elements, column runs expanded"
-            },
-            "rows": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "The rows the table stores"
-            },
-            "names": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "minItems": 1,
-              "prefixItems": [
-                {
-                  "const": ""
-                }
-              ],
-              "description": "The interned names, sorted; the first, \"\", is the root's (conventions §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>)"
-            },
-            "types": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "minItems": 1,
-              "prefixItems": [
-                {
-                  "const": ""
-                }
-              ],
-              "description": "The interned types (§8.6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>)"
-            },
-            "forms": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "The interned forms, each a JSON text (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)"
-            }
-          },
-          "required": [
-            "version",
-            "size",
-            "elements",
-            "rows",
-            "names",
-            "types",
-            "forms"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "ir"
-      ],
-      "additionalProperties": false
-    },
-    "mirrorView": {
-      "type": "object",
-      "description": "A view group's (refkv_source/tree/...): a struct's view document (spec/conventions.md §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)",
-      "properties": {
-        "$vz": {
-          "const": "derived",
-          "description": "A derived element's document"
-        },
-        "$form": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "A derived element's form (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)"
-        },
-        "$partial": {
-          "const": true,
-          "description": "The document stops short of the struct's children"
-        }
-      },
-      "minProperties": 1,
-      "additionalProperties": {
-        "$ref": "#/$defs/viewValue"
-      }
-    },
-    "viewValue": {
-      "description": "A child's view: a JSON value, a nested document, or a $vz form",
-      "anyOf": [
-        {
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "null",
-            "array"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "$vz": {
-              "enum": [
-                "alias",
-                "group",
-                "element",
-                "derived",
-                "float",
-                "bytes",
-                "utf16"
-              ]
-            }
-          },
-          "required": [
-            "$vz"
-          ]
-        },
-        {
-          "type": "object"
-        }
-      ]
-    },
     "dataset": {
       "type": "object",
       "properties": {
@@ -420,7 +301,8 @@
         },
         "BulkDataURI": {
           "type": "string",
-          "description": "refkv_source/<path>: the IR's element at <path>, whose value it is"
+          "pattern": "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$",
+          "description": "refkv_source/file?offset=<o>&length=<n>: the value's bytes in the file"
         },
         "Structures": {
           "type": "array",

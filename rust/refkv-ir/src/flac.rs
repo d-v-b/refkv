@@ -1,7 +1,7 @@
 //! A sans-IO parser of FLAC files (RFC 9639 <https://www.rfc-editor.org/rfc/rfc9639>) into the IR
 //! (spec/zarrify/flac.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#8-flac-profile>, and the source
-//! model of §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#53-elements>).
+//! model of design/source-models/flac.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/flac.md>).
 //!
 //! The rounds: the file's first 64 KiB and its last 128 bytes (an ID3v1 tag), then what the
 //! metadata blocks need that the first read does not hold (a block's header; the bodies the
@@ -35,8 +35,8 @@ const MAX_HEADER: u64 = 16;
 /// The metadata block types' names, by type (RFC 9639 §8.1
 /// <https://www.rfc-editor.org/rfc/rfc9639#section-8.1>).
 pub const BLOCKS: [&str; 7] = ["STREAMINFO", "PADDING", "APPLICATION", "SEEKTABLE", "VORBIS_COMMENT", "CUESHEET", "PICTURE"];
-/// A metadata block's 4-byte header as one record type (conventions §8.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>).
+/// A metadata block's 4-byte header as one record type (design/IR.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#3-types>).
 pub const BLOCK_HEADER_TYPE: &str = "{type:u1,length:u1[3]}";
 /// The STREAMINFO block's body.
 pub const STREAMINFO_TYPE: &str = "{min_block_size:>u2,max_block_size:>u2,min_frame_size:u1[3],max_frame_size:u1[3],rate_channels_bits_samples:>u8,md5:bytes[16]}";
@@ -781,8 +781,8 @@ impl Flac {
         let (first_o, last) = (self.frames[0].0, self.frames[self.frames.len() - 1]);
         let s = self.ir.struct_(0, "frames", NO_INDEX, 0, Some((first_o, last.0 + last.1 - first_o)))?;
         // no data type: `bits_per_sample` gives the samples' width, and an output's data type is
-        // its plan's (conventions §8.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // its plan's (design/IR.md §2
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let form = |n: u64| json!({
             "geometry": {"samples": n, "channels": si.channels},
             "codec": {"name": "flac", "sample_rate": si.rate, "bits_per_sample": si.bits},

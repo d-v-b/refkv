@@ -84,7 +84,7 @@ pub fn plan(d: &J) -> J {
     let bands = arr(&d["bands"]);
     let meta: Vec<J> = bands.iter().map(|b| {
         let siz = crate::hdf5::file::unhex(b["codestream"]["siz"].as_str().unwrap_or(""));
-        band_metadata(&metadata, l2a, b["image_file"].as_str().unwrap_or(""), b["name"].as_str().unwrap_or(""), &crate::mirror::base64(&siz))
+        band_metadata(&metadata, l2a, b["image_file"].as_str().unwrap_or(""), b["name"].as_str().unwrap_or(""), &crate::text::base64(&siz))
     }).collect();
     let band_keys: HashSet<&str> = bands.iter().filter_map(|b| b["key"].as_str()).collect();
     let objects = arr(&d["objects"]);

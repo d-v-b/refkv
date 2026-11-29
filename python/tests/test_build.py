@@ -61,7 +61,7 @@ CASES = [
     ("nifti/nifti_block_rows_edge_rgba.nii", False),
     ("zarr2/zarr2_codecs/", False),  # a store, named under a URL it is served from
     ("n5/n5_compressions/", False),
-    ("zarr2/zarr2_root_array_objects/", False),  # a root array, its mirror's objects below it
+    ("zarr2/zarr2_root_array_objects/", False),  # a root array, refkv_source's objects below it
     ("dicom/dicom_bigendian_mono16.dcm", False),
     ("fits/fits_gzip_image.fits.gz", False),
     ("flac/flac_mono_16.flac", False),
@@ -1005,7 +1005,7 @@ def test_a_value_holds_parts_only():
 @pytest.mark.parametrize(("fixture", "path", "attributes", "separator"), [
     ("zarr3/zarr3_hierarchy.zip", "a", {"units": "m"}, "/"),
     ("zarr3/zarr3_hierarchy.zip", "g/dot", None, "."),
-    ("zarr2/zarr2_root_array_objects/", "", None, "."),  # a root array, the IR mirror below it
+    ("zarr2/zarr2_root_array_objects/", "", None, "."),  # a root array, refkv_source below it
 ])
 def test_project_arrays_keep_their_documents(fixture, path, attributes, separator):
     """An array of the built-in output, written again from `Projected.array`, keeps its attributes

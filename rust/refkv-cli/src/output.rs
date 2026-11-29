@@ -72,9 +72,25 @@ pub fn store_archive(out: Out, sizes: &HashMap<String, u64>) -> Result<(Archive,
     Ok((Archive::from(l), objects))
 }
 
+/// The most bytes `checksums` reads at once: a longer range (the reference to a whole file,
+/// `refkv_source/file`) is read and checked in pieces of this size.
+const CHECKSUM_BLOCK: u64 = 1 << 24;
+
+/// The CRC-32C of `n` bytes of source `s` from `o`, read in pieces of at most `block` bytes.
+fn crc_of(read: &(impl Fn(usize, u64, u64) -> Result<Vec<u8>, Fail> + Sync), s: usize, o: u64, n: u64, block: u64) -> Result<u32, Fail> {
+    let mut crc = 0;
+    let mut at = 0;
+    while at < n {
+        let k = (n - at).min(block);
+        crc = crc32c::crc32c_append(crc, &read(s, o + at, k)?);
+        at += k;
+    }
+    Ok(crc)
+}
+
 /// Records on each range `a.checksummed` names the CRC-32C of its bytes (spec/refkv.md §4.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>), which `read(source, offset,
-/// length)` reads, at most `workers` reads at a time.
+/// length)` reads, at most `workers` reads at a time, each of at most `CHECKSUM_BLOCK` bytes.
 pub fn checksums(a: &mut Archive, workers: usize, read: impl Fn(usize, u64, u64) -> Result<Vec<u8>, Fail> + Sync) -> Result<(), Fail> {
     let jobs: Vec<(usize, usize, usize, u64, u64)> = a
         .checksummed
@@ -84,7 +100,7 @@ pub fn checksums(a: &mut Archive, workers: usize, read: impl Fn(usize, u64, u64)
             (i, j, r.source as usize, r.offset, r.length)
         })
         .collect();
-    let crcs = crate::run::map(&jobs, workers, |&(_, _, s, o, n)| read(s, o, n).map(|b| crc32c::crc32c(&b)));
+    let crcs = crate::run::map(&jobs, workers, |&(_, _, s, o, n)| crc_of(&read, s, o, n, CHECKSUM_BLOCK));
     for ((i, j, ..), c) in jobs.into_iter().zip(crcs) {
         a.refs[i].1[j].crc32c = Some(c?);
     }
@@ -315,6 +331,17 @@ fn write(a: &Archive, mut w: impl Sink) -> Result<(), Fail> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A range's CRC-32C read in pieces is the CRC-32C of its bytes, whatever the pieces' size.
+    #[test]
+    fn a_range_read_in_pieces_has_the_crc_of_its_bytes() {
+        let data: Vec<u8> = (0..1000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let read = |_: usize, o: u64, n: u64| -> Result<Vec<u8>, Fail> { Ok(data[o as usize..(o + n) as usize].to_vec()) };
+        for (o, n, block) in [(0, 1000, 1000), (0, 1000, 7), (3, 500, 64), (10, 0, 4), (999, 1, 1)] {
+            let want = crc32c::crc32c(&data[o as usize..(o + n) as usize]);
+            assert_eq!(crc_of(&read, 0, o, n, block).unwrap(), want, "{o} {n} {block}");
+        }
+    }
 
     #[test]
     fn origins() {

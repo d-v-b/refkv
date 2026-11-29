@@ -173,7 +173,7 @@ A source that is itself a tree (HDF5) is best mirrored: one Zarr group per
 group, one array per dataset, attributes as JSON on the node they belong to.
 No document then grows with the file, a reader opens only the part it
 wants, and the mapping is easy to state and to invert. The one exception
-is data the image already holds (Imaris's `Data` datasets): the mirror
+is data the image already holds (Imaris's `Data` datasets): the layout
 names it instead of referencing its chunks twice.
 
 ## 6. Repeatable translation
@@ -217,9 +217,9 @@ From [§1](#1-three-kinds-of-information), [§4](#4-numeric-metadata-as-arrays) 
 | MP4 | the brands, the movie's timescale and duration, and every track (its handler, codec, and why it is not zarrified when it is not); each track's timescale, edit list, size or sample rate, and the SPS's profile and level, on its group | none | every box, field by field, with its tables (sample sizes, offsets, times, sync samples); each sample by reference |
 | MP3 | the stream's parameters (version, sample rate, channels, frames, bitrate), the Xing or Info frame's counts and LAME fields, the ID3v1 tag's fields; the ID3v2 and APE tags, and every frame, by reference | none | none |
 | FLAC | the stream's parameters, STREAMINFO's fields (its MD5 as hex), each metadata block's type and size, the Vorbis comments, the cue sheet, each picture's fields, the seek table's counts, the ID3v2 and ID3v1 tags' fields | none | each picture's data, by reference (`pictures/<i>`) |
-| HDF4 | the library version that wrote the file; the file's attributes beside the convention's, HDF-EOS2's ODL text whole | each group's Vgroup ref and class, each dataset's refs, number type, storage and chunk shape, and each table's class and fields, with the members not presented and their reasons; attributes beside the convention's | none; the descriptor blocks and every header element held in the IR mirror, the data by reference |
-| netCDF3 | the format and version, the record count as written and as used, the record size, the header's length and every dimension; the global attributes beside the convention's | each variable's position, type, `begin`, `vsize` and whether it is a record variable, with the variables not presented and their reasons; attributes beside the convention's | none; the header held in the IR mirror, the data by reference |
-| H5J | the root's and `/Channels`'s attributes; every channel, with where it is or why it is not zarrified | each channel's dataset attributes, its MP4 file's place, brands and timescale, and its track's codec, size, bit depth, profile, level and sync samples, on its image group | none; the HDF5 file in the IR mirror, each channel's MP4 file's boxes and tables in place of its data, each sample by reference |
+| HDF4 | the library version that wrote the file; the file's attributes beside the convention's, HDF-EOS2's ODL text whole | each group's Vgroup ref and class, each dataset's refs, number type, storage and chunk shape, and each table's class and fields, with the members not presented and their reasons; attributes beside the convention's | none; the descriptor blocks and header elements in the file's bytes, which the hierarchy references |
+| netCDF3 | the format and version, the record count as written and as used, the record size, the header's length and every dimension; the global attributes beside the convention's | each variable's position, type, `begin`, `vsize` and whether it is a record variable, with the variables not presented and their reasons; attributes beside the convention's | none; the header in the file's bytes, which the hierarchy references |
+| H5J | the root's and `/Channels`'s attributes; every channel, with where it is or why it is not zarrified | each channel's dataset attributes, its MP4 file's place, brands and timescale, and its track's codec, size, bit depth, profile, level and sync samples, on its image group | none; the HDF5 file and each channel's MP4 boxes in the file's bytes, which the hierarchy references |
 | IMS | none | the whole HDF5 tree, mirrored under `refkv_source/hdf5`: each group's attributes, links and named datatypes on its own group | every dataset but the image's (histograms, thumbnail, `DataSetTimes`, `Scene8` tables), by reference, typed when its elements are numbers; large attributes, copied |
 | N5 | each node's `attributes.json` without its layout members (`dimensions`, `blockSize`, `dataType`, `compression`, `n5`) | none | none |
 | Neuroglancer precomputed | the `info` document, every member, and on each array its scale; scales not presented, each with its reason | none | none |
@@ -236,14 +236,14 @@ This note's proposal came before the conventions, and they settled the questions
 1. **The metadata node's name and place:** the group `refkv_source`, a child of the root,
    which declares the convention ([conventions §2](conventions.md#2-attributes)); OME-NGFF
    readers ignore it.
-2. **Array naming:** names from the source. The IR mirror names each structure as the source
-   does ([conventions §8.1](conventions.md#81-elements)), which needs no dictionary per format.
-3. **Where an inline array is too large:** the mirror's rows have a budget
-   ([conventions §8.3](conventions.md#83-column-runs)), and so do a profile's references
-   ([spec/zarrify.md §1.2](zarrify.md#12-input)); an input past either is rejected.
-4. **N**, the count above which a numeric tag becomes an array: there is none. The mirror holds
-   every value in typed columns ([conventions §8](conventions.md#8-the-ir-mirror)), so no
-   threshold picks the values that become arrays.
+2. **Array naming:** names from the source, as the source's own specification names its
+   structures, which needs no dictionary per format.
+3. **Where an inline array is too large:** a profile's references have a budget
+   ([spec/zarrify.md §1.2](zarrify.md#12-input)); an input past it is rejected.
+4. **N**, the count above which a numeric tag becomes an array: there is none. A value the
+   convention does not present stays in the source's bytes, which the hierarchy references
+   ([conventions §8](conventions.md#8-the-sources-bytes)), so no threshold picks the values
+   that become arrays.
 5. **Index order vs physical order:** option 1. ND2's z index is flipped for a negative
    `dZStep`, so that z increases with position
    ([nd2.md §4.3](zarrify/nd2.md#43-output)).

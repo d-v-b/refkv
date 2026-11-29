@@ -36,12 +36,11 @@ try:
 except ImportError as e:  # the extra is not installed
     raise ImportError("refkv.zarrify.layouts.hierarchy needs zarr-metadata: pip install refkv[layouts]") from e
 
-from refkv.build import Parsed, Projected, SealError, Written, mirror, seal
+from refkv.build import Parsed, Projected, SealError, Written, seal, source
 from refkv.build import Value as Reference
 from refkv.build.routines.hdf5 import Hdf5Hierarchy
 from refkv.build.routines.ome import OmeImage
-from refkv.entries import DOCUMENTS, MIRROR, REFKV_MEMBERS, REFKV_UUIDS, chunk_coords, chunk_key, dump
-from refkv.errors import Rejected
+from refkv.entries import DOCUMENTS, REFKV_MEMBERS, REFKV_UUIDS, SOURCE, chunk_coords, chunk_key, dump
 from refkv.zarrify.layouts import Problem, _str_keys, described
 
 # chunk_coords and chunk_key are refkv.zarrify.layouts', here too for a plugin that builds arrays
@@ -468,10 +467,10 @@ def check(written: Mapping[str, object] | Written, inputs: Sequence[Parsed],
     plugin's tests may allow where they expect it: `document`, `orphan`, `chunk`, `json`, `zarr`,
     `consolidated`, `parent`, `size`; `copy`, an array whose references are all one of `bases`'
     without being a `copy` of an array of it; and `refkv`, refkv's declarations on a node that is
-    not, entry for entry, one of `bases`' or an input's IR mirror (`refkv.build.mirror`, made of the
-    IR alone). `bases` are refkv's own outputs the caller built the output from
+    not, entry for entry, one of `bases`' or of an input's references to its bytes
+    (`refkv.build.source`, made of the parse alone). `bases` are refkv's own outputs the caller built the output from
     (`refkv.build.project` of an input), which `check` never makes itself: an output that copies no
-    array of refkv's own output and keeps no declarations but the mirror's needs none, and one that
+    array of refkv's own output and keeps no declarations but `refkv_source`'s needs none, and one that
     keeps them is checked against those given. `check(base.entries(), [p], bases=[base])`
     finds nothing. The inputs are open. Raises TypeError for arguments that are not a mapping or
     `Written`, a sequence of `Parsed` and a sequence of `Projected`."""
@@ -483,7 +482,7 @@ def check(written: Mapping[str, object] | Written, inputs: Sequence[Parsed],
             or not all(isinstance(b, Projected) for b in bases):
         raise TypeError("check takes as bases refkv's own outputs the output was built from, a sequence of what "
                         "refkv.build.project returns")
-    # what refkv's declarations an output keeps may be: those of a base, or of an input's mirror
+    # what refkv's declarations an output keeps may be: those of a base, or of an input's source
     kept: list[Mapping[str, Value]] = [b.written for b in bases]
     problems: list[Problem] = []
     try:
@@ -497,8 +496,8 @@ def check(written: Mapping[str, object] | Written, inputs: Sequence[Parsed],
         return problems
     if any(not isinstance(k, str) for k in values):
         return problems
-    if any(k.startswith(f"{MIRROR}/") for k in values):
-        kept += _mirrors(inputs)
+    if any(k.startswith(f"{SOURCE}/") for k in values):
+        kept += [source(p) for p in inputs]
     docs: dict[str, Any] = {}
     for k in sorted(values):
         v = values[k]
@@ -578,9 +577,9 @@ def check(written: Mapping[str, object] | Written, inputs: Sequence[Parsed],
         while holder not in nodes and holder:
             holder = _dir(holder)
         if nodes.get(holder) != "array":
-            if k.startswith(f"{MIRROR}/") and any(w.get(k) == values[k] for w in kept):
-                # the mirror's objects, as the base holds them (spec/conventions.md §8.9
-                # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>)
+            if k.startswith(f"{SOURCE}/") and any(w.get(k) == values[k] for w in kept):
+                # the references to the source's bytes, as refkv writes them (spec/zarrify.md §1.1
+                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>)
                 continue
             problems.append(Problem(k, "orphan", "a chunk without its array's document above it"))
             continue
@@ -646,23 +645,10 @@ def _consolidated(key: str, doc: Mapping[str, Any], docs: Mapping[str, Any]) -> 
     return out
 
 
-def _mirrors(inputs: Sequence[Parsed]) -> list[Written]:
-    """The IR mirror of each input that has one (an input whose mirror would pass its budget has
-    none): refkv's declarations an output keeps under `refkv_source` without any other output of
-    refkv's."""
-    out = []
-    for p in inputs:
-        try:
-            out.append(mirror(p))
-        except Rejected:
-            continue
-    return out
-
-
 def _refkv_problems(kept: Sequence[Mapping[str, Value]], values: Mapping[str, Value],
                     docs: Mapping[str, Any]) -> list[Problem]:
     """refkv's declarations an output holds other than those of `kept` (refkv's own outputs given
-    as bases, and the inputs' IR mirrors), or whose subtree is not one of theirs, entry for
+    as bases, and the inputs' references to their bytes), or whose subtree is not one of theirs, entry for
     entry."""
     out: list[Problem] = []
     for k, doc in sorted(docs.items()):

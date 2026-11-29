@@ -1,7 +1,7 @@
 // Zarrifying a store with the Rust core's store formats (rust/refkv-ir/src/store.rs;
-// conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the
-// core parses the listing and the objects it reads, projects the convention's hierarchy and
-// mirrors the store IR; this host lists the store (store.ts), gives the core the keys the
+// spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>):
+// the core parses the listing and the objects it reads, and projects the convention's hierarchy
+// with the references to the store's objects; this host lists the store (store.ts), gives the core the keys the
 // listing ignores, performs its batches of object reads (each a request for at most 16 spans of one
 // object, at most the store's concurrency at a time), and turns its output (`Out::encode`) into the
 // writer's archive description: one url source per object some reference uses, its listed
@@ -38,15 +38,13 @@ function rejection(w: IrExports, r: number, format: StoreProfile): Error {
  * StoreError naming the format (or, for one of the output's checks, the profile the run
  * decided: OME-Zarr's for a Zarr v2 store whose root declares OME-NGFF 0.4); an object that
  * cannot be read, its own error.
- * @param options.mirror false leaves `refkv_source`'s mirror out, and with it the source
- * metadata that records the listing's ignored keys: such an output keeps neither.
  * @param options.scope the keys of the input's scope (spec/zarrify.md §1.9
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>, Scope;
  * `scopeKeys` in vsi.ts): the run asks `store` to probe no key outside it. */
 export async function zarrifyStoreIr(
   format: StoreFormat,
   store: Store,
-  options: { mirror?: boolean; concurrency?: number; checksums?: boolean; scope?: string[] } = {},
+  options: { concurrency?: number; checksums?: boolean; scope?: string[] } = {},
 ): Promise<ArchiveDesc & { summary: Record<string, unknown> }> {
   const w = await ir();
   // documents read ahead (choosing the profile does): the run takes those read, and reads the
@@ -99,8 +97,8 @@ export async function zarrifyStoreIr(
     const decided: StoreProfile = said === "ome-zarr" || said === format ? said : format;
     live = false; // vz_store_output consumes the run
     const u = utf8.encode(store.url);
-    // bit 0: mirror; bit 1: the ranges will carry checksums, which the core's seal measures
-    const flags = (options.mirror === false ? 0 : 1) | (options.checksums ? 2 : 0);
+    // bit 0: the ranges will carry checksums, which the core's seal measures
+    const flags = options.checksums ? 1 : 0;
     const n = Number(w.vz_store_output(p, put(w, u), u.length, flags));
     if (n < 0) throw rejection(w, n, decided);
     const raw = decodeRaw(out(w, n));

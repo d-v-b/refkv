@@ -193,7 +193,7 @@ declarations. A file of another format, which that layout does not read, or one 
 refuses (a FITS image with `BSCALE = 0`), is written as refkv's
 own output, and `layout=None` asks for refkv's own output for every file. Either way the file is
 read once: a layout and refkv's own output are two projections of the one parse. The
-parser leaves out refkv's `refkv_source` group, which describes the file, not its data. Given an
+parser leaves out refkv's `refkv_source`, which references the file's bytes, not its data. Given an
 ENVI raster's data file, as VirtualiZarr names it, the parser reads the `.hdr` header beside it,
 which is how refkv names the raster, found as `ENVIParser` finds it.
 

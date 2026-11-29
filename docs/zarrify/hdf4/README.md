@@ -59,8 +59,8 @@ which most products use):
 - **Source metadata:** each node's `refkv_zarrified.hdf4` holds its Vgroup's
   ref and class, or a dataset's number type, storage, chunk shape and
   compression, and each attribute's type and count. A group lists what it
-  does not present, each with the reason; the whole file is described on
-  `refkv_source` by the IR mirror, from which it is rebuilt byte for byte.
+  does not present, each with the reason; the archive references the whole file
+  at `refkv_source/file`, so anything else is read from the file itself.
 
 **What is not presented yet**, and recorded instead: SZIP and the other codecs
 (RLE, N-bit, skipping Huffman, JPEG); external elements; raster images and
@@ -153,13 +153,13 @@ has no wrapper, the HDF4 library itself, by
 [the generator](../../../fixtures/generators/hdf4/write_fixtures.py)) and
 compares every dataset and table with what the HDF4 library reads through pyhdf:
 values, shape, dimension names, fields and attributes. `just verify-of hdf4`
-does the same through the browser code, and checks that the mirror rebuilds
-each file; given a directory, it checks the files of
+does the same through the browser code; given a directory, it checks the files of
 [corpus_hdf4.txt](../../../conformance/zarrify/corpus_hdf4.txt): all 103
 datasets of GDAL's 7 HDF4 samples and MO36's `Calibration` table, and every SD
-dataset and table of the HDF4 library's test files that pyhdf reads, match. The Rust tests rebuild every
-fixture byte for byte from its mirror and parse thousands of corrupted copies
-without a panic.
+dataset and table of the HDF4 library's test files that pyhdf reads, match. The Rust tests check that every
+fixture's IR partitions the file (its leaves rebuild it byte for byte,
+[rust/refkv-ir/tests/partition.rs](../../../rust/refkv-ir/tests/partition.rs)) and parse
+thousands of corrupted copies without a panic.
 
 - Convention and profile: [spec/zarrify/hdf4.md](../../../spec/zarrify/hdf4.md)
 - Rust core: [rust/refkv-ir/src/hdf4/](../../../rust/refkv-ir/src/hdf4/), the projection [rust/refkv-ir/src/project/hdf4.rs](../../../rust/refkv-ir/src/project/hdf4.rs)

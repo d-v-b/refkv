@@ -4,14 +4,13 @@
 //! `dicom_json`), and from which refkv's projection makes the root's source metadata
 //! (spec/zarrify/dicom.md §5
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>): without
-//! the members that would make the root large, and with the paths the root names
-//! (`crate::project::dicom::root`). A value the model keeps out of the JSON names its element's
-//! path (`BulkDataURI`), which revision 25 wrote under `vzip_source` (now `refkv_source`); the IR
-//! mirror holds all of it now, and the root is unchanged.
+//! the members that would make the root large (`crate::project::dicom::root`). A value the model
+//! keeps out of the JSON names its bytes in the file (`BulkDataURI`, [`bulk_data_uri`]), which the
+//! hierarchy references whole at `refkv_source/file`.
 
 use super::elements::*;
 use crate::fed::{Word, uint};
-use crate::mirror::base64;
+use crate::text::base64;
 use crate::text::{is_decimal, latin1};
 use crate::out::{int_json, int_text, json_size, MAX_CHUNK};
 use serde_json::{json, Map, Value as J};
@@ -322,6 +321,14 @@ pub fn value_json(vr: &str, data: &[u8], little: bool, multibyte: bool) -> J {
     json!({"vr": vr, "InlineBinary": base64(data)})
 }
 
+/// The `BulkDataURI` of the `n` bytes at `offset` of the file: a URI reference, relative to the
+/// file's hierarchy, to the entry that references the file whole, with the range as dcm4che writes
+/// one (spec/zarrify/dicom.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>).
+pub fn bulk_data_uri(offset: u64, n: u64) -> String {
+    format!("{}?offset={offset}&length={n}", crate::source::FILE)
+}
+
 /// A dataset's members sorted by name.
 fn sorted(out: Map<String, J>) -> Map<String, J> {
     let mut v: Vec<(String, J)> = out.into_iter().collect();
@@ -416,9 +423,9 @@ impl<'a> Translator<'a> {
         self.b.get(o, n)
     }
 
-    fn array(&mut self, vr: &str, path: &str, n: u64, data_type: &'static str, little: bool) -> J {
+    fn array(&mut self, vr: &str, offset: u64, n: u64, data_type: &'static str, little: bool) -> J {
         self.extents.push(Extent { rest: String::new(), n, data_type, little, values: None, dropped: false });
-        json!({"vr": vr, "BulkDataURI": path})
+        json!({"vr": vr, "BulkDataURI": bulk_data_uri(offset, n)})
     }
 
     fn gather(&mut self, vr: &str, el: &El, path: &str) -> R<J> {
@@ -461,19 +468,19 @@ impl<'a> Translator<'a> {
             if n % s != 0 {
                 dtype = "uint8";
             }
-            return Ok(self.array(vr, path, n, dtype, el.little));
+            return Ok(self.array(vr, el.value, n, dtype, el.little));
         }
         if let Some((dtype, s)) = numeric(vr) {
             if n / s > INLINE {
-                return Ok(self.array(vr, path, n, dtype, el.little));
+                return Ok(self.array(vr, el.value, n, dtype, el.little));
             }
         }
         if is_text(vr) && n > MAX_TEXT {
-            return Ok(self.array(vr, path, n, "uint8", true));
+            return Ok(self.array(vr, el.value, n, "uint8", true));
         }
         let data = self.read(el.value, n)?;
         if (vr == "DS" || vr == "IS") && data.iter().filter(|&&c| c == b'\\').count() as u64 >= INLINE {
-            return Ok(self.array(vr, path, n, "uint8", true));
+            return Ok(self.array(vr, el.value, n, "uint8", true));
         }
         Ok(value_json(vr, data, el.little, multibyte))
     }
@@ -532,7 +539,8 @@ impl<'a> Translator<'a> {
                 let vr = el.vr.map(|v| vr_str(&v).to_string()).unwrap_or_else(|| "OB".into());
                 let mut a = json!({"vr": vr});
                 if !fragments.is_empty() {
-                    a["BulkDataURI"] = json!(path);
+                    // the value: its items, to the end of its Sequence Delimitation Item
+                    a["BulkDataURI"] = json!(bulk_data_uri(el.value, pos - el.value));
                 }
                 (a, pos)
             } else {

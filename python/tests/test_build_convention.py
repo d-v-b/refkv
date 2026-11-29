@@ -1,5 +1,5 @@
 """The routines of `refkv.build` that bind what every built-in projection calls: `grid`, `filled`,
-`gzip_member`, `mirror` and `declaration`. `test_rebuild_npy.py` shows that a projection written
+`gzip_member`, `source` and `declaration`. `test_rebuild_npy.py` shows that a projection written
 with them writes refkv's own output; here each is checked on its own, and each of its errors."""
 
 import gzip
@@ -24,11 +24,10 @@ from refkv.build import (
     filled,
     grid,
     gzip_member,
-    mirror,
     project,
     read,
+    source,
 )
-from refkv.zarrify import Rejected
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 NPY = str(FIXTURES / "npy" / "npy_c_float64.npy")
@@ -149,66 +148,64 @@ def _placed(written):
 @pytest.mark.parametrize(("name", "recorded"), [
     ("npy/npz_compressed.npz", None), ("tiff/strips_uint8.tif", None), ("hdf5/hdf5_attributes.h5", None),
     ("fits/fits_bintable.fits", None), ("n5/n5_hierarchy", None),
-    # what a listing ignored, which the convention records beside the mirror: an archive's, a store's
+    # what a listing ignored, which the convention records under refkv_source: an archive's, a store's
     ("zarr3/zarr3_deflated_documents.zip", "ignored"), ("safe/safe_l2a_pb0207", "empty_dirs"),
     ("safe/safe_l2a_pb0207.SAFE.zip", "empty_dirs"),
 ])
-def test_the_mirror_is_the_one_refkv_s_own_output_holds(name, recorded):
-    """The same entries under `refkv_source`, placed as refkv places them: all of them for a file,
-    and for a store all but its objects (`refkv_source/objects`), which its projection adds. What
-    a listing ignored is in the mirror's source metadata, as refkv's own output records it."""
+def test_source_is_what_refkv_s_own_output_holds(name, recorded):
+    """The same entries under `refkv_source`, placed as refkv places them, but for the objects of a
+    store that refkv's own output references whole elsewhere, which it leaves out there: a file's
+    `refkv_source/file`, a store's objects under `refkv_source/objects`. What a listing ignored is
+    in `refkv_source`'s source metadata, as refkv's own output records it."""
     with read(str(FIXTURES / name)) as p:
+        whole = project(p).entries()
         own = project(p).entries("refkv_source/")
-        mine = mirror(p)
-        objects = {k for k in own if k.startswith("refkv_source/objects/")}
-        assert bool(objects) == (not p.plain_file)
-        assert dict(mine) == {k: v for k, v in own.items() if k not in objects}
-        assert _placed(mine) == {k: v for k, v in _placed(own).items() if k not in objects}
-        assert any(not at_open for at_open, _ in _placed(mine).values())
-        assert all(isinstance(v, bytes) for v in mine.values())
-        node = mine["refkv_source/zarr.json"]
-        assert isinstance(node, bytes)
-        metadata = json.loads(node)["attributes"]["refkv_zarrified"][p.profile]
+        mine = source(p)
+        assert ("refkv_source/file" in mine) == p.plain_file
+        assert any(k.startswith("refkv_source/objects/") for k in mine) == (not p.plain_file)
+        assert {k: mine.get(k) for k in own} == dict(own)
+        elsewhere = {part for k, v in whole.items() if not k.startswith("refkv_source/") and isinstance(v, Value)
+                     for part in v.parts}
+        for k in set(mine) - set(own):
+            value = mine[k]
+            assert k.startswith("refkv_source/objects/"), k
+            assert isinstance(value, Value), k
+            assert len(value.parts) == 1, k
+            assert value.parts[0] in elsewhere, k
+        assert _placed(mine) == _placed(own)
+        node = mine.get("refkv_source/zarr.json")
+        metadata = json.loads(node)["attributes"]["refkv_zarrified"][p.profile] if isinstance(node, bytes) else {}
         assert {"ignored", "empty_dirs"} & set(metadata) == ({recorded} if recorded else set())
 
 
-def test_a_mirror_past_its_budget_is_rejected():
-    class OverBudget:
-        def entries(self):
-            raise _core.Rejected("budget: the mirror would have more than 4194305 rows")
-
-    with read(NPY) as p:
-        p._mirrored = OverBudget()  # type: ignore[assignment]
-        with pytest.raises(Rejected, match="the mirror would have more than"):
-            mirror(p)
-
-
-def test_the_mirror_is_made_whatever_else_uses_the_input():
-    """The mirror reads nothing and borrows nothing of the run: it is the same made of an open
+def test_source_is_made_whatever_else_uses_the_input():
+    """`source` reads nothing and borrows nothing of the run: it is the same made of an open
     input, of a closed one, and from several threads while the input's own output is being made."""
     path = str(FIXTURES / "safe" / "safe_l2a_pb0207")
     with read(path) as p:
-        before = dict(mirror(p))
+        before = dict(source(p))
         with ThreadPoolExecutor(8) as pool:
             output = pool.submit(project, p)
-            mirrors = [pool.submit(mirror, p) for _ in range(16)]
-            assert all(dict(m.result()) == before for m in mirrors)
+            made = [pool.submit(source, p) for _ in range(16)]
+            assert all(dict(m.result()) == before for m in made)
             assert dict(output.result().entries("refkv_source/zarr.json")) == {
                 "refkv_source/zarr.json": before["refkv_source/zarr.json"]}
-    assert dict(mirror(p)) == before
+    assert dict(source(p)) == before
+
 
 
 def test_a_declaration_is_the_one_refkv_s_own_output_writes():
     """The root's names the profile, its version and the source (by the input's URL, or the one
-    given), with the source metadata; a node below declares only where it has source metadata, and
-    is otherwise left its attributes."""
+    given, and a file's size: a store's root names no size), with the source metadata; a node
+    below declares only where it has source metadata, and is otherwise left its attributes."""
     with read(NPY, "https://example.org/a.npy") as p:
         description = p.description
         assert description is not None
         root = declaration(p, own=description["own"], attributes={"title": "kept"})
         own = project(p).document("zarr.json")["attributes"]
         assert root == {**own, "title": "kept"}
-        assert root["refkv_zarrified"]["source"] == {"url": "https://example.org/a.npy"}
+        size = Path(NPY).stat().st_size
+        assert root["refkv_zarrified"]["source"] == {"url": "https://example.org/a.npy", "size": size}
         assert root["refkv_zarrified"]["npy"] == description["own"]
         below = declaration(p, "array", own={"note": 1})
         assert below["refkv_zarrified"] == {"npy": {"note": 1}}
@@ -219,8 +216,10 @@ def test_a_declaration_is_the_one_refkv_s_own_output_writes():
         # the URL the root names the source by, where it is not the input's (an HDF5 store's
         # named file); a node below names none
         named = declaration(p, url="https://example.org/named.h5")
-        assert named["refkv_zarrified"]["source"] == {"url": "https://example.org/named.h5"}
+        assert named["refkv_zarrified"]["source"] == {"url": "https://example.org/named.h5", "size": size}
         assert declaration(p, "array", own={"note": 1}, url="https://example.org/named.h5") == below
+    with read(str(FIXTURES / "n5" / "n5_hierarchy"), "https://example.org/s/") as p:
+        assert declaration(p)["refkv_zarrified"]["source"] == {"url": "https://example.org/s/"}
 
 
 def test_a_declaration_refuses_a_path_that_is_not_a_string():

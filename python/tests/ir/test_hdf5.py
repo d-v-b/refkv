@@ -373,7 +373,7 @@ H5NETCDF_REFUSES = {"hdf5_attributes.h5", "hdf5_external.h5", "hdf5_external_tar
 
 
 def groups(root: zarr.Group) -> list[tuple[str, zarr.Group]]:
-    """The hierarchy's groups but the IR mirror, by path."""
+    """The hierarchy's groups but `refkv_source`, by path."""
     out, stack = [], [("", root)]
     while stack:
         path, g = stack.pop()

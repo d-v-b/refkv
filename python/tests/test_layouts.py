@@ -247,10 +247,9 @@ def test_a_plugin_writes_the_whole_output(source, make, checksums):
     if make is placed:
         assert store.read_at_open == frozenset(["zarr.json"])
         assert "0/zarr.json" not in store.compressed
-    elif make is whole:  # refkv's own placements, which keep the IR mirror's documents for later
+    elif make is whole:  # refkv's own placements
         assert (sorted(store.read_at_open), sorted(store.compressed)) == (
             sorted(plain.read_at_open), sorted(plain.compressed))
-        assert not documents <= store.read_at_open
     else:
         assert documents <= store.read_at_open
     if make is zeroed:  # the zero data source the plugin asked for, after the sources of refkv's own output
@@ -390,17 +389,16 @@ def test_a_parsed_input_s_elements_read_as_the_chunks_of_refkv_s_own_output():
 
 def test_refkv_s_own_output_gives_its_hierarchy():
     """`Projected.attributes` drops refkv's declarations; `source_metadata` gives the node's own;
-    `nodes` and `entries` leave the IR mirror out where asked; `entries` writes the documents
+    `nodes` and `entries` leave `refkv_source` out where asked; `entries` writes the documents
     without the declarations where asked; a key of the output is in it."""
     with opened(TIFF) as (p, pr):
         assert (pr.profile, pr.version, pr.checksums) == (p.profile, p.version, False)
         assert "refkv_zarrified" not in pr.attributes("")
         assert pr.source_metadata("") is not None
-        assert (pr.datasets, pr.mirror, pr.node_type("0")) == ({}, "refkv_source", "array")
+        assert (pr.datasets, pr.source, pr.node_type("0")) == ({}, "refkv_source", "array")
         assert "0" in pr.nodes()
-        assert "refkv_source" not in pr.nodes()
-        assert "refkv_source" in pr.nodes(mirror=True)
-        assert not any(k.startswith("refkv_source/") for k in pr.entries(mirror=False))
+        assert "refkv_source/file" in pr.entries()
+        assert not any(k.startswith("refkv_source/") for k in pr.entries(source=False))
         assert "refkv_zarrified" not in doc_of(pr.entries("zarr.json", declarations=False)["zarr.json"])["attributes"]
         assert "0/zarr.json" in pr
         assert "nope" not in pr
@@ -852,14 +850,14 @@ def test_plugin_code_refkv_runs_after_write_is_the_plugin_s(raised, error):
 ])
 def test_check_reports_malformed_documents_rather_than_raising(extra):
     with opened(TIFF) as (p, pr):
-        assert {x.code for x in check(pr.entries(mirror=False) | extra, [p], bases=[pr])} & {"zarr", "json", "chunk"}
+        assert {x.code for x in check(pr.entries(source=False) | extra, [p], bases=[pr])} & {"zarr", "json", "chunk"}
 
 
 def test_a_chunk_is_its_elements_bytes():
     """`elements` names every element a part runs across (strips the profile joined into one
     range), and the spans of those bytes, joined, are the chunk of refkv's own output;
-    `reference` reads a recipe's `rows` step (an ND2 frame's padded rows) as spec/conventions.md §8.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes> says."""
+    `reference` reads a recipe's `rows` step (an ND2 frame's padded rows) as design/IR.md §2
+    <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes> says."""
     with opened(str(FIXTURES / "tiff" / "bilevel_strips_short.tif")) as (p, pr):
         value = pr.array_entries("0")[1]["c/0/0"]
         assert isinstance(value, Value)

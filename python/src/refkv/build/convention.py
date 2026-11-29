@@ -1,8 +1,8 @@
 """The pieces of refkv's own convention that every one of its outputs writes the same way, each
 the binding of the function the built-in projections call (the design of d-v-b/refkv#278, "The
 routines"): `grid`, the cut of contiguous values into chunks; `filled`, a chunk the cut says to
-copy, as its bytes; `gzip_member`, a deflate stream framed for the `gzip` codec; `mirror`, the IR
-mirror's entries; and `declaration`, a node's attributes with the convention declared. A
+copy, as its bytes; `gzip_member`, a deflate stream framed for the `gzip` codec; `source`, the
+references to the input's bytes; and `declaration`, a node's attributes with the convention declared. A
 projection written with them and the values of `refkv.build` writes what refkv's own writes,
 which the rebuild tests show (`python/tests/test_rebuild_npy.py`)."""
 
@@ -13,7 +13,6 @@ import operator
 from typing import TYPE_CHECKING, Any
 
 from refkv import _core
-from refkv.errors import Rejected
 
 from .values import Copy, Data, Literal, Part, Ref, Shared, Value, Written, Zeros, concat, value
 
@@ -22,7 +21,7 @@ if TYPE_CHECKING:
 
     from .parsed import Parsed
 
-__all__ = ["declaration", "filled", "grid", "gzip_member", "mirror"]
+__all__ = ["declaration", "filled", "grid", "gzip_member", "source"]
 
 U64 = (1 << 64) - 1
 
@@ -109,32 +108,41 @@ def gzip_member(stream: Value | Part | Sequence[Part], *, crc32: int, size: int)
     return concat(Literal(header), stream, Literal(trailer))
 
 
-def mirror(parsed: Parsed) -> Written:
-    """The IR mirror of an input (spec/conventions.md §8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-ir-mirror>): the entries
-    refkv's own output holds under `refkv_source`, their keys from the output's root, with their
-    placement (the mirror's documents are not read when the archive is opened): the IR's table,
-    its view, and what the input's convention records beside them, the keys and directories a
-    store's or an archive's listing ignored. All of them are bytes entries. A store's objects,
-    which its own output also holds there (`refkv_source/objects`), are its projection's to
-    write, not the mirror's.
+def source(parsed: Parsed) -> Written:
+    """The references to an input's bytes (spec/zarrify.md §1.1
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>, **The
+    source's bytes**), keys from the output's root: for a file, `refkv_source/file`, the whole
+    file; for a store (or a file read as one), every object that is not empty, whole, under
+    `refkv_source/objects/`, and `refkv_source`'s `zarr.json` with the keys of the empty objects
+    and those its listing ignored, when there are any. refkv's own output holds the same entries
+    but for the objects its other entries reference whole (a store's chunk objects), which an
+    output that keeps those references may leave out too. The document is not read when the
+    archive is opened.
 
     It reads nothing, so it may be made of a closed input, and while the input's built-in output
-    is being made. Raises `refkv.zarrify.Rejected` for an IR whose mirror would pass its budget,
-    as `zarrify` does."""
-    try:
-        _, entries, refs, _, lazy, _ = parsed._mirrored.entries()  # noqa: SLF001 (the parse's IR and description)
-    except _core.Rejected as e:
-        raise Rejected(str(e)) from None
-    if refs:  # the mirror copies what it holds: a reference would be a change to the core's mirror
-        raise AssertionError(f"the IR mirror holds a reference, at {refs[0][0]!r}")
+    is being made."""
+    _, entries, refs, _, lazy, _ = parsed._source.entries()  # noqa: SLF001 (the parse's IR and description)
     out = Written()
+    for key, parts in refs:
+        out[key] = tuple(_ref(parsed, p) for p in parts)
     prefixes = tuple(lazy)
     for key, document in entries:
         out[key] = bytes(document)
         if key.rpartition("/")[2] == "zarr.json" and key.startswith(prefixes):
             out.at_open[key] = False
     return out
+
+
+def _ref(parsed: Parsed, part: bytes | tuple[Any, ...]) -> Ref:
+    """A part of a reference the core gives (`_core.SourceEntries.entries`) as a `Ref` of `parsed`'s
+    sources: (offset, length) of a file, or ("object", key, offset, length) of a store's object."""
+    if isinstance(part, tuple) and len(part) == 4 and part[0] == "object":
+        _, key, offset, length = part
+        return Ref(parsed, parsed._objects.index(key), offset, length)  # noqa: SLF001 (the listed keys, in source order)
+    if isinstance(part, tuple) and len(part) == 2:
+        offset, length = part
+        return Ref(parsed, 0, offset, length)
+    raise AssertionError(f"a reference to the source's bytes of another form: {part!r}")
 
 
 def declaration(parsed: Parsed, path: str = "", *, own: object = None,
@@ -144,7 +152,8 @@ def declaration(parsed: Parsed, path: str = "", *, own: object = None,
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>): `attributes`,
     and the declaration, `zarr_conventions` and `refkv_zarrified`. The root's (`path` `""`) names
     the profile, its version and the source, by the URL the output names the input by (`url`,
-    `parsed.url` when None: an HDF5 store's root names its named file, `Hdf5Hierarchy.url`); `own` is
+    `parsed.url` when None: an HDF5 store's root names its named file, `Hdf5Hierarchy.url`) and,
+    for a file input, by its size, the length of `refkv_source/file` (`source`); `own` is
     the node's source metadata, as the profile's document specifies it (`parsed.description` holds
     it where the profile has one). A node that is not the root and has no source metadata declares
     nothing: its attributes are `attributes`.
@@ -153,6 +162,10 @@ def declaration(parsed: Parsed, path: str = "", *, own: object = None,
     check; `refkv.zarrify.layouts.hierarchy.check` does."""
     if not isinstance(path, str):
         raise TypeError(f"a path is a str, not {type(path).__name__}")
-    return dict(json.loads(_core.coding("declare", json.dumps({
-        "profile": parsed.profile, "url": None if path.strip("/") else (parsed.url if url is None else url), "own": own,
+    root = not path.strip("/")
+    out = dict(json.loads(_core.coding("declare", json.dumps({
+        "profile": parsed.profile, "url": (parsed.url if url is None else url) if root else None, "own": own,
         "attributes": dict(attributes or {})}))))
+    if root and not parsed._objects:  # noqa: SLF001 (a file input: no store's objects)
+        out["refkv_zarrified"]["source"]["size"] = parsed.sources[0].size
+    return out

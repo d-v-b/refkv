@@ -4,10 +4,9 @@ the path `refkv.zarrify`
 takes for every format (a file here, a `.SAFE.zip` included; a store, a `.SAFE` directory
 included, through `store.py`): the Rust core (rust/refkv-ir, the `refkv._core` module)
 parses, checking each format's source model schema, plans the reads, projects the
-convention's hierarchy and mirrors the IR under `refkv_source`; this package is the
-host: the I/O (`planner.py`), the archive writer (`output.py` into `Output`), the
-rebuild from an archive (`cmirror.py`), and the reader of the IR's stored-array descriptions
-(`stored.py`; spec/stored-array.md
+convention's hierarchy and references the source's bytes under `refkv_source`; this package is
+the host: the I/O (`planner.py`), the archive writer (`output.py` into `Output`), and the reader
+of the IR's stored-array descriptions (`stored.py`; spec/stored-array.md
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>)."""
 
 from __future__ import annotations
@@ -35,8 +34,8 @@ TIFF_VARIANTS = {e["name"]: e["title"] for e in REGISTRY if e["chosen_by"] == "t
 
 
 class Kind(enum.IntEnum):
-    """An IR element's kind (spec/conventions.md §8.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>), as `Ir.kind`
+    """An IR element's kind (design/IR.md §1
+    <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>), as `Ir.kind`
     gives it."""
 
     STRUCT = 0
@@ -53,8 +52,8 @@ type Value = int | float | str | bytes | list[Value] | dict[str, Value]
 
 
 class Ir:
-    """A source's IR (spec/conventions.md §8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-ir-mirror>): the elements of
+    """A source's IR (design/IR.md
+    <https://github.com/d-v-b/refkv/blob/main/design/IR.md>): the elements of
     `refkv._core.Ir`, each with its path, kind, type, extent, value and children, and `at(path)`,
     an element's index by its path. The IR a plugin's layout is given (`refkv.zarrify.layouts`)."""
 
@@ -236,9 +235,9 @@ class FileParse:
         self._pinned = pinned
         self.fmt = fmt
         self.ir: _core.Ir = run.ir()
-        # what makes the IR mirror alone, with what the profile records beside it: the IR and the
-        # description, shared with the run and usable while the run makes an output, or after it
-        self.mirrored: _core.Mirror = run.mirror()
+        # what makes the references to the source's bytes: the IR and the description, shared with
+        # the run and usable while the run makes an output, or after it
+        self.source: _core.SourceEntries = run.source()
         # the input as its format's own class gives it, for that format's routines
         # (`refkv.build.routines`); None for a format that has none
         self.view: object | None = run.view()
@@ -256,10 +255,10 @@ class FileParse:
         count: one of them answered with no ETag, or a weak one, leaves no pin."""
         return self._transport.etag() if self._pinned else None
 
-    async def output_async(self, mirror: bool = True, layouts: list[str] | None = None, checksums: bool = False,
+    async def output_async(self, layouts: list[str] | None = None, checksums: bool = False,
                            written: bool = True) -> Output:
-        """The built-in output: the IR projected and, with `mirror`, mirrored under refkv_source
-        by the Rust core, pinning source 0's size, and its ETag when every response gave the same
+        """The built-in output: the IR projected by the Rust core, with the references to the
+        source's bytes under refkv_source, pinning source 0's size, and its ETag when every response gave the same
         strong one. `layouts`, `checksums` and `written` are `zarrify_async`'s."""
         try:
             self._run.begin_projection()
@@ -269,7 +268,7 @@ class FileParse:
 
         def output() -> Output:
             try:
-                return from_rust(self._run.project(self.url, mirror, layouts, bool(checksums), written))
+                return from_rust(self._run.project(self.url, layouts, bool(checksums), written))
             except _core.Rejected as e:
                 raise Rejected(str(e)) from None
 
@@ -314,15 +313,15 @@ async def parse_async(location: str, url: str | None = None, policy: Policy | No
                      url in (None, location), connections)
 
 
-async def zarrify_async(location: str, url: str | None = None, mirror: bool = True, policy: Policy | None = None,
+async def zarrify_async(location: str, url: str | None = None, policy: Policy | None = None,
                         transport: Transport | None = None, connections: int | None = None,
                         byte_cost: float | None = None, fmt: str | None = None,
                         layouts: list[str] | None = None, checksums: bool = False,
                         written: bool = True, chunking: _core.Chunking | None = None) -> tuple[str, Output, _core.Ir]:
     """(format, output, IR): the source read through the read planner, parsed by the
     Rust parser of its format (`fmt`, else the one its first bytes give; a TIFF variant's
-    file, rejected unless the TIFF parser finds that variant), projected and
-    mirrored under refkv_source by the Rust core (`parse_async`, then `FileParse.output_async`).
+    file, rejected unless the TIFF parser finds that variant) and projected by the Rust core
+    (`parse_async`, then `FileParse.output_async`).
     The output pins source 0's size, and its
     ETag when every response gave the same strong one. `connections`: requests at a time to
     a remote source (default 8); `byte_cost`: seconds of wall time the planner charges a
@@ -334,15 +333,15 @@ async def zarrify_async(location: str, url: str | None = None, mirror: bool = Tr
     limit only with them is `refkv._core.Failed`, as a bug of refkv's or a response that does not
     match its request is. `chunking` is `parse_async`'s."""
     parsed = await parse_async(location, url, policy, transport, connections, byte_cost, fmt, chunking)
-    out = await parsed.output_async(mirror, layouts, checksums, written)
+    out = await parsed.output_async(layouts, checksums, written)
     return parsed.fmt, out, parsed.ir
 
 
-def zarrify(location: str, url: str | None = None, mirror: bool = True, policy: Policy | None = None,
+def zarrify(location: str, url: str | None = None, policy: Policy | None = None,
             transport: Transport | None = None, connections: int | None = None,
             byte_cost: float | None = None, fmt: str | None = None,
             layouts: list[str] | None = None, checksums: bool = False,
             chunking: _core.Chunking | None = None) -> tuple[str, Output, _core.Ir]:
     """`zarrify_async`, the caller's thread waiting for it (`refkv._sync.run`)."""
-    return _sync.run(zarrify_async(location, url, mirror, policy, transport, connections, byte_cost, fmt,
+    return _sync.run(zarrify_async(location, url, policy, transport, connections, byte_cost, fmt,
                                    layouts, checksums, chunking=chunking))

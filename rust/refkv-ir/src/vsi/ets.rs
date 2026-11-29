@@ -2,8 +2,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#3-the-tile-files>): the
 //! 64-byte SIS header, the 228-byte ETS header it points at (pixel type, samples, compression,
 //! tile size, background color, pyramid flag, dimension sizes) and the tile directory, one
-//! record per tile (its coordinates, offset and size). Its IR elements (§6.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#62-the-ir-mirror>): the
+//! record per tile (its coordinates, offset and size). Its IR elements (design/source-models/vsi.md
+//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#the-store-ir>): the
 //! headers and the directory as values, each tile as a data element.
 
 use crate::fed::Word;
@@ -235,7 +235,7 @@ pub fn header_json(key: &str, s: &Sis, e: &Ets, size: u64) -> J {
         "ets_version": e.version, "pixel_type": e.pixel_type, "data_type": e.data_type, "samples": e.channels,
         "colorspace": e.colorspace, "compression": e.compression, "codec": e.codec, "quality": e.quality,
         "tile_width": e.tile_width, "tile_height": e.tile_height, "tile_depth": e.tile_depth,
-        "background": crate::mirror::base64(&e.background), "component_order": e.component_order,
+        "background": crate::text::base64(&e.background), "component_order": e.component_order,
         "use_pyramid": e.use_pyramid, "dimensions": e.dimensions,
         "dimension_sizes": e.dimension_sizes[..(e.dimensions.clamp(0, 10) as usize)].to_vec(),
     })

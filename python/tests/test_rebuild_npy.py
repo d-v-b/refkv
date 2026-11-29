@@ -1,9 +1,9 @@
 """The rebuild test of NumPy (the design of d-v-b/refkv#278, "Rebuilding refkv's own output"): a
 projection of a NumPy file written here, in Python, with the public tools of `refkv.build` and
 `refkv.zarrify.coding` alone, writes what `zarrify` writes for every NumPy fixture: the same
-source table, keys, documents, references, IR mirror, declarations and placement, and it rejects
-the inputs `zarrify` rejects. So the tools carry every decision of the convention but its layout,
-which is what the projection below spells out: spec/zarrify/npy.md §4
+source table, keys, documents, references, references to the source's bytes, declarations and
+placement, and it rejects the inputs `zarrify` rejects. So the tools carry every decision of the
+convention but its layout, which is what the projection below spells out: spec/zarrify/npy.md §4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#4-the-hierarchy>.
 
 It uses neither `project` nor a copy of a built-in array: refkv's own output is made to raise
@@ -26,9 +26,9 @@ from refkv.build import (
     filled,
     grid,
     gzip_member,
-    mirror,
     read,
     seal,
+    source,
 )
 from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.coding import gzip_codecs, npy_array_type
@@ -111,7 +111,7 @@ def projected(parsed: Parsed) -> Written:
         array = Array(shape, declared["data_type"], chunk_shape, codecs, chunks, declared["fill_value"],
                       [*(f"dim_{k}" for k in range(rank)), *(["byte"] if inner else [])])
         out |= array.entries(to=entry["path"])
-    return out | mirror(parsed)
+    return out | source(parsed)
 
 
 def held(store: ReferenceStore) -> dict[str, Any]:

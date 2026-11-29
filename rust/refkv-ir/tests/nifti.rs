@@ -36,7 +36,7 @@ fn rejection(key: &str) -> String {
 /// A store run of the pair whose header file is `key`, the image file found by `beside`.
 fn run_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_ir::error::Res<refkv_ir::out::Out> {
     let (ir, facts, stats, read) = parse_pair(key, data, beside)?;
-    refkv_ir::store::store_output(StoreFormat::Nifti, &ir, &facts, stats, &read, "https://example.org/nifti/", true, false)
+    refkv_ir::store::store_output(StoreFormat::Nifti, &ir, &facts, stats, &read, "https://example.org/nifti/", false)
 }
 
 /// The store IR, the description, the run's counts and what it read for the projection, of the
@@ -55,7 +55,7 @@ fn parse_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) 
             run.complete(k, q.spans.iter().map(|&(a, b)| object[a as usize..b as usize].to_vec()).collect())?;
         }
     }
-    Ok(run.finish()?)
+    run.finish()
 }
 
 include!(concat!(env!("OUT_DIR"), "/rejects_nifti.rs"));
@@ -89,17 +89,22 @@ fn accepted_pairs_have_one_array() {
     assert_eq!(accepted, 9);
 }
 
-/// A pair's references are ranges of its image file; its image file's bytes before the voxels pass over.
+/// A pair's chunk is a range of its image file, its image file's bytes before the voxels passed
+/// over; and the output references both files whole, which no chunk does.
 #[test]
 fn a_pairs_chunks_are_ranges_of_its_image_file() {
     let key = "nifti_pair_n1_le_offset.hdr";
     let data = fixture(key).unwrap();
     let out = run_pair(key, &data, fixture).unwrap();
-    assert_eq!(out.refs.len(), 1);
-    assert_eq!(out.refs[0].1, vec![Part::Obj("nifti_pair_n1_le_offset.img".into(), 16, 24)]);
+    let image = fixture("nifti_pair_n1_le_offset.img").unwrap().len() as u64;
+    assert_eq!(out.refs, vec![
+        ("0/c/0/0/0".to_string(), vec![Part::Obj("nifti_pair_n1_le_offset.img".into(), 16, 24)]),
+        common::kept(key, data.len() as u64),
+        common::kept("nifti_pair_n1_le_offset.img", image),
+    ]);
 }
 
-/// A header file past the limit of what the mirror holds is rejected; no fixture is that long.
+/// A header file past the limit of what the parser holds is rejected; no fixture is that long.
 #[test]
 fn a_header_file_past_the_limit_is_rejected() {
     let mut data = fixture("nifti_pair_n1_le_int16.hdr").unwrap();

@@ -381,7 +381,7 @@ def test_the_zarr_hierarchy_is_the_one_refkv_s_own_output_presents():
                 if hierarchy.node_type(node) != "array":
                     continue
                 chunks, theirs = hierarchy.array_entries(node)[1], pr.array_entries(node)[1]
-                # a root array's: not the mirror's keys beside its chunks
+                # a root array's: not the keys under refkv_source beside its chunks
                 assert chunks == {k: v for k, v in theirs.items() if not k.startswith("refkv_source/")}, at
                 seen["chunks"] += len(chunks)
     assert all(seen.values()), seen

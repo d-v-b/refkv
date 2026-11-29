@@ -53,7 +53,7 @@ store("n5_probe_levels", {
     "v/attributes.json": {"scales": [[1, 1]] * levels},
     "v/s0/attributes.json": {**RAW, "dimensions": [4, 4], "blockSize": [2, 2]},
 })
-# many empty objects, which the mirror lists
+# many empty objects, which refkv_source lists as empty
 empties = 2500 if small else 200_000
 store("n5_probe_empty", {"attributes.json": RAW, **{f"x/{k}": b"" for k in range(empties)}})
 # many deep keys under a root dataset: none is a chunk key (too many segments), each an other object

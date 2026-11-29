@@ -1,5 +1,5 @@
 """The LIF IR: the Rust parser and its schema, the image projection (spec/zarrify/lif.md)
-against liffile's reading of every synthetic LIF, LOF and LIFEXT file, the mirror's rebuild, and the
+against liffile's reading of every synthetic LIF, LOF and LIFEXT file, the references to every file, and the
 bands of a plane past 2^24 bytes. LIF has no frozen Python reference: liffile is the independent reader. The
 inputs the profile rejects are conformance/zarrify/rejects/lif.json's (test_rejects.py)."""
 
@@ -12,10 +12,9 @@ import liffile
 import numpy as np
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT, zarrified
+from ir_helpers import FIXTURES, ROOT, unreferenced, zarrified
 
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, number, sequence, string
 from refkv.host import object_url
 from refkv.host.beside import VsiFiles, folded, found_key
@@ -68,12 +67,12 @@ def micrometers(dim: dict[str, str]) -> float:
 
 
 @pytest.mark.parametrize("path", LIFS, ids=lambda p: p.name)
-def test_matches_liffile_and_rebuilds(path, tmp_path):
+def test_matches_liffile_and_references_the_file(path, tmp_path):
     """Each image's fields are series whose arrays are liffile's data, in its type; their source
     metadata is the XML's (spec/zarrify/lif.md §5.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>), their scales
-    the dimensions' steps and their windows the channels' resolutions; the file is rebuilt from
-    the mirror."""
+    the dimensions' steps and their windows the channels' resolutions; the IR covers the file, and
+    the output references it whole."""
     out, root, _ = zarrified(path, tmp_path, "lif")
     meta = mapping(at(root.attrs, "refkv_zarrified", "lif"))
     series = [string(s) for s in sequence(at(root.get_group("OME").attrs, "ome", "series"))] if "OME" in root else []
@@ -145,8 +144,7 @@ def test_a_lifext_file_presents_the_images_of_every_parent(tmp_path):
 def test_a_lof_reads_its_parts_not_its_pixels(tmp_path):
     """A LOF's XML, after the data (spec/zarrify/lif.md §7.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#72-reading>), is read in one more
-    read, of the file's end, however large the data is; the mirror's description of the file then
-    rebuilds it."""
+    read, of the file's end, however large the data is; the IR then covers the file."""
     big = tmp_path / "big.lof"
     big.write_bytes(Lof(Img("big", "xy", {"x": 2048, "y": 2048})).build())
     out, root, _ = zarrified(big, tmp_path, "lif")
@@ -179,13 +177,13 @@ def project_output(name: str) -> tuple[StoreIrOutput, zarr.Group]:
 
 
 @pytest.mark.parametrize(("name", "paths", "left_out"), PROJECTS, ids=lambda v: v if isinstance(v, str) else "")
-def test_a_project_matches_liffile_and_rebuilds(name, paths, left_out):
+def test_a_project_matches_liffile_and_references_every_file(name, paths, left_out):
     """A project's images are, in the order its documents name one another, each at its path in the
     element tree, with the element's attributes from its document and its array from its LOF
     (spec/zarrify/lif.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>).
-    liffile, where it can read the project, gives the same arrays. Every file is an object of the
-    mirror at the key it has, whatever case its name is written in: a document held, and a LOF
-    described in place, a source of the archive when a chunk references it."""
+    liffile, where it can read the project, gives the same arrays. Every file is referenced whole at
+    the key it has, whatever case its name is written in, and is a source of the archive: a document
+    under `refkv_source/objects/`, and a LOF by a chunk or there."""
     out, root = project_output(name)
     meta = mapping(at(root.attrs, "refkv_zarrified", "lif"))
     assert meta["file"] == "set"
@@ -213,28 +211,23 @@ def test_a_project_matches_liffile_and_rebuilds(name, paths, left_out):
                 assert o["attributes"] == dict(im.xml_element.attrib)
                 assert o["memory"] == elements(im, "./Memory")[0]
                 assert o["dimensions"] == elements(im, "./Data/Image/ImageDescription/Dimensions/DimensionDescription")
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k for k, _, _ in rebuilt} == set(out.sizes)
-    assert set(sequence(meta["files"])) == {k for k, _, _ in rebuilt} - {name}
-    sources = out.table()[0]
-    for key, size, held in rebuilt:
-        data = (LIF / key).read_bytes()
-        assert size == len(data), key
-        if key.endswith(".lof"):
-            assert held is None, key
-        else:
-            assert held == data, key
+    assert set(sequence(meta["files"])) == set(out.sizes) - {name}
+    assert out.sizes == {k: (LIF / k).stat().st_size for k in out.sizes}
+    assert unreferenced(out) == []
+    for key, size in out.sizes.items():
+        if not key.endswith(".lof"):
+            assert out.refs[f"refkv_source/objects/{key}"] == [("object", key, 0, size)], key
     for o in own:
         assert at(o, "attributes", "Name") == sequence(o["path"])[-1]
-    # every LOF is a source, of an image's chunks or at refkv_source/objects/; no document is
-    lofs = {object_url(out.url, k) for k, _, _ in rebuilt if k.endswith(".lof")}
-    assert {u for u in sources if u is not None} == lofs
+    # every file is a source, of an image's chunks or at refkv_source/objects/
+    sources = out.table()[0]
+    assert {u for u in sources if u is not None} == {object_url(out.url, k) for k, n in out.sizes.items() if n}
 
 
 def test_a_project_is_read_with_the_keys_its_files_have(tmp_path):
     """Names written in another case than the files have find them by listing the directories
     (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>);
-    an output names the files as they are, in its sources and its mirror."""
+    an output names the files as they are, in its sources and under refkv_source."""
     out, root = project_output("lif_xlef_lowercase.xlef")
     keys = set(out.sizes)
     assert "_lif_xlef_lowercase_/Metadata/Series1.xlif" in keys

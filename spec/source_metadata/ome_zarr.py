@@ -29,9 +29,4 @@ SCHEMA = {"anyOf": [
         "minProperties": 1,
         "additionalProperties": False,
     },
-    # refkv_source's: the Zarr v2 store's IR, as zarr2's (spec/zarrify/ome-zarr.md §8.2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#82-the-store-ir>)
-    {"allOf": [{"$ref": "#/$defs/storeMirror"},
-               {"properties": {"ir": {"required": ["objects"]}, "empty_dirs": False}}]},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

@@ -30,16 +30,16 @@ pub const DATA: u8 = 2;
 pub const DERIVED: u8 = 3;
 pub const ALIAS: u8 = 4;
 pub const GAP: u8 = 5;
-/// An object of a store (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): a source of its own,
+/// An object of a store (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): a source of its own,
 /// whose extent `(0, size)` its descendants' extents index.
 pub const OBJECT: u8 = 6;
 pub const KINDS: [&str; 7] = ["struct", "value", "data", "derived", "alias", "gap", "object"];
-/// The most objects a store IR describes (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>).
+/// The most objects a store IR describes (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
 pub const MAX_OBJECTS: u64 = 1 << 24;
-/// The form of an object **described in place** (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): its leaves partition
+/// The form of an object **described in place** (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): its leaves partition
 /// it as a held object's do, but the table does not hold its bytes; they are its own source's,
 /// which a reader reads as it reads a file IR's source 0 (a SAFE band file, read in ranges).
 pub const IN_PLACE: &str = r#"{"bytes":"source"}"#;
@@ -65,8 +65,8 @@ fn escape_name(t: &str) -> String {
 }
 
 /// The (name, name index) of siblings named by texts the source gives (an ND2
-/// chunk's, LV record's or XML element's name; spec/zarrify/nd2.md §5.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#53-elements>), in order:
+/// chunk's, LV record's or XML element's name; design/source-models/nd2.md
+/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>), in order:
 /// a text that is not empty, holds no `/` or `~`, is none of the parent's `fixed`
 /// names and is the first of its siblings' with that text is the name itself, with
 /// no index; any other is the text with `%`, `/` and `~` percent-encoded, then `~`,
@@ -116,8 +116,8 @@ pub fn source_text(name: &str, nidx: u64) -> String {
     String::from_utf8(out).unwrap_or_else(|_| e.to_string())
 }
 
-/// The (name, name index) of a store key's segment (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), so that its full
+/// The (name, name index) of a store key's segment (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), so that its full
 /// name is the segment and chunk keys fold: a segment without `~` whose last characters are
 /// digits is the text before them (with their leading zeros, but for the last digit) and
 /// their value as the index (`0` is `("", 0)`, `a.12` is `("a.", 12)`, `007` is `("00",
@@ -230,12 +230,27 @@ pub struct Budget {
     pub spent_rows: u64,
 }
 
+/// The records an IR of a source of `size` bytes may hold, its runs counted as their roots:
+/// `2^22 + floor(size / 4)`.
+pub fn record_limit(size: u64) -> u64 {
+    (1 << 22) + size / 4
+}
+
+/// A store IR's, of `objects` objects of `size` bytes in all: `2^22 + floor(size / 4) + 4 ×
+/// objects`.
+pub fn store_record_limit(size: u64, objects: u64) -> u64 {
+    record_limit(size).saturating_add(objects.saturating_mul(4))
+}
+
+/// The most bytes of a value that a parser holds whatever its type, once it reads it (a number, a
+/// record, a short text): it reads a longer value only when its description needs it.
+pub const SMALL_VALUE: u64 = 1 << 10;
+
 impl Budget {
     pub fn new(size: u64) -> Self {
         Budget {
-            // physical rows: one per 4 bytes of the source, at most, past 2^22 (the rows the
-            // mirror's table may expand to)
-            records: crate::mirror::row_limit(size),
+            // physical rows: one per 4 bytes of the source, at most, past 2^22
+            records: record_limit(size),
             // rows with every run expanded: the elements a source describes
             elements: (1u64 << 30).saturating_add(size),
             read: (1u64 << 24).saturating_add(size.saturating_mul(2)),
@@ -248,7 +263,7 @@ impl Budget {
             // map entries: four per byte, so that, where no two units share bytes, an element's
             // unit of rank 3 or less, or a range's of rank 2 or less, fits (spec/stored-array.md §6
             // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
-            descriptions: crate::mirror::row_limit(size),
+            descriptions: record_limit(size),
             rows: (1u64 << 22).saturating_add(size.saturating_mul(4)),
             spent_descriptions: 0,
             spent_rows: 0,
@@ -257,16 +272,15 @@ impl Budget {
 
     /// The limits of a store IR of `objects` objects of `size` bytes in all, each of the totals
     /// and not a sum over the objects, so that the sizes that sum to `size` do not change them.
-    /// The records' is the limit of the table's rows (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), `2^22 +
-    /// floor(size / 4) + 4 × objects`, and the descriptions' the same (spec/stored-array.md §6
+    /// The records' is `store_record_limit`, `2^22 + floor(size / 4) + 4 × objects`, and the
+    /// descriptions' the same (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>); the elements'
     /// is `2^30 + floor(size / 4) + 4 × objects`; the chunk map's a file's of `size` bytes and 4
     /// for each object; the bytes read a file's; and the reads a file's and one for each object.
     pub fn store(size: u64, objects: u64) -> Self {
         let file = Budget::new(size);
         let each = objects.saturating_mul(4);
-        let rows = crate::mirror::store_row_limit(size, objects);
+        let rows = store_record_limit(size, objects);
         Budget {
             records: rows,
             elements: (1u64 << 30).saturating_add(size / 4).saturating_add(each),
@@ -321,12 +335,8 @@ pub struct Ir {
     pub shared: Vec<Vec<u8>>,
     pub shared_index: HashMap<Vec<u8>, u32>,
     pub finished: bool,
-    /// Read from a stored table (`mirror::load`), which may have left out what canonical form
-    /// leaves out (conventions §8.8
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>, steps 3 and 7).
-    pub loaded: bool,
-    /// A store IR (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): many sources, its
+    /// A store IR (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): many sources, its
     /// objects; `size` is the sum of their sizes. Otherwise a file IR: one source, source 0.
     pub store: bool,
     /// the objects of a store IR
@@ -378,16 +388,16 @@ impl Ir {
             ..Default::default()
         };
         ir.types.id(""); // type 0: none
-        // the root (conventions §8.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>): a struct
+        // the root (design/IR.md §1
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>): a struct
         // named "", no index, spanning the source
         ir.add(STRUCT, NONE, "", NO_INDEX, "", 0, Some((0, size)))
             .unwrap();
         ir
     }
 
-    /// A store IR (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the root, a struct
+    /// A store IR (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the root, a struct
     /// named `""` with no extent, the store's root directory. [`Ir::listing`] adds the
     /// directories and objects; the profile adds each held object's elements under it.
     pub fn new_store() -> Self {
@@ -491,8 +501,8 @@ impl Ir {
         parts.join("/")
     }
 
-    /// Each element's source (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), as [`Sources`].
+    /// Each element's source (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), as [`Sources`].
     pub fn sources(&self) -> Sources {
         let n = self.len();
         if !self.store {
@@ -536,8 +546,8 @@ impl Ir {
         self.kind.get(i as usize) == Some(&OBJECT) && self.form(i) == Some(IN_PLACE)
     }
 
-    /// Whether element `i` is a held object (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): an object with
+    /// Whether element `i` is a held object (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): an object with
     /// children (`kids`, [`Ir::has_children`]) and a length, not described in place.
     pub fn held(&self, kids: &[bool], i: usize) -> bool {
         self.kind[i] == OBJECT && kids[i] && self.len[i] > 0 && !self.in_place(i as u32)
@@ -768,8 +778,8 @@ impl Ir {
         })
     }
 
-    /// The bytes of held objects of a store IR (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), which the mirror
+    /// The bytes of held objects of a store IR (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), which the mirror
     /// holds: for each (object, bytes), as many as its size; an object that has bytes already
     /// keeps them; bytes other than those an object holds or is given elsewhere in `held` are
     /// refused (two reads of one object that disagree). The value table is sorted
@@ -840,8 +850,8 @@ impl Ir {
 
     /// The file IR `from` joined to this store IR under its object `under`, the object taking the
     /// place of its root, as a file of a set is described in place: the ids `from`'s elements have
-    /// here, by their ids there. `from` may be finished (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>: the extents in
+    /// here, by their ids there. `from` may be finished (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>: the extents in
     /// space 0 of an object's descendants are ranges of its bytes, as they were of the file's).
     pub fn graft(&mut self, from: &Ir, under: u32) -> Res<Vec<u32>> {
         if !self.store || from.store {
@@ -1207,8 +1217,8 @@ impl Ir {
 
     // ---- reading
 
-    /// The element's full name (conventions §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>): its name
+    /// The element's full name (design/IR.md §1
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>): its name
     /// followed by its name index in decimal, if it has one.
     pub fn name_of(&self, i: u32) -> String {
         let s = self.names.get(self.name[i as usize]);
@@ -1218,8 +1228,8 @@ impl Ir {
         }
     }
 
-    /// The element's path (conventions §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>): the full names
+    /// The element's path (design/IR.md §1
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>): the full names
     /// of its ancestors below
     /// the root and its own, joined by `/`; the root's is `""`. (At most one part per
     /// element, so that parents that loop, in a table not yet checked, still give one.)

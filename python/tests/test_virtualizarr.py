@@ -189,7 +189,7 @@ def test_from_virtualizarr_roundtrip(tmp_path, registry):
 
 
 def test_refkv_parser(tmp_path, registry):
-    """RefkvParser zarrifies a file, by path or file: URL, to its arrays without refkv's mirror,
+    """RefkvParser zarrifies a file, by path or file: URL, to its arrays without refkv's `refkv_source`,
     with each of its options."""
     path = tmp_path / "a file.h5"
     data = np.arange(16.0).reshape(4, 4)
@@ -199,7 +199,7 @@ def test_refkv_parser(tmp_path, registry):
 
     for url in (str(path), path.as_uri()):
         result = RefkvParser()(url, registry)
-        # the refkv.virtualizarr layout: no mirror, and none of refkv's declarations
+        # the refkv.virtualizarr layout: no refkv_source, and none of refkv's declarations
         assert "refkv_source" not in result._group.groups
         assert "refkv_zarrified" not in result._group.metadata.attributes
         np.testing.assert_array_equal(read(result, "a"), data)

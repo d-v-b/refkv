@@ -10,7 +10,7 @@ import json
 from typing import Any
 
 from refkv import Concat, Range, _sync
-from refkv.entries import MIRROR, chunk_coords, dump, undeclared
+from refkv.entries import SOURCE, chunk_coords, dump, undeclared
 from refkv.errors import Rejected
 from refkv.ir.store import StoreIrOutput
 from refkv.refstore import ReferenceStore
@@ -111,9 +111,10 @@ class Projected:
         return {str(k): str(v) for k, v in named.items()} if isinstance(named, dict) else {}
 
     @property
-    def mirror(self) -> str | None:
-        """The path of the IR mirror's group, `refkv_source`, or None when the output has none."""
-        return MIRROR if f"{MIRROR}/zarr.json" in self.written else None
+    def source(self) -> str | None:
+        """The path under which the output references the source's bytes, `refkv_source`, or None
+        when it has no entry there."""
+        return SOURCE if self._under(f"{SOURCE}/") else None
 
     # ---- its hierarchy
 
@@ -124,14 +125,14 @@ class Projected:
     def __contains__(self, key: object) -> bool:
         return key in self.written
 
-    def _left_out(self, mirror: bool, datasets: bool) -> list[str]:
-        out = [] if mirror or self.mirror is None else [MIRROR]
+    def _left_out(self, source: bool, datasets: bool) -> list[str]:
+        out = [] if source or self.source is None else [SOURCE]
         return out if datasets else out + list(self.datasets.values())
 
-    def nodes(self, *, mirror: bool = False, datasets: bool = False) -> list[str]:
-        """The paths of the output's Zarr nodes, the root's `""` first; those of the IR mirror and
-        of the dataset layouts only when asked for."""
-        left = self._left_out(mirror, datasets)
+    def nodes(self, *, source: bool = False, datasets: bool = False) -> list[str]:
+        """The paths of the output's Zarr nodes, the root's `""` first; those under `refkv_source`
+        and those of the dataset layouts only when asked for."""
+        left = self._left_out(source, datasets)
         out = []
         for k in self._sorted:
             if not _is_document(k):
@@ -207,16 +208,17 @@ class Projected:
             out.append(k)
         return out
 
-    def entries(self, prefix: str = "", *, declarations: bool = True, mirror: bool = True,
+    def entries(self, prefix: str = "", *, declarations: bool = True, source: bool = True,
                 datasets: bool = True) -> Written:
         """The output's entries whose keys start with `prefix`, keys as the output holds them, as a
         `Written`: `out |= projected.entries()` keeps the whole of refkv's output with its
-        placements, `projected.entries("refkv_source/")` the IR mirror. Without `declarations`,
-        each `zarr.json` is written with its node's `attributes`, refkv's declarations left out;
-        without `mirror` or `datasets`, the IR mirror's or the dataset layouts' entries are left
-        out. An entry kept as it is keeps its placement; one rewritten follows refkv's default."""
+        placements, `projected.entries("refkv_source/")` the references to the source's bytes.
+        Without `declarations`, each `zarr.json` is written with its node's `attributes`, refkv's
+        declarations left out; without `source` or `datasets`, the entries under `refkv_source` or
+        the dataset layouts' are left out. An entry kept as it is keeps its placement; one
+        rewritten follows refkv's default."""
         out = Written()
-        left = tuple(f"{p}/" for p in self._left_out(mirror, datasets))
+        left = tuple(f"{p}/" for p in self._left_out(source, datasets))
         for k in self._under(prefix):
             if left and k.startswith(left):
                 continue
@@ -238,7 +240,7 @@ class Projected:
     def _held(self) -> dict[Value, list[str]]:
         """Each reference value of the output, with the paths of the arrays that hold it."""
         if self._holders is None:
-            arrays = {p for p in self.nodes(mirror=True, datasets=True) if self.node_type(p) == "array"}
+            arrays = {p for p in self.nodes(source=True, datasets=True) if self.node_type(p) == "array"}
             holders: dict[Value, list[str]] = {}
             for k, v in self.written.items():
                 if isinstance(v, bytes):
@@ -313,7 +315,7 @@ def _prefix(path: str) -> str:
 
 def _coords(key: str, doc: dict[str, Any]) -> tuple[int, ...] | None:
     """The chunk coordinates of `key` in the array `doc`, or None for a key under the array that is
-    no chunk of it (a root array's IR mirror)."""
+    no chunk of it (a root array's entries under `refkv_source`)."""
     try:
         return tuple(chunk_coords(key, doc))
     except (ValueError, KeyError, TypeError):

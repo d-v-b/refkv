@@ -1425,8 +1425,8 @@ impl Ctx<'_> {
 
 /// Whether element `e`'s recipe, over its `len` bytes, gives its extent as it is (spec/stored-array.md
 /// §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#52-the-chunk-map>), by the
-/// recipe grammar of conventions §8.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>: no form,
+/// recipe grammar of design/IR.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>: no form,
 /// no recipe or a null one, or a recipe of only `["src", o, n]` parts (`n` null or left out: to
 /// the element's end) and `["rows", o, s, n, c]` parts that, read as ranges of the extent, cover
 /// `[0, len)` in order with no gap or overlap: `src` parts end to end, `rows` runs of n bytes each
@@ -2253,13 +2253,6 @@ mod tests {
         assert_eq!((s.map.element[0], s.map.member[0]), (Some(3), None));
         assert_eq!(s.map.range[1], Some((2, 4)));
         assert_eq!(s.arrays[1].fill(), Some(&Fill::Given(Param::Source(Place::Element { element: before, member: None, range: Some((0, 8)) }))));
-    }
-
-    #[test]
-    fn mirror_canonical_leaves_the_arrays_out() {
-        let ir = with(valid());
-        assert!(crate::mirror::canonical(&ir).unwrap().stored.is_empty());
-        assert!(!ir.stored.is_empty());
     }
 
     #[test]

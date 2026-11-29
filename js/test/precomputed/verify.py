@@ -5,7 +5,8 @@ zarrified by js/conformance/zarrify.ts (the browser code, run under Node). Every
 archive is read through refkv.zarr and zarr-python, with the codec `refkv.precomputed`, and must
 equal tensorstore's reading of the same scale, where tensorstore can read the store: a coded object
 is its HTTP layer's business there, and a local directory has none. `precomputed_reject_*` stores
-must be rejected. The mirror must rebuild the listing and `info`, byte for byte.
+must be rejected. The archive must reference every object of the store whole, `info` included,
+byte for byte, and list the empty ones under `refkv_source`.
 
 With `--remote <store URL> <level> <z0:z1,y0:y1,x0:x1>`, a public store is zarrified by the Python
 package and that region is compared with tensorstore's reading over HTTP.
@@ -31,13 +32,11 @@ sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
 from proxy import Proxy  # noqa: E402
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers the codec)
-from refkv import _core  # noqa: E402
 from refkv._narrow import at, integer, ndarray  # noqa: E402
-from refkv.ir.cmirror import Archive  # noqa: E402
 from refkv.zarrify import zarrify  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, store_objects, store_source_problems  # noqa: E402
 
 # a chunk's coding is the HTTP response's for tensorstore, so these read only here
 CODED = {"precomputed_codings", "precomputed_codings_bare"}
@@ -70,17 +69,7 @@ def check_remote(url: str, level: str, region: str) -> int:
 
 
 def problems_of(store: Path, out: Path) -> list[str]:
-    def never(_o: int, _n: int) -> bytes:
-        raise AssertionError("a store's mirror reads no source")
-
-    problems = []
-    rebuilt = _core.rebuild_store(Archive(str(out), never).get)
-    stored = {f.relative_to(store).as_posix(): f for f in store.rglob("*") if f.is_file()}
-    if {k: n for k, n, _ in rebuilt} != {k: f.stat().st_size for k, f in stored.items()}:
-        problems.append("the mirror's listing is not the store's")
-    for k, _, data in rebuilt:
-        if data is not None and (k != "info" or stored[k].read_bytes() != data):
-            problems.append(f"the mirror's {k} is not the store's")
+    problems = store_source_problems(out, store_objects(store))
     root = zarr.open_group(refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES), mode="r")
     for path in sorted(root.array_keys(), key=int):
         array = root.get_array(path)

@@ -1,7 +1,7 @@
 //! The N5 store format on the IR (spec/zarrify/n5.md
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md>, its §5
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>; conventions
-//! §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), sans-IO: from
+//! design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), sans-IO: from
 //! the listing's IR, it reads the candidates' `attributes.json` (spec/zarrify/n5.md §2
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>) from the root down,
 //! a round at a time: each round is every candidate not read yet whose candidates above it are

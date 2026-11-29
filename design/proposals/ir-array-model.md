@@ -63,7 +63,7 @@ would be a chance to bend the source toward an output.
 mirror's forms may change with them:
 - **TIFF and VSI-TIFF's JPEG prefix.** An Adobe marker, and the JPEGTables without their SOI and
   EOI, sit in the IR's shared data, and recipes splice them into units (`["shared", k]`,
-  [conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)). The marker is a synthetic
+  [conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)). The marker is a synthetic
   byte. In place of the prefix, the `jpeg` codec takes the tables as a parameter naming the
   JPEGTables tag's bytes; decoding converts no colors, and the profile reads the color transform
   from the source's declarations (Photometric), so the marker needs no parameter
@@ -99,7 +99,7 @@ describe the output already:
   axes from the header's bytes.
 
 **Per unit, in forms.** A data element carries a form
-([conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)): its `recipe`, the unit's
+([conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)): its `recipe`, the unit's
 bytes, and, as its format gives them, a `geometry` and a `codec`. Each format spells these
 differently.
 
@@ -346,7 +346,7 @@ a file can hold hundreds of thousands of them.
   - GRIB's section 7.
 - **Derived spaces.** An element in a derived space gives the unit's inflated bytes: the `data`
   child of a deflated `.npz` member and the `voxels` of a gzipped NIfTI, once they have them. Its transform is the IR's
-  ([conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)), not a codec. A unit inside
+  ([conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)), not a codec. A unit inside
   a derived space is an element or a range of one, since `ranges` address only objects; an array
   whose units lie in a derived space past the IR's room has no grid (the general fallback).
 - **A range of an element**, where the unit is part of one. A range survives a graft without

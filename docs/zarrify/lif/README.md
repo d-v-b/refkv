@@ -46,10 +46,9 @@ in the order the XML lists them (`0`, `1`, ...), each with one array, `0`.
 - **omero:** a channel per channel, colored by its LUT (`Red`, `Green`, ...).
 - **Metadata:** each image's group holds its element of the XML (its name,
   path in the file's tree, `UniqueID`), its memory block, and every attribute of
-  its dimensions and channels, as text, under `refkv_zarrified.lif`. The whole
-  file (the XML header, every block and any bytes after them) is described on
-  `refkv_source` by the Rust core's IR mirror, from which it is rebuilt byte for
-  byte.
+  its dimensions and channels, as text, under `refkv_zarrified.lif`. The archive
+  references the whole file at `refkv_source/file`, so anything else (the XML
+  header, every block and any bytes after them) is read from the file itself.
 
 A LOF is one image with this layout, and a LIFEXT file (pyramid levels and
 histograms of a LIF file's images) its images with this layout, each with the
@@ -59,7 +58,7 @@ and its LIFEXT file do not name each other, so each is an input of its own.
 A LAS X project, saved as an XLEF, XLCF, XLIF or XLLF document that names others and
 the LOFs that hold its images, has the same layout: name the document at the top of the
 set, and every image in a LOF is an image of the output, with its path in the tree of
-elements, and the documents kept in the mirror. LAS X writes names in lower case, as in
+elements, and the documents referenced under `refkv_source/objects/`. LAS X writes names in lower case, as in
 `.%5Cmetadata%5Cseries010.xlif` for `Metadata/Series010.xlif`, so read a project from a
 local directory, which refkv lists to find the file's real name. A plain web server cannot
 list a directory, so over HTTP such a set is rejected, with a message that says to download
@@ -71,7 +70,7 @@ uv run refkv zarrify Schnecke.xlef schnecke.vzip --url https://example.org/snail
 
 **What is not read.** The images of a project in `Frame`s of TIFF, JPEG, PNG or BMP files are
 not presented; the root's `refkv_zarrified.lif.not_presented` lists each, with its reason. FLIM
-raw data (photon histograms) has no image; its block is kept in the mirror.
+raw data (photon histograms) has no image; its block stays in the file.
 [spec/zarrify/lif.md §7.5](../../../spec/zarrify/lif.md#75-what-the-profile-does-not-read)
 says so.
 
@@ -145,13 +144,12 @@ Rejected:
   are neither planar nor interleaved
   ([spec §7.6](../../../spec/zarrify/lif.md#76-decisions)).
 
-Kept but not presented: FLIM raw data, whose blocks are in the IR mirror.
+Kept but not presented: FLIM raw data, whose blocks stay in the file.
 
 ## Checked against
 
 liffile, the reference Python reader (`js/test/lif/verify.py` and
 `python/tests/ir/test_lif.py`): every image of every synthetic file
 (`fixtures/lif`, written byte for byte by
-`fixtures/generators/lif/write_fixtures.py`) reads as liffile reads it, and the
-mirror rebuilds each file. The five public files of the corpus, from 227 KB to
+`fixtures/generators/lif/write_fixtures.py`) reads as liffile reads it. The five public files of the corpus, from 227 KB to
 3 GB, read as liffile reads them.

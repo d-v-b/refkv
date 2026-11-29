@@ -50,7 +50,7 @@ import heapq
 import json
 import operator
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, SupportsIndex, TypedDict, Unpack, cast
 
 from refkv.bounds import (
@@ -67,6 +67,7 @@ from refkv.bounds import (
     nodes,
     parse_chunk_key,
 )
+from refkv.entries import SOURCE
 from refkv.pb import Concat, Range, Reference, Source
 from refkv.policy import Policy, crc32c
 from refkv.refstore import ReferenceStore
@@ -1076,6 +1077,17 @@ def shift_chunks(store: ReferenceStore, array: str, offset: Sequence[SupportsInd
     return _map_keys(store, move, bounds, {}, [], options, unconsolidate=False)  # type: ignore[arg-type]
 
 
+def _under_source(key: str, nodes: Mapping[str, str]) -> bool:
+    """Whether `key` is below a group's `refkv_source/`: one of the keys under which a hierarchy
+    refkv wrote references its source's bytes, which are no node (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    segments = key.split("/")
+    for i, segment in enumerate(segments[:-1]):
+        if segment == SOURCE and nodes.get("/".join(segments[:i])) == "group":
+            return True
+    return False
+
+
 def normalize(store: ReferenceStore, **options: Unpack[Options]) -> ReferenceStore:
     """`store` as a valid Zarr hierarchy: keys no valid node owns dropped, and a group added
     at each missing ancestor of a node.
@@ -1085,7 +1097,8 @@ def normalize(store: ReferenceStore, **options: Unpack[Options]) -> ReferenceSto
     group is dropped, as a chunk an `overlay` left under a group that replaced its array.
     Ownership is decided in the hierarchy with the added groups (a root group among them),
     so a second `normalize` changes nothing, and every key that is neither a node's
-    metadata nor below an array, such as a stray file at the root, is dropped. Where v2 and v3
+    metadata nor below an array, such as a stray file at the root, is dropped, but for the keys
+    below a group's `refkv_source/` (the references to a source's bytes of a hierarchy refkv wrote). Where v2 and v3
     documents mark one path, the v3 document is kept, and a v2 group's documents beside a
     v3 group too, so that v2 nodes below it stay reachable. Each missing ancestor of a v3 node
     gets a v3 group, and of a v2 node a v2 group, where it has no group of that version,
@@ -1151,6 +1164,8 @@ def normalize(store: ReferenceStore, **options: Unpack[Options]) -> ReferenceSto
             continue
         if array_above(key) is not None:
             keep.add(key)  # an array's chunk, or anything else below an array
+        elif _under_source(key, every):
+            keep.add(key)  # a refkv hierarchy's references to its source's bytes
     bounds = [*bounds_kept, *(Key(k) for k in added)] if bounds_kept is not None else None
     return _map_keys(store, lambda k: k if k in keep else None, bounds, dict(added),  # type: ignore[arg-type]
                      list(added), options, unconsolidate=True)

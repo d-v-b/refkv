@@ -156,8 +156,8 @@ fn arrays(ir: &Ir, planned: &J, url: &str, only: Option<usize>) -> crate::error:
     })
 }
 
-/// `out` with each range of an object a range of the store's virtual offsets (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), for the windows, whose
+/// `out` with each range of an object a range of the store's virtual offsets (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), for the windows, whose
 /// chunks are found by range.
 fn virtual_ranges(ir: &Ir, mut out: Out) -> Out {
     let sources = ir.sources();

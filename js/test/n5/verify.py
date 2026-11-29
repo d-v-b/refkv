@@ -13,11 +13,11 @@ and zarr-python (with refkv.zarr.codecs' n5_default codec) and must equal:
   where zarr-n5 supports it.
 
 `n5_reject_*` stores must be rejected; reading `n5_edge_varlength_block`'s
-array must fail (its varlength block is refused by the codec). The archive's
-`refkv_source` is the store's IR mirror (spec/zarrify/n5.md §5.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#51-the-ir-mirror>): rebuilt from
-the archive alone, its listing must be the store's (every object's key and size, the empty ones
-included) and every node's attributes.json must be the store's, byte for byte.
+array must fail (its varlength block is refused by the codec). The archive
+must reference every object of the store whole, byte for byte, and list the empty ones under
+`refkv_source` (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>; js/test/zarr2/verify.py's
+`objects_problems`).
 
 With `--remote <store URL> <array path>`, a public store is zarrified
 directly and that array is compared with `read_n5` reading the blocks over
@@ -54,9 +54,7 @@ sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
 from proxy import Proxy  # noqa: E402
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers n5_default and zlib)
-from refkv import _core  # noqa: E402
 from refkv._narrow import ndarray  # noqa: E402
-from refkv.ir.cmirror import Archive  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
 from verify_common import LOOPBACK_SOURCES, run  # noqa: E402
@@ -127,7 +125,7 @@ def zarr_n5_read(store_dir: Path, path: str) -> np.ndarray | None:
 
 
 def arrays_of(out: Path) -> list[str]:
-    """The arrays of the hierarchy (the mirror's, under refkv_source/, are not datasets)."""
+    """The arrays of the hierarchy (none under refkv_source/, which holds the source's bytes)."""
     z = zipfile.ZipFile(out)
     paths = []
     for name in z.namelist():
@@ -171,30 +169,6 @@ def check_store(store_dir: Path, out: Path) -> list[str]:
     return problems
 
 
-def mirror_problems(store_dir: Path, out: Path) -> list[str]:
-    """The store IR's mirror against the store: its listing is the store's objects and sizes, and
-    each object it holds (a node's attributes.json) is the store's, byte for byte."""
-    def never(_o: int, _n: int) -> bytes:
-        raise AssertionError("a store's mirror reads no source")
-
-    stored = {f.relative_to(store_dir).as_posix(): f for f in store_dir.rglob("*") if f.is_file()}
-    rebuilt = _core.rebuild_store(Archive(str(out), never).get)
-    problems = []
-    if {k: n for k, n, _ in rebuilt} != {k: f.stat().st_size for k, f in stored.items()}:
-        problems.append("the mirror's listing is not the store's")
-    held = {k for k, _, data in rebuilt if data is not None}
-    with zipfile.ZipFile(out) as z:
-        names = set(z.namelist())
-    documents = {k for k, n, _ in rebuilt if (k == "attributes.json" or k.endswith("/attributes.json"))
-                 and k.removesuffix("attributes.json") + "zarr.json" in names}
-    if held != documents:
-        problems.append(f"the mirror holds {sorted(held ^ documents)[:3]} wrongly")
-    for k, _, data in rebuilt:
-        if data is not None and (k not in stored or stored[k].read_bytes() != data):
-            problems.append(f"the mirror's {k} is not the store's")
-    return problems
-
-
 def remote(store_url: str, path: str) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "remote.vzip"
@@ -231,10 +205,7 @@ def main(argv: list[str]) -> int:
     proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
 
     def check(store_dir: Path, out: Path, _) -> tuple[list, str]:
-        # objects_problems checks a store mirror's listing and held bytes too; mirror_problems
-        # that it holds exactly the nodes' documents
-        objects = zarr2_verify.objects_problems(store_dir, out)
-        problems = check_store(store_dir, out) + objects + mirror_problems(store_dir, out)
+        problems = check_store(store_dir, out) + zarr2_verify.objects_problems(store_dir, out)
         return problems[:3], f"({len(arrays_of(out))} arrays)"
 
     return run(stores, check, url=lambda d: proxy.local_store(d.resolve().relative_to(FIXTURES.resolve()).as_posix()),

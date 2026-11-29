@@ -8,10 +8,7 @@ node that declares the profile's convention validates against its JSON Schema
 (spec/zarrify/<profile>/schema.json): the root always declares it, with the
 provenance members, and another node only when it has source metadata, with
 only that member. No node has any other attribute besides `ome` (but an HDF5 node, which holds the
-source's own). (For the file profiles,
-`refkv_source` and the groups of its view are the IR mirror of conventions §8
-<https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-ir-mirror>, validated by the
-same schemas.) The inputs are every fixture of every profile of the registry
+source's own). The inputs are every fixture of every profile of the registry
 (spec/zarrify/profiles/): the files of its suffixes, and a store profile's directories."""
 
 import importlib.util
@@ -136,7 +133,11 @@ def test_every_output_declares_its_profile_where_the_convention_says():
         fmt, docs = py
         assert fmt == w["format"], path.name
         for impl, d in (("py", docs), ("web", w["docs"])):
-            assert at(d, "zarr.json", "attributes", CONVENTION_KEY, "source") == {"url": url}, (impl, path.name)
+            # the source by its URL and, for a file input, its size (the length of refkv_source/file)
+            source = mapping(at(d, "zarr.json", "attributes", CONVENTION_KEY, "source"))
+            assert {k: v for k, v in source.items() if k != "size"} == {"url": url}, (impl, path.name)
+            assert source.get("size", path.stat().st_size) == path.stat().st_size, (impl, path.name)
+            assert "size" not in source or path.is_file(), (impl, path.name)
             root = mapping(at(d, "zarr.json", "attributes", CONVENTION_KEY))
             layouts = tuple(f"{p}/" for p in mapping(root.get("layouts", {})).values())
             for key, doc in d.items():
@@ -226,20 +227,3 @@ def test_schemas_reject_an_unknown_version():
         assert convention(profile)["schema_url"] == f"{site}/{profile}/schema.json", profile
         doc["attributes"][CONVENTION_KEY] = {**root, "version": 1}
         assert list(validator.iter_errors(doc)), profile
-
-
-def test_the_safe_schema_tells_view_documents_from_source_metadata():
-    """A view document whose members name IR elements (a codestream's `siz`, an XML document's
-    `xml`) is valid; a band array's or refkv_source's source metadata with a wrong member is not."""
-    validator = schema("safe")
-
-    def node(s):
-        return {"zarr_format": 3, "node_type": "group",
-                "attributes": {"zarr_conventions": [convention("safe")], CONVENTION_KEY: {"safe": s}}}
-
-    view = {"soc": 65359, "siz": {"marker": 65361, "lsiz": 41}, "tiles/0": {"sot": {"psot": 14}}, "xml": "<a/>"}
-    assert not list(validator.iter_errors(node(view)))
-    for bad in ({"IMAGE_FILE": "f", "siz": "AA==", "nope": 1},
-                {"ir": {"version": 2}, "xml": {}},
-                {"empty_dirs": ["a"]}):
-        assert list(validator.iter_errors(node(bad))), bad

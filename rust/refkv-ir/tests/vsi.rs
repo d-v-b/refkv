@@ -1,15 +1,16 @@
 //! The VSI parser (src/vsi/; spec/zarrify/vsi.md): every slide fixture it accepts is a valid
 //! store IR whose objects (the `.vsi` file and its tile files, described in place) rebuild from
-//! their leaves, whose mirror is canonical and whose view is the one it rebuilds; its images
+//! their leaves, and whose output references the source's bytes; its images
 //! are the fixtures' (the generator's expected arrays are checked by python/tests/ir/test_vsi.py);
 //! and one test per rejected fixture (each the role the schema names), the run driven as a host
 //! drives it, its probes answered from the fixture directory.
+
+mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_ir::check;
 use refkv_ir::ir::{Ir, OBJECT};
-use refkv_ir::mirror::{canonical_problem, load, table_from_out, view_problem};
 use refkv_ir::out::{Out, Part};
 use refkv_ir::run::Format;
 use refkv_ir::store::{StoreFormat, StoreRun};
@@ -22,7 +23,7 @@ fn fixtures() -> PathBuf {
 /// (the output, the IR, the files read by key), or the rejection.
 fn run(path: &Path) -> refkv_ir::error::Res<(Out, Ir, BTreeMap<String, Vec<u8>>)> {
     let (ir, facts, (stats, read), mut files) = parsed(path)?;
-    let out = refkv_ir::store::store_output(StoreFormat::Vsi, &ir, &facts, stats, &read, "https://example.org/slides/", true, false)?;
+    let out = refkv_ir::store::store_output(StoreFormat::Vsi, &ir, &facts, stats, &read, "https://example.org/slides/", false)?;
     // the files of the input: those the run made objects (a second tile file name found beside
     // the first is neither read nor an object)
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
@@ -42,8 +43,7 @@ fn parsed(path: &Path) -> refkv_ir::error::Res<Parsed> {
     files.insert(key.clone(), std::fs::read(path).unwrap());
     let mut run = StoreRun::new(StoreFormat::Vsi, vec![(key, size)], 4)?;
     let mut keys = vec![path.file_name().unwrap().to_str().unwrap().to_string()];
-    loop {
-        let Some(reqs) = run.poll()? else { break };
+    while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {
             for k in run.probes().to_vec() {
                 let f = dir.join(&k);
@@ -70,8 +70,8 @@ fn entry(out: &Out) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone())
 }
 
-/// Every object is described in place, its leaves rebuild it from its own bytes, the mirror is
-/// canonical and its view is the one the table and the files give.
+/// Every object is described in place, its leaves rebuild it from its own bytes, and the output
+/// references the source's bytes, every reference within a file of the input.
 fn check_slide(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &Ir) {
     check::check(ir).unwrap_or_else(|m| panic!("{path:?}: {m}"));
     let src = ir.sources();
@@ -96,20 +96,7 @@ fn check_slide(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &I
     for (k, b) in files {
         assert!(rebuilt.get(k).is_some_and(|r| r == b), "{path:?}: {k} is not rebuilt");
     }
-    // the mirror: loaded back, it is the IR; its table is a fixed point; the view is the stored one
-    let get = entry(out);
-    let back = load(&table_from_out(out).unwrap(), &mut |_, _| Err("no source".into())).unwrap_or_else(|e| panic!("{path:?}: {e}"));
-    assert_eq!(back.len(), ir.len(), "{path:?}");
-    let bsrc = back.sources();
-    let mut read = |v: u64, n: u64| -> refkv_ir::error::Res<Vec<u8>> {
-        let (o, base) = bsrc.at(&back, v).ok_or("no object at that virtual offset")?;
-        let x = (v - base) as usize;
-        let b = &files[&back.key(o)];
-        b.get(x..x + n as usize).map(|s| s.to_vec()).ok_or_else(|| refkv_ir::error::Error::Internal(format!("[{x}, {}) runs past {:?}", x + n as usize, back.key(o))))
-    };
-    assert_eq!(canonical_problem(&get, &mut read), None, "{path:?}");
-    let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-    assert_eq!(view_problem(&keys, &get, &mut read), None, "{path:?}");
+    common::assert_source_referenced(out, ir, "vsi");
     // every reference names a range of a file, within it
     for (k, parts) in &out.refs {
         for p in parts {
@@ -122,7 +109,7 @@ fn check_slide(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &I
 }
 
 #[test]
-fn accepted_slides_are_valid_store_irs_whose_mirrors_rebuild_their_files() {
+fn accepted_slides_are_valid_store_irs_whose_leaves_rebuild_their_files() {
     let mut n = 0;
     for e in std::fs::read_dir(fixtures()).unwrap() {
         let path = e.unwrap().path();
@@ -198,8 +185,12 @@ fn a_stack_with_t_z_and_c_dimensions_has_the_axes_and_channels_of_its_tree() {
     let own = &g["attributes"]["refkv_zarrified"]["vsi"];
     assert_eq!(own["tile_file"], "_vsi_raw_tzc_/stack1/frame_t_0.ets");
     assert_eq!(own["dimensions"], serde_json::json!([{"coordinate": 2, "meaning": "t"}, {"coordinate": 3, "meaning": "z"}, {"coordinate": 4, "meaning": "c"}]));
-    assert_eq!(out.refs.len(), 13);
+    // the 13 of the images, and the `.vsi` file and the tile file whole, which none of them is
+    assert_eq!(out.refs.len(), 15);
     assert!(out.refs.iter().any(|r| r.0 == "0/0/c/1/1/2/0/0"));
+    for k in ["vsi_raw_tzc.vsi", "_vsi_raw_tzc_/stack1/frame_t_0.ets"] {
+        assert!(out.refs.iter().any(|r| r.0 == format!("refkv_source/objects/{k}")), "{k}");
+    }
 }
 
 #[test]

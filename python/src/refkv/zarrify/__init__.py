@@ -4,7 +4,7 @@ Every format (the profiles of spec/zarrify/profiles/; docs/zarrify/README.md lis
 them) goes through the IR (`refkv.ir`): the Rust core's sans-IO parser of the format, driven by
 its read planner (a file) or by the store's reads (`refkv.ir.store`; a Sentinel-2 SAFE product
 is either, a `.SAFE.zip` file or a `.SAFE` directory), projected to the convention's hierarchy
-and mirrored under `refkv_source` by the Rust core. A run may decide the profile itself: the
+by the Rust core, which references the source's bytes under `refkv_source`. A run may decide the profile itself: the
 core's TIFF parser finds NDPI (spec/zarrify/ndpi.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), and its
 Zarr v2 parser decides between Zarr v2 (spec/zarrify/zarr2.md) and OME-Zarr 0.4
@@ -92,7 +92,7 @@ from refkv.host.stores import DirStore
 from refkv.ir.output import Output
 from refkv.ir.planner import Transport, open_transport
 from refkv.ir.store import StoreIrOutput, StoreParse, parse_store_async
-from refkv.policy import Policy, crc32c
+from refkv.policy import Policy, range_crc32c
 from refkv.profiles import BESIDE, CASE, ON_DEMAND
 from refkv.reader import Registry, Resolver
 from refkv.refstore import ReferenceStore
@@ -243,11 +243,12 @@ def _store_output(parsed: StoreParse, store: Listed,
     reads a store's IR as a file's), and, with `checksums`, its checksum function, which reads
     `store`'s objects."""
     async def output(written: bool) -> StoreIrOutput:
-        out = await asyncio.to_thread(parsed.output, True, checksums, written)
+        out = await asyncio.to_thread(parsed.output, checksums, written)
         out.ir = parsed.ir
         if checksums:
             keys = dict(zip(object_urls(store.url, list(store.objects)), store.objects, strict=True))
-            out.checksum = lambda u, offset, length: crc32c(store.read_range(keys[u], offset, length))
+            out.checksum = lambda u, offset, length: range_crc32c(
+                lambda o, n: store.read_range(keys[u], o, n), offset, length)
         return out
 
     return output
@@ -431,7 +432,8 @@ async def _parse_async(location: str, url: str | None = None, *, checksums: bool
     async def output(written: bool) -> Output:
         out = await parsed.output_async(layouts=names, checksums=checksums, written=written)
         if checksums:
-            out.checksum = lambda _u, offset, length: crc32c(transport.get(offset, offset + length))
+            out.checksum = lambda _u, offset, length: range_crc32c(
+                lambda o, n: transport.get(o, o + n), offset, length)
         return out
 
     return _Parse(parsed.fmt, parsed, output, parsed.close)

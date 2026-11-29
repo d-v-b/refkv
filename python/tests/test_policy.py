@@ -24,7 +24,7 @@ import refkv.reader
 from refkv._sync import run
 from refkv.errors import ArchiveError, BodyError, RequestError, ResolutionError
 from refkv.pb import Concat, Range, Source, decode_table
-from refkv.policy import Policy, address_class, crc32c, matches_prefix
+from refkv.policy import Policy, address_class, crc32c, matches_prefix, range_crc32c
 from refkv.reader import RangeRequest, http_range
 from refkv.refstore import ReferenceStore
 from refkv.uri import file_uri
@@ -106,6 +106,22 @@ def _archive(path, sources, refs, **kw):
 def test_crc32c_check_value():
     assert crc32c(b"123456789") == 0xE3069283
     assert crc32c(b"") == 0
+
+
+def test_a_range_read_in_pieces_has_the_crc32c_of_its_bytes():
+    """A long range (a whole file's reference) is read in pieces, its CRC-32C that of its bytes."""
+    data = bytes(i * 7 % 251 for i in range(1000))
+    asked: list[int] = []
+
+    def read(offset: int, length: int) -> bytes:
+        asked.append(length)
+        return data[offset:offset + length]
+
+    for offset, length, block in [(0, 1000, 1000), (0, 1000, 7), (3, 500, 64), (10, 0, 4), (999, 1, 1)]:
+        asked.clear()
+        assert range_crc32c(read, offset, length, block) == crc32c(data[offset:offset + length])
+        assert all(n <= block for n in asked)
+        assert sum(asked) == length
 
 
 def test_policy_allows_these_urls(tmp_path):

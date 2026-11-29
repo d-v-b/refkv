@@ -38,8 +38,8 @@ A Zarr v3 hierarchy, flat as the file is:
 - **Source metadata:** the root's `refkv_zarrified.netcdf3` holds the format
   and version, the record count, the record size and every dimension, the
   unused ones too; each array's holds its variable's position, type, `begin`
-  and `vsize`. The whole header is on `refkv_source`, the IR mirror, from which
-  the file is rebuilt byte for byte.
+  and `vsize`. The archive references the whole file at `refkv_source/file`, so
+  anything else in the header is read from the file itself.
 
 **What is not presented**, and recorded instead: a variable whose name no Zarr
 node may take (empty, `.`, `..`, `zarr.json`, starting with `__`, holding `/`,
@@ -80,7 +80,7 @@ print(ds["air"])
 ```
 
 With `layout=Layout("refkv.example.bare")` the hierarchy has no refkv
-declarations and no IR mirror: the variables and their attributes alone, as
+declarations and no `refkv_source`: the variables and their attributes alone, as
 xarray writes a dataset.
 
 ## Viewing
@@ -135,8 +135,7 @@ and with scipy for CDF-1 and CDF-2: values, shape, data type, dimension names an
 attributes. It then opens each with xarray, from the file and from the archive,
 and compares the datasets. `python/tests/ir/test_netcdf3_stored.py` compares the
 stored-array descriptions with netCDF-C's values. `just verify-of netcdf3` does
-the same through the browser code, and checks that the mirror rebuilds each
-file; given a directory, it checks the files of
+the same through the browser code; given a directory, it checks the files of
 [corpus_netcdf3.txt](../../../conformance/zarrify/corpus_netcdf3.txt): netCDF-C's
 own test files, scipy's, and xarray's tutorial datasets, every variable of which
 matches. The Rust tests rebuild every accepted fixture from its IR, and cut and

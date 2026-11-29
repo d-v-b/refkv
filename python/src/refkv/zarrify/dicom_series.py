@@ -3,7 +3,7 @@
 DICOM files, as a prefix of `idc-open-data` is, zarrified file by file and joined with
 `refkv.compose` into one group per series: a stack of slices sorted by position, or a whole-slide
 image's levels as multiscales. Each file's own hierarchy stays under `instances/`, with its source
-metadata and its mirror, so no file's attributes are lost to the join.
+metadata and the references to its bytes, so no file's attributes are lost to the join.
 
 The form lives here, in the Python binding, because `refkv.compose` does: the Rust core reads one
 file at a time, and the browser code and the CLI refuse such a store.

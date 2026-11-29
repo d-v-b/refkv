@@ -51,6 +51,4 @@ SCHEMA = {"anyOf": [
         "required": ["image", "path", "attributes", "dimensions", "channels"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

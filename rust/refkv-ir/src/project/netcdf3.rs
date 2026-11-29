@@ -128,7 +128,7 @@ fn fill_attribute(a: &J, var: &Ty) -> Option<J> {
         return Some(crate::out::int_json(int(t.signed)));
     };
     if var.float {
-        return Some(json!(crate::mirror::base64(&x.to_le_bytes())));
+        return Some(json!(crate::text::base64(&x.to_le_bytes())));
     }
     // a float `_FillValue` of an integer variable: the integer it is, where it is one
     (x.is_finite() && x.fract() == 0.0 && x.abs() < 2f64.powi(63)).then(|| crate::out::int_json(x as i128))
@@ -175,7 +175,7 @@ fn fill_of(t: &Ty, attrs: &[J]) -> J {
     }
     let raw = unhex(&a["data"]);
     if t.name == "NC_CHAR" {
-        if raw.first() == Some(&0) { json!("") } else { json!(crate::mirror::base64(&raw)) }
+        if raw.first() == Some(&0) { json!("") } else { json!(crate::text::base64(&raw)) }
     } else {
         t.value(&raw)
     }

@@ -57,7 +57,7 @@ SCHEMA = {"anyOf": [
             },
             "seek_table": {
                 "type": "object",
-                "description": "The SEEKTABLE block's seek points and placeholders (the points are in the mirror)",
+                "description": "The SEEKTABLE block's seek points and placeholders (the points are in the file)",
                 "properties": {"points": _COUNT, "placeholders": _COUNT},
                 "required": ["points", "placeholders"],
                 "additionalProperties": False,
@@ -117,7 +117,7 @@ SCHEMA = {"anyOf": [
             },
             "applications": {
                 "type": "array", "minItems": 1,
-                "description": "The APPLICATION blocks: each one's ID and the length of its data (in the mirror)",
+                "description": "The APPLICATION blocks: each one's ID and its data's length (its data are in the file)",
                 "items": {
                     "type": "object",
                     "properties": {"id": {"$ref": "#/$defs/text"}, "size": _COUNT},
@@ -132,6 +132,4 @@ SCHEMA = {"anyOf": [
                      "streaminfo", "blocks"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

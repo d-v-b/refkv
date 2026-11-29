@@ -1,5 +1,5 @@
 """NDPI on the IR (spec/zarrify/ndpi.md): the Rust TIFF parser's NDPI variant and the
-NDPI projection against the frozen profile, the mirror, the header's data sources, and
+NDPI projection against the frozen profile, the references to the file, the header's data sources, and
 the hostile probes (gen_probes.py)."""
 
 import json
@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 import tifffile
 import zarr
-from ir_helpers import FIXTURES, REVISED, as_the_reference, assert_rebuilds, same_hierarchy
+from ir_helpers import FIXTURES, REVISED, as_the_reference, assert_references_the_file, same_hierarchy
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 
 from refkv._narrow import ndarray
@@ -23,14 +23,14 @@ NDPIS = sorted((FIXTURES / "ndpi").iterdir())
 
 
 @pytest.mark.parametrize("path", [p for p in NDPIS if p.name not in REVISED], ids=lambda p: p.name)
-def test_projects_as_today_and_rebuilds(path, tmp_path):
+def test_projects_as_today(path, tmp_path):
     as_the_reference(path, tmp_path, "ndpi")
 
 
 def test_omero_is_rgb():
     """§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>: the
     JPEG strips decode to RGB, so `omero` has R, G and B, each with uint8's range as its window."""
-    _, out, _ = via_ir(str(FIXTURES / "ndpi" / "ndpi_levels.ndpi"), "u", mirror=False)
+    _, out, _ = via_ir(str(FIXTURES / "ndpi" / "ndpi_levels.ndpi"), "u")
     ome = json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]
     window = {"min": 0, "max": 255, "start": 0, "end": 255}
     assert ome["omero"] == {"channels": [{"label": label, "color": c, "active": True, "window": window}
@@ -41,7 +41,7 @@ def test_header_pieces_are_data_sources():
     """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: the
     header before and after SOF0 are data sources, one per distinct byte string in order of
     first use, shared by every chunk and level; the strip's own SOF0, which each chunk
-    replaces, is in the mirror (the strip is an element, rebuilt byte for byte)."""
+    replaces, is in the file the output references whole (the strip is an element of the IR)."""
     path = FIXTURES / "ndpi" / "ndpi_levels.ndpi"
     _, out, _ = via_ir(str(path), "https://data.test/x.ndpi")
     data = list(out.data)
@@ -49,7 +49,7 @@ def test_header_pieces_are_data_sources():
     file = path.read_bytes()
     used = set()
     for key, ranges in out.refs.items():
-        if key.startswith("refkv_source/") or len(ranges) == 1:  # the mirror, or a whole strip
+        if key.startswith("refkv_source/") or len(ranges) == 1:  # the file, or a whole strip
             continue
         before, sof, after = ranges[:3]
         head, tail = data[before[0] - 1], data[after[0] - 1]
@@ -65,8 +65,9 @@ def test_header_pieces_are_data_sources():
 
 
 def test_every_ifd_and_high_word_is_an_element():
-    """§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#51-elements>: the
-    12-byte header, each IFD's entries and their high words, the pointer tags' IFDs read in
+    """design/source-models/ndpi.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/ndpi.md#elements>: the 12-byte
+    header, each IFD's entries and their high words, the pointer tags' IFDs read in
     NDPI's layout, a duplicate tag, and the strips."""
     _, _, ir = via_ir(str(FIXTURES / "ndpi" / "ndpi_pointers.ndpi"), "u")
     paths = {ir.path(i): i for i in range(len(ir))}
@@ -93,8 +94,8 @@ def test_a_frame_not_the_level_size_gets_the_level_size(tmp_path):
     size, and its chunk the strip; level 1's is one row short and level 2's two columns wider,
     in the same MCU rows and columns, so their chunks are the strip with the level's height and
     width in its SOF0, and read through zarr as that stream decodes, at the level's size. The
-    last IFD's frame is short by a whole MCU row: it is not a level. The mirror still rebuilds
-    the file."""
+    last IFD's frame is short by a whole MCU row: it is not a level. The IR still covers the
+    file."""
     path = FIXTURES / "ndpi" / "edge_ndpi_frames.ndpi"
     data = path.read_bytes()
     _, out, _ = via_ir(str(path), "u")
@@ -125,7 +126,7 @@ def test_a_frame_not_the_level_size_gets_the_level_size(tmp_path):
         assert want.shape == (h, w, 3)
         got = ndarray(g.get_array(str(level))[...])
         assert np.array_equal(got, np.moveaxis(want, -1, 0))
-    assert_rebuilds(out, data, tmp_path)
+    assert_references_the_file(out, data, tmp_path)
 
 
 def test_a_level_0_frame_with_other_mcu_rows_is_rejected():
@@ -162,7 +163,7 @@ def test_jpegxr_levels_are_their_streams_pixels(tmp_path):
     with the Fluorescence, the windows the type's range; the root's source metadata is level 0's
     acquisition tags. Read through zarr, each chunk is its stream as imagecodecs decodes it, an
     RGB slide's samples in R, G, B order (the fixtures' red is the brightest, blue the darkest),
-    and the mirror rebuilds the file."""
+    and the IR covers the file."""
     for name, (data_type, samples, levels, label, own, absent) in JPEGXR_SLIDES.items():
         path = FIXTURES / "ndpi" / name
         data = path.read_bytes()
@@ -201,7 +202,7 @@ def test_jpegxr_levels_are_their_streams_pixels(tmp_path):
                     want = imagecodecs.jpegxr_decode(data[offset:offset + length])
                     want = np.moveaxis(want if want.ndim == 3 else want[..., None], -1, 0)
                     assert np.array_equal(region, want[:, :region.shape[1], :region.shape[2]]), key
-        assert_rebuilds(out, data, tmp_path, f"{path.stem}.vzip")
+        assert_references_the_file(out, data, tmp_path, f"{path.stem}.vzip")
 
 
 FOCAL = {
@@ -230,7 +231,7 @@ def test_focal_planes_are_the_z_axis(tmp_path):
     Magnification are a level's planes, by ascending tag 65424, each read through zarr as tifffile
     reads its page; `z` comes after `c`, with a scale and translation from evenly spaced offsets only,
     and the offsets and the images left out, with why, are in the source metadata; the levels'
-    scales are from the first image's, which may be left out, and the mirror rebuilds the file."""
+    scales are from the first image's, which may be left out, and the IR covers the file."""
     for name, (axes, levels, offsets, left_out, scale, start, unit) in FOCAL.items():
         path = FIXTURES / "ndpi" / name
         data = path.read_bytes()
@@ -267,13 +268,13 @@ def test_focal_planes_are_the_z_axis(tmp_path):
                     want = np.moveaxis(want if want.ndim == 3 else want[..., None], -1, 0)
                     plane = a[:, z] if "z" in axes else a
                     assert np.array_equal(plane, want), (name, li, z)
-        assert_rebuilds(out, data, tmp_path, f"{path.stem}.vzip")
+        assert_references_the_file(out, data, tmp_path, f"{path.stem}.vzip")
 
 
 def test_focal_planes_share_the_data_sources_of_their_headers():
     """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: chunks are
     keyed by plane, and a level left out adds no data source: the planes of a level have one header."""
-    _, out, _ = via_ir(str(FIXTURES / "ndpi" / "ndpi_focal_planes.ndpi"), "u", mirror=False)
+    _, out, _ = via_ir(str(FIXTURES / "ndpi" / "ndpi_focal_planes.ndpi"), "u")
     keys = {k for k in out.refs if k[0].isdigit()}
     assert keys == {f"0/c/0/{z}/{u}/{v}" for z in range(3) for u in range(2) for v in range(2)} | {
         f"1/c/0/{z}/0/0" for z in range(3)}
@@ -302,10 +303,10 @@ def test_probes_decide_as_today(probes):
             with pytest.raises(Rejected):
                 virtualize(str(path), url)
             with pytest.raises(Rejected):
-                via_ir(str(path), url, mirror=False)
+                via_ir(str(path), url)
             continue
         _, today = virtualize(str(path), url)
-        fmt, out, ir = via_ir(str(path), url, mirror=False)
+        fmt, out, ir = via_ir(str(path), url)
         assert fmt == "ndpi", path.name
         ir.check()
         same_hierarchy(today, out)

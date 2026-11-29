@@ -38,7 +38,7 @@ Beside the examples, refkv supports one layout, which it keeps working from rele
   ...) with its header cards as attributes, presents an ENVI raster in its file's axis order
   (`band`, `y`, `x` as the interleave orders them) under its data file's name, gives a Zarr v2
   array its `_ARRAY_DIMENSIONS` as `dimension_names`, and writes no refkv declarations and no
-  `refkv_source` mirror. It runs without the `layouts` extra. Its option `{"nonfinite": "text"}`
+  `refkv_source`. It runs without the `layouts` extra. Its option `{"nonfinite": "text"}`
   writes a NaN or infinite attribute as text (`"NaN"`) rather than the bare token zarr-python
   writes. Each profile's module of the package lists where it keeps refkv's presentation because
   VirtualiZarr's is a defect, such as `phony_dim_<axis>` names that give one dimension two sizes
@@ -58,7 +58,7 @@ from refkv.build import project
 
 
 class Bare:
-    """refkv's image layout, without refkv's declarations, the IR mirror or dataset layouts."""
+    """refkv's image layout, without refkv's declarations, `refkv_source` or dataset layouts."""
 
     name = "acme.bare"  # <distribution>.<layout>
     formats = "*"  # every file and store profile; or {"tiff": {0}, "hdf5": {0}, "zarr2": {0}}
@@ -68,7 +68,7 @@ class Bare:
 
     def write(self, inputs, options):
         [parsed] = inputs  # a zarrify call gives one input
-        return project(parsed).entries(declarations=False, mirror=False, datasets=False)
+        return project(parsed).entries(declarations=False, source=False, datasets=False)
 ```
 
 `write` returns the output's entries, keys from its root: bytes (documents among them) and
@@ -104,8 +104,8 @@ A notebook or a test can skip the entry point: `Layout(Bare())`.
   `pr.array_entries(path)` (a document and its chunks), `pr.entries(prefix)`,
   `pr.attributes(path)` (without refkv's declarations) and `pr.source_metadata(path)` (what refkv
   read of the node's header). `copy(pr, path, order=...)` copies an array, transposed if you ask;
-  `pr.entries("refkv_source/")` keeps the IR mirror, so that the source can be rebuilt from the
-  output; `pr.elements(path)` says which IR elements an array's chunks read. refkv makes this
+  `pr.entries("refkv_source/")` keeps the references to the source's bytes, from which a reader
+  reads what the output does not present; `pr.elements(path)` says which IR elements an array's chunks read. refkv makes this
   output the first time a plugin asks, and not at all for one that never does.
 - **The routines** of `refkv.zarrify.coding` turn a format's coding parameters into the codecs and
   data type refkv writes, by the code refkv's profiles call: `tiff_codecs(tiff_tags(parsed, i),
@@ -114,8 +114,8 @@ A notebook or a test can skip the entry point: `Layout(Bare())`.
 
 Every reference refkv writes is checked to lie within a source refkv opened.
 
-`pr.entries(...)` gives a `Written`, which carries the placement of each entry it keeps (the IR
-mirror's documents are not read at open, say). Build the output in a `Written`
+`pr.entries(...)` gives a `Written`, which carries the placement of each entry it keeps (`refkv_source/zarr.json`
+is not read at open, say). Build the output in a `Written`
 (`out = Written(); out |= pr.entries("refkv_source/")`) to keep them; a plain `dict` loses them,
 and every Zarr document in it is read at open.
 

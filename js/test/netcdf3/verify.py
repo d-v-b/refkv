@@ -4,12 +4,12 @@ Each fixtures/netcdf3/*.nc, or each netCDF3 file of a directory given (a corpus,
 conformance/zarrify/corpus_netcdf3.txt lists), is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every variable must be presented with
 the values, shape, data type, dimension names and attributes netCDF-C reads
-(python/tests/ir/netcdf3_oracle.py), and the file must be rebuilt byte for byte from the archive's
-IR mirror (refkv_source, spec/zarrify/netcdf3.md §6.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#63-the-ir-mirror>). A fixture
+(python/tests/ir/netcdf3_oracle.py), and the archive must reference the whole file under
+refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). A fixture
 named `netcdf3_reject_*` must be rejected, and so must a corpus file netCDF-C does not open. The
 fixtures netCDF-C cannot read (names that are not UTF-8, a streaming record count) are checked
-against the mirror alone.
+against the file's bytes alone.
 
 Usage: uv run python js/test/netcdf3/verify.py [<dir of .nc files>]
 """
@@ -31,8 +31,7 @@ import refkv.zarr  # noqa: E402
 from refkv.profiles import REGISTRY  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
-from verify_common import LOOPBACK_SOURCES, rejected_by_name, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, rejected_by_name, run, serve, source_problems  # noqa: E402
 
 UNREAD = {"netcdf3_unpresented.nc", "netcdf3_streaming.nc"}
 
@@ -60,7 +59,7 @@ def problems_of(path: Path, out: Path) -> tuple[list[str], str]:
             ds.set_auto_chartostring(False)
             found = problems(path, root, ds)
     arrays = sum(1 for _ in root.array_keys())
-    return found + mirror_problems(out, path), f"{arrays} arrays"
+    return found + source_problems(out, path), f"{arrays} arrays"
 
 
 def main(directory: Path, corpus: bool) -> int:

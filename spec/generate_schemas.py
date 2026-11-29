@@ -33,96 +33,32 @@ MODULES = {e["name"]: importlib.import_module(f"source_metadata.{string(e['name'
            for e in REGISTRY}
 
 
-# The IR mirror (spec/conventions.md §8
-# <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-ir-mirror>) of every
-# profile's convention (a dataset layout has none): refkv_source's source metadata, and the view
-# documents of the groups under refkv_source/tree.
-IR_PROFILES = tuple(e["name"] for e in REGISTRY if e["kind"] != "layout")
-# The store conventions, whose refkv_source holds, beside the mirror's description, members of
-# their own (`storeMirror`; spec/conventions.md §8.9
-# <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>).
-IR_STORES = tuple(e["name"] for e in REGISTRY if e["kind"] in ("store", "both"))
-MIRROR_DEFS = {
-    "mirror": {
+# The profiles whose input may be read as a store (a store, or a file read as one): their
+# refkv_source records the keys no reference names (spec/conventions.md §8
+# <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)
+READ_AS_STORES = tuple(e["name"] for e in REGISTRY if e["kind"] in ("store", "both") or e.get("store_run"))
+# The profiles whose input may be a file, whose root's source gives its size
+FILES = tuple(e["name"] for e in REGISTRY if e["kind"] in ("file", "both"))
+STORE_SOURCE_DEFS = {
+    "storeSource": {
         "type": "object",
-        "description": "refkv_source's: the IR mirror's description (spec/conventions.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#82-the-table>)",
-        "properties": {"ir": {
-            "type": "object",
-            "properties": {
-                "version": {"const": 2},
-                "size": {"type": "integer", "minimum": 0,
-                         "description": "The source's size in bytes (a store IR's: its objects' sizes, summed)"},
-                "objects": {"type": "integer", "minimum": 0,
-                            "description": "A store IR's objects (spec/conventions.md §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>);"
-                                           " a file IR has none"},
-                "elements": {"type": "integer", "minimum": 1, "description": "The elements, column runs expanded"},
-                "rows": {"type": "integer", "minimum": 1, "description": "The rows the table stores"},
-                "names": {"type": "array", "items": {"type": "string"}, "minItems": 1,
-                          "prefixItems": [{"const": ""}],
-                          "description": "The interned names, sorted; the first, \"\", is the root's (conventions §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>)"},
-                "types": {"type": "array", "items": {"type": "string"}, "minItems": 1,
-                          "prefixItems": [{"const": ""}],
-                          "description": "The interned types (§8.6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>)"},
-                "forms": {"type": "array", "items": {"type": "string"},
-                          "description": "The interned forms, each a JSON text (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)"},
-            },
-            "required": ["version", "size", "elements", "rows", "names", "types", "forms"],
-            "additionalProperties": False,
-        }},
-        "required": ["ir"],
-        "additionalProperties": False,
-    },
-    "mirrorView": {
-        "type": "object",
-        "description": "A view group's (refkv_source/tree/...): a struct's view document (spec/conventions.md §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)",
+        "description": "refkv_source's, for an input read as a store: the keys its references to the "
+                       "objects do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
         "properties": {
-            "$vz": {"const": "derived", "description": "A derived element's document"},
-            "$form": {"type": ["string", "null"],
-                      "description": "A derived element's form (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)"},
-            "$partial": {"const": True, "description": "The document stops short of the struct's children"},
-        },
-        "minProperties": 1,
-        "additionalProperties": {"$ref": "#/$defs/viewValue"},
-    },
-    "viewValue": {
-        "description": "A child's view: a JSON value, a nested document, or a $vz form",
-        "anyOf": [
-            {"type": ["string", "number", "boolean", "null", "array"]},
-            {"type": "object", "properties": {"$vz": {"enum": [
-                "alias", "group", "element", "derived", "float", "bytes", "utf16"]}},
-             "required": ["$vz"]},
-            {"type": "object"},
-        ],
-    },
-}
-
-
-# The store conventions' refkv_source (spec/conventions.md §8.9
-# <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the mirror's description
-# (a store IR's, with its objects; a SAFE zip file's, a file IR's) and the members the convention
-# keeps beside it, outside the IR, each only when it is not empty: a SAFE product's empty
-# directories and the recorded ignored keys. A convention narrows it (Zarr v2's: a store IR's, no
-# empty directories).
-STORE_MIRROR_DEFS = {
-    "storeMirror": {
-        "type": "object",
-        "description": "refkv_source's, for a store convention: the IR mirror's description "
-                       "(spec/conventions.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#82-the-table>,"
-                       " §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>),"
-                       " and the members the convention keeps beside it",
-        "properties": {
-            "ir": {"$ref": "#/$defs/mirror/properties/ir"},
             "empty_dirs": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                            "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"},
+            "empty": {"type": "array", "items": {"type": "string"}, "minItems": 1,
+                      "description": "The keys of the objects of size 0, in the order of their UTF-8 bytes"},
             "ignored": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                         "description": "The recorded keys of the listed objects that spec/zarrify.md "
                                        "§1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>"
-                                       " ignores"},
+                                       " ignores, in the order of their UTF-8 bytes"},
         },
-        "required": ["ir"],
+        "minProperties": 1,
         "additionalProperties": False,
     },
 }
+
 
 def schema(profile: str) -> dict:
     cmo = convention(profile)
@@ -132,6 +68,11 @@ def schema(profile: str) -> dict:
         {"pattern": "^[Hh][Tt][Tt][Pp][Ss]?://[^?#]*/$",
          "description": "The store URL: http or https, its path ending in /, no query or fragment"}
         if profile in STORES else {"description": "The URL of the source file"})
+    source: dict[str, object] = {"url": {"type": "string", **url}}
+    if profile in FILES:
+        source["size"] = {"type": "integer", "minimum": 0,
+                          "description":
+                              "A file input's size in bytes (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)"}
     root = {
         "type": "object",
         "description": "The root's property: the profile and version that produced the hierarchy, its source, "
@@ -139,7 +80,7 @@ def schema(profile: str) -> dict:
         "properties": {
             "profile": {"type": "string", "const": profile},
             "version": {"type": "integer", "const": PROFILES[profile][1]},
-            "source": {"type": "object", "properties": {"url": {"type": "string", **url}}, "required": ["url"],
+            "source": {"type": "object", "properties": source, "required": ["url"],
                        "additionalProperties": False},
             "layouts": {"type": "object", "minProperties": 1,
                         "additionalProperties": {"type": "string", "pattern": "^[^/]+(/[^/]+)*$"},
@@ -167,7 +108,8 @@ def schema(profile: str) -> dict:
             "additionalProperties": False,
         },
         "rootProperty": root,
-        "sourceMetadata": module.SCHEMA,
+        "sourceMetadata": ({"anyOf": [module.SCHEMA, {"$ref": "#/$defs/storeSource"}]}
+                           if profile in READ_AS_STORES else module.SCHEMA),
         "headerValue": {
             "description": "A translated header value (spec/conventions.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)",
             "anyOf": [{"type": "number"}, {"$ref": "#/$defs/text"},
@@ -179,10 +121,8 @@ def schema(profile: str) -> dict:
                                            "required": ["latin1"], "additionalProperties": False}],
         },
     }
-    if profile in IR_PROFILES:
-        defs.update(MIRROR_DEFS)
-    if profile in IR_STORES:
-        defs.update(STORE_MIRROR_DEFS)
+    if profile in READ_AS_STORES:
+        defs.update(STORE_SOURCE_DEFS)
     defs.update(getattr(module, "DEFS", {}))
     defs["nodeProperty"] = node
     return {

@@ -1,7 +1,7 @@
 {
   "source_model": "hdf5",
   "version": 1,
-  "about": "The source model of an HDF5 file (spec/zarrify/hdf5.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#8-hdf5-profile>): the elements a parser emits, which are the IMS profile's (spec/zarrify/ims.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#52-elements>), and the budgets of the walk and of the data the profile reads. The rules of the HDF5 subset are the binary layer, checked by the HDF5 reader (`hdf5/mod.rs`) where the profile reads each structure; projections read a valid IR and check nothing.",
+  "about": "The source model of an HDF5 file (spec/zarrify/hdf5.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#8-hdf5-profile>): the elements a parser emits, which are the IMS profile's (design/source-models/ims.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#elements>), and the budgets of the walk and of the data the profile reads. The rules of the HDF5 subset are the binary layer, checked by the HDF5 reader (`hdf5/mod.rs`) where the profile reads each structure; projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_objects": 131072,
@@ -16,7 +16,7 @@
   },
   "tables": {},
   "elements": {
-    "about": "The IR of an HDF5 file, as the IMS profile's (spec/zarrify/ims.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#52-elements>): objects numbered in canonical order (depth first from the root group, a group's hard links in ascending byte order of their names), then the objects no path reaches in ascending address order; the global heap collections that attributes and datasets of strings name. Bytes no element claims are gaps.",
+    "about": "The IR of an HDF5 file, as the IMS profile's (design/source-models/ims.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#elements>): objects numbered in canonical order (depth first from the root group, a group's hard links in ascending byte order of their names), then the objects no path reaches in ascending address order; the global heap collections that attributes and datasets of strings name. Bytes no element claims are gaps.",
     "superblock": {"kind": "value", "type": "{signature,version,...} (48 bytes for versions 2 and 3, 96 or 100 for 0 and 1)"},
     "superblock_extension": {"kind": "struct", "about": "the superblock extension's object header, as an object's"},
     "objects/<i>": {

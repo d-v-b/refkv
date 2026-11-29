@@ -30,11 +30,11 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member, since the hierarchy is not an image |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mp3"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mp3"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/mp3` | attribute | [`Mp3Root`](#type-mp3root) | the root's source metadata ([§5.1](#51-the-root)) |
 | `samples/zarr.json` | array | [`Mp3Array`](#type-mp3array) | the decoded samples ([§4.1](#41-the-array)) |
 | `samples/c/<q>/0` | chunk | [`Mp3Chunk`](#type-mp3chunk) | every chunk of the array, a run of audio frames ([§8.2](#82-chunks)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -42,9 +42,9 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
-metadata of [§5.1](#51-the-root) as the member `"mp3"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
+metadata of [§5.1](#51-the-root) as the member `"mp3"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
 {
@@ -253,8 +253,8 @@ The sample rate is `sample_rate` of [§5.1](#51-the-root); sample `i` is at
 The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
 is an [`Mp3Root`](#type-mp3root), an object with the members of [§5.1](#51-the-root), in that order,
 translated by [conventions §6](../conventions.md#6-source-metadata-as-json).
-Everything the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.2](#52-the-ir-mirror)), from which the file is rebuilt byte for byte.
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -324,45 +324,7 @@ Everything the file holds is on `refkv_source`, the file's **IR mirror**
 `version` to `crc_frames` are derived from the frames, so that a reader
 need not read a header; the tags' fields are there so that a reader finds
 the stream's description and the file's labels without decoding the tags.
-The ID3v2 and APE tags' items are in the mirror, not decoded.
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the MP3 **source model**) are below; nothing is left out: the
-tags, the info frame, every audio frame, and every byte between or after
-them.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types); `n` is a tag's size, `L` a
-frame's length.
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `id3v2/<k>` | struct | | the `k`-th ID3v2 tag at the start, `k` from 0: the whole tag |
-| `id3v2/<k>/header` | value | `{id:ascii[3],version:u1[2],flags:u1,size:u1[4]}` | its 10-byte header |
-| `id3v2/<k>/data` | value | `bytes[n]` | its `n` bytes of frames and padding, when `n > 0`, opaque |
-| `id3v2/<k>/footer` | value | `bytes[10]` | its footer, when it has one |
-| `info` | value | `bytes[L]` | the info frame ([§2](#2-frames)), when the stream starts with one |
-| `frames` | struct | | the audio frames: from the first's start to the last's end |
-| `frames/<j>` | data | | audio frame `j`, `j` from 0, `(offset, L)`, header included; its form's geometry is `{"samples": S, "channels": C}` (no data type: what the decoded samples are stored as is the projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), its codec `{"name": "mp3", "version": V, "sample_rate": r}`, and its recipe `[["src", 0, null]]` |
-| `id3v1` | value | `{tag:ascii[3],title:cstr[30],artist:cstr[30],album:cstr[30],year:ascii[4],comment:cstr[30],genre:u1}` | the ID3v1 tag, `(size − 128, 128)`, when there is one |
-| `ape` | value | `bytes[n]` | the APE tag, header and footer included, when there is one, opaque |
-| `gaps/<offset>` | gap | | bytes no other element claims: junk between frames, a truncated last frame, bytes after the last frame |
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows each ID3v2
-header and the ID3v1 tag; the tags' bodies, the info frame and the APE tag,
-opaque bytes, are not shown.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+The ID3v2 and APE tags' items are left in the file, not decoded.
 
 ## 6. Example
 
@@ -386,7 +348,7 @@ has this root `zarr.json`:
     "refkv_zarrified": {
       "profile": "mp3",
       "version": 0,
-      "source": {"url": "https://example.org/clip.mp3"},
+      "source": {"url": "https://example.org/clip.mp3", "size": 3168},
       "mp3": {
         "version": "MPEG-2",
         "layer": 3,
@@ -433,11 +395,11 @@ This section is informative.
   alone drops `delay + 529` samples at the start (529 being a decoder's own
   delay) and `padding − 529` at the end, as players do.
 - **The tags' items.** An ID3v2 tag's frames (title, artist, cover art,
-  lyrics) and an APE tag's items are kept whole in the mirror and not
+  lyrics) and an APE tag's items are left in the file and not
   decoded; `id3v1` is, as it is fixed-width.
 - **Per-frame values.** The bitrate, padding and channel mode of each
   frame, and the seek table of a Xing tag, are in the frames and the info
-  frame in the mirror, not in the root.
+  frame in the file, not in the root.
 - **The decoder.** Which decoder, and whether it uses the gapless
   information or the seek table, is the reader's choice; the convention
   says what the samples are, to the accuracy the standards allow.
@@ -525,8 +487,7 @@ as decoders do; a frame found after junk (or the first) needs the next
 frame to agree with it, so that a sync in junk is not a frame; a parameter
 change is only taken for one when two frames of the new parameters follow
 each other; and trailing junk, a truncated last frame and a tag the
-convention does not know are bytes between or after frames, kept as gaps
-([the convention §5.3](#53-elements)).
+convention does not know are bytes between or after frames.
 
 ### 8.2 Chunks
 
@@ -563,10 +524,10 @@ chunk and no extra reads. The bytes between frames are in no range
 ([conventions §10](../conventions.md#10-coded-streams) says why).
 
 The ranges lie within the file (frames are found within `[A, E)`). The
-output has no data sources: its source table is source 0 alone.
-`refkv_source` is the IR mirror ([the convention §5.2](#52-the-ir-mirror)). The archive
+output has no data sources: its source table is source 0 alone. The archive
 has no other entries than the root's and the array's `zarr.json`, the
-array's chunks, and the mirror's.
+array's chunks, and the reference to the file's bytes, `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 8.3 Summary
 
@@ -615,7 +576,7 @@ shape, chunks and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON
 | `id3v1` | the ID3v1 tag's fields, an [`Mp3Id3v1`](#type-mp3id3v1), or null |
 | `ape` | the APE tag's, an [`Mp3Ape`](#type-mp3ape), or null |
 | `stray_bytes` | the bytes between the ID3v2 tags and the trailing tags that are in no frame |
-| `elements` | the ids of IR elements ([§5.3](#53-elements)) by name: `frames`, the first audio frame's `data` element, which the others follow; `info`, the info frame's value, and `id3v1`, the ID3v1 tag's, each null when the file has none |
+| `elements` | the ids of IR elements ([design/source-models/mp3.md](../../design/source-models/mp3.md)) by name: `frames`, the first audio frame's `data` element, which the others follow; `info`, the info frame's value, and `id3v1`, the ID3v1 tag's, each null when the file has none |
 
 The root's source metadata of [§5.1](#51-the-root) follows from the description: `bitrate_mode`
 and `bitrate_kbps` from `kbps`, `samples` and `duration` from `frames`, `samples_per_frame` and

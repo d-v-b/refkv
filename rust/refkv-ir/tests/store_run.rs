@@ -171,15 +171,66 @@ fn a_listing_the_ir_cannot_hold_is_refused() {
     assert_eq!(e, Error::rejected("key \"a/./b\" has an empty, . or .. segment"));
 }
 
+/// A store IR of the objects `a` (4 bytes) and `e` (empty).
+fn two_objects() -> Ir {
+    let mut ir = Ir::new_store();
+    ir.listing(&[("a".to_string(), 4), ("e".to_string(), 0)]).unwrap();
+    refkv_ir::check::finish(&mut ir).unwrap();
+    ir
+}
+
+/// `refkv_source`'s source metadata, under `profile`, of `out`.
+fn recorded(out: &refkv_ir::out::Out, profile: &str) -> J {
+    let e = out.entries.iter().find(|e| e.0 == "refkv_source/zarr.json").expect("no refkv_source/zarr.json");
+    serde_json::from_slice::<J>(&e.1).unwrap()["attributes"]["refkv_zarrified"][profile].clone()
+}
+
+/// The source's bytes of a store IR (`source::write`): each object that is not empty, which no
+/// other entry references whole, under `refkv_source/objects/`; and on `refkv_source`, whatever
+/// the profile, the description's empty directories, the empty objects' keys and the description's
+/// ignored keys, in byte order. Nothing is recorded when there is nothing to record.
 #[test]
-fn a_member_of_the_facts_the_profile_does_not_keep_is_refused() {
-    // dropping it would lose the keys: Zarr v2, N5 and OME-Zarr keep no empty directories, and
-    // a file format's convention no ignored keys
-    for (profile, member) in [("zarr2", "empty_dirs"), ("n5", "empty_dirs"), ("ome-zarr", "empty_dirs"),
-                              ("tiff", "ignored")] {
-        let mut out = refkv_ir::out::Out::default();
-        let facts = json!({ member: ["a/"] });
-        let e = refkv_ir::project::store::record_ignored(&mut out, &facts, profile).unwrap_err();
-        assert!(e.to_string().contains(member), "{e}");
+fn the_source_s_objects_and_unreferenced_keys_are_recorded_under_any_profile() {
+    let ir = two_objects();
+    for profile in ["zarr2", "n5", "tiff"] {
+        let mut out = refkv_ir::out::Out::new("https://example.org/s/");
+        refkv_ir::source::write(&mut out, &ir, &json!({"empty_dirs": ["d/"], "ignored": ["z", "b"]}), profile).unwrap();
+        assert_eq!(out.refs, vec![("refkv_source/objects/a".to_string(), vec![refkv_ir::out::Part::Obj("a".into(), 0, 4)])]);
+        let own = recorded(&out, profile);
+        assert_eq!((&own["empty_dirs"], &own["empty"], &own["ignored"]), (&json!(["d/"]), &json!(["e"]), &json!(["b", "z"])), "{profile}");
     }
+    // an object another entry references whole has no reference of its own
+    let mut out = refkv_ir::out::Out::new("https://example.org/s/");
+    out.refs("a", vec![refkv_ir::out::Part::Obj("a".into(), 0, 4)]);
+    refkv_ir::source::write(&mut out, &ir, &json!({}), "zarr2").unwrap();
+    assert_eq!(out.refs.len(), 1);
+    assert_eq!(recorded(&out, "zarr2"), json!({"empty": ["e"]}));
+    // a store of no empty object, and a description of no keys: no refkv_source/zarr.json
+    let mut ir = Ir::new_store();
+    ir.listing(&[("a".to_string(), 4)]).unwrap();
+    refkv_ir::check::finish(&mut ir).unwrap();
+    let mut out = refkv_ir::out::Out::new("https://example.org/s/");
+    refkv_ir::source::write(&mut out, &ir, &json!({}), "zarr2").unwrap();
+    assert!(out.entries.is_empty());
+}
+
+/// An object whose key under `refkv_source/objects/` another entry holds with other bytes is
+/// refused: two references at one key.
+#[test]
+fn an_object_whose_key_is_taken_is_refused() {
+    let mut out = refkv_ir::out::Out::new("https://example.org/s/");
+    out.refs("refkv_source/objects/a", vec![refkv_ir::out::Part::Obj("a".into(), 0, 2)]);
+    let e = refkv_ir::source::write(&mut out, &two_objects(), &json!({}), "zarr2").unwrap_err();
+    assert_eq!(e, Error::internal("refkv_source/objects/a is taken by another reference"));
+}
+
+/// A member `refkv_source`'s source metadata already has, from the projection, is refused rather
+/// than overwritten.
+#[test]
+fn a_member_refkv_source_already_has_is_refused() {
+    let mut out = refkv_ir::out::Out::new("https://example.org/s/");
+    let doc = json!({"zarr_format": 3, "node_type": "group", "attributes": {"refkv_zarrified": {"zarr2": {"empty": ["x"]}}}});
+    out.json("refkv_source/zarr.json", &doc);
+    let e = refkv_ir::source::write(&mut out, &two_objects(), &json!({}), "zarr2").unwrap_err();
+    assert_eq!(e, Error::internal("refkv_source/zarr.json already has the member empty"));
 }

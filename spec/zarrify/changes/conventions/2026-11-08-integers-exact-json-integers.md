@@ -6,5 +6,5 @@ declares, or, where the format declares none, a range the convention sets and sa
 ([§6](../../../conventions.md#6-source-metadata-as-json)). The view of the IR mirror shows an
 integer so too, and has no `{"$vz": "int"}` form; an integer shown so is shorter, so a document
 of the view may hold more of its children within its budget
-([§8.7](../../../conventions.md#87-the-view)). Every output with an integer past 2^53 − 1 in its
+([§8.7](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#87-the-view)). Every output with an integer past 2^53 − 1 in its
 source metadata or its mirror's view changes.

@@ -1,6 +1,6 @@
-"""The host's side of a store run (rust/refkv-ir/src/store.rs; conventions §8.9
-<https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the I/O of a store
-input that the Rust core parses, projects and mirrors.
+"""The host's side of a store run (rust/refkv-ir/src/store.rs; design/IR.md §4
+<https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the I/O of a store
+input that the Rust core parses and projects.
 
 The core is sans-IO. The host lists the store and reads its objects through the store readers
 of `refkv.host` (`HttpStore`: S3 `ListObjectsV2` and range requests, every request
@@ -324,8 +324,8 @@ class StoreParse:
             self.ir: _core.Ir = run.parse()
         except _core.Rejected as e:
             raise Rejected(str(e), format=self.profile) from None
-        # what makes the IR mirror alone, with the keys and directories the listing ignored
-        self.mirrored: _core.Mirror = run.mirror()
+        # what makes the references to the store's objects, with the keys no reference names
+        self.source: _core.SourceEntries = run.source()
         # the input as its format's own class gives it, for that format's routines
         # (`refkv.build.routines`); None for a format that has none
         self.view: object | None = run.view()
@@ -336,12 +336,13 @@ class StoreParse:
         # how the run's parser and projection cut the store's arrays, given at its start
         self.chunking: _core.Chunking = run.chunking
 
-    def output(self, mirror: bool = True, checksums: bool = False, written: bool = True) -> StoreIrOutput:
-        """The built-in output: the format's projection and, with `mirror`, the mirror, sealed as
+    def output(self, checksums: bool = False, written: bool = True) -> StoreIrOutput:
+        """The built-in output: the format's projection and the references to the store's
+        objects under refkv_source, sealed as
         `run_store_async` says. It blocks, on a listing of millions of objects for long: call it
         on a thread."""
         try:
-            t = self._run.project(self.url, mirror, bool(checksums) and written)
+            t = self._run.project(self.url, bool(checksums) and written)
         except _core.Rejected as e:
             raise Rejected(str(e), format=self.profile) from None
         out = from_rust(t, self.sizes)
@@ -379,15 +380,14 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
     return await asyncio.to_thread(StoreParse, run, fmt, store.url, getattr(store, "requests", 0))
 
 
-async def run_store_async(store: Store, fmt: str = "zarr2", mirror: bool = True, checksums: bool = False,
+async def run_store_async(store: Store, fmt: str = "zarr2", checksums: bool = False,
                           written: bool = True, *, scope: Sequence[str] | None = None,
                           chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
     """(output, IR, run counts) of the listed `store`, parsed by the core's store format `fmt`:
     the keys its listing ignores given to the run (the recorded ignored keys, which the
     projection records, and the empty `d/` keys, a SAFE directory's directories), its objects
     read at most `store.workers` at a time, and the summary's `listingRequests` the store's
-    requests. With `mirror` false the output has no `refkv_source` mirror, and so no record of
-    the ignored keys either. A rejection names `fmt` (`Rejected.format`), or, for one of the
+    requests. A rejection names `fmt` (`Rejected.format`), or, for one of the
     output's checks, the profile the run decided (`ome-zarr` once the 0.4 test passed). The output
     is sealed for ranges that carry checksums when `checksums` and `written` (the output is written
     as it is, not only built from: `refkv._core.Failed` for a payload over the limit only with
@@ -396,27 +396,26 @@ async def run_store_async(store: Store, fmt: str = "zarr2", mirror: bool = True,
     it. The calls that block (the core's, on a listing of millions of objects) run on a thread.
     This is `parse_store_async` (with `chunking`), then `StoreParse.output`."""
     parsed = await parse_store_async(store, fmt, scope=scope, chunking=chunking)
-    out = await asyncio.to_thread(parsed.output, mirror, checksums, written)
+    out = await asyncio.to_thread(parsed.output, checksums, written)
     return out, parsed.ir, parsed.stats
 
 
-def run_store(store: Store, fmt: str = "zarr2", mirror: bool = True, checksums: bool = False,
+def run_store(store: Store, fmt: str = "zarr2", checksums: bool = False,
               written: bool = True, *, chunking: _core.Chunking | None = None,
               ) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
     """`run_store_async`, the caller's thread waiting for it (`refkv._sync.run`)."""
-    return _sync.run(run_store_async(store, fmt, mirror, checksums, written, chunking=chunking))
+    return _sync.run(run_store_async(store, fmt, checksums, written, chunking=chunking))
 
 
-def zarrify_store(location: str, url: str | None = None, fmt: str = "zarr2", mirror: bool = True,
+def zarrify_store(location: str, url: str | None = None, fmt: str = "zarr2",
                   policy: Policy | None = None, workers: int | None = None,
                   opener: Opener | None = None,
                   chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
     """(output, IR, run counts) of the store at `location` (an http(s) store URL, listed and
     read under `policy`, or a local directory served at `url`), parsed by the core's store
-    format `fmt`, as `run_store` (`mirror` false: no mirror, and no record of the ignored keys;
-    `chunking` is `parse_store_async`'s)."""
+    format `fmt`, as `run_store` (`chunking` is `parse_store_async`'s)."""
     store = open_store(location, url, policy=policy, opener=opener, workers=WORKERS if workers is None else workers)
     try:
-        return run_store(store, fmt, mirror, chunking=chunking)
+        return run_store(store, fmt, chunking=chunking)
     finally:
         store.close()

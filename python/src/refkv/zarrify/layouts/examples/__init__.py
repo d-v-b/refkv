@@ -6,7 +6,7 @@ refkv.example.bare`). Each module imports only the standard library and refkv's 
 user can copy one into a package of their own, rename it, and change it. They are examples, not
 refkv's layouts: refkv's conventions do not specify their output.
 
-- `bare`: refkv's image layout with none of refkv's declarations and no mirror.
+- `bare`: refkv's image layout with none of refkv's declarations and no `refkv_source`.
 - `ome_zarr_06`: an OME-Zarr 0.6 draft image of a TIFF (NDPI, QPTIFF, IMS) or of HDF5 datasets.
 - `tiff_pages`: every main-chain IFD of a TIFF, with its SubIFDs as its pyramid, from the IR.
 - `hdf5_rechunk`: contiguous HDF5 datasets re-tiled into chunks of a shape the options give.

@@ -28,7 +28,7 @@ fn interleaved(format: Format, data: &[u8], chunkings: &[Chunking]) -> Vec<Out> 
                         run.complete(i, Some(parts), 0.0).unwrap();
                     }
                 }
-                None => outs[k] = Some(slot.take().unwrap().into_output("https://data.test/f", true, false).unwrap()),
+                None => outs[k] = Some(slot.take().unwrap().into_output("https://data.test/f", false).unwrap()),
             }
         }
     }

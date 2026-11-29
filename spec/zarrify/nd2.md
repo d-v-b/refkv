@@ -36,14 +36,14 @@ per position ([§4.3](#43-output)):
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`CollectionRoot`](../conventions.md#type-collectionroot) | the root, which declares the convention ([§1](#1-declaration)) |
 | `zarr.json#/attributes/ome` | attribute | object | `{"version": "0.5", "bioformats2raw.layout": 3}`: there is always at least one position |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"nd2"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"nd2"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/nd2` | attribute | [`Nd2Root`](#type-nd2root) | the root's source metadata ([§5](#5-source-metadata)) |
 | `OME/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`SeriesGroup`](../conventions.md#type-seriesgroup) | one series per position (one if there is no position loop) |
 | `<p>/zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | position `p`'s image; it does not declare the convention |
 | `<p>/zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: the name `"position <p>"`, one level, the array `0`, with the scales, units and translation of [§4.3](#43-output), and `omero` |
 | `<p>/0/zarr.json` | array | [`Nd2Array`](#type-nd2array) | the frames at position `p` ([§4.3](#43-output)) |
 | `<p>/0/c/<coords>` | chunk | [`Nd2FrameChunk`](#type-nd2framechunk) | a frame, or one row block of it ([§4.3](#43-output), [§7.4](#74-chunk-references)); absent for a missing frame |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s; the convention has no arrays of its own there |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention has no arrays of its own under `refkv_source` |
 
 | placeholder | value |
 |---|---|
@@ -52,9 +52,9 @@ per position ([§4.3](#43-output)):
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the source
-metadata of [§5](#5-source-metadata) as the member `"nd2"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the source
+metadata of [§5](#5-source-metadata) as the member `"nd2"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
 {
@@ -264,8 +264,8 @@ counts (1 if there are none), which MUST be at most 2^53 − 1. Frame `f`'s coor
 index over the loops in list order (the last loop fastest). Frame `f` is the
 chunk named `ImageDataSeq|<f>!` (`f` in decimal, without leading zeros); a
 frame absent from the chunk map is missing (no entry). The image ignores
-other chunk names, and frames with `f ≥ N`; the source metadata keeps them
-([§5.3](#53-elements)).
+other chunk names, and frames with `f ≥ N`; the file's bytes keep them
+([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 4.2 Channels
 
@@ -363,8 +363,8 @@ does not list is missing: its chunks are absent (the fill value).
 ## 5. Source metadata
 
 The root's source metadata `S` is `{"signature": T, "chunks": {...}}`.
-Everything the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.2](#52-the-ir-mirror)), from which it is rebuilt byte for byte.
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 <a id="type-nd2root"></a>**`Nd2Root`**, the root's `S`:
 
@@ -409,7 +409,7 @@ A chunk that decodes is a member, named by its name, of the root's
 `CustomData|ExperimentEventsV1_0!`), the picture metadata of frames after
 the first (`ImageMetadataSeqLV|<n>!`, where `<n>` is decimal digits whose
 value as an integer is at least 1, leading zeros allowed), and every chunk
-whose JSON is larger than 16384 bytes, which are in the mirror only.
+whose JSON is larger than 16384 bytes, which are in the file's bytes only.
 
 <a id="type-nd2chunks"></a>**`Nd2Chunks`**, the root's `chunks`:
 
@@ -421,7 +421,7 @@ whose JSON is larger than 16384 bytes, which are in the mirror only.
 size below) is larger than 65536 bytes, the chunk of the root with the
 largest member (the size of its name as a JSON string, plus 1, plus the
 size of its JSON), and of members of equal size the first in map order,
-leaves it (it is in the mirror only). The members of `chunks` are in map
+leaves it (it is in the file's bytes only). The members of `chunks` are in map
 order, and its size counts 2 for the braces, each member's size, and 1
 between members. Since each LV record, and each byte of a byte array, is at
 least one byte of its chunk's JSON, a producer may stop decoding a chunk's
@@ -434,7 +434,7 @@ whitespace: numbers in the form of ECMAScript's `Number::toString` (`1`,
 `\f`, `\n`, `\r`, `\t`, and `\u00XX` for the other code points below
 U+0020).
 
-A chunk that does not decode is in the mirror as bytes ([§5.3](#53-elements)).
+A chunk that does not decode is in the file's bytes only.
 
 **Budget.** The chunks above share a budget of 2^26 bytes (64 MiB), in the
 order above. A chunk is **tried** when its `d`, added to the bytes charged
@@ -446,7 +446,7 @@ not inflate within the limit (the stream is invalid, does not end, is
 followed by other bytes, or inflates past the limit), the most it could
 have inflated to: `1032 × d` bytes (deflate makes at most 1032 bytes of each
 byte), capped at the limit. A chunk that is not tried, or that does not
-decode, is in the mirror as bytes.
+decode, is in the file's bytes only.
 
 **The lossless test.** A chunk's data passes when it decodes as a lite
 variant ([§2.2](#22-lite-variant)) and its JSON keeps every byte of it, up to **layout**: what a
@@ -463,7 +463,7 @@ inflates to. Every record, at every depth, MUST then be canonical:
 | a level (type 11) of `c` records | the `8c` bytes it skips are all zero, or are an **offset table**: `c` little-endian `u64`s that are the offsets of its records from the start of the level record (its type byte), each record's exactly once, in any order. The table is an index of the records' positions: layout, and its order is not kept. (Nikon's writer orders it by the records' names compared by their UTF-16 code units, and records of equal names in no order a reader can tell.) |
 
 A reader rebuilds such a chunk's bytes from its JSON, up to layout, given
-the record type of each scalar (which the JSON does not keep; the mirror does): it writes each
+the record type of each scalar (which the JSON does not keep; the file's bytes do): it writes each
 level's skipped bytes as zero or as an offset table in any valid order (in
 name order to match Nikon's writer for distinct names), and compresses the
 chunk or not.
@@ -544,78 +544,6 @@ mismatched or missing end tag, a tag after the `variant` element's end,
 a document element other than `variant`, a `variant` element with a
 `value` attribute, or an element nested more than 100 deep (the `variant`
 element is at depth 0, its children at depth 1).
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the ND2 **source model**) are below; nothing is left out: every
-chunk, the chunk map, frames beyond the image, padding and dead space.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)); `<i>`, `<f>` are decimal name
-indexes. Every chunk struct holds `header`
-(`{magic:<u4,name_length:<u4,data_length:<u8}`) and `name` (`bytes[n]`).
-
-| path | kind | type | what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, extent `(0, size)` |
-| `signature` | struct | | the signature chunk: `header`, `name` (`ascii[32]`), `data` (`ascii[64]`) |
-| `map` | struct | | the chunk map: `header`, `name`, `records/<i>` (`{name:bytes[k],offset:<u8,size:<u8}`), `end` (`bytes[32]`), `rest` |
-| `tail` | value | `{signature:ascii[32],offset:<u8}` | the file's last 40 bytes |
-| `chunks/<name>` | struct | | each chunk of the map (its name's last record) that is not a frame, in map order, named (below) by its name read as text ([conventions §6](../conventions.md#6-source-metadata-as-json)) |
-| `chunks/<name>/lv` | struct or derived | | a chunk that decodes as a lite variant ([§5.1](#51-decoded-chunks)): its records in the source, or, for a compressed record (derived, transform `nd2-lv-zlib`, its inflated size in its form), in its inflated bytes |
-| `chunks/<name>/xml` | derived | | an XML variant (transform `xml-variant`): its elements as structs, its `value` attributes as values of type `xml:<runtype>` |
-| `chunks/<name>/data` | value | `bytes[d]` | a chunk that does not decode |
-| an LV scalar | value | `{lv:u1,k:u1,name:bytes[2k],v:T}` | named (below) by the record's name as JSON ([§5.1](#51-decoded-chunks)); `T` its value's type (`u1` bool, `<i4`, `<u4`, `<u8`, `<f8`, `utf16[n]` string, `{n:<u8,v:bytes[n]}` byte array) |
-| an LV level | struct | | named as a scalar is; `header` (`{lv:u1,k:u1,name:bytes[2k],count:<u4,length:<u8}`), its records, and `table` (`bytes[8c]`, the bytes it skips) |
-| an XML element | struct or value | `xml:<runtype>` or `xml` | under `chunks/<name>/xml`, named (below) by its tag: an element with a `value` attribute is a value (its attribute's text), any other a struct of its child elements |
-| `frames/<f>` | struct | | each chunk `ImageDataSeq\|<f>!`: `header`, `name`, and for a placed frame ([§4.1](#41-frames)) `timestamp` (`<f8`), `pixels` (data: the frame's pixels, row padding included, with the form below) and `trailing` (`bytes`, data after the pixels), else `data` (`bytes[d]`) |
-| `gaps/<offset>` | gap | | name padding, replaced map records and any other bytes no element claims |
-
-A chunk whose bytes an earlier element claims is an alias of it.
-
-**The form of `pixels`.** With `R = uiWidth × uiComp × uiBpcInMemory / 8`, it is
-`{"geometry":{"shape":[uiHeight,uiWidth,uiComp],"bits":uiBpcInMemory},"codec":{"compression":"zlib"},"recipe":P}`
-for a compressed frame and the same without `codec` for an uncompressed one, in the file's terms:
-the data type and codecs of [§4.3](#43-output) are the projection's
-([conventions §8.5](../conventions.md#85-forms-and-recipes)). `P` is
-
-| frame | `P` |
-|---|---|
-| compressed | `[["src",0,d − 8]]`, `d` its chunk's data length |
-| uncompressed, `uiWidthBytes = R` | `[["src",0,uiHeight × R]]` |
-| uncompressed, padded rows | `[["rows",0,uiWidthBytes,R,uiHeight]]` ([conventions §8.5](../conventions.md#85-forms-and-recipes)) |
-
-The recipe describes the whole frame, whatever row blocks its chunks are ([§7.3](#73-frames)).
-An uncompressed frame's `pixels` has the extent of its `uiHeight × uiWidthBytes` bytes, or of those
-that lie within the file.
-
-**Names.** The chunks under `chunks`, the records of a decoded chunk or of a
-level, and the child elements of an XML element take their names from the
-source, which may be empty (a list's members), repeat (an object with a
-repeated name; chunk names that read alike), or hold `/`; they are named so
-that [conventions §8.1](../conventions.md#81-elements)'s rules hold. Among such siblings, in the source's
-order (map order for chunks, record order for records, document order for
-elements), one whose
-text `t` is not empty, holds no `/` or `~`, is not `header` or `table` (in
-an LV level, whose own children have those names) and is the first of its
-siblings with text `t` is named `t`, with no name index. Any other is named
-`t` with each `%`, `/` and `~` percent-encoded (`%25`, `%2F`, `%7E`) and
-then `~`, with the number of earlier siblings of text `t` as its name index.
-So the members of a list are `~0`, `~1`, …, the second record named
-`uiWidth` in a level is `uiWidth~1`, and a chunk `CustomData|a/b!` is
-`CustomData|a%2Fb!~0`. The rule is reversible: a name that ends in `~` and
-has an index is a text so encoded, any other is its text. The records' own
-names are in their `name` fields (and the chunks' in their `name` values),
-so the rule loses nothing.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -699,9 +627,6 @@ channels:
   }
 }
 ```
-
-Its `refkv_source` is the IR mirror ([§5.2](#52-the-ir-mirror)), whose elements hold every chunk,
-the frames' timestamps (`frames/<f>/timestamp`) among them.
 
 # Part 2. The profile
 
@@ -841,4 +766,4 @@ a JSON object:
 | `attributes` | `SLxImageAttributes`'s members as [§3](#3-metadata) reads them (`uiWidth`, `uiHeight`, `uiWidthBytes`, `uiComp`, `uiBpcInMemory`, `uiBpcSignificant`, `eCompression`, `uiTileWidth`, `uiTileHeight`), an absent member at its default; an integer exactly, a number as a number |
 | `loops` | the experiment's loops, flattened by [§3](#3-metadata)'s rules (none without `SLxExperiment`): each `kind` (`t`, `z` or `p`), `count` and `depth`, and a time loop's `period` (ms), a z loop's `step` (µm) and `flip` (whether `dZStep` is negative), or a position loop's `stage`, each valid point's `[dPosX, dPosY]` (µm), an absent coordinate null |
 | `picture` | `SLxPictureMetadata`'s members as [§3](#3-metadata) reads them (`bCalibrated`, `dCalibration`, `dAspect`, `dStgLgCT11` to `dStgLgCT22`, `dXPos`, `dYPos`, `sPicturePlanes`), an absent member at its default or null without one, `sPicturePlanes` `{}` where absent; of its planes, `uiCount` and `sPlaneNew`, plane `a<i>` for each `i` below `uiCount` the file has, with `sDescription`, `uiColor` (modulo 2^32) and `uiCompCount`; null where the chunk or the member is absent |
-| `chunks` | the chunks the IR holds decoded for the source metadata ([§5.1](#51-decoded-chunks)), in the chunk map's order: each `name` (text, [conventions §6](../conventions.md#6-source-metadata-as-json)), `element`, the IR element of its decoding (`lv` or `xml`, [§5.3](#53-elements)), and `records`, the LV records and byte-array bytes its decoding spent (0 for an XML variant) |
+| `chunks` | the chunks the IR holds decoded for the source metadata ([§5.1](#51-decoded-chunks)), in the chunk map's order: each `name` (text, [conventions §6](../conventions.md#6-source-metadata-as-json)), `element`, the IR element of its decoding (`lv` or `xml`, [design/source-models/nd2.md](../../design/source-models/nd2.md#elements)), and `records`, the LV records and byte-array bytes its decoding spent (0 for an XML variant) |

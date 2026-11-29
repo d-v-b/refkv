@@ -26,7 +26,7 @@ under this convention, and the profile rejects it.
 Every convention is held to reconstruction and efficiency (conventions, introduction). For
 LIF this means: every block the file holds (the XML header, every memory block with its ID and
 data, those of no image included) and the bytes after the last block can be rebuilt from the
-hierarchy, byte for byte (its IR mirror, [§5.3](#53-the-ir-mirror)); each image's elements of
+hierarchy, byte for byte (it references the source's bytes, [conventions §8](../conventions.md#8-the-sources-bytes)); each image's elements of
 the XML, its dimensions and channels, are on its group as JSON; and no document grows with the
 number of planes: an image's documents grow with its dimensions and channels only, which the
 profile bounds ([the profile §7.3](#73-rejection)).
@@ -43,7 +43,7 @@ series each:
 | `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`CollectionRoot`](../conventions.md#type-collectionroot) | the root ([§4.1](#41-the-hierarchy)) |
 | `zarr.json#/attributes/ome` | attribute | `{"version": "0.5", "bioformats2raw.layout": 3}` | when the file has a series; absent for a file without images (only folders, or FLIM data), which then has no `OME` group |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"lif"`, `version` `0`, `source.url` the file's URL, or a project's named document's object URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"lif"`, `version` `0`, `source.url` the file's URL, or a project's named document's object URL; `source.size` a file's size, not a project's |
 | `zarr.json#/attributes/refkv_zarrified/lif` | attribute | [`LifRoot`](#type-lifroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `OME/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`SeriesGroup`](../conventions.md#type-seriesgroup) | when the file has a series: `series` `"0"`, `"1"`, ..., one per series |
 | `<s>/zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | series `s` ([§4.2](#42-images)) |
@@ -53,7 +53,9 @@ series each:
 | `<s>/zarr.json#/attributes/refkv_zarrified/lif` | attribute | [`LifImage`](#type-lifimage) | the series' source metadata ([§5.2](#52-the-images)) |
 | `<s>/0/zarr.json` | array | [`LifArray`](#type-lifarray) | the series' array ([§4.3](#43-image-arrays)); attributes `{}` |
 | `<s>/0/c/<coords>` | chunk | [`LifChunk`](#type-lifchunk) | a band of a plane ([§4.3](#43-image-arrays)); every chunk is present |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.3](#53-the-ir-mirror)): its elements are [§5.4](#54-elements)'s; the convention writes no arrays of its own under it (a LAS X project's LOFs that no image's chunks reference are chunks under `refkv_source/objects/`, [§8.2](#82-the-siblings)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of a LAS X project ([§8](#8-las-x-documents)), when it has source metadata: `{"empty": E, "ignored": I}`, each member only when not empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention writes no arrays of its own under `refkv_source` |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a LIF, LOF or LIFEXT file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of a LAS X project, each document and LOF read ([§8.2](#82-the-siblings)) whose size is not 0, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -62,9 +64,10 @@ series each:
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with the source metadata of
-[§5.1](#51-the-root) as the member `"lif"`. Its CMO is:
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with the source metadata of
+[§5.1](#51-the-root) as the member `"lif"`, and so does `refkv_source` when it has source metadata,
+of a LAS X project ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -144,7 +147,7 @@ The **elements** are the elements named `Element` in the root's subtree, in docu
 the file's own, its folders, and its images. An **image** is an element with a path
 `Data/Image`; the images are numbered `k` from 0 in document order. An element with no image,
 such as a folder, or FLIM data (`Data/SingleMoleculeDetection`), has no layout: its memory
-block is kept as bytes ([§5.4](#54-elements)).
+block is in the file's bytes only ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 An image's **path** is the attribute `Name` of each element from the file's own element to the
 image, in that order (an element without one: `null`). Its memory block is named by the
@@ -228,7 +231,7 @@ The XML is read as [§2.2](#22-the-xml-header) says, with [§2.3](#23-images) an
 elements, so its image's path is `[null]`, and it has no `Name` or `UniqueID`.
 
 A LOF of no image is accepted. LAS X writes one beside a frame image, of a `SimpleListInMemory`:
-its output is the root and `refkv_source`.
+its output is the root and `refkv_source/file`.
 
 ### 2.6 LIFEXT files
 
@@ -323,11 +326,11 @@ The nodes, whose entries are listed in [Layout](#layout):
 | `zarr.json` | always | the root group, declaring the convention ([§1](#1-declaration)). When the file has a series (below), its attributes have `"ome": {"version": "0.5", "bioformats2raw.layout": 3}` |
 | `OME/zarr.json` | the file has a series | a group with `{"ome": {"version": "0.5", "series": ["0", "1", ...]}}`, one per series |
 | `<s>/zarr.json` and its array `<s>/0` | for each series | series `s`, an image ([§4.2](#42-images), [§4.3](#43-image-arrays)) |
-| `refkv_source` | always | the source metadata ([§5](#5-source-metadata)) |
+| `refkv_source/zarr.json` | a LAS X project's source metadata node has a member | `{"empty": E, "ignored": I}` ([conventions §8](../conventions.md#8-the-sources-bytes)) |
 
 The **series** are the fields of the images, numbered from 0: image 0's fields in order, then
 image 1's, and so on. A file without images (only folders, or FLIM data) is accepted: its
-output is the root and `refkv_source`.
+output is the root and `refkv_source/file`.
 
 ### 4.2 Images
 
@@ -440,7 +443,8 @@ or shows the merged image.
 | `document` | string | required | the key of the document that describes it |
 | `reason` | string | required | why, naming the entries of its `Memory` |
 
-Everything else is on the images and on `refkv_source`.
+Everything else is on the images, or in the source's bytes, which the hierarchy references under
+`refkv_source` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ### 5.2 The images
 
@@ -478,41 +482,8 @@ dimensions' `DimID`s, as text, in the order of the field dimensions `d_1, …, d
 | each field dimension's `DimID`, in decimal | integer | required | the field's index along that dimension, from 0 |
 
 The rest of the XML header (the experiment, the hardware settings, time stamps, LUTs and every
-other attachment) is in the IR mirror, with every byte of the file.
-
-### 5.3 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)). The IR's elements (the LIF **source
-model**) are below; nothing is left out: the XML header, every memory block (an image's or not,
-of size 0 or not) and the tail.
-
-### 5.4 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)); `<i>` is a decimal name index.
-
-| path | kind | type | what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, extent `(0, size)` |
-| `header` | struct | | the header block |
-| `header/fields` | value | `{test:<u4,length:<u4,magic:u1,characters:<u4}` | its fixed part |
-| `header/xml` | value | `utf16[2c]` | the XML header, when `c > 0` |
-| `versions` | value | `{magic:u1,version:<u4,magic2:u1,version2:<u4}` | a LOF's version fields ([§2.5](#25-leica-object-files)) |
-| `blocks/<i>` | struct | | memory block `i` ([§2.1](#21-blocks), and a LOF's one, `i` = 0) |
-| `blocks/<i>/fields` | value | `{test:<u4,length:<u4,magic:u1,size:<u4,magic2:u1,characters:<u4}` (a LIF file of version 1), or with `size:<u8` (a LIF file of version 2, a LIFEXT file); `{magic:u1,size:<u8}` (a LOF) | its fixed part |
-| `blocks/<i>/id` | value | `utf16[2m]` | its ID, when `m > 0` |
-| `blocks/<i>/data` | data | | an image's block's data, when `D > 0`: form `{"geometry": {"image": k}, "codec": {"endian": "little"}, "recipe": [["src", 0, null]]}` |
-| `blocks/<i>/data` | value | `bytes[D]` | any other block's data, when `D > 0` |
-| `description` | struct | | a LOF's XML block |
-| `description/fields` | value | `{test:<u4,length:<u4,magic:u1,characters:<u4}` | its fixed part |
-| `description/xml` | value | `utf16[2c]` | its XML, when `c > 0` |
-| `tail` | value | `bytes[n]` | the tail, when not empty |
-
-### 5.5 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+other attachment) is in the source's bytes, which the hierarchy references at `refkv_source/file`,
+or, of a LAS X project, its objects' under `refkv_source/objects/` ([conventions §8](../conventions.md#8-the-sources-bytes)).
 
 ## 6. Example
 
@@ -528,7 +499,7 @@ root:
   "attributes": {
     "ome": {"version": "0.5", "bioformats2raw.layout": 3},
     "zarr_conventions": ["(the CMO of §1)"],
-    "refkv_zarrified": {"profile": "lif", "version": 0, "source": {"url": "https://example.org/g.lif"}, "lif": {"version": 2}}
+    "refkv_zarrified": {"profile": "lif", "version": 0, "source": {"url": "https://example.org/g.lif", "size": 4523}, "lif": {"version": 2}}
   }
 }
 ```
@@ -651,8 +622,8 @@ rejects, and neither does what only the source metadata reads.
 | planes of an image | `2^22 + 4 ×` the file's size | its chunks, before they are listed |
 
 The walk stops at 2^20 blocks without rejecting. Every document is then bounded: the root's by
-its one member, each image's by its element's attributes, at most 16 dimensions and 1024
-channels, and `refkv_source`'s by the mirror's budgets ([conventions §8.7](../conventions.md#87-the-view)).
+its one member, and each image's by its element's attributes, at most 16 dimensions and 1024
+channels.
 
 ### 7.4 Chunk references
 
@@ -680,7 +651,7 @@ the T and Z dimensions ([§3.3](#33-axes-and-fields)). Band `j` of the plane is 
 |---|---|---|
 | a **LIFEXT** file beside a LIF file | not named by the LIF file | not read ([§2.6](#26-lifext-files)): it is an input of its own |
 | an image in **`Frame`s** of a LAS X project | TIFF, JPEG, PNG or BMP files, of one image or of a plane each | not presented, and recorded ([§8.4](#84-the-images)): its files are not read |
-| **FLIM** raw data | `SingleMoleculeDetection` elements, photon arrival histograms | has no image: its blocks are kept as bytes in the mirror |
+| **FLIM** raw data | `SingleMoleculeDetection` elements, photon arrival histograms | has no image: its blocks are in the file's bytes only |
 
 LIF stores pixels uncompressed and unpacked, so every image the convention gives a layout is
 referenced, not decoded.
@@ -703,8 +674,8 @@ referenced, not decoded.
   `ChannelTag`'s colors, as the CZI convention keeps its subblocks' B, G, R order.
 - **Mosaics.** Not stitched; each tile is an image with its stage position in its source
   metadata ([§4.4](#44-mosaics)), as CZI keeps each overlapping tile.
-- **Metadata.** Nothing is lost: the XML header and every block are in the mirror, byte for
-  byte, and each image's element, memory, dimensions and channels are on its group as text, as
+- **Metadata.** Nothing is lost: the XML header and every block are in the file's bytes, which the
+  hierarchy references whole, and each image's element, memory, dimensions and channels are on its group as text, as
   the XML writes them, so that no number changes in a translation.
 - **LIFEXT files of several parents.** A LIFEXT file has a `ChildrenOf` for each image of the LIF
   file it adds to, as public files do, and each gives images here. liffile reads only the first.
@@ -721,7 +692,7 @@ referenced, not decoded.
   rejected.
 - **LAS X documents.** A project's documents describe the images a LIF file's XML header describes, so its
   output has the layout of a LIF file's, and its images their paths in the same tree. The documents are read
-  whole and kept in the mirror. A LOF gives what its document does, and LAS X writes both the same; the
+  whole, and referenced whole under `refkv_source/objects/`. A LOF gives what its document does, and LAS X writes both the same; the
   profile reads a LOF's for the layout, so that a project and a LOF of it give one image. [§8.2](#82-the-siblings)
   lists the rest.
 
@@ -769,7 +740,7 @@ The sibling table ([zarrify §1.9](../zarrify.md#19-sources-beside-the-input)):
 | probes | the keys that the documents of one level name, in one batch: a level's documents in the order read, each one's `Reference`s, then its `Block`. All required; an absent one rejects the input: ``the document "<key>" does not exist``, or ``the LOF "<key>"``, with the advice of **Absent names** below. Files a `Frame` names are not probed. A key already known is not probed again, and what it would have named is already known too, so a document that names itself or an earlier document adds nothing |
 | identity | a `Reference`'s `UUID` against the `UniqueID` of the element of the document it names, and the `UniqueID` of an element that names a LOF against the `UniqueID` of the LOF's `Element`, where both exist; else ``the document "<key>" is not part of this experiment``, or ``the LOF "<key>"`` |
 | order | first use |
-| reads and mirror | a document is read whole and **held**, with one child `xml`, of type `xml`, its whole extent. A LOF is read as [§7.2](#72-reading) says, and **described in place**, its [§5.4](#54-elements) elements under its object; a LOF that no image's chunks reference, as beside a frame image, is also referenced whole at `refkv_source/objects/<key>` ([zarrify §1.4](../zarrify.md#14-store-inputs)), which makes it a source. Nothing is read of what no document names |
+| reads | a document is read whole. A LOF is read as [§7.2](#72-reading) says. Each is referenced whole at `refkv_source/objects/<k>` ([conventions §8](../conventions.md#8-the-sources-bytes)). Nothing is read of what no document names |
 
 **Case.** LAS X writes names in lower case on a file system that ignores it, so a written key differs
 from the file's: `.%5Cmetadata%5Cseries010_edf001.xlcf` for `Metadata/Series010_EDF001.xlcf`. So this
@@ -789,13 +760,13 @@ S3 stores are not listed for this today.
 
 | limit | value | bounds |
 |---|---|---|
-| a document | 2^27 bytes | its parse, and its bytes in the mirror |
+| a document | 2^27 bytes | its parse |
 | the documents of an input | 2^28 bytes in total | the same |
 | names | at most 65536 keys probed ([zarrify §1.9](../zarrify.md#19-sources-beside-the-input), **Bounds**) | requests |
 | depth | 16 levels of documents, the named file being level 1: ``budget: documents name documents more than 16 levels deep``. A level is the fewest references from the named file; the walk of [§8.4](#84-the-images) also holds to it | requests, and an image's `path` |
 | a LOF | named by at most one document: two images must not name one block | as [§2.3](#23-images) |
 
-A document's or LOF's limits are the store run's besides: its reads ([conventions §8.9](../conventions.md#89-stores)).
+A document's or LOF's limits are the store run's besides: its reads ([zarrify §1.9](../zarrify.md#19-sources-beside-the-input), **Bounds**).
 
 ### 8.4 The images
 
@@ -815,8 +786,8 @@ counts from `B` plus its `Offset`. LAS X writes an `Offset` of 0 and a `Size` of
 Any other image element is **not presented**, and is recorded on the root
 ([§5.1](#51-the-root)) with its reason. That is an image in TIFF, JPEG, PNG or BMP `Frame`s, an image of
 several `Block`s, an image whose `Block` is not of a LOF, and one whose `Memory` names no file. Its
-document is still in the mirror, as is every other element, so nothing about it is lost but the
-reference to its pixels. A later version MAY present an uncompressed TIFF frame: a frame's `Size` is the
+document is still referenced whole under `refkv_source/objects/`, as is every other object read, so
+nothing about it is lost but the reference to its pixels. A later version MAY present an uncompressed TIFF frame: a frame's `Size` is the
 plane's, and its `Offset` where the plane falls in the image, so it needs each TIFF's strips read, and one
 file for each plane at worst.
 
@@ -856,7 +827,7 @@ A file's description is a JSON object with these members:
 A memory block is an object: `offset`, where it starts; `id`, its ID's text (null when it is not
 well-formed UTF-16, and for a LOF's one block, which has no ID field); `size`, `D`, its data's size;
 and `data`, the offset of its data. Its IR struct is `blocks/<i>`, `i` its index in `blocks`
-([§5.4](#54-elements)).
+([design/source-models/lif.md](../../design/source-models/lif.md#elements)).
 
 An image is an object:
 

@@ -48,7 +48,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 |---|---|---|---|
 | `zarr.json` | group | a [`Declaration`](../conventions.md#type-declaration) | the root ([§1](#1-declaration)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"fits"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"fits"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/fits` | attribute | [`FitsRoot`](#type-fitsroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `<i>/zarr.json` | group | a [`Declaration`](../conventions.md#type-declaration) | HDU `i`'s node when it is empty, or a table's group ([§2](#2-hdus-and-nodes), [§4](#4-tables)) |
 | `<i>/zarr.json` | array | [`FitsImageArray`](#type-fitsimagearray) | HDU `i`'s array when it is an image, not tile-compressed ([§3.1](#31-the-array)) |
@@ -63,7 +63,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `<i>/rows/c/<coords>` | chunk | [`FitsChunk`](#type-fitschunk) | every chunk of a table's rows ([§9.4](#94-chunks)), or a [`FitsStreamChunk`](#type-fitsstreamchunk) in a compressed file |
 | `<i>/heap/zarr.json` | array | [`FitsHeapArray`](#type-fitsheaparray) | a table's heap, when it is not empty ([§4](#4-tables)) |
 | `<i>/heap/c/<k>` | chunk | [`FitsHeapChunk`](#type-fitsheapchunk) | every chunk of a table's heap ([§9.4](#94-chunks)), or a [`FitsStreamChunk`](#type-fitsstreamchunk) in a compressed file |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§6](#6-the-ir-mirror)): its elements are [§6.1](#61-elements)'s |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](../conventions.md#table-source): the file's bytes, whole ([§6](#6-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -73,8 +73,8 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
+The root declares the convention
+([conventions §11.2](../conventions.md#112-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"fits"`. Every HDU's node declares
 it too, with the HDU's source metadata ([§5.2](#52-an-hdus-node)). A table's `rows`
 and `heap` arrays have no attributes. Its CMO is:
@@ -305,7 +305,7 @@ Each tile's values are then dequantized as above when quantized, and placed at t
 tile's coords less the first tile's, times the tile shape); an edge tile is smaller than the
 tile shape; the chunk's other pixels are 0.
 
-The main table (the descriptors) is in the mirror ([§6.1](#61-elements)) and
+The main table (the descriptors) is in the file's bytes ([§6](#6-the-sources-bytes)) and
 is not an array; its columns are its header's cards (`TTYPEn`, `TFORMn`, ...), in its
 node's source metadata ([§5.2](#52-an-hdus-node)).
 
@@ -419,7 +419,7 @@ members:
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
 The bytes between the rows and the heap, when `THEAP` leaves any, are in the
-mirror ([§6.1](#61-elements)), not in an array.
+file's bytes ([§6](#6-the-sources-bytes)), not in an array.
 
 ## 5. Source metadata
 
@@ -552,47 +552,13 @@ a value indicator, have the value `null`.
 
 **Budget.** `cards` is the array when its JSON text is at most 65536 bytes,
 and `null` otherwise (a header of several hundred cards); the header's
-bytes are in the mirror in any case.
+bytes are in the file's in any case ([§6](#6-the-sources-bytes)).
 
-## 6. The IR mirror
+## 6. The source's bytes
 
-`refkv_source` is the file's IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror));
-a compressed file's rebuilds the compressed file, byte for byte. The view shows each HDU's
-header as a spill (a header is at least 2880 bytes, over the 1024 bytes a
-shown value may have); its cards are in the nodes' source metadata.
-
-### 6.1 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types). For HDU `i`, with `k` its
-header's blocks, `D` its data bytes ([§9.3](#93-checks)), `p` its padding
-to the block boundary (shorter at a truncated end of file), `N1` and `N2` a
-table's `NAXIS1` and `NAXIS2`, `g = THEAP − N1 × N2` and `H` its heap's
-length ([§4](#4-tables)):
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `stream` | derived | | a compressed file, whole, `(0, size)`, its form `{"transform": "gunzip", "size": U}` (`"bunzip2"` for bzip2), `U` the decoded file's bytes. The elements below are then under it, their paths starting `stream/`, their extents in its space ([conventions §8.1](../conventions.md#81-elements)) |
-| `hdus/<i>` | struct | | HDU `i`: from its first header byte to the end of its padding |
-| `hdus/<i>/header` | value | `{card:ascii[80]}[36k]` | the header's blocks, the `END` card and the blank padding cards included |
-| `hdus/<i>/data` | data | | an image's `D` bytes, when `D > 0`: its form's geometry is `{"bitpix": B, "shape": S}` ([§3.1](#31-the-array)), `B` its BITPIX, in place of a data type (an output's data type is its projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), its codec `{"endian": "big"}`, its recipe `[["src", 0, null]]` |
-| `hdus/<i>/rows` | data | | a table's `N1 × N2` bytes, when not 0, as a `struct` or as bytes: geometry `{"rows": N2, "row_bytes": N1}`, recipe `[["src", 0, null]]` |
-| `hdus/<i>/gap` | value | `bytes[g]` | the `g` bytes between the rows and the heap, when `g > 0` |
-| `hdus/<i>/heap` | data | | a table's heap, when `H > 0`: geometry `{"bytes": H}`, recipe `[["src", 0, null]]` |
-| `hdus/<i>/table` | value | record `[N2]` | a tile-compressed image's main table, one record per tile typed from its columns in row order (`COMPRESSED_DATA:{n:>i4,o:>i4}` for a `P` descriptor, `>i8` for `Q`; `ZSCALE:>f8`, `ZZERO:>f8`, `ZBLANK:>i4`), held by the parser |
-| `hdus/<i>/heap/<j>` | data | | chunk `j` of a tile-compressed image ([§3.3](#33-tile-compressed-images)): from its first present tile's start to its last's end, geometry `{"tiles": [first, N]}`, recipe `[["src", 0, null]]` when the tiles are adjacent, else one `["src", o, n]` per tile; a chunk without a tile has none |
-| `hdus/<i>/pad` | value | `bytes[p]` | the data's padding, when `p > 0` |
-| `gaps/<offset>` | gap | | bytes after the last HDU (the standard's special records); heap bytes no tile uses |
-
-A validator derives a `stream` element's bytes again by decoding the file ([conventions
-§8.8](../conventions.md#88-canonical-form)), so its space may hold the headers the view shows.
-
-### 6.2 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Everything the file holds is in its bytes, which the hierarchy references at `refkv_source/file`
+([conventions §8](../conventions.md#8-the-sources-bytes)): a compressed file's
+([§2.1](#21-a-compressed-file)) are the compressed file's.
 
 ## 7. Example
 
@@ -615,7 +581,7 @@ and whose `cards` are the primary's seven; the group `0` (empty, with those
 cards again); the arrays `1` to `6`, each of shape `[5, 6]`, dimension names
 `["axis2", "axis1"]`, one chunk `[5, 6]`, with `1/c/0/0` the range `(5760,
 120)` of source 0 and `3/c/0/0` (`DQ,1`, int16) the range `(17280, 60)`;
-and `refkv_source`, 27 elements. The array `1` declares the convention with
+and `refkv_source/file`, the file whole. The array `1` declares the convention with
 `{"index": 1, "cards": [...], "bscale": null, "bzero": null, "blank": null,
 "bunit": "ELECTRONS"}`.
 
@@ -746,8 +712,7 @@ the HDU by its number.
 
 After an HDU, if the next block boundary is within the file and the file
 has at least 80 bytes from it that begin `XTENSION=`, they start the next
-HDU; otherwise the remaining bytes are special records
-([§6.1](#61-elements)), described and never read, and the walk ends. No
+HDU; otherwise the remaining bytes are special records, never read, and the walk ends. No
 other card is checked: the values the layout uses change the output only as
 the convention says, and never reject the input.
 
@@ -823,10 +788,9 @@ The array's chunk shape is its shape, and it has the codecs of
 
 The ranges lie within the file (by the data size check). The output's source table
 is source 0, followed by the zero data source when a reference is padded;
-it has no other data source. `refkv_source` is the IR
-mirror ([the convention §6](#6-the-ir-mirror)). The archive has no other
+it has no other data source. The archive has no other
 entries than the root's and the nodes' `zarr.json`, the arrays' chunks and
-the mirror's.
+the reference to the file's bytes ([the convention §6](#6-the-sources-bytes)).
 
 ### 9.5 Summary
 
@@ -866,7 +830,7 @@ and an entry of `hdus` has these:
 | `pad` | the bytes of the fill after its data, to the end of its last 2880-byte block |
 | `table` | a table's (`TABLE`, `BINTABLE`, and a tile-compressed image's table), else null: `tfields`; `tform`, each column's `TFORMn`; `row_bytes` and `rows`, `NAXIS1` and `NAXIS2`; `theap`; `gap`, the bytes between the rows and the heap; `heap`, the heap's bytes |
 | `compression` | a tile-compressed image's ([§3.3](#33-tile-compressed-images)), else null: `type`, its `ZCMPTYPE`; `parameters`, its `BLOCKSIZE` and `BYTEPIX`; `zbitpix`; `shape` and `tile`, its `ZNAXISn` and `ZTILEn`, the slowest axis first; `quantize` and `dither_seed`; `zblank`, its `ZBLANK` card's value; `columns`, the offsets in a row of its `COMPRESSED_DATA` and `GZIP_COMPRESSED_DATA` descriptors (with `q`, whether a descriptor is 64-bit) and of its `ZSCALE`, `ZZERO` and `ZBLANK` columns; `row_bytes` and `rows`; `tiles`, the tiles its table describes, and `present`, those that hold data |
-| `elements` | the ids of its IR elements ([§6.1](#61-elements)) by name: `header`, and, as it has them, `data`, `table`, `gap`, `rows`, `heap` and `pad` |
+| `elements` | the ids of its IR elements ([design/source-models/fits.md](../../design/source-models/fits.md)) by name: `header`, and, as it has them, `data`, `table`, `gap`, `rows`, `heap` and `pad` |
 
 The `header` element keys the HDU's stored arrays where the HDU has an axis. The projection
 reads an image's data type from `bitpix` ([§3.1](#31-the-array)), a binary table's struct from
@@ -876,4 +840,5 @@ data type and chunks from `zbitpix`, `shape` and `tile` ([§3.3](#33-tile-compre
 
 The parser still makes a decision of the output: the elements of a tile-compressed image's heap
 (`hdus/<i>/heap/<j>`) are its chunks ([§9.4](#94-chunks)), one per chunk that holds a tile, and
-the IR's `data` element's form names its Zarr data type ([§6.1](#61-elements)).
+the IR's `data` element's form names its Zarr data type
+([design/source-models/fits.md](../../design/source-models/fits.md)).

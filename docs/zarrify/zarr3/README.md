@@ -37,11 +37,11 @@ A Zarr v3 hierarchy with a node at the path of every node of the store.
   `refkv_zarrified`, and a `zarr_conventions` that is not a list of other
   conventions, move under `refkv_zarrified.zarr3.attributes`.
 - **Consolidated metadata** is left out of the root's `zarr.json`; the store's
-  document, with it, is in the mirror.
+  document, with it, is referenced whole at `refkv_source/objects/zarr.json~`.
 - **Other objects:** any object that is neither a `zarr.json` nor a chunk
   (a README, a Zarr v2 `.zgroup` beside the hierarchy) is kept whole, under
-  `refkv_source/objects/`. In a zip file, the mirror rebuilds the whole zip
-  file instead.
+  `refkv_source/objects/`. A zip file is referenced whole at `refkv_source/file`
+  instead.
 
 ## Try it
 
@@ -95,6 +95,5 @@ Rejected:
 
 `python/tests/ir/test_zarr3.py` zarrifies each fixture over HTTP and compares
 every array, its metadata and its attributes with zarr-python reading the
-store itself. `rust/refkv-ir/tests/zarr3.rs` checks that every mirror rebuilds
-its listing and documents, or its zip file byte for byte. The rules are in
+store itself. The rules are in
 [spec/zarrify/zarr3.md](../../../spec/zarrify/zarr3.md).

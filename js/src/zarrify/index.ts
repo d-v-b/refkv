@@ -44,21 +44,32 @@ export interface PinOptions {
   scope?: readonly string[];
 }
 
+/** The most bytes `addChecksums` reads at once: a longer range (the reference to a whole file,
+ * `refkv_source/file`) is read and checked in pieces of this size, never held whole. */
+export const CHECKSUM_BLOCK = 1 << 24;
+
 /**
  * Records on every range of a url source the CRC-32C of its bytes (spec/refkv.md
  * §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>), read by `read(url,
- * offset, length)`.
+ * offset, length)` in pieces of at most `block` bytes.
  */
 export async function addChecksums(
   desc: ArchiveDesc,
   read: (url: string, offset: number, length: number) => Promise<Uint8Array>,
+  block: number = CHECKSUM_BLOCK,
 ): Promise<void> {
   for (const e of desc.entries) {
     if (!("ranges" in e)) continue;
     for (const r of e.ranges) {
       if ("data" in r || r.crc32c !== undefined) continue;
       const url = desc.sources[r.source].url;
-      if (url !== undefined) r.crc32c = crc32c(await read(url, Number(r.offset), Number(r.length)));
+      if (url === undefined) continue;
+      let crc = 0;
+      for (let at = 0; at < Number(r.length); at += block) {
+        const n = Math.min(block, Number(r.length) - at);
+        crc = crc32c(await read(url, Number(r.offset) + at, n), crc);
+      }
+      r.crc32c = crc;
     }
   }
 }

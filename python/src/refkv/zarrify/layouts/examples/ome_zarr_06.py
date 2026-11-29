@@ -17,15 +17,16 @@ paths and 0.6 metadata written over them, each level's translation moved by half
 pixel's center on the axes refkv places by a corner. An HDF5 file's images are its conventions'
 (NWB's, BigDataViewer's), not HDF5's, so the options name them: each is copied, from the HDF5
 convention's hierarchy (`refkv.build.hdf5_hierarchy`), into time, channel, space order under a
-group of its own. With the option `source` (default true) the output keeps the IR mirror,
-`refkv_source/` (`refkv.build.mirror`), which an OME-Zarr reader skips as a group it does not
-know.
+group of its own. With the option `source` (default true) the output keeps the references to the
+source's bytes, `refkv_source/` (`refkv.build.source`), which an OME-Zarr reader skips as keys it
+does not know.
 
-It never asks for refkv's own output: the routines give the image, the arrays and the mirror.
+It never asks for refkv's own output: the routines give the image and the arrays, and
+`refkv.build.source` the references.
 
 Its output has no `check` problems: every array is a `copy`, every document is written by
-`hierarchy.group` or `copy`, and the kept mirror is that of refkv's own output, entry for entry,
-each with its placement.
+`hierarchy.group` or `copy`, and the kept references are those of refkv's own output, entry for
+entry, each with its placement.
 """
 
 from __future__ import annotations
@@ -35,11 +36,11 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
-from refkv.build import Parsed, Value, Written, mirror
+from refkv.build import Parsed, Value, Written, source
 from refkv.build.routines.hdf5 import Hdf5Hierarchy, hdf5_hierarchy
 from refkv.build.routines.ome import OmeImage, ome_image
 from refkv.zarrify import Rejected
-from refkv.zarrify.layouts import MIRROR
+from refkv.zarrify.layouts import SOURCE
 from refkv.zarrify.layouts.hierarchy import copy, group, node_name
 
 IMAGES = ("tiff", "ndpi", "qptiff", "ims")  # the profiles of which refkv's own output is an OME-Zarr 0.5 image
@@ -76,8 +77,8 @@ def _image(given: object, source: bool) -> dict[str, Any]:
         raise ValueError(f"an image holds name, array, dims and axes, and order and scale if given: {given!r}")
     name, array, dims = given["name"], given["array"], given["dims"]
     node_name(name)  # one key segment, so that no image's group nests in another's
-    if source and name == MIRROR:
-        raise ValueError(f"{name!r} is not an image's name while the mirror is kept")
+    if source and name == SOURCE:
+        raise ValueError(f"{name!r} is not an image's name while the source's bytes are kept")
     if not isinstance(array, str) or not array.strip("/"):
         raise ValueError(f"{name}: array is the path of an HDF5 dataset, not {array!r}")
     order = given.get("order", dims)
@@ -104,7 +105,8 @@ class OmeZarr06:
     formats: ClassVar[dict[str, set[int]]] = {p: {0} for p in (*IMAGES, "hdf5")}
 
     def options(self, given: Mapping[str, Any]) -> dict[str, Any]:
-        """`source`: whether to keep the IR mirror (default true). `images`, for an HDF5 file
+        """`source`: whether to keep the references to the source's bytes, `refkv_source/`
+        (default true). `images`, for an HDF5 file
         only: each image's `name` (its group's), the `array` that holds it, the names of the
         array's dimensions in the file (`dims`), their `order` in the image (time, channel,
         space; default `dims`), the image's `axes`, named as `order` names them, and a positive
@@ -126,12 +128,12 @@ class OmeZarr06:
         return out
 
     def write(self, inputs: Sequence[Parsed], options: Mapping[str, Any]) -> Written:
-        """The image's entries, of refkv's own output of the input, after the IR mirror's when it
-        is kept: a `Written`, so that the mirror's entries keep the placements they have there."""
+        """The image's entries, of refkv's own output of the input, after the references to the
+        source's bytes when they are kept: a `Written`, so that their entries keep their placements."""
         [parsed] = inputs
         out = Written()
         if options["source"]:
-            out |= mirror(parsed)
+            out |= source(parsed)
         if parsed.profile == "hdf5":
             out |= self._datasets(hdf5_hierarchy(parsed), options.get("images"))
             return out

@@ -38,9 +38,9 @@ archive.
   attributes (`channel_spec`, `voxel_size`, `image_size`, `objective`,
   `alignment_space`, …) and `/Channels`'s, and lists every channel with its
   path or the reason it isn't presented; each image's holds its dataset's
-  attributes and its stream's codec, profile, level and size. The whole file,
-  each MP4 file's boxes included, is described on `refkv_source` by the IR
-  mirror, from which it is rebuilt byte for byte.
+  attributes and its stream's codec, profile, level and size. The archive
+  references the whole file at `refkv_source/file`, so anything else, each MP4
+  file's boxes included, is read from the file itself.
 
 **Not presented, and recorded instead:** a channel that is not an MP4 file of
 one monochrome video track in a contiguous dataset of bytes. The HEVC streams
@@ -126,7 +126,8 @@ profile's size and of 7 slices; and every attribute with h5py. Four public
 files of the bucket (two and four channels, padded and not, one and two
 keyframes) match the same way. `python/tests/ir/test_h5j_stored.py` checks the
 stored-array descriptions against h5py and ffmpeg's demuxer and decoder. The
-Rust tests rebuild every fixture byte for byte from its mirror.
+Rust tests check that every fixture's IR partitions the file (its leaves rebuild it byte for
+byte, [rust/refkv-ir/tests/partition.rs](../../../rust/refkv-ir/tests/partition.rs)).
 
 - Convention and profile: [spec/zarrify/h5j.md](../../../spec/zarrify/h5j.md)
 - Rust core: [rust/refkv-ir/src/h5j.rs](../../../rust/refkv-ir/src/h5j.rs), the HDF5 parser's last phase, and the projection [rust/refkv-ir/src/project/h5j.rs](../../../rust/refkv-ir/src/project/h5j.rs)

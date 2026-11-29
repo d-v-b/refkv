@@ -1,6 +1,6 @@
 //! A sans-IO parser of Leica LIF, LOF and LIFEXT files into the IR (spec/zarrify/lif.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#7-lif-profile>, and the source
-//! model of §5.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#54-elements>).
+//! model of design/source-models/lif.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>).
 //!
 //! Rounds: (1) the file's first 64 KiB, the header block and usually its whole XML; (2) the rest
 //! of the XML, when it is longer; (3) the walk over the memory blocks, a batch of block headers
@@ -298,8 +298,7 @@ pub struct Lif {
     /// the XML header's characters
     chars: u64,
     head: Vec<u8>,
-    /// the XML header's bytes, when the view shows them (conventions §8.7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)
+    /// the XML header's bytes, when they are a small value (`SHOWN`)
     xml: Vec<u8>,
     images: Vec<Image>,
     file: File,
@@ -702,15 +701,14 @@ impl Lif {
         Ok(())
     }
 
-    /// The IR (spec/zarrify/lif.md §5.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#54-elements>).
+    /// The IR (design/source-models/lif.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>).
     fn emit(&mut self) -> Res<()> {
         let xml_len = 2 * self.chars;
         let header = self.ir.struct_(0, "header", NO_INDEX, 0, Some((0, HEAD + xml_len)))?;
         self.ir.value(header, "fields", NO_INDEX, HEAD_TYPE, 0, (0, HEAD), Some(&self.head))?;
         if xml_len > 0 {
-            // held when the view shows it (conventions §8.7
-            // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)
+            // held when it is a small value
             let shown = (xml_len <= SHOWN).then_some(self.xml.as_slice());
             self.ir.value(header, "xml", NO_INDEX, &format!("utf16[{xml_len}]"), 0, (HEAD, xml_len), shown)?;
         }

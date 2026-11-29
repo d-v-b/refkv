@@ -633,8 +633,8 @@ impl Tiff {
         LAYOUT.contains(&tag) || (self.ndpi && NDPI_LAYOUT.contains(&tag))
     }
 
-    /// A pointer tag (spec/zarrify/tiff.md §5.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#52-which-ifds>), of the
+    /// A pointer tag (design/source-models/tiff.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#which-ifds>), of the
     /// variant's table and layout tags.
     fn is_pointer(&self, tag: u16, typ: u16) -> bool {
         match tag {
@@ -1311,8 +1311,8 @@ impl Tiff {
 
     /// Asks for the out-of-line values of the IFDs read since the last time: those
     /// the profile reads whatever their size, every IFD's tile and strip tables (the
-    /// source metadata lists the tiles of every IFD with both tables, spec/zarrify/tiff.md §5.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#51-elements>), and
+    /// source metadata lists the tiles of every IFD with both tables, design/source-models/tiff.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>), and
     /// others up to 64 KiB (within the eager budget). None when there are none to read, or
     /// once they are read.
     fn read_values(&mut self) -> Res<Option<Step>> {
@@ -1359,10 +1359,9 @@ impl Tiff {
                 let required = (e.tag == 330 && f.tree && f.depth < 4 && !e.dup) || (!e.dup && tables.contains(&e.tag));
                 let describe = !e.dup && (self.table(e.tag) || self.layout_tag(e.tag) || self.is_pointer(e.tag, e.typ));
                 let eager = describe && n <= max_decode && (want.contains_key(&(e.off, n)) || self.eager + n <= eager_limit);
-                // every numeric value of at most 1024 bytes is held, whatever its tag: the
-                // mirror's view shows it (conventions §8.7
-                // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)
-                let shown = n <= crate::mirror::VIEW_VALUE && e.typ != 7 && type_size(e.typ).is_some();
+                // every numeric value of at most 1024 bytes is held, whatever its tag
+                // (`ir::SMALL_VALUE`)
+                let shown = n <= crate::ir::SMALL_VALUE && e.typ != 7 && type_size(e.typ).is_some();
                 if required || eager || shown {
                     let w = want.entry((e.off, n)).or_default();
                     if w.is_empty() && !required && eager {
@@ -2273,8 +2272,8 @@ impl Tiff {
         }
         self.data_keys = by_key;
         // an ImageJ hyperstack's planes (spec/zarrify/tiff.md §4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>, §5.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#51-elements>): `imagej/planes/<p>`
+        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>, design/source-models/tiff.md
+        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>): `imagej/planes/<p>`
         // names each plane's IFD; in one IFD, plane `p ≥ 1` is a struct whose strips are IFD 0's
         // shifted by `p × plane_bytes`, and the level's chunks are those structs' members
         if let Some(ij) = self.layout.as_ref().and_then(|l| l.imagej.clone()) {
@@ -2662,7 +2661,7 @@ impl Tiff {
             let Some(e) = f.field(tag).filter(|e| types.contains(&e.typ) && e.count > 0) else { continue };
             let z = type_size(e.typ).unwrap_or(1);
             let n = if e.typ == 2 { e.count } else { z };
-            if (e.typ == 2 && n > crate::mirror::VIEW_VALUE) || !(e.inline || self.within(e.off, n)) {
+            if (e.typ == 2 && n > crate::ir::SMALL_VALUE) || !(e.inline || self.within(e.off, n)) {
                 continue;
             }
             let v = if e.typ == 2 {

@@ -1,5 +1,5 @@
 """The NumPy IR: the Rust parser and its schema, the projection (spec/zarrify/npy.md) against
-`np.load`'s reading of every synthetic `.npy` file and `.npz` archive, the mirror's rebuild,
+`np.load`'s reading of every synthetic `.npy` file and `.npz` archive, the references to the file,
 the members an archive does not present, and the edge chunks it copies. NumPy has no frozen
 Python reference: `np.load` is the independent reader."""
 
@@ -47,9 +47,9 @@ def assert_same(got: np.ndarray, want: np.ndarray, where: str) -> None:
 # np.load warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 @pytest.mark.filterwarnings("ignore:Reading `.npy` or `.npz` file required additional header parsing")
 @pytest.mark.parametrize("path", ACCEPTED, ids=[p.name for p in ACCEPTED])
-def test_matches_numpy_and_rebuilds(path, tmp_path):
-    """Every presented array is `np.load`'s, in its shape, type and values, and the mirror
-    rebuilds the file (zarrified checks it)."""
+def test_matches_numpy(path, tmp_path):
+    """Every presented array is `np.load`'s, in its shape, type and values, and the output
+    references the file whole (zarrified checks it)."""
     _, root, _ = zarrified(path, tmp_path)
     meta = mapping(mapping(root.attrs["refkv_zarrified"])["npy"])
     if path.suffix == ".npy":
