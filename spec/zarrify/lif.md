@@ -3,19 +3,31 @@
 The Zarr layout of a Leica LIF file (the Leica Image File that LAS X and LAS AF write,
 versions 1 and 2), of a Leica object file (LOF), of a LIF extension file (LIFEXT) and of a LAS X
 project of XLEF, XLCF, XLIF and XLLF documents ([§8](#8-las-x-documents)), and the translation of
-their XML into JSON. What all of refkv's
-conventions share is in [spec/conventions.md](../conventions.md), cited here as "conventions
-§n". How refkv produces this layout as a reference store is the LIF profile,
+their XML into JSON. The rules every refkv convention may follow that this one follows are stated
+for it in [Part 3](#part-3-the-conventions-general-rules). How refkv produces this layout as a reference store is the LIF profile,
 [Part 2](#part-2-the-profile) below, cited as "the profile §n".
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `b099ab1f-f9d4-4276-9006-9ff1193a34b2` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b099ab1f-f9d4-4276-9006-9ff1193a34b2` ·
 Schema: [schema.json](lif/schema.json)
 
 Changes: [changes/lif/](changes/lif/), one file per change.
 
 Added 2026-10-25.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§15](#15-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -23,39 +35,38 @@ This convention gives a layout only to the files that meet its requirements. Whe
 that "the input is rejected", or that something MUST hold, a file that fails has no layout
 under this convention, and the profile rejects it.
 
-Every convention is held to reconstruction and efficiency (conventions, introduction). For
-LIF this means: every block the file holds (the XML header, every memory block with its ID and
+For LIF, the two requirements above mean: every block the file holds (the XML header, every memory block with its ID and
 data, those of no image included) and the bytes after the last block can be rebuilt from the
-hierarchy, byte for byte (it references the source's bytes, [conventions §8](../conventions.md#8-the-sources-bytes)); each image's elements of
+hierarchy, byte for byte (it references the source's bytes, [§15](#15-the-sources-bytes)); each image's elements of
 the XML, its dimensions and channels, are on its group as JSON; and no document grows with the
 number of planes: an image's documents grow with its dimensions and channels only, which the
 profile bounds ([the profile §7.3](#73-rejection)).
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)), a
-bioformats2raw collection ([conventions §4](../conventions.md#4-images), whose
-[entries](../conventions.md#table-collection) these rows refine) of the images' fields, one
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)), a
+bioformats2raw collection ([§12](#12-images), whose
+[entries](#table-collection) these rows refine) of the images' fields, one
 series each:
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`CollectionRoot`](../conventions.md#type-collectionroot) | the root ([§4.1](#41-the-hierarchy)) |
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root ([§4.1](#41-the-hierarchy)) |
 | `zarr.json#/attributes/ome` | attribute | `{"version": "0.5", "bioformats2raw.layout": 3}` | when the file has a series; absent for a file without images (only folders, or FLIM data), which then has no `OME` group |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"lif"`, `version` `0`, `source.url` the file's URL, or a project's named document's object URL; `source.size` a file's size, not a project's |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"lif"`, `version` `0`, `source.url` the file's URL, or a project's named document's object URL; `source.size` a file's size, not a project's |
 | `zarr.json#/attributes/refkv_zarrified/lif` | attribute | [`LifRoot`](#type-lifroot) | the root's source metadata ([§5.1](#51-the-root)) |
-| `OME/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`SeriesGroup`](../conventions.md#type-seriesgroup) | when the file has a series: `series` `"0"`, `"1"`, ..., one per series |
-| `<s>/zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | series `s` ([§4.2](#42-images)) |
-| `<s>/zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one level, the array `0`, with `name`, scales and `omero` as [§4.2](#42-images) says, and no translation |
-| `<s>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration): every image group declares the convention |
-| `<s>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](../conventions.md#type-nodeproperty) | |
+| `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | when the file has a series: `series` `"0"`, `"1"`, ..., one per series |
+| `<s>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | series `s` ([§4.2](#42-images)) |
+| `<s>/zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level, the array `0`, with `name`, scales and `omero` as [§4.2](#42-images) says, and no translation |
+| `<s>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration): every image group declares the convention |
+| `<s>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](#type-nodeproperty) | |
 | `<s>/zarr.json#/attributes/refkv_zarrified/lif` | attribute | [`LifImage`](#type-lifimage) | the series' source metadata ([§5.2](#52-the-images)) |
 | `<s>/0/zarr.json` | array | [`LifArray`](#type-lifarray) | the series' array ([§4.3](#43-image-arrays)); attributes `{}` |
 | `<s>/0/c/<coords>` | chunk | [`LifChunk`](#type-lifchunk) | a band of a plane ([§4.3](#43-image-arrays)); every chunk is present |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node of a LAS X project ([§8](#8-las-x-documents)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)); the convention writes no arrays of its own under `refkv_source` |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a LIF, LOF or LIFEXT file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | of a LAS X project, each document and LOF read ([§8.2](#82-the-siblings)) whose size is not 0 and that no other entry references whole, `k` its key escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node of a LAS X project ([§8](#8-las-x-documents)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([§15](#15-the-sources-bytes)); the convention writes no arrays of its own under `refkv_source` |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | a LIF, LOF or LIFEXT file's bytes, whole, `Z` its size; present when `Z` is not 0 ([§15](#15-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | of a LAS X project, each document and LOF read ([§8.2](#82-the-siblings)) whose size is not 0 and that no other entry references whole, `k` its key escaped ([§15](#15-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -65,9 +76,9 @@ series each:
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with the source metadata of
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the source metadata of
 [§5.1](#51-the-root) as the member `"lif"`, and so does `refkv_source` when it has source metadata,
-of a LAS X project ([conventions §8](../conventions.md#8-the-sources-bytes)). Its CMO is:
+of a LAS X project ([§15](#15-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -78,6 +89,19 @@ of a LAS X project ([conventions §8](../conventions.md#8-the-sources-bytes)). I
   "description": "The Zarr layout of a LIF source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"b099ab1f-f9d4-4276-9006-9ff1193a34b2"`, the same at every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-lif-v<N>/spec/zarrify/lif/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-lif-v<N>/spec/zarrify/lif.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a LIF source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, and what the URLs of each name, are those of
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
 
 Every image group ([§4.2](#42-images)) declares it too, with `{"lif": S}`, `S` its source
 metadata ([§5.2](#52-the-images)), a [`LifImage`](#type-lifimage). No other node declares it:
@@ -147,7 +171,7 @@ The **elements** are the elements named `Element` in the root's subtree, in docu
 the file's own, its folders, and its images. An **image** is an element with a path
 `Data/Image`; the images are numbered `k` from 0 in document order. An element with no image,
 such as a folder, or FLIM data (`Data/SingleMoleculeDetection`), has no layout: its memory
-block is in the file's bytes only ([conventions §8](../conventions.md#8-the-sources-bytes)).
+block is in the file's bytes only ([§15](#15-the-sources-bytes)).
 
 An image's **path** is the attribute `Name` of each element from the file's own element to the
 image, in that order (an element without one: `null`). Its memory block is named by the
@@ -286,7 +310,7 @@ bytes into the data of the image's memory block, `s_d` the dimension's `BytesInc
 
 ### 3.3 Axes and fields
 
-The image's axes ([conventions §3](../conventions.md#3-arrays)) are `t` when its dimension of
+The image's axes ([§11](#11-arrays)) are `t` when its dimension of
 `DimID` 4 is used, `c` when it has more than one channel, `z` when its dimension of `DimID` 3 is
 used, then `y` and `x`. Its shape is `N_T`, the number of channels, `N_Z`, `N_Y` and `N_X` (each
 for its axis present; `N_Y` is 1 when the image has no used dimension of `DimID` 2, as a line
@@ -326,7 +350,7 @@ The nodes, whose entries are listed in [Layout](#layout):
 | `zarr.json` | always | the root group, declaring the convention ([§1](#1-declaration)). When the file has a series (below), its attributes have `"ome": {"version": "0.5", "bioformats2raw.layout": 3}` |
 | `OME/zarr.json` | the file has a series | a group with `{"ome": {"version": "0.5", "series": ["0", "1", ...]}}`, one per series |
 | `<s>/zarr.json` and its array `<s>/0` | for each series | series `s`, an image ([§4.2](#42-images), [§4.3](#43-image-arrays)) |
-| `refkv_source/zarr.json` | a LAS X project's source metadata node has a member | `{"empty": E}`, present when a file read is empty ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/zarr.json` | a LAS X project's source metadata node has a member | `{"empty": E}`, present when a file read is empty ([§15](#15-the-sources-bytes)) |
 
 The **series** are the fields of the images, numbered from 0: image 0's fields in order, then
 image 1's, and so on. A file without images (only folders, or FLIM data) is accepted: its
@@ -334,7 +358,7 @@ output is the root and `refkv_source/file`.
 
 ### 4.2 Images
 
-Series `s`, field `f` of image `k`, is an image ([conventions §4](../conventions.md#4-images))
+Series `s`, field `f` of image `k`, is an image ([§12](#12-images))
 of one dataset, `"0"`, and no translation. Its source metadata is [§5.2](#52-the-images)'s, a
 [`LifImage`](#type-lifimage). Its `name`, by whether the image's `Name` is present, not empty
 and at most 256 bytes in UTF-8 (a **valid** `Name`), and by its field dimensions, `<f>` in
@@ -357,15 +381,15 @@ Otherwise:
 
 | axis | `Unit` | scale | unit |
 |---|---|---|---|
-| `x`, `y`, `z` | a length symbol of [conventions §5](../conventions.md#5-units) | the step converted to micrometers, `step × (size(Unit) / 1e-6)` (`m`, as LAS X writes, gives `step × (1 / 1e-6)`), when finite and positive; else 1 | `micrometer`; none when the converted step is not finite and positive (scale 1) |
-| `t` | a time symbol of [conventions §5](../conventions.md#5-units) (`s`, `ms`, `min`, `h`) | the step | that unit |
+| `x`, `y`, `z` | a length symbol of [§13](#13-units) | the step converted to micrometers, `step × (size(Unit) / 1e-6)` (`m`, as LAS X writes, gives `step × (1 / 1e-6)`), when finite and positive; else 1 | `micrometer`; none when the converted step is not finite and positive (scale 1) |
+| `t` | a time symbol of [§13](#13-units) (`s`, `ms`, `min`, `h`) | the step | that unit |
 | any | otherwise | the step | none |
 
 Origins are not translations: each image keeps its own (its dimensions'), and a mosaic's tiles
 their stage positions, in its source metadata ([§4.4](#44-mosaics)).
 
 **omero.** When the image has at most 64 channels, `M` has `"omero": {"channels": [...]}`, one
-[`OmeroChannel`](../conventions.md#type-omerochannel) per channel `c`:
+[`OmeroChannel`](#type-omerochannel) per channel `c`:
 
 | member | value |
 |---|---|
@@ -389,10 +413,10 @@ The color is `FF0000`, `00FF00` or `0000FF` for a `ChannelTag` of 1, 2 or 3, els
 
 ### 4.3 Image arrays
 
-The array of series `s`, at `<s>/0` ([conventions §3](../conventions.md#3-arrays)):
+The array of series `s`, at `<s>/0` ([§11](#11-arrays)):
 
 <a id="type-lifarray"></a>**`LifArray`**, the array's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -400,7 +424,7 @@ The array of series `s`, at `<s>/0` ([conventions §3](../conventions.md#3-array
 | `data_type` | string | required | the image's ([§3.1](#31-data-types)) |
 | `chunk_grid` | object | required | regular, its chunk shape 1 for `t` and `z`, the number of channels for `c` when they are interleaved and 1 when they are planar, the band `b` for `y` ([§3.4](#34-rows-and-bands)) and `N_X` for `x` |
 | `fill_value` | number | required | 0 |
-| `codecs` | array of object | required | `transpose` ([conventions §3](../conventions.md#3-arrays)) when the channels are interleaved (a chunk holds `[y, x, c]`), then `bytes`, little-endian for an item of more than one byte |
+| `codecs` | array of object | required | `transpose` ([§11](#11-arrays)) when the channels are interleaved (a chunk holds `[y, x, c]`), then `bytes`, little-endian for an item of more than one byte |
 | `dimension_names` | array of string | required | the image's axes ([§3.3](#33-axes-and-fields)) |
 | `attributes` | object | required | `{}` |
 
@@ -444,7 +468,7 @@ or shows the merged image.
 | `reason` | string | required | why, naming the entries of its `Memory` |
 
 Everything else is on the images, or in the source's bytes, which the hierarchy references under
-`refkv_source` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+`refkv_source` ([§15](#15-the-sources-bytes)).
 
 ### 5.2 The images
 
@@ -483,7 +507,7 @@ dimensions' `DimID`s, as text, in the order of the field dimensions `d_1, …, d
 
 The rest of the XML header (the experiment, the hardware settings, time stamps, LUTs and every
 other attachment) is in the source's bytes, which the hierarchy references at `refkv_source/file`,
-or, of a LAS X project, its objects' under `refkv_source/objects/` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+or, of a LAS X project, its objects' under `refkv_source/objects/` ([§15](#15-the-sources-bytes)).
 
 ## 6. Example
 
@@ -740,7 +764,7 @@ The sibling table ([zarrify §1.9](../zarrify.md#19-sources-beside-the-input)):
 | probes | the keys that the documents of one level name, in one batch: a level's documents in the order read, each one's `Reference`s, then its `Block`. All required; an absent one rejects the input: ``the document "<key>" does not exist``, or ``the LOF "<key>"``, with the advice of **Absent names** below. Files a `Frame` names are not probed. A key already known is not probed again, and what it would have named is already known too, so a document that names itself or an earlier document adds nothing |
 | identity | a `Reference`'s `UUID` against the `UniqueID` of the element of the document it names, and the `UniqueID` of an element that names a LOF against the `UniqueID` of the LOF's `Element`, where both exist; else ``the document "<key>" is not part of this experiment``, or ``the LOF "<key>"`` |
 | order | first use |
-| reads | a document is read whole. A LOF is read as [§7.2](#72-reading) says. Each is referenced whole at `refkv_source/objects/<k>` ([conventions §8](../conventions.md#8-the-sources-bytes)). Nothing is read of what no document names |
+| reads | a document is read whole. A LOF is read as [§7.2](#72-reading) says. Each is referenced whole at `refkv_source/objects/<k>` ([§15](#15-the-sources-bytes)). Nothing is read of what no document names |
 
 **Case.** LAS X writes names in lower case on a file system that ignores it, so a written key differs
 from the file's: `.%5Cmetadata%5Cseries010_edf001.xlcf` for `Metadata/Series010_EDF001.xlcf`. So this
@@ -864,3 +888,376 @@ What the parser still decides:
 - The IR's data of a memory block is the first image's that names it, and that image's stored
   array is made where its dimensions and channels are integers; the plan rejects an image whose are
   not, or which shares its block.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 10. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's LIF profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in this
+convention, each image group ([§1](#1-declaration)), and `refkv_source` of a LAS X project when it
+has source metadata ([§15](#15-the-sources-bytes)). A node that declares it has, in its attributes,
+the members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the CMO of [§1](#1-declaration) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "lif", "version": N, "source": {"url": "<U>"}, "lif": S}
+```
+
+and on any other node `{"lif": S}`. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§5](#5-source-metadata) specifies: what the source's
+header or metadata holds for that node, translated by [§14](#14-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"lif"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"lif"` | object | optional | `S`, the root's source metadata, a [`LifRoot`](#type-lifroot); present only when `S` has at least one member |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"lif"` | object | required | `S`, the node's source metadata, which has at least one member |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the source: of the file for a LIF, LOF or LIFEXT file, and of the named document for a LAS X project, its object URL ([§8](#8-las-x-documents)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no LAS X project, a file read as a store ([§15](#15-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+format writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. It declares the convention, with its own source metadata, when it has any, and in
+this convention holds no arrays. OME-NGFF readers ignore it. Producers SHOULD store its documents
+so that a reader fetches them only when it opens the node (refkv writes them with the chunks, not
+with the documents read when an archive is opened). The node's `zarr.json` exists only when it has
+source metadata (a LAS X project's `empty` keys, [§15](#15-the-sources-bytes)). The references to
+the source's bytes are under it too, as keys that are not nodes ([§15](#15-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§12](#12-images)) | the images, the collection's root and its `OME` group |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 11. Arrays
+
+Every array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file
+does not contain has no entry (it reads as the fill value); in this convention every chunk is
+present ([§4.3](#43-image-arrays)).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which [§3.1](#31-data-types) gives |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number | required | `0` |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (an image's is an
+[`ImageGroup`](#type-imagegroup), [§12](#12-images)):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or the members this convention gives: a [`CollectionRoot`](#type-collectionroot) on the root, a [`SeriesGroup`](#type-seriesgroup) on `OME`, a [`Declaration`](#type-declaration) on `refkv_source` when it declares the convention ([§10](#10-attributes)) |
+
+This document names its arrays' type, [`LifArray`](#type-lifarray), after this one, by the members
+it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape, `fill_value`, `codecs`,
+`dimension_names` and `attributes`); the members it does not name are as here.
+
+**Axes.** An image's axes are a subsequence of `t, c, z, y, x`, in that order: `t` (time), `c`
+(channel), `z`, `y`, `x` (space). `y` and `x` are always present; [§3.3](#33-axes-and-fields) says
+when the others are.
+
+**Codecs.** `codecs` is built from these, in the order of their step: at most one codec of each
+step, and always one of step 3.
+
+| step | codec | when |
+|---|---|---|
+| 1 | `{"name": "transpose", "configuration": {"order": [...]}}` | a chunk's bytes hold the channel axis last ("interleaved"). `order` lists the array's axis indices in stored order: every axis except `c` in array order, then `c` |
+| 3 | `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| 3 | `{"name": "bytes", "configuration": {"endian": "little"}}` | a larger data type |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name, zarr-python's own:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `transpose` | zarr-python | zarr-python |  |
+
+## 12. Images
+
+An image is a group whose `zarr.json` is
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M}}`, where `M` is the OME-NGFF 0.5
+object below. The image's other attributes are those of [§10](#10-attributes) (the convention's
+declaration and property), and no other member is allowed. `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "name": "...",
+    "axes": [{"name": "t", "type": "time", "unit": "second"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}]}]
+  }]
+}
+```
+
+Its types, from the group's document down:
+
+<a id="type-imagegroup"></a>**`ImageGroup`**, an image's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `ome`, an [`OmeImage`](#type-omeimage), and the members of a [`Declaration`](#type-declaration): every image group declares the convention ([§1](#1-declaration)) |
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`, only where [§4.2](#42-images) says so (**omero**) |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | optional | present only when [§4.2](#42-images) gives one |
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the image's array, in its order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | one level, the array `"0"` |
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"t"`, `"c"`, `"z"`, `"y"` or `"x"` (**Axes**, [§11](#11-arrays)) |
+| `type` | string | required | `"time"` for `t`, `"channel"` for `c`, `"space"` for the others |
+| `unit` | string | optional | an OME-NGFF unit ([§13](#13-units)), only when [§4.2](#42-images) gives one (**Scale**) |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | the level's array, `"0"` |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale) alone: this convention gives no translation ([§4.2](#42-images)) |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one per channel, as [§4.2](#42-images) gives them |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | optional | present when the convention gives the channel a window: for an unsigned type ([§4.2](#42-images)) |
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+**A collection.** The convention lays out the source's images as a **bioformats2raw collection**
+(the OME-NGFF 0.5 `bioformats2raw.layout`), whose <a id="table-collection"></a>entries are:
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root, which declares the convention ([§10](#10-attributes)) |
+| `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | the list of the images |
+| `<k>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | image `k`, numbered from 0: here a series ([§4.1](#41-the-hierarchy)) |
+
+`<k>` is an image's index in decimal. Where the convention lays out no image (a source that has
+none, [§4.1](#41-the-hierarchy)), the root has no `ome` member and there is no `OME` group.
+
+<a id="type-collectionroot"></a>**`CollectionRoot`**, the root's attributes:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `ome` | object | optional | `{"version": "0.5", "bioformats2raw.layout": 3}`, present when the collection has an image |
+| `zarr_conventions`, `refkv_zarrified` | | required | a [`Declaration`](#type-declaration) |
+
+<a id="type-seriesgroup"></a>**`SeriesGroup`**, `OME/zarr.json`'s attributes; it declares no convention:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `ome` | object | required | `{"version": "0.5", "series": [...]}`, `series` the images' paths, `"0"`, `"1"`, ..., in order |
+
+## 13. Units
+
+Unit symbols map to OME-NGFF units:
+
+| symbol | unit |
+|---|---|
+| `µm` (U+00B5), `μm` (U+03BC), `um` | `micrometer` |
+| `nm` | `nanometer` |
+| `mm` | `millimeter` |
+| `cm` | `centimeter` |
+| `m` | `meter` |
+| `Å` (U+00C5), `Å` (U+212B) | `angstrom` |
+| `pm` | `picometer` |
+| `in` | `inch` |
+| `ft` | `foot` |
+| `s` | `second` |
+| `ms` | `millisecond` |
+| `min` | `minute` |
+| `h` | `hour` |
+
+Any other symbol gives no unit (the scale is still used).
+
+A **length** in one of these units converts to another by the units' sizes in meters: micrometer
+1e-6, nanometer 1e-9, millimeter 1e-3, centimeter 1e-2, meter 1, angstrom 1e-10, picometer 1e-12,
+inch 0.0254, foot 0.3048. A value `v` in unit `a` is `v × (size(a) / size(b))` in unit `b` (the
+division first).
+
+## 14. Source metadata as JSON
+
+[§5](#5-source-metadata) lists, for each node, the source's fields and how each becomes a member of
+`S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as the format's own specification names the field, and
+  members appear in the order the section lists them. A field the source does not have is absent
+  (not `null`). The order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind: an integer a JSON integer (an optional `-` and decimal
+  digits, without a fraction or an exponent) of its exact value, and an array of values an array,
+  in order.
+- **Names from the source.** When two names of one object read alike, the first, in the order the
+  convention gives, is kept and the others are left out (their values are not read).
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+## 15. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by the format's own
+specification. Which entries hold them depends on the input
+([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.8](../zarrify.md#18-files-read-as-stores)):
+
+- **A file** (a LIF, LOF or LIFEXT file). The entry `refkv_source/file` is a reference whose single
+  range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's [`Source`](#type-source) has
+  the member `size`, `Z`. There is no such entry when `Z` is 0.
+- **A file read as a store** (a LAS X project, [§8](#8-las-x-documents)), whose objects are then the
+  files it found, the named document and the documents and LOFs the profile probed for, read or not.
+  Every object whose size `s` is not 0, and that no other entry of the hierarchy references whole
+  (by a range of that object from 0, of `s` bytes), is the entry `refkv_source/objects/<k>`, `k` its
+  key escaped (below), a reference whose single range is the whole object. The keys of the objects
+  of size 0 are the member `empty` of `refkv_source`'s source metadata ([§10](#10-attributes)), in
+  ascending order of their UTF-8 bytes, present only when it is not empty. So every object is
+  referenced whole, in one range, by an entry, or named in `empty`.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§10](#10-attributes)), present when it has source metadata: its `empty` member, when present |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | a file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of a file read as a store that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a key
+under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or `.zgroup`
+followed by any number (zero included) of `~`, one `~` is appended to it. So `zarr.json` is kept at
+`refkv_source/objects/zarr.json~`, `a/.zgroup` at `refkv_source/objects/a/.zgroup~`, and
+`zarr.json~` at `refkv_source/objects/zarr.json~~`. The escape is one to one: a key whose last
+segment is one of these names followed by at least one `~` is the object's key with one `~`
+removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then opens a node under
+`refkv_source/objects/`, and none opens one at `refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins each of these references' sources
+([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong ETag when
+every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file read as a
+store's objects with their sizes alone ([spec/zarrify.md
+§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
+but a size pin does not tell apart two objects of one size. **An object replaced by another of the
+same size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
+checks the whole file, or object, against the bytes the archive was made from, which a size pin does
+not, and which no ETag gives for a local file or for a server that sends none. refkv's
+`refkv.build.read_source`, which re-parses a file input for what the convention does not present,
+compares the file's size with the one the root records. To detect such a replacement, make the
+archive with checksums.
+
+These entries are references, not nodes.

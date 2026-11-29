@@ -1,20 +1,34 @@
 # Zarr v3
 
-The Zarr v3 layout of a Zarr v3 hierarchy, and its attributes. What all of refkv's conventions
-share is in [spec/conventions.md](../conventions.md), cited here as "conventions §n". How refkv
+The Zarr v3 layout of a Zarr v3 hierarchy, and its attributes. The rules this convention shares
+with refkv's other conventions are stated in [Part 3](#part-3-the-conventions-general-rules), for
+it alone. How refkv
 produces this layout as a reference store from a listed store or a zip file is the Zarr v3
 profile, [Part 2](#part-2-the-profile) below. It covers the native Zarr inputs of
 [d-v-b/refkv#271](https://github.com/d-v-b/refkv/issues/271), measured against VirtualiZarr's
 `ZarrParser` and `ZippedZarrParser`.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `95203d0a-6586-426a-b920-3db2f4f1e97e` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `95203d0a-6586-426a-b920-3db2f4f1e97e` ·
 Schema: [schema.json](zarr3/schema.json)
 
 Changes: [changes/zarr3/](changes/zarr3/), one file per change.
 
 Added 2026-11-05.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§11](#11-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§8](#8-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -38,37 +52,37 @@ whole under `refkv_source`, as a zip file is ([§5](#5-other-objects)).
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
 | `zarr.json` | group | [`Zarr3Node`](#type-zarr3node) | the root, when the store's root is a group ([§2](#2-nodes)) |
 | `zarr.json` | array | [`Zarr3Node`](#type-zarr3node) | the root, when the store's root is an array ([§3](#3-arrays)) |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | `[C, …]`, `C` the CMO of [§1](#1-declaration), then the root's own CMOs, if it keeps them in place ([§4](#4-source-metadata)) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"zarr3"`, `version` `0`, `source.url` the store's URL, ending in `/`, or the zip file's URL, with `source.size` the zip file's size |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C, …]`, `C` the CMO of [§1](#1-declaration), then the root's own CMOs, if it keeps them in place ([§4](#4-source-metadata)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"zarr3"`, `version` `0`, `source.url` the store's URL, ending in `/`, or the zip file's URL, with `source.size` the zip file's size |
 | `zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Source`](#type-zarr3source) | the root's source metadata ([§4](#4-source-metadata)), when it has any |
 | `<path>/zarr.json` | group | [`Zarr3Node`](#type-zarr3node) | every other group, implicit or not ([§2](#2-nodes)) |
 | `<path>/zarr.json` | array | [`Zarr3Node`](#type-zarr3node) | every other array that is presented ([§3](#3-arrays)) |
-| `<path>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | `[C, …]`, on a node that has source metadata |
-| `<path>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](../conventions.md#type-nodeproperty) | `{"zarr3": S}`, on a node that has source metadata ([§1](#1-declaration)) |
+| `<path>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C, …]`, on a node that has source metadata |
+| `<path>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](#type-nodeproperty) | `{"zarr3": S}`, on a node that has source metadata ([§1](#1-declaration)) |
 | `<path>/zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Source`](#type-zarr3source) | `S`, the node's source metadata ([§4](#4-source-metadata)) |
 | `<chunk>` | chunk | [`Zarr3Object`](#type-zarr3object) | each present chunk of the root, when it is an array ([§3.2](#32-chunks)) |
 | `<path>/<chunk>` | chunk | [`Zarr3Object`](#type-zarr3object) | each present chunk of the presented array at `<path>` ([§3.2](#32-chunks)) |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the source metadata node, when it has source metadata ([§5](#5-other-objects)). Under a root array, a plain key of the archive |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node, when it has source metadata ([§5](#5-other-objects)). Under a root array, a plain key of the archive |
 | `refkv_source/zarr.json#/attributes/refkv_zarrified/zarr3` | attribute | [`Zarr3Listing`](#type-zarr3listing) | `refkv_source`'s source metadata ([§5](#5-other-objects)) |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | a zip file's bytes, whole ([§5](#5-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
-| `refkv_source/objects/<k>` | object | [`Zarr3Object`](#type-zarr3object) | each object of a listed store that is not empty and not a present chunk's, a node's `zarr.json` or an other object, kept whole ([§5](#5-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | a zip file's bytes, whole ([§5](#5-other-objects), [§11](#11-the-sources-bytes)) |
+| `refkv_source/objects/<k>` | object | [`Zarr3Object`](#type-zarr3object) | each object of a listed store that is not empty and not a present chunk's, a node's `zarr.json` or an other object, kept whole ([§5](#5-other-objects), [§11](#11-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<path>` | a node's path, the path of a directory of the store ([§2](#2-nodes)); it stands for one or more segments |
 | `<chunk>` | a chunk key of the array ([§3.1](#31-chunk-grids-and-chunk-keys)); it stands for one or more segments |
-| `<k>` | the object's key, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
+| `<k>` | the object's key, its last segment escaped ([§11](#11-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with its source metadata
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source metadata
 ([§4](#4-source-metadata)), if it has any, as the member `"zarr3"`, and so does `refkv_source`
 when it has source metadata ([§5](#5-other-objects)). Every other node that has
 source metadata declares it with `{"zarr3": S}`. Its CMO is:
@@ -82,6 +96,22 @@ source metadata declares it with `{"zarr3": S}`. Its CMO is:
   "description": "The Zarr layout of a Zarr v3 source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+this and the other type tables), with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"95203d0a-6586-426a-b920-3db2f4f1e97e"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-zarr3-v<N>/spec/zarrify/zarr3/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr3-v<N>/spec/zarrify/zarr3.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a Zarr v3 source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, its tags and the URLs at each, and what a reader does with a version it
+does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+versions**.
 
 ## 2. Nodes
 
@@ -118,7 +148,7 @@ and an array's MUST meet [§3](#3-arrays). Its other members are not read.
 
 | member | value |
 |---|---|
-| `attributes` | the attributes kept in place ([§4](#4-source-metadata)), then, on a node that declares the convention, its [`Declaration`](../conventions.md#type-declaration): `zarr_conventions` is `C` followed by the CMOs the node keeps in place, if any, and `refkv_zarrified` is last. A node without `attributes` gets the member, last |
+| `attributes` | the attributes kept in place ([§4](#4-source-metadata)), then, on a node that declares the convention, its [`Declaration`](#type-declaration): `zarr_conventions` is `C` followed by the CMOs the node keeps in place, if any, and `refkv_zarrified` is last. A node without `attributes` gets the member, last |
 | `consolidated_metadata` | absent: it is left out |
 
 **Consolidated metadata.** zarr-python writes a group's consolidated metadata as the member
@@ -154,8 +184,8 @@ unchanged, whatever its value:
   `vlen-bytes`), the `numcodecs.*` codecs, imagecodecs-zarr's, refkv's own, and codecs no reader
   has. A chunk is referenced whole and never decoded, so a reader decodes it from the output with
   the same codecs it would decode it from the store with, and fails where it would fail there.
-  The convention names no codec of its own, so [conventions §3](../conventions.md#3-arrays)'s
-  table of codec names does not constrain the names that pass through.
+  The convention names no codec of its own, so the rule of codec names
+  ([§9](#9-arrays)) does not constrain the names that pass through.
 - **Data types and fill values**: any, as written, an integer of any number of digits included
   ([§4](#4-source-metadata)).
 - **Chunk grids**: `regular` and `rectilinear` ([§3.1](#31-chunk-grids-and-chunk-keys)), with
@@ -250,21 +280,21 @@ The attributes of a Zarr v3 node are the target format's metadata already: OME-N
 xarray's and CF's attributes, GeoZarr's conventions. So they stay in place, beside the
 declaration, as the HDF5 convention keeps an HDF5 object's
 ([hdf5 §2.1](hdf5.md#21-declaration-and-attributes)), departing from
-[conventions §2](../conventions.md#2-attributes) ("Nothing else"). Two attributes would collide
+[§8](#8-attributes) ("Nothing else"). Two attributes would collide
 with the declaration, and **move** into the source metadata:
 
 - `refkv_zarrified`, always: a store that is itself a refkv hierarchy nests its own record, as
-  [conventions §2](../conventions.md#2-attributes) says;
+  [§8](#8-attributes) says;
 - `zarr_conventions`, unless it is a nonempty array of which no element is an object whose member
   `uuid` is `C`'s or whose member `name` is `"refkv_zarrified"`. Such an array lists other
   conventions' CMOs, which stay in place: on a node that declares the convention they follow `C`
-  in its `zarr_conventions` ([conventions §2](../conventions.md#2-attributes), "Other
+  in its `zarr_conventions` ([§8](#8-attributes), "Other
   attributes"), and on any other node `zarr_conventions` is as written. Any other value (an
   object, an empty array, an array that names this convention or another refkv convention, whose
   member `refkv_zarrified` moves with it) moves, so that the output declares no convention whose
   member it does not hold.
 
-A node's source metadata `S` ([conventions §2](../conventions.md#2-attributes)) is the object of
+A node's source metadata `S` ([§8](#8-attributes)) is the object of
 these members, each present only when its value is not empty; the node has source metadata only
 when `S` has a member:
 
@@ -286,7 +316,7 @@ beyond 2^53 − 1 too, as a `uint64` fill value of 18446744073709551615 needs; a
 its binary64 value.
 
 Everything else the store holds is in its bytes, which the hierarchy references under
-`refkv_source` ([§5](#5-other-objects), [conventions §8](../conventions.md#8-the-sources-bytes)).
+`refkv_source` ([§5](#5-other-objects), [§11](#11-the-sources-bytes)).
 
 ## 5. Other objects
 
@@ -299,11 +329,11 @@ are not chunk keys, and all the objects of a node that is not presented
 ([§3.3](#33-nodes-that-are-not-presented)) but for its document. Every object of a listed store
 whose size is not 0 and that is not a present chunk's object, each other object and each node's
 `zarr.json` read, is kept whole: the hierarchy has the key `refkv_source/objects/<k>`, `k` the
-object's key escaped as [conventions §8](../conventions.md#8-the-sources-bytes) says (a last
+object's key escaped as [§11](#11-the-sources-bytes) says (a last
 segment `zarr.json`, `.zarray` or `.zgroup`, followed by any number of `~`, gets one `~` more), and
 its bytes are the object's. A zip file has no objects in the hierarchy: `refkv_source/file`
 references the zip file whole, every object's bytes included
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§11](#11-the-sources-bytes)).
 
 **Empty objects and ignored keys** are as in [the Zarr v2 convention §5](zarr2.md#5-other-objects):
 a listed store's empty objects have no entry, and their keys are `refkv_source`'s member `empty`
@@ -463,11 +493,11 @@ In the listed form every other object and every node's `zarr.json` of [§5](#5-o
 referenced whole in the same way, by an entry under the key `refkv_source/objects/<k>`, as
 [the Zarr v2 profile](zarr2.md#72-chunks-and-other-objects) does; the sources are in ascending
 order of their entries' keys. In the zipped form `refkv_source/file` references the zip file whole,
-and the root's `source` gives its `size` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+and the root's `source` gives its `size` ([the convention §11](#11-the-sources-bytes)).
 The keys of the empty objects (listed) and the ignored keys are the members `empty` and `ignored`
 of `refkv_source`'s source metadata ([§5](#5-other-objects)). `refkv_source/zarr.json` is, like
 the chunks, not among the documents a reader fetches when it opens the archive
-([conventions §2](../conventions.md#2-attributes)).
+([the convention §8](#8-attributes)).
 
 ### 7.4 The zip form
 
@@ -577,3 +607,202 @@ members:
 | `listingRequests` | the listed form's listing requests |
 | `reads` or `planner` | the Rust core's counts: the object reads, or the file run's requests |
 | `elements` | the Rust core's count: the IR's elements |
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 8. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
+convention, in an output refkv's profiles write. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below). A node
+that declares it has, in its attributes, the members of a
+<a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C, …]`, `C` the convention's CMO ([§1](#1-declaration)), followed by the CMOs the node keeps in place ([§4](#4-source-metadata)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "zarr3", "version": N, "source": {"url": "<U>"}, "zarr3": S}
+```
+
+and on any other node `{"zarr3": S}`. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§4](#4-source-metadata) specifies, and
+[§5](#5-other-objects) for `refkv_source`: what the store's documents and listing hold for that
+node, copied as [§10](#10-source-metadata-as-json) says.
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"zarr3"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"zarr3"` | [`Zarr3Source`](#type-zarr3source) | optional | `S`, the root's source metadata; present only when `S` has at least one member |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"zarr3"` | [`Zarr3Source`](#type-zarr3source) or [`Zarr3Listing`](#type-zarr3listing) | required | `S`, the node's source metadata, which has at least one member: `refkv_source`'s is a `Zarr3Listing` |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the source: of the zip file in the zipped form, and of the store, ending in `/`, in the listed form |
+| `size` | integer | optional | `Z`, the zip file's size in bytes, after `url`: present for a zip file, a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no listed store ([§11](#11-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that
+made the hierarchy, so that two conforming producers make equivalent
+hierarchies from the same source. A separate convention records the program, on the root
+only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+convention writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. It declares the convention, with its own source metadata, when it has any
+([§5](#5-other-objects)). OME-NGFF readers ignore it. Producers SHOULD store its documents so
+that a reader fetches them only when it opens the node (refkv writes them with the chunks, not
+with the documents read when an archive is opened). The node's `zarr.json` exists only when it has
+source metadata (a store's `empty` and `ignored` keys, [§11](#11-the-sources-bytes)). The
+references to the source's bytes are under it too, as keys that are not nodes
+([§11](#11-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, the convention adds to a node's attributes only
+members that the hierarchy's target formats define:
+
+| member | defined by | on |
+|---|---|---|
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
+
+A source that is itself a refkv hierarchy nests its own record under the key, so it can neither
+collide with nor masquerade as the target formats' metadata. The convention departs from refkv's
+other conventions in one point: a node's attributes are the source's own, kept in place beside the
+key, but for the two that would collide with the declaration, which move under it
+([§4](#4-source-metadata)), as the HDF5 convention keeps an HDF5 object's
+([hdf5 §2.1](hdf5.md#21-declaration-and-attributes)).
+
+## 9. Arrays
+
+Every array's `zarr.json` is the store's own ([§3](#3-arrays)): the convention gives no array
+document of its own, and every codec, data type, fill value and chunk grid passes through. A
+chunk whose data the store does not hold has no entry (it reads as the fill value). An implicit
+group's `zarr.json` ([§2](#2-nodes)), and `refkv_source`'s, are a `GroupDocument`:
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or the members the convention gives: a [`Declaration`](#type-declaration) when the group declares the convention ([§8](#8-attributes)) |
+
+**Codec names.** Every codec refkv's conventions name is one that a reader of Zarr v3 finds by
+its name: zarr-python's own (and its names for numcodecs' codecs), imagecodecs-zarr's, the
+zarr-extensions registry's, or refkv's own, which are named `refkv.<codec>`. This convention names
+no codec of its own: the codecs of the store's arrays pass through by any name
+([§3](#3-arrays)), and this rule does not constrain them.
+
+## 10. Source metadata as JSON
+
+The convention's source metadata is copied from the store's JSON documents
+([§4](#4-source-metadata)), and from its listing ([§5](#5-other-objects)), not translated from
+the source's bytes. Members copied from a JSON document of the source are copied as JSON values,
+not translated: their numbers are read as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents)
+says. A number written as an integer (no fraction or exponent) is copied exactly, every digit,
+even beyond 2^53 − 1, and written back so; any other number is its binary64 value. Where the
+convention uses a number in the layout, it uses the binary64 value.
+
+The order of an object's members is not significant: producers compare JSON values
+([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), numbers by their values (an
+integer exactly, every digit), strings by their characters, and a JavaScript producer cannot keep
+integer-like names in place.
+
+An integer past 2^53 − 1 in magnitude has more digits than a binary64
+value holds, so a consumer that needs its exact value parses integers as
+big integers. In JavaScript, `JSON.parse` with a reviver that turns into a
+`BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any
+other number, one with a fraction or an exponent among them, stays a
+binary64); an engine whose `JSON.parse` gives a reviver no source text needs
+a lossless JSON parser instead. Python's `json` module reads every integer
+exactly.
+
+## 11. The source's bytes
+
+The convention's hierarchy references the bytes it was made from, under `refkv_source`, and
+records nothing of how a producer read them: no structure of the source beyond what the
+convention presents. A reader that wants a value the hierarchy does not present reads it from
+those bytes, by the Zarr v3 specification (and, for a zip file, the ZIP format's). Which entries
+hold them depends on the input ([spec/zarrify.md §1.2](../zarrify.md#12-input),
+[§1.4](../zarrify.md#14-store-inputs)):
+
+- **A zip file**, the zipped form ([§7](#7-zarr-v3-profile)). The entry `refkv_source/file` is a
+  reference whose single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
+  [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z` is 0.
+- **A listed store.** Every object whose size `s` is not 0, and that no other entry of the
+  hierarchy references whole (by a range of that object from 0, of `s` bytes, as a present
+  chunk's entry does), is the entry `refkv_source/objects/<k>`, `k` its key escaped (below), a
+  reference whose single range is the whole object. The keys of the objects of size 0 are the
+  member `empty` of `refkv_source`'s source metadata ([§8](#8-attributes)), and the keys the
+  listing ignores and records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member
+  `ignored`, each in ascending order of their UTF-8 bytes, and each present only when it is not
+  empty. So every object of the store is referenced whole, in one range, by an entry, or named in
+  `empty`, and the listing is recovered from the hierarchy.
+
+A zip file is an archive of entries, and a file: its bytes are `refkv_source/file`, and the names
+its listing ignores and records ([§7.4](#74-the-zip-form)) are `refkv_source`'s `ignored`, as a
+store's are.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§8](#8-attributes)), present when it has source metadata: at least its `empty` or `ignored` member |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | a zip file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of a listed store that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a
+key under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or
+`.zgroup` followed by any number (zero included) of `~`, one `~` is appended to it. So
+`zarr.json` is kept at `refkv_source/objects/zarr.json~`, `a/.zgroup` at
+`refkv_source/objects/a/.zgroup~`, and `zarr.json~` at `refkv_source/objects/zarr.json~~`. The
+escape is one to one: a key whose last segment is one of these names followed by at least one
+`~` is the object's key with one `~` removed, and every other key is the object's. No Zarr v3 or
+Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens one at
+`refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a zip file re-published under one name, an object of a store replaced. The source table pins each of
+these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
+and its strong ETag when every response gave the same one ([spec/zarrify.md
+§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
+size pin does not tell apart two objects of one size. **An object replaced by another of the same
+size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
+checks the whole file, or object, against the bytes the archive was made from, which a size pin does
+not, and which no ETag gives for a local file or for a server that sends none. refkv's
+`refkv.build.read_source`, which re-parses a zip file for what the convention does not present,
+compares the file's size with the one the root records. To detect such a replacement, make the
+archive with checksums.
+
+These entries are references, not nodes. A hierarchy whose root is an array has them, and
+`refkv_source/zarr.json`, as plain keys of the archive. A node of the presented hierarchy at
+`refkv_source` or below it rejects the input ([§5](#5-other-objects)).

@@ -3,12 +3,12 @@
 The Zarr layout of a DICOM Part 10 file (PS3.10) with native, or JPEG,
 lossless JPEG, JPEG-LS, RLE, JPEG 2000 or HTJ2K encapsulated pixel data, including whole-slide images, and the
 translation of its File Meta Information and dataset into the DICOM JSON
-Model. What all of refkv's conventions share is in
-[spec/conventions.md](../conventions.md), cited here as "conventions §n". How
+Model. The rules every refkv convention may follow that this one follows are stated for it in
+[Part 3](#part-3-the-conventions-general-rules). How
 refkv produces this layout as a reference store is the DICOM profile,
 [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `acf17198-e5a5-48d3-8187-22ec4bb40ea5` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `acf17198-e5a5-48d3-8187-22ec4bb40ea5` ·
 Schema: [schema.json](dicom/schema.json)
 
 Changes: [changes/dicom/](changes/dicom/), one file per change.
@@ -18,7 +18,20 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -29,32 +42,32 @@ convention, and the profile rejects it.
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-output)) |
-| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: no `name`, one level, the array `0`, with the scales of [§4](#4-output) and no translation, and `omero`, whose channels are [`DicomChannel`](#type-dicomchannel)s |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"dicom"`, `version` `0`, `source.url` the file's URL, `source.size` its size (the store form's: the store's URL alone, [§9.3](#93-source-metadata)) |
+| `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-output)) |
+| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: no `name`, one level, the array `0`, with the scales of [§4](#4-output) and no translation, and `omero`, whose channels are [`DicomChannel`](#type-dicomchannel)s |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"dicom"`, `version` `0`, `source.url` the file's URL, `source.size` its size (the store form's: the store's URL alone, [§9.3](#93-source-metadata)) |
 | `zarr.json#/attributes/refkv_zarrified/dicom` | attribute | [`DicomRoot`](#type-dicomroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`DicomArray`](#type-dicomarray) | the pixels ([§4](#4-output)) |
 | `palette/zarr.json` | array | [`DicomPalette`](#type-dicompalette) | the lookup tables of a `PALETTE COLOR` image ([§4.1](#41-the-palette)) |
 | `palette/c/<k>/0` | chunk | a source range | table `k`, red, green or blue ([§4.1](#41-the-palette)) |
 | `0/c/<coords>` | chunk | [`DicomChunk`](#type-dicomchunk) | a frame, or one sample of it when planar, or for 1-bit frames that do not all start on a byte the whole data; every chunk is present ([§4](#4-output), [§7.6](#76-chunk-references)) |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)); the `BulkDataURI`s and the root's `pixel_extra` and `trailing` name ranges of it ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**) |
-| `refkv_source/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes a [`Declaration`](../conventions.md#type-declaration) | the store form's ([§9.3](#93-source-metadata)), when the store has an empty object or an ignored key: its source metadata `{"empty": E, "ignored": I}`, each member only when it is not empty |
-| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](../conventions.md#table-source) | the store form's: each object of the store that no instance references and whose size is not 0, at its key `<k>` escaped ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([§14](#14-the-sources-bytes)); the `BulkDataURI`s and the root's `pixel_extra` and `trailing` name ranges of it ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the store form's ([§9.3](#93-source-metadata)), when the store has an empty object or an ignored key: its source metadata `{"empty": E, "ignored": I}`, each member only when it is not empty |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | the store form's: each object of the store that no instance references and whose size is not 0, at its key `<k>` escaped ([§14](#14-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<coords>` | the chunk's coordinates along the array's axes, in decimal, one key segment each: `<c>/<f>/<row>/<column>`, each of `<c>` and `<f>` only for the axes present (so it stands for two to four segments), as [§4](#4-output) gives them |
-| `<k>` | an object's key of the store form, its last segment escaped ([conventions §8](../conventions.md#8-the-sources-bytes)); it stands for one or more segments |
+| `<k>` | an object's key of the store form, its last segment escaped ([§14](#14-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with the source
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the source
 metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` has no source metadata but in the store form ([§9.3](#93-source-metadata)). Its CMO is:
 
 ```json
@@ -66,6 +79,19 @@ metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` ha
   "description": "The Zarr layout of a DICOM source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"acf17198-e5a5-48d3-8187-22ec4bb40ea5"`, the same at every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-dicom-v<N>/spec/zarrify/dicom/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-dicom-v<N>/spec/zarrify/dicom.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a DICOM source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, and what the URLs of each name, are those of
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
 
 The image's array has no attributes.
 
@@ -107,7 +133,7 @@ says how they are read.)
 
   Any other value, including Deflated Explicit VR Little Endian and the other JPEG processes (among them
   the lossy extended and hierarchical ones), rejects the input:
-  their frames are not a single stream that a codec of [conventions §3](../conventions.md#3-arrays) decodes.
+  their frames are not a single stream that a codec of [§11](#11-arrays) decodes.
 
 ### 2.2 Attributes
 
@@ -212,7 +238,7 @@ unusable value in the item does not fall back to the top level.)
   JPEG 2000 decoder does not turn into RGB, among them every one of lossless JPEG but `RGB`
   (a lossless JPEG decoder applies no color transform). Three samples decode to RGB, but for
   `YBR_FULL` of native, `dicomrle` and `jpegls` pixel data, whose samples are Y, Cb and Cr as
-  stored: no codec of [conventions §3](../conventions.md#3-arrays) converts them, and an image
+  stored: no codec of [§11](#11-arrays) converts them, and an image
   keeps its stored values. `PALETTE COLOR` samples are indices, with the lookup tables as an array
   of their own ([§4.1](#41-the-palette)).
 
@@ -238,11 +264,11 @@ angiography and fluoroscopy; otherwise `z` (space).
 
 ## 4. Output
 
-One image at the archive root ([conventions §4](../conventions.md#4-images)), with no `name` and one level, the
+One image at the archive root ([§12](#12-images)), with no `name` and one level, the
 array `"0"`.
 
 <a id="type-dicomarray"></a>**`DicomArray`**, the array's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -251,7 +277,7 @@ array `"0"`.
 | `data_type` | string | required | from [§3](#3-the-image) (**Data type**) |
 | `chunk_grid` | object | required | regular, its chunk shape: for `c`, 1 if the pixel data is native with Planar Configuration 1, else 3; for the frame axis, 1, or `N` for 1-bit frames that do not all start on a byte ([§7.5](#75-frames)); then Rows, Columns |
 | `fill_value` | number or boolean | required | 0, or `false` for `bool` |
-| `codecs` | array of object | required | ([conventions §3](../conventions.md#3-arrays)) `transpose` when `c` is present and its chunk size is 3 (interleaved, as every decoded JPEG, lossless JPEG, JPEG-LS, JPEG 2000 and HTJ2K frame is, and not an RLE frame, which decodes to planar samples); then `bytes` (with `endian` `little` or `big` by the encoding when Bits Allocated is above 8), `imagecodecs_jpeg`, `imagecodecs_ljpeg`, `imagecodecs_jpegls`, `imagecodecs_jpeg2k`, `imagecodecs_htj2k` (with the configuration `{"planar": false}` when `S` = 3: the decoder's default is planar for a stream without a color transform), or `imagecodecs_dicomrle` (with the configuration `{"dtype": D}`, `D` the data type as NumPy writes it, little endian: `"<u2"`, `"\|u1"`); for Bits Allocated 1, zarr-extensions' [`packbits`](https://github.com/zarr-developers/zarr-extensions/tree/main/codecs/packbits) with `padding_encoding` `"none"`, which is bit packing, not TIFF's run-length PackBits |
+| `codecs` | array of object | required | ([§11](#11-arrays)) `transpose` when `c` is present and its chunk size is 3 (interleaved, as every decoded JPEG, lossless JPEG, JPEG-LS, JPEG 2000 and HTJ2K frame is, and not an RLE frame, which decodes to planar samples); then `bytes` (with `endian` `little` or `big` by the encoding when Bits Allocated is above 8), `imagecodecs_jpeg`, `imagecodecs_ljpeg`, `imagecodecs_jpegls`, `imagecodecs_jpeg2k`, `imagecodecs_htj2k` (with the configuration `{"planar": false}` when `S` = 3: the decoder's default is planar for a stream without a color transform), or `imagecodecs_dicomrle` (with the configuration `{"dtype": D}`, `D` the data type as NumPy writes it, little endian: `"<u2"`, `"\|u1"`); for Bits Allocated 1, zarr-extensions' [`packbits`](https://github.com/zarr-developers/zarr-extensions/tree/main/codecs/packbits) with `padding_encoding` `"none"`, which is bit packing, not TIFF's run-length PackBits |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
 **Scale and units.** Each axis's scale and unit:
@@ -269,19 +295,19 @@ by Image Orientation (Slide); a cross-sectional image's position is in the
 patient's frame, oriented by Image Orientation (Patient). Neither is a
 translation along the image's own axes in general.
 
-**omero:** `M` has `"omero"`, an [`Omero`](../conventions.md#type-omero) whose `channels`
+**omero:** `M` has `"omero"`, an [`Omero`](#type-omero) whose `channels`
 are one [`DicomChannel`](#type-dicomchannel) per channel (one when `S` = 1, even though
 there is no `c` axis).
 
 <a id="type-dicomchannel"></a>**`DicomChannel`**: an
-[`OmeroChannel`](../conventions.md#type-omerochannel) with these members:
+[`OmeroChannel`](#type-omerochannel) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `label` | string | required | `S` = 1: `gray`, or `index` for `PALETTE COLOR`; `S` = 3: `R`, `G`, `B`, or `Y`, `Cb`, `Cr` for `YBR_FULL` as stored ([§3](#3-the-image)) |
 | `color` | string | required | `S` = 1: `FFFFFF`; `S` = 3: `FF0000`, `00FF00`, `0000FF`, or `FFFFFF`, `0000FF`, `FF0000` for `Y`, `Cb`, `Cr` |
 | `active` | boolean | required | `true` |
-| `window` | [`Window`](../conventions.md#type-window) | required | `{"min": A, "max": Z, "start": a, "end": e}` (below) |
+| `window` | [`Window`](#type-window) | required | `{"min": A, "max": Z, "start": a, "end": e}` (below) |
 | `inverted` | boolean | optional | `true`, present for `MONOCHROME1` |
 
 `A` and `Z` are the stored values' range for Bits Stored `b`:
@@ -319,7 +345,7 @@ Each table has a descriptor, of 3 values: its entries `E` (0 means 65536), the s
 maps to its first entry, and its bits per entry `d`. A descriptor has the VR US or SS (`m` is then
 signed), and in implicit VR is read as US. A file with a segmented table `(0028,1221)`–`(0028,1223)`
 has no array `palette`: such a table's entries are commands, which a range of the file does not
-hold as entries, and all its tables stay in the file's bytes ([conventions §8](../conventions.md#8-the-sources-bytes)). Otherwise the
+hold as entries, and all its tables stay in the file's bytes ([§14](#14-the-sources-bytes)). Otherwise the
 input is rejected unless all of these hold, in this order:
 
 - Bits Allocated is 8 or 16;
@@ -330,7 +356,7 @@ input is rejected unless all of these hold, in this order:
 An entry has `b` bytes: 2 when `n ≥ 2E`, as most writers store them whatever `d` says, else 1.
 
 <a id="type-dicompalette"></a>**`DicomPalette`**, the array's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -351,11 +377,11 @@ The root's source metadata `S` is the File Meta Information and the dataset in
 the DICOM JSON Model, without the members that would make the root large
 ([§5.1](#51-the-root), [§5.2](#52-the-datasets-as-json)). Everything else the file
 holds is in its bytes, which the hierarchy references at `refkv_source/file`
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§14](#14-the-sources-bytes)).
 
 ### 5.1 The root
 
-The root's `S` ([conventions §2](../conventions.md#2-attributes)) has these
+The root's `S` ([§10](#10-attributes)) has these
 members (as in revision 25, whose `vzip_source` held the members
 the root leaves out, and arrays at the paths it names; a member that named such a path names
 bytes of the file instead, **Bulk data URIs**, [§5.2](#52-the-datasets-as-json), or is `true`).
@@ -364,7 +390,7 @@ bytes of the file instead, **Bulk data URIs**, [§5.2](#52-the-datasets-as-json)
 
 | member | type | presence | value |
 |---|---|---|---|
-| `preamble` | [`Base64`](../conventions.md#type-base64) | optional | present when the 128 bytes before `DICM` are not all zero: their base64 encoding |
+| `preamble` | [`Base64`](#type-base64) | optional | present when the 128 bytes before `DICM` are not all zero: their base64 encoding |
 | `meta` | [`DicomDataset`](#type-dicomdataset) | required | the File Meta Information, without the members left out (below) |
 | `dataset` | [`DicomDataset`](#type-dicomdataset) | required | the dataset, at every depth, including private attributes and the elements after Pixel Data, without the members left out (below) |
 | `pixel_extra` | string | optional | present when native Pixel Data has extra bytes (**Pixel data that no frame holds**, [§5.2](#52-the-datasets-as-json)): `refkv_source/file?offset=<o>&length=<n>`, their range in the file (**Bulk data URIs**) |
@@ -377,7 +403,7 @@ bytes of the file instead, **Bulk data URIs**, [§5.2](#52-the-datasets-as-json)
 
 The members of the File Meta Information and of the top-level dataset that
 would make the root large are left out of the root's `meta` and `dataset`;
-they are recoverable only from the file, `refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)). A member's
+they are recoverable only from the file, `refkv_source/file` ([§14](#14-the-sources-bytes)). A member's
 **size** is the length in UTF-8 of what ECMAScript's `JSON.stringify` writes
 for its value (no whitespace), and an object's size that of the object. They
 are left out, in this order:
@@ -399,7 +425,7 @@ The datasets are in the DICOM JSON Model (PS3.18 §F.2), with one addition,
 `duplicates`. A dataset is a JSON object with one member per attribute,
 named by its tag as eight uppercase hexadecimal digits (`"00280010"`). The
 order of the members is not significant
-([conventions §6](../conventions.md#6-source-metadata-as-json)). The layout
+([§13](#13-source-metadata-as-json)). The layout
 elements (**Layout**, below) are omitted, as PS3.18 §F.2 asks of group
 lengths; every other element is kept, a group length or an offset table
 included. Of elements with the same
@@ -424,8 +450,8 @@ An attribute is `{"vr": VR}` with, when it has a value, `"Value"`,
 | member | type | presence | value |
 |---|---|---|---|
 | `vr` | string | required | `VR`, two uppercase letters, by the next list |
-| `Value` | array of [`Text`](../conventions.md#type-text), `null`, number (a `DS` value that is one exactly), [`Integer`](../conventions.md#type-integer) (an `IS` value, and `SL SS UL US SV UV`), [`Float`](../conventions.md#type-float) (`FL FD`), string (an `AT` tag, eight uppercase hexadecimal digits), [`DicomPersonName`](#type-dicompersonname) or [`DicomDataset`](#type-dicomdataset) | optional | the value, when it has one translated so: its items by its VR (**Explicit VR**, below); for a sequence, its items' datasets (`[]` when it has none, a gathered sequence without items included) |
-| `InlineBinary` | [`Base64`](../conventions.md#type-base64) | optional | the value's bytes, by its VR (**Explicit VR**, **Character sets**) or because it is a binary value of at most 64 bytes (**Large values**) |
+| `Value` | array of [`Text`](#type-text), `null`, number (a `DS` value that is one exactly), [`Integer`](#type-integer) (an `IS` value, and `SL SS UL US SV UV`), [`Float`](#type-float) (`FL FD`), string (an `AT` tag, eight uppercase hexadecimal digits), [`DicomPersonName`](#type-dicompersonname) or [`DicomDataset`](#type-dicomdataset) | optional | the value, when it has one translated so: its items by its VR (**Explicit VR**, below); for a sequence, its items' datasets (`[]` when it has none, a gathered sequence without items included) |
+| `InlineBinary` | [`Base64`](#type-base64) | optional | the value's bytes, by its VR (**Explicit VR**, **Character sets**) or because it is a binary value of at most 64 bytes (**Large values**) |
 | `BulkDataURI` | string | optional | a large value (**Large values**), a sequence's bytes (**Sequences that the profile does not walk**) or nested Pixel Data (**Pixel Data**): `refkv_source/file?offset=<o>&length=<n>`, its range in the file (**Bulk data URIs**) |
 | `Gathered` | boolean | optional | `true`: a value in the items of a gathered sequence, the value of the attribute at path `s/<i>/<p>` in the file (**Gathered sequences**) |
 | `Structures` | array of [`DicomDataset`](#type-dicomdataset) | optional | a gathered sequence with at least one item, in place of `Value`: its items' distinct structures (**Structures**) |
@@ -436,9 +462,9 @@ groups is present):
 
 | member | type | presence | value |
 |---|---|---|---|
-| `Alphabetic` | [`Text`](../conventions.md#type-text) | optional | the text before the first `=`, present when not empty |
-| `Ideographic` | [`Text`](../conventions.md#type-text) | optional | the text between the first and second `=`, present when not empty |
-| `Phonetic` | [`Text`](../conventions.md#type-text) | optional | the text after the second `=`, present when not empty |
+| `Alphabetic` | [`Text`](#type-text) | optional | the text before the first `=`, present when not empty |
+| `Ideographic` | [`Text`](#type-text) | optional | the text between the first and second `=`, present when not empty |
+| `Phonetic` | [`Text`](#type-text) | optional | the text after the second `=`, present when not empty |
 
 The translation:
 
@@ -449,22 +475,22 @@ The translation:
   | `AE AS CS DA DS DT IS LO PN SH TM UC UI` | `Value` | the value's bytes split at each backslash (byte `5C`), each a text value (below) |
   | `LT ST UT UR` | `Value` | one value, a text value (below) |
   | `AT` | `Value` | each 4 bytes, a `u16` group and a `u16` element in the dataset's byte order, as eight uppercase hexadecimal digits |
-  | `FL FD SL SS UL US SV UV` | `Value` | the values, numbers by [conventions §6](../conventions.md#6-source-metadata-as-json) ([`Float`](../conventions.md#type-float) for `FL FD`, [`Integer`](../conventions.md#type-integer) for the others) |
+  | `FL FD SL SS UL US SV UV` | `Value` | the values, numbers by [§13](#13-source-metadata-as-json) ([`Float`](#type-float) for `FL FD`, [`Integer`](#type-integer) for the others) |
   | `OB OD OF OL OV OW UN` | `InlineBinary` | the bytes in base64, as stored (in the dataset's byte order; an explicit `UN` value in little endian, below) |
   | `SQ` | `Value` | an array of its items' datasets ([`DicomDataset`](#type-dicomdataset)) |
 
   - **Text values.** Each value of the first two rows has
     its trailing bytes `20` and `00` removed and, except for `LT ST UT UC
     UR`, its leading bytes `20`; it is then text by
-    [conventions §6](../conventions.md#6-source-metadata-as-json) (UTF-8 if
+    [§13](#13-source-metadata-as-json) (UTF-8 if
     valid, else ISO 8859-1, so that its bytes are kept: Specific Character
     Set is not applied, and is in the dataset for a reader who decodes the
     bytes). An empty value is `null`. An `IS` value of the form
     `[+-]?[0-9]+` is that integer, exact (an
-    [`Integer`](../conventions.md#type-integer)), when it is a valid `IS`: at most
+    [`Integer`](#type-integer)), when it is a valid `IS`: at most
     12 characters (trimmed), and from −2^31 to 2^31 − 1 (PS3.5 Table 6.2-1); any
     other is its text, as a value that is no number is
-    ([conventions §6](../conventions.md#6-source-metadata-as-json)). A `DS` value that
+    ([§13](#13-source-metadata-as-json)). A `DS` value that
     matches the pattern of [§2.2](#22-attributes) is a number when it is one exactly: its
     binary64 value `v` ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic))
     is finite, and the text's decimal value equals that of the shortest
@@ -543,7 +569,7 @@ VR `LO`, `PN`, `SH` or `UC` (the VRs that are split at `5C`, `PN` also at
 bytes as stored, not split, trimmed or decoded, which a reader decodes with
 the character set. Other values are translated as above: the other split
 VRs hold only ASCII, and `LT ST UT` are not split, so that their bytes are
-kept by [conventions §6](../conventions.md#6-source-metadata-as-json).
+kept by [§13](#13-source-metadata-as-json).
 
 **Large values.** A value that is too large for JSON is the attribute
 `{"vr": VR, "BulkDataURI": U}`, where `U` names the value's bytes in the file
@@ -563,7 +589,7 @@ A binary value of at most 64 bytes is `"InlineBinary"`, in base64.
 **Bulk data URIs.** A `BulkDataURI`, and the root's `pixel_extra` and `trailing`
 ([§5.1](#51-the-root)), are `refkv_source/file?offset=<o>&length=<n>`: a URI reference, relative
 to the file's hierarchy, to the entry that references the file whole, `refkv_source/file`
-([conventions §8](../conventions.md#8-the-sources-bytes)), with the byte range as dcm4che writes
+([§14](#14-the-sources-bytes)), with the byte range as dcm4che writes
 one: `o` the offset of its first byte in the file and `n` its byte count, each in decimal without
 leading zeros (`n` is at least 1). The range of a value is its value field; of encapsulated Pixel
 Data, its value field from its first item to the end of its Sequence Delimitation Item.
@@ -1141,7 +1167,7 @@ starts with its own), and `P` is the literal range
 `FF D8 FF EE 00 0E 41 64 6F 62 65 00 64 00 00 00 00 T`: SOI and an Adobe
 APP14 marker with transform `T` = 0 for `RGB` and 1 for `YBR_FULL` and
 `YBR_FULL_422`. (Markers of the stream's own, such as JFIF, still apply by
-[conventions §3](../conventions.md#3-arrays)'s conventions.)
+[§11](#11-arrays)'s conventions.)
 
 Every range MUST lie within the file, and every chunk's reference payload
 MUST be at most 65519 bytes ([§1.2](../zarrify.md#12-input)); otherwise the input is rejected.
@@ -1240,7 +1266,7 @@ These are deliberate, and follow from the rules above.
 
 - Only the transfer syntaxes of [the convention §2.1](#21-transfer-syntax). Deflate is rejected, as is
   any file whose frames are not single streams that a codec of
-  [conventions §3](../conventions.md#3-arrays) decodes.
+  [§11](#11-arrays) decodes.
 - HTJ2K frames decode through zarr-python and `imagecodecs_htj2k`. The Neuroglancer fork has no HTJ2K
   decoder yet, so the demo does not show them.
 - A signed JPEG-LS frame whose precision is less than Bits Allocated is rejected, as lossless JPEG's
@@ -1386,11 +1412,11 @@ Every file's own hierarchy, as the file form gives it, its root's `S` and its ow
 reference the same bytes as those hierarchies do. Every other object of the store that is not empty (a file the file form rejected, an object
 that is no file) is referenced whole at the root's `refkv_source/objects/<k>`, and the keys of the
 empty objects and of those the listing ignored are the root `refkv_source`'s members `empty` and
-`ignored`, each only when it is not empty ([conventions §8](../conventions.md#8-the-sources-bytes)):
+`ignored`, each only when it is not empty ([§14](#14-the-sources-bytes)):
 so every object of the store is referenced whole, by an instance's `refkv_source/file` or at
 `refkv_source/objects/<k>`, or named in `empty`. A series whose path, its UID, has a segment
-`refkv_source` would be a node at or under that one, and rejects the store (`the series '<uid>'
-would be a node at or under refkv_source, where the store's other objects go`). A store of more than 2^24 objects is rejected,
+`refkv_source` (which no valid UID has) rejects the store (`the series '<uid>' would put a node at a
+refkv_source path, which is where the store's other objects go`). A store of more than 2^24 objects is rejected,
 as every store is ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)).
 
 <a id="type-dicomstore"></a>**`DicomStore`**, the root's `S`:
@@ -1425,3 +1451,392 @@ This section is informative.
   `instances`.
 - Concatenated files, which split one image, are not joined: each is rejected or stands alone.
 
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 10. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's DICOM profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in the
+file form, none ([§1](#1-declaration)); in the store form, the nodes
+[§9.3](#93-source-metadata) names. A node that declares it has, in its attributes, the members of
+a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the CMO of [§1](#1-declaration) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root and, in the store form, on each series's group and each file's root at `instances/<j>`; a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "dicom", "version": N, "source": {"url": "<U>"}, "dicom": S}
+```
+
+and on any other node `{"dicom": S}`. In the store form, a series's group and a file's root at
+`instances/<j>` are roots too, of their series and of their file, and have the root's object: the
+series's with `U` the store URL, the file's as the file form gives it, with its `source.size`
+([§9.3](#93-source-metadata)); only the root's `refkv_source` has the other node's object, when it
+has source metadata. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§5](#5-source-metadata) (and, for the store form,
+[§9.3](#93-source-metadata)) specifies: what the source's metadata holds for that node, translated
+by [§13](#13-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified` (and, in the store form, a series group's and a file root's):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"dicom"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"dicom"` | object | optional | `S`, the node's source metadata: a [`DicomRoot`](#type-dicomroot) for a file's root, a file form's or one at `instances/<j>`; a [`DicomStore`](#type-dicomstore) for the store form's root; a [`DicomSeries`](#type-dicomseries) for a series's group; present only when `S` has at least one member |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified` (in this convention, only the store form's `refkv_source`):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"dicom"` | object | required | `S`, the node's source metadata, which has at least one member |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the source: of the file for a file's root (the file form's, and the store form's at `instances/<j>`), and of the store, ending in `/`, for the store form's root and series groups |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file's root, the file form's ([spec/zarrify.md §1.2](../zarrify.md#12-input)) and the store form's at `instances/<j>`, and absent for the store form's root and series groups, which name the store ([§14](#14-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+format writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. It declares the convention, with its own source metadata, when it has any, and in
+this convention holds no arrays. OME-NGFF readers ignore it. Producers SHOULD store its documents
+so that a reader fetches them only when it opens the node (refkv writes them with the chunks, not
+with the documents read when an archive is opened). The node's `zarr.json` exists only when it has
+source metadata (the store form's `empty` and `ignored` keys, [§14](#14-the-sources-bytes)). The
+references to the source's bytes are under it too, as keys that are not nodes
+([§14](#14-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§12](#12-images)) | images: the file form's roots, those nested at `instances/<j>` in the store form included, and the store form's series groups but those of the kind `instances` ([§9.3](#93-source-metadata)) |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 11. Arrays
+
+Every array's `zarr.json` is the JSON object below, but that the fill value of a `bool` array is
+`false` ([§4](#4-output)). The object:
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file
+does not contain has no entry (it reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which [§3](#3-the-image) (**Data type**) and [§4.1](#41-the-palette) give |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or boolean | required | `0`, or `false` for `bool` |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (an image's is an
+[`ImageGroup`](#type-imagegroup), [§12](#12-images)):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or a [`Declaration`](#type-declaration) when the group declares the convention ([§10](#10-attributes)) |
+
+This document names its arrays' types, [`DicomArray`](#type-dicomarray) and
+[`DicomPalette`](#type-dicompalette), after this one, by the members it gives (`shape`,
+`data_type`, `chunk_grid`'s chunk shape, `fill_value`, `codecs`, `dimension_names` and
+`attributes`); the members it does not name are as here.
+
+**Axes.** The image's axes are, in this order: `c` (channel), then the frame axis, `t` (time) or `z`
+(space), then `y` and `x` (space). `y` and `x` are always present; [§4](#4-output) says when the
+others are (and [§9.2](#92-a-series) where a stack's `z` goes). The palette's axes are `c` and `i`
+([§4.1](#41-the-palette)).
+
+**Codecs.** `codecs` is built from these, in the order of their step: at most one codec of each
+step, and always one of step 3.
+
+| step | codec | when |
+|---|---|---|
+| 1 | `{"name": "transpose", "configuration": {"order": [...]}}` | a chunk's bytes hold the channel axis last ("interleaved"). `order` lists the array's axis indices in stored order: every axis except `c` in array order, then `c` |
+| 3 | `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| 3 | `{"name": "bytes", "configuration": {"endian": "little"}}`, or `"big"` | a larger data type |
+| 3 | `{"name": "packbits", "configuration": {"padding_encoding": "none"}}` | zarr-extensions' bit packing of a `bool` array, one bit a value ([§3](#3-the-image), **Packed bits**), not TIFF's run-length PackBits |
+| 3 | `{"name": "imagecodecs_jpeg2k"}` | JPEG 2000: one codestream per chunk, decoding to the chunk's `[y, x]`, or, when interleaved, to `[y, x, c]`, after which `transpose` applies |
+| 3 | `{"name": "imagecodecs_htj2k"}`, with the configuration `{"planar": false}` for 3 samples | HTJ2K: one codestream per chunk, decoding to the chunk's `[y, x]` or `[y, x, c]` like JPEG 2000 ([§4](#4-output)) |
+| 3 | `{"name": "imagecodecs_jpeg"}` | JPEG: one complete JPEG stream per chunk, ISO/IEC 10918-1 with the JFIF/Adobe color conventions, decoding to the chunk's `[y, x]` or `[y, x, c]` like JPEG 2000 |
+| 3 | `{"name": "imagecodecs_ljpeg"}` | lossless JPEG: one complete JPEG stream per chunk, ISO/IEC 10918-1's lossless process (SOF3, predictors 1 to 7), its samples stored without a color transform, decoding to the chunk's `[y, x]` or `[y, x, c]` like JPEG 2000 |
+| 3 | `{"name": "imagecodecs_jpegls"}` | JPEG-LS: one stream per chunk, decoding to the chunk's `[y, x]` or `[y, x, c]` like JPEG 2000 ([§4](#4-output)) |
+| 3 | `{"name": "imagecodecs_dicomrle", "configuration": {"dtype": D}}` | DICOM RLE: one RLE frame per chunk, decoding to its samples planar, `D` the data type as NumPy writes it, little endian (`"<u2"`, `"\|u1"`, [§4](#4-output)) |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, imagecodecs-zarr's, or the zarr-extensions registry's. This table lists
+them, one row per codec, by name:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `imagecodecs_dicomrle` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_htj2k` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_jpeg` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_jpeg2k` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_jpegls` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `imagecodecs_ljpeg` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `packbits` | zarr-extensions | refkv |  |
+| `transpose` | zarr-python | zarr-python |  |
+
+refkv's Python package provides `packbits` to zarr-python through the `zarr.codecs` entry points,
+and the `images` extra installs imagecodecs-zarr.
+
+JPEG 2000 decoding follows OpenJPEG, as imagecodecs does: a 3-component codestream whose first
+component is at full resolution and whose other two are subsampled holds YCbCr, and decodes to
+RGB.
+
+## 12. Images
+
+An image (the root of the file form, and each series's group of the store form but those of the
+kind `instances`, [§9.3](#93-source-metadata)) is a group whose `zarr.json` is
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M}}`, where `M` is the OME-NGFF 0.5
+object below. The image's other attributes are those of [§10](#10-attributes) (the convention's
+declaration and property), and no other member is allowed. `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "axes": [{"name": "y", "type": "space", "unit": "millimeter"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}]}]
+  }],
+  "omero": {"channels": [...]}
+}
+```
+
+Its types, from the group's document down:
+
+<a id="type-imagegroup"></a>**`ImageGroup`**, an image's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `ome`, an [`OmeImage`](#type-omeimage), and the members of a [`Declaration`](#type-declaration): every image declares the convention |
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`: always in the file form ([§4](#4-output), **omero**); in the store form, the first file's ([§9.2](#92-a-series)) |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the image's arrays, in their order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | the pyramid levels, full resolution first: the one level of a file, a store form's pyramid's levels ([§9.2](#92-a-series)) |
+
+The image has no name ([§4](#4-output)), so `Multiscale` has no `name`.
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"c"`, `"t"`, `"z"`, `"y"` or `"x"` (**Axes**, [§11](#11-arrays)) |
+| `type` | string | required | `"time"` for `t`, `"channel"` for `c`, `"space"` for the others |
+| `unit` | string | optional | an OME-NGFF unit, `millimeter` or `second`, only when [§4](#4-output) (**Scale and units**) or [§9.2](#92-a-series) gives one |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | the level's array, `"0"`, `"1"`, ... in order |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale) alone: the image has no translation ([§4](#4-output)) |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one per channel, each a [`DicomChannel`](#type-dicomchannel) ([§4](#4-output)) |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | optional | present when the convention gives the channel a window: in this convention, always ([§4](#4-output)) |
+
+This convention gives a channel one member of its own after these, `inverted`
+([`DicomChannel`](#type-dicomchannel)).
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+## 13. Source metadata as JSON
+
+[§5](#5-source-metadata) lists, for each node, the source's fields and how each becomes a member of
+`S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as DICOM's own specification names the field, and members
+  appear in the order the section lists them. A field the source does not have is absent (not
+  `null`). The order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a floating-point number | <a id="type-float"></a>`Float` | a number, the source's value converted to binary64 exactly (a binary32 value included); NaN, +∞ and −∞ are the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Zarr fill values are. −0 may be written as `0` or `-0.0`; the two are equal |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | a name taken from the source | <a id="type-name"></a>`Name` | a string, read as a text value is but without the tag: UTF-8 if valid, else ISO 8859-1 |
+  | an array of values | `array of T` | an array, in order |
+  | opaque bytes (binary fields and payloads the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+- **Names from the source.** When two names of one object read alike, the first, in the order the
+  convention gives, is kept and the others are left out (their values are not read).
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
+that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
+reviver that turns into a `BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any other number, one with a
+fraction or an exponent among them, stays a binary64); an engine whose `JSON.parse` gives a reviver
+no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. Where the convention reads an integer from decimal text, it reads it within the range
+DICOM declares for the value (as DICOM declares an `IS` value's, [§5.2](#52-the-datasets-as-json)),
+or, where DICOM declares none, within a range the convention sets and says: an integer outside that
+range is no value of the format, and the convention reads it as it reads text that is not a number.
+An integer of the source's binary fields is within its field's width.
+
+These rules apply to values the convention translates from the source's bytes; it copies no JSON
+document of the source.
+
+## 14. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by DICOM's own
+specification. Which entries hold them depends on the input
+([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)):
+
+- **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the
+  whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`, `Z`.
+  There is no such entry when `Z` is 0.
+- **A store**, of the store form ([§9](#9-the-store-form)). Every object whose size `s` is not 0,
+  and that no other entry of the hierarchy references whole (by a range of that object from 0, of
+  `s` bytes, as an instance's `refkv_source/file` does, [§9.3](#93-source-metadata)), is the entry
+  `refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single range is the
+  whole object. The keys of the objects of size 0 are the member `empty` of `refkv_source`'s source
+  metadata ([§10](#10-attributes)), and the keys the listing ignores and records
+  ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in ascending
+  order of their UTF-8 bytes, and each present only when it is not empty. So every object of the
+  store is referenced whole, in one range, by an entry, or named in `empty`, and the listing is
+  recovered from the hierarchy.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§10](#10-attributes)), present when it has source metadata: at least its `empty` or `ignored` member when either is present |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | a file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of the store that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a key
+under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or `.zgroup`
+followed by any number (zero included) of `~`, one `~` is appended to it. So `zarr.json` is kept at
+`refkv_source/objects/zarr.json~`, `a/.zgroup` at `refkv_source/objects/a/.zgroup~`, and
+`zarr.json~` at `refkv_source/objects/zarr.json~~`. The escape is one to one: a key whose last
+segment is one of these names followed by at least one `~` is the object's key with one `~`
+removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then opens a node under
+`refkv_source/objects/`, and none opens one at `refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name, an object of a store replaced. The source table pins each of
+these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
+and its strong ETag when every response gave the same one ([spec/zarrify.md
+§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
+size pin does not tell apart two objects of one size. **An object replaced by another of the same
+size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+`refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading that entry whole
+checks the whole file, or object, against the bytes the archive was made from, which a size pin does
+not, and which no ETag gives for a local file or for a server that sends none. refkv's
+`refkv.build.read_source`, which re-parses a file input for what the convention does not present,
+compares the file's size with the one the root records. To detect such a replacement, make the
+archive with checksums.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it rejects the input, as [§9.3](#93-source-metadata) says of a series whose path would be one.

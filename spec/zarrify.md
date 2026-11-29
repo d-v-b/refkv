@@ -852,8 +852,9 @@ output's reference entries in the order of their keys, and number each object as
 appears. A plugin's output ([spec/layout.md](layout.md)) is numbered by the same rule
 ([spec/layout.md §4](layout.md#4-sealing-the-output)): it is sealed as an output without a plugin is.
 
-**Pins.** A sibling is pinned as source 0 of a file input is ([§1.2](#12-input)): a `size` pin, and
-an `etag` pin when every response received for it had an `ETag` with the same strong value. Every
+**Pins.** A sibling, like every object of a file read as a store, is pinned with a `size` pin, its
+size ([§1.8](#18-files-read-as-stores), **Sources**); it has no `etag` pin, which only a file
+input's source 0 has ([§1.2](#12-input)). Every
 sibling is an object of the store, at its key, and its bytes are referenced as
 [conventions §8](conventions.md#8-the-sources-bytes) says: so the output records every sibling's
 key, at `refkv_source/objects/<k>`, in `refkv_source`'s `empty`, or at a chunk that references it
@@ -983,8 +984,8 @@ array's shape and `G = ceil(S / c)` the inner grid (each per axis):
   reader of one inner chunk read its neighbors.
 
 <a id="type-shardedarray"></a>**`ShardedArray`**, a sharded array's `zarr.json`: the
-unsharded array's ([conventions §3](conventions.md#3-arrays),
-[`ArrayDocument`](conventions.md#type-arraydocument)) but for these members:
+unsharded array's (its format's `ArrayDocument`, in its document's section **Arrays**:
+[conventions §3](conventions.md#3-arrays) lists them) but for these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -1030,7 +1031,7 @@ hardly on the shards.
 Each profile is Part 2 of its format's document in [zarrify/](zarrify/), whose Part 1
 is the format's Zarr convention, and its registry entry is that document's name in
 [zarrify/profiles/](zarrify/profiles/). A format's document is numbered on its own (its
-Part 2 after its Part 1), and other documents cite its sections by its name
+Part 2 after its Part 1, its Part 3 after its Part 2), and other documents cite its sections by its name
 (`spec/zarrify/<name>.md §n`), so adding a profile adds its own files and renumbers nothing
 else. The profiles, rendered from the registry:
 
@@ -1039,6 +1040,38 @@ The list is rendered from the registry, [zarrify/profiles/](zarrify/profiles/), 
 <!-- /profiles -->
 
 A profile's Part 2 starts by naming its section and the profiles it builds on.
+
+**Conventions and versions.** Each format's Part 1 is a convention of the [Zarr conventions
+framework](https://github.com/zarr-conventions/zarr-conventions-spec), declared by a convention
+metadata object (CMO) whose type and value its section 1 gives, under the key `refkv_zarrified`,
+which is also the convention's `name`: the framework asks a nesting convention's `name` to be its
+key, and a key without a colon is not mistaken for a namespace prefix. Each convention has a
+**version**, an integer its document's header states, and a UUID, the same for every version:
+
+- **Until refkv 1.0**, every convention is at version **0**, in the 0.x releases too. Version 0
+  promises nothing: any change may change an output; the document's changelog records its changes.
+  Its CMO's URLs are the documentation site's names for the convention,
+  `https://d-v-b.github.io/refkv/conventions/<p>/schema.json` and
+  `https://d-v-b.github.io/refkv/conventions/<p>/`, which follow the development branch: they
+  name the convention, not a file of the repository, so the site MUST serve them (the schema, and
+  the document's page or a redirect to it) wherever the files live, and its build fails when it
+  does not.
+- **At refkv 1.0**, every convention becomes version 1, tagged `zarrify-<p>-v1` in the refkv
+  repository. From then on a convention's version increases by 1 whenever the format's output
+  ([§1.1](#11-output-and-equivalence): the hierarchy its convention specifies, with the references
+  its profile specifies) changes for some input, including whether the input is accepted (a
+  **breaking change**), and only then: an
+  editorial change, a change to another format, or a change to refkv's implementation that leaves
+  every output as it was, leaves it as it is. Version `N` of the convention for format `p` is
+  tagged `zarrify-<p>-v<N>`, and its CMO's URLs name the files at that tag; a tag's files never
+  change, so no CMO's URLs break.
+- A reader that relies on a convention MUST reject a hierarchy whose version it does not know, as
+  each convention's JSON Schema does.
+
+The rules that every convention may follow (attributes, arrays, images, units, source metadata
+as JSON, source values as arrays, the source's bytes, dataset layouts, coded streams) are stated
+in each format's document, in its Part 3, for that format alone, so that each document reads alone
+([docs/format-documents.md](../docs/format-documents.md) is the grammar of a document).
 
 **Changelogs and profile revisions.** Each format's document records its own changes, one file
 per change, in its **changelog**, `spec/zarrify/changes/<name>/`, which the paragraph after its

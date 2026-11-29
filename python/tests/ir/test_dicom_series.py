@@ -142,7 +142,7 @@ def test_rejects_a_series_at_the_node_of_the_stores_objects(tmp_path, uid):
         ds = pydicom.dcmread(f)
         ds.SeriesInstanceUID = uid
         ds.save_as(tmp_path / f.name)
-    with pytest.raises(Rejected, match="would be a node at or under refkv_source"):
+    with pytest.raises(Rejected, match="would put a node at a refkv_source path"):
         zarrify(f"{tmp_path}/", url=URL)
 
 

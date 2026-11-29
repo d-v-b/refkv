@@ -2,39 +2,52 @@
 
 The Zarr layout of an MP3 file (MPEG-1, MPEG-2 or MPEG-2.5 Layer III audio,
 `.mp3`), and the translation of its stream parameters and tags into JSON.
-What all of refkv's conventions share is in
-[spec/conventions.md](../conventions.md), cited here as "conventions §n". How
+The rules it shares with refkv's other conventions are stated for it in
+[Part 3](#part-3-the-conventions-general-rules). How
 refkv produces this layout as a reference store, and which files it accepts,
 is the MP3 profile, [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `b6cb0047-9448-4fdc-b03e-10dd3d6aa829` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b6cb0047-9448-4fdc-b03e-10dd3d6aa829` ·
 Schema: [schema.json](mp3/schema.json)
 
 Changes: [changes/mp3/](changes/mp3/), one file per change.
 
 Added 2026-10-21.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 An MP3 file is not an image: the hierarchy holds the decoded audio as one array of samples, with no
 OME-NGFF metadata. The samples stay in the file as MPEG frames; the array's
 codec decodes them when a chunk is read.
 
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§12](#12-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
+
 # Part 1. The convention
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member, since the hierarchy is not an image |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mp3"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member, since the hierarchy is not an image |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"mp3"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/mp3` | attribute | [`Mp3Root`](#type-mp3root) | the root's source metadata ([§5.1](#51-the-root)) |
 | `samples/zarr.json` | array | [`Mp3Array`](#type-mp3array) | the decoded samples ([§4.1](#41-the-array)) |
 | `samples/c/<q>/0` | chunk | [`Mp3Chunk`](#type-mp3chunk) | every chunk of the array, a run of audio frames ([§8.2](#82-chunks)) |
-| `refkv_source/file` | object | [the reference `(0, 0, Z)`](../conventions.md#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([conventions §8](../conventions.md#8-the-sources-bytes)) |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([§12](#12-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -43,7 +56,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 ## 1. Declaration
 
 The root declares the convention
-([conventions §11.2](../conventions.md#112-declaration)), with its source
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"mp3"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
@@ -55,6 +68,19 @@ metadata of [§5.1](#51-the-root) as the member `"mp3"`; `refkv_source` has no s
   "description": "The Zarr layout of a MP3 source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"b6cb0047-9448-4fdc-b03e-10dd3d6aa829"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp3-v<N>/spec/zarrify/mp3/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp3-v<N>/spec/zarrify/mp3.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a MP3 source zarrified by refkv, and the source's metadata"` |
+
+There are no other members. The convention's version is in the URLs, and changes as
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and
 nothing else: there is no `ome` member, since the hierarchy is not an image.
@@ -207,19 +233,19 @@ and is padded to the chunk shape by the codec. The chunk grid is regular; the ch
 `samples/c/<q>/0`.
 
 <a id="type-mp3array"></a>**`Mp3Array`**, the array's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument)
-([conventions §3](../conventions.md#3-arrays)'s, its fill value 0) with these members:
+[`ArrayDocument`](#type-arraydocument)
+([§10](#10-arrays)'s, its fill value 0) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `shape` | array of integer | required | `[N × S, C]`: the samples per channel, then the channels |
 | `data_type` | string | required | `"float32"` |
 | `chunk_grid` | object | required | regular, its chunk shape `[F × S, C]` |
-| `codecs` | array of object | required | `[{"name": "refkv.stream", "configuration": {"format": "mp3"}}]` ([conventions §10](../conventions.md#10-coded-streams)): a [`StreamConfiguration`](../conventions.md#type-streamconfiguration) with no `setup` |
+| `codecs` | array of object | required | `[{"name": "refkv.stream", "configuration": {"format": "mp3"}}]` ([§13](#13-coded-streams)): a [`StreamConfiguration`](#type-streamconfiguration) with no `setup` |
 | `dimension_names` | array of string | required | `["time", "channel"]` |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
-A chunk is a [`StreamChunk`](../conventions.md#type-streamchunk), a `refkv.stream` chunk of MP3 frames: its own frames, each
+A chunk is a [`StreamChunk`](#type-streamchunk), a `refkv.stream` chunk of MP3 frames: its own frames, each
 placed at its `S` samples from the chunk's start, after its **lead-in**,
 the frames before its first frame that a decoder needs to have decoded so
 that it decodes the chunk's frames as a decoder of the whole stream does
@@ -241,7 +267,7 @@ are its `S` outputs; a frame the decoder cannot decode (its reservoir
 reaches before the first audio frame) gives zeros. Two conforming decoders
 may differ in the last bits of a sample (the standards allow it); the
 convention does not say which decoder a reader uses, so long as it decodes
-`refkv.stream` ([conventions §10](../conventions.md#10-coded-streams)), and
+`refkv.stream` ([§13](#13-coded-streams)), and
 [spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence) compares
 references, not samples.
 
@@ -250,11 +276,11 @@ The sample rate is `sample_rate` of [§5.1](#51-the-root); sample `i` is at
 
 ## 5. Source metadata
 
-The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
+The root's source metadata `S` ([§9](#9-attributes))
 is an [`Mp3Root`](#type-mp3root), an object with the members of [§5.1](#51-the-root), in that order,
-translated by [conventions §6](../conventions.md#6-source-metadata-as-json).
+translated by [§11](#11-source-metadata-as-json).
 Everything else the file holds is in its bytes, which the hierarchy references at
-`refkv_source/file` ([conventions §8](../conventions.md#8-the-sources-bytes)).
+`refkv_source/file` ([§12](#12-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -305,11 +331,11 @@ Everything else the file holds is in its bytes, which the hierarchy references a
 
 | member | type | presence | value |
 |---|---|---|---|
-| `title` | [`Text`](../conventions.md#type-text) | required | the field's bytes up to its first NUL, as a text value |
-| `artist` | [`Text`](../conventions.md#type-text) | required | likewise |
-| `album` | [`Text`](../conventions.md#type-text) | required | likewise |
-| `year` | [`Text`](../conventions.md#type-text) | required | likewise |
-| `comment` | [`Text`](../conventions.md#type-text) | required | likewise |
+| `title` | [`Text`](#type-text) | required | the field's bytes up to its first NUL, as a text value |
+| `artist` | [`Text`](#type-text) | required | likewise |
+| `album` | [`Text`](#type-text) | required | likewise |
+| `year` | [`Text`](#type-text) | required | likewise |
+| `comment` | [`Text`](#type-text) | required | likewise |
 | `track` | integer or null | required | the track number of an ID3v1.1 tag (byte 28 of the comment NUL and byte 29 not), or `null` |
 | `genre` | integer | required | the genre byte |
 
@@ -495,7 +521,7 @@ The array has `ceil(N / F)` chunks, `F = 256`, chunk `q` holding the audio
 frames `a = q × F` to `b − 1`, `b = min(N, a + F)`
 ([the convention §4.1](#41-the-array)). Every chunk is present. Chunk `q`, at
 `samples/c/<q>/0`, is the `refkv.stream` chunk, an [`Mp3Chunk`](#type-mp3chunk)
-([conventions §10](../conventions.md#10-coded-streams)) of the audio frames `l` to
+([§13](#13-coded-streams)) of the audio frames `l` to
 `b − 1`, as a literal range for its header and ranges of source 0 for the
 frames: frame `j`'s position is −1 when `j < a`, and `(j − a) × S`
 otherwise. `l` is the first frame of the **lead-in**:
@@ -509,8 +535,8 @@ otherwise. `l` is the first frame of the **lead-in**:
 
 | part | range | presence | value |
 |---|---|---|---|
-| the header | literal | required | the [`StreamChunk`](../conventions.md#type-streamchunk) header: the frames' count `b − l`, then, for each frame `j` from `l`, its length and its position, −1 when `j < a` and `(j − a) × S` otherwise |
-| the frames | source ranges `(0, offset, length)` | required | frames `l` to `b − 1`, in order, each its offset and length `L` in the file; a frame that starts where the one before it ends extends that one's range ([conventions §10](../conventions.md#10-coded-streams)) |
+| the header | literal | required | the [`StreamChunk`](#type-streamchunk) header: the frames' count `b − l`, then, for each frame `j` from `l`, its length and its position, −1 when `j < a` and `(j − a) × S` otherwise |
+| the frames | source ranges `(0, offset, length)` | required | frames `l` to `b − 1`, in order, each its offset and length `L` in the file; a frame that starts where the one before it ends extends that one's range ([§13](#13-coded-streams)) |
 
 So the lead-in is the two frames before the chunk, and before them the
 fewest frames whose main data holds the largest bit reservoir the version
@@ -521,13 +547,13 @@ MPEG-1, where a frame has two granules; the two frames before it in MPEG-2
 and 2.5, where a frame has one), and the chunk's frames then decode as
 they do in the stream. Decoding the lead-in costs a few frames' work per
 chunk and no extra reads. The bytes between frames are in no range
-([conventions §10](../conventions.md#10-coded-streams) says why).
+([§13](#13-coded-streams) says why).
 
 The ranges lie within the file (frames are found within `[A, E)`). The
 output has no data sources: its source table is source 0 alone. The archive
 has no other entries than the root's and the array's `zarr.json`, the
 array's chunks, and the reference to the file's bytes, `refkv_source/file`
-([conventions §8](../conventions.md#8-the-sources-bytes)).
+([§12](#12-the-sources-bytes)).
 
 ### 8.3 Summary
 
@@ -585,3 +611,271 @@ and makes **refkv's plan** of the file from the description alone: `chunk_frames
 `leads`, the first frame `l` of each chunk's lead-in, from `main_data` and `version`
 ([§8.2](#82-chunks)). The plan belongs to refkv's convention, not to the IR; the array's chunks are
 read from it.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 9. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in this
+convention, none does ([§1](#1-declaration)). A node that declares it has, in its attributes, the
+members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) | required | the property (below) |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "mp3", "version": N, "source": {"url": "<U>", "size": Z}, "mp3": S}
+```
+
+`N` is the convention's version, and `S` is the root's **source metadata**, an object whose
+content [§5](#5-source-metadata) specifies: what the file's frames and tags hold, translated by
+[§11](#11-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"mp3"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"mp3"` | [`Mp3Root`](#type-mp3root) | required | `S`, the root's source metadata ([§5.1](#51-the-root)) |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the file |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§12](#12-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the format
+writes. A reader ignores the members it does not know, and the convention's JSON Schema accepts them
+without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, would hold the
+source's metadata that grows with the data and the source's values kept as arrays. This convention
+keeps neither, so the node's `zarr.json`, which exists only when it has source metadata or arrays,
+does not exist. The references to the source's bytes are under it, as keys that are not nodes
+([§12](#12-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where the convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the root, which declares the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 10. Arrays
+
+The array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members, and the values [§4.1](#41-the-array) gives. Chunk keys are
+`<array path>/c/<i0>/<i1>/...`. A chunk whose data the file does not contain has no entry (it reads
+as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which this convention gives ([§4.1](#41-the-array)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `0` |
+| `codecs` | array of object | required | the codec below |
+| `dimension_names` | array of string | required | the axes' names, in order: this convention's own ([§4.1](#41-the-array)) |
+| `attributes` | object | required | `{}` ([§1](#1-declaration)) |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json`, the root's:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | a [`Declaration`](#type-declaration) ([§9](#9-attributes)) |
+
+This document names its array's type, [`Mp3Array`](#type-mp3array), after this one, by the members
+it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape, `codecs`, `dimension_names` and
+`attributes`); the members it does not name are as here.
+
+**Codecs.** `codecs` is one codec, `refkv.stream`, of [§13](#13-coded-streams).
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, or refkv's own, which are named `refkv.<codec>`:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `refkv.stream` | refkv | refkv | [§13](#13-coded-streams) |
+
+refkv names a codec of its own only where none of the others decodes the chunks as the convention
+says: none decodes a run of frames after their lead-in ([§13](#13-coded-streams)). refkv's Python
+package provides its own codecs to zarr-python through the `zarr.codecs` entry points.
+
+## 11. Source metadata as JSON
+
+[§5](#5-source-metadata) lists the file's fields and how each becomes a member of `S`. Unless it
+says otherwise:
+
+- **Names.** A field's member is named as the format's own specification names the field, and
+  members appear in the order the section lists them. A field the source does not have is absent
+  (not `null`). The order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | an array of values | `array of T` | an array, in order |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
+that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
+reviver that turns into a `BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any other number, one with a
+fraction or an exponent among them, stays a binary64); an engine whose `JSON.parse` gives a reviver
+no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. An integer of the source's binary fields is within its field's width.
+
+## 12. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by the format's own
+specification. An MP3 source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+`refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its size,
+and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z`
+is 0.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the file's bytes, whole; present when `Z` is not 0 |
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins the reference's source
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it would reject the input; this convention presents none there, its only nodes being the root
+and `samples` ([§4](#4-the-layout)).
+
+## 13. Coded streams
+
+An MP3 encoder codes each frame into a run of bytes that a decoder can only decode after the frames
+it depends on: an MP3 frame's bit reservoir reaches into the frames before it ([§2](#2-frames)). A
+chunk of the stream's samples therefore holds the frames it decodes to and the frames before them
+that a decoder must decode first, its **lead-in**. The array-to-bytes codec `refkv.stream` decodes
+such a chunk.
+
+**The codec.** `{"name": "refkv.stream", "configuration": C}`, where `C` is a
+<a id="type-streamconfiguration"></a>**`StreamConfiguration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `format` | string | required | the coding of the frames: `"mp3"` (MPEG-1, 2 or 2.5 Layer III frames) |
+
+There are no other members: MP3 has no decoder configuration (`setup`).
+
+<a id="type-streamchunk"></a>**A chunk's bytes** (a **`StreamChunk`**) are a header, then the
+frames, in this order:
+
+| part | encoding | value |
+|---|---|---|
+| count | varint | `n`, the frames' count |
+| for each frame, in the order of the frames | varint, then zigzag varint | its `size`, then its `position` less the previous frame's (the first frame's less −1) |
+| the frames | bytes | the `n` frames, each `size` bytes, one after the other, in decode order |
+
+A **varint** is an unsigned integer as protobuf encodes it, 7 bits a byte, the least significant
+first, the high bit set on every byte but the last; a **zigzag varint** is the varint of `2d` for
+`d ≥ 0` and of `−2d − 1` for `d < 0`. So a lead-in frame (−1 after −1) costs one byte for its
+position, and a frame whose output follows the one before it (`s` samples on) one or two. A header
+that ends inside a varint, or whose sizes do not add up to the bytes after it, is an error.
+
+**Decoding a chunk.** A Layer III decoder, in its initial state, is given the frames in order, one
+frame each time. Each frame decodes to `s` samples of each channel (`S` of
+[§2](#2-frames)). The output of frame `k` goes to
+the chunk's rows from `position[k]` on, along the array's first axis: the `s` rows from
+`position[k]`, `[s, channels]`. A frame of position −1 is decoded and its output dropped: it is the
+chunk's lead-in. Every row no frame fills is the fill value: the rows past the array's end in its
+last chunk, and the rows of a frame the decoder gives no output for. An output that does not fit
+its rows, or whose shape is not the array's, is an error. The outputs are the decoder's own
+samples, with no conversion: `float32`.
+
+The outputs are placed by the frame each comes from, whatever order the decoder gives them in. A
+decoder that cannot say which frame an output comes from does not decode this codec. Nor does one
+whose output for a frame depends on more than a bounded run of the frames before it, such as
+ffmpeg's fixed-point MP3 decoder, which carries its rounding error from frame to frame, so a chunk
+it decodes from the lead-in differs from the stream by a unit here and there. ffmpeg's float MP3
+decoder (through PyAV) decodes it.
+
+**Determinism.** A chunk decodes to the same values every time, and to the values a decoder of the
+whole stream gives.
+
+**Producing a chunk.** This convention says which frames are a chunk's own, where each one's output
+goes, and which frames before them are its lead-in ([§8.2](#82-chunks)). A zarrifier writes the
+header as a literal range, then the frames as ranges of the source, a frame that starts where the
+one before it ends extending that one's range. The bytes between two frames of the source are in no
+range, so a decoder never sees them: one that looked for a run of frames to lock onto would drop the
+frames before them, and one that reset its state would decode the frame after them from nothing.
+The header holds the frames' sizes and positions, which are the source's structure, not its samples
+([spec/zarrify.md §1.2](../zarrify.md#12-input)).

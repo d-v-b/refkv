@@ -408,8 +408,8 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
         by_series.setdefault(instance.text(SERIES_UID) or "unknown", []).append(instance)
     for uid in by_series:
         if SOURCE in uid.split("/"):
-            raise Rejected(f"the series {uid!r} would be a node at or under {SOURCE}, where the store's other "
-                           "objects go")
+            raise Rejected(f"the series {uid!r} would put a node at a {SOURCE} path, which is where the store's "
+                           "other objects go")
     all_series = [_series_of(uid, by_series[uid]) for uid in sorted(by_series)]
     documents: dict[str, bytes] = {}
     parts: list[ReferenceStore] = []
@@ -427,7 +427,8 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
     conventions = instances[0].root["attributes"]["zarr_conventions"]
     documents["zarr.json"] = _group(_attributes(conventions, url, own))
     held = {i.key for i in instances}
-    d, p = _source_bytes(sizes or {}, held, ignored, url, conventions, checksum)
+    # on a thread: with checksums it reads the objects it references, which blocks
+    d, p = await asyncio.to_thread(_source_bytes, sizes or {}, held, ignored, url, conventions, checksum)
     documents.update(d)
     parts += p
     summary = {
