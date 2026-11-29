@@ -100,7 +100,9 @@ prefix (`Nifti…`). The types every convention has (`ArrayDocument`, `GroupDocu
 document, which states each one it uses in its Part 3, so that the document reads alone; the
 types of [spec/zarrify.md](../spec/zarrify.md) (`Range`, `Shard`, `ShardedArray`) are linked there.
 A type that is a shared one but for some members (an array's `ArrayDocument`) lists those
-members only, and says so. A type table stands where the prose defines the type, in place of
+members only, and says so. A shared type's anchor (`type-arraydocument`) is the same in every document that states it,
+so another document links the section that holds it (`tiff.md#9-arrays`), not the anchor: the
+documentation site resolves an anchor that several documents have only within its own document. A type table stands where the prose defines the type, in place of
 a list of its members.
 
 **Chunk tables.** A chunk is a reference to the source's bytes, or bytes that the archive

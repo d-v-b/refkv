@@ -984,8 +984,8 @@ array's shape and `G = ceil(S / c)` the inner grid (each per axis):
   reader of one inner chunk read its neighbors.
 
 <a id="type-shardedarray"></a>**`ShardedArray`**, a sharded array's `zarr.json`: the
-unsharded array's ([conventions §3](conventions.md#3-arrays),
-[`ArrayDocument`](conventions.md#type-arraydocument)) but for these members:
+unsharded array's (its format's `ArrayDocument`, in its document's section **Arrays**:
+[conventions §3](conventions.md#3-arrays) lists them) but for these members:
 
 | member | type | presence | value |
 |---|---|---|---|
