@@ -1212,16 +1212,17 @@ when `Z` is 0.
 
 No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
 
-**Checking the source** (informative). The source an archive references may change after it is
-made: a file re-published under one name. The source table pins this reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)): its size always, and its strong ETag when every
-response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)), so a reader that reads
-any range of it, a chunk's or this entry's, fails rather than return bytes of another object. An
-archive made with checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also
-carries the CRC-32C of each referenced range, `refkv_source/file`'s among them: reading that entry
-whole checks the whole file against the bytes the archive was made from, which neither pin does
-for a source served without an ETag, nor for a local file, whose `etag` pin cannot be checked. A
-reader that re-parses the source for what the convention does not present (refkv's
-`refkv.build.read_source`) checks the size the root records first.
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins this reference's source
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
 
 This entry is a reference, not a node.

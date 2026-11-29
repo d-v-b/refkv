@@ -892,16 +892,15 @@ escape is one to one: a key whose last segment is one of these names followed by
 `~` is the object's key with one `~` removed, and every other key is the object's. No Zarr v3 or
 Zarr v2 reader then opens a node under `refkv_source/objects/`.
 
-**Checking the source** (informative). The source an archive references may change after it is
-made: an object of the store replaced. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)): its size always, and its strong ETag when every
-response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)), so a reader that
-reads any range of it, a chunk's or this entry's, fails rather than return bytes of another
-object. An archive made with checksums ([spec/zarrify.md §1.2](../zarrify.md#12-input),
-**Checksums**) also carries the CRC-32C of each referenced range, each
-`refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole object against
-the bytes the archive was made from, which neither pin does for a source served without an ETag,
-nor for a local file, whose `etag` pin cannot be checked.
+**Checking the source** (informative). The source an archive references may change after it is made:
+an object of the store replaced. The source table pins each of these references' sources
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its object's size alone
+([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of one, a
+chunk's or this entry's, fails rather than return the bytes of an object whose pin no longer holds;
+but a size pin does not tell apart two objects of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry whole checks the
+whole object against the bytes the archive was made from, which a size pin does not.
 
 These entries are references, not nodes. A hierarchy whose root is an array has them, and
 `refkv_source/zarr.json`, as plain keys of the archive. A node of the presented hierarchy at
