@@ -837,7 +837,8 @@ the payload limit (<a class="reference internal" href="../spec/zarrify/precomput
 </section>
 <section id="write-the-document">
 <span id="4-write-the-document"></span><h2>4. Write the document<a class="headerlink" href="#write-the-document" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;p&gt;.md</span></code> has two parts (<a class="reference internal" href="../spec/conventions.html#format-documents"><span class="std std-ref">conventions §11</span></a>).
+<p><code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;p&gt;.md</span></code> has three parts (a dataset layout’s, two: <a class="reference internal" href="format-documents.html#parts"><span class="std std-ref">docs/format-documents.md §1</span></a>),
+and reads alone: it includes nothing from another file.
 <a class="reference internal" href="../spec/zarrify/nrrd.html"><span class="std std-doc">nrrd.md</span></a> and <a class="reference internal" href="../spec/zarrify/mrc.html"><span class="std std-doc">mrc.md</span></a> are
 good models.</p>
 <ul class="simple">
@@ -872,10 +873,16 @@ led to a second layout, <code class="docutils literal notranslate"><span class="
 <li><p>the summary line both implementations print.</p></li>
 </ul>
 </li>
+<li><p><strong>Part 3, the convention’s general rules:</strong> those of the rules every convention may follow
+(attributes, arrays, images, units, source metadata as JSON, source values as arrays, the
+source’s bytes, dataset layouts, coded streams) that the format’s output follows, numbered after
+Part 2 and written for this format alone, with the shared type tables under their usual anchors.
+Copy them from a model document’s Part 3 and adapt each to the format; <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code>
+lists, for each rule, the documents that state it.</p></li>
 </ul>
 <p>Name type tables <code class="docutils literal notranslate"><span class="pre">&lt;P&gt;…</span></code> (<code class="docutils literal notranslate"><span class="pre">NrrdRoot</span></code>, <code class="docutils literal notranslate"><span class="pre">FitsHdu</span></code>), each with an
 <code class="docutils literal notranslate"><span class="pre">&lt;a</span> <span class="pre">id=&quot;type-…&quot;&gt;</span></code> anchor. Every section reference is a link, never a bare
-“§n” (<a class="reference internal" href="../spec/conventions.html#format-documents"><span class="std std-ref">conventions §11</span></a>); <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code> fails CI on one. Cite other standards with their name, as in “ITU-T
+“§n” (<a class="reference internal" href="format-documents.html"><span class="std std-doc">docs/format-documents.md</span></a>); <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code> fails CI on one. Cite other standards with their name, as in “ITU-T
 H.265 §7.4.2”.</p>
 <p>Write the schema module, <code class="docutils literal notranslate"><span class="pre">spec/source_metadata/&lt;p&gt;.py</span></code>, alongside the
 document. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">spec/generate_schemas.py</span></code> writes
@@ -1035,14 +1042,16 @@ module of <code class="docutils literal notranslate"><span class="pre">refkv/zar
 <li><p>the wasm export, for the browser;</p></li>
 <li><p>a section in the profile’s own document, as
 <a class="reference internal" href="../spec/zarrify/precomputed.html#the-codec-refkv-precomputed"><span class="std std-ref">precomputed §6</span></a> is, or, for a
-codec several profiles share, in <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code>, as
-<a class="reference internal" href="../spec/conventions.html#coded-streams"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code></span></a> is.</p></li>
+codec several profiles share, in each of their documents, as <code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code> is in each
+document’s section <strong>Coded streams</strong>.</p></li>
 </ul>
-<p>Every codec an archive may name, refkv’s own or another package’s, is a row of the table of codec
-names in <a class="reference internal" href="../spec/conventions.html#arrays"><span class="std std-ref">conventions §3</span></a>, sorted by name; a codec the profile
-decodes chunks with also gets a row of that section’s codec table. <code class="docutils literal notranslate"><span class="pre">spec/tools/test_codecs.py</span></code> fails
-when the Rust core writes a codec name the table lacks, or when refkv’s <code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code> entry points
-and the table’s codecs of the package refkv differ.</p>
+<p>Every codec an archive of the format may name, refkv’s own or another package’s, is a row of the
+table of codec names in the document’s section <strong>Arrays</strong>, sorted by name; a codec the profile
+decodes chunks with also gets a row of that section’s table of codecs and their JSON forms.
+<code class="docutils literal notranslate"><span class="pre">spec/tools/test_codecs.py</span></code> fails when the Rust core writes a codec name no document’s table has,
+when two documents give a codec different packages, when a document names a codec its own table
+lacks, or when refkv’s <code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code> entry points and the tables’ codecs of the package refkv
+differ.</p>
 <p>Make each chunk self-describing. FITS puts every tile’s parameters in a
 literal prefix, so “the decoder never needs the chunk’s position”. For a
 dependent stream, decode with bounded memory: MP4’s streaming decode cut peak
