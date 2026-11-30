@@ -1,5 +1,7 @@
 # The Python implementation of the archive spec of revision 7 (spec/history/archive/SPEC.r7.md)
 # (Python 3.12, standard library only).
+# Its URI resolution follows revision 12 (spec/refkv.md, "Source table"
+# <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>).
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
