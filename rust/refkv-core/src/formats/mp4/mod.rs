@@ -1193,13 +1193,13 @@ impl Mp4 {
     }
 
     /// The finished IR, with its tracks' samples described (`stored.rs`), and the description.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         let described = if self.phase == Phase::Done { Some(stored::described(&self.media)?) } else { None };
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.facts, Default::default())?;
         if let Some((arrays, chains, map)) = described {
-            ir.describe(arrays, chains, map)?;
+            parsed.ir.describe(arrays, chains, map)?;
         }
-        Ok((ir, facts))
+        Ok(parsed)
     }
 }
 
@@ -1614,6 +1614,11 @@ crate::parser!(Mp4);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// A box at offset 0 of one of the top-level types (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)

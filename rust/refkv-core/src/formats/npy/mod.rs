@@ -635,18 +635,16 @@ impl Npy {
         // the description: the source metadata (`own`), and the arrays presented. It holds none
         // of the output's decisions but those: a data type, a chunk and a codec are the plan's
         // (formats/npy/project.rs), from the header's text and the stored arrays
-        let mut facts = json!({"own": own, "arrays": arrays});
-        self.asked.put(&mut facts);
-        self.facts = facts;
+        self.facts = json!({"own": own, "arrays": arrays});
         Ok(Step::Done)
     }
 
     /// The finished IR, with the arrays it reaches described, and the facts.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.facts, self.asked.stats())?;
         let (arrays, chains, map) = described(&self.reached)?;
-        ir.describe(arrays, chains, map)?;
-        Ok((ir, facts))
+        parsed.ir.describe(arrays, chains, map)?;
+        Ok(parsed)
     }
 }
 
@@ -656,6 +654,11 @@ crate::parser!(Npy);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `\x93NUMPY` at byte 0, or a ZIP local header naming a `.npy` member (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)

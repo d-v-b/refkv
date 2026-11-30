@@ -461,8 +461,8 @@ impl Mp3 {
         Ok(())
     }
 
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        sans::finish(self.phase == Phase::Done, self.ir, self.facts)
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        sans::finish(self.phase == Phase::Done, self.ir, self.facts, Default::default())
     }
 }
 
@@ -472,6 +472,11 @@ crate::parser!(Mp3);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `ID3`, or an MPEG audio frame header (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)

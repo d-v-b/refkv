@@ -10,8 +10,8 @@ use common::{assert_source_referenced, assert_store_rebuilt, listing, walk};
 use refkv_core::ir::check;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::zarr3::is_chunk;
-use refkv_core::run::{output, run_bytes, Format};
-use refkv_core::run::store::{run_store, store_output, StoreFormat};
+use refkv_core::run::{run_finished, Format};
+use refkv_core::run::store::{run_store_parsed, StoreFormat};
 use refkv_core::formats::zarr3::is_zipped;
 use serde_json::{json, Value as J};
 use std::collections::BTreeMap;
@@ -27,8 +27,8 @@ fn fixtures() -> PathBuf {
 fn directory_and_ir(files: &BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Out, refkv_core::ir::Ir)> {
     let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let (ir, facts, stats, read) = run_store(StoreFormat::Zarr3, keys, &|k| bytes[k].clone())?;
-    Ok((store_output(StoreFormat::Zarr3, &ir, &facts, stats, &read, "https://data.test/s/", false)?, ir))
+    let parsed = run_store_parsed(StoreFormat::Zarr3, keys, &|k| bytes[k].clone())?;
+    Ok((parsed.output("https://data.test/s/", false)?, parsed.ir))
 }
 
 /// The store `files`' output.
@@ -38,8 +38,8 @@ fn directory(files: &BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<Out> {
 
 /// The zip file's output, and its IR.
 fn zip(data: &[u8]) -> refkv_core::error::Res<(Out, refkv_core::ir::Ir)> {
-    let (ir, facts, stats) = run_bytes(Format::Zarr3, data)?;
-    Ok((output(Format::Zarr3, &ir, &facts, &serde_json::json!({}), stats, "https://data.test/s.zip", &Default::default(), &refkv_core::run::Options { written: true, ..Default::default() })?, ir))
+    let f = run_finished(Format::Zarr3, data)?;
+    Ok((f.output("https://data.test/s.zip", &refkv_core::run::Options { written: true, ..Default::default() })?, f.ir))
 }
 
 fn run(name: &str) -> refkv_core::error::Res<Out> {

@@ -1122,10 +1122,9 @@ impl Dicom {
     /// `elements` give the stored arrays' keys: `pixel_data`, the top-level Pixel Data's element;
     /// `palette_tables`, the lookup tables' elements; and `nested`, each element that keys the
     /// Pixel Data of its items, with how many.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let mut facts = self.facts.unwrap_or(J::Null);
-        self.counts.put(&mut facts);
-        let (mut ir, mut facts) = sans::finish(self.phase == Phase::Done, self.ir, facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let facts = self.facts.unwrap_or(J::Null);
+        let crate::parsed::Parsed { mut ir, description: mut facts, stats } = sans::finish(self.phase == Phase::Done, self.ir, facts, self.counts.stats())?;
         if let (Some(img), Some(lay)) = (&self.image, &self.layout) {
             let d = stored::described(&ir, img, lay)?;
             if d.pixel as u64 != facts["elements"]["pixel_data"].as_u64().unwrap_or(u64::MAX) {
@@ -1135,7 +1134,7 @@ impl Dicom {
             facts["elements"]["nested"] = d.nested.iter().map(|&(element, count)| json!({"element": element, "count": count})).collect();
             ir.describe(d.arrays, d.chains, d.map)?;
         }
-        Ok((ir, facts))
+        Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
 }
 
@@ -1732,6 +1731,11 @@ crate::parser!(Dicom);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `DICM` after the 128-byte preamble (tested first: a dual-personality file's preamble may
     /// hold a TIFF header).
     fn detect(&self, head: &[u8]) -> bool {

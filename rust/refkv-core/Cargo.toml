@@ -44,8 +44,9 @@ libm = "0.2"
 # arbitrary_precision: every integer refkv writes is an exact JSON integer, past 64 bits too
 # (spec/conventions.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
-# its Deserialize trait, for a safetensors header read with no member twice (src/safetensors.rs)
-serde = "1"
+# its Deserialize trait, for a safetensors header read with no member twice (src/formats/safetensors/), and
+# the derived Serialize of each format's description (src/parsed.rs)
+serde = { version = "1", features = ["derive"] }
 # a pure-Rust JPEG 2000 decoder, for GRIB's template 5.40 (src/formats/grib/codec/jpeg2000.rs): without
 # its `image` integration, or its SIMD, which leaves the wasm32 module no smaller or faster
 hayro-jpeg2000 = { version = "0.4.1", default-features = false, features = ["std"] }

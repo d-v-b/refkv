@@ -810,7 +810,7 @@ impl Flac {
             }
             p
         }).collect();
-        let mut description = json!({
+        let description = json!({
             "streaminfo": si.json(), "frames": self.frames.len(), "block_size": self.frames[0].2, "samples": samples,
             "blocks": blocks, "seek_table": self.meta["seek_table"].clone(), "vorbis_comment": self.meta["vorbis_comment"].clone(),
             "cuesheets": self.cuesheets, "pictures": pictures, "applications": self.applications, "id3v2": self.id3v2,
@@ -820,19 +820,18 @@ impl Flac {
                 "pictures": self.pictures.iter().map(|p| p["element"].clone()).collect::<Vec<_>>(),
             },
         });
-        self.asked.put(&mut description);
         self.facts = description;
         Ok(())
     }
 
     /// The finished IR, with its samples described (`stored.rs`), and the description.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.facts, self.asked.stats())?;
         if let Some(si) = self.info {
             let (arrays, chains, map) = stored::described(self.info_value, si.channels, si.bits, &self.units)?;
-            ir.describe(arrays, chains, map)?;
+            parsed.ir.describe(arrays, chains, map)?;
         }
-        Ok((ir, facts))
+        Ok(parsed)
     }
 }
 
@@ -851,6 +850,11 @@ crate::parser!(Flac);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `fLaC`, after the ID3v2 tags at the start (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
