@@ -609,14 +609,9 @@ impl StoreRun {
         let profile = p.profile().unwrap_or(self.format.profile());
         let (mut ir, mut description) = p.finish()?;
         // the keys the listing ignored are the description's `ignored`, as a host sees it, and
-        // `unlisted` gives them: a description that is still JSON takes them as a member, which its
-        // projection reads; a typed one is held as `Listed`, whatever its parser kept of them
+        // `unlisted` gives them, whatever its parser kept of them
         if !self.ignored.is_empty() {
-            if let Some(m) = description.as_any_mut().downcast_mut::<J>().and_then(J::as_object_mut) {
-                m.insert("ignored".into(), json!(self.ignored));
-            } else if description.as_any().downcast_ref::<J>().is_none() {
-                description = Box::new(Listed { description, ignored: self.ignored.clone() });
-            }
+            description = Box::new(Listed { description, ignored: self.ignored.clone() });
         }
         ir.sort_values();
         let kids = ir.has_children();
@@ -656,7 +651,7 @@ impl StoreRun {
 
 /// A typed store description with the keys the listing ignored ([`StoreRun::ignore`]), which the
 /// run holds in its place: its JSON is the description's with those keys as its last member
-/// `ignored` (in place, where it has one), as the run added them to a JSON description; its
+/// `ignored` (in place, where it has one); its
 /// [`crate::parsed::Description::unlisted`] gives them; and it is taken as the description's own
 /// type ([`AnyDescription::get`]). So a store parser keeps the keys (`StoreParser::ignored`) only
 /// for a projection that reads them.
@@ -839,7 +834,7 @@ mod tests {
             Ok(None)
         }
         fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
-            Ok((self.ir.take().unwrap(), Box::new(J::Null)))
+            Ok((self.ir.take().unwrap(), Box::new(Bare {})))
         }
     }
 

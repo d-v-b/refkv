@@ -592,7 +592,7 @@ mod tests {
     struct NamesSiblings;
 
     impl Parser for NamesSiblings {
-        type Description = J;
+        type Description = crate::formats::czi::description::Description;
         fn new(_size: u64) -> Self {
             NamesSiblings
         }
@@ -600,7 +600,7 @@ mod tests {
             Ok(Step::Beside)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
-        fn finish(self) -> crate::error::Res<Parsed<J>> {
+        fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Err(Error::rejected("not reached"))
         }
         fn found(&self) -> Option<&'static str> {

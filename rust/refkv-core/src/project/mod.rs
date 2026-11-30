@@ -193,32 +193,9 @@ fn arr(v: &J) -> &[J] {
     v.as_array().map(|a| a.as_slice()).unwrap_or(&[])
 }
 
-/// An object of a description or plan (empty when absent).
-fn obj(v: &J) -> Map<String, J> {
-    v.as_object().cloned().unwrap_or_default()
-}
 
-/// Axis names.
-fn strs(v: &J) -> Vec<&str> {
-    arr(v).iter().filter_map(|a| a.as_str()).collect()
-}
 
-/// A JSON value's truth as Python's.
-fn truthy(v: &J) -> bool {
-    match v {
-        J::Null => false,
-        J::Bool(b) => *b,
-        J::Number(x) => x.as_f64().is_some_and(|f| f != 0.0),
-        J::String(s) => !s.is_empty(),
-        J::Array(a) => !a.is_empty(),
-        J::Object(o) => !o.is_empty(),
-    }
-}
 
-/// `translations` as `image_ome` takes them: None when absent or empty.
-fn translations(v: &J) -> Option<&[J]> {
-    v.as_array().filter(|a| !a.is_empty()).map(|a| a.as_slice())
-}
 
 /// The value along axis `a` of the ones along `t`, `c`, `z`, `y` and `x` (any other axis: `x`'s).
 fn along<T>(a: &str, [t, c, z, y, x]: [T; 5]) -> T {
