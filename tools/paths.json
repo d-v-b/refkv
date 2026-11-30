@@ -33,6 +33,7 @@
     "pyproject": "python/pyproject.toml",
     "python_src": "python/src",
     "package": "python/src/refkv",
+    "profile_classes": "python/src/refkv/zarrify/profile_classes.py",
     "python_tests": "python/tests",
     "js": "js",
     "js_tests": "js/test",
@@ -62,6 +63,7 @@
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "core_tests": "rust/refkv-core/tests/{m}.rs",
     "binding": "rust/refkv-python/src/formats/{m}.rs",
+    "python": "python/src/refkv/formats/{m}",
     "js_tests": "js/test/{p}"
   }
 }

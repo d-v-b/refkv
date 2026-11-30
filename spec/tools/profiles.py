@@ -66,6 +66,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import json
+import os
 import re
 import sys
 import textwrap
@@ -262,12 +263,9 @@ def classes_module(entries: list[dict]) -> str:
 
 
 # the files written whole
-FILES = {paths.rel(paths.PACKAGE / "zarrify" / "profile_classes.py"): classes_module}
+FILES = {paths.rel(paths.PROFILE_CLASSES): classes_module}
 
 PYPROJECT = paths.rel(paths.PYPROJECT)
-CODECS = paths.PACKAGE / "zarr" / "codecs"
-DTYPES = paths.PACKAGE / "zarr" / "dtypes.py"
-LAYOUTS = paths.PACKAGE / "zarrify" / "layouts"
 
 
 def _module(path: Path) -> str:
@@ -292,52 +290,67 @@ def _class_constants(cls: ast.ClassDef, member: str) -> list[str]:
     return out
 
 
-def codec_entry_points() -> list[tuple[str, str]]:
-    """(name, object) of each codec of refkv.zarr.codecs: a module-level `register_codec("<name>",
-    <Class>)` in each module that does not start with `_` (the package's docstring)."""
+def codecs(tree: ast.Module) -> list[tuple[str, str]]:
+    """(name, object) of each codec a module defines: a module-level `register_codec("<name>",
+    <Class>)`."""
     out = []
-    for path in sorted(CODECS.glob("[!_]*.py")):
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
-            call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
-            if (call is not None and isinstance(call.func, ast.Name) and call.func.id == "register_codec"
-                    and len(call.args) == 2 and (name := _constant(call.args[0])) is not None
-                    and isinstance(call.args[1], ast.Name)):
-                out.append((name, f"{_module(path)}:{call.args[1].id}"))
+    for node in tree.body:
+        call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
+        if (call is not None and isinstance(call.func, ast.Name) and call.func.id == "register_codec"
+                and len(call.args) == 2 and (name := _constant(call.args[0])) is not None
+                and isinstance(call.args[1], ast.Name)):
+            out.append((name, call.args[1].id))
     return out
 
 
-def data_type_entry_points() -> list[tuple[str, str]]:
-    """(name, object) of each data type of refkv.zarr.dtypes: a class with a `_zarr_v3_name`."""
-    path = DTYPES
-    return [(name, f"{_module(path)}:{node.name}") for node in ast.parse(path.read_text(encoding="utf-8")).body
-            if isinstance(node, ast.ClassDef) for name in _class_constants(node, "_zarr_v3_name")]
+def data_types(tree: ast.Module) -> list[tuple[str, str]]:
+    """(name, object) of each data type a module defines: a top-level class with a `_zarr_v3_name`."""
+    return [(name, node.name) for node in tree.body if isinstance(node, ast.ClassDef)
+            for name in _class_constants(node, "_zarr_v3_name")]
 
 
-def layout_entry_points() -> list[tuple[str, str]]:
-    """(name, object) of each layout refkv ships, in refkv.zarrify.layouts and below: a top-level
-    class with a `name` and a `write` method (spec/layout.md's plugin)."""
-    out = []
-    for path in sorted(LAYOUTS.rglob("*.py")):
-        for node in ast.parse(path.read_text(encoding="utf-8")).body:
-            if isinstance(node, ast.ClassDef) and any(
-                    isinstance(s, ast.FunctionDef) and s.name == "write" for s in node.body):
-                out += [(name, f"{_module(path)}:{node.name}") for name in _class_constants(node, "name")]
-    return out
+def layouts(tree: ast.Module) -> list[tuple[str, str]]:
+    """(name, object) of each layout a module defines: a top-level class with a `name` and a
+    `write` method (spec/layout.md's plugin)."""
+    return [(name, node.name) for node in tree.body
+            if isinstance(node, ast.ClassDef)
+            and any(isinstance(s, ast.FunctionDef) and s.name == "write" for s in node.body)
+            for name in _class_constants(node, "name")]
 
 
-# Each entry-point group of python/pyproject.toml this writes, and where its entries are found:
-# zarr loads a codec or data type by name through its entry point, and refkv a layout plugin, so each
-# module that defines one has one, and maturin cannot generate them (#459, §3.6).
-def _in_python(path: Path, directory: bool = False) -> str:
-    """`path`, from python/ (where pyproject.toml is), with a `/` after a directory's."""
-    return path.relative_to(paths.PYPROJECT.parent).as_posix() + ("/" if directory else "")
-
-
+# Each entry-point group of python/pyproject.toml this writes, and what finds its entries in a
+# module: zarr loads a codec or data type by name through its entry point, and refkv a layout
+# plugin, so each module that defines one has one, and maturin cannot generate them (#459, §3.6).
+# They are found in every module of the package, wherever it is, so that moving a module (to its
+# format's directory, `paths.of(p).python`) edits no list here.
 ENTRY_POINTS = {
-    "zarr.codecs": (_in_python(CODECS, directory=True), codec_entry_points),
-    "zarr.data_type": (_in_python(DTYPES), data_type_entry_points),
-    "refkv.layouts": (_in_python(LAYOUTS, directory=True), layout_entry_points),
+    "zarr.codecs": codecs,
+    "zarr.data_type": data_types,
+    "refkv.layouts": layouts,
 }
+
+
+def package() -> list[tuple[Path, ast.Module]]:
+    """Each module of the package, by path, with its syntax tree."""
+    return [(path, ast.parse(path.read_text(encoding="utf-8"), str(path)))
+            for path in sorted(paths.PACKAGE.rglob("*.py"))]
+
+
+def definitions(group: str, modules: list[tuple[Path, ast.Module]] | None = None) -> list[tuple[str, Path, str]]:
+    """(name, module, object) of each entry point of `group` the package's `modules` define (by
+    default, read now), by module."""
+    find = ENTRY_POINTS[group]
+    return [(name, path, f"{_module(path)}:{obj}") for path, tree in (package() if modules is None else modules)
+            for name, obj in find(tree)]
+
+
+def _in_python(found: list[Path]) -> str:
+    """Where the modules `found` are, from python/ (where pyproject.toml is): the module, or the
+    directory that holds them all, with a `/` after it."""
+    if len(found) == 1:
+        return found[0].relative_to(paths.PYPROJECT.parent).as_posix()
+    common = Path(os.path.commonpath(found))
+    return common.relative_to(paths.PYPROJECT.parent).as_posix() + "/"
 
 
 GENERATED = "# written by spec/tools/profiles.py (`just profiles`)"
@@ -352,7 +365,8 @@ def pyproject(text: str) -> str:
     lines after the table's header, up to a blank line, the next table or a comment of another's."""
     lines = text.split("\n")
     want = {}
-    for group, (where, found) in ENTRY_POINTS.items():
+    modules = package()
+    for group in ENTRY_POINTS:
         header = f'[project.entry-points."{group}"]'
         if header not in lines:
             raise ValueError(f"{PYPROJECT}: no table {header}")
@@ -360,10 +374,14 @@ def pyproject(text: str) -> str:
         # the table's lines: up to a blank line, the next table, or a comment not written here
         end = next((i for i in range(start, len(lines)) if not lines[i] or lines[i].startswith("[")
                     or (lines[i].startswith("#") and not lines[i].startswith(GENERATED))), len(lines))
-        entries = sorted(found())
+        found = definitions(group, modules)
+        if not found:
+            raise ValueError(f"{group}: no module of {_in_python([paths.PACKAGE])} defines an entry point")
+        entries = sorted((n, o) for n, _, o in found)
         if len({n for n, _ in entries}) != len(entries):
             raise ValueError(f"{group}: two entry points share a name")
         want[group] = dict(entries)
+        where = _in_python(sorted({path for _, path, _ in found}))
         lines[start:end] = [f"{GENERATED} from {where}: edit those, not this",
                             *(f"{_toml_key(n)} = {json.dumps(o)}" for n, o in entries)]
     out = "\n".join(lines)

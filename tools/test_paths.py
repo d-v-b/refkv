@@ -15,6 +15,7 @@ def test_paths():
     assert paths.rel(tiff.spec) == "spec/zarrify/tiff.md"
     assert paths.rel(ome.corpus) == "conformance/zarrify/corpus_ome_zarr.txt"
     assert paths.rel(ome.core) == "rust/refkv-core/src/formats/ome_zarr"
+    assert paths.rel(ome.python) == "python/src/refkv/formats/ome_zarr"
     assert paths.template("core", "*") == "rust/refkv-core/src/formats/*"
     # fixtures by key, and back
     assert paths.fixture("tiff/bilevel.tif") == tiff.fixtures / "bilevel.tif"
@@ -26,6 +27,7 @@ def test_paths():
     assert paths.owner("spec/zarrify/ome-zarr/stored-arrays.md") == ("stored_arrays", "ome-zarr")
     assert paths.owner("spec/zarrify/changes/tiff/x.md") == ("changes", "tiff")
     assert paths.owner("rust/refkv-core/src/formats/ome_zarr/mod.rs") == ("core", "ome-zarr")
+    assert paths.owner("python/src/refkv/formats/ome_zarr/codecs.py") == ("python", "ome-zarr")
     assert paths.owner("conformance/outputs/manifests/dicom_series.jsonl") == ("manifest", "dicom_series")
     assert paths.owner("spec/zarrify/changes/zarrify/x.md") is None
     assert paths.owner("spec/zarrify.md") is None

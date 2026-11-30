@@ -22,12 +22,18 @@ from pathlib import Path
 import paths
 import pytest
 
+sys.path.insert(0, str(paths.SPEC_TOOLS))
+import profiles
+
 SRC = paths.PACKAGE
 
-ZARR_MODULES = {"zarr/__init__.py", "zarr/dtypes.py", "convert.py", "shards.py", "virtualizarr.py"} | {
-    p.relative_to(SRC).as_posix() for p in (SRC / "zarr" / "codecs").glob("*.py")}
-"""The modules that may import zarr, relative to the package: the adapter, its data types and
-codecs, and the VirtualiZarr conversions."""
+ZARR_MODULES = ({p.relative_to(SRC).as_posix() for p in (SRC / "zarr").rglob("*.py")}
+                | {path.relative_to(SRC).as_posix() for _, path, _ in profiles.definitions("zarr.codecs")}
+                | {"convert.py", "shards.py", "virtualizarr.py"})
+"""The modules that may import zarr, relative to the package: the adapter, `refkv.zarr` and its
+submodules (its data types among them), whose import imports it; each module that registers a
+codec, wherever it is, as spec/tools/profiles.py finds them for their entry points; and the
+VirtualiZarr conversions."""
 
 
 def imports_of(module: str, source: str) -> list[int]:

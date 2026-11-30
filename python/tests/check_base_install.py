@@ -21,6 +21,7 @@ the VirtualiZarr conversion name their extras.
 On a free-threaded Python, the GIL is still disabled at the end: no module imported, refkv._core
 among them, re-enabled it."""
 
+import ast
 import importlib
 import importlib.metadata
 import importlib.util
@@ -49,6 +50,14 @@ for name in absent:
 assert "xarray" not in sys.modules, "importing refkv imported xarray"
 assert "zarr" not in sys.modules, "importing refkv imported zarr"
 assert not {"refkv.vzip.archive", "refkv.vzip.store"} & set(sys.modules), "importing refkv imported the ZIP code"
+
+
+def registers_a_codec(path: Path) -> bool:
+    """Whether the module at `path` registers a codec when it is imported: a module-level
+    `register_codec(...)` call, which spec/tools/profiles.py writes a `zarr.codecs` entry point for."""
+    return any(isinstance(node, ast.Expr) and isinstance(call := node.value, ast.Call)
+               and isinstance(call.func, ast.Name) and call.func.id == "register_codec"
+               for node in ast.parse(path.read_text(encoding="utf-8")).body)
 
 
 def expect_import_error(extra: str, attempt) -> None:
@@ -169,13 +178,14 @@ with tempfile.TemporaryDirectory() as d:
         import zarr.registry
 
         # each codec of refkv's entry points, by name, as zarr resolves it when an array names it;
-        # every module of the installed refkv/zarr/codecs/ (one per codec) is one entry point's, so
-        # that a codec added without its entry point fails here, and no list of codecs is kept
+        # every module of the installed package that registers a codec, wherever it is, is one entry
+        # point's, so that a codec added without its entry point fails here, and no list of codecs
+        # nor of their modules is kept
         assert "refkv.zarr" not in sys.modules
         points = {e.name: e for e in importlib.metadata.distribution("refkv").entry_points
                   if e.group == "zarr.codecs"}
-        modules = {f"refkv.zarr.codecs.{p.stem}" for p in (package / "zarr" / "codecs").glob("*.py")
-                   if not p.stem.startswith("_")}  # a module named _<x> holds what codecs share
+        modules = {".".join(("refkv", *p.relative_to(package).with_suffix("").parts)).removesuffix(".__init__")
+                   for p in sorted(package.rglob("*.py")) if registers_a_codec(p)}
         assert sorted(e.module for e in points.values()) == sorted(modules), points
         for name, point in points.items():
             assert zarr.registry.get_codec_class(name) is point.load(), name
