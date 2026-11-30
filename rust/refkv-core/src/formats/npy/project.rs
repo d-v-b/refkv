@@ -18,8 +18,9 @@
 
 use crate::error::Error;
 
-use super::{arr, contiguous, Copied};
+use super::{contiguous, Copied};
 use crate::ir::Ir;
+use crate::formats::npy::description::{Description, Own, PresentedArray};
 use crate::formats::npy::header::{self, Dtype, Header};
 use crate::out::{array_json, declared_group, grid_chunks, Chunk, Chunking, Out, Part, GZIP_HEADER, GZIP_LEVEL};
 use crate::ir::refs::Refs;
@@ -31,16 +32,12 @@ use std::collections::{BTreeMap, HashMap};
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>).
 const CHUNK_BYTES: u64 = 1 << 20;
 
-fn n(v: &J) -> u64 {
-    v.as_u64().unwrap_or(0)
-}
-
 /// A presented array as its declaration and its description give it: its header, parsed, and
 /// the data type its `descr` is presented as; its shape in storage order, and whether that is
 /// its header's reversed; and its data, the range of the source that holds it (of what a
 /// deflated member's stream inflates to) and its element's form.
-struct Presented<'a> {
-    path: &'a str,
+struct Presented {
+    path: String,
     header: Header,
     dtype: Dtype,
     stored: Vec<u64>,
@@ -89,13 +86,13 @@ impl Described {
 /// §2.3 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#23-the-grid>): the data
 /// is the `data` element beside the header, or, for an array of no elements, nothing at the
 /// header's end.
-fn presented<'a>(ir: &Ir, described: &Described, a: &'a J) -> crate::error::Res<Presented<'a>> {
+fn presented(ir: &Ir, described: &Described, a: &PresentedArray) -> crate::error::Res<Presented> {
     let rules = rules::of("npy");
-    let path = a["path"].as_str().unwrap_or("array");
-    let text = a["header"].as_str().ok_or_else(|| Error::internal("a presented array without its header's text"))?;
+    let path = a.path.as_str();
+    let text = a.header.as_deref().ok_or_else(|| Error::internal("a presented array without its header's text"))?;
     let header = header::parse(text, rules.limit("max_rank") as usize)?;
     let dtype = header::dtype(rules, &header.descr)?;
-    let key = a["stored"].as_u64().ok_or_else(|| Error::internal("a presented array without its description's key"))? as u32;
+    let key = a.stored.ok_or_else(|| Error::internal("a presented array without its description's key"))?;
     let &k = described.position.get(&key).ok_or_else(|| Error::internal("a presented array without a description"))?;
     let array = &ir.stored.arrays[k];
     let stored = array.shape.clone().ok_or_else(|| Error::internal("a presented array of no extent"))?;
@@ -122,18 +119,14 @@ fn presented<'a>(ir: &Ir, described: &Described, a: &'a J) -> crate::error::Res<
     }
     // a deflated member: its header is in the space of the derived element that is its stream
     let space = ir.space[key as usize];
-    let deflate = match (space, &a["deflate"]) {
+    let deflate = match (space, a.deflate) {
         (0, _) => None,
-        (d, J::Object(_)) => Some(Deflated {
-            stream: (ir.start[d as usize], ir.len[d as usize]),
-            crc: n(&a["deflate"]["crc"]) as u32,
-            size: n(&a["deflate"]["size"]),
-        }),
+        (d, Some(f)) => Some(Deflated { stream: (ir.start[d as usize], ir.len[d as usize]), crc: f.crc, size: f.size }),
         _ => return Err(Error::internal(format!("the array at {path} is in a derived space, and its description names no stream"))),
     };
     // a deflated member's data is its stream's, not a recipe of the file's bytes
     let form = if deflate.is_some() { 0 } else { form };
-    Ok(Presented { path, header, dtype, stored, reversed: array.axes.is_some(), data, form, deflate })
+    Ok(Presented { path: path.to_string(), header, dtype, stored, reversed: array.axes.is_some(), data, form, deflate })
 }
 
 /// An array's shape, chunk shape and chunks (their coordinates in the array's axis order), and
@@ -188,15 +181,28 @@ fn cut(a: &Presented, threshold: usize) -> crate::error::Res<Cut> {
     Ok(Cut { shape, chunk_shape: order(grid), chunks: chunks.into_iter().map(|(c, k)| (order(c), k)).collect(), reversed, trailing: trailing.is_some() })
 }
 
+/// refkv's plan of a file (spec/zarrify/npy.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#43-the-arrays>): each presented
+/// array as its declaration and its stored array give it, and how it is cut into chunks.
+pub struct Plan {
+    arrays: Vec<(Presented, Cut)>,
+}
+
+/// refkv's plan of the file the description describes, with `chunking`'s copy threshold.
+pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let described = Described::of(ir);
+    let arrays = description.arrays.iter().map(|a| {
+        let a = presented(ir, &described, a)?;
+        let c = cut(&a, chunking.copy_threshold)?;
+        Ok((a, c))
+    }).collect::<crate::error::Res<Vec<_>>>()?;
+    Ok(Plan { arrays })
+}
+
 /// The source's ranges of the edge chunks the projection copies (§8.4
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>).
-pub fn reads(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-    let described = Described::of(ir);
-    let mut out = Vec::new();
-    for a in arr(&description["arrays"]) {
-        out.extend(contiguous::copy_reads(&cut(&presented(ir, &described, a)?, chunking.copy_threshold)?.chunks));
-    }
-    Ok(out)
+pub fn reads(plan: &Plan) -> Vec<(u64, u64)> {
+    plan.arrays.iter().flat_map(|(_, c)| contiguous::copy_reads(&c.chunks)).collect()
 }
 
 /// An array's `zarr.json` (§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#43-the-arrays>).
@@ -230,16 +236,14 @@ fn array_doc(a: &Presented, c: &Cut) -> J {
     doc
 }
 
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let threshold = chunking.copy_threshold;
-    let described = Described::of(ir);
-    let arrays = arr(&description["arrays"]).iter().map(|a| presented(ir, &described, a)).collect::<crate::error::Res<Vec<Presented>>>()?;
-    let cuts = arrays.iter().map(|a| cut(a, threshold)).collect::<crate::error::Res<Vec<Cut>>>()?;
+pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+    let (arrays, cuts): (Vec<Presented>, Vec<Cut>) = plan.arrays.into_iter().unzip();
     let mut out = Out::new(url);
-    out.json("zarr.json", &declared_group(Map::new(), "npy", Some(url), Some(description["own"].clone())));
+    let own = serde_json::to_value(&description.own).map_err(Error::internal)?;
+    out.json("zarr.json", &declared_group(Map::new(), "npy", Some(url), Some(own)));
     let mut summary = Vec::new();
     for (a, c) in arrays.iter().zip(&cuts) {
-        let path = a.path;
+        let path = &a.path;
         out.json(&format!("{path}/zarr.json"), &array_doc(a, c));
         summary.push(json!({
             "path": path, "dataType": a.dtype.zarr, "shape": c.shape,
@@ -250,7 +254,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let mut zeros = contiguous::Zeros::of(cuts.iter().flat_map(|c| c.chunks.iter()));
     let mut refs = Refs::new(ir, out);
     for (a, c) in arrays.iter().zip(cuts) {
-        let path = a.path;
+        let path = &a.path;
         // a chunk of rank 0 is `<path>/c` (spec/zarrify/npy.md §8.4
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>)
         let prefix = if c.shape.is_empty() { format!("{path}/c") } else { format!("{path}/c/") };
@@ -259,12 +263,12 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
         contiguous::emit(&mut refs, c.chunks, (element.0, element.1, a.form), copied, &[&prefix], |k| k, &mut zeros)?;
     }
     let mut out = refs.out;
-    let mut unpresented: BTreeMap<String, u64> = BTreeMap::new();
-    for m in arr(&description["own"]["members"]) {
-        if let Some(r) = m["reason"].as_str() {
-            *unpresented.entry(r.to_string()).or_default() += 1;
+    let mut unpresented: BTreeMap<&str, u64> = BTreeMap::new();
+    if let Own::Npz { members } = &description.own {
+        for r in members.iter().filter_map(|m| m.reason) {
+            *unpresented.entry(r).or_default() += 1;
         }
     }
-    out.summary = json!({"kind": description["own"]["kind"], "arrays": summary, "unpresented": unpresented});
+    out.summary = json!({"kind": description.own.kind(), "arrays": summary, "unpresented": unpresented});
     Ok(out)
 }
