@@ -169,19 +169,6 @@ def test_importing_refkv_imports_no_zip_code():
     assert out.stdout.strip() == "['refkv.vzip', 'refkv.vzip.names']", out.stdout
 
 
-@pytest.mark.parametrize("first", ["refkv.ir", "refkv.ir.store", "refkv.zarrify", "refkv.zarrify.common",
-                                   "refkv.zarrify.layouts", "refkv.build", "refkv.build.parsed",
-                                   "refkv.build.seal", "refkv.build.plugin", "refkv.zarrify.layouts.examples.bare"])
-def test_each_side_of_the_zarrify_and_build_cycle_imports_first(first):
-    """refkv.zarrify gives a plugin layout its input through refkv.build, whose refkv.build.plugin
-    imports refkv.zarrify.layouts and so runs refkv.zarrify's `__init__` (the cycle
-    test_layering.py's PENDING leaves out): each of them can be the first module of them a process
-    imports. It goes with that import."""
-    code = f"import {first}, refkv.ir, refkv.zarrify, refkv.build; print(refkv.build.apply.__name__)"
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
-    assert (out.returncode, out.stdout.strip()) == (0, "apply"), out.stderr
-
-
 @pytest.mark.parametrize("module", ["refkv.errors", "refkv.profiles", "refkv.entries", "refkv.ir", "refkv.ir.output",
                                     "refkv.ir.stored", "refkv.ir.store", "refkv.host", "refkv.host.planner",
                                     "refkv.host.beside", "refkv.host.inputs", "refkv.host.runs",
@@ -197,21 +184,10 @@ def test_the_layers_below_zarrify_import_without_it(module):
     assert out.stdout.strip() == "[]", out.stdout
 
 
-@pytest.mark.parametrize(("old", "new"), [("refkv.zarrify.store", "refkv.host"),
-                                          ("refkv.zarrify.profiles", "refkv.profiles")])
-def test_a_moved_module_s_names_import_from_its_old_path(old, new):
-    """A module that moved below refkv.zarrify (d-v-b/refkv#459) leaves its public names, those of
-    its `__all__`, importable from where they were, as the same objects."""
-    moved, kept = importlib.import_module(new), importlib.import_module(old)
-    assert moved.__all__
-    assert set(kept.__all__) == set(moved.__all__)
-    assert all(getattr(kept, name) is getattr(moved, name) for name in moved.__all__)
-
-
 def test_moved_names_import_from_their_old_modules():
-    """The names refkv.zarrify.common and refkv.zarrify.layouts gave that moved below
-    refkv.zarrify (d-v-b/refkv#459) are still theirs, as the same objects."""
-    common, layouts = (importlib.import_module(f"refkv.zarrify.{m}") for m in ("common", "layouts"))
+    """The names refkv.zarrify.common and the layouts' package (refkv.layouts) gave that moved
+    below refkv.zarrify (d-v-b/refkv#459) are still theirs, as the same objects."""
+    common, layouts = importlib.import_module("refkv.zarrify.common"), importlib.import_module("refkv.layouts")
     moved = {"Rejected": "errors", "Output": "ir.output", "Part": "ir.output", "PAGE_SIZE": "ir.output",
              "reference_store": "ir.output", "reading_own_files": "ir.output", "MAX_PAYLOAD": "entries",
              "UA": "host.planner", "EtagLog": "host.planner", "STRONG_ETAG": "host.planner"}

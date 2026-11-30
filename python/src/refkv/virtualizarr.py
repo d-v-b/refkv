@@ -38,11 +38,11 @@ from refkv import _sync
 from refkv._extras import missing
 from refkv.build import NoIrError, apply, project, read, seal
 from refkv.errors import ResolutionError
+from refkv.layouts import Layout, LayoutRejected, plan
 from refkv.pb import parts
 from refkv.profiles import SOURCE_NODE
 from refkv.uri import resolve as resolve_uri
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.layouts import Layout, LayoutRejected, plan
 
 try:
     import zarr
@@ -66,7 +66,7 @@ __all__ = ["DEFAULT_LAYOUT", "RefkvParser", "manifest_store"]
 
 DEFAULT_LAYOUT: Layout | None = Layout("refkv.virtualizarr")
 """The layout `RefkvParser` zarrifies with when given none: `refkv.virtualizarr`
-(`refkv.zarrify.layouts.virtualizarr`), which presents a file as VirtualiZarr's own parsers
+(`refkv.layouts.virtualizarr`), which presents a file as VirtualiZarr's own parsers
 present it."""
 
 _METADATA_KEYS = frozenset({"zarr.json", ".zarray", ".zattrs", ".zgroup", ".zmetadata"})
@@ -83,7 +83,7 @@ class RefkvParser:
     - `skip_variables`: the names of arrays to leave out, at every level of the hierarchy.
     - `policy`: the `refkv.Policy` refkv reads `url` under, and that the chunks' sources must
       satisfy; None for the policy `refkv.zarrify.zarrify` gives the store it builds.
-    - `layout`: the `refkv.zarrify.layouts.Layout` to zarrify with; `DEFAULT_LAYOUT` when not
+    - `layout`: the `refkv.layouts.Layout` to zarrify with; `DEFAULT_LAYOUT` when not
       given, None for refkv's default layout. An input of a format the layout does not read, or
       one the layout refuses (a FITS image with `BSCALE = 0`), is written as refkv's own output
       instead, so that the parser takes any input refkv can zarrify. Either way the input is

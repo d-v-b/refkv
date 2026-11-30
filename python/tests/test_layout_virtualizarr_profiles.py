@@ -1,5 +1,5 @@
 """The layout `refkv.virtualizarr` finds its profiles by discovery: each a module of
-`refkv.zarrify.layouts.virtualizarr` named for the profile, whose `write` presents its inputs."""
+`refkv.layouts.virtualizarr` named for the profile, whose `write` presents its inputs."""
 
 import importlib
 import pkgutil
@@ -8,8 +8,8 @@ import paths
 import pytest
 
 from refkv.build import read
-from refkv.zarrify.layouts import virtualizarr
-from refkv.zarrify.layouts.virtualizarr import WRITERS, VirtualiZarr
+from refkv.layouts import virtualizarr
+from refkv.layouts.virtualizarr import WRITERS, VirtualiZarr
 
 
 def test_profiles() -> None:

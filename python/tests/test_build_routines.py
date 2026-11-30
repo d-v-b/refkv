@@ -1,4 +1,4 @@
-"""`refkv.build.routines`: each format's routines in a module of their own, which `refkv.build`
+"""`refkv.routines`: each format's routines in a module of their own, which `refkv.build`
 exports by the names the modules export, found by discovery rather than listed."""
 
 import importlib
@@ -9,16 +9,16 @@ import pytest
 
 import refkv.build
 from refkv.build import routines
-from refkv.build.routines import _discover
+from refkv.routines import _discover
 
 
 def test_exports() -> None:
-    """`refkv.build` and `refkv.build.routines` export each name of each routine module's
+    """`refkv.build` and `refkv.routines` export each name of each routine module's
     `__all__`, as that module's object, and the shared modules export nothing."""
     modules = [info.name for info in pkgutil.iter_modules(routines.__path__)]
     exported: dict[str, object] = {}
     for name in modules:
-        module = importlib.import_module(f"refkv.build.routines.{name}")
+        module = importlib.import_module(f"refkv.routines.{name}")
         if name.startswith("_"):
             assert not getattr(module, "__all__", [])
             continue

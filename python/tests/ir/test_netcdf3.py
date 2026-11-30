@@ -24,9 +24,9 @@ import zarr
 from netcdf3_oracle import array, attrs, own, problems, same
 
 import refkv.zarr
+from refkv.layouts import Layout
 from refkv.pb import parts
 from refkv.zarrify import zarrify
-from refkv.zarrify.layouts import Layout
 
 NETCDF3 = paths.of("netcdf3").fixtures
 # the fixtures netCDF-C reads: the unpresented one's names are not UTF-8, and the streaming one's

@@ -52,8 +52,8 @@ from refkv.policy import Policy, crc32c, range_crc32c
 from refkv.zarrify import zarrify
 from refkv.zarrify.common import PAGE_SIZE
 
-# the module, which the package's `seal` function shadows as an attribute
-seal_module = importlib.import_module("refkv.build.seal")
+# the module of the function `refkv.build.seal`
+seal_module = importlib.import_module("refkv.pipeline.seal")
 
 # a fixture or two of each file profile (and files read as stores), and whether the call asks for checksums
 CASES = [
@@ -107,7 +107,7 @@ def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):
     """The reference to a whole file (`refkv_source/file`) is read in pieces to checksum it, never
     in one read, and its checksum is the file's CRC-32C."""
     path = paths.of("tiff").fixtures / "strips_uint8.tif"
-    sealing = importlib.import_module("refkv.build.seal")  # the module: `refkv.build.seal` is its function
+    sealing = importlib.import_module("refkv.pipeline.seal")  # the module of the function `refkv.build.seal`
     monkeypatch.setattr(sealing, "range_crc32c", functools.partial(range_crc32c, block=1000))
     with read(str(path), checksums=True) as p:
         asked: list[int] = []

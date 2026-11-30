@@ -1,4 +1,4 @@
-"""The example layout `refkv.example.bare` (refkv.zarrify.layouts.examples.bare) over a fixture or
+"""The example layout `refkv.example.bare` (refkv.layouts.examples.bare) over a fixture or
 two of every file and store profile: its output is refkv's own hierarchy without refkv's declarations and
 without `refkv_source`, `check` finds nothing in it, and zarr reads every array as that of refkv's own output."""
 
@@ -18,11 +18,11 @@ import zarr
 import refkv
 import refkv.zarr
 from refkv.build import project, read, seal
+from refkv.layouts import BASE_PROFILES, SOURCE, Layout, LayoutUsageError, encode_entries
+from refkv.layouts.examples.bare import Bare
+from refkv.layouts.hierarchy import check
 from refkv.zarrify import zarrify
 from refkv.zarrify.common import PROFILES
-from refkv.zarrify.layouts import BASE_PROFILES, SOURCE, Layout, LayoutUsageError, encode_entries
-from refkv.zarrify.layouts.examples.bare import Bare
-from refkv.zarrify.layouts.hierarchy import check
 
 NAME = "refkv.example.bare"
 ALLOWED: set[str] = set()  # the check codes the module's docstring names: none
@@ -163,8 +163,8 @@ WITHOUT_THE_EXTRA = """
 import hashlib, json, sys
 sys.modules["zarr_metadata"] = None
 from refkv.build import read, seal
-from refkv.zarrify.layouts import encode_entries
-from refkv.zarrify.layouts.examples.bare import Bare
+from refkv.layouts import encode_entries
+from refkv.layouts.examples.bare import Bare
 plugin = Bare()
 with read(sys.argv[1]) as p:
     out = plugin.write([p], plugin.options(json.loads(sys.argv[2])))
@@ -232,8 +232,8 @@ def test_the_cli_refuses_an_unknown_layout(tmp_path):
 def test_bare_imports_only_public_modules():
     """The module imports the standard library and refkv's public API (not `hierarchy`, so that
     it runs without the `layouts` extra), at its top, and no underscore name."""
-    tree = ast.parse((paths.PACKAGE / "zarrify/layouts/examples/bare.py").read_text())
-    allowed = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.zarrify.layouts", "refkv.zarrify.coding"}
+    tree = ast.parse((paths.PACKAGE / "layouts/examples/bare.py").read_text())
+    allowed = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.layouts", "refkv.zarrify.coding"}
     found = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
     assert all(n in tree.body for n in found)
     modules = [a.name for n in found if isinstance(n, ast.Import) for a in n.names]

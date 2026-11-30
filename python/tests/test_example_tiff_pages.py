@@ -1,4 +1,4 @@
-"""The example layout `refkv.example.tiff-pages` (refkv.zarrify.layouts.examples.tiff_pages): every
+"""The example layout `refkv.example.tiff-pages` (refkv.layouts.examples.tiff_pages): every
 main-chain IFD of a TIFF as an image of its own, its SubIFDs as further levels, checked with
 `check`, read back with zarr against tifffile and refkv's own output, written alike under another
 PYTHONHASHSEED, and made without refkv's own output; and each way its options or an IFD are refused."""
@@ -18,13 +18,13 @@ import zarr
 
 import refkv.zarr
 from refkv.build import Parsed, project, read, seal
+from refkv.layouts import Layout, LayoutUsageError, encode_entries
+from refkv.layouts.examples.tiff_pages import TiffPages
+from refkv.layouts.hierarchy import check
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.layouts import Layout, LayoutUsageError, encode_entries
-from refkv.zarrify.layouts.examples.tiff_pages import TiffPages
-from refkv.zarrify.layouts.hierarchy import check
 
-# the module, not the function `refkv.build.project` that the package's attribute of the name is
-project_module = importlib.import_module("refkv.build.project")
+# the module of the function `refkv.build.project`
+project_module = importlib.import_module("refkv.pipeline.project")
 
 TIFF = paths.of("tiff").fixtures
 ALLOWED: frozenset[str] = frozenset()  # the check codes the module's docstring names
@@ -67,8 +67,8 @@ OWN_FRAMES = {"eer_v1_frames.tif"}
 SCRIPT = """
 import json, sys
 from refkv.build import read, seal
-from refkv.zarrify.layouts import encode_entries
-from refkv.zarrify.layouts.examples.tiff_pages import TiffPages
+from refkv.layouts import encode_entries
+from refkv.layouts.examples.tiff_pages import TiffPages
 
 plugin = TiffPages()
 out = []

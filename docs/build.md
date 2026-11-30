@@ -189,12 +189,12 @@ call, so that a caller's output can keep any piece of refkv's convention without
 | `filled(value)` | a value with a `Copy` as its bytes, read through the input; any other value as it is |
 | `gzip_member(stream, crc32=, size=)` | a raw deflate stream (a ZIP member's) framed as the gzip member the `gzip` codec reads, the stream referenced where it lies |
 | `source(parsed)` | the references to the input's bytes under `refkv_source` ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), with their placement: a file's at `refkv_source/file`; a store's (or a file read as one's) objects that are not empty under `refkv_source/objects/`, and `refkv_source/zarr.json` with the keys of its empty objects and those its listing ignored, when there are any. refkv's own output leaves out the objects its other entries reference whole (a store's chunk objects), and an output that keeps those references may too |
-| the routines of a format's convention | each format's routines are a module of `refkv.build.routines` named for the format, or for the convention formats share (`refkv.build.routines.hdf5` has `hdf5_hierarchy` and the class it returns, `Hdf5Hierarchy`; `refkv.build.routines.ome` has `ome_image`, the OME-Zarr image of an input of the TIFF family or IMS), whose docstrings say what they give, each made from the parser's description by the function refkv's own projection calls. `refkv.build` exports them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through `refkv.build` they are found at run time |
+| the routines of a format's convention | each format's routines are a module of `refkv.routines` named for the format, or for the convention formats share (`refkv.routines.hdf5` has `hdf5_hierarchy` and the class it returns, `Hdf5Hierarchy`; `refkv.routines.ome` has `ome_image`, the OME-Zarr image of an input of the TIFF family or IMS), whose docstrings say what they give, each made from the parser's description by the function refkv's own projection calls. `refkv.build` exports them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through `refkv.build` they are found at run time |
 | `declaration(parsed, path, own=, attributes=, url=)` | a node's attributes with refkv's convention declared ([conventions §2](../spec/conventions.md#2-attributes)): at the root, the profile, its version and the source, by `url` (the input's by default) |
 
 ```python
 from refkv.build import Array, Written, declaration, filled, grid, read, seal, source
-from refkv.zarrify.layouts.hierarchy import group
+from refkv.layouts.hierarchy import group
 
 with read("volume.npy") as p:
     span = p.span(p.ir.index("data"))                      # the range that holds the values
@@ -208,7 +208,7 @@ with read("volume.npy") as p:
 ```
 
 A declaration is a claim: an output that keeps it says its subtree follows refkv's convention.
-`seal` does not check that; `refkv.zarrify.layouts.hierarchy.check` does, against the input's
+`seal` does not check that; `refkv.layouts.hierarchy.check` does, against the input's
 references to its bytes (`source`) and against refkv's own outputs the caller gives it as `bases`: it never runs refkv's
 projection itself.
 

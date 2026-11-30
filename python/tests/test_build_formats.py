@@ -30,10 +30,10 @@ from refkv.build import (
     zarr_hierarchy,
 )
 from refkv.entries import chunk_key, undeclared
+from refkv.layouts.examples.hdf5_rechunk import Hdf5Rechunk
+from refkv.layouts.examples.xarray_v2 import XarrayV2
+from refkv.layouts.virtualizarr import VirtualiZarr
 from refkv.zarrify import Rejected
-from refkv.zarrify.layouts.examples.hdf5_rechunk import Hdf5Rechunk
-from refkv.zarrify.layouts.examples.xarray_v2 import XarrayV2
-from refkv.zarrify.layouts.virtualizarr import VirtualiZarr
 
 FITS = sorted(p for p in paths.of("fits").fixtures.iterdir()
               if p.is_file() and ".fits" in p.name and "reject" not in p.name)

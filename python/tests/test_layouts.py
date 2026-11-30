@@ -1,4 +1,4 @@
-"""Layouts plugins write (spec/layout.md; refkv.zarrify.layouts, refkv.build): the output a plugin
+"""Layouts plugins write (spec/layout.md; refkv.layouts, refkv.build): the output a plugin
 returns of the input as refkv parsed it, sealed as it is; the input's IR, and refkv's own output of
 it where a plugin asks for it; `copy`, `array`, `group` and `check`; the coding routines; and each
 way a layout request is refused or fails. The shipped examples have tests of their own
@@ -22,7 +22,7 @@ import zarr.storage
 
 import refkv
 import refkv.zarr
-from refkv import Concat, Range
+from refkv import Concat, Range, layouts
 from refkv.build import (
     Literal,
     Parsed,
@@ -41,10 +41,7 @@ from refkv.build import (
     read,
     seal,
 )
-from refkv.zarrify import Image, Rejected, layouts, zarrify
-from refkv.zarrify.__main__ import main
-from refkv.zarrify.coding import NoCodec, hdf5_attributes, tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
-from refkv.zarrify.layouts import (
+from refkv.layouts import (
     Layout,
     LayoutFailed,
     LayoutRejected,
@@ -52,10 +49,13 @@ from refkv.zarrify.layouts import (
     dump,
     encode_entries,
 )
-from refkv.zarrify.layouts.hierarchy import array, check, chunk_coords, chunk_key, copy, group, node_name
+from refkv.layouts.hierarchy import array, check, chunk_coords, chunk_key, copy, group, node_name
+from refkv.zarrify import Image, Rejected, zarrify
+from refkv.zarrify.__main__ import main
+from refkv.zarrify.coding import NoCodec, hdf5_attributes, tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
 
-# the module, which the package's `seal` function shadows as an attribute
-seal_module = importlib.import_module("refkv.build.seal")
+# the module of the function `refkv.build.seal`
+seal_module = importlib.import_module("refkv.pipeline.seal")
 TIFF = str(paths.of("tiff").fixtures / "jpeg_aperio_rgb.tif")
 NWB = str(paths.of("hdf5").fixtures / "nwb_ophys.nwb")
 NETCDF = str(paths.of("hdf5").fixtures / "hdf5_netcdf4.h5")
@@ -568,14 +568,14 @@ def test_a_coding_routine_refuses_what_the_profile_rejects():
 
 def test_examples_import_only_refkv_s_public_api():
     """Each shipped example imports only the standard library, refkv's public modules (a format's
-    routines module of `refkv.build.routines` among them) and their public names, so that it can be
+    routines module of `refkv.routines` among them) and their public names, so that it can be
     copied out of refkv and changed."""
     def routine(module: str) -> bool:  # a format's routines module, not one they share
         package, _, name = module.rpartition(".")
-        return package == "refkv.build.routines" and not name.startswith("_")
+        return package == "refkv.routines" and not name.startswith("_")
 
-    public = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.zarrify.layouts",
-              "refkv.zarrify.layouts.hierarchy", "refkv.zarrify.coding"}
+    public = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.layouts",
+              "refkv.layouts.hierarchy", "refkv.zarrify.coding"}
     for path in (paths.PACKAGE / "zarrify" / "layouts" / "examples").glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "refkv":

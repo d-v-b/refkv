@@ -399,7 +399,7 @@ The registry is one file per format in the format's own directory at the reposit
 home #459 gives a format's files; every reader (the core's `build.rs`, the spec tools, the browser
 code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
 time (`python/tools/registry.py`).
-Then run `just profiles`. It regenerates `python/src/refkv/zarrify/profile_classes.py` (and
+Then run `just profiles`. It regenerates `python/src/refkv/pipeline/profile_classes.py` (and
 `python/pyproject.toml`'s entry points for codecs, data types and layouts, [§5.4](#54-a-new-codec-only-if-none-fits)
 and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)).
 

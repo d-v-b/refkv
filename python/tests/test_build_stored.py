@@ -25,8 +25,8 @@ import refkv.zarr
 from refkv.build import Array, Parsed, Written, read, seal, stored_array, zarr_codecs
 from refkv.ir.stored import Codec, Each, ElementPlace, Source, StoredArray
 from refkv.ir.stored import Value as ParamValue
+from refkv.layouts import dump
 from refkv.zarrify.coding import NoCodec, npy_array_type
-from refkv.zarrify.layouts import dump
 
 NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if p.suffix in (".npy", ".npz") and "reject" not in p.name)
 NETCDF3 = sorted(p for p in paths.of("netcdf3").fixtures.iterdir() if p.suffix == ".nc" and "reject" not in p.name)

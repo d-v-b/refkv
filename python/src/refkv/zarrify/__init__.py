@@ -9,7 +9,7 @@ core's TIFF parser finds NDPI (spec/zarrify/ndpi.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), and its
 Zarr v2 parser decides between Zarr v2 (spec/zarrify/zarr2.md) and OME-Zarr 0.4
 (spec/zarrify/ome-zarr.md).
-common holds what the profiles share, and store the store
+common holds what the profiles share, and `refkv.host` the store
 machinery (§1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>–§1.6
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>).
 
@@ -17,7 +17,7 @@ machinery (§1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-st
         [--allow-private-hosts] [--connections N] [--byte-cost SECONDS_PER_MB] [--workers N]
         [--layout NAME [--layout-options JSON]]
 
-`--layout` names a plugin, which writes the whole output (`refkv.zarrify.layouts`; spec/layout.md
+`--layout` names a plugin, which writes the whole output (`refkv.layouts`; spec/layout.md
 <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), from the built-in output.
 
 Exits with status 3 if the input is rejected (or a plugin layout refused for it), with status 2 on
@@ -68,25 +68,15 @@ import functools
 import threading
 from collections.abc import Callable, Iterable
 
-# refkv.build.plugin imports refkv.zarrify.layouts, which runs this package's __init__: a module
-# whose import may be under way when this one runs (a process that imports refkv.build first), so
-# `apply` is read from it at call time. The layouts leaving refkv.zarrify ends that (d-v-b/refkv#459).
-import refkv.build.plugin as _build_plugin
 from refkv import _sync
 from refkv._core import Chunking
-from refkv.build.parsed import parsed_async
 from refkv.errors import Failed, Rejected
 from refkv.host import WORKERS, ListingFailed, StoreLimit
 from refkv.host.beside import Scope
 from refkv.host.inputs import local_path
 from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
-from refkv.pipeline import parse as stage
-from refkv.policy import Policy
-from refkv.reader import Registry, Resolver
-from refkv.refstore import ReferenceStore
-from refkv.zarrify import profile_classes
-from refkv.zarrify.layouts import (
+from refkv.layouts import (
     Layout,
     LayoutFailed,
     LayoutRejected,
@@ -95,8 +85,15 @@ from refkv.zarrify.layouts import (
     described,
     plan,
 )
-from refkv.zarrify.profile_classes import *  # noqa: F403 (one class per profile: profile_classes.__all__)
-from refkv.zarrify.sources import Dataset, Image, Source, Store
+from refkv.layouts.apply import apply
+from refkv.pipeline import parse as stage
+from refkv.pipeline import profile_classes
+from refkv.pipeline.options import Dataset, Image, Source, Store
+from refkv.pipeline.profile_classes import *  # noqa: F403 (one class per profile: profile_classes.__all__)
+from refkv.pipeline.read import parsed_async
+from refkv.policy import Policy
+from refkv.reader import Registry, Resolver
+from refkv.refstore import ReferenceStore
 
 __all__ = ["Chunking", "Dataset", "Failed", "Image", "Layout", "ListingFailed", "Rejected", "Source", "Store",
            "StoreLimit", "zarrify", "zarrify_async", "zarrify_store", "zarrify_store_async"]
@@ -186,7 +183,7 @@ async def _laid_out(planned: Planned, parse: stage.Parse, location: str, url: st
     """The output the plugin layout `planned` writes of a parsed input (spec/layout.md
     <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>): the input as `refkv.build.read`
     gives it, the plugin's `write` on a thread of its own, and its output sealed
-    (`refkv.build.plugin.apply`). No output of refkv's own is built, unless the plugin asks for
+    (`refkv.layouts.apply.apply`). No output of refkv's own is built, unless the plugin asks for
     it. The input is closed when the plugin's output is made."""
     if parse.formed is not None:  # a store form's, joined from its files' outputs, with no IR
         raise LayoutRejected(f"{planned.name}: {parse.formed.noun} has no IR for a plugin layout: "
@@ -196,7 +193,7 @@ async def _laid_out(planned: Planned, parse: stage.Parse, location: str, url: st
                                 registry=registry, resolver=resolver, checksums=checksums, scope=scope)
     try:
         info = {"format": parsed.profile, "elements": len(parsed.ir)}
-        return await _on_own_thread(functools.partial(_build_plugin.apply, planned, [parsed], info=info))
+        return await _on_own_thread(functools.partial(apply, planned, [parsed], info=info))
     finally:
         parsed.close()
 
@@ -295,7 +292,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
     - `workers`: how many of a store's documents are read at a time (default 16), for a
       store at an http(s) URL; a local directory is read one document at a time.
     - `layouts`: the layouts the hierarchy holds, `[Image()]` or `[Image(), Dataset()]`
-      (`refkv.zarrify.sources`); by default, the image and every dataset layout the format
+      (`refkv.pipeline.options`); by default, the image and every dataset layout the format
       has (conventions §9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>).
     - `scope`: what a file input may read besides itself, when it names files beside it (spec/zarrify.md
       §1.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>),
@@ -317,7 +314,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
             registry = {"s3://my-bucket": S3Store("my-bucket", region="us-east-1")}
             store = zarrify("s3://my-bucket/data/file.nc", registry=registry)
     - `layout`: a layout a plugin writes, `Layout("acme-ome.ome06")` or `Layout(plugin)`
-      (`refkv.zarrify.layouts`; spec/layout.md
+      (`refkv.layouts`; spec/layout.md
       <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), for a file or store input
       of a profile the plugin's `formats` name: the output is then the plugin's, written from
       the input as parsed (a `refkv.build.Parsed`) and sealed (`refkv.build.seal`); refkv's own
@@ -328,7 +325,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       cases large ones do, and its output is not the convention's.
 
     `location` may instead be a source or store class's instance, such as
-    `TiffSource(url)` or `Zarr2Store(url)` (`refkv.zarrify.sources`), which names the profile,
+    `TiffSource(url)` or `Zarr2Store(url)` (`refkv.pipeline.options`), which names the profile,
     so that the input is not tested for one, and holds the read options: `url`,
     `checksums`, `policy`, `connections`, `byte_cost`, `workers`, `scope` and `registry` are then its own, and
     passing one beside it with any value but None raises `TypeError`.
@@ -356,7 +353,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       argument out of range.
     - `TypeError`: a read option passed beside a source or store instance.
     - `NotImplementedError`: a layout the profile cannot write.
-    - `refkv.zarrify.layouts.LayoutUsageError` (a `ValueError`), `LayoutRejected` (a
+    - `refkv.layouts.LayoutUsageError` (a `ValueError`), `LayoutRejected` (a
       `Rejected`) and `LayoutFailed`: a plugin layout asked for wrongly, refused for this
       input, or failed."""
     planned = await _on_own_thread(_planned, layout, layouts)

@@ -2,8 +2,7 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>–§1.6
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>): the store
 machinery, one module per concern, whose names this package gathers. It sits below
-`refkv.zarrify` (whose `refkv.zarrify.store` re-exports it), so that its runs (`runs`) read
-stores without importing `refkv.zarrify`.
+`refkv.zarrify`, so that its runs (`runs`) read stores without importing `refkv.zarrify`.
 
 - The rules themselves are the Rust core's (rust/refkv-core/src/host), which `refkv._rules` gives
   by name; `urls`, `listing`, `stores` and `beside` give them Python's types and do the I/O.

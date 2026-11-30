@@ -28,8 +28,8 @@ from refkv.ir import Kind
 
 if TYPE_CHECKING:
     from refkv.build import Parsed, Projected
-    from refkv.build.routines.hdf5 import Hdf5Hierarchy
     from refkv.ir import Value
+    from refkv.routines.hdf5 import Hdf5Hierarchy
 
 __all__ = ["NoCodec", "czi_codecs", "dicom_codecs", "gzip_codecs", "hdf5_attributes", "hdf5_value", "npy_array_type",
            "tiff_byte_order", "tiff_codecs", "tiff_data_type", "tiff_tags", "vsi_codecs"]

@@ -10,10 +10,10 @@ import json
 import paths
 import pytest
 
+from refkv.pipeline.profile_classes import CLASSES
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
 from refkv.zarrify import zarrify as zarrify_named
-from refkv.zarrify.profile_classes import CLASSES
 
 # each rejection table, by the fixture directory it lists
 TABLES = paths.each("rejects")

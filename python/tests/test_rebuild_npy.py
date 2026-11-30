@@ -31,9 +31,9 @@ from refkv.build import (
     seal,
     source,
 )
+from refkv.layouts.hierarchy import group
 from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.coding import gzip_codecs, npy_array_type
-from refkv.zarrify.layouts.hierarchy import group
 
 FIXTURES = sorted(p for p in paths.of("npy").fixtures.iterdir()
                   if p.suffix in (".npy", ".npz"))

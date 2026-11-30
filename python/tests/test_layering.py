@@ -25,12 +25,6 @@ import paths
 
 SRC = paths.PACKAGE
 
-PENDING = {("refkv.build.plugin", "refkv.zarrify")}
-"""The imports of a cycle that are still to go, each (importer, imported), left out of the cycle
-check while they are in the package: `refkv.build.plugin` imports `refkv.zarrify.layouts`, and so
-runs `refkv.zarrify`'s `__init__`, which gives a plugin layout its input through `refkv.build`
-(d-v-b/refkv#459 moves the layouts out of `refkv.zarrify`)."""
-
 STAGES_ABOVE = ("refkv.zarrify", "refkv.build")
 """The packages a format's code and a stage of `refkv.pipeline` do not import."""
 
@@ -196,12 +190,7 @@ def test_imports_are_resolved(tmp_path):
 
 
 def test_the_package_has_no_import_cycle():
-    edges = graph(SRC)
-    stale = sorted(edge for edge in PENDING if edge[1] not in edges.get(edge[0], set()))
-    assert stale == [], f"imports PENDING names that the package no longer has: {stale}"
-    for importer, imported in PENDING:
-        edges[importer] = edges[importer] - {imported}
-    assert cycles(edges) == []
+    assert cycles(graph(SRC)) == []
 
 
 def test_no_layer_imports_one_above_it():
@@ -228,14 +217,12 @@ def _plant(path: Path, line: str) -> None:
 
 
 def test_a_planted_cycle_is_found(tmp_path):
-    """`refkv.build.parsed` importing `refkv.zarrify` again, which runs `refkv.build.parsed`'s
+    """`refkv.pipeline.read` importing `refkv.zarrify` again, which runs `refkv.pipeline.read`'s
     `read` for a plugin layout, is a cycle."""
     pkg = _copy(tmp_path)
-    _plant(pkg / "build" / "parsed.py", "import refkv.zarrify")
+    _plant(pkg / "pipeline" / "read.py", "import refkv.zarrify")
     edges = graph(pkg)
-    for importer, imported in PENDING:
-        edges[importer] = edges[importer] - {imported}
-    assert any({"refkv.build.parsed", "refkv.zarrify"} <= set(c) for c in cycles(edges)), cycles(edges)
+    assert any({"refkv.pipeline.read", "refkv.zarrify"} <= set(c) for c in cycles(edges)), cycles(edges)
 
 
 def test_planted_breaches_are_found(tmp_path):
@@ -243,12 +230,16 @@ def test_planted_breaches_are_found(tmp_path):
     relative import, too), and a pipeline stage importing `refkv.build`."""
     pkg = _copy(tmp_path)
     _plant(pkg / "formats" / "dicom" / "hooks.py", "from refkv.formats.ome_zarr import hooks")
-    _plant(pkg / "formats" / "ome_zarr" / "hooks.py", "from ...zarrify import sources")
+    _plant(pkg / "formats" / "ome_zarr" / "hooks.py", "from ...zarrify import coding")
     _plant(pkg / "pipeline" / "parse.py", "from refkv.build import read")
-    found = breaches(graph(pkg))
-    assert set(found) == {"refkv.formats.dicom.hooks", "refkv.formats.ome_zarr.hooks", "refkv.pipeline.parse"}
+    edges = graph(pkg)
+    found = breaches(edges)
+    planted = {"refkv.formats.dicom.hooks", "refkv.formats.ome_zarr.hooks", "refkv.pipeline.parse"}
+    # and the other stages that import the parse stage, through which they reach refkv.build too
+    assert set(found) == planted | {m for m in edges if m.startswith("refkv.pipeline.")
+                                    and "refkv.pipeline.parse" in reached(edges, m)}
     # each of the formats' hooks reaches refkv.zarrify, the dicom one through the ome_zarr one
     assert {"refkv.formats.ome_zarr", "refkv.formats.ome_zarr.hooks", "refkv.zarrify",
-            "refkv.zarrify.sources"} <= set(found["refkv.formats.dicom.hooks"])
-    assert {"refkv.zarrify", "refkv.zarrify.sources"} <= set(found["refkv.formats.ome_zarr.hooks"])
-    assert {"refkv.build", "refkv.build.parsed"} <= set(found["refkv.pipeline.parse"])
+            "refkv.zarrify.coding"} <= set(found["refkv.formats.dicom.hooks"])
+    assert {"refkv.zarrify", "refkv.zarrify.coding"} <= set(found["refkv.formats.ome_zarr.hooks"])
+    assert found["refkv.pipeline.parse"] == ["refkv.build"]

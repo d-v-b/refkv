@@ -1,5 +1,5 @@
 """The modules of a package, found by discovery: how a package of one module per format (the
-routines of `refkv.build.routines`, the writers of a layout) finds its formats without a list of
+routines of `refkv.routines`, the writers of a layout) finds its formats without a list of
 them, and how shared code reaches a format's own code in `refkv.formats` without naming it."""
 
 from __future__ import annotations

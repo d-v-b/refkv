@@ -39,7 +39,7 @@ class Ir:
     """A source's IR (design/IR.md
     <https://github.com/d-v-b/refkv/blob/main/design/IR.md>): the elements of
     `refkv._core.Ir`, each with its path, kind, type, extent, value and children, and `at(path)`,
-    an element's index by its path. The IR a plugin's layout is given (`refkv.zarrify.layouts`)."""
+    an element's index by its path. The IR a plugin's layout is given (`refkv.layouts`)."""
 
     def __init__(self, core: _core.Ir) -> None:
         self._core = core

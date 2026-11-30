@@ -33,7 +33,7 @@
     "pyproject": "python/pyproject.toml",
     "python_src": "python/src",
     "package": "python/src/refkv",
-    "profile_classes": "python/src/refkv/zarrify/profile_classes.py",
+    "profile_classes": "python/src/refkv/pipeline/profile_classes.py",
     "python_tests": "python/tests",
     "js": "js",
     "js_tests": "js/test",

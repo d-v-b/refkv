@@ -42,7 +42,7 @@ it by. Everything else is derived from it:
   spec/tools/blocks.py and never committed, so that a format's own files are all that adding it
   edits;
 - here, the Python package's source and store classes, one per profile
-  (python/src/refkv/zarrify/profile_classes.py, written whole, which refkv.zarrify re-exports):
+  (python/src/refkv/pipeline/profile_classes.py, written whole, which refkv.zarrify re-exports):
   code, so that a type checker reads them; python/pyproject.toml's entry points; and
   tools/paths.json, where the repository keeps each kind of file (tools/paths.py), for the JS, the
   justfile and the workflows.
@@ -236,7 +236,7 @@ def classes(entries: list[dict]) -> list[tuple[str, str, dict]]:
 
 
 def classes_module(entries: list[dict]) -> str:
-    """python/src/refkv/zarrify/profile_classes.py: the classes, as code a type checker reads."""
+    """python/src/refkv/pipeline/profile_classes.py: the classes, as code a type checker reads."""
     out = ['"""The source and store classes, one per profile of the registry (spec/zarrify.md §1.7',
            "<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):",
            "written by spec/tools/profiles.py from formats/*/profile.json (`just profiles`; `just sections`",
@@ -247,7 +247,7 @@ def classes_module(entries: list[dict]) -> str:
            "from dataclasses import dataclass",
            "from typing import ClassVar",
            "",
-           "from refkv.zarrify.sources import Source, Store"]
+           "from refkv.pipeline.options import Source, Store"]
     for cls, base, e in classes(entries):
         what = "a file" if base == "Source" else "a store"
         untested = "its first bytes" if base == "Source" else "its root's keys"

@@ -104,7 +104,7 @@ class FileParse:
         # the run and usable while the run makes an output, or after it
         self.source: _core.SourceEntries = run.source()
         # the input as its format's own class gives it, for that format's routines
-        # (`refkv.build.routines`); None for a format that has none
+        # (`refkv.routines`); None for a format that has none
         self.view: object | None = run.view()
         # the profile's description of the source
         self.description: dict[str, Any] = json.loads(run.description())
@@ -289,7 +289,7 @@ class StoreParse:
         # what makes the references to the store's objects, with the keys no reference names
         self.source: _core.SourceEntries = run.source()
         # the input as its format's own class gives it, for that format's routines
-        # (`refkv.build.routines`); None for a format that has none
+        # (`refkv.routines`); None for a format that has none
         self.view: object | None = run.view()
         # the profile's description of the input
         self.description: dict[str, Any] = json.loads(run.description())
