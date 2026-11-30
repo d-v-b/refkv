@@ -127,9 +127,9 @@ files of the bucket (two and four channels, padded and not, one and two
 keyframes) match the same way. `python/tests/ir/test_h5j_stored.py` checks the
 stored-array descriptions against h5py and ffmpeg's demuxer and decoder. The
 Rust tests check that every fixture's IR partitions the file (its leaves rebuild it byte for
-byte, [rust/refkv-ir/tests/partition.rs](../../../rust/refkv-ir/tests/partition.rs)).
+byte, [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)).
 
 - Convention and profile: [spec/zarrify/h5j.md](../../../spec/zarrify/h5j.md)
-- Rust core: [rust/refkv-ir/src/h5j.rs](../../../rust/refkv-ir/src/h5j.rs), the HDF5 parser's last phase, and the projection [rust/refkv-ir/src/project/h5j.rs](../../../rust/refkv-ir/src/project/h5j.rs)
+- Rust core: [rust/refkv-core/src/h5j.rs](../../../rust/refkv-core/src/h5j.rs), the HDF5 parser's last phase, and the projection [rust/refkv-core/src/project/h5j.rs](../../../rust/refkv-core/src/project/h5j.rs)
 - Fixtures: [fixtures/h5j/](../../../fixtures/h5j/)
 - Design: [design/plans/h5j.md](../../../design/plans/h5j.md)

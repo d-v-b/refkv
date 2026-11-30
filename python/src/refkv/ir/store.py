@@ -1,4 +1,4 @@
-"""The host's side of a store run (rust/refkv-ir/src/store.rs; design/IR.md §4
+"""The host's side of a store run (rust/refkv-core/src/store.rs; design/IR.md §4
 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the I/O of a store
 input that the Rust core parses and projects.
 
@@ -21,11 +21,11 @@ directory), and drives the run:
   (spec/zarrify.md §1.4
   <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>).
 
-The core's store formats: `zarr2` (rust/refkv-ir/src/zarr2.rs, spec/zarrify/zarr2.md), which
+The core's store formats: `zarr2` (rust/refkv-core/src/zarr2.rs, spec/zarrify/zarr2.md), which
 `refkv.zarrify` sends Zarr v2 stores to (deciding which are OME-Zarr 0.4's,
-spec/zarrify/ome-zarr.md), `safe` (rust/refkv-ir/src/safe/,
+spec/zarrify/ome-zarr.md), `safe` (rust/refkv-core/src/safe/,
 spec/zarrify/safe.md), a SAFE product's directory form, `n5`, and `vsi`
-(rust/refkv-ir/src/vsi/, spec/zarrify/vsi.md), whose run starts from the `.vsi` file alone
+(rust/refkv-core/src/vsi/, spec/zarrify/vsi.md), whose run starts from the `.vsi` file alone
 and **probes** for its tile files: a `poll()` that gives an empty list is a batch of probes,
 each key of `run.probes()` answered by `run.found(size)` with the key's size, or None when it
 does not exist (`Store.probe`; `refkv.host.beside.VsiFiles` opens the files beside the

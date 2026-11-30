@@ -9,10 +9,10 @@ convention's hierarchy references the source's bytes instead
 archive's source again, when it is wanted, by parsing those bytes. The plugin API exposes the IR
 to layout plugins ([spec/layout.md](../spec/layout.md)), under no promise of stability.
 
-The core checks every IR it finishes (`rust/refkv-ir/src/check.rs`) against the invariants of [§1](#1-elements)
-and [§4](#4-store-irs), so the leaves of every IR partition its source; `rust/refkv-ir/tests/partition.rs` rebuilds
+The core checks every IR it finishes (`rust/refkv-core/src/check.rs`) against the invariants of [§1](#1-elements)
+and [§4](#4-store-irs), so the leaves of every IR partition its source; `rust/refkv-core/tests/partition.rs` rebuilds
 every fixture from its IR's leaves, byte for byte. Each format's elements, its **source model**,
-are in [source-models/](source-models/) and its JSON Schema `rust/refkv-ir/schema/<p>.json`.
+are in [source-models/](source-models/) and its JSON Schema `rust/refkv-core/schema/<p>.json`.
 
 Until refkv#459 step 2d (2026-11-29), every output held its source's IR as a table and a JSON
 view under `refkv_source` (the "IR mirror"), and this model was [conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror), which also gave the table's

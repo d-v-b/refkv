@@ -126,14 +126,14 @@ has, today:
 | **The convention's decisions**: how planes map to IFDs and which IFDs are levels, which strips join and how a level shards, which HDF5 datasets are presented and why the others are not, their dimension names | Only as the base's documents |
 | **Bytes read for the output**: edge chunks copied into it ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)), chunks sampled for `omero` windows ([tiff.md §4.4](../../spec/zarrify/tiff.md#44-arrays)), the Adler-32 of an HDF5 chunk a filter skipped ([hdf5.md §3.2](../../spec/zarrify/hdf5.md#32-chunks)), an LZW strip's tail ([tiff.md §4.5](../../spec/zarrify/tiff.md#45-strips)), HDF5 strings and records ([hdf5.md §4](../../spec/zarrify/hdf5.md#4-variable-length-strings)) | Nothing |
 | **The source table**, each source opened under the reader policy and its pins, with its size; data sources numbered as [zarrify §1.2](../../spec/zarrify.md#12-input) says | `Base.sources`, the base's table, through a base only |
-| **The helpers** of `rust/refkv-ir/src/out.rs`, `shard.rs` and `project/` | the codec routines of `refkv.zarrify.coding`; `cut`, `concat`, `payload_size`, `chunk_key`, `copy`, `array` and `group`. Virtual sharding, joining strips, framing HDF5's masked chunks, the OME and `omero` builders and the mirror are Rust's; the grid cut is Rust's, reached from Python through `refkv.build.grid` (`_core.grid_chunks`); its Python port belongs to the frozen reference, outside the wheel (`refkv_reference._legacy_common.grid_chunks`) |
+| **The helpers** of `rust/refkv-core/src/out.rs`, `shard.rs` and `project/` | the codec routines of `refkv.zarrify.coding`; `cut`, `concat`, `payload_size`, `chunk_key`, `copy`, `array` and `group`. Virtual sharding, joining strips, framing HDF5's masked chunks, the OME and `omero` builders and the mirror are Rust's; the grid cut is Rust's, reached from Python through `refkv.build.grid` (`_core.grid_chunks`); its Python port belongs to the frozen reference, outside the wheel (`refkv_reference._legacy_common.grid_chunks`) |
 
 Four gaps follow from it.
 
 - **The IR does not describe what the facts do.** In the HDF5 IR, every object
   header message but attributes and links (dataspace, datatype, layout,
   filters, fill value) is an opaque `bytes[n]` leaf
-  (`rust/refkv-ir/src/hdf5/walk.rs`); the dataset's shape, type and filters
+  (`rust/refkv-core/src/hdf5/walk.rs`); the dataset's shape, type and filters
   are only in `facts.nodes`. A TIFF's OME-XML is an element with an extent,
   but its value is not decoded in the IR beyond 1024 bytes
   ([TIFF's source model](../source-models/tiff.md#values)), while the facts hold
@@ -142,7 +142,7 @@ Four gaps follow from it.
 - **The parsers make the convention's decisions, and read for them.** The
   TIFF parser maps planes to IFDs, scans for levels, decides which strips
   join into a chunk, when to shard and how to pad (`join_strips`,
-  `shard_strips`, `pad_strips` in `rust/refkv-ir/src/tiff.rs`), reads an LZW
+  `shard_strips`, `pad_strips` in `rust/refkv-core/src/tiff.rs`), reads an LZW
   strip's head to build its tail, and converts the image's position (OME's
   center, Aperio's corner, NDPI's offset from the slide's center) to the
   corner the convention uses; it reads every IFD's strip and tile tables
@@ -151,7 +151,7 @@ Four gaps follow from it.
   [TIFF's source model](../source-models/tiff.md#values),
   [§7.1](../../spec/zarrify/tiff.md#71-reading)). The HDF5 parser decides
   which datasets are presented (`decide()` in
-  `rust/refkv-ir/src/hdf5/file.rs`), writes each one's Zarr data type,
+  `rust/refkv-core/src/hdf5/file.rs`), writes each one's Zarr data type,
   codecs, fill value and dimension names, reads a masked chunk's Adler-32
   (`read_skipped`) and the strings of the presented datasets, and describes
   their storage whatever the room, other objects only while room lasts
@@ -292,7 +292,7 @@ from bytes it already read of one (a heap collection an HDF5 string names).
 For a zarr3 or SAFE store, the keys its mirror records as ignored, which
 today sit in the facts, are part of the description. The facts'
 test hook, `copy_threshold` (in the facts of every format whose projection
-copies edge chunks, overriding `MAX_PAYLOAD` of `rust/refkv-ir/src/out.rs`),
+copies edge chunks, overriding `MAX_PAYLOAD` of `rust/refkv-core/src/out.rs`),
 becomes a test-only setting of the plan.
 
 The parsers' checks sort the same way, each moving with what it checks. What
@@ -479,7 +479,7 @@ entries. It is computed once per `Parsed`: a second call returns the same
 plan, so its reads, rounds and findings do not depend on how often, or after
 what, it is called. (`refkv.zarrify.layouts.plan`, a plugin's checked
 options today, becomes internal, and the read planner of
-`rust/refkv-ir/src/plan.rs` is the core's own.)
+`rust/refkv-core/src/plan.rs` is the core's own.)
 
 ```python
 plan = refkv.build.plan(parsed)
@@ -499,7 +499,7 @@ run's options.
 It reads them as a step machine (`poll` for ranges, `complete` with their
 bytes, in rounds, as a parser does), since a Rust projection is sans-I/O
 today (the run reads one batch it declares, `reads` in
-`rust/refkv-ir/src/project/mod.rs`): edge chunks copied, `omero` samples,
+`rust/refkv-core/src/project/mod.rs`): edge chunks copied, `omero` samples,
 masked chunks' Adler-32, LZW heads, HDF5 strings, each under its
 convention's bounds (one `omero` sample per channel of at most 2^26 bytes; at
 most 2^26 bytes of a dataset's masked chunks; an LZW strip's head of at most
@@ -1021,7 +1021,7 @@ refkv's model does not.
 (an Open Grid Forum standard, which Apache Daffodil compiles to a parser it
 runs) and Kaitai Struct (whose compiler writes a parser's source code)
 describe a format's layout in a machine-readable language. refkv's source
-models are partly machine-readable already: `rust/refkv-ir/schema/<format>.json`
+models are partly machine-readable already: `rust/refkv-core/schema/<format>.json`
 gives each format's elements, limits and constraints as `require`
 expressions, which the parsers' checks apply. The parsers themselves stay
 hand-written, for their budgets and their reading order. The description

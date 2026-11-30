@@ -4,7 +4,7 @@
 //! defines. A profile without a module gives none (`Run.view()` is None).
 
 use pyo3::prelude::*;
-use refkv_ir::ir::Ir;
+use refkv_core::ir::Ir;
 use std::sync::Arc;
 
 /// What a format's class is made of: the run's IR and description, shared with the run, whether
@@ -14,8 +14,8 @@ pub struct View {
     pub ir: Arc<Ir>,
     pub description: Arc<serde_json::Value>,
     pub store: bool,
-    pub held: Option<Arc<refkv_ir::store::Read>>,
-    pub chunking: refkv_ir::out::Chunking,
+    pub held: Option<Arc<refkv_core::store::Read>>,
+    pub chunking: refkv_core::out::Chunking,
 }
 
 // `pub mod <m>;` for each profile with a module, `view` and `register` (build.rs)

@@ -39,7 +39,7 @@ binding uses. Both binding crates depend on it, and neither depends on the
 other.
 
 The name is `refkv`, not `refkv-core`, because "the Rust core" already means
-`rust/refkv-ir` throughout the documentation, and the Python extension module
+`rust/refkv-core` throughout the documentation, and the Python extension module
 is `refkv._core`. The crate is Part 1, and Part 1 is what the name `refkv`
 stands for.
 
@@ -62,7 +62,7 @@ its users import `refkv` directly, so the dependency stays visible.
 `refkv-phkv` calls `flate2` for its codec 1 instead of `refkv_vzip::deflate`.
 It already depends on `flate2` with the same features.
 
-`refkv-ir` does not change: it depends on neither binding.
+`refkv-core` does not change: it depends on neither binding.
 
 The repository has no Cargo workspace (each crate has its own `Cargo.lock`),
 so the new crate is a path dependency like the others. A workspace would make

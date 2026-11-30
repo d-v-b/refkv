@@ -253,7 +253,7 @@ class ReferenceStore(ReferenceReader):
         for name, keys in (("read_at_open", read_at_open), ("compressed", compressed)):
             if isinstance(keys, (str, bytes, bytearray, memoryview)):
                 raise TypeError(f"{name} is an iterable of keys, not a single {type(keys).__name__}")
-        if read_at_open is None:  # the hierarchy's documents (`refkv_ir::host::late`)
+        if read_at_open is None:  # the hierarchy's documents (`refkv_core::host::late`)
             documents = [k for k in values if k.endswith("zarr.json")]
             read_at_open = [k for k, is_late in zip(documents, late(documents), strict=True) if is_late]
         self._read_at_open = frozenset(read_at_open)

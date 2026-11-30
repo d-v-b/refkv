@@ -644,7 +644,7 @@ file, in decimal), when:
 | no field is presented | `none of the {fields} GRIB fields can be presented: {reasons}`, the reasons ([§2.6](#26-what-is-not-presented)) in UTF-8 order, comma-separated |
 
 A field that is not presented ([§2.6](#26-what-is-not-presented)) does not reject the file.
-The checks are those of the profile's rules, `rust/refkv-ir/schema/grib.json`, and of the
+The checks are those of the profile's rules, `rust/refkv-core/schema/grib.json`, and of the
 section reader they name.
 
 ### 8.5 Chunks

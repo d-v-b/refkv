@@ -2,7 +2,7 @@
 
 The elements of a NIfTI source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/nifti.json`.
+`rust/refkv-core/schema/nifti.json`.
 
 The IR's elements leave nothing out: the header, the extender, the extensions, the voxel data, and
 every byte between and after them.

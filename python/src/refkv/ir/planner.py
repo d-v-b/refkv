@@ -3,7 +3,7 @@
 
 The policy (what to request for a parser's batch: coalescing by cost, the
 amplification cap, multi-range packing, read-ahead, the budget) is the Rust
-core's (`rust/refkv-ir/src/plan.rs`), behind `refkv._core.Run`. This module only
+core's (`rust/refkv-core/src/plan.rs`), behind `refkv._core.Run`. This module only
 performs the requests a run asks for and reports each one's bytes and time:
 
 - `FileTransport`: a local file, mapped; its requests are served in the calling

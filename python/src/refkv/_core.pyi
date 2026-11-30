@@ -47,7 +47,7 @@ class NoCodec(ValueError):  # noqa: N818 (the core's name)
 def coding(name: str, params: str) -> str:
     """A coding routine of `refkv.zarrify.coding` (spec/layout.md
     <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), or a host rule
-    (rust/refkv-ir/src/host): the routine `name` of the parameters `params` (JSON), its result as
+    (rust/refkv-core/src/host): the routine `name` of the parameters `params` (JSON), its result as
     JSON. Raises NoCodec for parameters the format's section rejects, Rejected for an input a host
     rule rejects, ValueError for parameters that are not the routine's."""
 
@@ -342,7 +342,7 @@ type SealPiece = bytes | tuple[int, ...]
 def seal(urls: list[tuple[str, int | None, str | None]], data: list[bytes], first: int | None,
          documents: list[str], values: list[tuple[str, list[SealPiece]]], max_sources: int, checksums: bool,
          ) -> tuple[list[tuple[str, int]], list[tuple[str, list[tuple[int, int, int] | bytes]]]]:
-    """The core's seal (rust/refkv-ir/src/seal.rs) of the output whose bytes entries' keys are
+    """The core's seal (rust/refkv-core/src/seal.rs) of the output whose bytes entries' keys are
     `documents` and whose values are (key, pieces), the pieces naming `urls` (url, size,
     etag) and `data`, `first` the url that is source 0: (its table, each source ("url", index),
     ("data", index) or ("zeros", length); its values in key order, each (key, ranges), a range

@@ -47,7 +47,7 @@ geometry of a unit, a data type's name among it.
 
 ## 2. The description
 
-A description has these members (the Rust type `StoredArray` of `rust/refkv-ir/src/array.rs`):
+A description has these members (the Rust type `StoredArray` of `rust/refkv-core/src/array.rs`):
 
 | Member | Contents |
 | --- | --- |

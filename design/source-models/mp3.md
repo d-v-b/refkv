@@ -2,7 +2,7 @@
 
 The elements of an MP3 source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/mp3.json`.
+`rust/refkv-core/schema/mp3.json`.
 
 Nothing is left out: the tags, the info frame, every audio frame, and every byte between or after
 them.

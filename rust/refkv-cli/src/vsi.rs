@@ -3,7 +3,7 @@
 //! file named by the input and the tile files beside it, and a NRRD input (spec/zarrify/nrrd.md
 //! §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>), the
 //! header file named by the input and a detached header's data file. The core's `vsi` and `nrrd`
-//! store formats ask for those files by key (the probes of `refkv_ir::store::StoreRun`) rather
+//! store formats ask for those files by key (the probes of `refkv_core::store::StoreRun`) rather
 //! than from a listing. The files are the objects of a store whose URL is the named file's
 //! directory, each read through a transport of its own (`transport.rs`); a probe opens the file,
 //! and one that does not exist (a missing local file, an HTTP 404) is absent. A LAS X project's files
@@ -13,11 +13,11 @@
 
 use crate::http::Client;
 use crate::run::{concurrency, map};
-use refkv_ir::host::{check_store_url, object_url};
+use refkv_core::host::{check_store_url, object_url};
 use crate::transport::Transport;
 use crate::Fail;
-use refkv_ir::out::Out;
-use refkv_ir::store::{StoreFormat, StoreRun};
+use refkv_core::out::Out;
+use refkv_core::store::{StoreFormat, StoreRun};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -25,7 +25,7 @@ use std::sync::Arc;
 /// (the directory, the named file's key) of an input of the format `title` names (VSI, NRRD):
 /// `host::split_input`.
 pub fn split_input(location: &str, title: &str) -> Result<(String, String), Fail> {
-    Ok(refkv_ir::host::split_input(location, title, cfg!(windows))?)
+    Ok(refkv_core::host::split_input(location, title, cfg!(windows))?)
 }
 
 /// `path` with its `.` and `..` components taken out, as Python's `os.path.normpath` does.
@@ -53,8 +53,8 @@ fn lexical(path: &Path) -> PathBuf {
 /// when the scope holds the input's directory, every key being in it. A URL input's is the core's
 /// (`host::scope_keys`); a local one's is made from its absolute paths here.
 pub fn scope_keys(location: &str, scope: &[String]) -> Result<Option<Vec<String>>, Fail> {
-    if refkv_ir::host::is_url(location) {
-        return Ok(refkv_ir::host::scope_keys(location, scope)?);
+    if refkv_core::host::is_url(location) {
+        return Ok(refkv_core::host::scope_keys(location, scope)?);
     }
     let outside = |e: &str, d: &str| Fail::Usage(format!("scope \"{e}\" is not the input's directory \"{d}\" or below it"));
     let mut keys = Vec::new();
@@ -163,7 +163,7 @@ impl Files {
     /// The size and key of the file `written` once opened, or None when it does not exist.
     fn probe(&mut self, written: &str) -> Result<Option<(u64, String)>, Fail> {
         let found = if self.case {
-            match refkv_ir::beside::found_key(written, |d| self.listdir(d)) {
+            match refkv_core::beside::found_key(written, |d| self.listdir(d)) {
                 Ok(Some(k)) => k,
                 Ok(None) => return Ok(None),
                 Err((a, b)) => return Err(Fail::Rejected(format!("the file \"{written}\" matches both \"{a}\" and \"{b}\""))),

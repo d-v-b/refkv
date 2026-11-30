@@ -211,5 +211,5 @@ outputs are equivalent on the synthetic slides and on the public slides of
 [corpus_vsi.txt](../../../conformance/zarrify/corpus_vsi.txt).
 
 - Profile: [spec/zarrify/vsi.md](../../../spec/zarrify/vsi.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/vsi/](../../../rust/refkv-ir/src/vsi/)
+- Rust core: [rust/refkv-core/src/vsi/](../../../rust/refkv-core/src/vsi/)
 - Fixtures: [fixtures/vsi/](../../../fixtures/vsi/)

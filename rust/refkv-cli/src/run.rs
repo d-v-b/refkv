@@ -4,14 +4,14 @@
 
 use crate::transport::Transport;
 use crate::Fail;
-use refkv_ir::run::{Format, Run, SNIFF, SNIFF_LATE};
+use refkv_core::run::{Format, Run, SNIFF, SNIFF_LATE};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The rejection of a file no format's signature matches.
 pub const NOT_SUPPORTED: &str = "not a file of any supported format";
 
 /// Requests at a time to a remote host, by default (a browser has 6).
-const CONNECTIONS: usize = refkv_ir::host::CONNECTIONS;
+const CONNECTIONS: usize = refkv_core::host::CONNECTIONS;
 
 /// `f` of each item, in the items' order, with at most `workers` threads at a time.
 pub fn map<T: Sync, R: Send>(items: &[T], workers: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
@@ -126,16 +126,16 @@ fn sniffed(t: &Transport) -> Result<Option<Format>, Fail> {
 /// tile files, a NRRD header (spec/zarrify/nrrd.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>) with its
 /// data file (vsi.rs), rather than as a file run.
-pub fn beside_format(t: &Transport) -> Result<Option<refkv_ir::store::StoreFormat>, Fail> {
-    Ok(sniffed(t)?.filter(|f| f.store_run()).and_then(|f| refkv_ir::store::StoreFormat::from_name(f.name())))
+pub fn beside_format(t: &Transport) -> Result<Option<refkv_core::store::StoreFormat>, Fail> {
+    Ok(sniffed(t)?.filter(|f| f.store_run()).and_then(|f| refkv_core::store::StoreFormat::from_name(f.name())))
 }
 
 /// What a file's run gave: its format and output, or the store format to start over with, when the
 /// file names siblings (spec/zarrify.md §1.9
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>).
 pub enum Zarrified {
-    File(Format, refkv_ir::out::Out),
-    Beside(refkv_ir::store::StoreFormat),
+    File(Format, refkv_core::out::Out),
+    Beside(refkv_core::store::StoreFormat),
 }
 
 /// (format, output) of the file at `location`, read through `t`: the format its first bytes give
@@ -149,7 +149,7 @@ pub fn zarrify_file(location: &str, url: Option<&str>, t: &Transport, connection
     drive(&mut run, t, concurrency(t, connections)?)?;
     let fmt = run.format;
     if run.beside() {
-        let store = refkv_ir::store::StoreFormat::from_name(fmt.name())
+        let store = refkv_core::store::StoreFormat::from_name(fmt.name())
             .ok_or_else(|| Fail::Other(format!("internal: the {} profile reads no siblings", fmt.name())))?;
         return Ok(Zarrified::Beside(store));
     }

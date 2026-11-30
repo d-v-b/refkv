@@ -24,7 +24,7 @@ on:
       - python/src/**
       - python/tools/**
       - python/tests/check_base_install.py
-      - rust/refkv-ir/**
+      - rust/refkv-core/**
       - formats/*/profile.json
       - rust/refkv-vzip/**
       - rust/refkv-phkv/**
@@ -149,7 +149,7 @@ jobs:
           working-directory: python
           args: --out ../dist
       # the sdist builds on its own (it holds the bindings and the Rust core,
-      # ../rust/refkv-python and ../rust/refkv-ir, and the profile registry) and runs
+      # ../rust/refkv-python and ../rust/refkv-core, and the profile registry) and runs
       - run: python -m pip install dist/*.tar.gz
       - run: python python/tests/check_base_install.py base
       - uses: actions/upload-artifact@v4

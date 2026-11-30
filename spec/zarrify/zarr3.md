@@ -460,7 +460,7 @@ whose root has `.zarray` or `.zgroup` as well is read as Zarr v2, whose conventi
 `zarr.json` as an other object ([zarr2.md §5](zarr2.md#5-other-objects)), as it did before this
 profile; zarr-python 3 would open such a store as Zarr v3, and a store that holds both versions
 is left to the version its existing profile reads. Every host chooses by one rule of the Rust core
-(`refkv_ir::host::choose_profile`), from the registry's `store_run.root_keys`.
+(`refkv_core::host::choose_profile`), from the registry's `store_run.root_keys`.
 
 **Zipped form.** The **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the
 precedence of [formats/zarr3/profile.json](../../formats/zarr3/profile.json), after NumPy's `.npz` and before SAFE's
@@ -554,7 +554,7 @@ The input is rejected when a rule of [§1.4](../zarrify.md#14-store-inputs)–[�
 and when the convention gives it no layout: wherever it says that the input is rejected, or that
 something MUST hold and it does not. A node below the root that fails its rules is left out
 instead ([the convention §3.3](#33-nodes-that-are-not-presented)). The rejection messages of the
-roles are the source model's, [schema/zarr3.json](../../rust/refkv-ir/schema/zarr3.json).
+roles are the source model's, [schema/zarr3.json](../../rust/refkv-core/schema/zarr3.json).
 
 ### 7.6 The description
 

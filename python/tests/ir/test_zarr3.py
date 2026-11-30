@@ -1,4 +1,4 @@
-"""Zarr v3 stores, listed and zipped, through the Rust IR (rust/refkv-ir/src/zarr3.rs;
+"""Zarr v3 stores, listed and zipped, through the Rust IR (rust/refkv-core/src/zarr3.rs;
 spec/zarrify/zarr3.md), against zarr-python, the independent reader: every array the archive
 presents reads, through refkv.zarr and zarr-python, as zarr-python reads it from the store
 itself, with the same metadata and attributes but the convention's declaration. The store is
@@ -7,7 +7,7 @@ zarr-python fails on; a zip file is extracted, the last entry of a name winning,
 zipfile reads it.
 
 The hierarchies' structure, the attributes moved, the nodes left out and `refkv_source` are tested
-in rust/refkv-ir/tests/zarr3.rs; the rejected fixtures in test_rejects.py; the browser code's
+in rust/refkv-core/tests/zarr3.rs; the rejected fixtures in test_rejects.py; the browser code's
 output against this one by conformance/zarrify/compare.py.
 """
 

@@ -1103,7 +1103,7 @@ This section is informative. There are two maintained implementations:
 - the browser one, `js/src/zarrify/`, run under Node by
   `js/conformance/zarrify.ts`.
 
-Every profile is the Rust core's (`rust/refkv-ir`: its parser or store
+Every profile is the Rust core's (`rust/refkv-core`: its parser or store
 format and its projection), which both implementations drive;
 each host holds what it shares across profiles (`common`, and `store` for
 store inputs: the listing, the object reader and the JSON reader of

@@ -213,5 +213,5 @@ equivalent on those files and on the public files of
 [corpus_mrc.txt](../../../conformance/zarrify/corpus_mrc.txt).
 
 - Profile: [spec/zarrify/mrc.md](../../../spec/zarrify/mrc.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/mrc.rs](../../../rust/refkv-ir/src/mrc.rs)
+- Rust core: [rust/refkv-core/src/mrc.rs](../../../rust/refkv-core/src/mrc.rs)
 - Fixtures: [fixtures/mrc/](../../../fixtures/mrc/)

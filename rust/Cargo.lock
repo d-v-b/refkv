@@ -724,7 +724,7 @@ version = "0.1.0"
 dependencies = [
  "crc32c",
  "memmap2",
- "refkv-ir",
+ "refkv-core",
  "refkv-phkv",
  "refkv-vzip",
  "serde_json",
@@ -732,7 +732,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "refkv-ir"
+name = "refkv-core"
 version = "0.1.0"
 dependencies = [
  "arrow-array",
@@ -770,7 +770,7 @@ dependencies = [
  "crc32c",
  "pyo3",
  "pyo3-build-config",
- "refkv-ir",
+ "refkv-core",
  "refkv-phkv",
  "refkv-vzip",
  "serde_json",

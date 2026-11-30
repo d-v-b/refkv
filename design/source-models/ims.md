@@ -2,7 +2,7 @@
 
 The elements of an IMS source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/ims.json`.
+`rust/refkv-core/schema/ims.json`.
 
 The IR's elements describe the HDF5 structures the
 walk ([below](#the-walk)) reads; every other byte of the file (free space,

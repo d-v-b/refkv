@@ -196,7 +196,7 @@ export const PROFILES = Object.fromEntries(
 export const UUIDS = new Set(Object.values(PROFILES).map(([uuid]) => uuid));
 
 /** The Convention Metadata Object of a profile's convention, as the Rust core writes it
- * (rust/refkv-ir/src/out.rs `convention`): at version 0, which has no tag, its URLs are the
+ * (rust/refkv-core/src/out.rs `convention`): at version 0, which has no tag, its URLs are the
  * documentation site's; at version N, the files at the tag `zarrify-<p>-v<N>`. */
 export function convention(profile: Profile): { [k: string]: string } {
   const [uuid, version, title] = PROFILES[profile];

@@ -1,4 +1,4 @@
-"""N5 stores through the IR (refkv.zarrify → refkv.ir.store → rust/refkv-ir/src/n5.rs;
+"""N5 stores through the IR (refkv.zarrify → refkv.ir.store → rust/refkv-core/src/n5.rs;
 spec/zarrify/n5.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md>). One test
 of the accepted fixture stores: the hierarchy outside refkv_source is the frozen reference's
 (conformance/zarrify/reference/refkv_reference/n5, revision 25), the references are each a

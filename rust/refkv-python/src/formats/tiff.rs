@@ -4,7 +4,7 @@
 use crate::formats::View;
 use crate::{out_py, refused};
 use pyo3::prelude::*;
-use refkv_ir::ir::Ir;
+use refkv_core::ir::Ir;
 use std::sync::Arc;
 
 /// A TIFF, QPTIFF, NDPI or IMS input a run parsed (`Run.view()`, `StoreRun.view()`): its
@@ -18,7 +18,7 @@ pub struct PyOmeImage {
     profile: &'static str,
     /// the bytes a store run read for the image (`store::Read::copied`), which `image` adds to
     /// those the caller read; empty of a file run
-    held: Option<Arc<refkv_ir::store::Read>>,
+    held: Option<Arc<refkv_core::store::Read>>,
 }
 
 #[pymethods]
@@ -33,7 +33,7 @@ impl PyOmeImage {
     /// `image`; or Rejected where refkv's plan rejects the input, and Failed for a failure of
     /// refkv's.
     fn reads(&self, py: Python<'_>) -> PyResult<Vec<(u64, u64)>> {
-        py.detach(|| refkv_ir::project::ome_image_reads(self.profile, &self.ir, &self.description)).map_err(refused)
+        py.detach(|| refkv_core::project::ome_image_reads(self.profile, &self.ir, &self.description)).map_err(refused)
     }
     /// The OME image (`project::ome_image`): its nodes as JSON, and its documents and
     /// chunks in `out_py`'s form (the url empty), its arrays sharded, ranges joined across inner
@@ -42,12 +42,12 @@ impl PyOmeImage {
     /// failure of refkv's.
     #[pyo3(signature = (copied, checksums=false))]
     fn image<'py>(&self, py: Python<'py>, copied: Vec<((u64, u64), Vec<u8>)>, checksums: bool) -> PyResult<(String, Bound<'py, PyAny>)> {
-        let mut copied: refkv_ir::project::Copied = copied.into_iter().collect();
+        let mut copied: refkv_core::project::Copied = copied.into_iter().collect();
         if let Some(read) = &self.held {
             copied.extend(read.copied.iter().map(|(k, v)| (*k, v.clone())));
         }
         let (nodes, out) = py
-            .detach(|| refkv_ir::project::ome_image(self.profile, &self.ir, &self.description, &copied, checksums))
+            .detach(|| refkv_core::project::ome_image(self.profile, &self.ir, &self.description, &copied, checksums))
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?))
     }

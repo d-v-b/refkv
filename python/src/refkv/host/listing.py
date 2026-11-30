@@ -2,7 +2,7 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>): the objects and
 continuation token of one S3 ListObjectsV2 response, and a Hub store's commit, the objects of one
 page of its tree, and the page's next link. The rules are the Rust core's
-(rust/refkv-ir/src/host/listing.rs); this module gives them Python's types.
+(rust/refkv-core/src/host/listing.rs); this module gives them Python's types.
 """
 
 from __future__ import annotations

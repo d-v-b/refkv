@@ -231,8 +231,8 @@ them the 6.9 GB Hamamatsu-1.ndpi.
 
 - Profile: [spec/zarrify/ndpi.md](../../../spec/zarrify/ndpi.md#part-2-the-profile), which builds on
   [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md#part-2-the-profile)
-- Rust core (Python and the browser): [rust/refkv-ir/src/tiff.rs](../../../rust/refkv-ir/src/tiff.rs) (its NDPI
-  variant), [rust/refkv-ir/src/ndpi.rs](../../../rust/refkv-ir/src/ndpi.rs),
-  [rust/refkv-ir/src/project/ndpi.rs](../../../rust/refkv-ir/src/project/ndpi.rs)
+- Rust core (Python and the browser): [rust/refkv-core/src/tiff.rs](../../../rust/refkv-core/src/tiff.rs) (its NDPI
+  variant), [rust/refkv-core/src/ndpi.rs](../../../rust/refkv-core/src/ndpi.rs),
+  [rust/refkv-core/src/project/ndpi.rs](../../../rust/refkv-core/src/project/ndpi.rs)
 - Frozen reference (revision 25): [conformance/zarrify/reference/](../../../conformance/zarrify/reference/)
 - Fixtures: [fixtures/ndpi/](../../../fixtures/ndpi/)

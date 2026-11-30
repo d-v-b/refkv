@@ -262,8 +262,8 @@ and [§5](../spec/conventions.md#5-units).
   `refkv_source/file`, a store's objects that no other entry references whole
   under `refkv_source/objects/`.
 - The IR's leaves must partition the source: the core checks every IR it
-  finishes (`rust/refkv-ir/src/check.rs`), and
-  `rust/refkv-ir/tests/partition.rs` rebuilds every fixture from its IR's
+  finishes (`rust/refkv-core/src/check.rs`), and
+  `rust/refkv-core/tests/partition.rs` rebuilds every fixture from its IR's
   leaves, byte for byte. A parser that leaves bytes out (a gap, padding)
   fails them.
 - Metadata goes wrong silently. IMS channel colors came out white until the
@@ -297,7 +297,7 @@ and [§5](../spec/conventions.md#5-units).
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../spec/zarrify.md#21-virtual-shards) and
 [TECHNIQUES §2](../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
-array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-ir/src/shard.rs` does the
+array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/shard.rs` does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.
 
@@ -417,7 +417,7 @@ adds its own files and edits no shared list.
 
 ### 5.2 The Rust core
 
-All parsing is in `rust/refkv-ir`, which runs natively for Python and the CLI
+All parsing is in `rust/refkv-core`, which runs natively for Python and the CLI
 and as wasm in the browser. `build.rs` finds the new profile through the
 registry. Add:
 
@@ -475,7 +475,7 @@ each reads the registry. Python needs only the generated classes.
 A file read as a store run ([zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores), as NRRD's detached
 headers, VSI's tiles and GRIB's index files are) follows
 [zarrify §1.9](../spec/zarrify.md#19-sources-beside-the-input), and its document gives that
-section's sibling table. `refkv_ir::beside::written_key` turns a written name into a key. A
+section's sibling table. `refkv_core::beside::written_key` turns a written name into a key. A
 profile whose file may name no sibling reads it **on demand**: its file parser returns
 `Step::Beside` on finding one, each host then starts over with a store run of the format, and a
 file that names none keeps its file run's output.
@@ -527,7 +527,7 @@ behavior ([#136](https://github.com/d-v-b/refkv/pull/136)). FITS's
 ([#121](https://github.com/d-v-b/refkv/pull/121)) show every place a codec
 reaches:
 
-- `rust/refkv-ir/src/<codec>.rs` and its `pub mod`;
+- `rust/refkv-core/src/<codec>.rs` and its `pub mod`;
 - the bindings in `rust/refkv-python/src/lib.rs` and
   `python/src/refkv/_core.pyi`;
 - `python/src/refkv/zarr/codecs/<codec>.py`, which registers it
@@ -577,7 +577,7 @@ safetensors ([#186](https://github.com/d-v-b/refkv/pull/186)) shows every place 
 data type reaches that zarr-python lacks:
 
 - the profile's document, which names the type, or defines it when it is refkv's own;
-- the `types` table of `rust/refkv-ir/schema/<p>.json`, which the parser checks;
+- the `types` table of `rust/refkv-core/schema/<p>.json`, which the parser checks;
 - a `ZDType` in `python/src/refkv/zarr/dtypes.py`, listed in its `DATA_TYPES`;
 - its `zarr.data_type` entry point in `python/pyproject.toml`, which `just profiles` writes from
   the class's `_zarr_v3_name`, and any library it needs in the `zarr` extra;
@@ -600,7 +600,7 @@ A store's source is a listing of objects, not one byte stream
 In the core, and in place of
 [§5.2](#52-the-rust-core)'s `FileProfile`, add:
 
-- a type implementing `StoreParser` (`rust/refkv-ir/src/store.rs`: `step`, `feed`,
+- a type implementing `StoreParser` (`rust/refkv-core/src/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
   `StoreFormat` that `build.rs` generates, and `store_parser` in `src/<m>.rs`
@@ -616,12 +616,12 @@ ranges; or **referenced** whole. Whatever it is in the IR, an object that no oth
 entry of the output references whole goes under `refkv_source/objects/`
 ([conventions §8](../spec/conventions.md#8-the-sources-bytes)).
 
-The hosts choose it by its `root_keys`, through the core's rule (`refkv_ir::host::choose_profile`,
+The hosts choose it by its `root_keys`, through the core's rule (`refkv_core::host::choose_profile`,
 which the CLI, Python and the browser call), and run it by name. By hand:
 
 - a row in the table of root keys in
   [zarrify §1.4](../spec/zarrify.md#14-store-inputs), and the keys in the rejection message
-  `NOT_CHOSEN` (`rust/refkv-ir/src/store.rs`), which changes the reject tables' entries of the
+  `NOT_CHOSEN` (`rust/refkv-core/src/store.rs`), which changes the reject tables' entries of the
   other store profiles;
 - the usage text: `STORES` in `python/src/refkv/zarrify/__main__.py`, and
   `rust/refkv-cli/src/main.rs`;
@@ -835,7 +835,7 @@ just typecheck
 branch changes outside your format's own paths and the few files shared on
 purpose ([spec/tools/independence.py](../spec/tools/independence.py)). A path
 is your format's when one of its components is named for it
-(`rust/refkv-ir/src/<p>.rs`, `spec/zarrify/changes/<p>/`, `test_<p>_stored.py`,
+(`rust/refkv-core/src/<p>.rs`, `spec/zarrify/changes/<p>/`, `test_<p>_stored.py`,
 `fixtures/<p>_series/`). Your format is the one your commits' scopes name
 (`feat(<p>): ...`). The report is a warning: it never fails preflight or CI,
 where it shows as annotations on the PR's diff. For each file it lists,

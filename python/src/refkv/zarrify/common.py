@@ -36,7 +36,7 @@ UUIDS = frozenset(uuid for uuid, _, _ in PROFILES.values())
 def convention(profile: str) -> dict[str, object]:
     """The Convention Metadata Object of a profile's convention (conventions §2
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>), as the Rust core
-    writes it at a root (rust/refkv-ir/src/out.rs `convention`): the one place its URLs are built."""
+    writes it at a root (rust/refkv-core/src/out.rs `convention`): the one place its URLs are built."""
     attributes = json.loads(_core.coding("declare", json.dumps(
         {"profile": profile, "url": "", "own": None, "attributes": {}})))
     (cmo,) = attributes["zarr_conventions"]

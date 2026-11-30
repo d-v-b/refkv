@@ -2,7 +2,7 @@
 
 The elements of a FLAC source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/flac.json`.
+`rust/refkv-core/schema/flac.json`.
 
 The IR's elements leave nothing out: the tags, the marker, every metadata block and every frame.
 

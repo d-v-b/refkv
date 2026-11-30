@@ -1,5 +1,5 @@
 {
-  "about": "The inputs the czi profile rejects, each with the start of its message (the Rust tests' prefix, or what each store test's message contains), and, where the Python host rejects it earlier, the host's message. rust/refkv-ir/build.rs writes a Rust test per case into tests/czi.rs; python/tests/ir/test_rejects.py checks each through the host and that every rejected fixture is listed here.",
+  "about": "The inputs the czi profile rejects, each with the start of its message (the Rust tests' prefix, or what each store test's message contains), and, where the Python host rejects it earlier, the host's message. rust/refkv-core/build.rs writes a Rust test per case into tests/czi.rs; python/tests/ir/test_rejects.py checks each through the host and that every rejected fixture is listed here.",
   "cases": [
     {
       "test": "czi_parts_stranger",

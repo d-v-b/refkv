@@ -1,4 +1,4 @@
-// A run's error in the browser host, by the core's variant (rust/refkv-ir/src/error.rs, read
+// A run's error in the browser host, by the core's variant (rust/refkv-core/src/error.rs, read
 // through `vz_failed`): a rejection of the file is an ImageError, and a failure of refkv's (here
 // a host's misuse of the core, a format that is no file profile's) a plain Error, which is no
 // rejection.

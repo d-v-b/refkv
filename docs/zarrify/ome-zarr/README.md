@@ -173,10 +173,10 @@ with the Python command only).
 
 - Profile: [spec/zarrify/ome-zarr.md](../../../spec/zarrify/ome-zarr.md#part-2-the-profile), which
   builds on [spec/zarrify/zarr2.md](../../../spec/zarrify/zarr2.md#part-2-the-profile)
-- Rust core: the Zarr v2 store format ([rust/refkv-ir/src/zarr2.rs](../../../rust/refkv-ir/src/zarr2.rs),
-  [project/zarr2.rs](../../../rust/refkv-ir/src/project/zarr2.rs)) and its OME layer,
-  [rust/refkv-ir/src/ome_zarr.rs](../../../rust/refkv-ir/src/ome_zarr.rs), whose checks are the roles of
-  [rust/refkv-ir/schema/ome-zarr.json](../../../rust/refkv-ir/schema/ome-zarr.json)
+- Rust core: the Zarr v2 store format ([rust/refkv-core/src/zarr2.rs](../../../rust/refkv-core/src/zarr2.rs),
+  [project/zarr2.rs](../../../rust/refkv-core/src/project/zarr2.rs)) and its OME layer,
+  [rust/refkv-core/src/ome_zarr.rs](../../../rust/refkv-core/src/ome_zarr.rs), whose checks are the roles of
+  [rust/refkv-core/schema/ome-zarr.json](../../../rust/refkv-core/schema/ome-zarr.json)
 - Python host: [python/src/refkv/ir/store.py](../../../python/src/refkv/ir/store.py); browser host:
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/ome_zarr/](../../../conformance/zarrify/reference/refkv_reference/ome_zarr/)

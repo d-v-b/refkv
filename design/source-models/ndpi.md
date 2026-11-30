@@ -2,7 +2,7 @@
 
 The elements of an NDPI source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/ndpi.json`.
+`rust/refkv-core/schema/ndpi.json`.
 
 It is [TIFF's source model](tiff.md) read in NDPI's layout. Nothing is
 left out, layout and dead space included (they are elements too, the dead

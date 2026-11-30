@@ -2,7 +2,7 @@
 
 The elements of an ENVI source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/envi.json`.
+`rust/refkv-core/schema/envi.json`.
 
 ## The store IR
 

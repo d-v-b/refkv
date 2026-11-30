@@ -1,6 +1,6 @@
 # The `vzip` command: `vzip convert`, a legacy image file or store zarrified into a .vzip
 # archive, the archive python -m refkv.zarrify writes, byte for byte. The host of the Rust core
-# (rust/refkv-ir, sans-IO), ported from refkv's Python host: the reads (a local file or directory,
+# (rust/refkv-core, sans-IO), ported from refkv's Python host: the reads (a local file or directory,
 # or http(s) under the reader policy), the store listings, and the archive (rust/refkv-vzip). A
 # member of the workspace (rust/Cargo.toml); `cargo build -p refkv-cli --release` writes
 # rust/target/release/vzip.
@@ -17,7 +17,7 @@ name = "vzip"
 path = "src/main.rs"
 
 [dependencies]
-refkv-ir = { path = "../refkv-ir" }
+refkv-core = { path = "../refkv-core" }
 refkv-vzip = { path = "../refkv-vzip" }
 refkv-phkv = { path = "../refkv-phkv" }
 crc32c = "0.6"

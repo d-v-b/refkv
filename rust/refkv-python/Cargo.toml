@@ -1,4 +1,4 @@
-# refkv's Python bindings: the extension module refkv._core, over the Rust core rust/refkv-ir,
+# refkv's Python bindings: the extension module refkv._core, over the Rust core rust/refkv-core,
 # which maturin compiles into the refkv wheel (python/pyproject.toml, whose `manifest-path`
 # names this crate). A member of the workspace (rust/Cargo.toml), whose Cargo.lock it is built
 # with; it has no tests of its own.
@@ -24,7 +24,7 @@ doctest = false
 pyo3 = { version = "0.29", features = ["extension-module", "abi3-py312", "abi3t-py315"] }
 crc32c = "0.6"
 # with the chunk map as an Arrow record batch (`PyIr.chunk_map`), which the wasm32 module leaves out
-refkv-ir = { path = "../refkv-ir", features = ["arrow"] }
+refkv-core = { path = "../refkv-core", features = ["arrow"] }
 refkv-phkv = { path = "../refkv-phkv" }
 refkv-vzip = { path = "../refkv-vzip" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }

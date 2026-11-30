@@ -1,6 +1,6 @@
 # The browser implementation: a service worker serving vzip archives, and zarrified files and
 # stores of every format of the registry (formats/*/profile.json), as plain HTTP Zarr. Every
-# format is zarrified by the Rust core (rust/refkv-ir) built for wasm32, which `wasm` builds
+# format is zarrified by the Rust core (rust/refkv-core) built for wasm32, which `wasm` builds
 # (not committed).
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -13,9 +13,9 @@ default:
 install:
     npm ci
 
-# Build the Rust core for wasm32 (rust/target/web/refkv_ir.wasm; optimized by wasm-opt when installed)
+# Build the Rust core for wasm32 (rust/target/web/refkv_core.wasm; optimized by wasm-opt when installed)
 wasm:
-    ../rust/refkv-ir/wasm/build.sh
+    ../rust/refkv-core/wasm/build.sh
 
 # Bundle the service worker and demo, with the Rust core's module beside them (build.mjs)
 build: wasm
@@ -27,7 +27,7 @@ typecheck:
 
 # Build the Rust core's test module: the same with test-only hooks (rust/target/web-test)
 wasm-test:
-    ../rust/refkv-ir/wasm/build.sh test
+    ../rust/refkv-core/wasm/build.sh test
 
 # Type-check, then run the Node tests
 test: wasm wasm-test typecheck

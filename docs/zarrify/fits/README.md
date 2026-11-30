@@ -195,6 +195,6 @@ those files and on the public files of
 [corpus_fits.txt](../../../conformance/zarrify/corpus_fits.txt).
 
 - Convention and profile: [spec/zarrify/fits.md](../../../spec/zarrify/fits.md)
-- Rust core: [rust/refkv-ir/src/fits.rs](../../../rust/refkv-ir/src/fits.rs), the codec [rust/refkv-ir/src/fits_tiles.rs](../../../rust/refkv-ir/src/fits_tiles.rs)
+- Rust core: [rust/refkv-core/src/fits.rs](../../../rust/refkv-core/src/fits.rs), the codec [rust/refkv-core/src/fits_tiles.rs](../../../rust/refkv-core/src/fits_tiles.rs)
 - Fixtures: [fixtures/fits/](../../../fixtures/fits/)
 - Design: [design/plans/fits.md](../../../design/plans/fits.md)

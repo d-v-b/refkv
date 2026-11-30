@@ -1,18 +1,18 @@
 //! Store inputs (spec/zarrify.md §1.4
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>, §1.5
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>): the host's side
-//! of a store run (rust/refkv-ir/src/store.rs), as python/src/refkv/ir/store.py and
+//! of a store run (rust/refkv-core/src/store.rs), as python/src/refkv/ir/store.py and
 //! python/src/refkv/host/stores.py have it. The core is sans-IO: the host lists the store
 //! (`DirStore`: a local directory; `HttpStore`: S3 `ListObjectsV2`, or a Hugging Face Hub
 //! repository's tree at a commit, every request under the reader policy), gives the listing to a
 //! run, and performs the object reads the run asks for, at most the store's workers at a time.
 
-//! The store rules (URLs, the listings' parsing, ignored keys) are the core's (`refkv_ir::host`).
+//! The store rules (URLs, the listings' parsing, ignored keys) are the core's (`refkv_core::host`).
 
 use crate::http::{self, Client};
 use crate::Fail;
-use refkv_ir::host::{self, HubRepo};
-use refkv_ir::store::{StoreFormat, StoreRun};
+use refkv_core::host::{self, HubRepo};
+use refkv_core::store::{StoreFormat, StoreRun};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -365,7 +365,7 @@ impl Store {
     /// The store profile the keys select (spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>):
     /// the core's rule, from the registry's `store_run.root_keys`.
     pub fn choose_profile(&self) -> Result<&'static str, Fail> {
-        refkv_ir::host::choose_profile(self.listing().objects.keys().map(String::as_str)).or_else(|e| rejected(e.to_string()))
+        refkv_core::host::choose_profile(self.listing().objects.keys().map(String::as_str)).or_else(|e| rejected(e.to_string()))
     }
 
     /// One request of a run: the object `key`, whole when its one span is all of it.
@@ -394,7 +394,7 @@ fn drive(run: &mut StoreRun, store: &Store, workers: usize) -> Result<(), Fail> 
 /// the summary's `listingRequests` the store's requests; sealed for ranges that carry checksums
 /// when `checksums`. The profile is the one the run decided: the format's own, or one of its
 /// family's (a Zarr v2 store whose root declares OME-NGFF 0.4 is OME-Zarr's).
-pub fn run_store(store: &Store, fmt: &str, checksums: bool) -> Result<(String, refkv_ir::out::Out), Fail> {
+pub fn run_store(store: &Store, fmt: &str, checksums: bool) -> Result<(String, refkv_core::out::Out), Fail> {
     let l = store.listing();
     let workers = l.workers.max(1);
     let format = StoreFormat::from_name(fmt).ok_or_else(|| Fail::Other(format!("no store format {fmt:?}")))?;
@@ -411,7 +411,7 @@ pub fn run_store(store: &Store, fmt: &str, checksums: bool) -> Result<(String, r
 
 /// (profile, output) of the store at `location`: the profile its keys select, run by the core
 /// (`run_store`), which decides the profile.
-pub fn zarrify_store(store: &Store, checksums: bool) -> Result<(String, refkv_ir::out::Out), Fail> {
+pub fn zarrify_store(store: &Store, checksums: bool) -> Result<(String, refkv_core::out::Out), Fail> {
     run_store(store, store.choose_profile()?, checksums)
 }
 

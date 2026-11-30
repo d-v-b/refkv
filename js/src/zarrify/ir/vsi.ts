@@ -31,7 +31,7 @@ export const ON_DEMAND: ReadonlySet<string> = new Set(
 
 /** [the directory's URL (ending in `/`), the named file's key (its last segment,
  * percent-decoded)] of an input of the format `title` names (VSI, NRRD): the core's rule
- * (`refkv_ir::host::split_input`), a rejection as an ImageError. */
+ * (`refkv_core::host::split_input`), a rejection as an ImageError. */
 export function splitVsiUrl(url: string, title = "VSI"): [string, string] {
   try {
     // the browser has no local paths: every input is a URL reference, relative ones included
@@ -72,7 +72,7 @@ export interface VsiOptions {
  * as the keys the core's store run takes: each entry a URL, the input URL's directory or a file
  * or directory below it. A directory's key ends in `/`; the input itself, always in scope, adds no
  * key. Undefined when the scope holds the input's directory, every key being in it: the core's rule
- * (`refkv_ir::host::scope_keys`), an entry outside the directory a RangeError. */
+ * (`refkv_core::host::scope_keys`), an entry outside the directory a RangeError. */
 export function scopeKeys(url: string, scope: readonly string[]): string[] | undefined {
   try {
     return rule<string[] | null>("scope_keys", { location: url, scope: [...scope] }) ?? undefined;

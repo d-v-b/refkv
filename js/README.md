@@ -127,12 +127,12 @@ URL. What it does not do yet:
 The rules are [spec/zarrify.md](../spec/zarrify.md)'s profiles, one per
 format (the table in [docs/zarrify/README.md](../docs/zarrify/README.md#formats)
 links each). Every format is zarrified by the
-Rust core (`rust/refkv-ir`) built for wasm32: `src/zarrify/ir/` performs the
+Rust core (`rust/refkv-core`) built for wasm32: `src/zarrify/ir/` performs the
 requests its read planner asks for (several at once, multi-range ones under
 Node), under the reader policy, and writes its output. `just js::wasm` builds
-the module, which `just js::build` copies to `dist/refkv_ir.wasm` (beside the
+the module, which `just js::build` copies to `dist/refkv_core.wasm` (beside the
 service worker, which fetches it) and which the Node tests and CLIs read from
-cargo's target directory (or `$REFKV_IR_WASM`). `src/zarrify/store.ts` holds
+cargo's target directory (or `$REFKV_CORE_WASM`). `src/zarrify/store.ts` holds
 the store machinery (the listing, the object and JSON readers). The TypeScript
 zarrifiers the core replaced are kept, frozen, in `conformance/zarrify/reference/ts/` (with CLIs
 `conformance/zarrify/reference/ts/virtualize.ts` and `virtualize_file.ts`), for

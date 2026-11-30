@@ -3,7 +3,7 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>): a store URL's
 checks, the URL of each object, the listing endpoint and key prefix of an S3-style store, and
 the repository, revision and directory of a Hub store. The rules are the Rust core's
-(rust/refkv-ir/src/host/urls.rs); a local directory's `file:` URL, which this module checks
+(rust/refkv-core/src/host/urls.rs); a local directory's `file:` URL, which this module checks
 against the file system, is the host's.
 """
 

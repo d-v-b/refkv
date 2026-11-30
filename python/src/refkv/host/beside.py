@@ -44,7 +44,7 @@ from refkv.uri import path_reference
 def folded(name: str) -> str:
     """A name under Unicode's simple case folding (spec/zarrify.md §1.9
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>, **Case**),
-    as refkv_ir::beside::folded gives it: each character's single-character uppercase, then that
+    as refkv_core::beside::folded gives it: each character's single-character uppercase, then that
     one's single-character lowercase. Dotless `ı`, which folds only under the Turkic rules, stays
     itself."""
     out = []
@@ -62,7 +62,7 @@ def found_key(key: str, listdir: Callable[[str], list[str] | None]) -> str | Non
     `listdir` gives the entries of the directory at a key (empty for the store's root), or None
     when there is no such directory. Each segment is the entry equal to it, else the only one equal
     to it under `folded`. None when one has neither; two such entries reject the input. The twin of
-    refkv_ir::beside::found_key."""
+    refkv_core::beside::found_key."""
     at = ""
     for segment in key.split("/"):
         entries = listdir(at)
@@ -86,7 +86,7 @@ def split_input(location: str, title: str = "VSI") -> tuple[str, str]:
     """(the directory, the named file's key) of an input of the format `title` (VSI, NRRD): for
     a URL the directory is the URL up to its last `/` and the key the last segment,
     percent-decoded; for a local path, its directory (empty for a bare name) and its name. The
-    core's rule (`refkv_ir::host::split_input`)."""
+    core's rule (`refkv_core::host::split_input`)."""
     try:
         location.encode("utf-8")
     except UnicodeEncodeError:  # a local path not in UTF-8 (surrogate-escaped), which no JSON holds:
@@ -112,7 +112,7 @@ def scope_keys(location: str, scope: Scope) -> list[str] | None:
         url = rule("is_url", location=location)
     except UnicodeEncodeError:  # a local path not in UTF-8 (surrogate-escaped), which no URL is
         url = False
-    if url:  # the core's rule (`refkv_ir::host::scope_keys`)
+    if url:  # the core's rule (`refkv_core::host::scope_keys`)
         return rule("scope_keys", location=location, scope=[os.fspath(x) for x in entries])
     # absolute and with `.` and `..` taken out, links not followed (as the Rust CLI's `lexical`)
     named = Path(os.path.normpath(Path(location).absolute()))

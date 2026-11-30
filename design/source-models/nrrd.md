@@ -2,7 +2,7 @@
 
 The elements of a NRRD source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/nrrd.json`.
+`rust/refkv-core/schema/nrrd.json`.
 
 ## The store IR
 

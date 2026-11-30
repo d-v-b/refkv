@@ -2,7 +2,7 @@
 
 The elements of a TIFF source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/tiff.json`.
+`rust/refkv-core/schema/tiff.json`.
 
 Nothing is left out, layout and dead space included (they are elements too, the dead space as
 gaps).

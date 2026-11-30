@@ -31,7 +31,7 @@ reference: its inputs compare `py` with `web` alone), `py` (`python -m refkv.zar
 under Node).
 Others write HARNESS.md's JSON description; give them as `--impl name=command`.
 
-`py` and `web` zarrify every profile through one Rust core (rust/refkv-ir, natively and as
+`py` and `web` zarrify every profile through one Rust core (rust/refkv-core, natively and as
 wasm32), and reference the source's bytes under `refkv_source`, as the frozen reference does not:
 an implementation is compared with the reference outside `refkv_source` and without what names
 the bytes there (the root's `source.size`, and DICOM's `BulkDataURI` values and pixel data

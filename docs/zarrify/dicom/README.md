@@ -262,8 +262,8 @@ tiles. `python/tests/ir/test_dicom.py` compares the lossless JPEG fixtures'
 pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
 
 - Profile: [spec/zarrify/dicom.md](../../../spec/zarrify/dicom.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/dicom/](../../../rust/refkv-ir/src/dicom/)
-  (the parser) and [rust/refkv-ir/src/project/dicom.rs](../../../rust/refkv-ir/src/project/dicom.rs)
+- Rust core: [rust/refkv-core/src/dicom/](../../../rust/refkv-core/src/dicom/)
+  (the parser) and [rust/refkv-core/src/project/dicom.rs](../../../rust/refkv-core/src/project/dicom.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)

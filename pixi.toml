@@ -11,7 +11,7 @@ requires-pixi = ">=0.83"
 
 [dependencies]
 # the Rust workspace (rust/Cargo.toml), and its wasm32 module for the browser code
-# (rust/refkv-ir/wasm/build.sh): the standard library's version must be rustc's
+# (rust/refkv-core/wasm/build.sh): the standard library's version must be rustc's
 rust = "1.96.*"
 rust-std-wasm32-unknown-unknown = "1.96.*"
 # the oldest Python refkv supports (python/pyproject.toml's requires-python), which uv builds the

@@ -1,7 +1,7 @@
 """The profile registry, staged for the sdist.
 
 The registry is one file per format, formats/<p>/profile.json at the repository's root, which the
-core's build.rs reads from beside the crates (../../formats from rust/refkv-ir). The sdist holds
+core's build.rs reads from beside the crates (../../formats from rust/refkv-core). The sdist holds
 this directory's files and the crates (rust/...) at its root, so it must hold the registry at its
 root too, as formats/<p>/profile.json. maturin's `include` takes only paths inside this directory,
 so the registry is copied here, to python/formats/ (ignored by git), for the sdist build alone:

@@ -2,7 +2,7 @@
 ecCodes' reading of every accepted fixture: every field is a chunk at the coordinates ecCodes gives
 its message (its reference time, step, level and member), and holds ecCodes' values; every file
 read is referenced whole; an index beside the file changes the reads, not the output; and xarray opens a
-grid's group as a dataset. GRIB has no frozen Python reference; rust/refkv-ir/tests/grib.rs checks
+grid's group as a dataset. GRIB has no frozen Python reference; rust/refkv-core/tests/grib.rs checks
 the IR and each rejection's message, and python/tests/test_grib_codec.py the codec's values."""
 
 from __future__ import annotations

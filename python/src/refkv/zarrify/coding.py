@@ -1,7 +1,7 @@
 """How a format's coding parameters become the Zarr codecs and data type its profile writes
 (spec/layout.md <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), for a layout
 plugin that builds an array the base does not present, from the IR. Each routine but `tiff_tags`
-is a binding of the function the built-in profile itself calls (rust/refkv-ir/src/routines.rs),
+is a binding of the function the built-in profile itself calls (rust/refkv-core/src/routines.rs),
 so a plugin and refkv cannot disagree; each returns Zarr v3 JSON values (codecs as `dict`s, a
 data type as a `str`), and raises `NoCodec` for parameters the format's section rejects.
 

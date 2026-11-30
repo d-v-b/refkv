@@ -38,7 +38,7 @@ def test_the_tables_name_every_codec_refkv_writes_and_provides():
             known = names.setdefault(codec, package)
             assert known == package, f"{doc}: {codec} is of {package}, elsewhere {known}"
     core = set()
-    for path in (ROOT / "rust" / "refkv-ir" / "src").rglob("*.rs"):
+    for path in (ROOT / "rust" / "refkv-core" / "src").rglob("*.rs"):
         core |= set(re.findall(r'"(imagecodecs_\w+|numcodecs\.\w+|refkv\.\w+)"', path.read_text(encoding="utf-8")))
     core -= NOT_CODECS
     assert core <= set(names), core - set(names)

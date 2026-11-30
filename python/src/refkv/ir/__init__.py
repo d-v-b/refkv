@@ -2,7 +2,7 @@
 <https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#3-proposal-an-intermediate-representation>),
 the path `refkv.zarrify`
 takes for every format (a file here, a `.SAFE.zip` included; a store, a `.SAFE` directory
-included, through `store.py`): the Rust core (rust/refkv-ir, the `refkv._core` module)
+included, through `store.py`): the Rust core (rust/refkv-core, the `refkv._core` module)
 parses, checking each format's source model schema, plans the reads, projects the
 convention's hierarchy and references the source's bytes under `refkv_source`; this package is
 the host: the I/O (`planner.py`), the archive writer (`output.py` into `Output`), and the reader
