@@ -89,8 +89,9 @@ def test_main(capsys: pytest.CaptureFixture[str]):
     assert capsys.readouterr().out == "conformance/zarrify/corpus_ome_zarr.txt\nconformance/outputs/manifests\n"
     assert paths.main(["paths.py", "each"]) == 0
     each = json.loads(capsys.readouterr().out)
-    assert list(each) == list(paths.TEMPLATES)
-    assert each["corpus"][0] == ["czi", "conformance/zarrify/corpus_czi.txt"]
+    assert each == {kind: [[name, paths.rel(path)] for name, path in paths.each(kind).items()]
+                    for kind in paths.TEMPLATES}
+    assert all(paths.template("corpus", name) == rel for name, rel in each["corpus"])
 
 
 def test_main_usage(capsys: pytest.CaptureFixture[str]):
