@@ -32,8 +32,10 @@ use crate::run::store::{StoreParser, StoreStep};
 use crate::array::Row;
 use crate::zarr_stored::Layout;
 use crate::infra::zip::{self, DEFLATE_FORM};
-use serde_json::{json, Value as J};
+use description::{Candidate, Counts, Description, Form, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+pub mod description;
 
 pub const PROFILE: &str = "zarr3";
 /// The group the mirror and the other objects go in (spec/zarrify/zarr3.md
@@ -108,14 +110,17 @@ fn unread(key: &str, n: u64) -> Option<String> {
 /// Each candidate's document as the description gives it (spec/zarrify/zarr3.md
 /// §7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#76-the-description>): its
 /// JSON as parsed, or why it does not parse, or why it was not read.
-fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Vec<J>> {
-    cands.iter().map(|p| match docs.get(p) {
-        Some(Ok(b)) => Ok(match json::parse(b) {
-            Ok(d) => json!({"path": p, "json": d.value.text()}),
-            Err(e) => json!({"path": p, "error": format!("{}: {e}", doc_key(p))}),
-        }),
-        Some(Err(why)) => Ok(json!({"path": p, "unread": why.to_string()})),
-        None => Err(Error::internal(format!("{} was not read", doc_key(p)))),
+fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Vec<Candidate>> {
+    cands.iter().map(|p| {
+        let read = match docs.get(p) {
+            Some(Ok(b)) => match json::parse(b) {
+                Ok(d) => Read::Json(d.value.text()),
+                Err(e) => Read::Error(format!("{}: {e}", doc_key(p))),
+            },
+            Some(Err(why)) => Read::Unread(why.to_string()),
+            None => return Err(Error::internal(format!("{} was not read", doc_key(p)))),
+        };
+        Ok(Candidate { path: p.clone(), read })
     }).collect()
 }
 
@@ -195,6 +200,8 @@ pub struct Zarr3Store {
     unread: HashMap<String, String>,
     asked: bool,
     got: HashMap<usize, Vec<u8>>,
+    /// the recorded ignored keys (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 impl Zarr3Store {
@@ -212,7 +219,7 @@ impl Zarr3Store {
                 None => docs.push((p.clone(), k)),
             }
         }
-        Ok(Zarr3Store { ir, objects, keys: keys.to_vec(), cands, docs, unread: unread_, asked: false, got: HashMap::new() })
+        Ok(Zarr3Store { ir, objects, keys: keys.to_vec(), cands, docs, unread: unread_, asked: false, got: HashMap::new(), ignored: Vec::new() })
     }
 }
 
@@ -234,6 +241,10 @@ impl StoreParser for Zarr3Store {
         self.got.insert(object, data.to_vec());
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         let mut docs: HashMap<String, crate::error::Res<Vec<u8>>> = self.unread.iter().map(|(p, w)| (p.clone(), Err(Error::Rejected(w.clone())))).collect();
         for (p, k) in &self.docs {
@@ -242,9 +253,14 @@ impl StoreParser for Zarr3Store {
         }
         let held = held(&self.cands, &docs);
         let documents: Vec<String> = held.keys().map(|p| doc_key(p)).collect();
-        let description = json!({"form": "store", "profile": PROFILE, "candidates": candidates_described(&self.cands, &docs)?, "documents": documents});
+        let candidates = candidates_described(&self.cands, &docs)?;
         let layouts = layouts(&self.cands, &docs);
-        let Zarr3Store { mut ir, objects, keys, docs: read, .. } = *self;
+        let Zarr3Store { mut ir, objects, keys, docs: read, ignored, .. } = *self;
+        // the recorded ignored keys, when there are any
+        let ignored = (!ignored.is_empty()).then_some(ignored);
+        let description = Description {
+            form: Form::Store, profile: PROFILE, candidates, documents, objects: None, compressed: None, ignored, counts: None,
+        };
         let index: HashMap<&str, usize> = read.iter().map(|(p, k)| (p.as_str(), *k)).collect();
         // each node's document read is a held object: a value per top-level member, the rest
         // gaps (one that is not a JSON object, a gap)
@@ -512,7 +528,7 @@ impl Zarr3Zip {
         }
     }
 
-    pub fn finish(self) -> Res<crate::parsed::Parsed<J>> {
+    pub fn finish(self) -> Res<crate::parsed::Parsed<Description>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -524,21 +540,21 @@ impl Zarr3Zip {
             if e.us == 0 {
                 empty += 1;
             } else if e.method != 0 {
-                compressed.push(json!([key, e.method]));
+                compressed.push((key.clone(), e.method));
             }
             if documents.contains(key) {
                 continue;
             }
             if e.method == 0 {
-                objects.push(json!([key, e.ds, e.us]));
+                objects.push((key.clone(), e.ds, e.us));
             }
         }
         let documents: Vec<String> = held.keys().map(|p| doc_key(p)).collect();
-        let description = json!({
-            "form": "zip", "profile": PROFILE, "candidates": candidates_described(&self.cands, &self.docs)?, "documents": documents,
-            "objects": objects, "compressed": compressed, "ignored": self.ignored,
-            "counts": {"entries": self.entries.len(), "objects": self.objects.len(), "superseded": self.superseded, "emptyObjects": empty},
-        });
+        let description = Description {
+            form: Form::Zip, profile: PROFILE, candidates: candidates_described(&self.cands, &self.docs)?, documents,
+            objects: Some(objects), compressed: Some(compressed), ignored: Some(self.ignored.clone()),
+            counts: Some(Counts { entries: self.entries.len(), objects: self.objects.len(), superseded: self.superseded, empty_objects: empty }),
+        };
         let (mut ir, entries) = self.emit(&held)?;
         // the stored arrays: each keyed by its document's entry, its declaration the entry's
         // data, and its units the data of the entries of its chunk keys that are not empty; an
@@ -608,7 +624,7 @@ impl Zarr3Zip {
     }
 }
 
-crate::parser!(Zarr3Zip);
+crate::parser!(Zarr3Zip, Description);
 
 /// Whether a file's first bytes are the zip form's signature (spec/zarrify/zarr3.md
 /// §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#71-choosing-the-profile>):
@@ -630,10 +646,10 @@ pub fn is_zipped(head: &[u8]) -> bool {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = crate::project::zarr3_nodes::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(description)
     }
     fn detect(&self, head: &[u8]) -> bool {
         is_zipped(head)
@@ -645,8 +661,9 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &Ir, description: &J, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> Res<crate::out::Out> {
-        crate::project::zarr3::project(ir, description, url)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::zarr3::project(ir, &plan, url)
     }
 }
 
@@ -654,17 +671,18 @@ impl crate::run::FileProfile for Profile {
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = crate::project::zarr3_nodes::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr3_nodes::hierarchy(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::zarr3::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::zarr3::project(ir, &plan, url)
     }
 }
