@@ -1160,9 +1160,15 @@ it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention's
 JSON Schema (`spec/zarrify/<p>/schema.json`, written by
 `spec/generate_schemas.py`), and checks that every node with source
-metadata declares it. `just tag-conventions` creates the
-`zarrify-<p>-v<N>` tags that the convention URLs name, on `main`, from
-version 1 on; at version 0 the URLs name the documentation site ([conventions §1](conventions.md#1-conventions)).
+metadata declares it. After each merge to `main`, the workflow `tag-conventions`
+(`.github/workflows/tag-conventions.yml`; `just tag-conventions` does the same by hand, without
+pushing) creates the `zarrify-<p>-v<N>` tags that the convention URLs name, from version 1 on, each
+at the merge that set its version, reading the versions from the registry; at version 0 the URLs name the documentation site
+([conventions §1](conventions.md#1-conventions)). Every pull request checks that a tagged
+convention whose outputs changed since its tag (the manifests' digests,
+`conformance/outputs/manifests/`, at the tag and now) has a raised version
+(`spec/tools/versions.py check`, part of `just sections`). A rejection counts as one output,
+whatever its message.
 
 Only the TIFF and ND2 profiles have been through the independent
 implementation rounds (revisions 1 to 4); every profile added since

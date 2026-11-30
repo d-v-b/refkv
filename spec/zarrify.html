@@ -2020,9 +2020,15 @@ it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention’s
 JSON Schema (<code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;p&gt;/schema.json</span></code>, written by
 <code class="docutils literal notranslate"><span class="pre">spec/generate_schemas.py</span></code>), and checks that every node with source
-metadata declares it. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">tag-conventions</span></code> creates the
-<code class="docutils literal notranslate"><span class="pre">zarrify-&lt;p&gt;-v&lt;N&gt;</span></code> tags that the convention URLs name, on <code class="docutils literal notranslate"><span class="pre">main</span></code>, from
-version 1 on; at version 0 the URLs name the documentation site (<a class="reference internal" href="conventions.html#conventions"><span class="std std-ref">conventions §1</span></a>).</p>
+metadata declares it. After each merge to <code class="docutils literal notranslate"><span class="pre">main</span></code>, the workflow <code class="docutils literal notranslate"><span class="pre">tag-conventions</span></code>
+(<code class="docutils literal notranslate"><span class="pre">.github/workflows/tag-conventions.yml</span></code>; <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">tag-conventions</span></code> does the same by hand, without
+pushing) creates the <code class="docutils literal notranslate"><span class="pre">zarrify-&lt;p&gt;-v&lt;N&gt;</span></code> tags that the convention URLs name, from version 1 on, each
+at the merge that set its version, reading the versions from the registry; at version 0 the URLs name the documentation site
+(<a class="reference internal" href="conventions.html#conventions"><span class="std std-ref">conventions §1</span></a>). Every pull request checks that a tagged
+convention whose outputs changed since its tag (the manifests’ digests,
+<code class="docutils literal notranslate"><span class="pre">conformance/outputs/manifests/</span></code>, at the tag and now) has a raised version
+(<code class="docutils literal notranslate"><span class="pre">spec/tools/versions.py</span> <span class="pre">check</span></code>, part of <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code>). A rejection counts as one output,
+whatever its message.</p>
 <p>Only the TIFF and ND2 profiles have been through the independent
 implementation rounds (revisions 1 to 4); every profile added since
 (<code class="docutils literal notranslate"><span class="pre">spec/history/virtualize/REVISIONS.md</span></code> says when) has not.</p>
