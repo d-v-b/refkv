@@ -14,7 +14,7 @@ use crate::formats::czi::{Czi, Planes};
 use crate::ir::{Ir, Res};
 use crate::run::step::Step;
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{json, Value as J};
+use crate::formats::czi::description::{Description, Part, SetDescription};
 
 #[derive(PartialEq, Clone, Copy)]
 enum Phase {
@@ -86,8 +86,8 @@ pub struct CziSet {
     highest: i32,
     planes: Option<Planes>,
     /// the parsed files, in the listing's order: each one's IR and description
-    parsed: Vec<(Ir, J)>,
-    finished: Option<(Ir, J)>,
+    parsed: Vec<(Ir, Description)>,
+    finished: Option<(Ir, SetDescription)>,
 }
 
 impl CziSet {
@@ -129,7 +129,7 @@ impl CziSet {
     /// elements those of the store IR.
     fn join(&mut self) -> Res<()> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
-        let mut facts = J::Null;
+        let mut named = None;
         let mut files = Vec::new();
         for (k, (mut file, mut d)) in std::mem::take(&mut self.parsed).into_iter().enumerate() {
             file.sort_values();
@@ -139,17 +139,17 @@ impl CziSet {
             let at = ir.graft(&file, e)?;
             remap(&mut d, &at);
             if k == 0 {
-                facts = d;
+                named = Some(d);
             } else {
-                files.push(json!({"key": self.keys[k], "description": d}));
+                files.push(Part { key: self.keys[k].clone(), description: d });
             }
         }
-        facts["named_key"] = json!(self.named_key);
-        facts["files"] = J::Array(files);
+        let named = named.ok_or_else(|| Error::internal("no named file"))?;
+        let facts = SetDescription { named, named_key: self.named_key.clone(), files };
         // refkv's plan of the image, made here as the file run's `reads` makes it, so that an image
         // its checks reject is rejected before the run is done (as the TIFF store run's sampled
         // reads make TIFF's)
-        crate::formats::czi::plan::plan(&facts)?;
+        crate::formats::czi::plan::plan_set(&facts)?;
         let parsed = crate::run::sans::finish(true, ir, facts, Default::default())?;
         self.finished = Some((parsed.ir, parsed.description));
         Ok(())
@@ -262,21 +262,21 @@ impl StoreParser for CziSet {
 
 /// A file's description with each IR element it names (an entry's, its subblock's and its pixels',
 /// and the XML's) the store IR's, `at` mapping the file IR's to it.
-fn remap(d: &mut J, at: &[u32]) {
-    let map = |v: &mut J| {
-        if let Some(e) = v.as_u64() {
-            *v = json!(at.get(e as usize).copied().unwrap_or(e as u32));
+fn remap(d: &mut Description, at: &[u32]) {
+    let map = |v: &mut Option<u32>| {
+        if let Some(e) = v {
+            *e = at.get(*e as usize).copied().unwrap_or(*e);
         }
     };
-    for e in d.get_mut("entries").and_then(J::as_array_mut).into_iter().flatten() {
-        map(&mut e["element"]);
-        if let Some(s) = e.get_mut("subblock").filter(|s| s.is_object()) {
-            map(&mut s["element"]);
-            map(&mut s["data"]);
+    for e in &mut d.entries {
+        map(&mut e.element);
+        if let Some(s) = &mut e.subblock {
+            map(&mut s.element);
+            map(&mut s.data);
         }
     }
-    if let Some(m) = d.get_mut("metadata").filter(|m| m.is_object()) {
-        map(&mut m["xml"]);
+    if let Some(m) = &mut d.metadata {
+        map(&mut m.xml);
     }
 }
 
