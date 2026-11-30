@@ -11,7 +11,9 @@ use super::tiled::{self, MAX_NAME};
 use super::{along, arr, n, strs, window, Copied};
 use crate::ir::Ir;
 use crate::out::{full_window, omero_channel, omero_json, root_json, sample_channels, type_window, Out, Part};
-use crate::formats::tiff::plan::plan;
+use crate::formats::tiff::description::{Description, FileSet};
+use crate::formats::tiff::plan::{plan, plan_set};
+use crate::parsed::AnyDescription;
 use crate::formats::tiff::MAX_OMERO;
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
@@ -88,7 +90,7 @@ fn samples(planned: &J) -> Vec<window::Sample> {
 
 /// The source's ranges the windows sample (`samples`): their chunks' bytes, which the run
 /// reads after the parser.
-pub fn reads(ir: &Ir, description: &J) -> crate::error::Res<Vec<(u64, u64)>> {
+pub fn reads(ir: &Ir, description: &Description) -> crate::error::Res<Vec<(u64, u64)>> {
     let planned = &plan("tiff", description)?;
     tiled::reads(ir, planned, &samples(planned), arrays)
 }
@@ -173,8 +175,8 @@ fn virtual_ranges(ir: &Ir, mut out: Out) -> Out {
 }
 
 /// The virtual offsets of the ranges the windows of a store run's image sample (`samples`).
-pub fn set_reads(ir: &Ir, description: &J) -> crate::error::Res<Vec<(u64, u64)>> {
-    let planned = &plan("tiff", description)?;
+pub fn set_reads(ir: &Ir, description: &FileSet) -> crate::error::Res<Vec<(u64, u64)>> {
+    let planned = &plan_set(description)?;
     tiled::reads(ir, planned, &samples(planned), |ir, planned, url, only| {
         let (out, shapes) = arrays(ir, planned, url, only)?;
         Ok((virtual_ranges(ir, out), shapes))
@@ -185,8 +187,8 @@ pub fn set_reads(ir: &Ir, description: &J) -> crate::error::Res<Vec<(u64, u64)>>
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>): as `project`,
 /// its references ranges of the files that hold the planes, `copied` the bytes its windows sample,
 /// which the store run read (by virtual offset and length).
-pub fn project_set(ir: &Ir, description: &J, url: &str, copied: &Copied) -> crate::error::Res<Out> {
-    let planned = &plan("tiff", description)?;
+pub fn project_set(ir: &Ir, description: &FileSet, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+    let planned = &plan_set(description)?;
     let axes = strs(&planned["axes"]);
     let data_type = tiled::data_type(planned)?;
     let (mut out, shapes) = arrays(ir, planned, url, None)?;
@@ -207,7 +209,7 @@ pub fn project_set(ir: &Ir, description: &J, url: &str, copied: &Copied) -> crat
 
 /// The TIFF image: one array per level, its chunks the tiles of each plane. `copied` holds the
 /// bytes of the chunks the windows sample (`reads`).
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+pub fn project(ir: &Ir, description: &Description, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let planned = &plan("tiff", description)?;
     let axes = strs(&planned["axes"]);
     let data_type = tiled::data_type(planned)?;
@@ -223,8 +225,26 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied) -> crate::e
 }
 
 /// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, copied: &Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+pub fn store_project(ir: &Ir, description: &FileSet, url: &str, copied: &Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
     project_set(ir, description, url, copied)
+}
+
+/// The OME image of a TIFF input (`project::ome_image`): of a file run's description, its
+/// image (`project`); of a store run's, its image across files (`project_set`).
+pub fn ome_project(ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+    match description.get::<FileSet>() {
+        Ok(set) => project_set(ir, set, url, copied),
+        Err(_) => project(ir, description.get()?, url, copied),
+    }
+}
+
+/// The ranges the OME image of a TIFF input samples (`project::ome_image_reads`): of a file run's
+/// description, those `reads` gives; none of a store run's, which the run read.
+pub fn ome_reads(ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
+    match description.get::<FileSet>() {
+        Ok(_) => Ok(Vec::new()),
+        Err(_) => reads(ir, description.get()?),
+    }
 }
 
 #[cfg(test)]

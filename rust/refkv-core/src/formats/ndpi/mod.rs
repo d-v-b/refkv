@@ -615,20 +615,21 @@ pub fn combine(starts: Vec<u64>, high: Option<&[u64]>) -> Vec<u64> {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
+    type Description = crate::formats::tiff::description::Description;
+    // refkv's plan is still JSON (`tiff::plan::plan`), which the projection makes itself
     type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+    fn plan(&self, _: &crate::ir::Ir, _: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<crate::formats::tiff::Tiff>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+    fn project(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::ndpi::project(ir, description, url)
     }
     /// The projection reads nothing; refkv's plan is made here, so that a run rejects the file
     /// before it is done, as the plan does (`tiff::plan::plan`).
-    fn reads(&self, _ir: &crate::ir::Ir, description: &serde_json::Value, _chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+    fn reads(&self, _ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         crate::formats::tiff::plan::plan("ndpi", description).map(|_| Vec::new())
     }
 }

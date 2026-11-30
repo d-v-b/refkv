@@ -19,6 +19,7 @@
 
 use crate::error::Error;
 
+use super::description::{Description, FileSet, LzwTail, NdpiIfd, NdpiImage, Stream, Structures, Tail, TiffFile, TiffIfd};
 use super::*;
 
 /// refkv's plan of the image a description describes, of profile `profile` (`tiff`, `qptiff` or
@@ -26,8 +27,19 @@ use super::*;
 /// sizes and axes, its data type's and codecs' fields, its strips' joins, pads and shards, its
 /// scales, units and translation, and its channels' names and colors. An error for an input the
 /// convention rejects, with the profile's message.
-pub fn plan(profile: &str, description: &J) -> crate::error::Res<J> {
-    let s = Src::of(profile, description)?;
+pub fn plan(profile: &str, description: &Description) -> crate::error::Res<J> {
+    derive(profile, Src::of(profile, description)?)
+}
+
+/// refkv's plan of an image across files (spec/zarrify/tiff.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>), as `plan`
+/// of a TIFF: the named file's image, its planes in the files the named file's parser found.
+pub fn plan_set(description: &FileSet) -> crate::error::Res<J> {
+    derive("tiff", Src::of_set("tiff", description)?)
+}
+
+/// The plan of the file `s` describes, of profile `profile`.
+fn derive(profile: &str, s: Src) -> crate::error::Res<J> {
     let done = match profile {
         "ndpi" => s.derive_ndpi(),
         "qptiff" => s.derive_qptiff(),
@@ -61,62 +73,99 @@ pub(super) fn shard_strips(levels: &mut [Level], bits: u64, spp: u64, planar: u6
     }
 }
 
-/// The bytes of a base64 text (RFC 4648, with padding), as the description writes them.
-pub(crate) fn unbase64(s: &str) -> Option<Vec<u8>> {
-    let value = |c: u8| match c {
-        b'A'..=b'Z' => Some(c - b'A'),
-        b'a'..=b'z' => Some(c - b'a' + 26),
-        b'0'..=b'9' => Some(c - b'0' + 52),
-        b'+' => Some(62),
-        b'/' => Some(63),
-        _ => None,
-    };
-    let b = s.trim_end_matches('=').as_bytes();
-    let mut out = Vec::with_capacity(b.len() * 3 / 4);
-    let (mut acc, mut bits) = (0u32, 0);
-    for &c in b {
-        acc = ((acc << 6) | value(c)? as u32) & 0xFFFF;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
+/// An entry's value, as the description holds it: a TIFF's (`Loaded`) or an NDPI's (`Nv`). Its
+/// readings are those of the value as the description writes it (`description::Entry`), which the
+/// plan read before the description had a type: an NDPI's value read as a TIFF's, and the
+/// reverse, read as its JSON reads.
+#[derive(Clone, Copy)]
+pub(super) enum Value<'a> {
+    Tiff(&'a Loaded),
+    Ndpi(&'a Nv),
+}
+
+impl Value<'_> {
+    /// The values, when every one is an unsigned integer (None for a value the description does
+    /// not write as a list, or with a member that is not one).
+    fn ints(self) -> Option<Vec<u64>> {
+        match self {
+            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => Some(v.clone()),
+            Value::Ndpi(Nv::Signed(v)) => v.iter().map(|&x| u64::try_from(x).ok()).collect(),
+            Value::Tiff(Loaded::Pairs(p)) | Value::Ndpi(Nv::Rats(p)) => p.is_empty().then(Vec::new),
+            Value::Ndpi(Nv::Floats(v)) => v.is_empty().then(Vec::new),
+            Value::Tiff(Loaded::Bytes(_)) => None,
         }
     }
-    Some(out)
-}
 
-/// A float as the description writes it (`project::float_json`).
-fn float_of(v: &J) -> Option<f64> {
-    match v {
-        J::Number(n) => n.as_f64(),
-        J::String(s) => match s.as_str() {
-            "NaN" => Some(f64::NAN),
-            "Infinity" => Some(f64::INFINITY),
-            "-Infinity" => Some(f64::NEG_INFINITY),
-            _ => None,
-        },
-        J::Object(o) => {
-            let hex = o.get("bits")?.as_str()?;
-            let bits = u64::from_str_radix(hex, 16).ok()?;
-            Some(if hex.len() == 8 { f32::from_bits(bits as u32) as f64 } else { f64::from_bits(bits) })
+    /// The members of a list, how many there are (none for a value the description does not
+    /// write as a list).
+    fn len(self) -> usize {
+        match self {
+            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.len(),
+            Value::Tiff(Loaded::Pairs(p)) | Value::Ndpi(Nv::Rats(p)) => p.len(),
+            Value::Ndpi(Nv::Signed(v)) => v.len(),
+            Value::Ndpi(Nv::Floats(v)) => v.len(),
+            Value::Tiff(Loaded::Bytes(_)) => 0,
         }
-        _ => None,
     }
-}
 
-fn pairs_of(v: &J) -> Vec<(String, String)> {
-    v.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()
-}
+    /// Each member as an unsigned integer, 0 for one that is not.
+    fn unsigned(self) -> Vec<u64> {
+        match self {
+            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.clone(),
+            Value::Ndpi(Nv::Signed(v)) => v.iter().map(|&x| u64::try_from(x).unwrap_or(0)).collect(),
+            other => vec![0; other.len()],
+        }
+    }
 
-fn u(v: &J) -> u64 {
-    v.as_u64().unwrap_or(0)
+    /// Each member as a signed integer, 0 for one that is not.
+    fn signed(self) -> Vec<i64> {
+        match self {
+            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.iter().map(|&x| i64::try_from(x).unwrap_or(0)).collect(),
+            Value::Ndpi(Nv::Signed(v)) => v.clone(),
+            other => vec![0; other.len()],
+        }
+    }
+
+    /// Each member as a float, NaN for one that is not a number.
+    fn floats(self) -> Vec<f64> {
+        match self {
+            Value::Tiff(Loaded::Ints(v)) | Value::Ndpi(Nv::Ints(v)) => v.iter().map(|&x| x as f64).collect(),
+            Value::Ndpi(Nv::Signed(v)) => v.iter().map(|&x| x as f64).collect(),
+            Value::Ndpi(Nv::Floats(v)) => v.clone(),
+            other => vec![f64::NAN; other.len()],
+        }
+    }
+
+    /// Each member as a `[numerator, denominator]` pair, (0, 0) for one that is not.
+    fn pairs(self) -> Vec<(u64, u64)> {
+        match self {
+            Value::Tiff(Loaded::Pairs(p)) | Value::Ndpi(Nv::Rats(p)) => p.clone(),
+            other => vec![(0, 0); other.len()],
+        }
+    }
+
+    /// A value's bytes that the description writes in base64 (JPEGTables'), of the tag `tag`;
+    /// none for a value it writes otherwise.
+    fn bytes(self, tag: u16) -> Vec<u8> {
+        match self {
+            Value::Tiff(Loaded::Bytes(b)) if tag != 270 => b.clone(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// An entry of an IFD, as the description holds it.
 pub(super) struct PEnt<'a> {
     pub typ: u16,
     pub count: u64,
-    pub value: &'a J,
+    pub value: Value<'a>,
+}
+
+/// An IFD as the description holds it: a TIFF's or an NDPI's.
+#[derive(Clone, Copy)]
+pub(super) enum IfdOf<'a> {
+    Tiff(&'a TiffIfd),
+    Ndpi(&'a NdpiIfd),
 }
 
 /// An IFD, as the description holds it.
@@ -128,8 +177,8 @@ pub(super) struct PIfd<'a> {
     tags: Vec<(u16, PEnt<'a>)>,
     pub tiles: Option<u32>,
     pub strips: Option<u32>,
-    /// the description's object of it
-    pub d: &'a J,
+    /// the description's IFD
+    pub d: IfdOf<'a>,
 }
 
 impl<'a> PIfd<'a> {
@@ -138,6 +187,37 @@ impl<'a> PIfd<'a> {
     }
     pub fn has(&self, tag: u16) -> bool {
         self.field(tag).is_some()
+    }
+
+    fn of_tiff(f: &'a TiffIfd) -> PIfd<'a> {
+        let tags = f.tags.iter().map(|e| (e.tag, PEnt { typ: e.typ, count: e.count, value: Value::Tiff(&e.value) })).collect();
+        PIfd { offset: f.offset, el: f.element, subs: f.subifds.clone(), tags, tiles: f.tiles, strips: f.strips, d: IfdOf::Tiff(f) }
+    }
+
+    fn of_ndpi(f: &'a NdpiIfd) -> PIfd<'a> {
+        let tags = f.tags.iter().map(|e| (e.tag, PEnt { typ: e.typ, count: e.count, value: Value::Ndpi(&e.value) })).collect();
+        PIfd { offset: f.offset, el: f.element, subs: Vec::new(), tags, tiles: f.tiles, strips: None, d: IfdOf::Ndpi(f) }
+    }
+
+    /// What the description holds of an NDPI image.
+    fn image(&self) -> Option<&'a NdpiImage> {
+        match self.d {
+            IfdOf::Ndpi(f) => f.image.as_ref(),
+            IfdOf::Tiff(_) => None,
+        }
+    }
+
+    /// An NDPI image's stream header, as the description holds it.
+    fn stream(&self) -> Option<&'a Stream> {
+        self.image()?.stream.as_ref()
+    }
+
+    /// A QPTIFF IFD's QPI description, as the description holds it.
+    fn qpi(&self) -> Option<&'a Qpi> {
+        match self.d {
+            IfdOf::Tiff(f) => f.qpi.as_ref()?.as_ref(),
+            IfdOf::Ndpi(_) => None,
+        }
     }
 }
 
@@ -150,65 +230,55 @@ pub(super) struct Src<'a> {
     pub qptiff: bool,
     pub ifds: Vec<PIfd<'a>>,
     pub chain: Vec<usize>,
-    pub d: &'a J,
+    /// a TIFF's description (None of an NDPI's)
+    tiff: Option<&'a TiffFile>,
     /// of an image across files (spec/zarrify/tiff.md §7.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>): the
     /// named file's key, and each other file's key and description
     pub named: Option<String>,
     pub siblings: Vec<(String, Src<'a>)>,
     /// the description's short last LZW strips, by (IFD, strip)
-    tails: HashMap<(usize, usize), &'a J>,
+    tails: HashMap<(usize, usize), &'a LzwTail>,
 }
 
 impl<'a> Src<'a> {
     /// The file `d` describes, of the profile `profile` (`tiff`, `qptiff` or `ndpi`).
-    pub fn of(profile: &str, d: &'a J) -> crate::error::Res<Src<'a>> {
+    pub fn of(profile: &str, d: &'a Description) -> crate::error::Res<Src<'a>> {
         let ndpi = profile == "ndpi";
-        let ifds: Vec<PIfd<'a>> = d["ifds"]
-            .as_array()
-            .ok_or_else(|| Error::internal("a description without IFDs"))?
-            .iter()
-            .map(|f| PIfd {
-                offset: u(&f["offset"]),
-                el: u(&f["element"]) as u32,
-                subs: f["subifds"].as_array().into_iter().flatten().map(|x| u(x) as usize).collect(),
-                tags: f["tags"]
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|(k, e)| {
-                        let tag = k.parse::<u16>().ok()?;
-                        Some((tag, PEnt { typ: u(&e["type"]) as u16, count: u(&e["count"]), value: &e["value"] }))
-                    })
-                    .collect(),
-                tiles: f["tiles"].as_u64().map(|x| x as u32),
-                strips: f["strips"].as_u64().map(|x| x as u32),
-                d: f,
-            })
-            .collect();
-        let chain = if ndpi {
-            (0..ifds.len()).collect()
-        } else {
-            d["chain"].as_array().into_iter().flatten().map(|x| u(x) as usize).collect()
+        let (ifds, tiff, le, big, size): (Vec<PIfd<'a>>, _, _, _, _) = match d {
+            Description::Tiff(t) => (t.ifds.iter().map(PIfd::of_tiff).collect(), Some(&**t), t.byte_order, t.bigtiff, t.size),
+            Description::Ndpi(n) => (n.ifds.iter().map(PIfd::of_ndpi).collect(), None, n.byte_order, n.bigtiff, n.size),
         };
-        let mut siblings = Vec::new();
-        for f in d["files"].as_array().into_iter().flatten() {
-            let key = f["key"].as_str().unwrap_or("").to_string();
-            siblings.push((key, Src::of(profile, &f["description"])?));
-        }
+        let chain = if ndpi { (0..ifds.len()).collect() } else { tiff.map(|t| t.chain.clone()).unwrap_or_default() };
         Ok(Src {
             rules: rules::of(profile),
-            le: d["byte_order"] == "little",
-            big: d["bigtiff"].as_bool().unwrap_or(false),
-            size: u(&d["size"]),
+            le: le == super::description::ByteOrder::Little,
+            big,
+            size,
             qptiff: profile == "qptiff",
             ifds,
             chain,
-            d,
-            named: d["named_key"].as_str().map(str::to_string),
-            siblings,
-            tails: d["lzw_tails"].as_array().into_iter().flatten().map(|t| ((u(&t["ifd"]) as usize, u(&t["strip"]) as usize), t)).collect(),
+            tiff,
+            named: None,
+            siblings: Vec::new(),
+            tails: tiff.into_iter().flat_map(|t| &t.lzw_tails).map(|t| ((t.ifd, t.strip), t)).collect(),
         })
+    }
+
+    /// The image across files `s` describes, of the profile `profile`: its named file's, with
+    /// the other files.
+    pub fn of_set(profile: &str, s: &'a FileSet) -> crate::error::Res<Src<'a>> {
+        let mut src = Src::of(profile, &s.named)?;
+        src.named = Some(s.named_key.clone());
+        for f in &s.files {
+            src.siblings.push((f.key.clone(), Src::of(profile, &f.description)?));
+        }
+        Ok(src)
+    }
+
+    /// A TIFF's structures, as the description holds them.
+    fn structures(&self) -> Option<&'a Structures> {
+        self.tiff?.structures.as_ref()
     }
 
     fn within(&self, o: u64, n: u64) -> bool {
@@ -223,7 +293,7 @@ impl<'a> Src<'a> {
     /// An entry's integers (the first only, with `first`), as the profile reads them; None for a
     /// value the description does not hold as integers.
     fn ints(&self, e: &PEnt, first: bool) -> Option<Vec<u64>> {
-        let v: Vec<u64> = e.value.as_array()?.iter().map(|x| x.as_u64()).collect::<Option<_>>()?;
+        let v = e.value.ints()?;
         Some(if first { v.into_iter().take(1).collect() } else { v })
     }
 
@@ -239,10 +309,8 @@ impl<'a> Src<'a> {
                     continue;
                 }
                 let v = match tag {
-                    347 => Loaded::Bytes(e.value.as_str().and_then(unbase64).unwrap_or_default()),
-                    282 | 283 | 286 | 287 => {
-                        Loaded::Pairs(e.value.as_array().into_iter().flatten().map(|p| (u(&p[0]), u(&p[1]))).collect())
-                    }
+                    347 => Loaded::Bytes(e.value.bytes(tag)),
+                    282 | 283 | 286 | 287 => Loaded::Pairs(e.value.pairs()),
                     _ => Loaded::Ints(self.ints(e, false).unwrap_or_default()),
                 };
                 if let Loaded::Ints(v) = &v {
@@ -270,53 +338,28 @@ impl<'a> Src<'a> {
 
     /// The first IFD's OME-XML, as the description holds it.
     fn ome(&self) -> Option<Ome> {
-        let o = self.d.get("ome").filter(|o| o.is_object())?;
-        let mut uuid_texts = HashMap::new();
-        let tiff_data = o["tiff_data"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .map(|(k, t)| {
-                if let Some(s) = t["uuid"].as_str() {
-                    uuid_texts.insert(k, s.to_string());
-                }
-                (pairs_of(&t["attributes"]), t["file"].as_str().map(str::to_string))
-            })
-            .collect();
+        let o = self.structures()?.ome.as_ref()?;
+        let uuid_texts = o.tiff_data.iter().enumerate().filter_map(|(k, t)| Some((k, t.uuid.clone()?))).collect();
         Some(Ome {
-            name: o["name"].as_str().map(str::to_string),
-            pixels: pairs_of(&o["pixels"]),
-            tiff_data,
-            uuid: o["uuid"].as_str().map(str::to_string),
+            name: o.name.clone(),
+            pixels: o.pixels.0.clone(),
+            tiff_data: o.tiff_data.iter().map(|t| (t.attributes.0.clone(), t.file.clone())).collect(),
+            uuid: o.uuid.clone(),
             uuid_texts,
-            plane: o["plane"].is_object().then(|| pairs_of(&o["plane"])),
-            channels: o["channels"].as_array().into_iter().flatten().map(pairs_of).collect(),
+            plane: o.plane.as_ref().map(|p| p.0.clone()),
+            channels: o.channels.iter().map(|c| c.0.clone()).collect(),
         })
     }
 
     /// The Micro-Manager header, as the description holds it.
-    fn micromanager(&self) -> Option<Mm> {
-        let m = self.d.get("micromanager").filter(|m| m.is_object())?;
-        let entries = m["index_map"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|e| MmEntry {
-                channel: u(&e[0]) as u32,
-                slice: u(&e[1]) as u32,
-                frame: u(&e[2]) as u32,
-                position: u(&e[3]) as u32,
-                ifd: u(&e[4]) as u32,
-            })
-            .collect();
-        Some(Mm { summary: m["summary"].clone(), entries })
+    fn micromanager(&self) -> Option<&'a Mm> {
+        self.structures()?.micromanager.as_ref()
     }
 
     /// The ImageJ hyperstack, as the description holds it.
     fn imagej(&self) -> Option<ImageJ> {
-        let ij = self.d.get("imagej").filter(|x| x.is_object())?;
-        Some(ImageJ { images: u(&ij["images"]), sizes: (u(&ij["frames"]), u(&ij["channels"]), u(&ij["slices"])), plane_bytes: ij["plane_bytes"].as_u64() })
+        let ij = self.structures()?.imagej.as_ref()?;
+        Some(ImageJ { images: ij.images, sizes: (ij.frames, ij.channels, ij.slices), plane_bytes: ij.plane_bytes })
     }
 
     /// Each TiffData's file (0: the named one; k: the k-th other file) of a document that names
@@ -344,10 +387,9 @@ impl<'a> Src<'a> {
     /// The tail of strip `j` of IFD `k` as the description holds it: Ok((prefix, tail)), or
     /// Err(why its stream does not reach its rows); None where it holds none.
     fn lzw_tail(&self, k: usize, j: usize) -> Option<crate::error::Res<(u64, Vec<u8>)>> {
-        let t = self.tails.get(&(k, j))?;
-        Some(match t["problem"].as_str() {
-            Some(p) => Err(Error::rejected(p)),
-            None => Ok((u(&t["prefix"]), t["tail"].as_str().and_then(unbase64).unwrap_or_default())),
+        Some(match &self.tails.get(&(k, j))?.tail {
+            Tail::Problem { problem } => Err(Error::rejected(problem)),
+            Tail::Tail { prefix, tail } => Ok((*prefix, tail.clone())),
         })
     }
 
@@ -361,19 +403,18 @@ impl<'a> Src<'a> {
             if !NDPI_TABLE.contains(&tag) || only.is_some_and(|o| !o.contains(&tag)) {
                 continue;
             }
-            let a = e.value.as_array().cloned().unwrap_or_default();
             let v = match e.typ {
                 1 | 3 | 4 | 13 | 16 | 18 => {
-                    let v: Vec<u64> = a.iter().map(u).collect();
+                    let v = e.value.unsigned();
                     if check {
                         let safe = v.iter().all(|&x| x <= MAX_SAFE);
                         self.rules.check("values", rules::env([("tag", int(tag as i128)), ("safe", flag(safe))]))?;
                     }
                     Nv::Ints(v)
                 }
-                8 | 9 => Nv::Signed(a.iter().map(|x| x.as_i64().unwrap_or(0)).collect()),
-                11 | 12 => Nv::Floats(a.iter().map(|x| float_of(x).unwrap_or(f64::NAN)).collect()),
-                5 => Nv::Rats(a.iter().map(|p| (u(&p[0]), u(&p[1]))).collect()),
+                8 | 9 => Nv::Signed(e.value.signed()),
+                11 | 12 => Nv::Floats(e.value.floats()),
+                5 => Nv::Rats(e.value.pairs()),
                 _ => return Err(Error::internal("an NDPI tag of an unexpected type")),
             };
             out.insert(tag, v);
@@ -398,74 +439,69 @@ impl<'a> Src<'a> {
 
     /// An NDPI image's tiles with their high bytes, as the description holds them.
     fn ndpi_tiles(&self, k: usize) -> Option<NdpiTiles> {
-        let t = self.ifds[k].d.get("tile_tables").filter(|t| t.is_object())?;
-        let list = |v: &J| v.as_array().into_iter().flatten().map(u).collect::<Vec<u64>>();
-        Some(NdpiTiles { offsets: list(&t["offsets"]), counts: list(&t["byte_counts"]), matched: t["high_tables_fit"].as_bool().unwrap_or(false), added: Vec::new() })
+        let t = self.ifds[k].image()?.tile_tables.as_ref()?;
+        Some(NdpiTiles { offsets: t.offsets.clone(), counts: t.byte_counts.clone(), matched: t.high_tables_fit, added: Vec::new() })
     }
 
     /// A JPEG XR image's first stream, `[offset, length]`.
     fn ndpi_first(&self, k: usize) -> Option<(u64, u64)> {
-        let f = self.ifds[k].d.get("jpegxr")?.get("first")?.as_array()?;
-        Some((u(&f[0]), u(&f[1])))
+        match self.ifds[k].stream()? {
+            Stream::Jpegxr { first: Some([o, c]), .. } => Some((*o, *c)),
+            _ => None,
+        }
     }
 
     /// A JPEG XR image's first stream's header: its pixel format, width and height.
     fn ndpi_stream(&self, k: usize) -> Option<ndpi::Stream> {
-        let h = self.ifds[k].d.get("jpegxr")?.get("header").filter(|h| h.is_object())?;
-        let hex = h["pixel_format"].as_str()?;
-        let mut format = [0u8; 16];
-        for (i, b) in format.iter_mut().enumerate() {
-            *b = u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()?;
+        match self.ifds[k].stream()? {
+            Stream::Jpegxr { header: Some(h), .. } => Some((h.pixel_format, h.width, h.height)),
+            _ => None,
         }
-        Some((format, u(&h["width"]), u(&h["height"])))
     }
 
     /// A JPEG strip's bytes before its first restart interval.
     fn jpeg_header(&self, k: usize) -> Option<Vec<u8>> {
-        self.ifds[k].d.get("jpeg_header")?.as_str().and_then(unbase64)
+        match self.ifds[k].stream()? {
+            Stream::JpegHeader(Some(b)) => Some(b.clone()),
+            _ => None,
+        }
     }
 
     /// A JPEG strip's frame header, without McuStarts.
     fn ndpi_frame(&self, k: usize) -> Option<ndpi::Frame> {
-        let f = self.ifds[k].d.get("jpeg_frame").filter(|f| f.is_object())?;
-        Some(ndpi::Frame { at: u(&f["at"]), height: u(&f["height"]), width: u(&f["width"]), mw: u(&f["mcu_width"]), mh: u(&f["mcu_height"]) })
+        match self.ifds[k].stream()? {
+            Stream::JpegFrame(Some(f)) => Some(f.0),
+            _ => None,
+        }
     }
 
     /// An image's focal offset in nanometers.
     fn ndpi_focal(&self, k: usize) -> Option<i64> {
-        self.ifds[k].d.get("focal_offset")?.as_i64()
+        self.ifds[k].image()?.focal_offset
     }
 
     /// An image's acquisition tags as the root's source metadata, and the Fluorescence a single
     /// channel is labeled with: its text, when UTF-8, not empty and at most `MAX_NAME` bytes.
     fn ndpi_acquisition(&self, k: usize) -> (serde_json::Map<String, J>, Option<String>) {
-        let own = self.ifds[k].d.get("acquisition").and_then(|a| a.as_object()).cloned().unwrap_or_default();
-        let label = own.get("Fluorescence").and_then(|v| v.as_str()).filter(|t| !t.is_empty() && t.len() <= crate::project::MAX_NAME).map(str::to_string);
-        (own, label)
+        self.ifds[k].image().map_or_else(Default::default, |i| (i.acquisition.clone(), i.label.clone()))
     }
 
     /// An image's McuStarts with McuStartsHighBytes, as the description holds them.
     fn mcu_starts(&self, k: usize) -> Option<McuStarts> {
-        let x = self.ifds[k].d.get("mcu_starts").filter(|x| x.is_object())?;
-        Some(McuStarts {
-            starts: x["starts"].as_array().into_iter().flatten().map(u).collect(),
-            same_length: x["same_length"].as_bool().unwrap_or(false),
-            high_word: x["high_word"].as_bool().unwrap_or(false),
-            added: x["high_added"].as_bool().unwrap_or(false),
-        })
+        self.ifds[k].image()?.mcu_starts.clone()
     }
 
     /// An entry's elements for the projection (`Tiff::ent_facts`), as the description holds them.
     fn ent_facts(&self, k: usize, tag: u16) -> J {
-        let name = if tag == 65426 { "mcu_starts" } else { "mcu_starts_high" };
-        self.ifds[k].d.get("elements").map_or(J::Null, |e| e[name].clone())
+        self.ifds[k].image().map_or(J::Null, |i| {
+            json!(if tag == 65426 { i.elements.mcu_starts } else { i.elements.mcu_starts_high })
+        })
     }
 
     /// The bytes the parser read of the short last LZW strips it describes, each distinct range
     /// once.
     fn described_tail_reads(&self) -> u128 {
-        let ranges: HashSet<(u64, u64)> =
-            self.d["lzw_tails"].as_array().into_iter().flatten().map(|t| (u(&t["offset"]), u(&t["read"]))).collect();
+        let ranges: HashSet<(u64, u64)> = self.tiff.into_iter().flat_map(|t| &t.lzw_tails).map(|t| (t.offset, t.read)).collect();
         ranges.iter().map(|&(_, r)| r as u128).sum()
     }
 
@@ -1085,7 +1121,7 @@ impl Src<'_> {
                 centre = Some((c[0], c[1]));
             }
         } else {
-            let fields = self.d.get("aperio").filter(|a| a.is_object()).map(pairs_of);
+            let fields = self.structures().and_then(|s| s.aperio.as_ref()).map(|a| a.0.clone());
             let mpp = fields.as_ref().and_then(|f| get(f, "MPP")).and_then(|v| xml::decimal_value(v, true));
             if let Some(mpp) = mpp {
                 sizes.insert('x', mpp);
@@ -1114,14 +1150,13 @@ impl Src<'_> {
         }
         // a Micro-Manager summary's sizes, in place of the resolution tags'
         if let Some(m) = &mm {
-            let positive = |k: &str| m.summary[k].as_f64().map(f64::abs).filter(|v| *v > 0.0);
-            if let Some(v) = positive("PixelSize_um") {
+            if let Some(v) = m.pixel_size_um {
                 for a in ['x', 'y'] {
                     sizes.insert(a, v);
                     units.insert(a, "micrometer".into());
                 }
             }
-            if let Some(v) = positive("z-step_um") {
+            if let Some(v) = m.z_step_um {
                 sizes.insert('z', v);
                 units.insert('z', "micrometer".into());
             }
@@ -1187,7 +1222,7 @@ impl Src<'_> {
                 "plane": o.plane.as_ref().map(|p| p.iter().map(|(k, v)| (k.clone(), J::String(v.clone()))).collect::<serde_json::Map<_, _>>()),
                 "channels": o.channels.iter().map(|c| json!({"name": get(c, "Name"), "color": get(c, "Color")})).collect::<Vec<_>>(),
             })).or(mm.as_ref().map(|m| json!({
-                "channels": m.summary["ChNames"].as_array().into_iter().flatten().take(MAX_OMERO as usize).map(|n| json!({"name": n})).collect::<Vec<_>>(),
+                "channels": m.channel_names.iter().map(|n| json!({"name": n})).collect::<Vec<_>>(),
             }))),
             "micromanager": mm.as_ref().map(|m| &m.summary),
             "imagej": imagej.as_ref().map(|ij| json!({"images": ij.images, "frames": ij.sizes.0, "channels": ij.sizes.1, "slices": ij.sizes.2, "one_ifd": ij.plane_bytes.is_some()})),
@@ -1225,8 +1260,9 @@ impl Src<'_> {
         let imagej_planes = self.imagej().filter(|ij| ij.plane_bytes.is_some()).map(|ij| {
             let i0 = self.chain[0];
             let mut structs: Vec<(Option<u32>, Option<u32>)> = vec![(self.ifds[i0].strips, Some(self.ifds[i0].el))];
-            for p in self.d["imagej"]["planes"].as_array().into_iter().flatten() {
-                structs.push((p["strips"].as_u64().map(|x| x as u32), p["element"].as_u64().map(|x| x as u32)));
+            let planes = self.structures().and_then(|s| s.imagej.as_ref()).and_then(|ij| ij.planes.as_ref());
+            for p in planes.into_iter().flatten() {
+                structs.push((Some(p.strips), Some(p.element)));
             }
             let (frames, channels, slices) = ij.sizes;
             let mut planes = Vec::new();
@@ -1277,7 +1313,7 @@ impl Src<'_> {
     /// each index map's entries, of this file and of each other file that has one. The parser
     /// found the files.
     fn mm_stack(&self, m: &Mm) -> Got<MmStack> {
-        let mut files: Vec<(usize, Mm, Vec<u64>)> = vec![(0, m.clone(), self.chain.iter().map(|&k| self.ifds[k].offset).collect())];
+        let mut files: Vec<(usize, &Mm, Vec<u64>)> = vec![(0, m, self.chain.iter().map(|&k| self.ifds[k].offset).collect())];
         for (k, (_, s)) in self.siblings.iter().enumerate() {
             if let Some(o) = s.micromanager() {
                 files.push((k + 1, o, s.chain.iter().map(|&i| s.ifds[i].offset).collect()));
@@ -1875,11 +1911,7 @@ impl Src<'_> {
         let loaded = self.load(&self.chain, false, true)?;
         let mut vals: HashMap<usize, Vals> = self.chain.iter().copied().zip(loaded).collect();
         // each IFD's QPI description, as the parser read it
-        let desc = |k: usize| -> Option<Qpi> {
-            let q = self.ifds[k].d.get("qpi").filter(|q| q.is_object())?;
-            let text = |n: &str| q[n].as_str().map(str::to_string);
-            Some(Qpi { image_type: text("image_type"), name: text("name"), color: text("color"), slide_id: text("slide_id") })
-        };
+        let desc = |k: usize| -> Option<Qpi> { self.ifds[k].qpi().cloned() };
         let kinds: Vec<Option<Qpi>> = self.chain.iter().map(|&k| desc(k)).collect();
         let is = |q: &Option<Qpi>, t: &str| q.as_ref().is_some_and(|q| q.is(t));
         let n = kinds.iter().take_while(|q| is(q, "FullResolution")).count();

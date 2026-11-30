@@ -9,6 +9,7 @@
 use super::tiled::{self, MAX_NAME};
 use super::{arr, n, strs, window, Copied};
 use crate::ir::Ir;
+use crate::formats::tiff::description::Description;
 use crate::formats::tiff::plan::plan;
 use crate::out::{omero_channel, omero_json, root_json, sample_channels, type_window, Out};
 use serde_json::{json, Value as J};
@@ -85,7 +86,7 @@ fn samples(planned: &J) -> Vec<window::Sample> {
 
 /// The source's ranges the windows sample (`samples`): their chunks' bytes, which the run
 /// reads after the parser.
-pub fn reads(ir: &Ir, description: &J) -> crate::error::Res<Vec<(u64, u64)>> {
+pub fn reads(ir: &Ir, description: &Description) -> crate::error::Res<Vec<(u64, u64)>> {
     let planned = &plan("qptiff", description)?;
     tiled::reads(ir, planned, &samples(planned), arrays)
 }
@@ -125,7 +126,7 @@ fn arrays(ir: &Ir, planned: &J, url: &str, only: Option<usize>) -> crate::error:
 
 /// The QPTIFF image: one array per level, its chunks the tiles or strips of each channel.
 /// `copied` holds the bytes of the chunks the windows sample (`reads`).
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+pub fn project(ir: &Ir, description: &Description, url: &str, copied: &Copied) -> crate::error::Res<Out> {
     let planned = &plan("qptiff", description)?;
     let channels = arr(&planned["channels"]);
     let axes = strs(&planned["axes"]);

@@ -27,7 +27,7 @@ fn values(ir: &Ir, f: &J) -> Option<Vec<u64>> {
     Some(tag_values(ir, v, typ, f["high"].as_u64().map(|h| h as u32)))
 }
 
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
+pub fn project(ir: &Ir, description: &crate::formats::tiff::description::Description, url: &str) -> crate::error::Res<Out> {
     let planned = &crate::formats::tiff::plan::plan("ndpi", description)?;
     let axes = strs(&planned["axes"]);
     let (data_type, samples) = (planned["data_type"].as_str().unwrap_or("uint8"), n(&planned["samples"]));
