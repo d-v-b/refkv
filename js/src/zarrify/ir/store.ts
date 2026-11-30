@@ -37,7 +37,8 @@ function rejection(w: IrExports, r: number, format: StoreProfile): Error {
  * `options.concurrency` (default `store.concurrency`) at a time. A store the core refuses is a
  * StoreError naming the format (or, for one of the output's checks, the profile the run
  * decided: OME-Zarr's for a Zarr v2 store whose root declares OME-NGFF 0.4); an object that
- * cannot be read, its own error.
+ * cannot be read, its own error. The result's `profile` is the profile the run decided: the
+ * format's own, or one of its family's.
  * @param options.scope the keys of the input's scope (spec/zarrify.md §1.9
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>, Scope;
  * `scopeKeys` in vsi.ts): the run asks `store` to probe no key outside it. */
@@ -45,7 +46,7 @@ export async function zarrifyStoreIr(
   format: StoreFormat,
   store: Store,
   options: { concurrency?: number; checksums?: boolean; scope?: string[] } = {},
-): Promise<ArchiveDesc & { summary: Record<string, unknown> }> {
+): Promise<ArchiveDesc & { profile: StoreProfile; summary: Record<string, unknown> }> {
   const w = await ir();
   // documents read ahead (choosing the profile does): the run takes those read, and reads the
   // rest itself, so that at most `concurrency` reads are in flight
@@ -93,8 +94,7 @@ export async function zarrifyStoreIr(
     }
     // the output's checks are the decided profile's (OME-Zarr's for a Zarr v2 store whose root
     // declares OME-NGFF 0.4), which its rejection names
-    const said = text(out(w, Number(w.vz_store_profile(p))));
-    const decided: StoreProfile = said === "ome-zarr" || said === format ? said : format;
+    const decided: StoreProfile = text(out(w, Number(w.vz_store_profile(p))));
     live = false; // vz_store_output consumes the run
     const u = utf8.encode(store.url);
     // bit 0: the ranges will carry checksums, which the core's seal measures
@@ -102,7 +102,11 @@ export async function zarrifyStoreIr(
     const n = Number(w.vz_store_output(p, put(w, u), u.length, flags));
     if (n < 0) throw rejection(w, n, decided);
     const raw = decodeRaw(out(w, n));
-    return { ...storeDesc(raw, new Map(listing)), summary: { ...raw.summary, listingRequests: store.requests } };
+    return {
+      ...storeDesc(raw, new Map(listing)),
+      profile: decided,
+      summary: { ...raw.summary, listingRequests: store.requests },
+    };
   } finally {
     if (live) w.vz_store_free(p);
   }

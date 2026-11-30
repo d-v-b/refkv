@@ -362,24 +362,10 @@ impl Store {
         }
     }
 
-    /// The store profile the root keys select (spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>).
+    /// The store profile the keys select (spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>):
+    /// the core's rule, from the registry's `store_run.root_keys`.
     pub fn choose_profile(&self) -> Result<&'static str, Fail> {
-        let o = &self.listing().objects;
-        if o.contains_key(".zarray") || o.contains_key(".zgroup") {
-            Ok("zarr2")
-        } else if o.contains_key("attributes.json") {
-            Ok("n5")
-        } else if o.contains_key("manifest.safe") {
-            Ok("safe")
-        } else if o.contains_key("info") {
-            Ok("precomputed")
-        } else if o.contains_key("zarr.json") {
-            Ok("zarr3")
-        } else if o.keys().any(|k| k.ends_with(".safetensors")) {
-            Ok("safetensors")
-        } else {
-            rejected("not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer precomputed or safetensors store: the root has no zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in .safetensors")
-        }
+        refkv_ir::host::choose_profile(self.listing().objects.keys().map(String::as_str)).or_else(|e| rejected(e.to_string()))
     }
 
     /// One request of a run: the object `key`, whole when its one span is all of it.
@@ -403,39 +389,30 @@ fn drive(run: &mut StoreRun, store: &Store, workers: usize) -> Result<(), Fail> 
     Ok(())
 }
 
-/// The output of the listed store parsed by the core's store format `fmt`, the keys its listing
-/// ignores given to the run, its objects read at most the store's workers at a time, and the
-/// summary's `listingRequests` the store's requests; sealed for ranges that carry checksums when
-/// `checksums`.
-pub fn run_store(store: &Store, fmt: &str, checksums: bool) -> Result<refkv_ir::out::Out, Fail> {
+/// (profile, output) of the listed store parsed by the core's store format `fmt`, the keys its
+/// listing ignores given to the run, its objects read at most the store's workers at a time, and
+/// the summary's `listingRequests` the store's requests; sealed for ranges that carry checksums
+/// when `checksums`. The profile is the one the run decided: the format's own, or one of its
+/// family's (a Zarr v2 store whose root declares OME-NGFF 0.4 is OME-Zarr's).
+pub fn run_store(store: &Store, fmt: &str, checksums: bool) -> Result<(String, refkv_ir::out::Out), Fail> {
     let l = store.listing();
     let workers = l.workers.max(1);
     let format = StoreFormat::from_name(fmt).ok_or_else(|| Fail::Other(format!("no store format {fmt:?}")))?;
     let mut run = StoreRun::new(format, l.sorted.clone(), workers).map_err(Fail::from)?;
     run.ignore(l.ignored.clone(), l.folders.clone()).map_err(Fail::from)?;
     drive(&mut run, store, workers)?;
+    let profile = run.profile().to_string();
     let mut out = run.into_output(&l.url, checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
         m.insert("listingRequests".into(), l.requests.into());
     }
-    Ok(out)
+    Ok((profile, out))
 }
 
-/// (format, output) of the store at `location`: the profile its root keys select, run by the core
-/// (`run_store`).
+/// (profile, output) of the store at `location`: the profile its keys select, run by the core
+/// (`run_store`), which decides the profile.
 pub fn zarrify_store(store: &Store, checksums: bool) -> Result<(String, refkv_ir::out::Out), Fail> {
-    let fmt = store.choose_profile()?;
-    let out = run_store(store, match fmt {
-        "zarr3" => "zarr3",
-        "n5" => "n5",
-        "safe" => "safe",
-        "safetensors" => "safetensors",
-        "precomputed" => "precomputed",
-        _ => "zarr2",
-    }, checksums)?;
-    // a Zarr v2 store the core found to be OME-Zarr's says so in its summary
-    let fmt = if fmt == "zarr2" { out.summary["format"].as_str().unwrap_or(fmt).to_string() } else { fmt.to_string() };
-    Ok((fmt, out))
+    run_store(store, store.choose_profile()?, checksums)
 }
 
 /// The location an input names (`host::input`): a URL, as it is; or a local path, a `file:` URL's

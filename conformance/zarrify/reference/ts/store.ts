@@ -42,7 +42,8 @@ async function virtualizeStoreProfile(
     if (chosen === "safetensors") throw new StoreError("the frozen reference reads no store of safetensors files");
     if (chosen === "precomputed") throw new StoreError("the frozen reference reads no Neuroglancer precomputed store");
     if (chosen === "safe") return { format: "safe", ...(await virtualizeSafeStore(store)) };
-    let format: "n5" | "zarr2" | "ome-zarr" = chosen;
+    // the shipped chooser gives a profile name; the ones left are these
+    let format = chosen as "n5" | "zarr2" | "ome-zarr";
     if (format === "zarr2" && (await declares04(store))) format = "ome-zarr";
     const result = format === "n5"
       ? await virtualizeN5(store)

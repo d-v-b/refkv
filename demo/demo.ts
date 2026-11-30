@@ -11,6 +11,7 @@ import {
 } from "../js/src/client.ts";
 import { openArchive } from "../js/src/phkv.ts";
 import { type ArchiveFormat, ERROR_HEADER, WORKER_HEADER } from "../js/src/server.ts";
+import { REGISTRY } from "../js/src/zarrify/profiles.ts";
 import { sampleRanges, tooNarrow, usableWindow } from "./contrast.ts";
 import { pythonScript, stem } from "./python.ts";
 
@@ -392,8 +393,9 @@ const showable = (meta: ArrayMeta) =>
     (meta.data_type === "float64" && meta.codecs.some((c: { name: string }) => FLOAT64_CODECS.includes(c.name)))) &&
   codecNames(meta.codecs).every((n) => DECODED_CODECS.includes(n));
 
-/** The profiles whose archives hold audio samples, which the page lists but does not show. */
-const AUDIO = ["mp3", "flac"];
+/** The profiles whose archives hold audio samples, which the page lists but does not show: the
+ * registry's profiles whose `media` is audio. */
+const AUDIO = REGISTRY.filter((e) => e.media === "audio").map((e) => e.name);
 
 /** The sample entries of the video tracks the fork's `refkv.stream` codec decodes. */
 const DECODED_VIDEO = ["avc1", "hvc1", "hev1", "av01", "vp09"];

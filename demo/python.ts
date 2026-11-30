@@ -2,8 +2,11 @@
 // (https://peps.python.org/pep-0723/) that builds the same Zarr hierarchy with refkv and
 // opens it with zarr-python. `uv run` reads its dependencies from the header.
 
-/** The profiles whose arrays the refkv.stream codec decodes, which needs refkv's media extra. */
-const MEDIA = ["mp3", "flac", "mp4", "h5j"];
+import { REGISTRY } from "../js/src/zarrify/profiles.ts";
+
+/** The profiles whose arrays the refkv.stream codec decodes, which needs refkv's media extra: the
+ * registry's profiles with a `media`. */
+const MEDIA = REGISTRY.filter((e) => e.media !== null).map((e) => e.name);
 
 /**
  * A name for the input's files: the last segment of its URL path that is not `content`

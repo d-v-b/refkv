@@ -219,14 +219,9 @@ async function zarrifyStoreProfile(
   const options = { checksums };
   try {
     const chosen = chooseProfile(store);
-    if (chosen === "safe") return { format: "safe", ...(await zarrifyStoreIr("safe", store, options)) };
-    if (chosen === "safetensors") return { format: "safetensors", ...(await zarrifyStoreIr("safetensors", store, options)) };
-    if (chosen === "zarr3") return { format: "zarr3", ...(await zarrifyStoreIr("zarr3", store, options)) };
-    if (chosen === "n5") return { format: "n5", ...(await zarrifyStoreIr("n5", store, options)) };
-    if (chosen === "precomputed") return { format: "precomputed", ...(await zarrifyStoreIr("precomputed", store, options)) };
-    // the core decides between Zarr v2 and OME-Zarr 0.4 (its summary's `format`)
-    const desc = await zarrifyStoreIr("zarr2", store, options);
-    return { format: desc.summary.format === "ome-zarr" ? "ome-zarr" : "zarr2", ...desc };
+    // the core decides the profile, the chosen one or one of its family's (Zarr v2 or OME-Zarr 0.4)
+    const { profile, ...desc } = await zarrifyStoreIr(chosen, store, options);
+    return { format: profile, ...desc };
   } finally {
     closeStore(store);
   }

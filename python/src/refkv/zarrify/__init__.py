@@ -93,7 +93,7 @@ from refkv.ir.output import Output
 from refkv.ir.planner import Transport, open_transport
 from refkv.ir.store import StoreIrOutput, StoreParse, parse_store_async
 from refkv.policy import Policy, range_crc32c
-from refkv.profiles import BESIDE, CASE, ON_DEMAND
+from refkv.profiles import BESIDE, CASE, ON_DEMAND, STORE_RUN
 from refkv.reader import Registry, Resolver
 from refkv.refstore import ReferenceStore
 from refkv.uri import file_path
@@ -224,14 +224,13 @@ async def _parse_store_async(location: str, url: str | None = None, *, max_objec
     try:
         if named is None:
             _no_store_layouts(layouts, fmt)  # a named profile's were checked before the store was listed
-        # the core's store formats: N5, a SAFE directory, and Zarr v2, which the core decides is
-        # OME-Zarr 0.4's or not (the run's profile)
-        parsed = await parse_store_async(store, {"ome-zarr": "zarr2"}.get(fmt, fmt), chunking=chunking)
-        if fmt in ("zarr2", "ome-zarr"):
-            if named == "ome-zarr" and parsed.profile != "ome-zarr":
-                raise Rejected("not an OME-Zarr 0.4 store: the Zarr v2 store format found no OME-NGFF 0.4 "
-                               "image, plate or bioformats2raw layout at its root")
-            fmt = parsed.profile
+        # the core's store format that runs the profile (`STORE_RUN`), which decides the profile:
+        # its own, or one of its family's (a Zarr v2 store is OME-Zarr 0.4's or not)
+        parsed = await parse_store_async(store, STORE_RUN.get(fmt, fmt), chunking=chunking)
+        if named == "ome-zarr" and parsed.profile != "ome-zarr":
+            raise Rejected("not an OME-Zarr 0.4 store: the Zarr v2 store format found no OME-NGFF 0.4 "
+                           "image, plate or bioformats2raw layout at its root")
+        fmt = parsed.profile
     finally:
         store.close()
     return _Parse(fmt, parsed, _store_output(parsed, store, checksums), store.close)

@@ -61,6 +61,7 @@ Rust core it would have to build).
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import json
 import re
@@ -254,6 +255,94 @@ def classes_module(entries: list[dict]) -> str:
 # the files written whole
 FILES = {"python/src/refkv/zarrify/profile_classes.py": classes_module}
 
+PYTHON_SRC = ROOT / "python" / "src"
+PYPROJECT = "python/pyproject.toml"
+
+
+def _module(path: Path) -> str:
+    """The dotted name of the Python module at `path`, under python/src."""
+    parts = path.relative_to(PYTHON_SRC).with_suffix("").parts
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def _constant(node: ast.expr) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _class_constants(cls: ast.ClassDef, member: str) -> list[str]:
+    """The string constants a class body assigns to `member` (`name = "…"`, `name: T = "…"`)."""
+    out = []
+    for s in cls.body:
+        target, value = ((s.targets[0], s.value) if isinstance(s, ast.Assign) and len(s.targets) == 1
+                         else (s.target, s.value) if isinstance(s, ast.AnnAssign) else (None, None))
+        if isinstance(target, ast.Name) and target.id == member and value is not None and _constant(value):
+            out.append(_constant(value))
+    return out
+
+
+def codec_entry_points() -> list[tuple[str, str]]:
+    """(name, object) of each codec of refkv.zarr.codecs: a module-level `register_codec("<name>",
+    <Class>)` in each module that does not start with `_` (the package's docstring)."""
+    out = []
+    for path in sorted((PYTHON_SRC / "refkv" / "zarr" / "codecs").glob("[!_]*.py")):
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
+            if (call is not None and isinstance(call.func, ast.Name) and call.func.id == "register_codec"
+                    and len(call.args) == 2 and _constant(call.args[0]) and isinstance(call.args[1], ast.Name)):
+                out.append((_constant(call.args[0]), f"{_module(path)}:{call.args[1].id}"))
+    return out
+
+
+def data_type_entry_points() -> list[tuple[str, str]]:
+    """(name, object) of each data type of refkv.zarr.dtypes: a class with a `_zarr_v3_name`."""
+    path = PYTHON_SRC / "refkv" / "zarr" / "dtypes.py"
+    return [(name, f"{_module(path)}:{node.name}") for node in ast.parse(path.read_text(encoding="utf-8")).body
+            if isinstance(node, ast.ClassDef) for name in _class_constants(node, "_zarr_v3_name")]
+
+
+def layout_entry_points() -> list[tuple[str, str]]:
+    """(name, object) of each layout refkv ships, in refkv.zarrify.layouts and below: a top-level
+    class with a `name` and a `write` method (spec/layout.md's plugin)."""
+    out = []
+    for path in sorted((PYTHON_SRC / "refkv" / "zarrify" / "layouts").rglob("*.py")):
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.ClassDef) and any(
+                    isinstance(s, ast.FunctionDef) and s.name == "write" for s in node.body):
+                out += [(name, f"{_module(path)}:{node.name}") for name in _class_constants(node, "name")]
+    return out
+
+
+# Each entry-point group of python/pyproject.toml this writes, and where its entries are found:
+# zarr loads a codec or data type by name through its entry point, and refkv a layout plugin, so each
+# module that defines one has one, and maturin cannot generate them (#459, §3.6).
+ENTRY_POINTS = {
+    "zarr.codecs": ("src/refkv/zarr/codecs/", codec_entry_points),
+    "zarr.data_type": ("src/refkv/zarr/dtypes.py", data_type_entry_points),
+    "refkv.layouts": ("src/refkv/zarrify/layouts/", layout_entry_points),
+}
+
+
+def _toml_key(name: str) -> str:
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
+
+
+def pyproject(text: str) -> str:
+    """python/pyproject.toml's `text` with each table of ENTRY_POINTS written from its modules: the
+    lines from the table's header to the next blank line."""
+    lines = text.split("\n")
+    for group, (where, found) in ENTRY_POINTS.items():
+        header = f'[project.entry-points."{group}"]'
+        if header not in lines:
+            raise ValueError(f"{PYPROJECT}: no table {header}")
+        start = lines.index(header) + 1
+        end = lines.index("", start) if "" in lines[start:] else len(lines)
+        entries = sorted(found())
+        if len({n for n, _ in entries}) != len(entries):
+            raise ValueError(f"{group}: two entry points share a name")
+        lines[start:end] = [f"# written by spec/tools/profiles.py (`just profiles`) from {where}: edit those, not this",
+                            *(f"{_toml_key(n)} = {json.dumps(o)}" for n, o in entries)]
+    return "\n".join(lines)
+
 
 def copies() -> dict[Path, str]:
     """The Rust core's copies of the registry's files: each file's path and content."""
@@ -261,8 +350,11 @@ def copies() -> dict[Path, str]:
 
 
 def derived(entries: list[dict]) -> dict[str, str]:
-    """Each derived file's path and content: the files written whole."""
-    return {path: make(entries) for path, make in FILES.items()}
+    """Each derived file's path and content: the files written whole, and python/pyproject.toml
+    with its entry points written."""
+    out = {path: make(entries) for path, make in FILES.items()}
+    out[PYPROJECT] = pyproject((ROOT / PYPROJECT).read_text(encoding="utf-8"))
+    return out
 
 
 def stale() -> list[str]:
@@ -383,7 +475,7 @@ def main(argv: list[str]) -> int:
         # unchanged files keep their times, so that nothing rebuilds for them
         if not p.is_file() or p.read_text(encoding="utf-8") != text:
             p.write_text(text, encoding="utf-8")
-    print(f"wrote {len(FILES)} derived files and {len(copies())} copies from {len(entries)} entries")
+    print(f"wrote {len(FILES) + 1} derived files and {len(copies())} copies from {len(entries)} entries")
     return 0
 
 

@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from refkv import _core
 from refkv._narrow import JSON, mapping, sequence, string
 
-__all__ = ["BESIDE", "CASE", "ON_DEMAND", "REGISTRY"]
+__all__ = ["BESIDE", "CASE", "ON_DEMAND", "REGISTRY", "STORE_RUN"]
 
 REGISTRY: tuple[Mapping[str, JSON], ...] = tuple(
     mapping(e, "registry entry") for e in sequence(json.loads(_core.registry()), "registry"))
@@ -32,3 +32,18 @@ BESIDE: dict[str, tuple[str, str]] = {
 ON_DEMAND = frozenset(name for name, (_, run) in _BESIDE.items() if run["form"] == "on_demand")
 # Those whose writers name files in another case than they have (the same section's **Case**).
 CASE = frozenset(name for name, (_, run) in _BESIDE.items() if run.get("case") is True)
+
+
+def _listed(e: Mapping[str, JSON]) -> bool:
+    run = e["store_run"]
+    return run is not None and mapping(run, "store run")["form"] == "listed"
+
+
+_LISTED = {string(e["name"], "name") for e in REGISTRY if _listed(e)}
+# The store format of the core that runs each store profile: its own listed store run, or, for a
+# profile of a family that no keys choose (OME-Zarr), the run of the profile whose reading chooses
+# it (Zarr v2's), which decides between them (the registry's `chosen_by`).
+STORE_RUN: dict[str, str] = {
+    name: name if name in _LISTED else string(e["chosen_by"], "chosen_by")
+    for e in REGISTRY
+    if (name := string(e["name"], "name")) in _LISTED or e["chosen_by"] in _LISTED}

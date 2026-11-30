@@ -154,3 +154,27 @@ def test_a_declaration_without_its_cmo_is_an_error():
     moved = texts["spec/zarrify/tiff.md"].replace("## 1. Declaration\n", "## 1. Declaration\n\n## 2. Moved\n", 1)
     assert profiles.cmo_errors([e], {"spec/zarrify/tiff.md": moved}) == [
         "spec/zarrify/tiff.md: its declaration (section 1) does not show its CMO"]
+
+
+def test_the_entry_points_are_the_modules():
+    """python/pyproject.toml's entry-point tables name every codec, data type and layout the
+    modules define, and nothing else."""
+    text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
+    for group, (_, found) in profiles.ENTRY_POINTS.items():
+        table = text.split(f'[project.entry-points."{group}"]\n', 1)[1].split("\n\n", 1)[0]
+        written = {line.split(" = ")[0].strip('"') for line in table.splitlines() if not line.startswith("#")}
+        assert written == {n for n, _ in found()} != set(), group
+
+
+def test_an_entry_point_table_that_is_missing_is_an_error():
+    text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8").replace('[project.entry-points."zarr.codecs"]', "")
+    with pytest.raises(ValueError, match="no table"):
+        profiles.pyproject(text)
+
+
+def test_two_entry_points_of_one_name_are_an_error(monkeypatch):
+    text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
+    twice = {**profiles.ENTRY_POINTS, "zarr.codecs": ("x", lambda: [("a", "m:A"), ("a", "m:B")])}
+    monkeypatch.setattr(profiles, "ENTRY_POINTS", twice)
+    with pytest.raises(ValueError, match="share a name"):
+        profiles.pyproject(text)
