@@ -20,6 +20,7 @@ def test_stage_copies_every_entry_and_nothing_else(tmp_path, monkeypatch):
         (source / name / "profile.json").write_text(f'{{"name": "{name}"}}', encoding="utf-8")
     (source / "mrc" / "notes.md").write_text("not the registry", encoding="utf-8")
     (staged / "gone").mkdir(parents=True)  # a format removed since the last stage
+    (staged / "gone" / "profile.json").write_text('{"name": "gone"}', encoding="utf-8")
     monkeypatch.setattr(registry, "REGISTRY", source)
     monkeypatch.setattr(registry, "STAGED", staged)
     assert registry.stage() == 2
