@@ -526,9 +526,9 @@ reaches:
 - `rust/refkv-ir/src/<codec>.rs` and its `pub mod`;
 - the bindings in `rust/refkv-python/src/lib.rs` and
   `python/src/refkv/_core.pyi`;
-- `python/src/refkv/zarr/codecs/<codec>.py`, and its `zarr.codecs` entry point
-  in `python/pyproject.toml` (`python/tests/check_base_install.py` fails when a
-  module of `refkv/zarr/codecs/` has none);
+- `python/src/refkv/zarr/codecs/<codec>.py`, which registers it
+  (`register_codec("<name>", <Class>)`); `just profiles` writes its `zarr.codecs` entry point
+  in `python/pyproject.toml` from that call, and `just sections` fails until it is written;
 - the wasm export, for the browser;
 - a section in the profile's own document, as
   [precomputed §6](../spec/zarrify/precomputed.md#6-the-codec-refkvprecomputed) is, or, for a
@@ -575,8 +575,8 @@ data type reaches that zarr-python lacks:
 - the profile's document, which names the type, or defines it when it is refkv's own;
 - the `types` table of `rust/refkv-ir/schema/<p>.json`, which the parser checks;
 - a `ZDType` in `python/src/refkv/zarr/dtypes.py`, listed in its `DATA_TYPES`;
-- its `zarr.data_type` entry point in `python/pyproject.toml`, with any library it
-  needs in the `zarr` extra;
+- its `zarr.data_type` entry point in `python/pyproject.toml`, which `just profiles` writes from
+  the class's `_zarr_v3_name`, and any library it needs in the `zarr` extra;
 - `python/tests/test_zarr_dtypes.py`, and `python/tests/check_base_install.py`,
   which reads each entry point's type on a clean install.
 
@@ -612,16 +612,13 @@ ranges; or **referenced** whole. Whatever it is in the IR, an object that no oth
 entry of the output references whole goes under `refkv_source/objects/`
 ([conventions §8](../spec/conventions.md#8-the-sources-bytes)).
 
-The hosts register it by hand:
+The hosts choose it by its `root_keys`, through the core's rule (`refkv_ir::host::choose_profile`,
+which the CLI, Python and the browser call), and run it by name. By hand:
 
 - a row in the table of root keys in
-  [zarrify §1.4](../spec/zarrify.md#14-store-inputs), and its test in all three
-  choosers, with one rejection message: `choose_profile` in
-  `python/src/refkv/host/stores.py`, `chooseProfile` in
-  `js/src/zarrify/store.ts`, and `choose_profile` in `rust/refkv-cli/src/store.rs`.
-  The message changes the reject tables' entries of the other store profiles;
-- its dispatch: `zarrifyStoreProfile` in `js/src/zarrify/index.ts`, and `zarrify_store`
-  in `rust/refkv-cli/src/store.rs`;
+  [zarrify §1.4](../spec/zarrify.md#14-store-inputs), and the keys in the rejection message
+  `NOT_CHOSEN` (`rust/refkv-ir/src/store.rs`), which changes the reject tables' entries of the
+  other store profiles;
 - the usage text: `STORES` in `python/src/refkv/zarrify/__main__.py`, and
   `rust/refkv-cli/src/main.rs`;
 - `conformance/zarrify/reference/ts/store.ts`, which uses the shipped chooser, so must

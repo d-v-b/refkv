@@ -80,6 +80,14 @@ pub const ATTEMPTS: u32 = 5;
 pub const REDIRECTS: [u16; 5] = [301, 302, 303, 307, 308];
 pub const MAX_REDIRECTS: u32 = 5;
 
+/// The store profile a store's keys choose (spec/zarrify.md §1.4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), by the registry's
+/// `store_run.root_keys` (`StoreFormat::choose`), or Rejected. A Zarr v2 store's run finds out
+/// whether it is OME-Zarr's.
+pub fn choose_profile<'a>(keys: impl IntoIterator<Item = &'a str>) -> Result<&'static str, Fail> {
+    crate::store::StoreFormat::choose(keys).map(|f| f.name()).map_or_else(|| rejected(crate::store::NOT_CHOSEN), Ok)
+}
+
 /// The hosts' defaults, as JSON (the rule `defaults`).
 pub fn defaults() -> J {
     json!({
@@ -206,6 +214,7 @@ pub fn call(name: &str, p: &J) -> Option<Result<J, Fail>> {
             Ok(json!([d, k]))
         })(),
         "scope_keys" => (|| Ok(scope_keys(s(p, "location")?, &strings(p, "scope")?)?.map_or(J::Null, |k| json!(k))))(),
+        "choose_profile" => strings(p, "keys").and_then(|k| choose_profile(k.iter().map(String::as_str))).map(|f| J::String(f.into())),
         "late" => (|| {
             let lazy = strings(p, "lazy")?;
             Ok(J::Array(strings(p, "keys")?.iter().map(|k| J::Bool(late(k, &lazy))).collect()))
@@ -246,6 +255,17 @@ mod tests {
         assert_eq!(ok("scope_keys", json!({"location": "https://h/a/x.vsi", "scope": ["https://h/a/"]})), J::Null);
         assert_eq!(ok("late", json!({"keys": ["zarr.json", "foozarr.json"], "lazy": ["refkv_source/"]})), json!([true, false]));
         assert_eq!(ok("defaults", json!({}))["page_size"], 65536);
+        for (keys, profile) in [
+            (json!([".zgroup", "zarr.json", "info"]), "zarr2"),
+            (json!(["zarr.json", "a/.zarray"]), "zarr3"),
+            (json!(["attributes.json", "manifest.safe", "info"]), "n5"),
+            (json!(["info", "manifest.safe"]), "safe"),
+            (json!(["info", "zarr.json"]), "precomputed"),
+            (json!(["a/b/m.safetensors", "zarr.jsonx"]), "safetensors"),
+            (json!(["zarr.json", "m.safetensors"]), "zarr3"),
+        ] {
+            assert_eq!(ok("choose_profile", json!({"keys": keys})), json!(profile));
+        }
         assert!(call("no such rule", &json!({})).is_none());
     }
 
@@ -257,6 +277,22 @@ mod tests {
     #[test]
     fn refuses_a_body_that_is_not_bytes() {
         assert!(matches!(call("parse_hub_revision", &json!({"body": "\u{100}"})), Some(Err(Fail::Bad(_)))));
+    }
+
+    #[test]
+    fn rejects_a_store_no_profile_chooses() {
+        let r = call("choose_profile", &json!({"keys": ["a/zarr.json", "a/.zgroup", "x.dcm", "info/0"]}));
+        assert_eq!(r, Some(Err(Fail::Rejected(crate::store::NOT_CHOSEN.into()))));
+    }
+
+    #[test]
+    fn the_rejection_names_every_key_that_chooses() {
+        for (_, by) in crate::store::StoreFormat::CHOSEN {
+            match by {
+                crate::store::ChosenBy::RootKeys(names) => assert!(names.iter().all(|n| crate::store::NOT_CHOSEN.contains(n))),
+                crate::store::ChosenBy::Suffix(s) => assert!(crate::store::NOT_CHOSEN.contains(&format!("ends in {s}"))),
+            }
+        }
     }
 
     #[test]

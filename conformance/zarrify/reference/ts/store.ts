@@ -7,6 +7,7 @@ import { addChecksums, type PinOptions } from "../../../../js/src/zarrify/index.
 import { declares04, virtualizeOmeZarr } from "./ome-zarr/virtualize.ts";
 import { chooseProfile, closeStore, objectUrl, openHttpStore, type Store, StoreError, storeArchive } from "./legacy.ts";
 import type { ArchiveDesc } from "../../../../js/src/writer.ts";
+import { ir } from "../../../../js/src/zarrify/ir/wasm.ts";
 import { virtualizeSafeStore } from "./safe/virtualize.ts";
 import { virtualizeN5 } from "./n5/virtualize.ts";
 import { virtualizeZarr2 } from "./zarr2/virtualize.ts";
@@ -36,12 +37,15 @@ async function virtualizeStoreProfile(
   store: Store,
 ): Promise<ArchiveDesc & { format: "n5" | "zarr2" | "ome-zarr" | "safe"; summary: object }> {
   try {
+    await ir(); // the shipped chooser is a rule of the core
     const chosen = chooseProfile(store);
     // the frozen reference has no safetensors profile (the shipped chooser, which it uses, does)
     if (chosen === "zarr3") throw new StoreError("the frozen reference reads no Zarr v3 store");
     if (chosen === "safetensors") throw new StoreError("the frozen reference reads no store of safetensors files");
     if (chosen === "precomputed") throw new StoreError("the frozen reference reads no Neuroglancer precomputed store");
     if (chosen === "safe") return { format: "safe", ...(await virtualizeSafeStore(store)) };
+    // the shipped chooser gives any store profile's name: the frozen reference reads these alone
+    if (chosen !== "n5" && chosen !== "zarr2") throw new StoreError(`the frozen reference reads no ${chosen} store`);
     let format: "n5" | "zarr2" | "ome-zarr" = chosen;
     if (format === "zarr2" && (await declares04(store))) format = "ome-zarr";
     const result = format === "n5"

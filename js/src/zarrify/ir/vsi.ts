@@ -130,7 +130,8 @@ export function vsiFiles(url: string, source: RangeSource, options: VsiOptions =
  * sources are the files some reference uses, their sizes pinned. */
 export async function zarrifyVsi(url: string, source: RangeSource, options: VsiOptions = {}, format: BesideFormat = "vsi"): Promise<ArchiveDesc & { summary: Record<string, unknown>; store: Store }> {
   const store = vsiFiles(url, source, options, format);
-  const desc = await zarrifyStoreIr(format, store, {
+  // (the run's profile is `format`: no profile is chosen by reading one read with its files)
+  const { profile: _profile, ...desc } = await zarrifyStoreIr(format, store, {
     concurrency: source.concurrency,
     checksums: options.checksums === true,
     ...(options.scope !== undefined ? { scope: options.scope } : {}),

@@ -9,6 +9,10 @@
 //! - `formats.rs`, included by run.rs: `Format`, one variant per file profile (kind `file` or
 //!   `both`), each with its module's `Profile` (`crate::run::FileProfile`), and the order in
 //!   which a file's first bytes are tested (the registry's `sniff`, ties by name);
+//! - `store_formats.rs`, included by store.rs: `StoreFormat`, one variant per profile with a
+//!   `store_run`, each with its module's store parser and projection, and `StoreFormat::CHOSEN`, the
+//!   keys that choose a store's format (the registry's `store_run.root_keys`), in their precedence
+//!   order, which the hosts' `choose_profile` reads;
 //! - `registry.rs`, included by out.rs: the registry's entries, by name;
 //! - `schemas.rs`, included by rules.rs: the source models, schema/<name>.json, by name;
 //! - `rejects_<dir>.rs`, which the integration test tests/<dir>.rs includes (`-` as `_`): a
@@ -29,11 +33,21 @@ struct Entry {
     path: PathBuf,
 }
 
-/// An entry's `store_run`: its `form`, and the named file a rejection names, its `named`.
+/// An entry's `store_run`: its `form`, the named file a rejection names, its `named`, and for a
+/// listed run the keys that choose it, its `root_keys`.
 struct StoreRun {
     form: String,
     named: Option<String>,
     case: bool,
+    root_keys: Option<RootKeys>,
+}
+
+/// A listed store run's `root_keys`: its precedence, and the keys at the root any one of which
+/// chooses it, or the suffix a key at any depth chooses it by.
+struct RootKeys {
+    precedence: i64,
+    names: Vec<String>,
+    suffix: Option<String>,
 }
 
 impl Entry {
@@ -101,7 +115,17 @@ fn store_formats(all: &[Entry]) -> String {
     for (e, run) in &runs {
         writeln!(text, "            StoreFormat::{} => {},", e.variant(), run.case).unwrap();
     }
-    text.push_str("        }\n    }\n\n    fn parser(self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn StoreParser>> {\n        match self {\n");
+    let mut chosen: Vec<(&Entry, &RootKeys)> = runs.iter().filter_map(|(e, r)| Some((*e, r.root_keys.as_ref()?))).collect();
+    chosen.sort_by_key(|(_, k)| k.precedence);
+    text.push_str("        }\n    }\n\n    /// The formats a store's keys choose (the registry's `store_run.root_keys`), in the order\n    /// they are tested: each with the keys at the root any one of which chooses it, or the\n    /// suffix of a key at any depth that does.\n    pub const CHOSEN: &'static [(StoreFormat, ChosenBy)] = &[\n");
+    for (e, k) in &chosen {
+        let by = match &k.suffix {
+            Some(s) => format!("ChosenBy::Suffix({s:?})"),
+            None => format!("ChosenBy::RootKeys(&{:?})", k.names),
+        };
+        writeln!(text, "        (StoreFormat::{}, {by}),", e.variant()).unwrap();
+    }
+    text.push_str("    ];\n\n    fn parser(self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn StoreParser>> {\n        match self {\n");
     for (e, _) in &runs {
         writeln!(text, "            StoreFormat::{} => crate::{}::store_parser(ir, objects, keys, chunking),", e.variant(), e.module()).unwrap();
     }
@@ -129,6 +153,13 @@ fn entries(dir: &Path) -> Vec<Entry> {
                 form: run["form"].as_str().unwrap_or_else(|| panic!("{name}: no store run form")).to_string(),
                 named: run.get("named").and_then(|n| n.as_str()).map(str::to_string),
                 case: run.get("case").and_then(|c| c.as_bool()).unwrap_or(false),
+                root_keys: run.get("root_keys").map(|k| RootKeys {
+                    precedence: k["precedence"].as_i64().unwrap_or_else(|| panic!("{name}: no root_keys precedence")),
+                    names: k.get("names").and_then(|n| n.as_array()).map_or_else(Vec::new, |n| {
+                        n.iter().map(|s| s.as_str().unwrap_or_else(|| panic!("{name}: a root key is a string")).to_string()).collect()
+                    }),
+                    suffix: k.get("suffix").and_then(|s| s.as_str()).map(str::to_string),
+                }),
             });
             Entry { name, title, kind, sniff, store_run, path }
         })

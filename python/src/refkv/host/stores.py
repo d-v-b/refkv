@@ -585,22 +585,13 @@ def open_store(location: str, url: str | None = None, *, max_objects: int | None
 
 
 def choose_profile(store: Store) -> str:
-    """The store profile that the root keys select (§1.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
-    if ".zarray" in store.objects or ".zgroup" in store.objects:
-        return "zarr2"
-    if "attributes.json" in store.objects:
-        return "n5"
-    if "manifest.safe" in store.objects:
-        return "safe"
-    if "info" in store.objects:
-        return "precomputed"
-    if "zarr.json" in store.objects:
-        return "zarr3"
-    if any(k.endswith(".safetensors") for k in store.objects):
-        return "safetensors"
-    if any(k.endswith(".dcm") for k in store.objects):
-        return "dicom"
-    raise Rejected("not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer precomputed or safetensors store: the root has "
-                   "no zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in "
-                   ".safetensors")
+    """The store profile that the keys select (§1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the core's rule,
+    from the registry's `store_run.root_keys`; failing that, in this binding alone, the DICOM
+    profile's store form for a store with a key that ends in `.dcm`, which the core does not run."""
+    try:
+        return string(rule("choose_profile", keys=list(store.objects)), "profile")
+    except Rejected:
+        if any(k.endswith(".dcm") for k in store.objects):
+            return "dicom"
+        raise
