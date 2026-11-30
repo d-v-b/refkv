@@ -5,8 +5,8 @@ import asyncio
 import sys
 import threading
 import time
-from pathlib import Path
 
+import paths
 import pytest
 
 from refkv import _sync
@@ -14,16 +14,15 @@ from refkv.ir import planner
 from refkv.policy import Policy
 from refkv.zarrify import NOT_SUPPORTED, Rejected, zarrify, zarrify_async, zarrify_store, zarrify_store_async
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
 LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the fixtures on 127.0.0.1
 
 
 @pytest.fixture(scope="module")
 def proxy(tmp_path_factory):
-    return Proxy(FIXTURES, tmp_path_factory.mktemp("cache"))
+    return Proxy(paths.FIXTURES, tmp_path_factory.mktemp("cache"))
 
 
 # (fixture, how it is read): files through the Rust core's read planner (a TIFF, NIfTI, ND2, an
@@ -56,7 +55,7 @@ def test_zarrify_async_gives_zarrify_s_store(proxy, tmp_path, name, how, checksu
     `zarrify` gives: the same info, and the same archive saved, byte for byte."""
     url = None
     policy = LOOPBACK if how in ("http", "http store") else None
-    location = {"file": str(FIXTURES / name), "dir": str(FIXTURES / name),
+    location = {"file": str(paths.fixture(name)), "dir": str(paths.fixture(name)),
                 "http": proxy.local(name), "http store": proxy.local_store(name)}[how]
     if how == "dir":
         url = "https://data.test/store/"
@@ -90,13 +89,13 @@ def test_zarrify_async_calls_run_concurrently_on_one_loop(monkeypatch):
     monkeypatch.setattr(planner.FileTransport, "fetch", slow)
 
     async def main():
-        return await asyncio.gather(*(zarrify_async(str(FIXTURES / n)) for n in names))
+        return await asyncio.gather(*(zarrify_async(str(paths.fixture(n))) for n in names))
 
     stores = asyncio.run(main())
     assert len({r[0] for r in reads}) == len(names)  # every input read
     assert any(a[0] != b[0] and a[1] < b[2] and b[1] < a[2] for a in reads for b in reads)
     for n, store in zip(names, stores, strict=True):
-        assert store.info == zarrify(str(FIXTURES / n)).info
+        assert store.info == zarrify(str(paths.fixture(n))).info
 
 
 def test_zarrify_async_rejects_what_zarrify_rejects(tmp_path):
@@ -115,7 +114,7 @@ def test_zarrify_on_refkv_s_own_loop_raises():
     the loop it waits on: it raises `refkv._sync.run`'s RuntimeError instead."""
 
     async def blocking_inside():
-        return zarrify(str(FIXTURES / "nifti" / "nifti_block_x_split.nii"))
+        return zarrify(str(paths.of("nifti").fixtures / "nifti_block_x_split.nii"))
 
     with pytest.raises(RuntimeError, match="refkv's own event loop"):
         _sync.run(blocking_inside())

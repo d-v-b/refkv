@@ -63,9 +63,11 @@ from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
 BLOCK = 1 << 16
 UA = "refkv-zarrify-harness"
-ROOT = Path(__file__).resolve().parents[2]
 HUB = "https://huggingface.co"
 FIXTURES_REPO = ("models", "f", "fixtures")
 FIXTURES_COMMIT = hashlib.sha1(b"refkv fixtures").hexdigest()  # noqa: S324 (a name, not a digest of anything)
@@ -73,7 +75,7 @@ FIXTURES_COMMIT = hashlib.sha1(b"refkv fixtures").hexdigest()  # noqa: S324 (a n
 
 def _store_api():
     """refkv.host, imported from the source tree (the proxy runs without the package)."""
-    sys.path.insert(0, str(ROOT / "python" / "src"))
+    sys.path.insert(0, str(paths.PYTHON_SRC))
     from refkv import host as store  # noqa: PLC0415 (the source tree, on the path above)
 
     return store

@@ -38,15 +38,15 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import pytest
 import tifffile
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
-VSI = FIXTURES / "vsi"
+VSI = paths.of("vsi").fixtures
 FILES = sorted(p for p in VSI.glob("*.vsi") if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "vsi" / "description.json").read_text())
+SCHEMA = json.loads(paths.of("vsi").description.read_text())
 # the IFD tags the profile reads (spec/zarrify/vsi.md §9.6
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>)
 TAGS = {256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 322, 323, 324, 325, 339, 347, 34665}

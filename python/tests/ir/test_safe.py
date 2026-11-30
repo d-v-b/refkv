@@ -4,8 +4,8 @@ file run. Equivalence with the frozen reference is compare.py's; the IR and ever
 rust/refkv-core/tests/safe.rs's."""
 
 import re
-from pathlib import Path
 
+import paths
 import pytest
 from ir_helpers import unreferenced
 
@@ -15,7 +15,7 @@ from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 from refkv.zarrify.common import Output
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "safe"
+FIXTURES = paths.of("safe").fixtures
 URL = "https://data.test/safe/{}"
 
 

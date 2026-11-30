@@ -16,6 +16,7 @@ a rank-3 dataset (`cube`), and nested Vgroups (`outer/inner`)."""
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 
@@ -26,9 +27,8 @@ from refkv.zarrify import zarrify
 # pyhdf, where it has a wheel (pyproject.toml); the oracle imports it
 pytest.importorskip("pyhdf")
 from hdf4_oracle import UNPRESENTED, nodes, own, problems, v3
-from ir_helpers import FIXTURES
 
-HDF4 = FIXTURES / "hdf4"
+HDF4 = paths.of("hdf4").fixtures
 ACCEPTED = sorted(p for p in HDF4.glob("*.hdf") if "reject" not in p.name)
 
 

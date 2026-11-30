@@ -31,20 +31,25 @@ from fnmatch import fnmatch
 from functools import cache
 from pathlib import Path, PurePosixPath
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
 URL = "https://github.com/d-v-b/refkv/blob/main/"
 
+# the specification's records of past states
+HISTORY = f"{paths.rel(paths.SPEC_HISTORY)}/**"
 # Records of past states: their references cite the documents as they were then, so
 # a bare one is allowed.
 EXCLUDED = (
-    "spec/history/**",
-    "spec/tools/**",  # this tool, whose examples and tests are bare references
-    "python/tests/reference/**",
-    "design/conformance/**",
-    "conformance/impls/**",
-    "conformance/zarrify/reference/**",
-    "design/IR_NOTES.md",
-    "design/plans/**",
+    HISTORY,
+    f"{paths.rel(paths.SPEC_TOOLS)}/**",  # this tool, whose examples and tests are bare references
+    f"{paths.rel(paths.PYTHON_TESTS)}/reference/**",
+    f"{paths.rel(paths.DESIGN)}/conformance/**",
+    f"{paths.rel(paths.IMPLS)}/**",
+    f"{paths.rel(paths.REFERENCE)}/**",
+    f"{paths.rel(paths.DESIGN)}/IR_NOTES.md",
+    f"{paths.rel(paths.DESIGN)}/plans/**",
     "CHANGELOG.md",  # release-please writes it from the merged PRs' titles
 )
 
@@ -507,7 +512,7 @@ def check_files(paths: list[str]) -> list[str]:
         if not excluded(path):
             problems += [f"{path}:{ref.line}: bare reference {text[ref.start : ref.end]!r}"
                          for ref in bare_refs(path, text)]
-        if not matches(path, "spec/history/**"):
+        if not matches(path, HISTORY):
             for line, link, why in broken_links(path, text):
                 problems.append(f"{path}:{line}: broken link {link} ({why})")
     return problems

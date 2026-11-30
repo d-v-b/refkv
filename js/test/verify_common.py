@@ -29,14 +29,16 @@ import tifffile
 import zarr
 from zarr.core.metadata import ArrayV3Metadata
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
-from http_server import Server  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 
-from refkv.pb import Concat, Range  # noqa: E402
-from refkv.policy import Policy  # noqa: E402
-from refkv.reader import RangeRequest  # noqa: E402
-from refkv.vzip.store import VZipStore  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+from http_server import Server
+
+from refkv.pb import Concat, Range
+from refkv.policy import Policy
+from refkv.reader import RangeRequest
+from refkv.vzip.store import VZipStore
 
 # The sources are served on 127.0.0.1, which spec §6.7
 # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy> rule 3 refuses by
@@ -45,7 +47,7 @@ LOOPBACK_SOURCES = Policy(allow_private_hosts=True)
 # The local files the TIFF, QPTIFF and NDPI scripts zarrify by their file: URLs.
 FILE_SOURCES = Policy(schemes=frozenset({"file"}))
 # The browser code under Node (js/conformance/zarrify.ts), allowed to read 127.0.0.1.
-WEB = ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"]
+WEB = ["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts"]
 
 # What a check gives: the problems of an accepted input (none: it passed), or the problems and a
 # note to print beside the verdict.

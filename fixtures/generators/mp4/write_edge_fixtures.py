@@ -13,9 +13,13 @@ Usage: uv run python fixtures/generators/mp4/write_edge_fixtures.py
 from __future__ import annotations
 
 import struct
+import sys
 from pathlib import Path
 
-OUT = Path(__file__).parents[2] / "mp4"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("mp4").fixtures
 
 
 def box(typ: bytes, payload: bytes = b"", large: bool = False) -> bytes:

@@ -56,8 +56,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
-MANIFESTS = Path(__file__).resolve().parent / "manifests"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
 
 
 def group(name: str) -> str:
@@ -76,8 +78,8 @@ def texts(recs: list[dict[str, Any]]) -> dict[str, str]:
 
 def committed() -> dict[str, str]:
     """The committed manifest files' texts, by fixture directory."""
-    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(MANIFESTS.glob("*.jsonl"))}
-sys.path.insert(0, str(ROOT / "rust" / "refkv-cli" / "tests"))
+    return {d: p.read_text(encoding="utf-8") for d, p in paths.each("manifest").items()}
+sys.path.insert(0, str(paths.CLI_TESTS))
 
 from identical import corpus  # noqa: E402
 
@@ -123,9 +125,10 @@ def sources(store: ReferenceStore) -> list[str]:
 
 def location(name: str) -> tuple[str, str | None]:
     """The location and `url=` an input of the corpus is zarrified with."""
+    where = paths.rel(paths.fixture(name))
     if name.endswith("/"):
-        return f"fixtures/{name}", f"https://data.example/{name}"
-    return f"fixtures/{name}", None
+        return f"{where}/", f"https://data.example/{name}"
+    return where, None
 
 
 def output(name: str, checksums: bool) -> ReferenceStore:
@@ -210,7 +213,7 @@ def main() -> int:
     os.chdir(ROOT)  # a file's source URL is its path as given: relative to the repository's root
 
     if args.keys:
-        name = args.keys.removeprefix("fixtures/")
+        name = args.keys.removeprefix(f"{paths.rel(paths.FIXTURES)}/")
         for mode in MODES:
             store = output(name, mode == "checksums")
             print("\n".join(f"{mode}\t{x}" for x in sources(store) + entries(store)))
@@ -218,13 +221,13 @@ def main() -> int:
 
     now = records(inputs(), args.jobs)
     want = texts(now)
-    rel = MANIFESTS.relative_to(ROOT)
+    rel = paths.rel(paths.MANIFESTS)
     if args.update:
-        MANIFESTS.mkdir(exist_ok=True)
         for stale in set(committed()) - set(want):
-            (MANIFESTS / f"{stale}.jsonl").unlink()
+            paths.of(stale).manifest.unlink()
         for g, text in want.items():
-            (MANIFESTS / f"{g}.jsonl").write_text(text, encoding="utf-8")
+            paths.of(g).manifest.parent.mkdir(exist_ok=True)
+            paths.of(g).manifest.write_text(text, encoding="utf-8")
         print(f"wrote {len(now)} records to {len(want)} files in {rel}")
         return 0
 

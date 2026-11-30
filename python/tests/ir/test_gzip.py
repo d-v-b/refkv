@@ -8,12 +8,13 @@ import gzip
 from typing import Any
 
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, zarrified
+from ir_helpers import zarrified
 
-NIFTI = sorted(p for p in (FIXTURES / "nifti").glob("*.nii.gz") if "reject" not in p.name)
-MRC = sorted(p for p in (FIXTURES / "mrc").glob("*.gz") if "reject" not in p.name)
+NIFTI = sorted(p for p in paths.of("nifti").fixtures.glob("*.nii.gz") if "reject" not in p.name)
+MRC = sorted(p for p in paths.of("mrc").fixtures.glob("*.gz") if "reject" not in p.name)
 CASES = [*[(p, "nifti", "nifti") for p in NIFTI], *[(p, "mrc", "mrc") for p in MRC]]
 
 
@@ -52,7 +53,7 @@ def test_presents_what_the_plain_file_presents_in_one_chunk(path, fmt, member, t
 
 
 def test_a_gzipped_files_extensions_are_in_the_source_metadata(tmp_path):
-    path = FIXTURES / "nifti" / "nifti_gzip_n1_be_ext.nii.gz"
+    path = paths.of("nifti").fixtures / "nifti_gzip_n1_be_ext.nii.gz"
     _, root, _ = zarrified(path, tmp_path, "nifti")
     attrs: Any = dict(root.attrs)
     gzipped = attrs["refkv_zarrified"]["nifti"]["gzip"]

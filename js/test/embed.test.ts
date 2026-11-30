@@ -9,14 +9,14 @@ import fs from "node:fs";
 import { test } from "node:test";
 import { Archive, RefkvError } from "../src/archive.ts";
 import { decodeFitsTiles, decodeGrib, type FileInput, zarrifyToArchive } from "../src/embed.ts";
+import * as paths from "../src/paths_node.ts";
 import { ImageError } from "../src/zarrify/common.ts";
 import { StoreError } from "../src/zarrify/store.ts";
 import { zarrifySource } from "../src/zarrify/index.ts";
 import { bytesSource } from "../src/zarrify/ir/source.ts";
 import { writeVzip } from "../src/writer.ts";
 
-const FIXTURES = new URL("../../fixtures/", import.meta.url);
-const fixture = (path: string) => new Uint8Array(fs.readFileSync(new URL(path, FIXTURES)));
+const fixture = (path: string) => new Uint8Array(fs.readFileSync(paths.fixture(path)));
 
 /** The fixture `path` as the host reads it, at https://data.test/<path>. */
 function input(path: string): FileInput {
@@ -27,7 +27,7 @@ function input(path: string): FileInput {
     size: bytes.length,
     read: async (o, n) => bytes.slice(o, o + n),
     open: async (key) => {
-      const at = new URL(`${dir}${key}`, FIXTURES);
+      const at = paths.fixture(`${dir}${key}`);
       if (!fs.existsSync(at)) return undefined;
       const b = new Uint8Array(fs.readFileSync(at));
       return { size: b.length, read: async (o, n) => b.slice(o, o + n) };

@@ -42,10 +42,11 @@ import numpy as np
 import zarr
 from zarr.storage import FsspecStore, LocalStore
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+FIXTURES = paths.FIXTURES
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy  # noqa: E402
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers zlib)
@@ -67,7 +68,7 @@ def arrays_of(out: Path) -> list[str]:
 
 
 def zarrify(url: str, out: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts", url,
+    return subprocess.run(["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts", url,
                            str(out)], capture_output=True, text=True, check=False)
 
 
@@ -171,7 +172,7 @@ def remote(store_url: str, path: str) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return remote(argv[1], argv[2])
-    stores = [Path(a) for a in argv] or sorted(d for d in (FIXTURES / "zarr2").iterdir() if d.is_dir())
+    stores = [Path(a) for a in argv] or sorted(d for d in paths.of("zarr2").fixtures.iterdir() if d.is_dir())
     proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
 
     def check(store_dir: Path, out: Path, _) -> tuple[list, str]:

@@ -18,13 +18,17 @@ Usage: uv run python fixtures/generators/h5j/write_fixtures.py
 from __future__ import annotations
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import h5py
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "h5j"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("h5j").fixtures
 
 # Reproducible files: HDF5 stamps an object's header with its creation time unless its creation
 # property list says not to (as fixtures/generators/hdf5/write_fixtures.py does).

@@ -11,7 +11,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import cases as vzip_cases
 from model import standard_queries

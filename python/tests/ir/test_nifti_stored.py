@@ -27,16 +27,16 @@ from typing import Any
 
 import nibabel as nib
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 from nibabel.spatialimages import HeaderDataError
 from nibabel.volumeutils import array_from_file
 
 from refkv._narrow import integer
 from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Value
 
-FILES = sorted(p for p in (FIXTURES / "nifti").iterdir()
+FILES = sorted(p for p in paths.of("nifti").fixtures.iterdir()
                if "reject" not in p.name and p.name.lower().endswith((".nii", ".nii.gz", ".hdr")))
 
 

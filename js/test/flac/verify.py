@@ -27,9 +27,11 @@ import numpy as np
 import soundfile
 import zarr
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
 HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, integer, mapping, ndarray, string  # noqa: E402
@@ -90,4 +92,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "flac"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("flac").fixtures))

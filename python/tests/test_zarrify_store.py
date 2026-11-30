@@ -12,9 +12,9 @@ import urllib.error
 import zipfile
 from collections.abc import Callable
 from email.message import Message
-from pathlib import Path
 from typing import override
 
+import paths
 import pytest
 
 from refkv.host import (
@@ -33,7 +33,7 @@ from refkv.zarrify import Rejected
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference), and the store
 # hierarchy and output they share
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify" / "reference"))
+sys.path.insert(0, str(paths.REFERENCE))
 from refkv_reference._legacy_store import StoreOutput, classify, find_chunks
 from refkv_reference.legacy import declare  # the frozen profiles' names: vzip_source
 from refkv_reference.n5.virtualize import virtualize_n5  # the frozen N5 profile (revision 25)

@@ -1,6 +1,14 @@
+import sys
+from pathlib import Path
+
 import pytest
 import xarray as xr
 import zarr
+
+# tools/paths.py, where the tests learn the repository's paths: importable as `paths` from every
+# test module, and from the helpers they import (pytest loads this conftest first).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+
 from helpers import make_netcdf
 
 # zarr-n5, a development dependency, registers an `n5_default` too: the tests read N5 arrays with

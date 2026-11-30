@@ -49,16 +49,16 @@ from types import ModuleType
 
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 import tifffile
 from described import Described, described
-from ir_helpers import FIXTURES, ROOT
 from test_vsi import bioformats
 
 from refkv.ir import Kind
 from refkv.ir.stored import Codec, Each, ElementPlace, Given, Place, Source, StoredArray, Value
 
-VSI = FIXTURES / "vsi"
+VSI = paths.of("vsi").fixtures
 FILES = sorted(p for p in VSI.glob("*.vsi") if "reject" not in p.name)
 
 type Range = tuple[str, int, int]
@@ -67,7 +67,7 @@ type Range = tuple[str, int, int]
 
 def vsi_generator() -> ModuleType:
     """The VSI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`."""
-    spec = spec_from_file_location("vsi_write_fixtures", ROOT / "fixtures" / "generators" / "vsi" / "write_fixtures.py")
+    spec = spec_from_file_location("vsi_write_fixtures", paths.of("vsi").generators / "write_fixtures.py")
     assert spec is not None
     assert spec.loader is not None
     module = module_from_spec(spec)

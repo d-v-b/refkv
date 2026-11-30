@@ -21,8 +21,11 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-PROPOSALS = ROOT / "design" / "proposals"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+PROPOSALS = paths.PROPOSALS
 
 FORM = "Status (YYYY-MM-DD): "
 STATUS = re.compile(r"Status \((\d{4}-\d{2}-\d{2})\): \S")

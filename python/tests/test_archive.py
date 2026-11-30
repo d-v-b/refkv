@@ -2,9 +2,9 @@ import io
 import struct
 import sys
 import zipfile
-from pathlib import Path
 from typing import override
 
+import paths
 import pytest
 
 from refkv._sync import run
@@ -16,7 +16,7 @@ from refkv.uri import file_uri
 from refkv.vzip.archive import VZipWriter, parse_central_directory, parse_tail
 from refkv.vzip.store import VZipStore, _check_index
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "vzip"))
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 from python_writer import VZipWriter as PyVZipWriter
 
 U32 = 0xFFFFFFFF

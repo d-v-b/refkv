@@ -14,6 +14,7 @@ import struct
 from pathlib import Path
 from typing import Any
 
+import paths
 import pytest
 
 from refkv import ReferenceStore, _core
@@ -34,7 +35,7 @@ from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.coding import gzip_codecs, npy_array_type
 from refkv.zarrify.layouts.hierarchy import group
 
-FIXTURES = sorted(p for p in (Path(__file__).resolve().parents[2] / "fixtures" / "npy").iterdir()
+FIXTURES = sorted(p for p in paths.of("npy").fixtures.iterdir()
                   if p.suffix in (".npy", ".npz"))
 # the most bytes of a chunk
 # (spec/zarrify/npy.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>)

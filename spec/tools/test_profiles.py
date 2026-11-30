@@ -2,12 +2,17 @@
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import profiles
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+TIFF = paths.template("spec", "tiff")
 
 
 def test_the_derived_files_are_current():
@@ -19,19 +24,19 @@ def test_every_profile_has_its_documents():
     UUID, with its schema and (a profile's) its Part 2, the profile, whose heading is numbered after
     Part 1; a profile has its rules schema and fixtures."""
     for e in profiles.load():
-        doc = ROOT / "spec" / "zarrify" / f"{e['name']}.md"
+        files = paths.of(e["name"])
+        doc = files.spec
         text = doc.read_text(encoding="utf-8")
         assert re.search(rf"^Convention version: {e['version']} .*UUID: `{e['uuid']}`", text, re.MULTILINE), doc
-        assert (ROOT / "spec" / "zarrify" / e["name"] / "schema.json").is_file(), doc
+        assert files.schema.is_file(), doc
         if e["kind"] == "layout":
             assert "# Part 2. The profile" not in text, doc
             continue
         part1 = text[: text.index("\n# Part 2. The profile")]
         last = max(int(n) for n in re.findall(r"^## (\d+)\. ", part1, re.MULTILINE))
         assert profiles.profile_heading(e)[0] == str(last + 1), doc
-        module = e["name"].replace("-", "_")
-        assert (ROOT / "rust" / "refkv-core" / "src" / "formats" / module / "schema.json").is_file(), doc
-        assert (ROOT / "fixtures" / e["name"]).is_dir(), doc
+        assert files.source_model.is_file(), doc
+        assert files.fixtures.is_dir(), doc
 
 
 def test_the_registry_is_validated():
@@ -127,7 +132,7 @@ def test_the_documents_cmos_are_the_registrys():
 def tiff() -> tuple[dict, dict[str, str]]:
     """The TIFF entry, and a set of documents of which its own is the only one."""
     e = next(e for e in profiles.load() if e["name"] == "tiff")
-    return e, {"spec/zarrify/tiff.md": (ROOT / "spec" / "zarrify" / "tiff.md").read_text(encoding="utf-8")}
+    return e, {TIFF: paths.of("tiff").spec.read_text(encoding="utf-8")}
 
 
 def test_a_drifted_copy_is_an_error():
@@ -152,9 +157,8 @@ def test_a_copy_of_no_entry_is_an_error():
 
 def test_a_declaration_without_its_cmo_is_an_error():
     e, texts = tiff()
-    moved = texts["spec/zarrify/tiff.md"].replace("## 1. Declaration\n", "## 1. Declaration\n\n## 2. Moved\n", 1)
-    assert profiles.cmo_errors([e], {"spec/zarrify/tiff.md": moved}) == [
-        "spec/zarrify/tiff.md: its declaration (section 1) does not show its CMO"]
+    moved = texts[TIFF].replace("## 1. Declaration\n", "## 1. Declaration\n\n## 2. Moved\n", 1)
+    assert profiles.cmo_errors([e], {TIFF: moved}) == [f"{TIFF}: its declaration (section 1) does not show its CMO"]
 
 
 def test_the_entry_points_are_the_modules():
@@ -200,14 +204,15 @@ def test_two_entry_points_of_one_name_are_an_error(monkeypatch):
 
 
 def test_an_entry_outside_its_profiles_directory_is_an_error(tmp_path, monkeypatch):
-    (tmp_path / "tiff").mkdir()
-    (tmp_path / "tiff" / "profile.json").write_text(json.dumps({"name": "tif"}), encoding="utf-8")
-    monkeypatch.setattr(profiles, "REGISTRY_DIR", tmp_path)
+    entry = tmp_path / paths.template("profile", "tiff")
+    entry.parent.mkdir(parents=True)
+    entry.write_text(json.dumps({"name": "tif"}), encoding="utf-8")
+    monkeypatch.setattr(profiles, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="not in its profile's directory"):
         profiles.load()
 
 
 def test_an_empty_registry_is_an_error(tmp_path, monkeypatch):
-    monkeypatch.setattr(profiles, "REGISTRY_DIR", tmp_path)
+    monkeypatch.setattr(profiles, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="no registry entry"):
         profiles.load()

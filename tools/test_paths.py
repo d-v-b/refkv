@@ -28,6 +28,11 @@ def test_paths():
     assert paths.owner("spec/zarrify/changes/zarrify/x.md") is None
     assert paths.owner("spec/zarrify.md") is None
     assert paths.owner("spec/zarrify/tiff.md", kinds=("docs",)) is None
+    # each existing file of a kind, by name, through `{p}` or `{m}`
+    assert paths.each("corpus")["ome-zarr"] == ome.corpus
+    assert paths.each("core")["ome-zarr"] == ome.core
+    assert "dicom_series" in paths.each("manifest")
+    assert set(paths.each("profile")) == set(paths.names())
     # paths.json is the templates and shared locations, as `just profiles` writes it
     assert paths.PATHS_JSON.read_text(encoding="utf-8") == paths.as_json()
 
@@ -42,12 +47,12 @@ def test_unknown_kind():
         paths.template("nothing", "tiff")
 
 
-def test_main(capsys):
+def test_main(capsys: pytest.CaptureFixture[str]):
     assert paths.main(["paths.py", "corpus", "ome-zarr"]) == 0
     assert paths.main(["paths.py", "manifests"]) == 0
     assert capsys.readouterr().out == "conformance/zarrify/corpus_ome_zarr.txt\nconformance/outputs/manifests\n"
 
 
-def test_main_usage(capsys):
+def test_main_usage(capsys: pytest.CaptureFixture[str]):
     assert paths.main(["paths.py", "nothing"]) == 2
     assert "usage:" in capsys.readouterr().err

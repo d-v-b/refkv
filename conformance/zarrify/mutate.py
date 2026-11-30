@@ -29,7 +29,10 @@ import shutil
 import sys
 from pathlib import Path
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+PATTERNS = ("*.tif", "*.ndpi", "*.nd2", "*.dcm", "*.nii", "*.ims", "*.SAFE.zip")
 STORE_FORMATS = ("n5", "zarr2", "zarr3", "ome-zarr", "safe")
 METADATA = ("attributes.json", "zarr.json", ".zarray", ".zgroup", ".zattrs")
 
@@ -129,11 +132,12 @@ def main(argv: list[str]) -> int:
     count = int(argv[1]) if len(argv) > 1 else 10
     rng = random.Random(int(argv[2]) if len(argv) > 2 else 0)
     out.mkdir(parents=True, exist_ok=True)
-    stores = sorted(d for f in STORE_FORMATS if (FIXTURES / f).is_dir() for d in (FIXTURES / f).iterdir()
-                    if d.is_dir() and not d.name.startswith("safe_reject_"))
-    for p in sorted([*FIXTURES.rglob("*.tif"), *FIXTURES.rglob("*.ndpi"), *FIXTURES.rglob("*.nd2"),
-                     *FIXTURES.rglob("*.dcm"), *FIXTURES.rglob("*.nii"), *FIXTURES.rglob("*.ims"),
-                     *FIXTURES.rglob("*.SAFE.zip"), *FIXTURES.glob("zarr3/*.zip")]):
+    # each store, with its format
+    stores = dict(sorted((d, f) for f in STORE_FORMATS if paths.of(f).fixtures.is_dir()
+                         for d in paths.of(f).fixtures.iterdir()
+                         if d.is_dir() and not d.name.startswith("safe_reject_")))
+    for p in sorted([*(p for d in paths.fixture_dirs() for g in PATTERNS for p in paths.of(d).fixtures.rglob(g)),
+                     *paths.of("zarr3").fixtures.glob("*.zip")]):
         if any(p.is_relative_to(s) for s in stores) or p.name.startswith("safe_reject_"):
             continue
         data = p.read_bytes()
@@ -141,9 +145,9 @@ def main(argv: list[str]) -> int:
             continue
         for k in range(count):
             (out / f"{p.stem}.m{k}{p.suffix}").write_bytes(mutate(data, rng))
-    for s in stores:
+    for s, f in stores.items():
         for k in range(count):
-            mutate_store(s, out / s.parent.name / f"{s.name}.m{k}", rng)
+            mutate_store(s, out / f / f"{s.name}.m{k}", rng)
     return 0
 
 

@@ -22,9 +22,11 @@ from pathlib import Path
 import netCDF4
 import zarr
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
 HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "python" / "tests" / "ir"))
+sys.path.insert(0, str(paths.PYTHON_TESTS / "ir"))
 from netcdf3_oracle import problems  # noqa: E402
 
 import refkv.zarr  # noqa: E402
@@ -72,4 +74,4 @@ def main(directory: Path, corpus: bool) -> int:
 
 if __name__ == "__main__":
     given = len(sys.argv) > 1
-    sys.exit(main(Path(sys.argv[1]) if given else ROOT / "fixtures" / "netcdf3", corpus=given))
+    sys.exit(main(Path(sys.argv[1]) if given else paths.of("netcdf3").fixtures, corpus=given))

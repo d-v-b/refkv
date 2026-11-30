@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import json
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "tiff"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("tiff").fixtures
 WIDTH, HEIGHT = 16, 8
 INDEX_MAP, DISPLAY, COMMENTS, SUMMARY, INDEX = 54773648, 483765892, 99384722, 2355492, 3453623
 

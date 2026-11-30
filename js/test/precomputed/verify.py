@@ -25,10 +25,12 @@ import numpy as np
 import tensorstore
 import zarr
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
 HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+FIXTURES = paths.FIXTURES
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy  # noqa: E402
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers the codec)
@@ -87,7 +89,7 @@ def problems_of(store: Path, out: Path) -> list[str]:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return check_remote(*argv[1:4])
-    stores = [Path(a) for a in argv] or sorted(d for d in (FIXTURES / "precomputed").iterdir() if d.is_dir())
+    stores = [Path(a) for a in argv] or sorted(d for d in paths.of("precomputed").fixtures.iterdir() if d.is_dir())
     proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
     return run(stores, lambda store, out, _: problems_of(store, out)[:3],
                url=lambda d: proxy.local_store(d.resolve().relative_to(FIXTURES.resolve()).as_posix()), width=44)

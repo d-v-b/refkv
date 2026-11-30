@@ -54,12 +54,14 @@ import zarr
 from pyproj import CRS
 from zarr.core.buffer import default_buffer_prototype
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+FIXTURES = paths.FIXTURES
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 # the frozen SAFE twin's zip reader and http reader, for reading remote zip files' entries
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify" / "reference"))
+sys.path.insert(0, str(paths.REFERENCE))
 from proxy import Proxy  # noqa: E402
 from refkv_reference._legacy_common import http_reader  # noqa: E402
 from refkv_reference.safe import zipdir  # noqa: E402
@@ -75,7 +77,7 @@ from verify_common import LOOPBACK_SOURCES, source_problems, store_source_proble
 
 def run(impl: str, url: str, out: Path) -> subprocess.CompletedProcess:
     cmd = (["uv", "run", "python", "-m", "refkv.zarrify", "--allow-private-hosts"] if impl == "py"
-           else ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"])
+           else ["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts"])
     return subprocess.run([*cmd, url, str(out)], capture_output=True, text=True, cwd=ROOT, check=False)
 
 
@@ -230,7 +232,7 @@ def check_rebuild(item: Path, product: dict[str, bytes], out: Path, docs: dict, 
 
 
 def fixtures(argv: list[str], impls: list[str]) -> int:
-    items = [Path(a) for a in argv] or sorted(p for p in (FIXTURES / "safe").iterdir())
+    items = [Path(a) for a in argv] or sorted(p for p in paths.of("safe").fixtures.iterdir())
     proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:

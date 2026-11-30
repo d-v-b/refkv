@@ -40,10 +40,11 @@ from refkv._narrow import ndarray
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
 from verify_common import LOOPBACK_SOURCES, metadata_v3, source_problems
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
-from http_server import Server  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+from http_server import Server
 
 WHOLE_SLIDE = "1.2.840.10008.5.1.4.1.1.77.1.6"
 NATIVE = {"1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2"}
@@ -107,7 +108,7 @@ pydicom.config.convert_wrong_length_to_UN = True  # numeric values whose length 
 def check(name: str, url: str, data: bytes, tmp: Path) -> tuple[bool, str]:
     out = tmp / "out.vzip"
     out.unlink(missing_ok=True)
-    p = subprocess.run(["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts", url,
+    p = subprocess.run(["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts", url,
                         str(out)], capture_output=True, text=True, check=False)
     if name.startswith("dicom_reject"):
         ok = p.returncode == 3 and not out.exists()
@@ -150,7 +151,7 @@ def main(argv: list[str]) -> int:
                 failures += not ok
                 print(f"{Path(target).name[:60]:60s} {message}")
         else:
-            fixtures = ROOT / "fixtures" / "dicom"
+            fixtures = paths.of("dicom").fixtures
             server = Server(fixtures)
             for path in sorted(fixtures.glob("*.dcm")):
                 ok, message = check(path.stem, server.base + path.name, path.read_bytes(), Path(tmp))

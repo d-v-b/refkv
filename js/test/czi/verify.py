@@ -51,11 +51,14 @@ import numpy as np
 import zarr
 from zarr.core.buffer import default_buffer_prototype
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures" / "czi"
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+FIXTURES = paths.of("czi").fixtures
+GENERATOR = paths.of("czi").generators / "write_fixtures.py"
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from http_server import Server  # noqa: E402
 from revised_fixtures import REVISED  # noqa: E402
 
@@ -79,8 +82,8 @@ LIBCZI_TYPES = {0, 1, 2, 3, 4}  # pixel types libCZI composites
 def run(impl: str, url: str, out: Path) -> subprocess.CompletedProcess:
     """`impl`: py, web, or ref (the frozen TypeScript twin, conformance/zarrify/reference/ts)."""
     cmd = {"py": ["uv", "run", "python", "-m", "refkv.zarrify", "--allow-private-hosts"],
-           "web": ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"],
-           "ref": ["node", str(ROOT / "conformance" / "zarrify" / "reference" / "ts" / "virtualize.ts")]}[impl]
+           "web": ["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts"],
+           "ref": ["node", str(paths.REFERENCE / "ts" / "virtualize.ts")]}[impl]
     return subprocess.run([*cmd, url, str(out)], capture_output=True, text=True, cwd=ROOT, check=False)
 
 
@@ -91,7 +94,7 @@ def reference_check(path: Path, url: str, out: Path) -> list[str]:
     one outside the source metadata node (the reference read with the current names, at
     the current revision: compare.py's `at_revision`), and the archive must reference the
     whole file, byte for byte."""
-    sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+    sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
     # compare puts the frozen reference's paths on sys.path: imported only here
     from compare import at_revision, differences, from_vzip, without_source  # noqa: PLC0415 (it edits sys.path)
 
@@ -623,7 +626,7 @@ def main(argv: list[str]) -> int:
     paths = sorted(p for p in FIXTURES.glob("czi_*.czi") if only in p.name)
     tmp = Path(tempfile.mkdtemp())
     if "--big" in argv:
-        subprocess.run([sys.executable, str(ROOT / "fixtures" / "generators" / "czi" / "write_fixtures.py"), "--big",
+        subprocess.run([sys.executable, str(GENERATOR), "--big",
                         str(tmp / "big")], check=True)
         paths.append(tmp / "big" / "czi_big_bands.czi")
     failures = 0

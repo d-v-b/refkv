@@ -87,12 +87,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE / "reference"))
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
-sys.path.insert(0, str(ROOT / "conformance" / "impls" / "python"))
+sys.path.insert(0, str(paths.REFERENCE))
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+sys.path.insert(0, str(paths.IMPLS / "python"))
 from corpus_hash import entries as corpus_entries  # noqa: E402
 from exact_integers import exact_integers  # noqa: E402
 from proxy import HUB, Proxy  # noqa: E402
@@ -117,9 +119,9 @@ BUILTIN = {
     # the inputs are served from 127.0.0.1, which the reader policy refuses by default
     # (spec/refkv.md §6.7
     # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>)
-    "ref": ("vzip", ["uv", "run", "python", str(HERE / "reference" / "cli.py"), "--allow-private-hosts"]),
+    "ref": ("vzip", ["uv", "run", "python", str(paths.REFERENCE / "cli.py"), "--allow-private-hosts"]),
     "py": ("vzip", ["uv", "run", "python", "-m", "refkv.zarrify", "--allow-private-hosts"]),
-    "web": ("vzip", ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"]),
+    "web": ("vzip", ["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts"]),
 }
 # The profiles whose shipped implementations reference the source's bytes under refkv_source, which
 # the frozen reference does not: every profile of the registry (formats/*/profile.json; a dataset
@@ -633,7 +635,7 @@ def corpus(proxy: Proxy, fixtures: Path, quick: bool, local_only: bool, large: b
     items += [(f"idr-{i:03d}", proxy.remote(IDR + n)) for i, n in enumerate(tiffs[:3] if quick else tiffs)]
     # each profile's public inputs, corpus_<p>.txt (NDPI's are in TIFF's), named <p>-<name>
     for e in REGISTRY:
-        corpus_file = HERE / f"corpus_{string(e['name']).replace('-', '_')}.txt"
+        corpus_file = paths.of(string(e["name"])).corpus
         if not corpus_file.is_file():
             continue
         prefix = f"{e['name']}-"
@@ -660,7 +662,7 @@ def main(argv: list[str]) -> int:
         if a == "--no-builtin":
             impls.pop(opts[i + 1], None)
     only = opts[opts.index("--only") + 1] if "--only" in opts else None
-    fixtures = Path(opts[opts.index("--fixtures") + 1]) if "--fixtures" in opts else ROOT / "fixtures"
+    fixtures = Path(opts[opts.index("--fixtures") + 1]) if "--fixtures" in opts else paths.FIXTURES
     proxy = Proxy(fixtures, Path("/tmp/vzip-proxy-cache"))  # noqa: S108 (the cache the runs share, by design)
     os.environ["HF_ENDPOINT"] = proxy.hub_endpoint  # the zarrifiers' Hub (spec/zarrify.md §1.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>)
     listing = opts[opts.index("--idr-listing") + 1] if "--idr-listing" in opts else None

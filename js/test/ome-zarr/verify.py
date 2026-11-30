@@ -41,10 +41,11 @@ import zarr
 from ome_zarr_models import v04, v05
 from zarr.storage import FsspecStore, LocalStore
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+FIXTURES = paths.FIXTURES
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy  # noqa: E402
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers zlib)
@@ -53,7 +54,7 @@ from refkv._narrow import ndarray  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
 from verify_common import LOOPBACK_SOURCES  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location("zarr2_verify", HERE.parent / "zarr2" / "verify.py")
+_spec = importlib.util.spec_from_file_location("zarr2_verify", paths.of("zarr2").js_tests / "verify.py")
 assert _spec is not None
 assert _spec.loader is not None
 zarr2_verify = importlib.util.module_from_spec(_spec)
@@ -159,7 +160,7 @@ def remote(store_url: str, paths: list[str]) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return remote(argv[1], argv[2:])
-    stores = [Path(a) for a in argv] or sorted(d for d in (FIXTURES / "ome-zarr").iterdir() if d.is_dir())
+    stores = [Path(a) for a in argv] or sorted(d for d in paths.of("ome-zarr").fixtures.iterdir() if d.is_dir())
     proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
     failures = 0
     covered = uncovered = 0

@@ -3,8 +3,7 @@ files beside it, and a store, under a prefix registered for an obspec store."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
+import paths
 import pytest
 from obspec_utils.registry import ObjectStoreRegistry
 from obstore.store import LocalStore, MemoryStore
@@ -14,7 +13,6 @@ from refkv.errors import ResolutionError
 from refkv.pb import _STRONG_ETAG
 from refkv.zarrify import Hdf5Source, NrrdSource, StoreLimit, TiffSource, Zarr2Store, zarrify, zarrify_store
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
 BUCKET = "s3://bucket"
 # the inputs, by fixture path: files, files that name files beside them, and a store
 PLAIN = ["tiff/bilevel.tif", "hdf5/hdf5_netcdf4.h5"]
@@ -34,10 +32,10 @@ def bucket() -> MemoryStore:
     """The fixtures' inputs at their paths in a store, as an S3 bucket's objects."""
     mem = MemoryStore()
     for rel in FILES + BESIDE:
-        mem.put(rel, (FIXTURES / rel).read_bytes())
-    for f in (FIXTURES / STORE).rglob("*"):
+        mem.put(rel, paths.fixture(rel).read_bytes())
+    for f in paths.fixture(STORE).rglob("*"):
         if f.is_file():
-            mem.put(f.relative_to(FIXTURES).as_posix(), f.read_bytes())
+            mem.put(paths.fixture_key(f), f.read_bytes())
     return mem
 
 
@@ -58,7 +56,7 @@ def test_an_input_under_a_registered_prefix_is_read_with_its_store(bucket, rel, 
         got = zarrify(Zarr2Store(url, registry=registry) if store else CLASSES[fmt](url, registry=registry))
     else:
         got = zarrify(url, registry=registry)
-    local = zarrify(str(FIXTURES / rel), f"https://h/{rel}", registry={"https://h": LocalStore(FIXTURES)})
+    local = zarrify(str(paths.fixture(rel)), f"https://h/{rel}", registry={"https://h": LocalStore(paths.FIXTURES)})
     want = _values(local)
     want["zarr.json"] = want["zarr.json"].replace(b"https://h/", f"{BUCKET}/".encode())
     assert _values(got) == want

@@ -3,11 +3,11 @@
 conformance/virtualizarr compares RefkvParser with VirtualiZarr's own parsers."""
 
 import json
-from pathlib import Path
 
 import h5py
 import numcodecs
 import numpy as np
+import paths
 import pytest
 import tifffile
 import xarray as xr
@@ -25,7 +25,6 @@ from refkv.virtualizarr import RefkvParser, manifest_store
 from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.layouts import Layout, LayoutRejected
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 GROUP = b'{"zarr_format": 3, "node_type": "group", "attributes": {"title": "kinds"}}'
 
 
@@ -293,7 +292,7 @@ def test_refkv_parser_gives_refkv_s_own_output_of_an_input_its_layout_refuses(tm
 def test_refkv_parser_gives_refkv_s_own_output_of_a_store_of_dicom_files(registry):
     """A store of DICOM files keeps no IR, so no layout is given it: the parser, with its layout,
     writes what it writes without one."""
-    series = min(p for p in (FIXTURES / "dicom_series").iterdir() if p.is_dir())
+    series = min(p for p in paths.of("dicom_series").fixtures.iterdir() if p.is_dir())
     result = RefkvParser()(f"{series.as_uri()}/", registry)
     own = RefkvParser(layout=None)(f"{series.as_uri()}/", registry)
     assert set(result._group.groups) == set(own._group.groups) != set()

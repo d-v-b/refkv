@@ -30,15 +30,15 @@ from typing import Any
 
 import jsonschema
 import nd2
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 from nd2._readers import ModernReader
 from nd2.structures import NETimeLoopParams, TimeLoopParams, XYPosLoopParams, ZStackLoopParams
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "nd2").glob("*.nd2") if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "nd2" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("nd2").fixtures.glob("*.nd2") if "reject" not in p.name)
+SCHEMA = json.loads(paths.of("nd2").description.read_text())
 # the members spec/zarrify/nd2.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata>
 # reads, with their defaults (None: absent)
 ATTRIBUTES = {"uiWidth": None, "uiHeight": None, "uiWidthBytes": None, "uiComp": None, "uiBpcInMemory": None,

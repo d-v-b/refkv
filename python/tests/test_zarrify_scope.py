@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import h5py
+import paths
 import pytest
 
 from refkv.host.beside import Scope, VsiFiles, scope_keys
@@ -27,8 +28,7 @@ from refkv.zarrify import (
     zarrify,
 )
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
-GRIB = FIXTURES / "grib" / "grib_simple.grib2"
+GRIB = paths.of("grib").fixtures / "grib_simple.grib2"
 SOURCES = {"hdf5": Hdf5Source, "nrrd": NrrdSource, "nifti": NiftiSource, "tiff": TiffSource, "czi": CziSource,
            "lif": LifSource, "vsi": VsiSource}
 
@@ -71,14 +71,14 @@ NAMING = [
 def test_an_input_that_names_a_sibling_out_of_its_scope_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                                     name: str, key: str, named: bool):
     no_probes(monkeypatch)
-    path = str(shared_upload(tmp_path) if name == "upload" else FIXTURES / name)
+    path = str(shared_upload(tmp_path) if name == "upload" else paths.fixture(name))
     fmt = "hdf5" if name == "upload" else name.split("/", maxsplit=1)[0]
     message = f'out of scope: the input names the file "{key}"'
     with pytest.raises(Rejected, match=re.escape(message)):
         zarrify(SOURCES[fmt](path, scope=path) if named else path, scope=None if named else path)
 
 
-NRRD = FIXTURES / "nrrd" / "nrrd_detached_gzip.nhdr"
+NRRD = paths.of("nrrd").fixtures / "nrrd_detached_gzip.nhdr"
 
 
 @pytest.mark.parametrize("scope", [
@@ -100,7 +100,7 @@ def test_an_input_that_needs_no_sibling_is_zarrified_alone(tmp_path: Path, monke
                                                            named: str):
     """A file that names no sibling, and a GRIB file beside its optional index, give in a scope of
     themselves alone the archive the file alone in its directory gives."""
-    source = FIXTURES / "tiff" / "bilevel.tif" if named == "plain" else GRIB
+    source = paths.of("tiff").fixtures / "bilevel.tif" if named == "plain" else GRIB
     url = f"https://data.test/{source.name}"
     want, got = tmp_path / "want.vzip", tmp_path / "got.vzip"
     zarrify(str(source), url).save_vzip(str(want))
@@ -137,7 +137,7 @@ def test_a_scope_outside_a_remote_input_directory_is_refused(base: str):
 
 def test_a_store_input_takes_no_scope():
     with pytest.raises(ValueError, match="scope is for a file input"):
-        zarrify(str(FIXTURES / "zarr2" / "zarr2_hierarchy"), "https://data.test/s/", scope=[])
+        zarrify(str(paths.of("zarr2").fixtures / "zarr2_hierarchy"), "https://data.test/s/", scope=[])
 
 
 def test_the_command_rejects_an_input_that_names_a_sibling_out_of_its_scope(tmp_path: Path):

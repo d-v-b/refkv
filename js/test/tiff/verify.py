@@ -32,8 +32,11 @@ from verify_common import FILE_SOURCES, source_problems, tiff_page
 
 logging.getLogger("tifffile").setLevel(logging.CRITICAL)  # its warnings on the odd fixtures
 
-HERE = Path(__file__).parent
-CLI = ["node", str(HERE.parents[1] / "conformance" / "zarrify_file.ts")]
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths  # noqa: E402
+
+FIXTURES = paths.of("tiff").fixtures
+CLI = ["node", str(paths.JS_CONFORMANCE / "zarrify_file.ts")]
 AXIS = {"T": "t", "C": "c", "S": "c", "Z": "z", "Y": "y", "X": "x"}
 
 
@@ -61,7 +64,7 @@ def expected_levels(path: Path, group: zarr.Group) -> list[tuple[np.ndarray, str
         return [(level.asarray(), series.axes) for level in series.levels]
 
 
-def main(fixtures: Path = HERE.parents[2] / "fixtures" / "tiff") -> int:
+def main(fixtures: Path = FIXTURES) -> int:
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         for tiff in sorted([*fixtures.glob("*.tif"), *fixtures.glob("*.ndpi")]):

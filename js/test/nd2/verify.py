@@ -23,9 +23,11 @@ import numpy as np
 import zarr
 from nd2._readers import ModernReader
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+FIXTURES = paths.of("nd2").fixtures
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, ndarray, sequence, string  # noqa: E402
@@ -145,7 +147,7 @@ def check(nd2: Path, out: Path, _) -> tuple[list, str]:
 
 
 def main() -> int:
-    paths = sorted((ROOT / "fixtures" / "nd2").glob("nd2_*.nd2"))
+    paths = sorted(FIXTURES.glob("nd2_*.nd2"))
     return run(paths, check, url=serve(paths), width=34, failure_tail=1500)
 
 

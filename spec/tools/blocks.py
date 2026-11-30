@@ -30,10 +30,11 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 import profiles
 
-ROOT = Path(__file__).resolve().parents[2]
-ZARRIFY = ROOT / "spec" / "zarrify"
+ROOT = paths.ROOT
 # a pair of marker comments and what is between them
 BLOCK = re.compile(r"(<!-- profiles:([\w-]+) -->\n)(.*?)(\n[ \t]*<!-- /profiles -->)", re.DOTALL)
 # a format document's section titled "The description" (python/tests/test_description_documented.py)
@@ -63,7 +64,7 @@ def linker(page: str) -> Link:
 
 def document(e: dict) -> str:
     """The path of an entry's document."""
-    return f"spec/zarrify/{e['name']}.md"
+    return paths.template("spec", e["name"])
 
 
 def heading_link(e: dict, anchor: str, link: Link) -> str:
@@ -72,7 +73,7 @@ def heading_link(e: dict, anchor: str, link: Link) -> str:
     for heading in re.findall(r"^#+ (.+)$", (ROOT / doc).read_text(encoding="utf-8"), re.MULTILINE):
         if profiles.slug(heading) == anchor:
             return f"[{e['name']}.md §{heading.split()[0].rstrip('.')}]({link(f'{doc}#{anchor}')})"
-    raise ValueError(f"{e['name']}: spec/zarrify/{e['name']}.md has no heading with the anchor {anchor!r}")
+    raise ValueError(f"{e['name']}: {doc} has no heading with the anchor {anchor!r}")
 
 
 def profile_link(e: dict, link: Link) -> str:
@@ -95,8 +96,8 @@ def spec_list(entries: list[dict], link: Link) -> str:
     items = []
     for e in profiles.profiles(entries):
         n, heading = profiles.profile_heading(e)
-        target = link(f"spec/zarrify/{e['name']}.md#{n}-{profiles.slug(heading)}")
-        items.append(f"- the {heading}: [spec/zarrify/{e['name']}.md §{n}]({target})")
+        target = link(f"{document(e)}#{n}-{profiles.slug(heading)}")
+        items.append(f"- the {heading}: [{document(e)} §{n}]({target})")
     return ";\n".join(items) + "."
 
 
@@ -119,7 +120,7 @@ def beside_table(entries: list[dict], link: Link) -> str:
 def conventions_table(entries: list[dict], link: Link) -> str:
     """Each convention, a profile's or a dataset layout's, and its UUID."""
     rows = ["| format | convention | UUID |", "|---|---|---|"]
-    layouts = link("spec/conventions.md#9-dataset-layouts")
+    layouts = link(f"{paths.rel(paths.CONVENTIONS_HUB)}#9-dataset-layouts")
     for e in entries:
         source = e["source"] + (f" ([§9]({layouts}))" if e["kind"] == "layout" else "")
         rows.append(f"| {source} | [{e['name']}]({link(document(e))}) | `{e['uuid']}` |")
@@ -131,9 +132,9 @@ def docs_table(entries: list[dict], link: Link) -> str:
     rows = ["| format | for | README | profile |", "|---|---|---|---|"]
     for e in profiles.profiles(entries):
         f = e["name"]
-        readme = (f"[{f}]({link(f'docs/zarrify/{f}/README.md')})"
-                  if (ROOT / "docs" / "zarrify" / f / "README.md").is_file()
-                  else f"[convention]({link(f'spec/zarrify/{f}.md')})")
+        readme = f"{paths.template('docs', f)}/README.md"
+        readme = (f"[{f}]({link(readme)})" if (ROOT / readme).is_file()
+                  else f"[convention]({link(document(e))})")
         rows.append(f"| {e['title']} | {e['for']} | {readme} | {profile_link(e, link)} |")
     return "\n".join(rows)
 
@@ -143,7 +144,7 @@ def stored_arrays(entries: list[dict], link: Link) -> str:
     levels down, below a section of level 2, and its links made from here."""
     parts = []
     for e in profiles.profiles(entries):
-        path = f"spec/zarrify/{e['name']}/stored-arrays.md"
+        path = paths.template("stored_arrays", e["name"])
         text = (ROOT / path).read_text(encoding="utf-8")
         text = map_links(text, lambda t, path=path: rebase(t, path, link))
         parts.append(re.sub(r"^(#+) ", r"\1## ", text.strip(), flags=re.MULTILINE))
@@ -155,13 +156,13 @@ def descriptions(entries: list[dict], link: Link) -> str:
     of the description (spec/zarrify/<p>/description.json) where there is one."""
     items = []
     for e in profiles.profiles(entries):
-        doc = f"spec/zarrify/{e['name']}.md"
+        doc = document(e)
         m = DESCRIPTION.search((ROOT / doc).read_text(encoding="utf-8"))
         if m is None:
             continue
         n = m.group(1).split()[0].rstrip(".")
         item = f"- {e['title']}: [{e['name']}.md §{n}]({link(f'{doc}#{profiles.slug(m.group(1))}')})"
-        schema = f"spec/zarrify/{e['name']}/description.json"
+        schema = paths.template("description", e["name"])
         if (ROOT / schema).is_file():
             item += f", and its JSON Schema, [{e['name']}/description.json]({link(schema)})"
         items.append(item)
@@ -323,7 +324,7 @@ def main(argv: list[str]) -> int:
             print(error, file=sys.stderr)
         return 1 if errors else 0
     if argv[:1] == ["show"] and len(argv) in (2, 3):
-        page = argv[2] if len(argv) == 3 else "spec/zarrify.md"
+        page = argv[2] if len(argv) == 3 else paths.rel(paths.ZARRIFY_HUB)
         make = renderer(argv[1])
         if make is None:
             print(f"no renderer of the block {argv[1]!r}", file=sys.stderr)

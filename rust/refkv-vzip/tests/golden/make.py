@@ -13,8 +13,11 @@ from pathlib import Path
 
 from refkv.pb import Range, Source
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+import paths
+
 HERE = Path(__file__).parent
-sys.path.insert(0, str(HERE.parents[3] / "conformance" / "vzip"))
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 from python_writer import VZipWriter  # noqa: E402 (the pure-Python writer)
 
 

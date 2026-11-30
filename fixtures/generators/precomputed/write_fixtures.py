@@ -23,10 +23,14 @@ import base64
 import json
 import shutil
 import struct
+import sys
 import zlib
 from pathlib import Path
 
-OUT = Path(__file__).parents[2] / "precomputed"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("precomputed").fixtures
 STREAMS = Path(__file__).parent / "streams.json"
 # (size, chunk) of the volumes whose chunks are in streams.json
 COMPRESSO_VOLUME = ((6, 4, 3), (4, 4, 2))

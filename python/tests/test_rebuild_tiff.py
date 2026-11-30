@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import paths
 import pytest
 
 from refkv import ReferenceStore
@@ -23,8 +24,7 @@ from refkv.build import Parsed, Written, declaration, filled, ome_image, read, s
 from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.layouts.hierarchy import group
 
-ROOT = Path(__file__).resolve().parents[2] / "fixtures"
-FIXTURES = sorted(p for d in ("tiff", "qptiff", "ndpi") for p in (ROOT / d).iterdir() if p.is_file())
+FIXTURES = sorted(p for d in ("tiff", "qptiff", "ndpi") for p in paths.of(d).fixtures.iterdir() if p.is_file())
 
 
 def projected(parsed: Parsed) -> Written:

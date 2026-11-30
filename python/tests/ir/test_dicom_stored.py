@@ -28,10 +28,10 @@ from pathlib import Path
 
 import imagecodecs
 import numpy as np
+import paths
 import pydicom
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 from pydicom.datadict import dictionary_has_tag, dictionary_VR
 from pydicom.dataelem import RawDataElement
 from pydicom.dataset import Dataset, FileMetaDataset
@@ -49,7 +49,7 @@ from pydicom.uid import (
 
 from refkv.ir.stored import Each, ElementPlace, StoredArray, Value
 
-FILES = sorted(p for p in (FIXTURES / "dicom").glob("*.dcm") if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("dicom").fixtures.glob("*.dcm") if "reject" not in p.name)
 PIXEL_DATA, FRAMES, TRANSFER_SYNTAX = 0x7FE00010, 0x00280008, 0x00020010
 # the attributes that declare what a Pixel Data's elements are, after the transfer syntax
 DECLARING = (0x00280004, 0x00280100, 0x00280101, 0x00280102, 0x00280103, 0x00280120, 0x00280121, 0x00281101, 0x00281102,
@@ -776,7 +776,7 @@ def test_arrays_no_fixture_holds_are_described_as_pydicom_reads_them(tmp_path):
     ds["IconImageSequence"].is_undefined_length = True
     loose = saved(tmp_path / "loose.dcm", ds)
     # a native icon beside JPEG frames
-    ds = pydicom.dcmread(FIXTURES / "dicom" / "dicom_jpeg_mono_bot.dcm")
+    ds = pydicom.dcmread(paths.of("dicom").fixtures / "dicom_jpeg_mono_bot.dcm")
     ds.IconImageSequence = Sequence([filled(image(2, 2))])
     beside = tmp_path / "beside.dcm"
     ds.save_as(beside)
@@ -821,7 +821,7 @@ def test_arrays_no_fixture_holds_are_described_as_pydicom_reads_them(tmp_path):
 def test_pydicom_gives_one_frame_no_axis():
     """pydicom drops the frames' axis of a file whose Number of Frames is 1; the description keeps
     the axis the attribute declares."""
-    path = FIXTURES / "dicom" / "dicom_gathered_bounds.dcm"
+    path = paths.of("dicom").fixtures / "dicom_gathered_bounds.dcm"
     ds = pydicom.dcmread(path)
     assert ds.NumberOfFrames == 1
     assert pixel_array(ds, raw=True).shape == (2, 2)
@@ -834,7 +834,7 @@ def test_jpeg2k_frames_of_half_width_chroma_have_no_grid():
     are not an array of the image's shape, and decoders do not agree on what to make of them
     (OpenJPEG, through imagecodecs, upsamples and converts to RGB; pydicom's Pillow decoder gives
     other values). The description keeps the shape and the sample size, and has no grid."""
-    path = FIXTURES / "dicom" / "dicom_j2k_ybr_422.dcm"
+    path = paths.of("dicom").fixtures / "dicom_j2k_ybr_422.dcm"
     d = described(path)
     (a,) = d.stored.arrays
     assert (a.shape, a.item_bits, a.grid, a.chains, d.rows) == ((2, 240, 240, 3), 8, None, (), {})
@@ -869,7 +869,7 @@ def test_lossless_jpeg_of_a_precision_below_bits_allocated_is_in_a_jpeg_chain(tm
 def test_htj2k_frames_are_in_a_source_chain():
     """The list's `jpeg2k` is a codestream of ISO/IEC 15444-1, which an HTJ2K one is not: its
     frames are `source`, by the transfer syntax, each a unit at its place."""
-    path = FIXTURES / "dicom" / "dicom_htj2k_mono16_bot.dcm"
+    path = paths.of("dicom").fixtures / "dicom_htj2k_mono16_bot.dcm"
     d = described(path)
     (a,) = d.stored.arrays
     (chain,) = (d.stored.chains[c] for c in a.chains)
@@ -911,7 +911,7 @@ def test_an_items_fragments_have_no_grid(tmp_path):
     icon.add_new(PIXEL_DATA, "OB", encapsulate([ramp(10)]))
     icon[PIXEL_DATA].is_undefined_length = True
     plain = with_icons(tmp_path / "plain.dcm", icon)
-    ds = pydicom.dcmread(FIXTURES / "dicom" / "dicom_rle_rgb16.dcm")
+    ds = pydicom.dcmread(paths.of("dicom").fixtures / "dicom_rle_rgb16.dcm")
     ds.IconImageSequence = Sequence([icon])
     rle = tmp_path / "rle.dcm"
     ds.save_as(rle)

@@ -33,15 +33,16 @@ import zarr
 from nibabel.arrayproxy import ArrayProxy
 from nibabel.spatialimages import HeaderDataError
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import JSON, at, mapping, ndarray, sequence  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import JSON, at, mapping, ndarray, sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_problems, store_source_problems  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_problems, store_source_problems
 
 
 def expected(img) -> tuple[np.ndarray, list[str]]:
@@ -236,4 +237,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "nifti"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("nifti").fixtures))

@@ -13,16 +13,16 @@ from typing import cast
 
 import mrcfile
 import numpy as np
+import paths
 import pytest
 import xarray as xr
-from ir_helpers import FIXTURES
 from ir_helpers import zarrified as shared_zarrified
 
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, mapping, ndarray
 
-MRCS = sorted((FIXTURES / "mrc").glob("*.mrc"))
+MRCS = sorted(paths.of("mrc").fixtures.glob("*.mrc"))
 A = "angstrom"
 CANONICAL_NAN = 0x7FC00000
 
@@ -307,7 +307,7 @@ CASES = {
 
 def test_zarrifies_the_synthetic_files(tmp_path):
     for name, (summary, axes, scale, translation, members, window, chunk) in CASES.items():
-        out, _root = zarrified(FIXTURES / "mrc" / f"{name}.mrc", tmp_path)
+        out, _root = zarrified(paths.of("mrc").fixtures / f"{name}.mrc", tmp_path)
         assert {**out.summary, **summary} == out.summary, name
         attributes = json.loads(out.bytes_entries["zarr.json"])["attributes"]
         ms = attributes["ome"]["multiscales"][0]
@@ -345,7 +345,7 @@ def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     chunk limit no file reaches it in practice, so the core takes a payload limit of 8
     bytes here: the padded edge chunk is copied, by the run's last batch, and the array
     is still mrcfile's."""
-    path = FIXTURES / "mrc" / "mrc_chunk_edge_literal.mrc"
+    path = paths.of("mrc").fixtures / "mrc_chunk_edge_literal.mrc"
     out, root = zarrified(path, tmp_path, _core.Chunking(copy_threshold=8))
     assert "0/c/0/1" in out.bytes_entries
     assert "0/c/0/1" not in out.refs

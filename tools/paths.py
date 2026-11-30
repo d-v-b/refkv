@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FORMATS = ROOT / "formats"  # one directory per format: formats/<p>/
 SPEC = ROOT / "spec"
 SPEC_TOOLS = SPEC / "tools"
+SPEC_HISTORY = SPEC / "history"  # records of past states
 ZARRIFY = SPEC / "zarrify"  # the format documents
 ZARRIFY_HUB = SPEC / "zarrify.md"  # the document that indexes them
 CONVENTIONS_HUB = SPEC / "conventions.md"
@@ -64,10 +65,12 @@ BINDINGS = RUST / "refkv-python"  # the Python bindings' crate
 TARGET = RUST / "target"
 PYTHON = ROOT / "python"  # the refkv distribution
 PYPROJECT = PYTHON / "pyproject.toml"
-PACKAGE = PYTHON / "src" / "refkv"
+PYTHON_SRC = PYTHON / "src"
+PACKAGE = PYTHON_SRC / "refkv"
 PYTHON_TESTS = PYTHON / "tests"
 JS = ROOT / "js"
 JS_TESTS = JS / "test"
+JS_CONFORMANCE = JS / "conformance"
 DEMO = ROOT / "demo"
 TOOLS = ROOT / "tools"
 PATHS_JSON = TOOLS / "paths.json"
@@ -146,6 +149,20 @@ def of(p: str) -> Format:
 def names() -> list[str]:
     """Every format's name, from the registry's directories, sorted."""
     return sorted(d.parent.name for d in FORMATS.glob(f"*/{Path(TEMPLATES['profile']).name}"))
+
+
+def each(kind: str, root: Path = ROOT) -> dict[str, Path]:
+    """Each file or directory of `kind` that exists under `root` (the repository's root by
+    default), by the name its path gives (a format's, a fixture directory's, or another the
+    template's place holds), sorted by name."""
+    modules = {module(n): n for n in names()}
+    pattern = re.compile(re.escape(TEMPLATES[kind]).replace(r"\{p\}", "(?P<p>[^/]+)")
+                         .replace(r"\{m\}", "(?P<m>[^/]+)"))
+    found = {}
+    for path in root.glob(template(kind, "*")):
+        if m := pattern.fullmatch(path.relative_to(root).as_posix()):
+            found[m.group("p") if "p" in m.groupdict() else modules.get(m.group("m"), m.group("m"))] = path
+    return dict(sorted(found.items()))
 
 
 def fixture(key: str) -> Path:

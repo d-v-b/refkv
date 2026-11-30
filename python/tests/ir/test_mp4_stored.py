@@ -26,15 +26,15 @@ from pathlib import Path
 import av
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 from av.stream import Stream
 from av.video.codeccontext import VideoCodecContext
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Each, ElementPlace, Source, StoredArray, Value
 
-FILES = sorted(p for p in (FIXTURES / "mp4").iterdir() if p.suffix in (".mp4", ".mov") and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.suffix in (".mp4", ".mov") and "reject" not in p.name)
 # ffmpeg's name for the decoder of each codec the IR names
 DECODER = {"h264": "h264", "hevc": "hevc", "av1": "libdav1d", "vp9": "vp9"}
 # the sync units after the first a track's decoding is started again at, at most

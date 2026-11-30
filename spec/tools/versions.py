@@ -46,10 +46,12 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 import profiles
 
-ROOT = Path(__file__).resolve().parents[2]
-MANIFESTS = "conformance/outputs/manifests"
+ROOT = paths.ROOT
+MANIFESTS = paths.rel(paths.MANIFESTS)
 # the members of a manifest's result that are the output (spec/zarrify.md §1.1); the others are
 # the writer's
 OUTPUT = ("profile", "entries", "layout", "source", "sources", "error")
@@ -142,8 +144,8 @@ def problems(versions: Mapping[str, int], tagged: Callable[[str], bool],
         if names:
             shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
             out.append(f"{p}: its output changed since {t} ({shown}), and its version is still {version}: "
-                       f"raise it in formats/{p}/profile.json and record the change in "
-                       f"spec/zarrify/changes/{p}/")
+                       f"raise it in {paths.template('profile', p)} and record the change in "
+                       f"{paths.template('changes', p)}/")
     return out
 
 
@@ -161,7 +163,7 @@ def _manifest_at(rev: str) -> dict[str, Record]:
 
 
 def _head() -> dict[str, Record]:
-    return records([p.read_text(encoding="utf-8") for p in sorted((ROOT / MANIFESTS).glob("*.jsonl"))])
+    return records([p.read_text(encoding="utf-8") for p in sorted(ROOT.glob(paths.template("manifest", "*")))])
 
 
 def _run(*args: str) -> str:
@@ -196,7 +198,7 @@ def _version_at(commit: str, path: str) -> int | None:
 def _set_at(profile: str, version: int) -> str:
     if _run("rev-parse", "--is-shallow-repository") == "true":
         raise SystemExit("a shallow clone's history is cut: fetch it whole (git fetch --unshallow)")
-    path = str(profiles.entry_path(profile).relative_to(ROOT))
+    path = paths.template("profile", profile)
     commits = _run("log", "--first-parent", "--format=%H", "HEAD", "--", path).split()
     commit = set_in(((c, _version_at(c, path)) for c in commits), version)
     if commit is None:

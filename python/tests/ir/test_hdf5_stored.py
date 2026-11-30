@@ -20,10 +20,10 @@ import h5py
 import hdf5plugin  # importing it registers the third-party filters h5py reads the fixtures' data through
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 from described import Described, described
 from h5py import h5o  # pyrefly: ignore  (the stubs do not list the module)
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import (
     Codec,
@@ -38,7 +38,7 @@ from refkv.ir.stored import (
 
 FILES = sorted(
     p for d, suffixes in (("hdf5", (".h5", ".nwb")), ("ims", (".ims",)))
-    for p in (FIXTURES / d).iterdir() if p.suffix in suffixes and "reject" not in p.name
+    for p in paths.of(d).fixtures.iterdir() if p.suffix in suffixes and "reject" not in p.name
 )
 # the codec of each registered filter id the IR names (spec/stored-array.md §3.2
 # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>)
@@ -524,7 +524,7 @@ def test_a_dataset_the_parser_did_not_read_has_no_shape_and_no_grid(tmp_path):
     message gives; where that message is shared, it has no element size and declares the shared
     message, not the committed datatype's, which the parser may not have read."""
     path = tmp_path / "written.ims"
-    shutil.copy(FIXTURES / "ims" / "ims_earliest_review2.ims", path)
+    shutil.copy(paths.of("ims").fixtures / "ims_earliest_review2.ims", path)
     with h5py.File(path, "r+", libver="earliest") as f:
         f["X/committed"] = np.dtype("<i4")
         f["X"].create_dataset("typed", data=np.arange(6), dtype=f["X/committed"])

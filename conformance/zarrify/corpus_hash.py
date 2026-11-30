@@ -32,6 +32,8 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths  # noqa: E402
 from proxy import BLOCK, RemoteListings, Upstream, upstream_failure  # noqa: E402
 
 CACHE = Path("/tmp/vzip-proxy-cache")  # noqa: S108 (the cache the runs share, by design)
@@ -91,7 +93,7 @@ def main(argv: list[str]) -> int:
     cache_only = {argv[i + 1] for i, a in enumerate(argv) if a == "--cache-only"}
     upstream = Upstream(CACHE)
     bad = unavailable = 0
-    for path in sorted(HERE.glob("corpus_*.txt")):
+    for path in sorted(f for f in (paths.of(p).corpus for p in paths.names()) if f.is_file()):
         lines = path.read_text().split("\n")
         for j, line in enumerate(lines):
             if not line or line.startswith("#"):

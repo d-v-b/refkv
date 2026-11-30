@@ -26,8 +26,10 @@ import numpy as np
 import safetensors
 import zarr
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
 HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store, and the data types)
 from refkv._narrow import at, mapping, ndarray, sequence, string  # noqa: E402
@@ -97,4 +99,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "safetensors"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("safetensors").fixtures))
