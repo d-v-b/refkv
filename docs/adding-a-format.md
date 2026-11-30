@@ -398,7 +398,8 @@ Copy an existing entry, such as
 The registry lives in the core's crate, so that the crate's package and the Python sdist carry
 it; every other reader (the spec tools, the browser code, the documentation site) reads it there.
 Then run `just profiles`. It regenerates `python/src/refkv/zarrify/profile_classes.py` (and
-`python/pyproject.toml`'s entry points, [§5.4](#54-a-new-codec-only-if-none-fits)).
+`python/pyproject.toml`'s entry points for codecs, data types and layouts, [§5.4](#54-a-new-codec-only-if-none-fits)
+and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)).
 
 Commit them. The profile tables of `spec/zarrify.md`, `spec/conventions.md` and
 `docs/zarrify/README.md`, the stored arrays of every format and the index of
@@ -873,8 +874,8 @@ just verify-of <p>
 GRIB or HDF5, `just test` runs the comparison instead.
 
 Stale builds gave agents false results more than once:
-- The core embeds the registry at compile time, so rebuild after
-  `just profiles`.
+- The core embeds the registry at compile time, so rebuild after editing a registry
+  entry (`just ir-build`; `uv sync` does it too, since the registry is among the package's cache keys).
 - A rebase can leave the wasm stale, and `just test`'s conventions test runs
   it through Node. Run `just js::wasm`.
 - A fresh worktree has no wasm build and no `js/node_modules`. Run
