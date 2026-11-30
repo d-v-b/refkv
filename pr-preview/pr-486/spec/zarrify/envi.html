@@ -1111,7 +1111,7 @@ read.</p>
 <span id="8-envi-profile"></span><h2>8. ENVI profile<a class="headerlink" href="#envi-profile" title="Link to this heading">¶</a></h2>
 <p>The input is a <strong>file input</strong> that names the header file (a URL, or a local path), which its
 <strong>signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/profiles/envi.json">profiles/envi.json</a>) chose: the bytes tested hold a LF, and the text before
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/envi/profile.json">formats/envi/profile.json</a>) chose: the bytes tested hold a LF, and the text before
 the first, less a CR that ends it and the spaces and tabs around it, is <code class="docutils literal notranslate"><span class="pre">ENVI</span></code> in any case. The
 data file has no signature, so it cannot be named: an application that has the data file’s name
 (VirtualiZarr’s <code class="docutils literal notranslate"><span class="pre">ENVIParser</span></code> takes it) names the header beside it instead, <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.hdr</span></code> or the

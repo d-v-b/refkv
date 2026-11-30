@@ -2154,7 +2154,7 @@ referenced image sequence and shared functional groups
 <section id="dicom-profile">
 <span id="7-dicom-profile"></span><h2>7. DICOM profile<a class="headerlink" href="#dicom-profile" title="Link to this heading">¶</a></h2>
 <p><strong>Signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/profiles/dicom.json">profiles/dicom.json</a>): bytes 128–131 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are <code class="docutils literal notranslate"><span class="pre">44</span> <span class="pre">49</span> <span class="pre">43</span> <span class="pre">4D</span></code>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/profile.json">formats/dicom/profile.json</a>): bytes 128–131 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are <code class="docutils literal notranslate"><span class="pre">44</span> <span class="pre">49</span> <span class="pre">43</span> <span class="pre">4D</span></code>
 (<code class="docutils literal notranslate"><span class="pre">DICM</span></code>). It is tested first, so a file whose 128-byte preamble holds a TIFF header, as
 dual-personality files and some writers’ preambles do, is read by this profile.</p>
 <p>The input is one DICOM Part 10 file (PS3.10): a 128-byte preamble, <code class="docutils literal notranslate"><span class="pre">DICM</span></code>,

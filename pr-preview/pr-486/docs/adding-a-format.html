@@ -900,16 +900,18 @@ yet, or that the parser describes nothing yet.
 <section id="the-registry">
 <span id="51-the-registry"></span><h3>5.1 The registry<a class="headerlink" href="#the-registry" title="Link to this heading">¶</a></h3>
 <p>Copy an existing entry, such as
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/profiles/nrrd.json">profiles/nrrd.json</a>, to
-<code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/profiles/&lt;p&gt;.json</span></code>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nrrd/profile.json">formats/nrrd/profile.json</a>, to
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/profile.json</span></code>:</p>
 <ul class="simple">
 <li><p>Keep its fourteen members in <code class="docutils literal notranslate"><span class="pre">FIELDS</span></code> order (<code class="docutils literal notranslate"><span class="pre">spec/tools/profiles.py</span></code>, whose docstring says
 what each holds).</p></li>
 <li><p>Give it a fresh UUID and version 0.</p></li>
 <li><p>Set <code class="docutils literal notranslate"><span class="pre">reference</span></code> to <code class="docutils literal notranslate"><span class="pre">null</span></code>, since there is no frozen twin.</p></li>
 </ul>
-<p>The registry lives in the core’s crate, so that the crate’s package and the Python sdist carry
-it; every other reader (the spec tools, the browser code, the documentation site) reads it there.
+<p>The registry is one file per format in the format’s own directory at the repository’s root, the
+home #459 gives a format’s files; every reader (the core’s <code class="docutils literal notranslate"><span class="pre">build.rs</span></code>, the spec tools, the browser
+code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
+time (<code class="docutils literal notranslate"><span class="pre">python/tools/registry.py</span></code>).
 Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/profile_classes.py</span></code> (and
 <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>’s entry points for codecs, data types and layouts, <a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>
 and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">§5.5</a>).</p>

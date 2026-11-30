@@ -1670,7 +1670,7 @@ file’s bytes, not in the root.</p></li>
 <section id="id1">
 <span id="81-the-stream"></span><h3>8.1 The stream<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
 <p>The input is a FLAC file, which its <strong>signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/profiles/flac.json">profiles/flac.json</a>) chose: <code class="docutils literal notranslate"><span class="pre">H</span></code> holds the bytes <code class="docutils literal notranslate"><span class="pre">66</span> <span class="pre">4C</span> <span class="pre">61</span> <span class="pre">43</span></code>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/flac/profile.json">formats/flac/profile.json</a>) chose: <code class="docutils literal notranslate"><span class="pre">H</span></code> holds the bytes <code class="docutils literal notranslate"><span class="pre">66</span> <span class="pre">4C</span> <span class="pre">61</span> <span class="pre">43</span></code>
 (<code class="docutils literal notranslate"><span class="pre">fLaC</span></code>) at the offset <code class="docutils literal notranslate"><span class="pre">A</span></code> after the ID3v2 tags at its start (0 without one),
 each tag <code class="docutils literal notranslate"><span class="pre">ID3</span></code>, its size bytes each below <code class="docutils literal notranslate"><span class="pre">80</span></code>, measured as
 <a class="reference internal" href="#tags">the convention §3</a> says. Its precedence, 95, is before MP3’s, whose

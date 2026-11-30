@@ -8,7 +8,7 @@ step 2d). What remains here points to where each rule went, so that links to it 
 somewhere; it states no rule. Its changes are in [zarrify/changes/conventions/](zarrify/changes/conventions/).
 
 <!-- profiles:conventions-table -->
-The table is rendered from the registry, [rust/refkv-ir/profiles/](../rust/refkv-ir/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/conventions.html).
+The table is rendered from the registry, [formats/](../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/conventions.html).
 <!-- /profiles -->
 
 ## 1. Conventions

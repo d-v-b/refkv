@@ -2602,7 +2602,7 @@ and the profile also says which of them are read.</p>
 <span id="9-vsi-profile"></span><h2>9. VSI profile<a class="headerlink" href="#vsi-profile" title="Link to this heading">¶</a></h2>
 <p>The input is a <strong>file input</strong> that names the <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> file (a URL, or a local
 path), which its <strong>signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/profiles/vsi.json">profiles/vsi.json</a>) chose: bytes 0–3 of <code class="docutils literal notranslate"><span class="pre">H</span></code>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/vsi/profile.json">formats/vsi/profile.json</a>) chose: bytes 0–3 of <code class="docutils literal notranslate"><span class="pre">H</span></code>
 are <code class="docutils literal notranslate"><span class="pre">49</span> <span class="pre">49</span> <span class="pre">2A</span> <span class="pre">00</span></code> (a little-endian classic TIFF) and bytes 8 to 11 <code class="docutils literal notranslate"><span class="pre">18</span> <span class="pre">00</span> <span class="pre">49</span> <span class="pre">53</span></code> (a container
 header’s size, 24, and version, 21321; <a class="reference internal" href="#containers-and-fields">the convention §2.1</a>),
 tested before the TIFF profile’s. The profile reads it as a <strong>file read as a

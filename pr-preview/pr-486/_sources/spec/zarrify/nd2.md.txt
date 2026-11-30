@@ -661,7 +661,7 @@ The ND2 profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-nd2-profile) of 
 ## 7. ND2 profile
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/nd2.json](../../rust/refkv-ir/profiles/nd2.json)): bytes 0–3 of `H` are `DA CE BE 0A`, the chunk
+[formats/nd2/profile.json](../../formats/nd2/profile.json)): bytes 0–3 of `H` are `DA CE BE 0A`, the chunk
 magic ([§7.1](#71-chunks)). A legacy ND2 file, which starts with the JPEG 2000 signature box
 `00 00 00 0C 6A 50 20 20 0D 0A 87 0A`, matches no profile's signature and is rejected.
 

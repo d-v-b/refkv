@@ -1286,7 +1286,7 @@ the hierarchy loses none of the file: what it does not present it records.</p>
 <section id="hdf5-profile">
 <span id="8-hdf5-profile"></span><h2>8. HDF5 profile<a class="headerlink" href="#hdf5-profile" title="Link to this heading">¶</a></h2>
 <p><strong>Signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-ir/profiles/hdf5.json">profiles/hdf5.json</a>): bytes 0–7 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are the HDF5 signature
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf5/profile.json">formats/hdf5/profile.json</a>): bytes 0–7 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are the HDF5 signature
 <code class="docutils literal notranslate"><span class="pre">89</span> <span class="pre">48</span> <span class="pre">44</span> <span class="pre">46</span> <span class="pre">0D</span> <span class="pre">0A</span> <span class="pre">1A</span> <span class="pre">0A</span></code>.</p>
 <p><strong>Late signature</strong>: for an offset <code class="docutils literal notranslate"><span class="pre">b</span></code> of 512, 1024, 2048 and so on, doubling, the 36 bytes of <code class="docutils literal notranslate"><span class="pre">L</span></code> at
 <code class="docutils literal notranslate"><span class="pre">b</span></code> are a superblock of a user block’s file: the HDF5 signature, then byte 8 a version of 0, 1, 2 or
