@@ -32,7 +32,7 @@ pub const JPEG2000: i32 = 3;
 pub const LOSSLESS_JPEG: i32 = 5;
 
 /// The SIS header (the file's first 64 bytes).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct Sis {
     pub header_size: i32,
     pub version: i32,

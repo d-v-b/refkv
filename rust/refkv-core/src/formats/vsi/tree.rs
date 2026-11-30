@@ -24,6 +24,7 @@
 use crate::infra::fed::Word;
 use crate::ir::{Ir, NO_INDEX, Res};
 use crate::rules::{self, Rules, flag, num};
+use serde::Serialize;
 use serde_json::{Value as J, json};
 
 pub const CONTAINER_HEADER: u64 = 24;
@@ -238,26 +239,114 @@ pub fn value_type(rules: &Rules, real: u32, n: u64) -> String {
     }
 }
 
-/// A UTF-16LE text value as JSON: the code units up to the first NUL, decoded (a lone
-/// surrogate as U+FFFD, as Bio-Formats' decoder does).
-fn utf16_json(d: &[u8]) -> J {
-    let units: Vec<u16> = d.chunks_exact(2).map(|c| u16::le_at(c, 0)).collect();
-    let n = units.iter().position(|&u| u == 0).unwrap_or(units.len());
-    J::String(String::from_utf16_lossy(&units[..n]))
+/// A value field's data as the profile reads it (§6.1
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>), whose JSON is the
+/// tree's and the description's: a number by the field type, several as an array, text decoded
+/// from UTF-16LE, a boolean, and opaque bytes as base64 up to 1024 bytes, else `{"bytes": n}`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(untagged)]
+pub enum Value {
+    Number(Number),
+    Numbers(Vec<Number>),
+    Text(String),
+    Bool(bool),
+    /// opaque bytes, as base64
+    Base64(String),
+    /// numbers or opaque bytes longer than `MAX_JSON_BYTES`: their length
+    Long { bytes: usize },
 }
 
-/// A value field's data as JSON (§6.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>): numbers by the
-/// field type (an array when the data holds several), text decoded from UTF-16LE, a boolean,
-/// and opaque bytes as base64 up to 1024 bytes, else `{"bytes": n}`.
-pub fn value_json(rules: &Rules, real: u32, d: &[u8]) -> J {
+/// A number of a value field, by its type. A float that is not finite is written as its name
+/// (`NaN`, `Infinity`, `-Infinity`), a text.
+#[derive(Clone, Copy, Debug)]
+pub enum Number {
+    U(u64),
+    I(i64),
+    F(f64),
+}
+
+/// The name of a float that is not finite, which the JSON writes for it.
+fn nonfinite(v: f64) -> Option<&'static str> {
+    if v.is_nan() {
+        Some("NaN")
+    } else if v.is_infinite() {
+        Some(if v > 0.0 { "Infinity" } else { "-Infinity" })
+    } else {
+        None
+    }
+}
+
+impl Serialize for Number {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match *self {
+            Number::U(v) => s.serialize_u64(v),
+            Number::I(v) => s.serialize_i64(v),
+            Number::F(v) => match nonfinite(v) {
+                Some(name) => s.serialize_str(name),
+                None => s.serialize_f64(v),
+            },
+        }
+    }
+}
+
+impl Number {
+    /// The number, where it is finite.
+    pub fn as_f64(self) -> Option<f64> {
+        match self {
+            Number::U(v) => Some(v as f64),
+            Number::I(v) => Some(v as f64),
+            Number::F(v) => v.is_finite().then_some(v),
+        }
+    }
+}
+
+impl Value {
+    /// The value as one number: a finite number's.
+    pub fn number(&self) -> Option<f64> {
+        match self {
+            Value::Number(n) => n.as_f64(),
+            _ => None,
+        }
+    }
+
+    /// The value's numbers, as the parser reads a field "of several numbers": a number is a list
+    /// of one, several their list; none where one is not finite, or of any other value.
+    pub fn numbers(&self) -> Option<Vec<f64>> {
+        match self {
+            Value::Number(n) => Some(vec![n.as_f64()?]),
+            Value::Numbers(a) => a.iter().map(|n| n.as_f64()).collect(),
+            _ => None,
+        }
+    }
+
+    /// The value as a text, where its JSON is one: a decoded text, opaque bytes' base64, or the
+    /// name of a number that is not finite.
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Value::Text(t) | Value::Base64(t) => Some(t),
+            Value::Number(Number::F(v)) => nonfinite(*v),
+            _ => None,
+        }
+    }
+}
+
+/// A UTF-16LE text value: the code units up to the first NUL, decoded (a lone surrogate as
+/// U+FFFD, as Bio-Formats' decoder does).
+fn utf16(d: &[u8]) -> Value {
+    let units: Vec<u16> = d.chunks_exact(2).map(|c| u16::le_at(c, 0)).collect();
+    let n = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+    Value::Text(String::from_utf16_lossy(&units[..n]))
+}
+
+/// A value field's data, decoded by its field type `real` (`Value`).
+pub fn decode(rules: &Rules, real: u32, d: &[u8]) -> Value {
     let base = rules.table("field_types").get(real.to_string()).and_then(|t| t["type"].as_str());
     let Some(t) = base else { return opaque(d) };
     if t == "utf16" {
-        return if d.len() % 2 == 0 { utf16_json(d) } else { opaque(d) };
+        return if d.len() % 2 == 0 { utf16(d) } else { opaque(d) };
     }
     if real == 12 {
-        return if d.len() == 1 { json!(d[0] != 0) } else { opaque(d) };
+        return if d.len() == 1 { Value::Bool(d[0] != 0) } else { opaque(d) };
     }
     let code = t.trim_start_matches('<');
     let w = match code {
@@ -269,41 +358,31 @@ pub fn value_json(rules: &Rules, real: u32, d: &[u8]) -> J {
     if d.is_empty() || d.len() % w != 0 {
         return opaque(d);
     }
-    let one = |c: &[u8]| -> J {
+    let one = |c: &[u8]| -> Number {
         match code {
-            "u1" => json!(c[0]),
-            "i1" => json!(c[0] as i8),
-            "u2" => json!(u16::le_at(c, 0)),
-            "i2" => json!(i16::le_at(c, 0)),
-            "u4" => json!(u32::le_at(c, 0)),
-            "i4" => json!(i32::le_at(c, 0)),
-            "u8" => json!(u64::le_at(c, 0)),
-            "i8" => json!(i64::le_at(c, 0)),
-            "f4" => float_json(f32::le_at(c, 0) as f64),
-            _ => float_json(f64::le_at(c, 0)),
+            "u1" => Number::U(c[0] as u64),
+            "i1" => Number::I(c[0] as i8 as i64),
+            "u2" => Number::U(u16::le_at(c, 0) as u64),
+            "i2" => Number::I(i16::le_at(c, 0) as i64),
+            "u4" => Number::U(u32::le_at(c, 0) as u64),
+            "i4" => Number::I(i32::le_at(c, 0) as i64),
+            "u8" => Number::U(u64::le_at(c, 0)),
+            "i8" => Number::I(i64::le_at(c, 0)),
+            "f4" => Number::F(f32::le_at(c, 0) as f64),
+            _ => Number::F(f64::le_at(c, 0)),
         }
     };
     if d.len() == w {
-        return one(d);
+        return Value::Number(one(d));
     }
     if d.len() > MAX_JSON_BYTES {
-        return json!({"bytes": d.len()});
+        return Value::Long { bytes: d.len() };
     }
-    J::Array(d.chunks_exact(w).map(one).collect())
+    Value::Numbers(d.chunks_exact(w).map(one).collect())
 }
 
-fn float_json(v: f64) -> J {
-    if v.is_nan() {
-        J::String("NaN".into())
-    } else if v.is_infinite() {
-        J::String(if v > 0.0 { "Infinity".into() } else { "-Infinity".into() })
-    } else {
-        json!(v)
-    }
-}
-
-fn opaque(d: &[u8]) -> J {
-    if d.len() > MAX_JSON_BYTES { json!({"bytes": d.len()}) } else { J::String(crate::infra::text::base64(d)) }
+fn opaque(d: &[u8]) -> Value {
+    if d.len() > MAX_JSON_BYTES { Value::Long { bytes: d.len() } } else { Value::Base64(crate::infra::text::base64(d)) }
 }
 
 /// The tree as JSON (§6.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>):
@@ -333,7 +412,7 @@ fn field_json(rules: &Rules, b: &[u8], f: &Field) -> J {
             m.insert("value".into(), json!(f.size));
         }
         Kind::Value => {
-            m.insert("value".into(), value_json(rules, f.real, &b[f.data.0 as usize..f.data.1 as usize]));
+            m.insert("value".into(), json!(decode(rules, f.real, &b[f.data.0 as usize..f.data.1 as usize])));
         }
         Kind::Volume | Kind::PropertySet | Kind::MdimVolume => {
             m.insert("fields".into(), f.child().map(|c| container_json(rules, b, c)["fields"].clone()).unwrap_or(J::Array(vec![])));
@@ -400,35 +479,30 @@ pub fn emit(rules: &Rules, ir: &mut Ir, b: &[u8], c: &Container, parent: u32, na
 
 // ---- queries
 
-/// The first value field of `tag` in `c` as JSON (its data decoded), if any.
-pub fn value_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<J> {
+/// The first value field of `tag` in `c` (its data decoded, or an inline field's number), if any.
+pub fn value_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<Value> {
     let f = c.fields.iter().find(|f| f.tag == tag && matches!(f.kind, Kind::Value | Kind::Inline))?;
-    Some(if f.kind == Kind::Inline { json!(f.size) } else { value_json(rules, f.real, &b[f.data.0 as usize..f.data.1 as usize]) })
+    Some(if f.kind == Kind::Inline { Value::Number(Number::U(f.size as u64)) } else { decode(rules, f.real, &b[f.data.0 as usize..f.data.1 as usize]) })
 }
 
 /// A number from the first value field of `tag` in `c`.
 pub fn number_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<f64> {
-    value_of(rules, b, c, tag)?.as_f64()
+    value_of(rules, b, c, tag)?.number()
 }
 
 /// The numbers of the first value field of `tag` in `c` (one number as a list of one).
 pub fn numbers_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<Vec<f64>> {
-    match value_of(rules, b, c, tag)? {
-        J::Number(n) => Some(vec![n.as_f64()?]),
-        J::Array(a) => a.iter().map(|v| v.as_f64()).collect(),
-        _ => None,
-    }
+    value_of(rules, b, c, tag)?.numbers()
 }
 
 /// The text of the first value field of `tag` in `c`.
 pub fn text_of(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<String> {
-    value_of(rules, b, c, tag)?.as_str().map(str::to_string)
+    value_of(rules, b, c, tag)?.text().map(str::to_string)
 }
 
 /// The `Value` (tag 268435458) of an mdim volume field of `tag` in `c`, and its `Units` text.
-pub fn mdim_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<(J, Option<String>)> {
+pub fn mdim_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<(Value, Option<String>)> {
     let v = c.fields.iter().find(|f| f.tag == tag && f.kind == Kind::MdimVolume)?.child()?;
     let value = value_of(rules, b, v, 268435458)?;
     Some((value, text_of(rules, b, v, 268435456)))
 }
-
