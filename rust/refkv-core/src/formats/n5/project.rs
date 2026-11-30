@@ -10,6 +10,7 @@ use crate::error::Error;
 
 use crate::ir::Ir;
 use crate::formats::n5::{compression, document_key};
+use crate::formats::n5::description::{Description, Kind};
 use crate::out::{convention, root_property, Out, Part, CONVENTION_KEY, SOURCE_NODE};
 use crate::project::store::{canonical_index, check_key, object_key, OBJECTS};
 use crate::infra::json::{self, Js, Jv};
@@ -129,13 +130,24 @@ fn compressor(c: &Jv, b: i64) -> (Option<Jv>, Vec<(Js, Jv)>) {
     (codec, c.without(carried))
 }
 
-/// A dataset's zarr.json (its attributes: its source metadata, to declare), and its number of
+/// A dataset as the plan presents it: its `zarr.json`'s members but its attributes, its source
+/// metadata (to declare), and its chunks along each axis, whose number is its number of
 /// dimensions.
-fn dataset(doc: &Jv) -> (Vec<(Js, Jv)>, Vec<(Js, Jv)>, usize) {
-    let ints = |k: &str| -> Vec<Jv> {
-        doc.get(k).and_then(Jv::items).unwrap_or(&[]).iter().map(|x| Jv::integer(int(Some(x)))).collect()
+struct Dataset {
+    zarr: Vec<(Js, Jv)>,
+    own: Vec<(Js, Jv)>,
+    grid: Vec<u64>,
+}
+
+/// A dataset's zarr.json (its attributes: its source metadata, to declare), its number of
+/// dimensions, and its chunks along each axis.
+fn dataset(doc: &Jv) -> (Vec<(Js, Jv)>, Vec<(Js, Jv)>, usize, Vec<u64>) {
+    let ints = |k: &str| -> Vec<i64> {
+        doc.get(k).and_then(Jv::items).unwrap_or(&[]).iter().map(|x| int(Some(x))).collect()
     };
-    let (shape, chunks) = (ints("dimensions"), ints("blockSize"));
+    let (dims, block) = (ints("dimensions"), ints("blockSize"));
+    let grid = dims.iter().zip(&block).map(|(&d, &b)| (d as u64).div_ceil((b as u64).max(1))).collect();
+    let (shape, chunks): (Vec<Jv>, Vec<Jv>) = (dims.into_iter().map(Jv::integer).collect(), block.into_iter().map(Jv::integer).collect());
     let n = shape.len();
     let dtype = doc.get("dataType").and_then(Jv::as_str).unwrap_or("");
     let b = entry("data_types", dtype).and_then(J::as_i64).unwrap_or(1);
@@ -171,7 +183,7 @@ fn dataset(doc: &Jv) -> (Vec<(Js, Jv)>, Vec<(Js, Jv)>, usize) {
         (s("fill_value"), Jv::integer(0)),
         (s("codecs"), Jv::Arr(vec![Jv::obj(vec![("name", Jv::str("n5_default")), ("configuration", Jv::obj(vec![("codecs", Jv::Arr(inner))]))])])),
     ];
-    (array, source_metadata(doc.without(&LAYOUT), meta), n)
+    (array, source_metadata(doc.without(&LAYOUT), meta), n, grid)
 }
 
 // ---- multiscale images (spec/zarrify/n5.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#4-multiscale-images>)
@@ -439,27 +451,49 @@ fn implicit_groups(nodes: &BTreeSet<String>) -> BTreeSet<String> {
     out
 }
 
-/// The N5 hierarchy of a valid store IR and its description (`nodes`, from the parser; `ignored`,
-/// the recorded ignored keys, from the host), outside `refkv_source`, and its references.
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    let src = ir.sources();
-    let listing: Vec<(String, u64, u32)> = src.objects.iter().map(|&o| (ir.key(o), ir.len[o as usize], o)).collect();
+/// A multiscale image the plan recognizes: its group's path, and the convention it follows.
+struct Image {
+    path: String,
+    convention: &'static str,
+}
+
+/// refkv's plan of an N5 store (spec/zarrify/n5.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>–§5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>): each node and
+/// each implicit group, each group's source metadata, each dataset's `zarr.json`, source
+/// metadata and chunk grid, and the multiscale images recognized, with each one's `ome` and its
+/// levels' axis names.
+pub struct Plan {
+    /// each node, by path: whether it is a dataset
+    kinds: BTreeMap<String, bool>,
+    implicit: BTreeSet<String>,
+    /// each group's source metadata
+    groups: BTreeMap<String, Vec<(Js, Jv)>>,
+    arrays: BTreeMap<String, Dataset>,
+    /// the `ome` of each group that is an image
+    omes: HashMap<String, Jv>,
+    /// each level's axis names (its `dimension_names`)
+    named: HashMap<String, Vec<Js>>,
+    images: Vec<Image>,
+}
+
+/// refkv's plan of the store the description describes.
+pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     let mut kinds: BTreeMap<String, bool> = BTreeMap::new();
     let mut docs: HashMap<String, Jv> = HashMap::new();
-    for n in description["nodes"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
-        let path = n["path"].as_str().unwrap_or("").to_string();
-        let text = n["json"].as_str().ok_or_else(|| Error::internal(format!("{} has no document", document_key(&path))))?;
-        docs.insert(path.clone(), json::parse(text.as_bytes()).map_err(|e| Error::internal(format!("{}: {e}", document_key(&path))))?.value);
-        kinds.insert(path, n["kind"] == "dataset");
+    for n in &description.nodes {
+        let path = n.path.clone();
+        docs.insert(path.clone(), json::parse(n.json.as_bytes()).map_err(|e| Error::internal(format!("{}: {e}", document_key(&path))))?.value);
+        kinds.insert(path, n.kind == Kind::Dataset);
     }
     let nodes: BTreeSet<String> = kinds.keys().cloned().collect();
     let implicit = implicit_groups(&nodes);
 
-    let mut arrays: BTreeMap<String, (Vec<(Js, Jv)>, Vec<(Js, Jv)>)> = BTreeMap::new();
+    let mut arrays: BTreeMap<String, Dataset> = BTreeMap::new();
     let mut ndim: BTreeMap<String, usize> = BTreeMap::new();
     for (path, _) in kinds.iter().filter(|k| *k.1) {
-        let (a, own, n) = dataset(&docs[path]);
-        arrays.insert(path.clone(), (a, own));
+        let (zarr, own, n, grid) = dataset(&docs[path]);
+        arrays.insert(path.clone(), Dataset { zarr, own, grid });
         ndim.insert(path.clone(), n);
     }
     let mut groups: BTreeMap<String, Vec<(Js, Jv)>> = BTreeMap::new();
@@ -489,12 +523,21 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
             continue;
         }
         omes.insert(g.clone(), found.ome);
-        images.push(json!({"path": g, "convention": conv}));
+        images.push(Image { path: g.clone(), convention: conv });
         for l in found.levels {
             named.entry(l).or_insert_with(|| found.axes.clone());
         }
     }
+    Ok(Plan { kinds, implicit, groups, arrays, omes, named, images })
+}
 
+/// The N5 hierarchy of a valid store IR and refkv's plan of it, outside `refkv_source`, and its
+/// references.
+pub fn project(ir: &Ir, plan: Plan, url: &str) -> crate::error::Res<Out> {
+    let Plan { kinds, implicit, groups, arrays, omes, named, images } = plan;
+    let src = ir.sources();
+    let listing: Vec<(String, u64, u32)> = src.objects.iter().map(|&o| (ir.key(o), ir.len[o as usize], o)).collect();
+    let nodes: BTreeSet<&String> = kinds.keys().collect();
     let mut out = Out::new(url);
     let target = |path: &str| -> Vec<(Js, Jv)> {
         omes.get(path).map(|o| vec![(s("ome"), o.clone())]).unwrap_or_default()
@@ -513,7 +556,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
         written.push(doc_key(path));
         out.bytes(&doc_key(path), doc.text().into_bytes());
     }
-    for (path, (a, own)) in &arrays {
+    for (path, Dataset { zarr: a, own, .. }) in &arrays {
         let mut m = a.clone();
         if let Some(axes) = named.get(path) {
             m.push((s("dimension_names"), Jv::Arr(axes.iter().map(|t| Jv::Str(t.clone())).collect())));
@@ -524,19 +567,13 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     }
 
     // the chunk objects: under a dataset (its nearest ancestor node of a dataset), at a key of its grid
-    let grids: HashMap<&str, Vec<u64>> = arrays.iter().map(|(p, (a, _))| {
-        let get = |k: &str| a.iter().find(|m| m.0.as_str() == Some(k)).map(|m| &m.1);
-        let dims: Vec<u64> = get("shape").and_then(Jv::items).unwrap_or(&[]).iter().map(|x| int(Some(x)) as u64).collect();
-        let cfg = get("chunk_grid").and_then(|c| c.get("configuration")).and_then(|c| c.get("chunk_shape"));
-        let block: Vec<u64> = cfg.and_then(Jv::items).unwrap_or(&[]).iter().map(|x| int(Some(x)) as u64).collect();
-        (p.as_str(), dims.iter().zip(&block).map(|(d, b)| d.div_ceil((*b).max(1))).collect())
-    }).collect();
+    let grids: HashMap<&str, &[u64]> = arrays.iter().map(|(p, d)| (p.as_str(), d.grid.as_slice())).collect();
     // Datasets do not nest (a candidate inside one is never read, so never a node: mod.rs), so a
     // key has at most one dataset among its proper ancestors, and is a chunk key when that
     // dataset's rank is the number of segments after it. So only the prefix that leaves `n`
     // segments, for each rank `n` of a dataset, can be it: at most 32 lookups of borrowed
     // slices, not one allocated prefix per segment of a deep key.
-    let mut ranks: Vec<usize> = grids.values().map(Vec::len).filter(|&n| n > 0).collect();
+    let mut ranks: Vec<usize> = grids.values().map(|g| g.len()).filter(|&n| n > 0).collect();
     ranks.sort_unstable();
     ranks.dedup();
     let chunk_of = |key: &str| -> bool {
@@ -551,7 +588,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
                 continue;
             };
             if let Some(g) = grids.get(prefix).filter(|g| g.len() == n) {
-                return rest.split('/').zip(g).all(|(s, n)| canonical_index(s, *n));
+                return rest.split('/').zip(g.iter()).all(|(s, n)| canonical_index(s, *n));
             }
         }
         false
@@ -577,7 +614,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     let root_array = kinds.get("").copied().unwrap_or(false);
     if !root_array {
         // the group refkv_source is the mirror's: no node may be there
-        if let Some(p) = nodes.iter().chain(&implicit).find(|p| *p == SOURCE_NODE || p.starts_with(&format!("{SOURCE_NODE}/"))) {
+        if let Some(p) = nodes.iter().copied().chain(&implicit).find(|p| *p == SOURCE_NODE || p.starts_with(&format!("{SOURCE_NODE}/"))) {
             return Err(Error::rejected(format!("the node {p} is where the store's other objects go ({OBJECTS}...)")));
         }
     }
@@ -596,12 +633,8 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     }
     out.summary = json!({
         "groups": groups.len() + implicit.len(), "arrays": arrays.len(), "chunks": chunks, "emptyChunks": empty_chunks,
-        "objects": listing.len(), "otherObjects": others, "images": images,
+        "objects": listing.len(), "otherObjects": others,
+        "images": images.iter().map(|i| json!({"path": i.path, "convention": i.convention})).collect::<Vec<J>>(),
     });
     Ok(out)
-}
-
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project(ir, description, url)
 }
