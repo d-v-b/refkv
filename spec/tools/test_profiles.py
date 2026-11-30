@@ -171,10 +171,17 @@ def test_the_entry_points_end_where_the_table_does():
     what follows it."""
     text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
     last = '"refkv.virtualizarr" = "refkv.zarrify.layouts.virtualizarr:VirtualiZarr"\n'
-    for after in ("[project.optional-dependencies]", "# the extras"):
+    for after in ("[tool.example]", "# the extras"):
         tight = text.replace(f"{last}\n", f"{last}{after}\n")
         assert tight != text
         assert profiles.pyproject(tight) == tight
+
+
+def test_an_entry_point_table_with_a_comment_inside_is_an_error():
+    text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
+    inside = text.replace('"refkv.grib" = ', '# a note\n"refkv.grib" = ')
+    with pytest.raises(ValueError, match="not what was found"):
+        profiles.pyproject(inside)
 
 
 def test_an_entry_point_table_that_is_missing_is_an_error():

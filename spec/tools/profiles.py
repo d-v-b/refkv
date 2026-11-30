@@ -67,6 +67,7 @@ import json
 import re
 import sys
 import textwrap
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -335,6 +336,7 @@ def pyproject(text: str) -> str:
     """python/pyproject.toml's `text` with each table of ENTRY_POINTS written from its modules: the
     lines after the table's header, up to a blank line, the next table or a comment of another's."""
     lines = text.split("\n")
+    want = {}
     for group, (where, found) in ENTRY_POINTS.items():
         header = f'[project.entry-points."{group}"]'
         if header not in lines:
@@ -346,9 +348,20 @@ def pyproject(text: str) -> str:
         entries = sorted(found())
         if len({n for n, _ in entries}) != len(entries):
             raise ValueError(f"{group}: two entry points share a name")
+        want[group] = dict(entries)
         lines[start:end] = [f"{GENERATED} from {where}: edit those, not this",
                             *(f"{_toml_key(n)} = {json.dumps(o)}" for n, o in entries)]
-    return "\n".join(lines)
+    out = "\n".join(lines)
+    # whatever the file's layout around the tables, what it now declares is what was found
+    try:
+        written = tomllib.loads(out).get("project", {}).get("entry-points", {})
+    except tomllib.TOMLDecodeError:
+        written = {}
+    for group, entries in want.items():
+        if written.get(group) != entries:
+            raise ValueError(f"{PYPROJECT}: its table {group} is not what was found once written; keep each "
+                             "table's lines together, after its header, up to a blank line")
+    return out
 
 
 def copies() -> dict[Path, str]:
