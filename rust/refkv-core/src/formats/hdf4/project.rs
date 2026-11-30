@@ -15,7 +15,8 @@
 
 use crate::error::Error;
 
-use super::{contiguous, key, Copied};
+use super::{contiguous, key};
+use crate::formats::hdf4::description::{self as d, Dataset, Description, Segment, Storage, Text, Vdata, Vgroup};
 use crate::formats::hdf4::{number_json, numeric, ATTRIBUTE, NDG, VG, VH};
 use crate::formats::hdf5::file::unhex;
 use crate::formats::hdf5::types::{float_json, int_of};
@@ -24,6 +25,7 @@ use crate::out::{declare, declared_group, grid_chunks, Chunk, Out, Part};
 use crate::ir::refs::Refs;
 use crate::rules::Rules;
 use crate::infra::text::text_json;
+use serde::Serialize;
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -50,30 +52,15 @@ const CHUNK_TABLE_CLASS: &str = "_HDF_CHK_TBL_";
 const RESERVED_ROOT: &[&str] = &["refkv_source"];
 const RESERVED_ATTRIBUTES: &[&str] = &["zarr_conventions", "refkv_zarrified"];
 
-fn n(v: &J) -> u64 {
-    v.as_u64().unwrap_or(0)
-}
-
-fn list(v: &J) -> &[J] {
-    v.as_array().map_or(&[], |a| a.as_slice())
-}
-
-fn shape_of(v: &J) -> Vec<u64> {
-    list(v).iter().map(n).collect()
-}
-
-/// A storage's segments: (offset, or None for zeros, length).
-fn segments(v: &J) -> Vec<(Option<u64>, u64)> {
-    list(v).iter().map(|s| (s[0].as_u64(), n(&s[1]))).collect()
-}
-
 /// A description's text value as a string: its text, or the ISO 8859-1 reading of bytes that are
 /// not UTF-8.
-fn name_str(t: &J) -> String {
-    match t {
-        J::String(s) => s.clone(),
-        t => t["latin1"].as_str().unwrap_or("").to_string(),
-    }
+fn name_str(t: &Text) -> String {
+    t.as_str().to_string()
+}
+
+/// A value as JSON, as source metadata writes it.
+fn json_of<T: Serialize>(v: &T) -> crate::error::Res<J> {
+    serde_json::to_value(v).map_err(Error::internal)
 }
 
 /// The first `len` bytes of the segments `segs`.
@@ -105,24 +92,20 @@ fn total(segs: &[(Option<u64>, u64)]) -> u64 {
     segs.iter().map(|s| s.1).sum()
 }
 
-fn segs_json(segs: &[(Option<u64>, u64)]) -> J {
-    J::Array(segs.iter().map(|&(o, k)| json!([o, k])).collect())
-}
-
 /// A Zarr node name (spec/zarrify/hdf4.md §2.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#22-paths>, HDF5's rule and no `/`):
 /// valid UTF-8, not empty, not `.` or `..`, not starting with `__`.
-fn node_name(t: &J) -> Option<String> {
-    let s = t.as_str()?;
+fn node_name(t: &Text) -> Option<String> {
+    let s = t.utf8()?;
     (!s.is_empty() && s != "." && s != ".." && !s.starts_with("__") && !s.contains('/')).then(|| s.to_string())
 }
 
-fn internal_vg(class: &J) -> bool {
-    class.as_str().is_some_and(|c| INTERNAL_VGS.contains(&c))
+fn internal_vg(class: &Text) -> bool {
+    class.utf8().is_some_and(|c| INTERNAL_VGS.contains(&c))
 }
 
-fn internal_vd(class: &J) -> bool {
-    class.as_str().is_some_and(|c| INTERNAL_VDS.contains(&c) || c.starts_with(CHUNK_TABLE_CLASS))
+fn internal_vd(class: &Text) -> bool {
+    class.utf8().is_some_and(|c| INTERNAL_VDS.contains(&c) || c.starts_with(CHUNK_TABLE_CLASS))
 }
 
 fn compression_name(c: u16) -> String {
@@ -229,7 +212,7 @@ fn bytes_codec(ordered: bool, big: bool) -> J {
 /// An attribute as the hierarchy presents it, or why not.
 #[derive(Clone)]
 struct Attr {
-    name: J,
+    name: Text,
     /// its type and count, as the source metadata describes it
     described: J,
     value: Result<J, &'static str>,
@@ -239,7 +222,7 @@ struct Attr {
 
 /// A dataset decided: its array as the plan gives it, or why it is not presented.
 enum Decided {
-    Array { array: J, own: Map<String, J>, chunks: u64 },
+    Array { array: ArrayPlan, own: Map<String, J>, chunks: u64 },
     Not(&'static str),
 }
 
@@ -248,32 +231,24 @@ enum Decided {
 /// records, a group of an array per field (interlace 1), or why it is not presented; with its name
 /// and attributes.
 struct Table {
-    name: J,
+    name: Text,
     form: TableForm,
     attrs: Vec<Attr>,
 }
 
 enum TableForm {
-    Records { array: J, own: Map<String, J> },
-    Fields { own: Map<String, J>, arrays: Vec<(String, J)> },
+    Records { array: ArrayPlan, own: Map<String, J> },
+    Fields { own: Map<String, J>, arrays: Vec<(String, ArrayPlan)> },
     Not(&'static str),
 }
 
 /// What the plan reads of a description: its Vgroups and Vdatas by ref, each Vgroup's members
 /// parsed once, and the profile's budget.
 struct Doc<'a> {
-    vgs: BTreeMap<u16, &'a J>,
-    members: HashMap<u16, Vec<(u16, u16)>>,
-    vds: BTreeMap<u16, &'a J>,
+    vgs: BTreeMap<u16, &'a Vgroup>,
+    members: HashMap<u16, &'a [(u16, u16)]>,
+    vds: BTreeMap<u16, &'a Vdata>,
     rules: &'static Rules,
-}
-
-fn r16(v: &J) -> u16 {
-    v.as_u64().unwrap_or(0) as u16
-}
-
-fn tagrefs(v: &J) -> Vec<(u16, u16)> {
-    list(v).iter().map(|m| (r16(&m[0]), r16(&m[1]))).collect()
 }
 
 impl Doc<'_> {
@@ -282,7 +257,7 @@ impl Doc<'_> {
     }
 
     fn is_attribute(&self, r: u16) -> bool {
-        self.vds.get(&r).is_some_and(|h| h["class"] == ATTRIBUTE_CLASS)
+        self.vds.get(&r).is_some_and(|h| h.class.utf8() == Some(ATTRIBUTE_CLASS))
     }
 
     /// The attribute Vdatas `refs` as the hierarchy presents them (spec/zarrify/hdf4.md §7
@@ -291,10 +266,10 @@ impl Doc<'_> {
         refs.iter().filter_map(|r| self.vds.get(r)).map(|vd| self.attribute(vd)).collect()
     }
 
-    fn attribute(&self, vd: &J) -> Attr {
-        let mut a = Attr { name: vd["name"].clone(), described: J::Null, value: Err("attribute"), raw: None };
-        let [f] = list(&vd["fields"]) else { return a };
-        let (ty, isize, order, nvert) = (r16(&f["type"]), n(&f["size"]), n(&f["order"]), n(&vd["records"]));
+    fn attribute(&self, vd: &Vdata) -> Attr {
+        let mut a = Attr { name: vd.name.clone(), described: J::Null, value: Err("attribute"), raw: None };
+        let [f] = &vd.fields[..] else { return a };
+        let (ty, isize, order, nvert) = (f.ty, f.size as u64, f.order as u64, vd.records as u64);
         let code = (ty & 0xff) as u8;
         let mut described = json!({"type": type_name(ty), "count": order * nvert});
         if ty & 0x4000 != 0 {
@@ -305,7 +280,7 @@ impl Doc<'_> {
             a.value = Err("budget");
             return a;
         }
-        let Some(b) = vd["bytes"].as_str().map(unhex) else { return a };
+        let Some(b) = vd.bytes.as_deref().map(unhex) else { return a };
         let big = ty & 0x4000 == 0;
         a.value = match code {
             4 => {
@@ -333,23 +308,70 @@ const ATTRIBUTE_CLASS: &str = match std::str::from_utf8(ATTRIBUTE) {
     Err(_) => "",
 };
 
-/// refkv's plan of the file the description `d` describes: the hierarchy's nodes, each its `path`,
-/// `attributes`, `own` (its source metadata) and, of an array, `array` (its shape, data type,
-/// element size `item`, fill value, codecs, dimension names and chunk `store`), and the summary
-/// (spec/zarrify/hdf4.md §9.5
+/// refkv's plan of a file (spec/zarrify/hdf4.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#2-the-hierarchy>): the
+/// hierarchy's nodes, and the summary (spec/zarrify/hdf4.md §9.5
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#95-summary>), but for the chunks
 /// written and the rounds.
-pub fn plan(d: &J) -> crate::error::Res<J> {
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub nodes: Vec<Node>,
+    pub summary: J,
+}
+
+/// A node of the hierarchy: its `path`, `attributes` as presented, `own` (its source metadata)
+/// and, of an array, `array`.
+#[derive(Clone, Debug)]
+pub struct Node {
+    pub path: String,
+    pub attributes: Map<String, J>,
+    pub own: Map<String, J>,
+    pub array: Option<ArrayPlan>,
+}
+
+/// An array as the plan decides it: its shape, data type, element size `item`, fill value,
+/// codecs, dimension names and chunk `store`.
+#[derive(Clone, Debug)]
+pub struct ArrayPlan {
+    pub shape: Vec<u64>,
+    pub data_type: J,
+    pub item: u64,
+    pub fill_value: J,
+    pub codecs: Vec<J>,
+    pub store: Store,
+    pub dimension_names: Vec<String>,
+}
+
+/// Where an array's chunks are (spec/zarrify/hdf4.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#32-chunks>): nowhere (no data),
+/// its contiguous bytes, cut; its one compressed stream, one chunk; or its chunks.
+#[derive(Clone, Debug)]
+pub enum Store {
+    None,
+    Contiguous(Vec<Segment>),
+    Whole(Vec<Segment>),
+    Chunked { chunk: Vec<u64>, chunks: Vec<PlannedChunk> },
+}
+
+/// A chunk of a chunked dataset: its grid coordinates and the segments of its stored bytes.
+#[derive(Clone, Debug)]
+pub struct PlannedChunk {
+    pub at: Vec<u64>,
+    pub segments: Vec<Segment>,
+}
+
+/// refkv's plan of the file the description `d` describes.
+pub fn plan(d: &Description) -> crate::error::Res<Plan> {
     let doc = Doc {
-        vgs: list(&d["vgroups"]).iter().map(|v| (r16(&v["ref"]), v)).collect(),
-        members: list(&d["vgroups"]).iter().map(|v| (r16(&v["ref"]), tagrefs(&v["members"]))).collect(),
-        vds: list(&d["vdatas"]).iter().map(|v| (r16(&v["ref"]), v)).collect(),
+        vgs: d.vgroups.iter().map(|v| (v.rf, v)).collect(),
+        members: d.vgroups.iter().map(|v| (v.rf, v.members.as_slice())).collect(),
+        vds: d.vdatas.iter().map(|v| (v.rf, v)).collect(),
         rules: crate::rules::of(PROFILE),
     };
-    let vars: Vec<&J> = list(&d["datasets"]).iter().collect();
-    let cdf = doc.vgs.iter().find(|(_, v)| v["class"] == "CDF0.0").map(|(&r, _)| r);
+    let vars: Vec<&Dataset> = d.datasets.iter().collect();
+    let cdf = doc.vgs.iter().find(|(_, v)| v.class.utf8() == Some("CDF0.0")).map(|(&r, _)| r);
     let decided: Vec<Decided> = vars.iter().map(|v| decide(&doc, v)).collect();
-    let var_attrs: Vec<Vec<Attr>> = vars.iter().map(|v| doc.attributes(&list(&v["attributes"]).iter().map(r16).collect::<Vec<_>>())).collect();
+    let var_attrs: Vec<Vec<Attr>> = vars.iter().map(|v| doc.attributes(&v.attributes)).collect();
     let file_attrs = match cdf {
         Some(c) => {
             let refs: Vec<u16> = doc.members[&c].iter().copied().filter(|m| m.0 == VH && doc.is_attribute(m.1)).map(|m| m.1).collect();
@@ -358,17 +380,17 @@ pub fn plan(d: &J) -> crate::error::Res<J> {
         None => Vec::new(),
     };
     // the writer's Vgroups, each one's attributes: its Attr0.0 members and its version 4 attributes
-    let writer: Vec<u16> = doc.vgs.iter().filter(|(_, v)| !internal_vg(&v["class"])).map(|(&r, _)| r).collect();
+    let writer: Vec<u16> = doc.vgs.iter().filter(|(_, v)| !internal_vg(&v.class)).map(|(&r, _)| r).collect();
     let mut group_attrs: HashMap<u16, Vec<Attr>> = HashMap::new();
     for &g in &writer {
         let v = doc.vgs[&g];
-        let refs: Vec<u16> = doc.members[&g].iter().copied().chain(tagrefs(&v["attributes"])).filter(|m| m.0 == VH && doc.is_attribute(m.1)).map(|m| m.1).collect();
+        let refs: Vec<u16> = doc.members[&g].iter().copied().chain(v.attributes.iter().copied()).filter(|m| m.0 == VH && doc.is_attribute(m.1)).map(|m| m.1).collect();
         group_attrs.insert(g, doc.attributes(&refs));
     }
     // the hierarchy: the writer's Vgroups no other writer's Vgroup holds, in ref order, then any
     // left (a loop), each depth first; then the datasets in no Vgroup at the root
-    let by_ndg: HashMap<u16, usize> = vars.iter().enumerate().filter_map(|(k, v)| Some((v["ndg"].as_u64()? as u16, k))).collect();
-    let by_vg: HashMap<u16, usize> = vars.iter().enumerate().map(|(k, v)| (r16(&v["vgroup"]), k)).collect();
+    let by_ndg: HashMap<u16, usize> = vars.iter().enumerate().filter_map(|(k, v)| Some((v.ndg?, k))).collect();
+    let by_vg: HashMap<u16, usize> = vars.iter().enumerate().map(|(k, v)| (v.vgroup, k)).collect();
     let writer_set: HashSet<u16> = writer.iter().copied().collect();
     let held: HashSet<u16> = writer.iter().flat_map(|g| doc.members[g].iter().filter(|m| m.0 == VG).map(|m| m.1)).filter(|r| writer_set.contains(r)).collect();
     let dataset_of = |t: u16, r: u16| -> Option<usize> {
@@ -378,12 +400,12 @@ pub fn plan(d: &J) -> crate::error::Res<J> {
             _ => None,
         }
     };
-    let internal_members: HashSet<u16> = doc.vgs.iter().filter(|(_, v)| internal_vg(&v["class"])).flat_map(|(r, _)| doc.members[r].iter().filter(|m| m.0 == VH).map(|m| m.1)).collect();
+    let internal_members: HashSet<u16> = doc.vgs.iter().filter(|(_, v)| internal_vg(&v.class)).flat_map(|(r, _)| doc.members[r].iter().filter(|m| m.0 == VH).map(|m| m.1)).collect();
     // the writer's tables: the Vdatas of a class not the interfaces' own that no interface's
     // Vgroup holds
     let mut table_defs = BTreeMap::new();
     for (&r, h) in &doc.vds {
-        if internal_vd(&h["class"]) || internal_members.contains(&r) {
+        if internal_vd(&h.class) || internal_members.contains(&r) {
             continue;
         }
         table_defs.insert(r, table(&doc, h, r));
@@ -391,8 +413,8 @@ pub fn plan(d: &J) -> crate::error::Res<J> {
     let mut b = Builder { nodes: Vec::new(), paths: HashSet::new(), reached: HashSet::new(), tables: HashSet::new(), retry: HashMap::new(), paths_vg: HashMap::new(), paths_ds: HashMap::new(), paths_tables: HashMap::new(), table_defs, unpresented: BTreeMap::new(), groups: 0, arrays: 0, chunks: 0 };
     // the root
     let mut root_own = Map::new();
-    if !d["version"].is_null() {
-        root_own.insert("version".into(), d["version"].clone());
+    if let Some(version) = &d.version {
+        root_own.insert("version".into(), json_of(version)?);
     }
     root_own.insert("cdf".into(), cdf.map_or(J::Null, |c| json!(c)));
     let root = b.group(String::new(), Vec::new(), file_attrs, root_own);
@@ -426,8 +448,8 @@ pub fn plan(d: &J) -> crate::error::Res<J> {
         b.table(root, r);
     }
     if cdf.is_none() {
-        for r in list(&d["ndgs"]) {
-            b.not(root, None, NDG, r16(r), "dfsd");
+        for &r in &d.ndgs {
+            b.not(root, None, NDG, r, "dfsd");
         }
     }
     let Builder { mut nodes, unpresented, groups, arrays, chunks, .. } = b;
@@ -436,17 +458,17 @@ pub fn plan(d: &J) -> crate::error::Res<J> {
         for u in &list {
             *counts.entry(u["reason"].as_str().unwrap_or("").to_string()).or_default() += 1;
         }
-        nodes[node]["own"]["unpresented"] = J::Array(list);
+        nodes[node].own.insert("unpresented".into(), J::Array(list));
     }
-    let summary = json!({"groups": groups, "arrays": arrays, "unpresented": counts, "chunks": chunks, "descriptors": d["descriptors"]});
-    Ok(json!({"nodes": nodes, "summary": summary}))
+    let summary = json!({"groups": groups, "arrays": arrays, "unpresented": counts, "chunks": chunks, "descriptors": d.descriptors});
+    Ok(Plan { nodes, summary })
 }
 
 /// What the walk reads: the description, the datasets decided and their attributes, and which
 /// dataset a member names.
 struct Walk<'a> {
     doc: &'a Doc<'a>,
-    vars: &'a [&'a J],
+    vars: &'a [&'a Dataset],
     decided: &'a [Decided],
     var_attrs: &'a [Vec<Attr>],
     dataset_of: &'a dyn Fn(u16, u16) -> Option<usize>,
@@ -463,20 +485,20 @@ impl Walk<'_> {
         let mut enter = |b: &mut Builder, parent: usize, g: u16, depth: usize| -> Option<usize> {
             let v = vgs[&g];
             if let Some(path) = b.paths_vg.get(&g).cloned() {
-                b.link(parent, &v["name"], VG, g, &path);
+                b.link(parent, json!(v.name), VG, g, &path);
                 return None;
             }
             walked.insert(g);
             if depth > max_depth {
-                b.not(parent, Some(&v["name"]), VG, g, "depth");
+                b.not(parent, Some(&v.name), VG, g, "depth");
                 return None;
             }
-            let name = b.name_in(parent, &v["name"], VG, g).ok()?;
+            let name = b.name_in(parent, &v.name, VG, g).ok()?;
             let mut own = Map::new();
             own.insert("ref".into(), json!(g));
-            own.insert("class".into(), v["class"].clone());
+            own.insert("class".into(), json!(v.class));
             let node = b.group(name, vec![parent], group_attrs.remove(&g).unwrap_or_default(), own);
-            b.paths_vg.insert(g, b.nodes[node]["path"].as_str().unwrap_or("").to_string());
+            b.paths_vg.insert(g, b.nodes[node].path.clone());
             Some(node)
         };
         // (group node, Vgroup, the next member, depth)
@@ -495,23 +517,23 @@ impl Walk<'_> {
                 // presented once, at its first visit where it can be; recorded once, where it is first
                 // not presented, but for a name another member of a group holds
                 match b.paths_ds.get(&k).cloned() {
-                    Some(path) => b.link(node, &self.vars[k]["name"], t, r, &path),
+                    Some(path) => b.link(node, json!(self.vars[k].name), t, r, &path),
                     None if b.reached.contains(&k) && b.retry.get(&k).is_none_or(|g| g.contains(&node)) => {}
                     None => b.dataset(node, k, self.vars[k], &self.decided[k], &self.var_attrs[k]),
                 }
                 continue;
             }
             match t {
-                VG if vgs.get(&r).is_some_and(|c| !internal_vg(&c["class"])) => {
+                VG if vgs.get(&r).is_some_and(|c| !internal_vg(&c.class)) => {
                     if let Some(child) = enter(b, node, r, depth + 1) {
                         stack.push((child, r, 0, depth + 1));
                     }
                 }
-                VG => b.not(node, vgs.get(&r).map(|c| &c["name"]), t, r, "object"),
+                VG => b.not(node, vgs.get(&r).map(|c| &c.name), t, r, "object"),
                 VH => match vds.get(&r) {
-                    Some(h) if h["class"] == ATTRIBUTE_CLASS => {}
+                    Some(h) if h.class.utf8() == Some(ATTRIBUTE_CLASS) => {}
                     Some(_) if b.table_defs.contains_key(&r) => b.table(node, r),
-                    Some(h) => b.not(node, Some(&h["name"]), t, r, "object"),
+                    Some(h) => b.not(node, Some(&h.name), t, r, "object"),
                     None => b.not(node, None, t, r, "object"),
                 },
                 _ => b.not(node, None, t, r, "object"),
@@ -522,23 +544,23 @@ impl Walk<'_> {
 
 /// Whether and how the writer's Vdata `vd`, of ref `r`, is presented (spec/zarrify/hdf4.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#4-tables>).
-fn table(doc: &Doc, vd: &J, r: u16) -> Table {
-    let attr_refs: Vec<u16> = list(&vd["attributes"]).iter().filter(|a| a[0].as_i64() == Some(-1) && r16(&a[1]) == VH && doc.is_attribute(r16(&a[2]))).map(|a| r16(&a[2])).collect();
+fn table(doc: &Doc, vd: &Vdata, r: u16) -> Table {
+    let attr_refs: Vec<u16> = vd.attributes.iter().filter(|a| a.0 == -1 && a.1 == VH && doc.is_attribute(a.2)).map(|a| a.2).collect();
     let attrs = doc.attributes(&attr_refs);
-    Table { name: vd["name"].clone(), form: table_form(doc, vd, r), attrs }
+    Table { name: vd.name.clone(), form: table_form(doc, vd, r), attrs }
 }
 
-fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
-    let fields = list(&vd["fields"]);
-    let (interlace, nvert, ivsize, version) = (n(&vd["interlace"]), n(&vd["records"]), n(&vd["record_size"]), n(&vd["version"]));
+fn table_form(doc: &Doc, vd: &Vdata, r: u16) -> TableForm {
+    let fields = &vd.fields;
+    let (interlace, nvert, ivsize, version) = (vd.interlace as u64, vd.records as u64, vd.record_size as u64, vd.version as u64);
     let mut own = Map::new();
     own.insert("ref".into(), json!(r));
-    own.insert("class".into(), vd["class"].clone());
+    own.insert("class".into(), json!(vd.class));
     own.insert("interlace".into(), json!(interlace));
     own.insert("records".into(), json!(nvert));
     let described: Vec<J> = fields.iter().map(|f| {
-        let t = r16(&f["type"]);
-        let mut d = json!({"name": f["name"], "type": type_name(t), "order": f["order"], "offset": f["offset"], "size": f["size"]});
+        let t = f.ty;
+        let mut d = json!({"name": f.name, "type": type_name(t), "order": f.order, "offset": f.offset, "size": f.size});
         if t & 0x4000 != 0 {
             d["endian"] = json!("little");
         }
@@ -548,19 +570,19 @@ fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
     // each field's attributes, by the field's name
     let mut by_field: Map<String, J> = Map::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
-    for a in list(&vd["attributes"]) {
-        let Some(field) = a[0].as_u64().and_then(|k| fields.get(k as usize)) else { continue };
-        let (t, at) = (r16(&a[1]), r16(&a[2]));
+    for a in &vd.attributes {
+        let Some(field) = usize::try_from(a.0).ok().and_then(|k| fields.get(k)) else { continue };
+        let (t, at) = (a.1, a.2);
         if t != VH || !doc.is_attribute(at) {
             continue;
         }
         for at in doc.attributes(&[at]) {
             // the first of each name, presented or not, claims it
-            if !seen.insert((name_str(&field["name"]), name_str(&at.name))) {
+            if !seen.insert((name_str(&field.name), name_str(&at.name))) {
                 continue;
             }
             if let Ok(v) = at.value {
-                let e = by_field.entry(name_str(&field["name"])).or_insert_with(|| json!({}));
+                let e = by_field.entry(name_str(&field.name)).or_insert_with(|| json!({}));
                 e[name_str(&at.name)] = v;
             }
         }
@@ -578,14 +600,14 @@ fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
     let mut big: Option<bool> = None;
     let (mut names, mut leaves) = (HashSet::new(), 0u64);
     for f in fields {
-        let (ty, isize, order) = (r16(&f["type"]), r16(&f["size"]), r16(&f["order"]));
+        let (ty, isize, order) = (f.ty, f.size, f.order);
         // the leaves bounded before a field's type is built: an order is up to 65535
         leaves += leaves_of(ty, order);
         if leaves > doc.limit("max_fields") {
             return TableForm::Not("fields");
         }
         // a field of a table not interlaced is an array of its own, named by the field
-        if interlace == 1 && node_name(&f["name"]).is_none() {
+        if interlace == 1 && node_name(&f.name).is_none() {
             return TableForm::Not("fields");
         }
         let (dt, fill, ordered) = match field_type(ty, isize, order) {
@@ -600,7 +622,7 @@ fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
             }
             big = Some(b);
         }
-        let name = name_str(&f["name"]);
+        let name = name_str(&f.name);
         if !names.insert(name.clone()) {
             return TableForm::Not("fields");
         }
@@ -609,10 +631,10 @@ fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
     // interlace 0: each record its fields in order, at their offsets, nothing between
     let mut at = 0u64;
     for f in fields {
-        if interlace == 0 && n(&f["offset"]) != at {
+        if interlace == 0 && f.offset as u64 != at {
             return TableForm::Not("fields");
         }
-        at += n(&f["size"]);
+        at += f.size as u64;
     }
     if at != ivsize {
         return TableForm::Not("fields");
@@ -621,21 +643,23 @@ fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
     let record = at;
     let rows = nvert;
     let size = rows * record;
-    let data = &vd["data"];
-    let data: Vec<(Option<u64>, u64)> = match data["kind"].as_str() {
-        Some("plain") if n(&data["length"]) >= size => segments(&data["segments"]),
+    let data: Vec<Segment> = match &vd.data {
+        Some(Storage::Plain { length, segments, .. }) if *length >= size => segments.clone(),
         None if size == 0 => Vec::new(),
-        Some("plain") | None => return TableForm::Not("length"),
-        Some("external") => return TableForm::Not("external"),
+        Some(Storage::Plain { .. }) | None => return TableForm::Not("length"),
+        Some(Storage::External) => return TableForm::Not("external"),
         _ => return TableForm::Not("special"),
     };
-    let store = |s: Vec<(Option<u64>, u64)>| if total(&s) == 0 { json!({"kind": "none"}) } else { json!({"kind": "contiguous", "segments": segs_json(&s)}) };
+    let store = |s: Vec<Segment>| if total(&s) == 0 { Store::None } else { Store::Contiguous(s) };
+    let records = || vec!["record".to_string()];
     if interlace == 0 {
         let fields: Vec<J> = types.iter().map(|t| json!({"name": t.0, "data_type": t.1})).collect();
         let fill: Map<String, J> = types.iter().map(|t| (t.0.clone(), t.2.clone())).collect();
-        let array = json!({"shape": [rows], "data_type": {"name": "struct", "configuration": {"fields": fields}}, "item": record,
-                           "fill_value": fill, "codecs": [bytes_codec(types.iter().any(|t| t.4 > 1), big.unwrap_or(true))],
-                           "store": store(prefix(&data, size)), "dimension_names": ["record"]});
+        let array = ArrayPlan {
+            shape: vec![rows], data_type: json!({"name": "struct", "configuration": {"fields": fields}}), item: record,
+            fill_value: J::Object(fill), codecs: vec![bytes_codec(types.iter().any(|t| t.4 > 1), big.unwrap_or(true))],
+            store: store(prefix(&data, size)), dimension_names: records(),
+        };
         return TableForm::Records { array, own };
     }
     // interlace 1: each field's values together, the fields in order
@@ -643,9 +667,11 @@ fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
     let mut at = 0u64;
     for (name, dt, fill, ordered, isize, ty) in types {
         let k = rows * isize;
-        let array = json!({"shape": [rows], "data_type": dt, "item": isize, "fill_value": fill,
-                           "codecs": [bytes_codec(ordered || isize > 1, ty & 0x4000 == 0)], "store": store(range(&data, at, k)),
-                           "dimension_names": ["record"]});
+        let array = ArrayPlan {
+            shape: vec![rows], data_type: dt, item: isize, fill_value: fill,
+            codecs: vec![bytes_codec(ordered || isize > 1, ty & 0x4000 == 0)], store: store(range(&data, at, k)),
+            dimension_names: records(),
+        };
         arrays.push((name, array));
         at += k;
     }
@@ -654,19 +680,18 @@ fn table_form(doc: &Doc, vd: &J, r: u16) -> TableForm {
 
 /// Whether and how the dataset `var` is an array (spec/zarrify/hdf4.md §3
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#3-datasets>).
-fn decide(doc: &Doc, var: &J) -> Decided {
+fn decide(doc: &Doc, var: &Dataset) -> Decided {
     let mut own = Map::new();
-    own.insert("ref".into(), var["vgroup"].clone());
-    if !var["ndg"].is_null() {
-        own.insert("ndg".into(), var["ndg"].clone());
+    own.insert("ref".into(), json!(var.vgroup));
+    if let Some(ndg) = var.ndg {
+        own.insert("ndg".into(), json!(ndg));
     }
     // the number type
-    let nt = &var["number_type"];
-    if nt.is_null() {
+    let Some(nt) = &var.number_type else {
         return Decided::Not("number_type");
-    }
-    let (code, class) = (n(&nt["type"]) as u8, n(&nt["class"]));
-    own.insert("number_type".into(), json!({"type": type_name(code as u16), "width": nt["width"], "class": class}));
+    };
+    let (code, class) = (nt.ty, nt.class as u64);
+    own.insert("number_type".into(), json!({"type": type_name(code as u16), "width": nt.width, "class": class}));
     // a dataset of text: its bytes are read as `uint8` until its last axis is made its strings'
     // length (spec/zarrify/hdf4.md §3.3
     // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#33-text>)
@@ -681,24 +706,26 @@ fn decide(doc: &Doc, var: &J) -> Decided {
         _ => return Decided::Not("number_type"),
     };
     // the dimensions
-    let dims = list(&var["dimensions"]);
-    if var["dimension_sizes"].is_null() {
+    let dims = &var.dimensions;
+    let Some(sizes) = &var.dimension_sizes else {
         return Decided::Not("dimensions");
-    }
-    let mut shape = shape_of(&var["dimension_sizes"]);
+    };
+    let mut shape: Vec<u64> = sizes.iter().map(|&v| v as u64).collect();
     if shape.is_empty() || shape.len() != dims.len() {
         return Decided::Not("dimensions");
     }
-    let unlimited = dims[0]["unlimited"] == true;
+    let unlimited = dims[0].unlimited;
     // the data
-    let st = &var["data"];
-    let (count, layout) = match st["kind"].as_str() {
+    let st = &var.data;
+    let (count, layout) = match st {
         None => (0, "none"),
-        Some("plain") => (n(&st["length"]), if st["linked"] == true && !list(&st["segments"]).is_empty() { "linked" } else { "contiguous" }),
-        Some("compressed") => (n(&st["length"]), "compressed"),
-        Some("chunked") => (n(&st["length"]), "chunked"),
-        Some("external") => return Decided::Not("external"),
-        _ => return Decided::Not("special"),
+        Some(Storage::Plain { length, linked, segments }) => (*length, if *linked && !segments.is_empty() { "linked" } else { "contiguous" }),
+        Some(Storage::Compressed { length, .. }) => (*length, "compressed"),
+        Some(Storage::Chunked(c)) => (c.length, "chunked"),
+        // a dataset's storage lists its chunks (`describe::storage`)
+        Some(Storage::Unlisted) => (0, "chunked"),
+        Some(Storage::External) => return Decided::Not("external"),
+        Some(Storage::Special { .. }) => return Decided::Not("special"),
     };
     own.insert("layout".into(), json!(layout));
     if unlimited {
@@ -708,49 +735,53 @@ fn decide(doc: &Doc, var: &J) -> Decided {
         shape[0] = count.checked_div(record).unwrap_or(0);
     }
     let Some(nbytes) = shape.iter().try_fold(item, |a, &v| a.checked_mul(v)) else { return Decided::Not("size") };
-    let names: Vec<J> = dims.iter().map(|d| json!(name_str(&d["name"]))).collect();
-    if let Some(m) = var["coordinate"].as_bool() {
+    let names: Vec<String> = dims.iter().map(|d| name_str(&d.name)).collect();
+    if let Some(m) = var.coordinate {
         own.insert("coordinate".into(), json!(m));
     }
     let mut codecs = vec![if item == 1 { json!({"name": "bytes"}) } else { json!({"name": "bytes", "configuration": {"endian": if big { "big" } else { "little" }}}) }];
     let zlib = json!({"name": "numcodecs.zlib", "configuration": {"level": 1}});
     let mut chunk_fill: Option<Vec<u8>> = None;
     let mut nchunks = 0u64;
-    let segs = segments(&st["segments"]);
-    let store = match st["kind"].as_str() {
-        _ if nbytes == 0 => json!({"kind": "none"}),
-        None => json!({"kind": "none"}),
-        Some("plain") => {
+    let no_segments = Vec::new();
+    let segs = match st {
+        Some(Storage::Plain { segments, .. } | Storage::Compressed { segments, .. }) => segments,
+        _ => &no_segments,
+    };
+    let store = match st {
+        _ if nbytes == 0 => Store::None,
+        None => Store::None,
+        Some(Storage::Plain { .. }) => {
             if count < nbytes {
                 return Decided::Not("length");
             }
-            json!({"kind": "contiguous", "segments": segs_json(&prefix(&segs, nbytes))})
+            Store::Contiguous(prefix(segs, nbytes))
         }
-        Some("compressed") => {
-            let (length, method, model) = (count, r16(&st["method"]), n(&st["model"]));
+        Some(Storage::Compressed { method, model, .. }) => {
+            let (length, method, model) = (count, *method, *model);
             own.insert("compression".into(), json!(compression_name(method)));
             if length == 0 {
-                json!({"kind": "none"})
+                Store::None
             } else if model != 0 {
                 return Decided::Not("compression");
             } else if method == COMP_NONE {
-                if total(&segs) < nbytes {
+                if total(segs) < nbytes {
                     return Decided::Not("length");
                 }
-                json!({"kind": "contiguous", "segments": segs_json(&prefix(&segs, nbytes))})
+                Store::Contiguous(prefix(segs, nbytes))
             } else if method == COMP_DEFLATE {
-                if length != nbytes || total(&segs) == 0 {
+                if length != nbytes || total(segs) == 0 {
                     return Decided::Not("length");
                 }
                 codecs.push(zlib.clone());
-                json!({"kind": "whole", "segments": segs_json(&segs)})
+                Store::Whole(segs.clone())
             } else {
                 return Decided::Not("compression");
             }
         }
-        _ => {
-            let fill = unhex(st["fill"].as_str().unwrap_or(""));
-            match chunked(st, &shape, item) {
+        Some(Storage::Chunked(c)) => {
+            let fill = unhex(&c.fill);
+            match chunked(c, &shape, item) {
                 Ok((chunk, chunks, method)) => {
                     own.insert("chunks".into(), json!(chunk));
                     if let Some(m) = method {
@@ -764,15 +795,18 @@ fn decide(doc: &Doc, var: &J) -> Decided {
                         chunk_fill = Some(fill);
                     }
                     nchunks = chunks.len() as u64;
-                    json!({"kind": "chunked", "chunk": chunk, "chunks": chunks})
+                    Store::Chunked { chunk, chunks }
                 }
                 Err(why) => return Decided::Not(why),
             }
         }
+        // a chunked element whose chunks are not listed has no dimensions (`chunked`)
+        Some(Storage::Unlisted) => return Decided::Not("dimensions"),
+        // returned above
+        Some(Storage::External | Storage::Special { .. }) => return Decided::Not("special"),
     };
     // the fill value: the chunk header's, else `_FillValue`'s, else netCDF's default
-    let refs: Vec<u16> = list(&var["attributes"]).iter().map(r16).collect();
-    let fill_attr = doc.attributes(&refs).into_iter().find(|a| a.name == "_FillValue").and_then(|a| a.raw);
+    let fill_attr = doc.attributes(&var.attributes).into_iter().find(|a| a.name.utf8() == Some("_FillValue")).and_then(|a| a.raw);
     if text {
         let byte = match (&chunk_fill, &fill_attr) {
             (Some(f), _) => f.first().copied().unwrap_or(0),
@@ -787,8 +821,7 @@ fn decide(doc: &Doc, var: &J) -> Decided {
         _ => default_fill(code),
     };
     Decided::Array {
-        array: json!({"shape": shape, "data_type": data_type, "item": item, "fill_value": fill, "codecs": codecs, "store": store,
-                      "dimension_names": names}),
+        array: ArrayPlan { shape, data_type: json!(data_type), item, fill_value: fill, codecs, store, dimension_names: names },
         own,
         chunks: nchunks,
     }
@@ -799,30 +832,27 @@ fn decide(doc: &Doc, var: &J) -> Decided {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#33-text>): `null_terminated_bytes`
 /// of its last axis's length, its other axes the array's, its chunks the same bytes with that
 /// axis dropped from their coordinates; every byte of the fill value the fill byte.
-fn as_text(shape: Vec<u64>, names: Vec<J>, mut store: J, codecs: Vec<J>, fill: u8, mut own: Map<String, J>, nchunks: u64) -> Decided {
+fn as_text(shape: Vec<u64>, names: Vec<String>, mut store: Store, codecs: Vec<J>, fill: u8, mut own: Map<String, J>, nchunks: u64) -> Decided {
     let Some((&length, outer)) = shape.split_last() else { return Decided::Not("dimensions") };
     if length == 0 || length > 1 << 20 {
         return Decided::Not("size");
     }
-    if store["kind"] == "chunked" {
-        if store["chunk"].as_array().and_then(|c| c.last()).and_then(J::as_u64) != Some(length) {
+    if let Store::Chunked { chunk, chunks } = &mut store {
+        if chunk.last() != Some(&length) {
             return Decided::Not("chunks");
         }
-        if let Some(c) = store["chunk"].as_array_mut() {
-            c.pop();
-        }
-        for ch in store["chunks"].as_array_mut().into_iter().flatten() {
-            if let Some(at) = ch["at"].as_array_mut() {
-                at.pop();
-            }
+        chunk.pop();
+        for ch in chunks {
+            ch.at.pop();
         }
     }
-    own.insert("text_axis".into(), names.last().cloned().unwrap_or(J::Null));
+    own.insert("text_axis".into(), names.last().map_or(J::Null, |n| json!(n)));
     let fill = if fill == 0 { json!("") } else { json!(crate::infra::text::base64(&vec![fill; length as usize])) };
     Decided::Array {
-        array: json!({"shape": outer, "data_type": {"name": "null_terminated_bytes", "configuration": {"length_bytes": length}},
-                      "item": length, "fill_value": fill, "codecs": codecs, "store": store,
-                      "dimension_names": names[..names.len() - 1]}),
+        array: ArrayPlan {
+            shape: outer.to_vec(), data_type: json!({"name": "null_terminated_bytes", "configuration": {"length_bytes": length}}),
+            item: length, fill_value: fill, codecs, store, dimension_names: names[..names.len() - 1].to_vec(),
+        },
         own,
         chunks: nchunks,
     }
@@ -833,26 +863,24 @@ fn as_text(shape: Vec<u64>, names: Vec<J>, mut store: J, codecs: Vec<J>, fill: u
 /// table and each chunk's length (spec/zarrify/hdf4.md §9.3
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#93-checks>).
 #[allow(clippy::type_complexity)]
-fn chunked(st: &J, shape: &[u64], item: u64) -> Result<(Vec<u64>, Vec<J>, Option<u16>), &'static str> {
-    let dims = list(&st["dimensions"]);
+fn chunked(st: &d::Chunked, shape: &[u64], item: u64) -> Result<(Vec<u64>, Vec<PlannedChunk>, Option<u16>), &'static str> {
+    let dims = &st.dimensions;
     if dims.len() != shape.len() {
         return Err("dimensions");
     }
-    let chunk: Vec<u64> = dims.iter().map(|d| n(&d["chunk"])).collect();
+    let chunk: Vec<u64> = dims.iter().map(|d| d.chunk).collect();
     let Some(chunk_bytes) = chunk.iter().try_fold(item, |a, &v| a.checked_mul(v)) else { return Err("size") };
     let mut chunks = Vec::new();
     let mut method: Option<Option<u16>> = None;
     let mut mixed = false;
-    for c in list(&st["chunks"]) {
-        let at = shape_of(&c["at"]);
+    for c in &st.chunks {
+        let at = c.at.clone();
         // a chunk of the unlimited axis past the records lies outside the array
         let outside = at.iter().zip(&chunk).zip(shape).any(|((a, c), s)| a * c >= *s);
-        let data = &c["data"];
-        let segs = segments(&data["segments"]);
-        let (segs, m) = match data["kind"].as_str() {
-            Some("plain") => (prefix(&segs, chunk_bytes), None),
-            Some("compressed") => {
-                let (m, model) = (r16(&data["method"]), n(&data["model"]));
+        let (segs, m) = match &c.data {
+            Some(Storage::Plain { segments: segs, .. }) => (prefix(segs, chunk_bytes), None),
+            Some(Storage::Compressed { method: m, model, segments: segs, .. }) => {
+                let (m, model) = (*m, *model);
                 if model != 0 || !matches!(m, COMP_DEFLATE | COMP_NONE) {
                     if method.is_none() {
                         method = Some(Some(m));
@@ -860,7 +888,7 @@ fn chunked(st: &J, shape: &[u64], item: u64) -> Result<(Vec<u64>, Vec<J>, Option
                     mixed = mixed || method != Some(Some(m));
                     continue;
                 }
-                if m == COMP_NONE { (prefix(&segs, chunk_bytes), None) } else { (segs, Some(m)) }
+                if m == COMP_NONE { (prefix(segs, chunk_bytes), None) } else { (segs.clone(), Some(m)) }
             }
             _ => return Err("special"),
         };
@@ -873,7 +901,7 @@ fn chunked(st: &J, shape: &[u64], item: u64) -> Result<(Vec<u64>, Vec<J>, Option
         if outside {
             continue;
         }
-        chunks.push(json!({"at": at, "segments": segs_json(&segs)}));
+        chunks.push(PlannedChunk { at, segments: segs });
     }
     if mixed {
         return Err("chunks");
@@ -887,7 +915,7 @@ fn chunked(st: &J, shape: &[u64], item: u64) -> Result<(Vec<u64>, Vec<J>, Option
 
 /// The nodes as the walk presents them, each group's unpresented members, and the counts.
 struct Builder {
-    nodes: Vec<J>,
+    nodes: Vec<Node>,
     /// the nodes' paths
     paths: HashSet<String>,
     /// the datasets and tables the walk reached, presented or recorded
@@ -911,7 +939,7 @@ impl Builder {
     fn path_of(&self, parent: &[usize], name: &str) -> String {
         match parent.first() {
             Some(&p) => {
-                let base = self.nodes[p]["path"].as_str().unwrap_or("");
+                let base = self.nodes[p].path.as_str();
                 if base.is_empty() { name.to_string() } else { format!("{base}/{name}") }
             }
             None => String::new(),
@@ -920,10 +948,10 @@ impl Builder {
 
     /// A child of `parent` named `name` (a node name, the first of its name in the group), or
     /// the reason it is not presented, which is recorded.
-    fn name_in(&mut self, parent: usize, name: &J, tag: u16, rf: u16) -> Result<String, &'static str> {
+    fn name_in(&mut self, parent: usize, name: &Text, tag: u16, rf: u16) -> Result<String, &'static str> {
         let reason = match node_name(name) {
             None => "name",
-            Some(n) if self.nodes[parent]["path"] == json!("") && RESERVED_ROOT.contains(&n.as_str()) => "reserved",
+            Some(n) if self.nodes[parent].path.is_empty() && RESERVED_ROOT.contains(&n.as_str()) => "reserved",
             Some(n) if self.paths.contains(&self.path_of(&[parent], &n)) => "duplicate",
             Some(n) => return Ok(n),
         };
@@ -931,20 +959,20 @@ impl Builder {
         Err(reason)
     }
 
-    fn not(&mut self, parent: usize, name: Option<&J>, tag: u16, rf: u16, reason: &str) {
+    fn not(&mut self, parent: usize, name: Option<&Text>, tag: u16, rf: u16, reason: &str) {
         let mut u = json!({"tag": tag, "ref": rf, "reason": reason});
         if let Some(n) = name {
-            u["name"] = n.clone();
+            u["name"] = json!(n);
         }
         self.unpresented.entry(parent).or_default().push(u);
     }
 
-    fn link(&mut self, parent: usize, name: &J, tag: u16, rf: u16, path: &str) {
-        let n = &mut self.nodes[parent]["own"];
+    fn link(&mut self, parent: usize, name: J, tag: u16, rf: u16, path: &str) {
+        let n = &mut self.nodes[parent].own;
         if n.get("links").is_none() {
-            n["links"] = json!([]);
+            n.insert("links".into(), json!([]));
         }
-        if let Some(l) = n["links"].as_array_mut() {
+        if let Some(l) = n.get_mut("links").and_then(J::as_array_mut) {
             l.push(json!({"name": name, "tag": tag, "ref": rf, "path": path}));
         }
     }
@@ -960,7 +988,7 @@ impl Builder {
         }
         self.groups += u64::from(!path.is_empty());
         self.paths.insert(path.clone());
-        self.nodes.push(json!({"path": path, "attributes": attributes, "own": own}));
+        self.nodes.push(Node { path, attributes, own, array: None });
         self.nodes.len() - 1
     }
 
@@ -968,8 +996,8 @@ impl Builder {
     /// one, recorded once when not presented.
     fn table(&mut self, parent: usize, r: u16) {
         if let Some(path) = self.paths_tables.get(&r).cloned() {
-            let name = self.table_defs.get(&r).map(|t| t.name.clone()).unwrap_or(J::Null);
-            self.link(parent, &name, VH, r, &path);
+            let name = self.table_defs.get(&r).map_or(J::Null, |t| json!(t.name));
+            self.link(parent, name, VH, r, &path);
             return;
         }
         if !self.tables.insert(r) {
@@ -992,7 +1020,7 @@ impl Builder {
                         // node names, one each (`table_form`)
                         self.array_node(group, &field, array, Map::new(), Vec::new());
                     }
-                    let path = self.nodes[group]["path"].as_str().unwrap_or("").to_string();
+                    let path = self.nodes[group].path.clone();
                     self.paths_tables.insert(r, path);
                 }
             }
@@ -1003,7 +1031,7 @@ impl Builder {
     }
 
     /// An array node `name` under `parent` of `array`, its own metadata and attributes: its path.
-    fn array_node(&mut self, parent: usize, name: &str, array: J, mut own: Map<String, J>, attrs: Vec<Attr>) -> String {
+    fn array_node(&mut self, parent: usize, name: &str, array: ArrayPlan, mut own: Map<String, J>, attrs: Vec<Attr>) -> String {
         let path = self.path_of(&[parent], name);
         let (attributes, described, not) = presented_attributes(attrs, None);
         if !described.is_empty() {
@@ -1014,20 +1042,20 @@ impl Builder {
         }
         self.arrays += 1;
         self.paths.insert(path.clone());
-        self.nodes.push(json!({"path": path, "attributes": attributes, "own": own, "array": array}));
+        self.nodes.push(Node { path: path.clone(), attributes, own, array: Some(array) });
         path
     }
 
-    fn dataset(&mut self, parent: usize, k: usize, var: &J, decided: &Decided, attrs: &[Attr]) {
+    fn dataset(&mut self, parent: usize, k: usize, var: &Dataset, decided: &Decided, attrs: &[Attr]) {
         self.reached.insert(k);
-        let vg = r16(&var["vgroup"]);
+        let vg = var.vgroup;
         let Decided::Array { array, own, chunks } = decided else {
             if let Decided::Not(why) = decided {
-                self.not(parent, Some(&var["name"]), VG, vg, why);
+                self.not(parent, Some(&var.name), VG, vg, why);
             }
             return;
         };
-        let name = match self.name_in(parent, &var["name"], VG, vg) {
+        let name = match self.name_in(parent, &var.name, VG, vg) {
             Ok(name) => name,
             // a name another member of this group holds: the dataset is tried again where the walk
             // reaches it next in another group
@@ -1040,7 +1068,7 @@ impl Builder {
         self.retry.remove(&k);
         let path = self.path_of(&[parent], &name);
         let mut own = own.clone();
-        let float = array["data_type"].as_str().is_some_and(|t| t.starts_with("float"));
+        let float = array.data_type.as_str().is_some_and(|t| t.starts_with("float"));
         let (attributes, described, not) = presented_attributes(attrs.to_vec(), Some(float));
         if !described.is_empty() {
             own.insert("attributes".into(), J::Object(described));
@@ -1052,7 +1080,7 @@ impl Builder {
         self.chunks += chunks;
         self.paths_ds.insert(k, path.clone());
         self.paths.insert(path.clone());
-        self.nodes.push(json!({"path": path, "attributes": attributes, "own": own, "array": array}));
+        self.nodes.push(Node { path, attributes, own, array: Some(array.clone()) });
     }
 }
 
@@ -1141,9 +1169,8 @@ type Cut = (Vec<u64>, Vec<(Vec<u64>, Chunk)>);
 
 /// The chunk shape and chunks of a contiguous array (or of one with no data, whose chunks are not
 /// written).
-fn cut(a: &J) -> crate::error::Res<Cut> {
-    let shape = shape_of(&a["shape"]);
-    grid_chunks(0, &shape, n(&a["item"]).max(1), CHUNK_BYTES, usize::MAX).ok_or_else(|| Error::internal("the data cannot be cut into chunks"))
+fn cut(a: &ArrayPlan) -> crate::error::Res<Cut> {
+    grid_chunks(0, &a.shape, a.item.max(1), CHUNK_BYTES, usize::MAX).ok_or_else(|| Error::internal("the data cannot be cut into chunks"))
 }
 
 /// The key of the chunk at `coords` of the array at `path`: `c` alone for an array of rank 0.
@@ -1152,19 +1179,20 @@ fn chunk_key(path: &str, coords: &[u64]) -> String {
     if coords.is_empty() { base } else { key(&format!("{base}/"), coords.iter().copied()) }
 }
 
-/// The projection of the file the description describes, through refkv's plan ([`plan`]).
-pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied) -> crate::error::Res<Out> {
-    let planned = plan(description)?;
-    let nodes = list(&planned["nodes"]);
+/// The projection of the file through refkv's plan of it ([`plan`]).
+pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
+    let nodes = &plan.nodes;
     let mut out = Out::new(url);
     // each array's chunk shape, and the zero data source its padding and unwritten blocks need
     let mut cuts = Vec::with_capacity(nodes.len());
     let mut most = 0u64;
     for node in nodes {
-        let a = &node["array"];
-        let store = &a["store"];
-        let c = match store["kind"].as_str() {
-            Some("contiguous" | "none") => Some(cut(a)?),
+        let Some(a) = &node.array else {
+            cuts.push(None);
+            continue;
+        };
+        let c = match a.store {
+            Store::Contiguous(_) | Store::None => Some(cut(a)?),
             _ => None,
         };
         if let Some((_, chunks)) = &c {
@@ -1176,10 +1204,13 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied) -> crate::
                 }
             }
         }
-        let mut segs: Vec<&J> = vec![&store["segments"]];
-        segs.extend(list(&store["chunks"]).iter().map(|c| &c["segments"]));
+        let segs: Vec<&[Segment]> = match &a.store {
+            Store::Contiguous(s) | Store::Whole(s) => vec![s],
+            Store::Chunked { chunks, .. } => chunks.iter().map(|c| c.segments.as_slice()).collect(),
+            Store::None => Vec::new(),
+        };
         for s in segs {
-            for (o, m) in segments(s) {
+            for &(o, m) in s {
                 if o.is_none() {
                     most = most.max(m.min(ZEROS_MOST));
                 }
@@ -1189,20 +1220,18 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied) -> crate::
     }
     let mut zeros = contiguous::Zeros::sized(most);
     for (node, c) in nodes.iter().zip(&cuts) {
-        let path = node["path"].as_str().unwrap_or("");
+        let path = node.path.as_str();
         let doc_key = if path.is_empty() { "zarr.json".to_string() } else { format!("{path}/zarr.json") };
-        let attributes: Map<String, J> = node["attributes"].as_object().cloned().unwrap_or_default();
-        let own = node["own"].clone();
-        let a = &node["array"];
-        if a.is_null() {
+        let attributes = node.attributes.clone();
+        let own = J::Object(node.own.clone());
+        let Some(a) = &node.array else {
             out.json(&doc_key, &declared_group(attributes, PROFILE, path.is_empty().then_some(url), Some(own)));
             continue;
-        }
-        let shape = shape_of(&a["shape"]);
-        let store = &a["store"];
+        };
+        let shape = &a.shape;
         let whole: Vec<u64> = shape.iter().map(|&v| v.max(1)).collect();
-        let chunk_shape = match (store["kind"].as_str(), c) {
-            (Some("chunked"), _) => shape_of(&store["chunk"]),
+        let chunk_shape = match (&a.store, c) {
+            (Store::Chunked { chunk, .. }, _) => chunk.clone(),
             (_, Some((cs, _))) => cs.clone(),
             _ => whole,
         };
@@ -1210,35 +1239,30 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied) -> crate::
             "zarr_format": 3,
             "node_type": "array",
             "shape": shape,
-            "data_type": a["data_type"],
+            "data_type": a.data_type,
             "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": chunk_shape}},
             "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
-            "fill_value": a["fill_value"],
-            "codecs": a["codecs"],
+            "fill_value": a.fill_value,
+            "codecs": a.codecs,
             "attributes": declare(attributes, PROFILE, None, Some(own)),
-            "dimension_names": a["dimension_names"],
+            "dimension_names": a.dimension_names,
         });
         out.json(&doc_key, &doc);
     }
     let mut refs = Refs::new(ir, out);
     let mut count = 0u64;
     for (node, c) in nodes.iter().zip(cuts) {
-        let a = &node["array"];
-        if a.is_null() {
-            continue;
-        }
-        let path = node["path"].as_str().unwrap_or("");
-        let store = &a["store"];
-        match store["kind"].as_str() {
-            Some("contiguous") => {
-                let segs = segments(&store["segments"]);
+        let Some(a) = &node.array else { continue };
+        let path = node.path.as_str();
+        match &a.store {
+            Store::Contiguous(segs) => {
                 let Some((_, chunks)) = c else { continue };
                 for (coords, chunk) in chunks {
                     let Chunk::Ranges(cp) = chunk else { return Err(Error::internal("a contiguous chunk is not a range")) };
                     let mut parts = Vec::new();
                     for p in cp {
                         match p {
-                            Part::Src(o, m) => parts.extend(parts_of(&segs, o, m, &mut zeros, &mut refs.out)?),
+                            Part::Src(o, m) => parts.extend(parts_of(segs, o, m, &mut zeros, &mut refs.out)?),
                             Part::Lit(z) => zero_parts(&mut parts, z.len() as u64, &mut zeros, &mut refs.out)?,
                             p => parts.push(p),
                         }
@@ -1247,27 +1271,26 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied) -> crate::
                     count += 1;
                 }
             }
-            Some("whole") => {
-                let segs = segments(&store["segments"]);
+            Store::Whole(segs) => {
                 let total: u64 = segs.iter().map(|s| s.1).sum();
-                let parts = parts_of(&segs, 0, total, &mut zeros, &mut refs.out)?;
-                refs.chunk(chunk_key(path, &vec![0; shape_of(&a["shape"]).len()]), 0, 0, 0, Some(parts))?;
+                let parts = parts_of(segs, 0, total, &mut zeros, &mut refs.out)?;
+                refs.chunk(chunk_key(path, &vec![0; a.shape.len()]), 0, 0, 0, Some(parts))?;
                 count += 1;
             }
-            Some("chunked") => {
-                for ch in list(&store["chunks"]) {
-                    let segs = segments(&ch["segments"]);
+            Store::Chunked { chunks, .. } => {
+                for ch in chunks {
+                    let segs = &ch.segments;
                     let total: u64 = segs.iter().map(|s| s.1).sum();
-                    let parts = parts_of(&segs, 0, total, &mut zeros, &mut refs.out)?;
-                    refs.chunk(chunk_key(path, &shape_of(&ch["at"])), 0, 0, 0, Some(parts))?;
+                    let parts = parts_of(segs, 0, total, &mut zeros, &mut refs.out)?;
+                    refs.chunk(chunk_key(path, &ch.at), 0, 0, 0, Some(parts))?;
                     count += 1;
                 }
             }
-            _ => {}
+            Store::None => {}
         }
     }
     let mut out = refs.out;
-    let mut summary = planned["summary"].clone();
+    let mut summary = plan.summary.clone();
     summary["chunk_entries"] = json!(count);
     out.summary = summary;
     Ok(out)
@@ -1279,7 +1302,8 @@ mod tests {
 
     #[test]
     fn node_names_follow_hdf5s_rule_without_slashes() {
-        for (name, ok) in [(json!("a b"), true), (json!(""), false), (json!("."), false), (json!(".."), false), (json!("__x"), false), (json!("a/b"), false), (json!({"latin1": "\u{ff}"}), false)] {
+        let utf8 = |s: &str| Text::Utf8(s.into());
+        for (name, ok) in [(utf8("a b"), true), (utf8(""), false), (utf8("."), false), (utf8(".."), false), (utf8("__x"), false), (utf8("a/b"), false), (Text::Latin1 { latin1: "\u{ff}".into() }, false)] {
             assert_eq!(node_name(&name).is_some(), ok, "{name:?}");
         }
     }
