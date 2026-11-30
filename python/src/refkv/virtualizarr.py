@@ -39,9 +39,9 @@ from refkv._extras import missing
 from refkv.build import NoIrError, apply, project, read, seal
 from refkv.errors import ResolutionError
 from refkv.pb import parts
+from refkv.profiles import SOURCE_NODE
 from refkv.uri import resolve as resolve_uri
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.common import SOURCE_NODE
 from refkv.zarrify.layouts import Layout, LayoutRejected, plan
 
 try:

@@ -4,8 +4,8 @@ and of the Zarr v2, N5 and OME-Zarr store profiles: the Python implementations
 unchanged (but for their import paths, and the revision their roots record) so that
 `compare.py` can compare the IR path against an independent implementation. Nothing shipped
 imports this package. Every other format, and what the profiles share
-(`refkv.zarrify.common`, `refkv.host` and the parts of them copied here when they left
-the package, through `refkv_reference.legacy`, which
+(the package's former `refkv.zarrify.common`, `refkv.host` and the parts of them copied here
+when they left the package, through `refkv_reference.legacy`, which
 keeps the names their revisions wrote), is the shipped code.
 
 `virtualize(location, url, checksums=...)` is `refkv.zarrify._virtualize` (the
@@ -18,7 +18,7 @@ shipped readers under `policy` (default: `Policy()`, private hosts refused)."""
 from __future__ import annotations
 
 from refkv.policy import Policy, crc32c
-from refkv.zarrify import is_store
+from refkv_reference._legacy_common import is_store
 from refkv_reference.legacy import Output, Rejected, file_reader, http_reader
 from refkv_reference.dicom import is_dicom, virtualize_dicom
 from refkv_reference import nifti

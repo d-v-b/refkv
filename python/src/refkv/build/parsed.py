@@ -31,10 +31,10 @@ from refkv.ir import Ir, Kind
 from refkv.ir.output import Output, reading_own_files
 from refkv.ir.store import StoreIrOutput, StoreParse
 from refkv.policy import Policy
+from refkv.profiles import CONVENTION_KEY, PROFILES
 from refkv.reader import Registry, Resolver
 from refkv.uri import is_url, path_reference
 from refkv.uri import resolve as resolve_reference
-from refkv.zarrify.common import CONVENTION_KEY, PROFILES
 
 from .values import Part, Ref, Shared, Value
 

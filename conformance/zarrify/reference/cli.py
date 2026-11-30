@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from refkv.errors import ResolutionError  # noqa: E402
 from refkv.policy import Policy  # noqa: E402
-from refkv.zarrify.common import Rejected  # noqa: E402
+from refkv.errors import Rejected  # noqa: E402
 from refkv_reference import virtualize  # noqa: E402
 
 
