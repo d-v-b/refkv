@@ -7,6 +7,7 @@
   "store_run": {"form": "always", "named": "GRIB file", "section": "8-grib-profile"},
   "sniff": 65,
   "chosen_by": null,
+  "media": null,
   "suffixes": [
     ".grib2",
     ".grb2"
