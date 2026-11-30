@@ -191,7 +191,7 @@ the profile".
   tested only when no other matches, as for an HDF5 file after a user block.
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
   it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
-  one the same way, as Zarr v2 chooses OME-Zarr ([§5.6](#56-a-store-input)).
+  one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../spec/zarrify.md#14-store-inputs)).
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See

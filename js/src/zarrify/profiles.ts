@@ -24,9 +24,8 @@ export interface ProfileEntry {
          * precedence (lower first), and keys at the root any one of which chooses it, or a suffix
          * a key at any depth chooses it by. */
         root_keys: { precedence: number } & ({ names: string[] } | { suffix: string });
-        described?: true;
       }
-    | { form: "always" | "on_demand"; named: string; section: string; case?: true; described?: true }
+    | { form: "always" | "on_demand"; named: string; section: string; case?: true }
     | null;
   /** Where the file profile's signature is tested among the others (lower first; ties by name),
    * or null for one a file's first bytes never select. */

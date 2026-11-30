@@ -120,6 +120,13 @@ def validate(entries: list[dict]) -> list[dict]:
     named = [k for _, keys in root_keys(entries) for k in keys.get("names", [])]
     if len(set(named)) != len(named):
         raise ValueError("two store profiles' root_keys name one key")
+    # a suffix chooses its profile over every key that ends in it, so one ahead of another profile's
+    # keys would leave that profile unreachable
+    for i, (e, keys) in enumerate(root_keys(entries)):
+        later = [k for _, other in root_keys(entries)[i + 1:]
+                 for k in [*other.get("names", []), other.get("suffix")] if k]
+        if "suffix" in keys and any(k.endswith(keys["suffix"]) for k in later):
+            raise ValueError(f"{e['name']}: its root_keys suffix chooses it for a later store profile's key")
     # a file profile is chosen by one with a signature, a store profile by one with root keys, and a
     # profile of both by either
     signed = {e["name"] for e in entries if e["sniff"] is not None}
