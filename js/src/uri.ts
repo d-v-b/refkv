@@ -5,24 +5,17 @@
  * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#52-reading-over-http>).
  *
  * The WHATWG `URL` parser repairs and normalizes invalid input, which the
- * spec does not allow, so references are validated and resolved here.
+ * spec does not allow, so references are validated and resolved by the Rust core's rules
+ * (rust/refkv-uri), from their own small wasm32 module (rust/refkv-uri-wasm), so that every host
+ * reads a reference alike.
  */
 
-const PCT = "%[0-9A-Fa-f]{2}";
-const UNRESERVED = "A-Za-z0-9\\-._~";
-const SUB_DELIMS = "!$&'()*+,;=";
-const PCHAR = `(?:[${UNRESERVED}${SUB_DELIMS}:@]|${PCT})`;
-// RFC 3986 Appendix B, of any string (`s`: a fragment may hold a newline, which is then refused)
+import { URI_WASM } from "#uriwasm";
+
+// RFC 3986 Appendix B, of any string (`s`: a fragment may hold a newline): the parts the HTTP
+// rules below read
 const SPLIT =
   /^(?:([^:/?#]+):)?(?:\/\/([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/s;
-const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/;
-const AUTHORITY = new RegExp(
-  `^(?:(?:[${UNRESERVED}${SUB_DELIMS}:]|${PCT})*@)?` +
-    `(?:\\[[0-9A-Fa-f:.vV${UNRESERVED}${SUB_DELIMS}]+\\]|(?:[${UNRESERVED}${SUB_DELIMS}]|${PCT})*)` +
-    "(?::[0-9]*)?$",
-);
-const PATH = new RegExp(`^(?:${PCHAR}|/)*$`);
-const QUERY = new RegExp(`^(?:${PCHAR}|[/?])*$`);
 
 interface Parts {
   scheme?: string;
@@ -43,103 +36,54 @@ function split(ref: string): Parts {
   };
 }
 
-/** Does `ref` match the RFC 3986 `URI-reference` rule exactly? */
+/** The C-ABI of rust/refkv-uri-wasm. */
+interface UriExports {
+  memory: WebAssembly.Memory;
+  uri_alloc(n: number): number;
+  uri_out(): number;
+  uri_is_reference(r: number, nr: number): number;
+  uri_resolve(b: number, nb: number, r: number, nr: number): bigint;
+}
+
+let instance: UriExports | undefined;
+
+/** refkv-uri's module, instantiated synchronously on first use: it is small, and inlined. */
+function uri(): UriExports {
+  instance ??= new WebAssembly.Instance(new WebAssembly.Module(URI_WASM), {}).exports as unknown as UriExports;
+  return instance;
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** Copies `s`, as UTF-8, into a buffer the module allocates (and the next call takes): its
+ * pointer and length. */
+function put(w: UriExports, s: string): [number, number] {
+  const bytes = encoder.encode(s);
+  const p = w.uri_alloc(bytes.length) >>> 0;
+  new Uint8Array(w.memory.buffer, p, bytes.length).set(bytes);
+  return [p, bytes.length];
+}
+
+/** Does `ref` match the RFC 3986 `URI-reference` rule exactly (the core's
+ * `refkv_uri::is_uri_reference`)? */
 export function isUriReference(ref: string): boolean {
-  // eslint-disable-next-line no-control-regex
-  if (!/^[\x00-\x7f]*$/.test(ref)) return false;
-  const { scheme, authority, path, query, fragment } = split(ref);
-  if (scheme !== undefined && !SCHEME.test(scheme)) return false;
-  if (authority !== undefined && !AUTHORITY.test(authority)) return false;
-  if (!PATH.test(path)) return false;
-  if (authority !== undefined && path !== "" && !path.startsWith("/")) {
-    return false;
-  }
-  if (scheme === undefined && authority === undefined) {
-    // A relative-path reference cannot have a colon in its first segment.
-    if (path.split("/", 1)[0].includes(":")) return false;
-  }
-  for (const part of [query, fragment]) {
-    if (part !== undefined && !QUERY.test(part)) return false;
-  }
-  return true;
-}
-
-/** RFC 3986 §5.2.4. */
-function removeDotSegments(input: string): string {
-  const out: string[] = [];
-  let path = input;
-  while (path !== "") {
-    if (path.startsWith("../")) path = path.slice(3);
-    else if (path.startsWith("./")) path = path.slice(2);
-    else if (path.startsWith("/./")) path = path.slice(2);
-    else if (path === "/.") path = "/";
-    else if (path.startsWith("/../")) {
-      path = path.slice(3);
-      out.pop();
-    } else if (path === "/..") {
-      path = "/";
-      out.pop();
-    } else if (path === "." || path === "..") path = "";
-    else {
-      const i = path.indexOf("/", 1);
-      const segment = i === -1 ? path : path.slice(0, i);
-      path = i === -1 ? "" : path.slice(i);
-      out.push(segment);
-    }
-  }
-  return out.join("");
-}
-
-function compose(p: Parts): string {
-  let s = p.scheme !== undefined ? `${p.scheme}:` : "";
-  if (p.authority !== undefined) s += `//${p.authority}`;
-  s += p.path;
-  if (p.query !== undefined) s += `?${p.query}`;
-  if (p.fragment !== undefined) s += `#${p.fragment}`;
-  return s;
+  const w = uri();
+  return w.uri_is_reference(...put(w, ref)) === 1;
 }
 
 /**
  * Resolves `ref` against `base` with the strict algorithm of RFC 3986
- * §5.2.2. Throws if `ref` is not a valid URI reference.
+ * §5.2.2 (the core's `refkv_uri::resolve`). Throws if `ref` is not a valid URI reference.
  */
 export function resolveReference(base: string, ref: string): string {
-  if (!isUriReference(ref)) {
-    throw new Error(`not a valid URI reference: ${JSON.stringify(ref)}`);
-  }
-  const b = split(base);
-  const r = split(ref);
-  if (r.scheme !== undefined) {
-    return compose({ ...r, path: removeDotSegments(r.path) });
-  }
-  if (r.authority !== undefined) {
-    return compose({ ...r, scheme: b.scheme, path: removeDotSegments(r.path) });
-  }
-  if (r.path === "") {
-    return compose({
-      scheme: b.scheme,
-      authority: b.authority,
-      path: b.path,
-      query: r.query ?? b.query,
-      fragment: r.fragment,
-    });
-  }
-  let path: string;
-  if (r.path.startsWith("/")) path = removeDotSegments(r.path);
-  else if (b.authority !== undefined && b.path === "") {
-    path = removeDotSegments("/" + r.path);
-  } else {
-    path = removeDotSegments(
-      b.path.slice(0, b.path.lastIndexOf("/") + 1) + r.path,
-    );
-  }
-  return compose({
-    scheme: b.scheme,
-    authority: b.authority,
-    path,
-    query: r.query,
-    fragment: r.fragment,
-  });
+  const w = uri();
+  const [b, nb] = put(w, base);
+  const [r, nr] = put(w, ref);
+  const n = Number(w.uri_resolve(b, nb, r, nr));
+  const text = decoder.decode(new Uint8Array(w.memory.buffer, w.uri_out() >>> 0, Math.abs(n)));
+  if (n < 0) throw new Error(text);
+  return text;
 }
 
 export function getScheme(url: string): string | undefined {
