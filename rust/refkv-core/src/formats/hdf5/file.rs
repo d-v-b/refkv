@@ -758,7 +758,12 @@ impl Hdf5 {
                     }
                 })
                 .collect();
-            let link_order = links.created.as_ref().map(|created| created.iter().map(|(n, c)| (utf8_or_latin1(n), json!(c))).collect());
+            // in creation order (names by their bytes where two share an index), not the map's
+            let link_order = links.created.as_ref().map(|created| {
+                let mut order: Vec<(&Vec<u8>, &u64)> = created.iter().collect();
+                order.sort_by_key(|&(n, c)| (*c, n.clone()));
+                order.into_iter().map(|(n, c)| (utf8_or_latin1(n), json!(c))).collect()
+            });
             o.group = Some(Group { links: links_json, link_order });
         } else if kind == dsc::Kind::Dataset {
             // its dimensions, from the dataspace message, whatever else of it reads

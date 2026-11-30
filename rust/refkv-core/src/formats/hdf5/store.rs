@@ -164,7 +164,7 @@ impl StoreParser for Hdf5Store {
         ir.describe_in_place(elems[0])?;
         let map = ir.graft(&named_ir, elems[0])?;
         placed(&mut facts, &map, elems[0]);
-        let mut files: HashMap<String, Description> = HashMap::new();
+        let mut files: std::collections::BTreeMap<String, Description> = std::collections::BTreeMap::new();
         files.insert(keys[0].0.clone(), facts);
         for f in followers {
             let Some(parser) = f.parser.filter(|p| !p.is_ims()) else { continue };

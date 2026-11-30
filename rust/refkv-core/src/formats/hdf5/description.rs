@@ -10,7 +10,7 @@ use crate::error::{Error, Res};
 use serde::ser::{SerializeMap, Serializer};
 use serde::Serialize;
 use serde_json::{Map, Value as J};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// What the HDF5 parser describes: an HDF5 file (an H5J file's with its channels), or an Imaris
 /// file, as the IMS parser describes it.
@@ -371,7 +371,8 @@ pub struct Store {
     pub named_key: String,
     pub siblings: Vec<String>,
     /// each file's description; its order is the map's, as it has always been
-    pub files: HashMap<String, Description>,
+    /// by key, in the order of their bytes
+    pub files: BTreeMap<String, Description>,
 }
 
 impl crate::parsed::Description for Store {
