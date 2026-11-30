@@ -1,5 +1,5 @@
 //! What a parse gives its projection: the IR, the format's own typed description of the source,
-//! and the parser's counts (d-v-b/refkv#459 §6.1
+//! and the parser's counts (d-v-b/refkv#459, whose re-audit found that contract untyped
 //! <https://github.com/d-v-b/refkv/issues/459>).
 //!
 //! A format's description is a Rust type of its own (`FileProfile::Description`,
