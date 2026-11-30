@@ -459,10 +459,6 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len() / 2).map(|k| u8::from_str_radix(&s[2 * k..2 * k + 2], 16).unwrap_or(0)).collect()
-}
-
 impl Codestream {
     /// What the projection needs of the codestream to make its chunks, as refkv's plan holds it.
     pub fn to_facts(&self) -> serde_json::Value {
@@ -475,17 +471,13 @@ impl Codestream {
         })
     }
 
-    /// The codestream the plan holds ([`Codestream::to_facts`]).
-    pub fn from_facts(f: &serde_json::Value) -> Codestream {
-        let n = |k: &str| f[k].as_u64().unwrap_or(0);
-        let pair = |v: &serde_json::Value| (v[0].as_u64().unwrap_or(0), v[1].as_u64().unwrap_or(0));
-        let arr = |v: &serde_json::Value| v.as_array().cloned().unwrap_or_default();
+    /// The codestream as the description holds it: what [`Codestream::to_facts`] gives of it,
+    /// the rest default.
+    pub fn facts(&self) -> Codestream {
         Codestream {
-            n: n("n"), c0: n("c0"), siz: unhex(f["siz"].as_str().unwrap_or("")), rest: unhex(f["rest"].as_str().unwrap_or("")),
-            width: n("width"), height: n("height"), tile_w: n("tile_w"), tile_h: n("tile_h"), components: n("components"),
-            precision: n("precision"), layers: n("layers"),
-            coding: arr(&f["coding"]).iter().map(|c| (c[0].as_u64().unwrap_or(0), arr(&c[1]).iter().map(pair).collect())).collect(),
-            tiles: arr(&f["tiles"]).iter().map(pair).collect(),
+            n: self.n, c0: self.c0, siz: self.siz.clone(), rest: self.rest.clone(),
+            width: self.width, height: self.height, tile_w: self.tile_w, tile_h: self.tile_h, components: self.components,
+            precision: self.precision, layers: self.layers, coding: self.coding.clone(), tiles: self.tiles.clone(),
             ..Default::default()
         }
     }
