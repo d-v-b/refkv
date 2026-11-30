@@ -1,4 +1,4 @@
-"""The IMS IR: the Rust parser (the layout against schema/ims.json, and the walk), the
+"""The IMS IR: the Rust parser (the layout against src/formats/ims/schema.json, and the walk), the
 image projection against the frozen reference (revision 25), the references to the file, and
 the hostile probes (python/tests/ir/gen_ims_probes.py)."""
 
