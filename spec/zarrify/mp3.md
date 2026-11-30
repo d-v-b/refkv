@@ -446,7 +446,7 @@ The MP3 profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-mp3-profile) of 
 ### 8.1 The stream
 
 The input is an MP3 file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/mp3.json](profiles/mp3.json)) chose: bytes
+[formats/mp3/profile.json](../../formats/mp3/profile.json)) chose: bytes
 0–2 of `H` are `49 44 33` (`ID3`), or bytes 0–3 are an MPEG audio frame header: bits 31–21 all
 ones, bits 20–19 not `01`, bits 18–17 not `00`, bits 11–10 not `11` ([the convention
 §2](#2-frames); any layer and bitrate index). The whole file is read: an MP3 file has

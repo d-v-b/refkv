@@ -1,12 +1,13 @@
-// `#profiles` in Node (package.json "imports"): the registry's entries read from the spec,
-// spec/zarrify/profiles/<name>.json, by name.
+// `#profiles` in Node (package.json "imports"): the registry's entries, formats/<name>/profile.json
+// at the repository's root, by name.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { ProfileEntry } from "./profiles.ts";
 
-const dir = new URL("../../../spec/zarrify/profiles/", import.meta.url);
+const dir = new URL("../../../formats/", import.meta.url);
 
 export const REGISTRY: ProfileEntry[] = readdirSync(dir)
-  .filter((f) => f.endsWith(".json"))
-  .map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")) as ProfileEntry)
+  .map((d) => new URL(`${d}/profile.json`, dir))
+  .filter((f) => existsSync(f))
+  .map((f) => JSON.parse(readFileSync(f, "utf8")) as ProfileEntry)
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));

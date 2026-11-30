@@ -1,4 +1,4 @@
-//! The file parsers (every file profile of the registry, spec/zarrify/profiles/): every
+//! The file parsers (every file profile of the registry, formats/<name>/profile.json): every
 //! fixture they accept is a valid IR that rebuilds its source, and the fixtures named as rejected
 //! are. Each format's own tests, one per rejected fixture among them, are tests/<format>.rs.
 

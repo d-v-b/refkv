@@ -1,6 +1,5 @@
-"""The profile registry, spec/zarrify/profiles/<name>.json (one file per profile), as the Rust
-core holds it (its copies, rust/refkv-ir/profiles/, which `refkv._core.registry` gives): its
-entries, by name."""
+"""The profile registry, formats/<name>/profile.json (one file per profile), as the Rust
+core holds it (`refkv._core.registry` gives it): its entries, by name."""
 
 import json
 from collections.abc import Mapping

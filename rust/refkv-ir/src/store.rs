@@ -103,7 +103,7 @@ pub trait StoreParser: Send + Sync {
     }
 }
 
-// `StoreFormat`: one variant per profile of the registry with a store run (profiles/; build.rs)
+// `StoreFormat`: one variant per profile of the registry with a store run (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/store_formats.rs"));
 
 /// How a store's keys choose a store format (the registry's `store_run.root_keys`).

@@ -12,7 +12,7 @@ profile's own message, and holds the input's read options:
     zarrify(Zarr2Store("https://example.org/data.zarr"))  # a store, though its URL has no "/"
     zarrify(MrcSource("emd.map"), layouts=[Image()])      # the image, without the dataset
 
-There is one class per profile of the registry (spec/zarrify/profiles/), in
+There is one class per profile of the registry (formats/*/profile.json), in
 `refkv.zarrify.profile_classes`, which spec/tools/profiles.py writes from it (`just profiles`):
 `<Name>Source` for a file profile (`TiffSource`, `Mp4Source`, `NdpiSource`, ...), `<Name>Store`
 for a store profile (`Zarr2Store`, `N5Store`, `OmeZarrStore`), and both for a profile whose

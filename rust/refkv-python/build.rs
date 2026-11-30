@@ -1,7 +1,7 @@
 //! On macOS, leave the Python symbols for the interpreter to resolve at import (`-undefined
 //! dynamic_lookup`), so that a plain `cargo build` or `cargo test` of the module links, as a
 //! maturin build does. And `formats.rs`, which src/formats/mod.rs includes: for each profile of the
-//! registry (`../refkv-ir/profiles/<name>.json`) whose class has a module, `src/formats/<m>.rs`
+//! registry (`../../formats/<name>/profile.json`) whose class has a module, `src/formats/<m>.rs`
 //! (`<m>` the name with `-` as `_`), the module, `view`, which gives the class of a run of the
 //! profile, and `register`, which adds every module's classes; so that adding a format's class
 //! edits no shared list.
@@ -10,16 +10,19 @@ use std::path::Path;
 
 fn main() {
     pyo3_build_config::add_extension_module_link_args();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let profiles = root.join("../refkv-ir/profiles");
+    // the manifest's directory when the script runs, not when it was compiled: a cached script
+    // must not read a build's directory that is gone
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let root = Path::new(&manifest);
+    let registry = root.join("../../formats");
     let formats = root.join("src/formats");
-    println!("cargo:rerun-if-changed={}", profiles.display());
+    println!("cargo:rerun-if-changed={}", registry.display());
     println!("cargo:rerun-if-changed={}", formats.display());
-    let mut names: Vec<String> = std::fs::read_dir(&profiles)
+    let mut names: Vec<String> = std::fs::read_dir(&registry)
         .expect("the profile registry")
         .filter_map(|e| {
             let p = e.ok()?.path();
-            (p.extension()? == "json").then(|| p.file_stem()?.to_str().map(str::to_string)).flatten()
+            p.join("profile.json").is_file().then(|| p.file_name()?.to_str().map(str::to_string)).flatten()
         })
         .collect();
     names.sort();

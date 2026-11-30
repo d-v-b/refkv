@@ -628,10 +628,10 @@ is:
 Three shapes were considered for the generic profile and its NWB layer.
 
 1. **An `nwb` profile chosen by `hdf5`**, as the TIFF profile chooses NDPI
-   and QPTIFF (`chosen_by` in [profiles/ndpi.json](../../spec/zarrify/profiles/ndpi.json)).
+   and QPTIFF (`chosen_by` in [formats/ndpi/profile.json](../../formats/ndpi/profile.json)).
    Its hierarchy would be the same tree with NWB-specific attributes.
 2. **An `nwb` layout** beside the generic tree (registry kind `layout`, as
-   [profiles/mrc-dataset.json](../../spec/zarrify/profiles/mrc-dataset.json)),
+   [formats/mrc-dataset/profile.json](../../formats/mrc-dataset/profile.json)),
    at `nwb/`, with hdmf-zarr's attributes on its nodes and the generic tree
    keeping source attributes under `refkv_zarrified`. `NWBZarrIO` would
    have to open a store rooted at `nwb/`.

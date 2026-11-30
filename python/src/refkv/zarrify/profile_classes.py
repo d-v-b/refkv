@@ -1,6 +1,6 @@
 """The source and store classes, one per profile of the registry (spec/zarrify.md §1.7
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):
-written by spec/tools/profiles.py from spec/zarrify/profiles/ (`just profiles`; `just sections`
+written by spec/tools/profiles.py from formats/*/profile.json (`just profiles`; `just sections`
 checks that it is current). Edit the registry, not this file."""
 
 from __future__ import annotations

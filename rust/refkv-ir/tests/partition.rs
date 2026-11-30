@@ -11,7 +11,7 @@ use refkv_ir::ir::{Ir, NO_INDEX, STRUCT};
 use refkv_ir::run::{Format, Run};
 use std::path::Path;
 
-/// Every file profile's fixtures (the registry's, spec/zarrify/profiles/: fixtures/<p>,
+/// Every file profile's fixtures (the registry's, formats/<name>/profile.json: fixtures/<p>,
 /// the files of its suffixes), with its format.
 fn fixtures() -> Vec<(Format, std::path::PathBuf)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");

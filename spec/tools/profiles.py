@@ -1,4 +1,4 @@
-"""The profile registry, spec/zarrify/profiles/<name>.json (one file per profile), and what
+"""The profile registry, formats/<name>/profile.json (one file per profile), and what
 derives from it.
 
     uv run python spec/tools/profiles.py          # write the derived files
@@ -29,8 +29,8 @@ the revision its frozen reference twin records (null: none), and the phrases the
 it by. Everything else is derived from it:
 
 - at build or load time, by each host, from the files themselves: the Rust core's
-  `build.rs` (from its copies, `rust/refkv-ir/profiles/<name>.json`, which this writes: the
-  crate cannot include a file outside itself in its package), which the Python host reads
+  `build.rs` (which reads ../../formats from the crate; the Python sdist holds the registry beside
+  the crates, staged by python/tools/registry.py), which the Python host reads
   through `refkv._core.registry`; the browser code's `#profiles` (js/src/zarrify/); and the
   demo page's formats sentence, examples and credits (js/build.mjs, from each profile's
   demo/examples/<name>.html);
@@ -46,7 +46,7 @@ it by. Everything else is derived from it:
   code, so that a type checker reads them.
 
 Adding a format is its registry file and its own files; `just profiles` then regenerates the
-Rust core's copies and the classes. `spec/tools/test_profiles.py` checks that the derived files are current (`just
+classes. `spec/tools/test_profiles.py` checks that the derived files are current (`just
 sections` runs it).
 
 The documents also write out each convention's metadata object (CMO, spec/conventions.md §1
@@ -71,8 +71,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-REGISTRY_DIR = ROOT / "spec" / "zarrify" / "profiles"
-COPY_DIR = ROOT / "rust" / "refkv-ir" / "profiles"
+REGISTRY_DIR = ROOT / "formats"
 KINDS = ("file", "store", "both", "layout")
 STORE_RUN_FORMS = ("listed", "always", "on_demand")
 CONVENTION_KEY = "refkv_zarrified"
@@ -85,13 +84,27 @@ FIELDS = ("name", "title", "uuid", "version", "kind", "store_run", "sniff", "cho
           "reference", "source", "inputs", "for")
 
 
+def registry_files() -> list[Path]:
+    """The registry's files, formats/<name>/profile.json, by name."""
+    return sorted(REGISTRY_DIR.glob("*/profile.json"))
+
+
+def entry_path(name: str) -> Path:
+    """The registry file of the profile `name`."""
+    return REGISTRY_DIR / name / "profile.json"
+
+
 def load() -> list[dict]:
-    """The registry's entries, by name, validated."""
+    """The registry's entries, by name, validated; an error when it has none, so that a moved
+    registry is not read as an empty one."""
+    files = registry_files()
+    if not files:
+        raise ValueError(f"no registry entry in {REGISTRY_DIR}")
     entries = []
-    for path in sorted(REGISTRY_DIR.glob("*.json")):
+    for path in files:
         e = json.loads(path.read_text(encoding="utf-8"))
-        if e.get("name") != path.stem:
-            raise ValueError(f"{path.name}: the file is not named for its profile {e.get('name')!r}")
+        if e.get("name") != path.parent.name:
+            raise ValueError(f"{path.parent.name}/{path.name}: not in its profile's directory, {e.get('name')!r}")
         entries.append(e)
     return validate(sorted(entries, key=lambda e: e["name"]))
 
@@ -230,7 +243,7 @@ def classes_module(entries: list[dict]) -> str:
     """python/src/refkv/zarrify/profile_classes.py: the classes, as code a type checker reads."""
     out = ['"""The source and store classes, one per profile of the registry (spec/zarrify.md §1.7',
            "<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):",
-           "written by spec/tools/profiles.py from spec/zarrify/profiles/ (`just profiles`; `just sections`",
+           "written by spec/tools/profiles.py from formats/*/profile.json (`just profiles`; `just sections`",
            'checks that it is current). Edit the registry, not this file."""',
            "",
            "from __future__ import annotations",
@@ -365,11 +378,6 @@ def pyproject(text: str) -> str:
     return out
 
 
-def copies() -> dict[Path, str]:
-    """The Rust core's copies of the registry's files: each file's path and content."""
-    return {COPY_DIR / p.name: p.read_text(encoding="utf-8") for p in sorted(REGISTRY_DIR.glob("*.json"))}
-
-
 def derived(entries: list[dict]) -> dict[str, str]:
     """Each derived file's path and content: the files written whole, and python/pyproject.toml
     with its entry points written."""
@@ -379,14 +387,9 @@ def derived(entries: list[dict]) -> dict[str, str]:
 
 
 def stale() -> list[str]:
-    """The derived files whose content is not the registry's, and the copies of no profile."""
-    out = [path for path, text in derived(load()).items()
-           if not (ROOT / path).is_file() or (ROOT / path).read_text(encoding="utf-8") != text]
-    want = copies()
-    out += [p.relative_to(ROOT).as_posix() for p, text in want.items()
-            if not p.is_file() or p.read_text(encoding="utf-8") != text]
-    out += [p.relative_to(ROOT).as_posix() for p in sorted(COPY_DIR.glob("*.json")) if p not in want]
-    return out
+    """The derived files whose content is not the registry's."""
+    return [path for path, text in derived(load()).items()
+            if not (ROOT / path).is_file() or (ROOT / path).read_text(encoding="utf-8") != text]
 
 
 def cmo(e: dict) -> dict:
@@ -487,16 +490,12 @@ def main(argv: list[str]) -> int:
             print(error, file=sys.stderr)
         return 1 if paths or errors else 0
     entries = load()
-    want = {ROOT / path: text for path, text in derived(entries).items()} | copies()
-    COPY_DIR.mkdir(exist_ok=True)
-    for p in COPY_DIR.glob("*.json"):
-        if p not in want:
-            p.unlink()
+    want = {ROOT / path: text for path, text in derived(entries).items()}
     for p, text in want.items():
         # unchanged files keep their times, so that nothing rebuilds for them
         if not p.is_file() or p.read_text(encoding="utf-8") != text:
             p.write_text(text, encoding="utf-8")
-    print(f"wrote {len(FILES) + 1} derived files and {len(copies())} copies from {len(entries)} entries")
+    print(f"wrote {len(want)} derived files from {len(entries)} entries")
     return 0
 
 

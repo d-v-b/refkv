@@ -885,7 +885,7 @@ and the profile also says which of them are read.
 
 The input is a **file input** that names the `.vsi` file (a URL, or a local
 path), which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/vsi.json](profiles/vsi.json)) chose: bytes 0–3 of `H`
+[formats/vsi/profile.json](../../formats/vsi/profile.json)) chose: bytes 0–3 of `H`
 are `49 49 2A 00` (a little-endian classic TIFF) and bytes 8 to 11 `18 00 49 53` (a container
 header's size, 24, and version, 21321; [the convention §2.1](#21-containers-and-fields)),
 tested before the TIFF profile's. The profile reads it as a **file read as a

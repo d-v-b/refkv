@@ -156,6 +156,10 @@ virtualizarr = [
 manifest-path = "../rust/refkv-python/Cargo.toml"
 module-name = "refkv._core"
 python-source = "src"
+# the profile registry, ../formats/<p>/profile.json, which the core's build.rs reads from beside
+# the crates: the sdist holds it at its root, beside them, from the copy tools/registry.py stages
+# here (maturin includes no path outside this directory)
+include = [{ path = "formats/*/profile.json", format = "sdist" }]
 # The sdist keeps maturin's default generator, which takes `cargo package`'s file lists of
 # the bindings' crate and of the core (its path dependency), both outside this directory, so
 # the sdist builds on its own. The "git" generator archives this directory alone, and leaves
@@ -175,7 +179,7 @@ cache-keys = [
     { file = "../rust/refkv-ir/src/**/*.rs" },
     { file = "../rust/refkv-ir/schema/*.json" },
     { file = "../rust/refkv-ir/build.rs" },
-    { file = "../rust/refkv-ir/profiles/*.json" },
+    { file = "../formats/*/profile.json" },
     { file = "../rust/refkv-phkv/Cargo.toml" },
     { file = "../rust/refkv-phkv/src/**/*.rs" },
     { file = "../rust/refkv-vzip/Cargo.toml" },

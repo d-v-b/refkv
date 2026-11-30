@@ -303,14 +303,14 @@ pub const CONVENTION_KEY: &str = "refkv_zarrified";
 // The registry's entries, by name (build.rs)
 include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 
-/// The profile registry, spec/zarrify/profiles/<name>.json (the crate's profiles/ holds its
-/// copies, which spec/tools/profiles.py writes and checks): one entry per profile and dataset
+/// The profile registry, formats/<name>/profile.json beside the crates (spec/tools/profiles.py
+/// validates it): one entry per profile and dataset
 /// layout, with its `name`, convention `title`, `uuid` and `version`, `kind` ("file", "store",
 /// "both" or "layout"), `sniff` precedence, fixture `suffixes` and the rest the registry
 /// documents; by name. Parsed once.
 pub fn registry() -> &'static [J] {
     static REGISTRY: std::sync::OnceLock<Vec<J>> = std::sync::OnceLock::new();
-    REGISTRY.get_or_init(|| REGISTRY_TEXT.iter().map(|t| serde_json::from_str(t).expect("a profile of profiles/")).collect())
+    REGISTRY.get_or_init(|| REGISTRY_TEXT.iter().map(|t| serde_json::from_str(t).expect("a registry entry, formats/<name>/profile.json")).collect())
 }
 
 /// (uuid, version, title) of a profile's convention, from the registry.

@@ -1,5 +1,5 @@
 // Zarrifying a file with the Rust core (rust/refkv-ir; the file profiles of the registry,
-// spec/zarrify/profiles/, whose names are the `IrFormat`s): its
+// formats/<name>/profile.json, whose names are the `IrFormat`s): its
 // parser, read planner and image projection run in WebAssembly;
 // this host performs the requests a run asks for (`RangeSource`) and turns its
 // output (`Out::encode`) into the writer's archive description. The twin of

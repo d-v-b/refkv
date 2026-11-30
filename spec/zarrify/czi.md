@@ -913,7 +913,7 @@ The CZI profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-czi-profile) of 
 ### 7.1 Detection
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/czi.json](profiles/czi.json)): bytes 0–15 of `H` are
+[formats/czi/profile.json](../../formats/czi/profile.json)): bytes 0–15 of `H` are
 `5A 49 53 52 41 57 46 49 4C 45` (`ZISRAWFILE`) followed by six `00` bytes. No other profile's
 signature matches these bytes.
 

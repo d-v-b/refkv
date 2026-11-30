@@ -938,7 +938,7 @@ fn sniff(head: &[u8]) -> Option<&'static str> {
     refkv_ir::run::Format::sniff(head).map(|f| f.name())
 }
 
-/// The profile registry (spec/zarrify/profiles/, as the core holds it): its entries, by
+/// The profile registry (formats/<name>/profile.json, as the core holds it): its entries, by
 /// name, as a JSON array.
 #[pyfunction]
 fn registry() -> String {

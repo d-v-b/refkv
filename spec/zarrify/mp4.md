@@ -534,7 +534,7 @@ tracks are zarrified.
 ### 8.1 Boxes
 
 The input is an MP4 or QuickTime file, fragmented or not, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/mp4.json](profiles/mp4.json), before MRC's) chose: bytes 0–3 of `H` are a
+[formats/mp4/profile.json](../../formats/mp4/profile.json), before MRC's) chose: bytes 0–3 of `H` are a
 32-bit big-endian size of at least 8, or 1, and bytes 4–7 are `ftyp`, `moov`,
 `mdat`, `wide`, `free` or `skip`. A zarrifier reads the
 top-level boxes' headers, then the whole `moov` box and each whole `moof` box (and the `ftyp`

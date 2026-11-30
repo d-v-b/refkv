@@ -333,7 +333,7 @@ read.
 
 The input is a **file input** that names the header file (a URL, or a local path), which its
 **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/envi.json](profiles/envi.json)) chose: the bytes tested hold a LF, and the text before
+[formats/envi/profile.json](../../formats/envi/profile.json)) chose: the bytes tested hold a LF, and the text before
 the first, less a CR that ends it and the spaces and tabs around it, is `ENVI` in any case. The
 data file has no signature, so it cannot be named: an application that has the data file's name
 (VirtualiZarr's `ENVIParser` takes it) names the header beside it instead, `<name>.hdr` or the

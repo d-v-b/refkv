@@ -9,7 +9,7 @@ attributes are accepted and not checked. The root carries the property's provena
 members; any other node (store profiles only) carries only the profile's
 source-metadata member. Each profile's member schema is its module of spec/source_metadata/
 (one per profile, so that adding a profile adds a module); the profiles are the registry's
-(spec/zarrify/profiles/<name>.json).
+(formats/<name>/profile.json).
 """
 
 from __future__ import annotations
