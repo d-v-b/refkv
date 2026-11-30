@@ -2,7 +2,7 @@
 //! Janelia's H5J file is an HDF5 file whose `/Channels` group holds a dataset a channel, each
 //! dataset's bytes a whole MP4 file of one HEVC track, a picture a slice. The HDF5 parser
 //! (`hdf5/file.rs`) reads the file as it reads any other, and finds it to be an H5J file
-//! ([`is_h5j`]); then [`Channels`] reads each channel's MP4 file with the MP4 parser (`mp4.rs`),
+//! ([`is_h5j`]); then [`Channels`] reads each channel's MP4 file with the MP4 parser (`formats/mp4/`),
 //! its reads moved by the dataset's address, and the HDF5 IR takes each MP4 IR in place of its
 //! channel's data ([`crate::ir::Ir::graft_file`]). The projection is `formats/h5j/project.rs`.
 

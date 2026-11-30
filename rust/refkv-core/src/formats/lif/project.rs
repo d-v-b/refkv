@@ -155,7 +155,7 @@ fn images(ir: &Ir, plan: &J, refs: &mut Refs) -> crate::error::Res<u64> {
         let (nz, sz) = (n(&im["z"][0]), n(&im["z"][1]));
         let (rows, row, y_stride, band) = (n(&im["rows"]), n(&im["row"]), n(&im["y_stride"]), n(&im["band"]));
         // the planes, (coordinates, offset) of times, channels and depths, made as they are used:
-        // the references' budget stops them (refs.rs)
+        // the references' budget stops them (ir/refs.rs)
         let channel_chunks = if interleaved { 1 } else { offsets.len() };
         let planes = || {
             (0..nt).flat_map(move |t| {

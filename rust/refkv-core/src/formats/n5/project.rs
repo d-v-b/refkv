@@ -531,7 +531,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
         let block: Vec<u64> = cfg.and_then(Jv::items).unwrap_or(&[]).iter().map(|x| int(Some(x)) as u64).collect();
         (p.as_str(), dims.iter().zip(&block).map(|(d, b)| d.div_ceil((*b).max(1))).collect())
     }).collect();
-    // Datasets do not nest (a candidate inside one is never read, so never a node: n5.rs), so a
+    // Datasets do not nest (a candidate inside one is never read, so never a node: mod.rs), so a
     // key has at most one dataset among its proper ancestors, and is a chunk key when that
     // dataset's rank is the number of segments after it. So only the prefix that leaves `n`
     // segments, for each rank `n` of a dataset, can be it: at most 32 lookups of borrowed

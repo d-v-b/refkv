@@ -42,7 +42,7 @@
 //!   schema `src/formats/ndpi/schema.json`;
 //! - the checks of the chain (`check_offset`), and the description of each image's stream
 //!   header (`describe_ndpi`), from which the plan (`plan::Src::derive_ndpi`, with the strips'
-//!   JPEG headers and restart intervals read by `ndpi.rs`) makes the levels the NDPI projection
+//!   JPEG headers and restart intervals read by `formats/ndpi/`) makes the levels the NDPI projection
 //!   (`formats/ndpi/project.rs`) reads.
 
 use crate::error::Error;

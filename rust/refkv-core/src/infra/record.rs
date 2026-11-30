@@ -1,5 +1,5 @@
 //! A fixed-layout header read field by field from a table of fields: MRC's and NIfTI's. The
-//! numbers decode as the record type the header is declared with (`types.rs`).
+//! numbers decode as the record type the header is declared with (`ir/types.rs`).
 
 use crate::ir::types::{self, Val};
 

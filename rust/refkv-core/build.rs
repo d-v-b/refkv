@@ -5,17 +5,17 @@
 //!
 //! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile but a dataset
 //!   layout, from its directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
-//! - `projections.rs`, included by project/mod.rs: `pub mod <m>` for every profile with a
+//! - `projections.rs`, included by src/project/mod.rs: `pub mod <m>` for every profile with a
 //!   projection module, src/formats/<m>/project.rs;
-//! - `formats.rs`, included by run.rs: `Format`, one variant per file profile (kind `file` or
+//! - `formats.rs`, included by src/run/mod.rs: `Format`, one variant per file profile (kind `file` or
 //!   `both`), each with its module's `Profile` (`crate::run::FileProfile`), and the order in
 //!   which a file's first bytes are tested (the registry's `sniff`, ties by name);
-//! - `store_formats.rs`, included by store.rs: `StoreFormat`, one variant per profile with a
+//! - `store_formats.rs`, included by src/run/store.rs: `StoreFormat`, one variant per profile with a
 //!   `store_run`, each with its module's store parser and projection, and `StoreFormat::CHOSEN`, the
 //!   keys that choose a store's format (the registry's `store_run.root_keys`), in their precedence
 //!   order, which the hosts' `choose_profile` reads;
-//! - `registry.rs`, included by out.rs: the registry's entries, by name;
-//! - `schemas.rs`, included by rules.rs: the source models, src/formats/<m>/schema.json, by the
+//! - `registry.rs`, included by src/out.rs: the registry's entries, by name;
+//! - `schemas.rs`, included by src/rules.rs: the source models, src/formats/<m>/schema.json, by the
 //!   profile's name;
 //! - `rejects_<dir>.rs`, which the integration test tests/<dir>.rs includes (`-` as `_`): a
 //!   `reject!(test, "input", "message")` line per case of the repository's

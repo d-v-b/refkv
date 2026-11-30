@@ -1,6 +1,6 @@
 //! What NDPI adds to TIFF (spec/zarrify/ndpi.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), beyond its
-//! IFD layout (which `tiff.rs` reads in its NDPI variant): a level's strip is one JPEG stream
+//! IFD layout (which `formats/tiff/` reads in its NDPI variant): a level's strip is one JPEG stream
 //! whose restart intervals McuStarts locates, and each chunk is a JPEG stream rebuilt from the
 //! strip's header (its parts around SOF0 shared, a literal SOF0 of the chunk's size), `a × b`
 //! intervals of the strip, and literal restart markers and EOI.

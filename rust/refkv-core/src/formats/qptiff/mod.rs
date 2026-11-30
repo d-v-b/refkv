@@ -1,5 +1,5 @@
 //! The QPTIFF profile (spec/zarrify/qptiff.md): an Akoya QPTIFF is a TIFF, which the TIFF
-//! parser reads (tiff.rs) and finds to be QPTIFF; its projection is project/qptiff.rs.
+//! parser reads (formats/tiff/) and finds to be QPTIFF; its projection is project.rs.
 
 /// The QPTIFF profile's file run: a TIFF the TIFF parser found to be an Akoya QPTIFF
 /// (spec/zarrify/qptiff.md §7

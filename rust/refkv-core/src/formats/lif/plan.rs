@@ -248,7 +248,7 @@ fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) 
         channels.push((dt, item(res), int(2)?));
         resolutions.push(res);
     }
-    // the references a run may make (refs.rs), which bound the planes before they are listed
+    // the references a run may make (ir/refs.rs), which bound the planes before they are listed
     let references = (1u128 << 22) + 4 * size as u128;
     Layout::of(rules, base(vec![("references", num(references as f64))]), &dims, &channels, &resolutions, im)
 }

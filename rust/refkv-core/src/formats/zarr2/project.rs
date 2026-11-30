@@ -3,7 +3,7 @@
 //! §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>,
 //! §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
 //! §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#72-chunks-and-other-objects>):
-//! a valid store IR and the description of `zarr2.rs` into the hierarchy, the convention's
+//! a valid store IR and the description of `mod.rs` into the hierarchy, the convention's
 //! decisions made of it by [`super::zarr2_nodes::hierarchy`]. A `zarr.json` per node (the
 //! convention declared on the root and on every node with source metadata), an entry per
 //! present chunk referencing its whole object, and every other object of a length referenced

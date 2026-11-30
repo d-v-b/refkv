@@ -5,7 +5,7 @@
 //! links), version 1 and 2 B-trees, local, fractal and global heaps, attributes, datasets and
 //! their chunk indexes (version 1 B-tree, single chunk, implicit, fixed array, extensible array,
 //! version 2 B-tree). Pixel data is never read and checksums are not checked. The module is
-//! format-free: IMS (`ims.rs`) is one user of it.
+//! format-free: IMS (`formats/ims/`) is one user of it.
 //!
 //! **Sans-IO by replay.** A reader never blocks: [`Src::read`] gives the bytes the host fed,
 //! or records the range as wanted and fails with [`Fail::Miss`]. A computation over the file

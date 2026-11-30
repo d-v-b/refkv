@@ -7,7 +7,7 @@
 //! a round at a time: each round is every candidate not read yet whose candidates above it are
 //! read and are groups (a candidate inside a dataset is never read), so a container is read in
 //! as many rounds as its candidates nest. Each document is read by spec/zarrify.md §1.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents> (`json.rs`)
+//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents> (`infra/json.rs`)
 //! and checked by the schema (`src/formats/n5/schema.json`: the roles `candidate`, `document` and
 //! `dataset`); each is held, one value per top-level member (`ascii[n]`, the value's JSON
 //! text), the rest gaps (`json::hold`: a document of more than 4096 members is one value `json`).

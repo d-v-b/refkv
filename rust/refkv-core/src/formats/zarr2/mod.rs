@@ -18,7 +18,7 @@
 //! After the batch it decides whether the root declares OME-NGFF 0.4 (spec/zarrify.md §1.4
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), reading the
 //! documents that test names and the batch did not (one batch each). A store that does is the
-//! OME-Zarr profile's: the OME layer (`ome_zarr.rs`) checks it and gives what the projection
+//! OME-Zarr profile's: the OME layer (`formats/ome_zarr/`) checks it and gives what the projection
 //! writes in place of the Zarr v2 convention's, and the facts' `profile` is `ome-zarr`.
 
 use crate::error::Error;

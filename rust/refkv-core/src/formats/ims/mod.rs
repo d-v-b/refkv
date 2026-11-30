@@ -1,6 +1,6 @@
 //! The sans-IO IMS parser (spec/zarrify/ims.md
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md>): an Imaris file is an HDF5
-//! file, read by `hdf5.rs`. Two phases, each run in rounds (`hdf5.rs`'s replay):
+//! file, read by `formats/hdf5/`. Two phases, each run in rounds (the HDF5 parser's replay):
 //!
 //! 1. **The layout** (spec/zarrify/ims.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#2-the-source>–§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>): the groups, attributes and datasets the
 //!    convention reads, in its order, every rejection of the profile checked here (the HDF5

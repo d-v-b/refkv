@@ -8,7 +8,7 @@
 //! node that fails below the root left out and recorded; a zipped array with a chunk the zip file
 //! compresses left out; and what the projection writes of each node, its own `zarr.json` with its
 //! attributes in place but those the convention moves into the source metadata `S`, and
-//! `consolidated_metadata` dropped. [`hierarchy`] gives them as the projection (`zarr3.rs`) writes
+//! `consolidated_metadata` dropped. [`hierarchy`] gives them as the projection (`formats/zarr3/project.rs`) writes
 //! them.
 //!
 //! The parser runs [`classify`] too, for one thing: the documents the IR holds are those of the

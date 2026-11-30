@@ -20,7 +20,7 @@
 //!
 //! An image across numbered files (spec/zarrify/czi.md §7.9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>) has a parser
-//! of this kind per file, driven by the store run of `czi_set.rs`. A file run's parser finds out
+//! of this kind per file, driven by the store run of `set.rs`. A file run's parser finds out
 //! after round 3 that its file has siblings, and ends the run (`Step::Beside`).
 
 use crate::error::Error;

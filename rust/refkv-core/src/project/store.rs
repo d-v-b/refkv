@@ -2,7 +2,7 @@
 //! (spec/zarrify.md §1.1
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>, **The
 //! source's bytes**), a node's declaration, the canonical decimal of a chunk index, and the output
-//! keys the archive allows. Zarr v2 (`zarr2.rs`) uses them, and so do the other store formats.
+//! keys the archive allows. Zarr v2 (`formats/zarr2/`) uses them, and so do the other store formats.
 
 use crate::error::Error;
 

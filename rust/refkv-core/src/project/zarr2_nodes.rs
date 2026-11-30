@@ -7,7 +7,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>),
 //! each array's `zarr.json` (its data type, codecs, fill value and chunk grid), each node's source
 //! metadata `S`, and, for a store whose root declares OME-NGFF 0.4, the OME layer's
-//! (`ome_zarr.rs`). [`hierarchy`] gives them as the projection (`zarr2.rs`) writes them. A check
+//! (`formats/ome_zarr/`). [`hierarchy`] gives them as the projection (`formats/zarr2/project.rs`) writes them. A check
 //! a node fails rejects the store where the convention says: at the root, or at any group.
 
 use crate::error::Error;
