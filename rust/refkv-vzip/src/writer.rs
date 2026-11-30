@@ -33,7 +33,7 @@ pub const MAX_PAYLOAD: usize = 65519;
 /// The revision of spec/refkv.md the writer follows, recorded in every archive's source table
 /// (spec/refkv.md §1.3 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#13-versioning>, §5
 /// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>).
-pub const SPEC_REVISION: u32 = 11;
+pub const SPEC_REVISION: u32 = 12;
 
 const MAGIC_COMMENT: &[u8] = b"vzip/0";
 const ZIP64_EXTRA_ID: u16 = 0x0001;

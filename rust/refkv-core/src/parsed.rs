@@ -1,5 +1,5 @@
 //! What a parse gives its projection: the IR, the format's own typed description of the source,
-//! and the parser's counts (d-v-b/refkv#459 §6.1
+//! and the parser's counts (d-v-b/refkv#459, whose re-audit found that contract untyped
 //! <https://github.com/d-v-b/refkv/issues/459>).
 //!
 //! A format's description is a Rust type of its own (`FileProfile::Description`,
@@ -66,6 +66,9 @@ impl Description for J {
 pub trait AnyDescription: Send + Sync + 'static {
     /// The description as JSON, as a host or a plugin sees it.
     fn to_json(&self) -> Res<J>;
+    /// `to_json`'s text, written straight from a format's description (a store run's with its
+    /// listing's ignored keys builds the JSON first).
+    fn to_text(&self) -> Res<String>;
     /// [`Description::unlisted`].
     fn unlisted(&self) -> Unlisted;
     /// [`Description::named_key`].
@@ -79,6 +82,9 @@ pub trait AnyDescription: Send + Sync + 'static {
 impl<D: Description> AnyDescription for D {
     fn to_json(&self) -> Res<J> {
         serde_json::to_value(self).map_err(Error::internal)
+    }
+    fn to_text(&self) -> Res<String> {
+        serde_json::to_string(self).map_err(Error::internal)
     }
     fn unlisted(&self) -> Unlisted {
         Description::unlisted(self)

@@ -12,8 +12,9 @@
 
 use crate::error::Error;
 
-use super::{arr, base64, n, Copied};
+use super::base64;
 use crate::formats::flac::data_type;
+use crate::formats::flac::description::Description;
 use crate::ir::Ir;
 use crate::out::{array_json, blob_chunks, bytes_codec, declared_group, group_doc, stream_parts, Chunk, Chunking, Out};
 use crate::ir::refs::Refs;
@@ -38,29 +39,38 @@ pub fn setup(streaminfo: &[u8]) -> Vec<u8> {
 /// the frames of a shard (`chunking`'s, 512, or every frame when there are fewer), and `data_type`, the
 /// samples' Zarr data type, the smallest signed integer that holds STREAMINFO's bits. The plan is
 /// public data that belongs to refkv's convention, not to the IR.
-pub fn plan(description: &J, chunking: &Chunking) -> crate::error::Res<J> {
-    let count = n(&description["frames"]) as usize;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plan {
+    pub shard_frames: usize,
+    pub data_type: &'static str,
+}
+
+/// refkv's plan of the file the description describes.
+pub fn plan(description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let count = description.frames;
     if count == 0 {
         return Err(Error::internal("the description has no frames"));
     }
-    let bits = n(&description["streaminfo"]["bits_per_sample"]);
-    Ok(json!({"shard_frames": chunking.shard_frames.max(1).min(count), "data_type": data_type(bits)}))
+    let bits = description.streaminfo.bits_per_sample;
+    Ok(Plan { shard_frames: chunking.shard_frames.max(1).min(count), data_type: data_type(bits) })
 }
 
-pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let d = description;
-    let plan = plan(d, chunking)?;
-    let per = n(&plan["shard_frames"]) as usize;
-    let first = n(&d["elements"]["frames"]) as usize;
-    let count = n(&d["frames"]) as usize;
-    let (block, samples) = (n(&d["block_size"]), n(&d["samples"]));
-    let si = &d["streaminfo"];
-    let (rate, channels, bits) = (n(&si["sample_rate"]), n(&si["channels"]), n(&si["bits_per_sample"]));
+/// A member of the description as JSON, as the root's source metadata writes it.
+fn json<T: serde::Serialize>(v: &T) -> crate::error::Res<J> {
+    serde_json::to_value(v).map_err(Error::internal)
+}
+
+pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error::Res<Out> {
+    let per = plan.shard_frames;
+    let first = d.elements.frames as usize;
+    let count = d.frames;
+    let (block, samples) = (d.block_size, d.samples);
+    let si = &d.streaminfo;
+    let (rate, channels, bits) = (si.sample_rate, si.channels, si.bits_per_sample);
     if first + count > ir.start.len() {
         return Err(Error::internal("the description does not describe the frames"));
     }
-    let pictures = arr(&d["pictures"]);
-    let elements = arr(&d["elements"]["pictures"]);
+    let elements = &d.elements.pictures;
 
     // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#51-the-root>)
     let mut own = Map::new();
@@ -71,27 +81,31 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied, chunking: 
     own.insert("frames".into(), json!(count));
     own.insert("samples".into(), json!(samples));
     own.insert("duration".into(), if rate > 0 { json!(samples as f64 / rate as f64) } else { J::Null });
-    own.insert("streaminfo".into(), si.clone());
-    own.insert("blocks".into(), d["blocks"].clone());
-    for k in ["seek_table", "vorbis_comment"] {
-        if !d[k].is_null() {
-            own.insert(k.into(), d[k].clone());
+    own.insert("streaminfo".into(), json(si)?);
+    own.insert("blocks".into(), json(&d.blocks)?);
+    if let Some(s) = &d.seek_table {
+        own.insert("seek_table".into(), json(s)?);
+    }
+    if let Some(v) = &d.vorbis_comment {
+        own.insert("vorbis_comment".into(), v.clone());
+    }
+    for (k, v) in [("cuesheets", &d.cuesheets), ("pictures", &d.pictures), ("applications", &d.applications)] {
+        if !v.is_empty() {
+            own.insert(k.into(), J::Array(v.clone()));
         }
     }
-    for k in ["cuesheets", "pictures", "applications", "id3v2"] {
-        if !arr(&d[k]).is_empty() {
-            own.insert(k.into(), d[k].clone());
-        }
+    if !d.id3v2.is_empty() {
+        own.insert("id3v2".into(), json(&d.id3v2)?);
     }
-    if !d["id3v1"].is_null() {
-        own.insert("id3v1".into(), d["id3v1"].clone());
+    if let Some(v) = &d.id3v1 {
+        own.insert("id3v1".into(), v.clone());
     }
     let mut out = Out::new(url);
     out.json("zarr.json", &declared_group(Map::new(), "flac", Some(url), Some(J::Object(own))));
 
     // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#41-the-array>)
-    let streaminfo = ir.value_bytes(n(&d["elements"]["streaminfo"]) as u32).ok_or_else(|| Error::internal("STREAMINFO is not held"))?;
-    let dtype = plan["data_type"].as_str().unwrap_or("int32");
+    let streaminfo = ir.value_bytes(d.elements.streaminfo).ok_or_else(|| Error::internal("STREAMINFO is not held"))?;
+    let dtype = plan.data_type;
     let codecs = json!([{"name": "refkv.stream", "configuration": {"format": "flac", "setup": base64(&setup(streaminfo))}}]);
     let array = array_json(&[samples, channels], dtype, json!([block, channels]), codecs, &["time", "channel"]);
     out.json(&format!("{ARRAY}/zarr.json"), &array);
@@ -107,14 +121,14 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied, chunking: 
     let shards = count.div_ceil(per);
 
     // the pictures (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#42-the-pictures>)
-    if elements.iter().any(J::is_u64) {
+    if elements.iter().any(Option::is_some) {
         refs.out.json(&format!("{PICTURES}/zarr.json"), &group_doc(Map::new()));
     }
     for (i, e) in elements.iter().enumerate() {
         // a picture of no data has no array (conventions §7
         // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays>:
         // bytes are at least 1)
-        let Some(e) = e.as_u64() else { continue };
+        let Some(e) = *e else { continue };
         let (start, size) = (ir.start[e as usize], ir.len[e as usize]);
         let (chunk, chunks) = blob_chunks(start, size);
         let path = format!("{PICTURES}/{i}");
@@ -128,42 +142,54 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied, chunking: 
     }
     let mut out = refs.out;
     let mut tags = Vec::new();
-    if !arr(&d["id3v2"]).is_empty() {
+    if !d.id3v2.is_empty() {
         tags.push("id3v2");
     }
-    if !d["id3v1"].is_null() {
+    if d.id3v1.is_some() {
         tags.push("id3v1");
     }
     out.summary = json!({
         "sampleRate": rate, "channels": channels, "bitsPerSample": bits, "blockSize": block, "frames": count,
         "samples": samples, "duration": if rate > 0 { json!(samples as f64 / rate as f64) } else { J::Null },
-        "shardFrames": per, "shards": shards, "pictures": pictures.len(), "tags": tags,
+        "shardFrames": per, "shards": shards, "pictures": d.pictures.len(), "tags": tags,
     });
     Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::plan;
+    use super::{plan, Plan};
+    use crate::formats::flac::description::{Description, Elements, Streaminfo};
     use crate::formats::flac::DEFAULT_SHARD_FRAMES;
     use crate::out::Chunking;
-    use serde_json::json;
+
+    /// A description of `frames` frames of `bits`-bit samples.
+    fn described(frames: usize, bits: u64) -> Description {
+        let streaminfo = Streaminfo {
+            min_block_size: 4096, max_block_size: 4096, min_frame_size: 0, max_frame_size: 0, sample_rate: 44100, channels: 2,
+            bits_per_sample: bits, total_samples: 0, md5: String::new(),
+        };
+        Description {
+            streaminfo, frames, block_size: 4096, samples: 0, blocks: Vec::new(), seek_table: None, vorbis_comment: None,
+            cuesheets: Vec::new(), pictures: Vec::new(), applications: Vec::new(), id3v2: Vec::new(), id3v1: None,
+            elements: Elements { frames: 0, streaminfo: 0, id3v1: None, pictures: Vec::new() },
+        }
+    }
 
     /// A shard holds 512 frames, or every frame when there are fewer; the data type is the smallest
     /// signed integer that holds the samples' bits.
     #[test]
     fn the_plan_sizes_shards_and_picks_the_data_type() {
-        let d = |frames, bits| json!({"frames": frames, "streaminfo": {"bits_per_sample": bits}});
         let cases = [(1000, 16, DEFAULT_SHARD_FRAMES, "int16"), (7, 8, 7, "int8"), (600, 12, DEFAULT_SHARD_FRAMES, "int16"),
                      (3, 24, 3, "int32"), (512, 32, 512, "int32")];
         for (frames, bits, shard, dtype) in cases {
-            assert_eq!(plan(&d(frames, bits), &Chunking::default()).unwrap(), json!({"shard_frames": shard, "data_type": dtype}), "{frames} {bits}");
+            let want = Plan { shard_frames: shard, data_type: dtype };
+            assert_eq!(plan(&described(frames, bits), &Chunking::default()).unwrap(), want, "{frames} {bits}");
         }
     }
 
     #[test]
     fn a_description_of_no_frames_has_no_plan() {
-        let d = json!({"frames": 0, "streaminfo": {"bits_per_sample": 16}});
-        assert!(plan(&d, &Chunking::default()).unwrap_err().to_string().contains("no frames"));
+        assert!(plan(&described(0, 16), &Chunking::default()).unwrap_err().to_string().contains("no frames"));
     }
 }

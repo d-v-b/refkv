@@ -62,10 +62,10 @@ pub trait StoreParser: Send + Sync {
     /// recorded ignored keys reach the projection in the description instead (`ignored`).
     fn folders(&mut self, _folders: &[String]) {}
     /// The keys the listing ignored and the store reader recorded (in the order of their UTF-8
-    /// bytes), told before the first step ([`StoreRun::ignore`]), which the parser's description
-    /// carries to the projection and to `refkv_source` ([`crate::parsed::Description::unlisted`]).
-    /// A parser whose description is still JSON is given none: the run adds them to its
-    /// description as its `ignored` when it finishes.
+    /// bytes), told before the first step ([`StoreRun::ignore`]), for a projection that reads
+    /// them, and keeps them in its own description: a projection takes the description as its own
+    /// type, which holds only what the parser kept. Whatever it keeps, the run gives the
+    /// description a host sees its `ignored`, and `refkv_source` records them (`Listed`).
     fn ignored(&mut self, _keys: &[String]) {}
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
@@ -608,10 +608,15 @@ impl StoreRun {
         let read = Read { copied: p.copied(), counts: p.counts(), chunking: self.chunking };
         let profile = p.profile().unwrap_or(self.format.profile());
         let (mut ir, mut description) = p.finish()?;
-        // a description that is still JSON takes the ignored keys as its `ignored`
-        // (`StoreParser::ignored`)
-        if let Some(m) = description.as_any_mut().downcast_mut::<J>().and_then(J::as_object_mut).filter(|_| !self.ignored.is_empty()) {
-            m.insert("ignored".into(), json!(self.ignored));
+        // the keys the listing ignored are the description's `ignored`, as a host sees it, and
+        // `unlisted` gives them: a description that is still JSON takes them as a member, which its
+        // projection reads; a typed one is held as `Listed`, whatever its parser kept of them
+        if !self.ignored.is_empty() {
+            if let Some(m) = description.as_any_mut().downcast_mut::<J>().and_then(J::as_object_mut) {
+                m.insert("ignored".into(), json!(self.ignored));
+            } else if description.as_any().downcast_ref::<J>().is_none() {
+                description = Box::new(Listed { description, ignored: self.ignored.clone() });
+            }
         }
         ir.sort_values();
         let kids = ir.has_children();
@@ -646,6 +651,42 @@ impl StoreRun {
     /// checksums when `checksums`.
     pub fn into_output(self, url: &str, checksums: bool) -> Res<crate::out::Out> {
         self.finish()?.output(url, checksums)
+    }
+}
+
+/// A typed store description with the keys the listing ignored ([`StoreRun::ignore`]), which the
+/// run holds in its place: its JSON is the description's with those keys as its last member
+/// `ignored` (in place, where it has one), as the run added them to a JSON description; its
+/// [`crate::parsed::Description::unlisted`] gives them; and it is taken as the description's own
+/// type ([`AnyDescription::get`]). So a store parser keeps the keys (`StoreParser::ignored`) only
+/// for a projection that reads them.
+struct Listed {
+    description: Box<dyn AnyDescription>,
+    ignored: Vec<String>,
+}
+
+impl AnyDescription for Listed {
+    fn to_json(&self) -> Res<J> {
+        let mut d = self.description.to_json()?;
+        if let Some(m) = d.as_object_mut() {
+            m.insert("ignored".into(), json!(self.ignored));
+        }
+        Ok(d)
+    }
+    fn to_text(&self) -> Res<String> {
+        Ok(self.to_json()?.to_string())
+    }
+    fn unlisted(&self) -> crate::parsed::Unlisted {
+        crate::parsed::Unlisted { ignored: self.ignored.clone(), ..self.description.unlisted() }
+    }
+    fn named_key(&self) -> Option<&str> {
+        self.description.named_key()
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self.description.as_any()
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self.description.as_any_mut()
     }
 }
 
@@ -734,6 +775,42 @@ pub fn run_store_parsed(format: StoreFormat, keys: Vec<(String, u64)>, read: &dy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A description that carries no listing keys of its own (a typed one whose parser ignores
+    /// `StoreParser::ignored`).
+    #[derive(serde::Serialize)]
+    struct Bare {}
+    impl crate::parsed::Description for Bare {}
+
+    /// A parser done at once whose typed description carries none of the keys the listing
+    /// ignored.
+    struct Forgets(Option<Ir>);
+
+    impl StoreParser for Forgets {
+        fn step(&mut self) -> crate::ir::Res<StoreStep> {
+            Ok(StoreStep::Done)
+        }
+        fn feed(&mut self, _: usize, _: u64, _: &[u8]) {}
+        fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
+            let mut ir = self.0.take().unwrap();
+            crate::ir::check::finish(&mut ir)?;
+            Ok((ir, Box::new(Bare {})))
+        }
+    }
+
+    #[test]
+    fn a_typed_description_a_parser_kept_no_ignored_keys_of_has_them_all_the_same() {
+        let mut run = StoreRun::with(StoreFormat::Zarr2, vec![("a".into(), 1)], 1, &|ir, _, _| Ok(Box::new(Forgets(Some(ir))))).unwrap();
+        run.ignore(vec!["z".into(), "b".into()], Vec::new()).unwrap();
+        assert!(run.poll().unwrap().is_none());
+        let p = run.finish().unwrap();
+        assert_eq!(p.description.to_json().unwrap(), json!({"ignored": ["b", "z"]}));
+        assert_eq!(p.description.to_text().unwrap(), r#"{"ignored":["b","z"]}"#);
+        assert_eq!(p.description.unlisted().ignored, vec!["b".to_string(), "z".to_string()]);
+        // the projection takes it as the parser's own type
+        assert!(p.description.get::<Bare>().is_ok());
+    }
+
 
     /// A parser that probes `batch` new keys each step, forever, or for `until` steps (then done);
     /// the keys it calls optional are those `optional` holds.
