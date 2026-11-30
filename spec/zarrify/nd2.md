@@ -782,9 +782,9 @@ the frames' layout and data type, the loops' order, the positions and frames, th
 scales, units and stage translations, and the channels are refkv's **plan** of the file, made from
 the description alone by the function the convention's projection calls, with the schema's own
 derived quantities (`derive` in the source model, `rust/refkv-core/src/formats/nd2/schema.json`);
-the projection makes the rest. A layout that wants another image makes its own from the description. The parser still checks the file with the
-same quantities ([§7.2](#72-rejection)), so a description it returns has a plan. The description is
-a JSON object:
+the projection makes the rest. A layout that wants another image makes its own from the description.
+The parser still checks the file with the same quantities ([§7.2](#72-rejection)), so a description
+it returns has a plan. The description is a JSON object:
 
 | member | value |
 |---|---|
