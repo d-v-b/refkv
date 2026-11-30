@@ -11,9 +11,10 @@
 
 use crate::error::Error;
 
-use super::{arr, contiguous, image_axes, key, n, translation, Copied};
+use super::{contiguous, image_axes, key, translation, Copied};
 use super::vsi::object_url;
 use crate::ir::Ir;
+use crate::formats::nrrd::description::Description;
 use crate::formats::nrrd::CHUNK_BYTES;
 use crate::out::{array_json, bytes_codec, full_window, grid_chunks, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, RGBA};
 use crate::ir::refs::Refs;
@@ -58,14 +59,14 @@ fn valid(v: Option<f64>) -> Option<f64> {
     v.filter(|x| x.is_finite() && *x > 0.0)
 }
 
-/// Item `i` of an array of the description as a number (None: null or absent).
-fn num_at(v: &J, i: usize) -> Option<f64> {
-    v.get(i).and_then(J::as_f64)
+/// Item `i` of a list of numbers of the description (None: not finite, or absent).
+fn num_at(v: &Option<Vec<Option<f64>>>, i: usize) -> Option<f64> {
+    v.as_ref().and_then(|v| v.get(i).copied().flatten())
 }
 
-/// Item `i` of an array of texts of the description.
-fn str_at(v: &J, i: usize) -> Option<&str> {
-    v.get(i).and_then(J::as_str)
+/// Item `i` of a list of texts of the description.
+fn str_at(v: &Option<Vec<String>>, i: usize) -> Option<&str> {
+    v.as_ref().and_then(|v| v.get(i)).map(String::as_str)
 }
 
 /// The scales, units and translation of the image's axes (spec/zarrify/nrrd.md §4.3
@@ -73,17 +74,15 @@ fn str_at(v: &J, i: usize) -> Option<&str> {
 /// (scale by axis, unit by axis, the translation's `x`, `y`, `z` when the orientation is applied,
 /// and whether it is, when the header has space directions).
 #[allow(clippy::type_complexity)]
-fn placement(a: &J, axes: &[&str]) -> (Map<String, J>, Map<String, J>, Option<[f64; 3]>, Option<bool>) {
-    let (dirs, spacings, units, space_units) = (&a["directions"], &a["spacings"], &a["units"], &a["space_units"]);
+fn placement(a: &Description, axes: &[&str]) -> (Map<String, J>, Map<String, J>, Option<[f64; 3]>, Option<bool>) {
+    let (dirs, spacings, units, space_units) = (&a.directions, &a.spacings, &a.units, &a.space_units);
     let spatial: Vec<(usize, usize)> = axes.iter().enumerate().filter_map(|(i, x)| ["x", "y", "z"].iter().position(|s| s == x).map(|j| (i, j))).collect();
-    let vector = |i: usize| -> Option<Vec<Option<f64>>> {
-        dirs.get(i).and_then(J::as_array).map(|v| v.iter().map(J::as_f64).collect())
-    };
+    let vector = |i: usize| -> Option<&Vec<Option<f64>>> { dirs.as_ref().and_then(|d| d.get(i)).and_then(Option::as_ref) };
     // representable: every spatial axis's vector lies along its own space coordinate, positive
-    let representable = !dirs.is_null() && spatial.iter().all(|&(i, j)| {
+    let representable = dirs.is_some() && spatial.iter().all(|&(i, j)| {
         vector(i).is_some_and(|v| j < v.len() && v.iter().enumerate().all(|(k, c)| if k == j { valid(*c).is_some() } else { *c == Some(0.0) }))
     });
-    let same_unit = arr(space_units).iter().filter_map(J::as_str).collect::<Vec<_>>();
+    let same_unit = space_units.iter().flatten().map(String::as_str).collect::<Vec<_>>();
     let shared = same_unit.first().filter(|u| same_unit.iter().all(|x| x == *u)).copied();
     let (mut scale, mut unit) = (Map::new(), Map::new());
     for (i, axis) in axes.iter().enumerate() {
@@ -114,7 +113,7 @@ fn placement(a: &J, axes: &[&str]) -> (Map<String, J>, Map<String, J>, Option<[f
             unit.insert(axis.to_string(), json!(u));
         }
     }
-    let origin: Option<Vec<f64>> = a["origin"].as_array().and_then(|o| o.iter().map(J::as_f64).collect());
+    let origin: Option<Vec<f64>> = a.origin.as_ref().and_then(|o| o.iter().copied().collect());
     let translation = (representable).then_some(()).and(origin).map(|o| {
         let mut t = [0.0; 3];
         for &(_, j) in &spatial {
@@ -122,58 +121,87 @@ fn placement(a: &J, axes: &[&str]) -> (Map<String, J>, Map<String, J>, Option<[f
         }
         t
     });
-    (scale, unit, translation, (!dirs.is_null()).then_some(representable))
+    (scale, unit, translation, dirs.is_some().then_some(representable))
 }
 
 /// Each header axis's image axis (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>), in the header's
 /// order: its role from its kind, or, of an unknown kind, from whether its space direction is `none`.
-fn header_axes(d: &J) -> crate::error::Res<Vec<&'static str>> {
-    let kinds: Option<Vec<String>> = d["kinds"].as_array().map(|k| k.iter().map(|v| v.as_str().unwrap_or("").to_string()).collect());
-    let none = |i: usize| d["directions"].as_array().is_some_and(|v| v.get(i).is_some_and(J::is_null));
-    crate::formats::nrrd::axes(rules::of("nrrd"), n(&d["dimension"]) as usize, kinds.as_deref(), none)
+fn header_axes(d: &Description) -> crate::error::Res<Vec<&'static str>> {
+    let none = |i: usize| d.directions.as_ref().is_some_and(|v| v.get(i).is_some_and(Option::is_none));
+    crate::formats::nrrd::axes(rules::of("nrrd"), d.dimension, d.kinds.as_deref(), none)
 }
 
 /// The root's source metadata (§5.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#51-the-root>), but `orientation`.
-fn own(d: &J, data_type: &str, axes: &[&str]) -> Map<String, J> {
+fn own(d: &Description, data_type: &str, axes: &[&str]) -> Map<String, J> {
     let mut m = Map::new();
-    for k in ["magic", "fields", "key_values", "comments"] {
-        m.insert(k.into(), d[k].clone());
-    }
+    m.insert("magic".into(), json!(d.magic));
+    m.insert("fields".into(), d.fields.clone());
+    m.insert("key_values".into(), d.key_values.clone());
+    m.insert("comments".into(), json!(d.comments));
     m.insert("data_type".into(), json!(data_type));
-    m.insert("encoding".into(), d["encoding"].clone());
-    if !d["endian"].is_null() {
-        m.insert("byte_order".into(), d["endian"].clone());
+    m.insert("encoding".into(), json!(d.encoding));
+    if let Some(endian) = d.endian {
+        m.insert("byte_order".into(), json!(endian));
     }
     m.insert("axes".into(), json!(axes));
-    if d["data_key"] != d["header_key"] {
-        m.insert("data_file".into(), d["data_key"].clone());
+    if d.detached() {
+        m.insert("data_file".into(), json!(d.data_key));
     }
     m
 }
 
-/// The output of the input `description` describes; `copied` holds the edge chunks the store run
-/// read for it, by their (offset, length) in the data's object.
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let a = description;
-    let nrrd_axes = header_axes(a)?;
-    let sizes: Vec<u64> = arr(&a["sizes"]).iter().map(n).collect();
-    // the Zarr data type of the type (§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#3-data-types-and-encodings>)
-    let types = rules::of("nrrd").entry("types", a["type"].as_str().unwrap_or("")).ok_or_else(|| Error::internal("a type the schema does not name"))?;
-    let data_type = types["dtype"].as_str().unwrap_or("uint8");
-    let (item, encoding) = (n(&a["item"]), a["encoding"].as_str().unwrap_or("raw"));
-    let endian = a["endian"].as_str().unwrap_or("little");
-    let (start, length) = (n(&a["data"]["offset"]), n(&a["data"]["bytes"]));
-    let data_key = a["data_key"].as_str().unwrap_or("").to_string();
-    let size_of = |x: &str| nrrd_axes.iter().position(|y| *y == x).map(|i| sizes[i]);
+/// refkv's plan of an input: its header's axes as the image's, the array's axes, shape and Zarr
+/// data type, and its cut (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>,
+/// §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#85-chunks>).
+pub struct Plan {
+    /// each header axis's image axis, in the header's order
+    pub header_axes: Vec<&'static str>,
+    /// the array's axes and shape
+    pub axes: Vec<&'static str>,
+    pub shape: Vec<u64>,
+    /// the axes in storage order, the header's last outermost
+    pub stored: Vec<&'static str>,
+    /// the Zarr data type of the header's type (§3
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#3-data-types-and-encodings>)
+    pub data_type: &'static str,
+    /// the chunk shape in storage order, and the chunks, ranges of the data's object
+    pub grid: Vec<u64>,
+    pub chunks: Vec<(Vec<u64>, Chunk)>,
+}
 
-    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>):
+/// refkv's plan of the input the description describes.
+pub fn plan(a: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let header_axes = header_axes(a)?;
+    let sizes = &a.sizes;
+    let types = rules::of("nrrd").entry("types", &a.type_name).ok_or_else(|| Error::internal("a type the schema does not name"))?;
+    let data_type = types["dtype"].as_str().unwrap_or("uint8");
+    let size_of = |x: &str| header_axes.iter().position(|y| *y == x).map(|i| sizes[i]);
     // stored with the header's last axis outermost
     let axes = image_axes(size_of("t").is_some(), size_of("c").is_some(), size_of("z").is_some());
-    let stored: Vec<&str> = nrrd_axes.iter().rev().copied().collect();
+    let stored: Vec<&'static str> = header_axes.iter().rev().copied().collect();
     let stored_shape: Vec<u64> = sizes.iter().rev().copied().collect();
     let shape: Vec<u64> = axes.iter().map(|x| size_of(x).unwrap_or(1)).collect();
+    let (start, length) = (a.data.offset, a.data.bytes);
+    let (grid, chunks) = if a.encoding == "gzip" {
+        contiguous::whole_stream(&stored_shape, (start, length))
+    } else {
+        grid_chunks(start, &stored_shape, a.item, CHUNK_BYTES, chunking.copy_threshold).ok_or_else(|| Error::internal("the data cannot be cut into chunks"))?
+    };
+    Ok(Plan { header_axes, axes, shape, stored, data_type, grid, chunks })
+}
+
+/// The output of the input `description` describes, as `plan` cuts it; `copied` holds the edge
+/// chunks the store run read for it, by their (offset, length) in the data's object.
+pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+    let a = description;
+    let Plan { header_axes: nrrd_axes, axes, shape, stored, data_type, grid, chunks } = plan;
+    let (item, encoding) = (a.item, a.encoding.as_str());
+    let endian = a.endian.unwrap_or("little");
+    let (start, length) = (a.data.offset, a.data.bytes);
+    let data_key = a.data_key.clone();
+    let size_of = |x: &str| nrrd_axes.iter().position(|y| *y == x).map(|i| a.sizes[i]);
     let pos = |x: &str| stored.iter().position(|s| *s == x).unwrap_or(0);
 
     let (scale, units, origin, applied) = placement(a, &nrrd_axes);
@@ -183,7 +211,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
 
     // channels (§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#44-channels>)
     let c = size_of("c").unwrap_or(1);
-    let kind = nrrd_axes.iter().position(|x| *x == "c").and_then(|i| a["kinds"].get(i)).and_then(J::as_str).unwrap_or("");
+    let kind = nrrd_axes.iter().position(|x| *x == "c").and_then(|i| str_at(&a.kinds, i)).unwrap_or("");
     let colors = match kind {
         "rgb-color" if c == 3 => 3,
         "rgba-color" if c == 4 => 4,
@@ -192,7 +220,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     if colors > 0 && data_type == "uint8" {
         let window = full_window(json!(0), json!(255));
         ome["omero"] = omero_json(RGBA[..colors].iter().map(|(l, k)| omero_channel(l, *k, Some(&window))).collect());
-    } else if let (Some(lo), Some(hi)) = (a["min"].as_f64(), a["max"].as_f64())
+    } else if let (Some(lo), Some(hi)) = (a.min, a.max)
         && hi > lo
         && c <= MAX_CHANNELS
     {
@@ -204,7 +232,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     if let Some(applied) = applied {
         own.insert("orientation".into(), json!({"applied": applied}));
     }
-    let header_url = object_url(url, a["header_key"].as_str().unwrap_or(""));
+    let header_url = object_url(url, &a.header_key);
     let mut out = Out::new(url);
     out.json("zarr.json", &root_json(ome, "nrrd", &header_url, Some(J::Object(own))));
 
@@ -214,15 +242,10 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
         codecs.push(json!({"name": "transpose", "configuration": {"order": order}}));
     }
     codecs.push(bytes_codec(item, endian));
-    let gzip = encoding == "gzip";
-    if gzip {
-        codecs.extend(gzip_codecs(n(&a["byte_skip"]), 1));
+    if encoding == "gzip" {
+        // a byte skip of -1 is the raw encoding's only
+        codecs.extend(gzip_codecs(u64::try_from(a.byte_skip).unwrap_or(0), 1));
     }
-    let (grid, chunks) = if gzip {
-        contiguous::whole_stream(&stored_shape, (start, length))
-    } else {
-        grid_chunks(start, &stored_shape, item, CHUNK_BYTES, chunking.copy_threshold).ok_or_else(|| Error::internal("the data cannot be cut into chunks"))?
-    };
     let chunk_shape: Vec<u64> = axes.iter().map(|x| grid[pos(x)]).collect();
     out.json("0/zarr.json", &array_json(&shape, data_type, json!(chunk_shape), J::Array(codecs), &axes));
 
@@ -257,13 +280,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     }
     let sizes_by: Map<String, J> = axes.iter().zip(&shape).map(|(x, s)| (x.to_string(), json!(s))).collect();
     out.summary = json!({
-        "sizes": sizes_by, "dataType": data_type, "encoding": encoding, "detached": a["data_key"] != a["header_key"],
+        "sizes": sizes_by, "dataType": data_type, "encoding": encoding, "detached": a.detached(),
         "dataFile": data_key, "chunkShape": chunk_shape, "chunks": count, "orientation": applied, "translation": tr.is_some(),
     });
     Ok(out)
-}
-
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project(ir, description, url, copied, chunking)
 }
