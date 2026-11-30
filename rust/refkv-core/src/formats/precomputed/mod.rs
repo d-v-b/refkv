@@ -18,7 +18,9 @@ use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Doc, Jv};
 use crate::rules::{self, num, text, Vars};
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::json;
+use description::Description;
+
+pub mod description;
 
 pub const DOCUMENT: &str = "info";
 
@@ -222,6 +224,8 @@ pub struct Precomputed {
     got: Option<Vec<u8>>,
     doc: Option<Doc>,
     error: Option<Error>,
+    /// the recorded ignored keys (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 impl Precomputed {
@@ -235,6 +239,7 @@ impl Precomputed {
             got: None,
             doc: None,
             error: None,
+            ignored: Vec::new(),
         }
     }
 }
@@ -279,8 +284,12 @@ impl StoreParser for Precomputed {
         self.got = Some(data.to_vec());
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
-        let Precomputed { mut ir, objects, info, doc, error, .. } = *self;
+        let Precomputed { mut ir, objects, info, doc, error, ignored, .. } = *self;
         if let Some(e) = error {
             return Err(e);
         }
@@ -290,7 +299,7 @@ impl StoreParser for Precomputed {
         let n = ir.len[o as usize];
         json::hold(&mut ir, o, n, &doc.members)?;
         crate::ir::check::finish(&mut ir)?;
-        Ok((ir, Box::new(json!({"info": doc.value.text(), "documents": [DOCUMENT]}))))
+        Ok((ir, Box::new(Description { info: doc.value.text(), documents: vec![DOCUMENT.to_string()], ignored })))
     }
 }
 
@@ -303,17 +312,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = crate::project::precomputed::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::precomputed::plan(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::precomputed::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::precomputed::project(ir, plan, url)
     }
 }
