@@ -23,7 +23,7 @@ class OmeImage(_Hierarchy):
     spec/zarrify/qptiff.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>,
     spec/zarrify/ndpi.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>,
     spec/zarrify/ims.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>), as
-    refkv's own output presents it but for its declarations and its IR mirror: the root group, with
+    refkv's own output presents it but for its declarations and its `refkv_source`: the root group, with
     its `ome` attributes and source metadata, and each level's array (`"0"`, `"1"`, ...), its
     document and chunks as values of the input. `ome_image` makes it."""
 

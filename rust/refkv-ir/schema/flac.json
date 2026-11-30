@@ -1,7 +1,7 @@
 {
   "source_model": "flac",
   "version": 1,
-  "about": "The source model of a FLAC file (spec/zarrify/flac.md §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#53-elements>): the elements a parser emits, and the roles each ID3v2 tag, the fLaC marker, each metadata block, the frames and the stream play, each with the constraints a file must meet to have the FLAC convention's layout (spec/zarrify/flac.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#81-the-stream>). The parser checks them in this order; projections read a valid IR and check nothing.",
+  "about": "The source model of a FLAC file (design/source-models/flac.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/flac.md>): the elements a parser emits, and the roles each ID3v2 tag, the fLaC marker, each metadata block, the frames and the stream play, each with the constraints a file must meet to have the FLAC convention's layout (spec/zarrify/flac.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#81-the-stream>). The parser checks them in this order; projections read a valid IR and check nothing.",
   "limits": {
     "max_frame": 16777216,
     "shard_frames": 512

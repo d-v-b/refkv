@@ -12,10 +12,13 @@ import pydicom
 import pytest
 import zarr
 from ir_helpers import FIXTURES
+from zarr.core.sync import sync
 
 import refkv.zarr
 from refkv._narrow import at, ndarray, sequence
 from refkv._sync import run
+from refkv.pb import Range
+from refkv.policy import crc32c
 from refkv.zarrify import DicomSource, Rejected, zarrify, zarrify_async, zarrify_store
 from refkv.zarrify.dicom_series import zarrify_series_async
 
@@ -47,7 +50,8 @@ def own(group: Any) -> Any:
 ])
 def test_stacks_a_series_by_position_or_number(name, uid, order):
     """The array `0` holds each file's image at its place, along `z`, after `c`; each file's own
-    hierarchy is under `instances/`, and each chunk references its file."""
+    hierarchy is under `instances/`, with the reference to its bytes, and each chunk references its
+    file."""
     root, _ = joined(name)
     group = root[uid]
     described = own(group)
@@ -67,7 +71,7 @@ def test_stacks_a_series_by_position_or_number(name, uid, order):
         plane = np.moveaxis(planes[j], -1, 0) if rgb else planes[j]
         np.testing.assert_array_equal(ndarray(instance["0"][...]), plane)
         assert at(instance.attrs, "refkv_zarrified", "profile") == "dicom"
-        assert "refkv_source" in instance, key
+        assert sync(instance.store.exists(f"{instance.path}/refkv_source/file")), key
     scale: Any = at(image, "datasets", 0, "coordinateTransformations", 0, "scale")
     if name == "slices":
         assert described["spacing"] == pytest.approx(2.5)
@@ -91,6 +95,55 @@ def test_records_what_it_did_not_read():
     assert described["other_objects"] == ["notes.txt"]
     assert summary["rejected"] == 1
     assert summary["others"] == 1
+
+
+def test_references_every_object_no_instance_references(tmp_path):
+    """Every object no instance's hierarchy references whole (a rejected file, an object that is not
+    one) is referenced at `refkv_source/objects/<k>`, an empty one is named in `refkv_source`'s
+    `empty`, and an accepted file's bytes are its instance's `refkv_source/file`
+    (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    for f in (SERIES / "slices").iterdir():
+        (tmp_path / f.name).write_bytes(f.read_bytes())
+    (tmp_path / "empty.bin").write_bytes(b"")
+    store = zarrify(f"{tmp_path}/", url=URL)
+    kept = {k for k in store.mapping if k.startswith("refkv_source/objects/")}
+    assert kept == {"refkv_source/objects/broken.dcm", "refkv_source/objects/notes.txt"}
+    for k in kept:
+        r = store.mapping[k]
+        assert isinstance(r, Range)
+        name = k.removeprefix("refkv_source/objects/")
+        assert (store.sources[r.source].url, r.offset, r.length) == (URL + name, 0, (tmp_path / name).stat().st_size)
+    document = store.mapping["refkv_source/zarr.json"]
+    assert isinstance(document, bytes)
+    assert json.loads(document)["attributes"]["refkv_zarrified"]["dicom"] == {"empty": ["empty.bin"]}
+    assert sum(k.endswith("/refkv_source/file") for k in store.mapping) == 5
+    # with checksums, each of those references carries its object's CRC-32C
+    checked = zarrify(f"{tmp_path}/", url=URL, checksums=True)
+    for k in kept:
+        r = checked.mapping[k]
+        assert isinstance(r, Range)
+        assert r.crc32c == crc32c((tmp_path / k.removeprefix("refkv_source/objects/")).read_bytes())
+
+
+def test_rejects_a_store_of_more_objects_than_a_store_has(monkeypatch):
+    """The store form holds to the limit of objects every store has (spec/zarrify.md §1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
+    monkeypatch.setattr("refkv.zarrify.MAX_STORE_OBJECTS", 3)
+    with pytest.raises(Rejected, match="budget: more than 3 objects"):
+        zarrify(str(SERIES / "slices"), URL)
+
+
+@pytest.mark.parametrize("uid", ["refkv_source", "refkv_source/objects/x", "a/refkv_source"])
+def test_rejects_a_series_at_the_node_of_the_stores_objects(tmp_path, uid):
+    """A series whose path, its UID, has a segment `refkv_source` would be a node at or under the
+    one the store's objects go under (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    for f in (SERIES / "slices").glob("[a-e].dcm"):
+        ds = pydicom.dcmread(f)
+        ds.SeriesInstanceUID = uid
+        ds.save_as(tmp_path / f.name)
+    with pytest.raises(Rejected, match="would put a node at a refkv_source path"):
+        zarrify(f"{tmp_path}/", url=URL)
 
 
 def test_groups_files_by_series_and_keeps_a_single_file_as_it_is():
@@ -155,4 +208,6 @@ def test_chooses_the_form_for_a_store_of_dcm_files():
         assert root["shape"] == [5, 4, 6]
         reference = store.mapping["1.2.3.4/0/c/0/0/0"]
         assert not isinstance(reference, bytes)
-        assert sorted(s.url for s in store.sources if s.url) == [f"{URL}{k}.dcm" for k in "abcde"]
+        # the files, and the objects no instance references (a rejected file, an object that is not one)
+        assert sorted(s.url for s in store.sources if s.url) == \
+            sorted([f"{URL}{k}.dcm" for k in "abcde"] + [f"{URL}broken.dcm", f"{URL}notes.txt"])

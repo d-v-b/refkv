@@ -63,11 +63,9 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
   `"nifti": {..., "scaling": {"slope": s, "inter": i}}`; compute
   `s × raw + i`.
 - **Header:** every field of the NIfTI header and its affine, under
-  `refkv_zarrified.nifti`. The whole file (the header, its extensions, the
-  voxels and every byte between) is described on `refkv_source` by the Rust
-  core's IR mirror, from which it is rebuilt byte for byte; its view
-  `refkv_source/tree` shows the header, the extender and each extension of
-  at most 1024 bytes (since revision 26).
+  `refkv_zarrified.nifti`. The archive references the whole file at
+  `refkv_source/file`, so anything else (the extender, the extensions, any
+  bytes between) is read from the file itself.
 - **omero:** a display window from `cal_min`/`cal_max`, or R, G, B (A)
   channels for color voxels.
 
@@ -175,8 +173,7 @@ and dimensions 6 and 7 (CIFTI).
 - Zarrifying reads the first 552 bytes of the file: one range request,
   after one request for the file's size.
 - Reading a chunk is one range request of at most 128 KiB.
-- The archive has one entry per chunk, 7 for this template, beside its 7 documents and the
-  mirror's 2 chunks.
+- The archive has one entry per chunk, 7 for this template, beside its 7 documents.
 
 ## How it's verified
 

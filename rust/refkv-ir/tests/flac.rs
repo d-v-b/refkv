@@ -71,7 +71,7 @@ fn the_host_says_whether_it_records_checksums() {
                 r.complete(k, Some(parts), 0.0).unwrap();
             }
         }
-        let out = r.into_output("https://data.test/a.flac", false, checksums).unwrap();
+        let out = r.into_output("https://data.test/a.flac", checksums).unwrap();
         assert_eq!(out.summary["joinRanges"], serde_json::json!(!checksums));
     }
 }

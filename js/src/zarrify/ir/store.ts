@@ -1,7 +1,7 @@
 // Zarrifying a store with the Rust core's store formats (rust/refkv-ir/src/store.rs;
-// conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the
-// core parses the listing and the objects it reads, projects the convention's hierarchy and
-// mirrors the store IR; this host lists the store (store.ts), gives the core the keys the
+// spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>):
+// the core parses the listing and the objects it reads, and projects the convention's hierarchy
+// with the references to the store's objects; this host lists the store (store.ts), gives the core the keys the
 // listing ignores, performs its batches of object reads (each a request for at most 16 spans of one
 // object, at most the store's concurrency at a time), and turns its output (`Out::encode`) into the
 // writer's archive description: one url source per object some reference uses, its listed
@@ -12,8 +12,8 @@
 import type { Range, Source } from "../../protobuf.ts";
 import type { ArchiveDesc, EntryDesc } from "../../writer.ts";
 import type { Profile } from "../profiles.ts";
-import { compareKeys, objectUrl, type Store, StoreError } from "../store.ts";
-import { bytesEntry, decodeRaw, type RawOutput, refusal } from "./run.ts";
+import { compareKeys, objectUrls, type Store, StoreError } from "../store.ts";
+import { bytesEntries, decodeRaw, type RawOutput } from "./run.ts";
 import { ir, type IrExports, out, put } from "./wasm.ts";
 
 /** A store format of the core: a profile with a `store_run` in the registry (spec/zarrify/profiles/). */
@@ -25,8 +25,10 @@ export type StoreProfile = Profile;
 const utf8 = new TextEncoder();
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
-function rejection(w: IrExports, r: number, format: StoreProfile): StoreError {
-  return new StoreError(text(out(w, -r)), format);
+/** The store run's error: a StoreError naming `format` for a rejection of the store, or a plain
+ * Error for a failure of refkv's (`vz_failed`), which is no rejection. */
+function rejection(w: IrExports, r: number, format: StoreProfile): Error {
+  return w.vz_failed() !== 0 ? new Error(text(out(w, -r))) : new StoreError(text(out(w, -r)), format);
 }
 
 /** Zarrifies the listed `store` with the core's store format `format`: the keys its listing
@@ -36,15 +38,13 @@ function rejection(w: IrExports, r: number, format: StoreProfile): StoreError {
  * StoreError naming the format (or, for one of the output's checks, the profile the run
  * decided: OME-Zarr's for a Zarr v2 store whose root declares OME-NGFF 0.4); an object that
  * cannot be read, its own error.
- * @param options.mirror false leaves `refkv_source`'s mirror out, and with it the source
- * metadata that records the listing's ignored keys: such an output keeps neither.
  * @param options.scope the keys of the input's scope (spec/zarrify.md §1.9
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>, Scope;
  * `scopeKeys` in vsi.ts): the run asks `store` to probe no key outside it. */
 export async function zarrifyStoreIr(
   format: StoreFormat,
   store: Store,
-  options: { mirror?: boolean; concurrency?: number; checksums?: boolean; scope?: string[] } = {},
+  options: { concurrency?: number; checksums?: boolean; scope?: string[] } = {},
 ): Promise<ArchiveDesc & { summary: Record<string, unknown> }> {
   const w = await ir();
   // documents read ahead (choosing the profile does): the run takes those read, and reads the
@@ -97,10 +97,10 @@ export async function zarrifyStoreIr(
     const decided: StoreProfile = said === "ome-zarr" || said === format ? said : format;
     live = false; // vz_store_output consumes the run
     const u = utf8.encode(store.url);
-    // bit 0: mirror; bit 1: the ranges will carry checksums, which the core's seal measures
-    const flags = (options.mirror === false ? 0 : 1) | (options.checksums ? 2 : 0);
+    // bit 0: the ranges will carry checksums, which the core's seal measures
+    const flags = options.checksums ? 1 : 0;
     const n = Number(w.vz_store_output(p, put(w, u), u.length, flags));
-    if (n < 0) throw refusal(w, n, (w, r) => rejection(w, r, decided));
+    if (n < 0) throw rejection(w, n, decided);
     const raw = decodeRaw(out(w, n));
     return { ...storeDesc(raw, new Map(listing)), summary: { ...raw.summary, listingRequests: store.requests } };
   } finally {
@@ -191,7 +191,7 @@ export function storeDesc(raw: RawOutput, sizes: Map<string, number>): ArchiveDe
     for (const x of parts) if (x.kind === 3 && !objects.has(x.key)) objects.set(x.key, objects.size);
   }
   const data = new Map<number, number>();
-  const entries: EntryDesc[] = raw.entries.map(([key, value]) => bytesEntry(key, value, raw.lazy));
+  const entries: EntryDesc[] = bytesEntries(raw.entries, raw.lazy);
   for (const [key, parts] of refs) {
     const ranges: Range[] = parts.map((x) => {
       if (x.kind === 3) return { source: objects.get(x.key)!, offset: x.offset, length: x.length };
@@ -204,9 +204,10 @@ export function storeDesc(raw: RawOutput, sizes: Map<string, number>): ArchiveDe
     });
     entries.push({ key, ranges });
   }
-  const sources: Source[] = [...objects.keys()].map((k) => {
+  const urls = objectUrls(raw.url, [...objects.keys()]);
+  const sources: Source[] = [...objects.keys()].map((k, i) => {
     const size = sizes.get(k);
-    return { url: objectUrl(raw.url, k), ...(size !== undefined ? { size: BigInt(size) } : {}) };
+    return { url: urls[i], ...(size !== undefined ? { size: BigInt(size) } : {}) };
   });
   for (const i of data.keys()) sources.push({ data: raw.data[i - 1] });
   return { sources, entries };

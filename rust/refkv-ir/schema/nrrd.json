@@ -1,7 +1,7 @@
 {
   "source_model": "nrrd",
   "version": 1,
-  "about": "The source model of a NRRD input (spec/zarrify/nrrd.md §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#53-elements>): the header file and, for a detached header, its data file, each an object described in place; the tables of NRRD's types, encodings, fields, spaces and kinds; and the roles the header, its fields, the axes and the data play, with the constraints an input must meet to have the NRRD convention's layout (spec/zarrify/nrrd.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#8-nrrd-profile>). The parser checks them in this order; the projection reads a valid IR and its facts and checks nothing.",
+  "about": "The source model of a NRRD input (design/source-models/nrrd.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#elements>): the header file and, for a detached header, its data file, each an object described in place; the tables of NRRD's types, encodings, fields, spaces and kinds; and the roles the header, its fields, the axes and the data play, with the constraints an input must meet to have the NRRD convention's layout (spec/zarrify/nrrd.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#8-nrrd-profile>). The parser checks them in this order; the projection reads a valid IR and its facts and checks nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_header": 16777216,

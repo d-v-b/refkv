@@ -1,5 +1,5 @@
 """The NIfTI IR: the Rust parser and its schema, the image projection against the frozen
-profile (revision 25), the mirror's rebuild, and hostile probes (huge extension counts,
+profile (revision 25), the references to the file, and hostile probes (huge extension counts,
 an esize past the voxel data, a negative esize, dimensions past the file)."""
 
 import json
@@ -13,7 +13,15 @@ import nibabel as nib
 import numpy as np
 import pytest
 import zarr
-from ir_helpers import FIXTURES, REVISED, as_the_reference, assert_rebuilds, same_hierarchy, zarrified
+from ir_helpers import (
+    FIXTURES,
+    REVISED,
+    as_the_reference,
+    assert_references_the_file,
+    same_hierarchy,
+    unreferenced,
+    zarrified,
+)
 from refkv_reference import _legacy_common, virtualize  # the frozen reference (ir_helpers)
 
 import refkv.zarr
@@ -28,7 +36,7 @@ NIIS = sorted((FIXTURES / "nifti").glob("*.nii"))
 
 
 @pytest.mark.parametrize("path", [p for p in NIIS if p.name not in REVISED], ids=lambda p: p.name)
-def test_projects_as_the_reference_and_rebuilds(path, tmp_path):
+def test_projects_as_the_reference(path, tmp_path):
     as_the_reference(path, tmp_path, "nifti")
 
 
@@ -77,7 +85,7 @@ def test_edge_chunks_past_the_payload_are_copied_as_the_reference_copies_them(tm
         same_hierarchy(ref, out)  # the copied chunks' bytes included
         copied += sum(k.startswith("0/c/") for k in out.bytes_entries)
         data = path.read_bytes()
-        assert_rebuilds(out, data, tmp_path)
+        assert_references_the_file(out, data, tmp_path)
     assert copied >= 1  # nifti_chunk_edge_literal.nii's edge chunk
 
 
@@ -97,25 +105,23 @@ def nifti1(chain: bytes, vox: int, voxels: bytes = bytes(8), dims=(1, 8)) -> byt
 
 
 def probe(tmp_path, data: bytes):
-    """(the output, seconds), or Rejected; the archive must rebuild the file."""
+    """(the output, seconds), or Rejected; the IR is valid and the output references the file whole."""
     path = tmp_path / "p.nii"
     path.write_bytes(data)
     t = time.perf_counter()
     _, out, ir = via_ir(str(path), "https://data.test/p.nii")
     seconds = time.perf_counter() - t
     ir.check()
-    assert_rebuilds(out, data, tmp_path, "p.vzip")
+    assert_references_the_file(out, data, tmp_path, "p.vzip")
     return out, seconds
 
 
 def test_a_million_empty_extensions_are_described_and_folded(tmp_path):
-    """2^20 extensions of 8 bytes (the least): one element each, folded into one column
-    run by the mirror; parsed in seconds, and the view stops at its budget."""
+    """2^20 extensions of 8 bytes (the least): one element each, parsed in seconds."""
     n = 1 << 20
     chain = struct.pack("<ii", 8, 6) * n
     out, seconds = probe(tmp_path, nifti1(chain, 352 + 8 * n))
     assert integer(out.summary["elements"]) >= n
-    assert integer(at(out.summary, "folded", "cruns")) >= 1
     assert seconds < 30
 
 
@@ -215,7 +221,8 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     """A header-and-image pair (spec/zarrify/nifti.md §7.5
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>), found by its
     magic and read as a store: its array is nibabel's, with its edge chunks copied or not; its root names the
-    image file, and its chunks are ranges of that file. Its mirror rebuilds the two files."""
+    image file, and its chunks are ranges of that file. The header file, which no chunk references, is
+    referenced whole under `refkv_source/objects/`."""
     image_name = header.name[:-4] + {".hdr": ".img", ".HDR": ".IMG"}[header.suffix]
     monkeypatch.setattr(_legacy_common, "MAX_PAYLOAD", 8)
     copied_fmt, copied_out = via_named(header, _core.Chunking(copy_threshold=8))
@@ -236,9 +243,8 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     assert np.array_equal(np.sort(got, axis=None), np.sort(pair_values(want), axis=None))
     assert np.array_equal(got, np.asarray(copied_root.get_array("0")[...]))
     assert set(out.sizes) == {header.name, image_name}
-    rebuilt = {key: (size, held) for key, size, held in _core.rebuild_store(out.entries.get)}
-    assert rebuilt[image_name] == (out.sizes[image_name], None)
-    assert rebuilt[header.name] == (header.stat().st_size, header.read_bytes())
+    assert unreferenced(out) == []
+    assert out.refs[f"refkv_source/objects/{header.name}"] == [("object", header.name, 0, header.stat().st_size)]
 
 
 def pair_values(array: np.ndarray) -> np.ndarray:

@@ -51,6 +51,4 @@ SCHEMA = {"anyOf": [
         "required": ["x", "y", "size", "stored_size", "planes", "copy"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

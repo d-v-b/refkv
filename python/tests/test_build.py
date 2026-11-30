@@ -3,6 +3,7 @@ and `Parsed`, values, `Array` and `Written`, `seal` and `project`."""
 
 import asyncio
 import dataclasses
+import functools
 import gc
 import importlib
 import io
@@ -45,7 +46,9 @@ from refkv.build import (
 )
 from refkv.entries import _Counting
 from refkv.errors import RequestError, ResolutionError
-from refkv.policy import Policy
+from refkv.pb import Range
+from refkv.pb import parts as reference_parts
+from refkv.policy import Policy, crc32c, range_crc32c
 from refkv.zarrify import zarrify
 from refkv.zarrify.common import PAGE_SIZE
 
@@ -61,7 +64,7 @@ CASES = [
     ("nifti/nifti_block_rows_edge_rgba.nii", False),
     ("zarr2/zarr2_codecs/", False),  # a store, named under a URL it is served from
     ("n5/n5_compressions/", False),
-    ("zarr2/zarr2_root_array_objects/", False),  # a root array, its mirror's objects below it
+    ("zarr2/zarr2_root_array_objects/", False),  # a root array, refkv_source's objects below it
     ("dicom/dicom_bigendian_mono16.dcm", False),
     ("fits/fits_gzip_image.fits.gz", False),
     ("flac/flac_mono_16.flac", False),
@@ -100,6 +103,25 @@ def test_seal_of_the_built_in_output_reads_what_zarrify_writes(name, checksums):
         assert store.sources == built.sources
         assert store.mapping == built.mapping
         assert sorted(store.read_at_open) == sorted(built.read_at_open)
+
+
+def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):
+    """The reference to a whole file (`refkv_source/file`) is read in pieces to checksum it, never
+    in one read, and its checksum is the file's CRC-32C."""
+    path = FIXTURES / "tiff" / "strips_uint8.tif"
+    sealing = importlib.import_module("refkv.build.seal")  # the module: `refkv.build.seal` is its function
+    monkeypatch.setattr(sealing, "range_crc32c", functools.partial(range_crc32c, block=1000))
+    with read(str(path), checksums=True) as p:
+        asked: list[int] = []
+        reads = p._read_ranges
+        monkeypatch.setattr(p, "_read_ranges", lambda ranges: asked.extend(n for *_, n in ranges) or reads(ranges))
+        store = seal(project(p).written, [p])
+    whole = store.mapping["refkv_source/file"]
+    assert isinstance(whole, Range)
+    [r] = reference_parts(whole)
+    assert r.crc32c == crc32c(path.read_bytes())
+    assert asked
+    assert max(asked) <= 1000
 
 
 @pytest.mark.parametrize("name", [
@@ -1005,7 +1027,7 @@ def test_a_value_holds_parts_only():
 @pytest.mark.parametrize(("fixture", "path", "attributes", "separator"), [
     ("zarr3/zarr3_hierarchy.zip", "a", {"units": "m"}, "/"),
     ("zarr3/zarr3_hierarchy.zip", "g/dot", None, "."),
-    ("zarr2/zarr2_root_array_objects/", "", None, "."),  # a root array, the IR mirror below it
+    ("zarr2/zarr2_root_array_objects/", "", None, "."),  # a root array, refkv_source below it
 ])
 def test_project_arrays_keep_their_documents(fixture, path, attributes, separator):
     """An array of the built-in output, written again from `Projected.array`, keeps its attributes

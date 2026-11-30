@@ -110,8 +110,8 @@ def test_h5j_channels_are_described_as_h5py_and_ffmpeg_read_them(path: Path):
             assert len(whole) == len(packets)
             assert all(np.array_equal(x, y) for x, y in zip(whole, reference, strict=True))
     # every zarrified channel's track is described; any other track described is a grafted channel's
-    # that the convention doesn't zarrify (spec/zarrify/h5j.md §5.3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#53-elements>)
+    # that the convention doesn't zarrify (design/source-models/h5j.md
+    # <https://github.com/d-v-b/refkv/blob/main/design/source-models/h5j.md>)
     assert set(tracks) <= set(hevc)
     for k in set(hevc) - set(tracks):
         (_, start, _), *_ = d.parts(d.rows[k][0])

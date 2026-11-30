@@ -20,7 +20,7 @@ __all__ = ["Hdf5Hierarchy", "hdf5_hierarchy"]
 class Hdf5Hierarchy(_Hierarchy):
     """The HDF5 convention's hierarchy of an HDF5 input (spec/zarrify/hdf5.md §2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#2-the-hierarchy>), as refkv's own
-    output presents it but for its declarations and its IR mirror: each node the convention
+    output presents it but for its declarations and its `refkv_source`: each node the convention
     presents (in canonical order, spec/zarrify/hdf5.md §2.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#22-paths>, then, for a store,
     those its external links present, §8.6

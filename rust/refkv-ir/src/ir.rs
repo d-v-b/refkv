@@ -19,6 +19,8 @@
 //! **Spaces.** An element's extent is in the source (space 0) or, under a
 //! `derived` element `d`, in `d`'s derived bytes (space `d`).
 
+use crate::error::Error;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -28,16 +30,16 @@ pub const DATA: u8 = 2;
 pub const DERIVED: u8 = 3;
 pub const ALIAS: u8 = 4;
 pub const GAP: u8 = 5;
-/// An object of a store (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): a source of its own,
+/// An object of a store (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): a source of its own,
 /// whose extent `(0, size)` its descendants' extents index.
 pub const OBJECT: u8 = 6;
 pub const KINDS: [&str; 7] = ["struct", "value", "data", "derived", "alias", "gap", "object"];
-/// The most objects a store IR describes (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>).
+/// The most objects a store IR describes (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
 pub const MAX_OBJECTS: u64 = 1 << 24;
-/// The form of an object **described in place** (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): its leaves partition
+/// The form of an object **described in place** (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): its leaves partition
 /// it as a held object's do, but the table does not hold its bytes; they are its own source's,
 /// which a reader reads as it reads a file IR's source 0 (a SAFE band file, read in ranges).
 pub const IN_PLACE: &str = r#"{"bytes":"source"}"#;
@@ -63,8 +65,8 @@ fn escape_name(t: &str) -> String {
 }
 
 /// The (name, name index) of siblings named by texts the source gives (an ND2
-/// chunk's, LV record's or XML element's name; spec/zarrify/nd2.md §5.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#53-elements>), in order:
+/// chunk's, LV record's or XML element's name; design/source-models/nd2.md
+/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>), in order:
 /// a text that is not empty, holds no `/` or `~`, is none of the parent's `fixed`
 /// names and is the first of its siblings' with that text is the name itself, with
 /// no index; any other is the text with `%`, `/` and `~` percent-encoded, then `~`,
@@ -114,8 +116,8 @@ pub fn source_text(name: &str, nidx: u64) -> String {
     String::from_utf8(out).unwrap_or_else(|_| e.to_string())
 }
 
-/// The (name, name index) of a store key's segment (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), so that its full
+/// The (name, name index) of a store key's segment (design/IR.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), so that its full
 /// name is the segment and chunk keys fold: a segment without `~` whose last characters are
 /// digits is the text before them (with their leading zeros, but for the last digit) and
 /// their value as the index (`0` is `("", 0)`, `a.12` is `("a.", 12)`, `007` is `("00",
@@ -228,12 +230,27 @@ pub struct Budget {
     pub spent_rows: u64,
 }
 
+/// The records an IR of a source of `size` bytes may hold, its runs counted as their roots:
+/// `2^22 + floor(size / 4)`.
+pub fn record_limit(size: u64) -> u64 {
+    (1 << 22) + size / 4
+}
+
+/// A store IR's, of `objects` objects of `size` bytes in all: `2^22 + floor(size / 4) + 4 ×
+/// objects`.
+pub fn store_record_limit(size: u64, objects: u64) -> u64 {
+    record_limit(size).saturating_add(objects.saturating_mul(4))
+}
+
+/// The most bytes of a value that a parser holds whatever its type, once it reads it (a number, a
+/// record, a short text): it reads a longer value only when its description needs it.
+pub const SMALL_VALUE: u64 = 1 << 10;
+
 impl Budget {
     pub fn new(size: u64) -> Self {
         Budget {
-            // physical rows: one per 4 bytes of the source, at most, past 2^22 (the rows the
-            // mirror's table may expand to)
-            records: crate::mirror::row_limit(size),
+            // physical rows: one per 4 bytes of the source, at most, past 2^22
+            records: record_limit(size),
             // rows with every run expanded: the elements a source describes
             elements: (1u64 << 30).saturating_add(size),
             read: (1u64 << 24).saturating_add(size.saturating_mul(2)),
@@ -246,7 +263,7 @@ impl Budget {
             // map entries: four per byte, so that, where no two units share bytes, an element's
             // unit of rank 3 or less, or a range's of rank 2 or less, fits (spec/stored-array.md §6
             // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
-            descriptions: crate::mirror::row_limit(size),
+            descriptions: record_limit(size),
             rows: (1u64 << 22).saturating_add(size.saturating_mul(4)),
             spent_descriptions: 0,
             spent_rows: 0,
@@ -255,16 +272,15 @@ impl Budget {
 
     /// The limits of a store IR of `objects` objects of `size` bytes in all, each of the totals
     /// and not a sum over the objects, so that the sizes that sum to `size` do not change them.
-    /// The records' is the limit of the table's rows (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), `2^22 +
-    /// floor(size / 4) + 4 × objects`, and the descriptions' the same (spec/stored-array.md §6
+    /// The records' is `store_record_limit`, `2^22 + floor(size / 4) + 4 × objects`, and the
+    /// descriptions' the same (spec/stored-array.md §6
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>); the elements'
     /// is `2^30 + floor(size / 4) + 4 × objects`; the chunk map's a file's of `size` bytes and 4
     /// for each object; the bytes read a file's; and the reads a file's and one for each object.
     pub fn store(size: u64, objects: u64) -> Self {
         let file = Budget::new(size);
         let each = objects.saturating_mul(4);
-        let rows = crate::mirror::store_row_limit(size, objects);
+        let rows = store_record_limit(size, objects);
         Budget {
             records: rows,
             elements: (1u64 << 30).saturating_add(size / 4).saturating_add(each),
@@ -280,10 +296,10 @@ impl Budget {
     fn describe(&mut self, d: u64, r: u64) -> Res<()> {
         let (sd, sr) = (self.spent_descriptions.saturating_add(d), self.spent_rows.saturating_add(r));
         if sd > self.descriptions {
-            return Err(format!("budget: more than {} entries of stored arrays", self.descriptions));
+            return Err(Error::budget(format!("more than {} entries of stored arrays", self.descriptions)));
         }
         if sr > self.rows {
-            return Err(format!("budget: more than {} chunk map entries", self.rows));
+            return Err(Error::budget(format!("more than {} chunk map entries", self.rows)));
         }
         (self.spent_descriptions, self.spent_rows) = (sd, sr);
         Ok(())
@@ -319,12 +335,8 @@ pub struct Ir {
     pub shared: Vec<Vec<u8>>,
     pub shared_index: HashMap<Vec<u8>, u32>,
     pub finished: bool,
-    /// Read from a stored table (`mirror::load`), which may have left out what canonical form
-    /// leaves out (conventions §8.8
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>, steps 3 and 7).
-    pub loaded: bool,
-    /// A store IR (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): many sources, its
+    /// A store IR (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): many sources, its
     /// objects; `size` is the sum of their sizes. Otherwise a file IR: one source, source 0.
     pub store: bool,
     /// the objects of a store IR
@@ -346,7 +358,7 @@ fn find<T: Copy>(table: &[(u32, T)], i: u32) -> Option<T> {
         .map(|k| table[k].1)
 }
 
-pub type Res<T> = Result<T, String>;
+pub use crate::error::Res;
 
 /// A form's text with each `["shared",k]` of its recipe naming `map[k]`.
 fn shared_renumbered(form: &str, map: &[u32]) -> String {
@@ -376,16 +388,16 @@ impl Ir {
             ..Default::default()
         };
         ir.types.id(""); // type 0: none
-        // the root (conventions §8.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>): a struct
+        // the root (design/IR.md §1
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>): a struct
         // named "", no index, spanning the source
         ir.add(STRUCT, NONE, "", NO_INDEX, "", 0, Some((0, size)))
             .unwrap();
         ir
     }
 
-    /// A store IR (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the root, a struct
+    /// A store IR (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the root, a struct
     /// named `""` with no extent, the store's root directory. [`Ir::listing`] adds the
     /// directories and objects; the profile adds each held object's elements under it.
     pub fn new_store() -> Self {
@@ -406,14 +418,14 @@ impl Ir {
     /// descriptions, chunk map, bytes read and reads.
     pub fn object(&mut self, parent: u32, name: &str, nidx: u64, size: u64) -> Res<u32> {
         if !self.store {
-            return Err("an object in a file IR".into());
+            return Err(Error::rejected("an object in a file IR"));
         }
         let was = Budget::store(self.size, self.objects);
         self.objects += 1;
         if self.objects > MAX_OBJECTS {
-            return Err(format!("budget: more than {MAX_OBJECTS} objects"));
+            return Err(Error::budget(format!("more than {MAX_OBJECTS} objects")));
         }
-        self.size = self.size.checked_add(size).ok_or("the store's objects total more than 2^64 bytes")?;
+        self.size = self.size.checked_add(size).ok_or_else(|| Error::rejected("the store's objects total more than 2^64 bytes"))?;
         if let Some(b) = self.budget.as_mut() {
             // by the difference, not to the new limit: a limit that was set apart from the totals
             // (a profile's own allowance, a test's) keeps what was added to it or taken from it
@@ -441,10 +453,10 @@ impl Ir {
         let mut seen: HashSet<&str> = HashSet::with_capacity(keys.len());
         for (k, _) in keys {
             if !seen.insert(k.as_str()) {
-                return Err(format!("key {k:?} is listed twice"));
+                return Err(Error::rejected(format!("key {k:?} is listed twice")));
             }
             if k.split('/').any(|s| s.is_empty() || s == "." || s == "..") {
-                return Err(format!("key {k:?} has an empty, . or .. segment"));
+                return Err(Error::rejected(format!("key {k:?} has an empty, . or .. segment")));
             }
             for (at, _) in k.match_indices('/') {
                 dirs.insert(&k[..at]);
@@ -489,8 +501,8 @@ impl Ir {
         parts.join("/")
     }
 
-    /// Each element's source (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), as [`Sources`].
+    /// Each element's source (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), as [`Sources`].
     pub fn sources(&self) -> Sources {
         let n = self.len();
         if !self.store {
@@ -519,7 +531,7 @@ impl Ir {
     /// Object `o` (an element of kind object) is described in place: its form is [`IN_PLACE`].
     pub fn describe_in_place(&mut self, o: u32) -> Res<()> {
         if self.kind.get(o as usize) != Some(&OBJECT) {
-            return Err(format!("internal: element {o} described in place is not an object"));
+            return Err(Error::internal(format!("element {o} described in place is not an object")));
         }
         let f = self.forms.id(IN_PLACE);
         match self.form_of.binary_search_by_key(&o, |e| e.0) {
@@ -534,8 +546,8 @@ impl Ir {
         self.kind.get(i as usize) == Some(&OBJECT) && self.form(i) == Some(IN_PLACE)
     }
 
-    /// Whether element `i` is a held object (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): an object with
+    /// Whether element `i` is a held object (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): an object with
     /// children (`kids`, [`Ir::has_children`]) and a length, not described in place.
     pub fn held(&self, kids: &[bool], i: usize) -> bool {
         self.kind[i] == OBJECT && kids[i] && self.len[i] > 0 && !self.in_place(i as u32)
@@ -576,16 +588,16 @@ impl Ir {
         ext: Option<(u64, u64)>,
     ) -> Res<u32> {
         if self.finished {
-            return Err("the IR is finished".into());
+            return Err(Error::rejected("the IR is finished"));
         }
         if let Some(b) = self.budget.as_mut() {
             b.spent_records += 1;
             b.spent_elements += 1;
             if b.spent_records > b.records {
-                return Err(format!("budget: more than {} IR records", b.records));
+                return Err(Error::budget(format!("more than {} IR records", b.records)));
             }
             if b.spent_elements > b.elements {
-                return Err(format!("budget: more than {} IR elements", b.elements));
+                return Err(Error::budget(format!("more than {} IR elements", b.elements)));
             }
         }
         let i = self.kind.len() as u32;
@@ -711,10 +723,10 @@ impl Ir {
     /// against the budget, and checked ([`crate::array::check`]); the IR keeps none it refuses.
     pub fn describe(&mut self, arrays: Vec<crate::array::StoredArray>, chains: Vec<crate::array::Chain>, map: crate::array::ChunkMap) -> Res<()> {
         if !self.finished {
-            return Err("internal: arrays described before the IR is finished".into());
+            return Err(Error::internal("arrays described before the IR is finished"));
         }
         if !self.stored.is_empty() {
-            return Err("internal: the IR's arrays described twice".into());
+            return Err(Error::internal("the IR's arrays described twice"));
         }
         let mut stored = crate::array::Stored { arrays, chains, map, ..Default::default() };
         // the arrays in (element, index) order, so that which fall back follows from the source
@@ -735,7 +747,7 @@ impl Ir {
             let none = |e: u32| of.get(e as usize).is_none_or(|&o| o == NONE);
             if let Some(a) = stored.arrays.iter().find(|a| none(a.element)) {
                 let at = if (a.element as usize) < self.len() { format!(" ({:?})", self.path(a.element)) } else { String::new() };
-                return Err(format!("internal: a store's own stored array of element {}{at} lies in no object", a.element));
+                return Err(Error::internal(format!("a store's own stored array of element {}{at} lies in no object", a.element)));
             }
             let mut o: Vec<u32> = stored.arrays.iter().map(|a| of[a.element as usize]).collect();
             o.sort_unstable();
@@ -766,8 +778,8 @@ impl Ir {
         })
     }
 
-    /// The bytes of held objects of a store IR (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), which the mirror
+    /// The bytes of held objects of a store IR (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), which the mirror
     /// holds: for each (object, bytes), as many as its size; an object that has bytes already
     /// keeps them; bytes other than those an object holds or is given elsewhere in `held` are
     /// refused (two reads of one object that disagree). The value table is sorted
@@ -778,20 +790,20 @@ impl Ir {
         for (o, raw) in held {
             let ou = o as usize;
             if ou >= self.len() || self.kind[ou] != OBJECT || self.len[ou] != raw.len() as u64 {
-                return Err(format!("internal: {} bytes held for element {o}, which is no object of that size", raw.len()));
+                return Err(Error::internal(format!("{} bytes held for element {o}, which is no object of that size", raw.len())));
             }
             if raw.len() > u32::MAX as usize {
-                return Err(format!("budget: a held object of more than {} bytes", u32::MAX));
+                return Err(Error::budget(format!("a held object of more than {} bytes", u32::MAX)));
             }
             match self.value_bytes(o) {
                 None => put.push((o, raw)),
-                Some(b) if b != raw => return Err(format!("internal: element {o} held twice, with other bytes")),
+                Some(b) if b != raw => return Err(Error::internal(format!("element {o} held twice, with other bytes"))),
                 Some(_) => {}
             }
         }
         put.sort_by_key(|p| p.0);
         if let Some(w) = put.windows(2).find(|w| w[0].0 == w[1].0 && w[0].1 != w[1].1) {
-            return Err(format!("internal: element {} held twice, with other bytes", w[0].0));
+            return Err(Error::internal(format!("element {} held twice, with other bytes", w[0].0)));
         }
         put.dedup_by_key(|p| p.0);
         for (o, raw) in put {
@@ -838,15 +850,15 @@ impl Ir {
 
     /// The file IR `from` joined to this store IR under its object `under`, the object taking the
     /// place of its root, as a file of a set is described in place: the ids `from`'s elements have
-    /// here, by their ids there. `from` may be finished (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>: the extents in
+    /// here, by their ids there. `from` may be finished (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>: the extents in
     /// space 0 of an object's descendants are ranges of its bytes, as they were of the file's).
     pub fn graft(&mut self, from: &Ir, under: u32) -> Res<Vec<u32>> {
         if !self.store || from.store {
-            return Err("internal: a graft takes a file IR into a store IR".into());
+            return Err(Error::internal("a graft takes a file IR into a store IR"));
         }
         if from.space.iter().any(|&s| s != 0) {
-            return Err("internal: a graft of an IR with derived spaces".into());
+            return Err(Error::internal("a graft of an IR with derived spaces"));
         }
         let base = self.len() as u32;
         let at = |i: u32| if i == 0 { under } else { base + i - 1 };
@@ -866,10 +878,10 @@ impl Ir {
         let added = from.len().saturating_sub(1) as u64;
         if let Some(b) = self.budget.as_mut() {
             if b.spent_records.saturating_add(added) > b.records {
-                return Err(format!("budget: more than {} IR records", b.records));
+                return Err(Error::budget(format!("more than {} IR records", b.records)));
             }
             if b.spent_elements.saturating_add(added) > b.elements {
-                return Err(format!("budget: more than {} IR elements", b.elements));
+                return Err(Error::budget(format!("more than {} IR elements", b.elements)));
             }
             if let Some(p) = &plan {
                 b.describe(p.weights.0, p.weights.1)?;
@@ -895,24 +907,24 @@ impl Ir {
     /// gives, [`crate::array::join_grafted`]). The ids `from`'s elements have here, by their ids there.
     pub fn graft_file(&mut self, from: &Ir, under: u32, shift: u64) -> Res<Vec<u32>> {
         if self.store || from.store || self.finished {
-            return Err("internal: a file graft takes a file IR into an unfinished file IR".into());
+            return Err(Error::internal("a file graft takes a file IR into an unfinished file IR"));
         }
         if from.space.iter().any(|&s| s != 0) {
-            return Err("internal: a graft of an IR with derived spaces".into());
+            return Err(Error::internal("a graft of an IR with derived spaces"));
         }
         if (under as usize) >= self.len() || self.kind[under as usize] != STRUCT {
-            return Err("internal: a file graft goes under a struct".into());
+            return Err(Error::internal("a file graft goes under a struct"));
         }
         if shift.checked_add(from.size).is_none_or(|e| e > self.size) {
-            return Err("internal: a grafted file lies outside the file".into());
+            return Err(Error::internal("a grafted file lies outside the file"));
         }
         let added = from.len().saturating_sub(1) as u64;
         if let Some(b) = self.budget.as_mut() {
             if b.spent_records.saturating_add(added) > b.records {
-                return Err(format!("budget: more than {} IR records", b.records));
+                return Err(Error::budget(format!("more than {} IR records", b.records)));
             }
             if b.spent_elements.saturating_add(added) > b.elements {
-                return Err(format!("budget: more than {} IR elements", b.elements));
+                return Err(Error::budget(format!("more than {} IR elements", b.elements)));
             }
             b.spent_records += added;
             b.spent_elements += added;
@@ -1205,8 +1217,8 @@ impl Ir {
 
     // ---- reading
 
-    /// The element's full name (conventions §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>): its name
+    /// The element's full name (design/IR.md §1
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>): its name
     /// followed by its name index in decimal, if it has one.
     pub fn name_of(&self, i: u32) -> String {
         let s = self.names.get(self.name[i as usize]);
@@ -1216,8 +1228,8 @@ impl Ir {
         }
     }
 
-    /// The element's path (conventions §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>): the full names
+    /// The element's path (design/IR.md §1
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>): the full names
     /// of its ancestors below
     /// the root and its own, joined by `/`; the root's is `""`. (At most one part per
     /// element, so that parents that loop, in a table not yet checked, still give one.)
@@ -1319,7 +1331,7 @@ impl Ir {
         for j in 1..count {
             let base = self.len() as u32;
             if base as u64 != first as u64 + (j - 1) * size as u64 {
-                return Err(format!("internal: member {j} of run {r} unfolds at element {base}, not {}", first as u64 + (j - 1) * size as u64));
+                return Err(Error::internal(format!("member {j} of run {r} unfolds at element {base}, not {}", first as u64 + (j - 1) * size as u64)));
             }
             for i in r..end {
                 let iu = i as usize;

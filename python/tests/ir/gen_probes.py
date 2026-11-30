@@ -220,7 +220,7 @@ J2K = b"1.2.840.10008.1.2.4.90"
 n = 2000 if small else 200000
 items = b"".join(item(el(0x0008, 0x0100, b"SH", b"CODE")) for _ in range(n))
 write("dicom_items_same.dcm", dcm(el(0x0040, 0x0275, b"SQ", items) + image(1, 1) + el(0x7FE0, 0x10, b"OB", b"\0\0")))
-# 2. n items of distinct values: no run, the mirror's column runs
+# 2. n items of distinct values: no run
 items = b"".join(item(el(0x0008, 0x0018, b"UI", f"1.2.3.{k}".encode())) for k in range(n))
 write("dicom_items_distinct.dcm",
       dcm(el(0x0040, 0x0275, b"SQ", items) + image(1, 1) + el(0x7FE0, 0x10, b"OB", b"\0\0")))

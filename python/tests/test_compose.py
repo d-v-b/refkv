@@ -231,6 +231,19 @@ def test_map_keys_mount_shift_and_normalize():
         assert set(normalize(ReferenceStore(mixed)).mapping) == {"zarr.json", "p/zarr.json", "p/q/zarr.json",
                                                                 "a/zarr.json", "a/b/zarr.json"}
         assert normalize(ReferenceStore(mixed)).mapping["a/zarr.json"] == GROUP
+    # a group's refkv_source/ keys, the references to a source's bytes, stay; one under no node goes
+    held = normalize(ReferenceStore({"s/zarr.json": GROUP, "s/refkv_source/file": b"f",
+                                     "s/refkv_source/objects/a/b": b"o", "s/refkv_source/objects/.zmetadata": b"m",
+                                     "x/refkv_source/file": b"x"}))
+    assert set(held.mapping) == {"zarr.json", "s/zarr.json", "s/refkv_source/file", "s/refkv_source/objects/a/b",
+                                 "s/refkv_source/objects/.zmetadata"}
+    # a source's objects are compared as they are, so the stores agree on them
+    assert set(union(held, held).mapping) == set(held.mapping)
+    # and as they read, not as documents: one spelled otherwise is another object
+    spelled = [normalize(ReferenceStore({"s/zarr.json": GROUP, "s/refkv_source/objects/a/.zattrs": text}))
+               for text in (b'{"x": 1, "y": 2}', b'{"y":2,"x":1}')]
+    with pytest.raises(ValueError, match=r"refkv_source/objects/a/\.zattrs"):
+        union(*spelled)
     flat = ReferenceStore({"k": b"v"}, bounds=[Key("k")])
     assert values(normalize(flat)) == {"k": b"v"}
     assert normalize(flat).bounds == (Key("k"),)

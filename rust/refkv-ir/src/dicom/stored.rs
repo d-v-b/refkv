@@ -7,6 +7,8 @@
 //! where each unit's bytes are, and from what the parser read of the image; of a Pixel Data in an
 //! item, from the values the IR holds of its item's attributes.
 
+use crate::error::Error;
+
 use super::elements::{tag_key, El};
 use super::json::is_integer;
 use super::{first_string, frame_ranges, Image, Layout};
@@ -116,8 +118,8 @@ fn child(ir: &Ir, parent: u32, name: &str) -> Option<u32> {
     ir.children(parent).iter().copied().find(|&c| ir.nidx[c as usize] == NO_INDEX && ir.names.get(ir.name[c as usize]) == name)
 }
 
-/// The header of a data element the IR holds as one value (`{H,v:T}`, spec/zarrify/dicom.md §5.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#54-elements>), read off its
+/// The header of a data element the IR holds as one value (`{H,v:T}`, design/source-models/dicom.md
+/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/dicom.md#elements>), read off its
 /// type: its bytes, whether it has a VR, and its byte order.
 struct Header {
     length: u64,
@@ -470,8 +472,8 @@ fn nested(b: &mut Build, img: &Image, pixel: u32) -> Res<Vec<(u32, u64)>> {
 /// The descriptions of the file's arrays: the top-level Pixel Data's, the lookup tables' and
 /// those of the Pixel Data in items.
 pub(super) fn described(ir: &Ir, img: &Image, lay: &Layout) -> Res<Described> {
-    let dataset = child(ir, 0, "dataset").ok_or("internal: a DICOM IR without its dataset")?;
-    let pixel = child(ir, dataset, &tag_key(super::elements::PIXEL_DATA)).ok_or("internal: a DICOM IR without its Pixel Data")?;
+    let dataset = child(ir, 0, "dataset").ok_or_else(|| Error::internal("a DICOM IR without its dataset"))?;
+    let pixel = child(ir, dataset, &tag_key(super::elements::PIXEL_DATA)).ok_or_else(|| Error::internal("a DICOM IR without its Pixel Data"))?;
     let syntax = child(ir, 0, "meta").and_then(|m| child(ir, m, &tag_key(TRANSFER_SYNTAX)));
     let room = ir.budget.as_ref().map_or(u64::MAX, |b| b.rows.saturating_sub(b.spent_rows));
     let mut b = Build { ir, roots: ir.run_roots(), arrays: Vec::new(), chains: Vec::new(), chain_index: BTreeMap::new(), map: ChunkMap::default(), room, syntax };

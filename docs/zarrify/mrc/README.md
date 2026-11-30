@@ -55,10 +55,9 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
   phase origin in pixels and is not applied.
 - **Header:** every field of the MRC header, under
   `refkv_zarrified.mrc.header`, with the kind of file, the data type,
-  whether the axis map was applied and the voxel size beside it. The whole
-  file (the header, the extended header, the values and any bytes after
-  them) is described on `refkv_source` by the Rust core's IR mirror, from
-  which it is rebuilt byte for byte.
+  whether the axis map was applied and the voxel size beside it. The archive
+  references the whole file at `refkv_source/file`, so anything else (the
+  extended header, any bytes after the values) is read from the file itself.
 - **omero:** a display window from `dmin` and `dmax`.
 - **A dataset for xarray:** the same values again under `dataset/`, as a
   group xarray opens directly: the data variable `data` with the
@@ -74,7 +73,7 @@ is shown orthogonal), the space group and symmetry operators, the
 `nxstart` placement of a sub-volume, the per-section records of FEI and
 SerialEM extended headers (tilt angles, doses), and the meaning of a
 stack's index (micrographs or particles, not z-slices; volumes, not time
-points) are recorded in the header or the mirror but not in the layout.
+points) are recorded in the header or left in the file, but not in the layout.
 [spec/zarrify/mrc.md §7](../../../spec/zarrify/mrc.md#7-what-the-layout-does-not-express)
 lists them.
 
@@ -168,7 +167,7 @@ Supported:
 - MRC2014 files, either byte order: single images, image stacks, volumes
   and volume stacks.
 - Extended headers of any type (CCP4 symmetry records, FEI, SerialEM, ...)
-  are kept in the mirror as opaque bytes and never read; the values start
+  stay in the file as opaque bytes and are never read; the values start
   after them.
 
 Rejected:
@@ -201,7 +200,7 @@ byte 208.
   after one request for the file's size. The extended header is never
   read.
 - Reading a chunk is one range request of at most 1 MiB.
-- The archive has one entry per chunk, beside its documents and the mirror's chunks.
+- The archive has one entry per chunk, beside its documents.
 
 ## How it's verified
 

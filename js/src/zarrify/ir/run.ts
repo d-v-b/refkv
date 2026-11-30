@@ -1,6 +1,6 @@
 // Zarrifying a file with the Rust core (rust/refkv-ir; the file profiles of the registry,
 // spec/zarrify/profiles/, whose names are the `IrFormat`s): its
-// parser, read planner, image projection and source mirror run in WebAssembly;
+// parser, read planner and image projection run in WebAssembly;
 // this host performs the requests a run asks for (`RangeSource`) and turns its
 // output (`Out::encode`) into the writer's archive description. The twin of
 // `new_run` and `drive` in python/src/refkv/ir/planner.py.
@@ -10,7 +10,7 @@ import type { ArchiveDesc, EntryDesc } from "../../writer.ts";
 import { ImageError } from "../common.ts";
 import type { Profile } from "../profiles.ts";
 import type { RangeSource, Span } from "./source.ts";
-import { ir, type IrExports, out, put } from "./wasm.ts";
+import { ir, type IrExports, out, put, rule } from "./wasm.ts";
 
 /** The formats of the core's file runs (`Format::from_name` in rust/refkv-ir/src/run.rs): the
  * names of the registry's file profiles, `FILE_FORMATS`. (`vsi`, `nrrd` and `grib` are sniffed as
@@ -26,16 +26,11 @@ export interface IrOutput extends ArchiveDesc {
 const utf8 = new TextEncoder();
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
-/** The run's rejection (a negative result: minus its message's length) as an ImageError. */
-export function rejection(w: IrExports, r: number): ImageError {
-  return new ImageError(text(out(w, -r)));
-}
-
-/** The core's refusal of an output: a rejection (`reject`), or a failure of the zarrifier, such as
- * a payload over the limit only with its checksums (spec/zarrify.md §1.2
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), which is no rejection. */
-export function refusal<E extends Error>(w: IrExports, r: number, reject: (w: IrExports, r: number) => E): Error {
-  return w.vz_failed() !== 0 ? new Error(text(out(w, -r))) : reject(w, r);
+/** The run's error (a negative result: minus its message's length): an ImageError for a
+ * rejection of the file, or a plain Error for a failure of refkv's (`vz_failed`: a bug, or a
+ * payload over the limit only with its checksums), which is no rejection. */
+export function rejection(w: IrExports, r: number): Error {
+  return w.vz_failed() !== 0 ? new Error(text(out(w, -r))) : new ImageError(text(out(w, -r)));
 }
 
 /** Zarrifies `source` (the file at `url`) as `format`; the output's format is the run's
@@ -56,7 +51,7 @@ export async function zarrifyIr(
   format: IrFormat,
   url: string,
   source: RangeSource,
-  options: { mirror?: boolean; checksums?: boolean; signal?: AbortSignal } = {},
+  options: { checksums?: boolean; signal?: AbortSignal } = {},
 ): Promise<IrOutput> {
   const w = await ir();
   const f = utf8.encode(format);
@@ -83,10 +78,10 @@ export async function zarrifyIr(
     if (w.vz_run_beside(p) !== 0) throw new NamesSiblings(format);
     live = false; // vz_run_output consumes the run
     const u = utf8.encode(url);
-    // bit 0: mirror; bit 1: the ranges will carry checksums, so a shard's are not joined
-    const flags = (options.mirror === false ? 0 : 1) | (options.checksums ? 2 : 0);
+    // bit 0: the ranges will carry checksums, so a shard's are not joined
+    const flags = options.checksums ? 1 : 0;
     const n = Number(w.vz_run_output(p, put(w, u), u.length, flags));
-    if (n < 0) throw refusal(w, n, rejection);
+    if (n < 0) throw rejection(w, n);
     const o = decodeOutput(out(w, n));
     return { format: (o.summary.format as IrFormat | undefined) ?? format, ...o };
   } finally {
@@ -212,13 +207,12 @@ export function decodeRaw(b: Uint8Array): RawOutput {
   return { url, summary, lazy, data, entries, refs };
 }
 
-/** An output's bytes entry: the hierarchy's documents stored, and the source metadata
- * node's documents (and those under the other lazy prefixes) and copied bytes compressed,
- * as the Python host writes them. */
-export function bytesEntry(key: string, value: Uint8Array, lazy: string[]): EntryDesc {
-  const document = key === "zarr.json" || key.endsWith("/zarr.json");
-  const compress = !document || lazy.some((prefix) => key.startsWith(prefix));
-  return compress ? { key, bytes: value, compress } : { key, bytes: value };
+/** An output's bytes entries: the hierarchy's documents (the late ones, the core's rule
+ * `refkv_ir::host::late`) stored, and the source metadata node's documents (and those under the
+ * other lazy prefixes) and copied bytes compressed, as every host writes them. */
+export function bytesEntries(entries: [string, Uint8Array][], lazy: string[]): EntryDesc[] {
+  const late = rule<boolean[]>("late", { keys: entries.map(([k]) => k), lazy });
+  return entries.map(([key, bytes], i) => (late[i] ? { key, bytes } : { key, bytes, compress: true }));
 }
 
 /** A run's output (`Out::encode`) as the writer's archive description: source 0 the
@@ -228,7 +222,7 @@ export function bytesEntry(key: string, value: Uint8Array, lazy: string[]): Entr
 export function decodeOutput(b: Uint8Array): ArchiveDesc & { summary: Record<string, unknown> } {
   const raw = decodeRaw(b);
   const sources: Source[] = [{ url: raw.url }, ...raw.data.map((data) => ({ data }))];
-  const entries: EntryDesc[] = raw.entries.map(([key, value]) => bytesEntry(key, value, raw.lazy));
+  const entries: EntryDesc[] = bytesEntries(raw.entries, raw.lazy);
   for (const [key, parts] of raw.refs) {
     const ranges: Range[] = parts.map((p) => {
       if (p.kind === 0) return { source: 0, offset: p.offset, length: p.length };

@@ -3,7 +3,7 @@ against the readers of what an H5J file holds: each channel's array against ffmp
 its MP4 file (PyAV over the dataset's bytes, which h5py reads), cropped by `/Channels`'s padding as
 the Fiji H5J loader crops it, voxel for voxel; the image's scale, unit and window, and every
 attribute, against h5py; the channels the profile records rather than zarrifies; and the inputs
-it rejects. The archive rebuilds the file from the mirror (ir_helpers.zarrified)."""
+it rejects. The IR covers the file, which the output references whole (ir_helpers.zarrified)."""
 
 import io
 import json
@@ -136,7 +136,7 @@ def test_records_the_channels_it_does_not_zarrify(tmp_path):
         {"name": "Channel_3", "path": None, "reason": "its pictures are 4:2:0, not 4:0:0 (monochrome)"},
         {"name": "Channel_4", "path": None, "reason": "a dataset of uint16 of shape [16], not bytes of one dimension"},
     ]
-    assert sorted(root.group_keys()) == ["Channel_0", "refkv_source"]
+    assert sorted(root.group_keys()) == ["Channel_0"]
     skipped = [at(s, "name") for s in sequence(out.summary["skipped"])]
     assert skipped == ["Channel_1", "Channel_2", "Channel_3", "Channel_4"]
 

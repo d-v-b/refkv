@@ -1,8 +1,8 @@
 //! A sans-IO parser of FITS files (images, multi-extension files, binary and ASCII tables,
 //! tile-compressed images, whole files in gzip or bzip2) into the IR (spec/zarrify/fits.md §9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#9-fits-profile>, and the
-//! source model of §6.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#61-elements>).
+//! source model of design/source-models/fits.md
+//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
 //!
 //! Rounds: a window of up to 64 KiB at each HDU's first byte, extended by windows until the
 //! header's END card is found, and for a tile-compressed image its main table (the tile
@@ -13,6 +13,8 @@
 //! HDU (special records). A compressed file is read whole and decoded once to learn its decoded
 //! size, then again as the walk goes, keeping only the headers: its IR is one derived element,
 //! the file, and these elements in its space.
+
+use crate::error::Error;
 
 use crate::expr::V;
 use crate::fed::{Fed, Overlap, Word};
@@ -38,7 +40,7 @@ pub const WINDOW: u64 = 1 << 16;
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>).
 pub const TILE_CHUNK_BYTES: u64 = 1 << 20;
 
-type Res<T> = Result<T, String>;
+use crate::error::Res;
 
 /// `SIMPLE  =` and a fixed-format `T` in column 30.
 fn simple(head: &[u8]) -> bool {
@@ -590,7 +592,7 @@ impl Fits {
         self.rules.limit(name) as u64
     }
 
-    pub fn step(&mut self) -> Result<Step, String> {
+    pub fn step(&mut self) -> crate::error::Res<Step> {
         loop {
             match self.walk()? {
                 // a compressed file's reads are of what it decodes to, in order
@@ -607,9 +609,9 @@ impl Fits {
 
     /// `n` bytes at `o` of what a compressed file decodes to, past the bytes last read.
     fn decode(&mut self, o: u64, n: u64) -> Res<Vec<u8>> {
-        let d = self.decoded.as_mut().ok_or("internal: no stream")?;
+        let d = self.decoded.as_mut().ok_or_else(|| Error::internal("no stream"))?;
         let name = method(d.transform);
-        let failed = |e: std::io::Error| format!("the {name} stream does not decode: {e}");
+        let failed = |e: std::io::Error| Error::Rejected(format!("the {name} stream does not decode: {e}"));
         std::io::copy(&mut (&mut d.reader).take(o.saturating_sub(d.at)), &mut std::io::sink()).map_err(failed)?;
         let mut b = Vec::with_capacity(n as usize);
         (&mut d.reader).take(n).read_to_end(&mut b).map_err(failed)?;
@@ -627,7 +629,7 @@ impl Fits {
         let decoded = std::io::copy(&mut transform.reader(&raw[..]), &mut std::io::sink());
         let reason = decoded.as_ref().err().map_or(String::new(), |e| e.to_string());
         self.rules.check("stream", rules::env([("method", name), ("ok", flag(decoded.is_ok())), ("reason", text(&reason))]))?;
-        let size = decoded.map_err(|e| e.to_string())?;
+        let size = decoded.map_err(|e| Error::Rejected(e.to_string()))?;
         let length = raw.len() as u64;
         let form = json!({"transform": transform.name(), "size": size}).to_string();
         self.space = self.ir.derived(0, "stream", 0, (0, length), &form)?;
@@ -638,7 +640,7 @@ impl Fits {
     }
 
     /// The parse's next step, its reads of the bytes the HDUs are in.
-    fn walk(&mut self) -> Result<Step, String> {
+    fn walk(&mut self) -> crate::error::Res<Step> {
         loop {
             match self.phase {
                 Phase::Start => {
@@ -691,7 +693,7 @@ impl Fits {
                     }
                     if self.index == 0 {
                         if !simple(self.fed.from(self.offset)) {
-                            return Err("not a FITS file".into());
+                            return Err(Error::rejected("not a FITS file"));
                         }
                         self.rules.check("file", rules::env([("size", num(self.size as f64))]))?;
                     } else if &self.fed.from(self.offset)[..9] != b"XTENSION=" {
@@ -778,7 +780,7 @@ impl Fits {
         )?;
         match c.value {
             Value::Int(n) => Ok(n),
-            _ => Err("internal: not an integer".into()),
+            _ => Err(Error::internal("not an integer")),
         }
     }
 
@@ -796,8 +798,8 @@ impl Fits {
 
     /// The HDU whose header is the first `records` records fed from the HDU (END included), with its
     /// checks (§9.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>),
-    /// then its elements (§6.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#61-elements>).
+    /// then its elements (design/source-models/fits.md
+    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
     fn hdu(&mut self, records: usize, header_bytes: u64) -> Res<()> {
         let hdu = self.index as f64;
         let cards = parse_cards(self.fed.from(self.offset), records - 1);
@@ -905,7 +907,7 @@ impl Fits {
         if kind == "image" && total > 0 {
             let shape: Vec<u64> = axes.iter().rev().copied().collect();
             // its type as BITPIX gives it, not an output's data type, which is its projection's
-            // (conventions §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+            // (design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
             let form = json!({"geometry": {"bitpix": bitpix, "shape": shape}, "codec": {"endian": "big"}, "recipe": [["src", 0, null]]});
             elements["data"] = json!(self.ir.data(s, "data", NO_INDEX, space, (data_offset, total), &form.to_string())?);
         } else if let Some(c) = &comp {
@@ -982,7 +984,7 @@ impl Fits {
         self.rules.check("zcmptype", &mut env)?;
         let codec = match env.0.iter().find(|(k, _)| *k == "codec").map(|(_, v)| v.clone()) {
             Some(V::Str(s)) => s,
-            _ => return Err("internal: no codec".into()),
+            _ => return Err(Error::internal("no codec")),
         };
         let zbitpix = self.opt_int(cards, "ZBITPIX")?.unwrap_or(0);
         self.rules.check("zbitpix", rules::env([("hdu", num(hdu)), ("value", num(zbitpix as f64))]))?;
@@ -1123,8 +1125,8 @@ impl Fits {
     /// The tile-compressed image whose table was just read: the descriptors checked, the
     /// heap's chunks as elements, the facts.
     fn table(&mut self) -> Res<()> {
-        let p = self.pending.take().ok_or("internal: no pending table")?;
-        let raw = self.table_buf.take().ok_or("internal: no table bytes")?;
+        let p = self.pending.take().ok_or_else(|| Error::internal("no pending table"))?;
+        let raw = self.table_buf.take().ok_or_else(|| Error::internal("no table bytes"))?;
         let hdu = p.hdu as f64;
         let c = &p.comp;
         if p.table != u32::MAX {
@@ -1211,7 +1213,7 @@ impl Fits {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#96-the-description>): each
     /// HDU as its header and the IR give it, with none of the output's decisions (a data type, a
     /// row's struct, the chunks of a tile-compressed image), which the projection makes.
-    pub fn finish(mut self) -> Result<(Ir, J), String> {
+    pub fn finish(mut self) -> crate::error::Res<(Ir, J)> {
         let described = if self.phase == Phase::Done { Some(stored::described(&self.ir, &self.hdus)?) } else { None };
         let hdus: Vec<J> = self.hdus.iter().map(description).collect();
         let mut facts = json!({"hdus": hdus});
@@ -1255,10 +1257,10 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Fits>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> Result<crate::out::Out, String> {
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::fits::project(ir, description, url, copied, chunking)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> Result<Vec<(u64, u64)>, String> {
+    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         crate::project::fits::reads(ir, description, chunking)
     }
 }
@@ -1393,7 +1395,7 @@ mod tests {
         assert!(matches!(parser.step(), Ok(Step::Read(_))));
         parser.feed(0, vec![0x1f, 0x8b, 8, 0]);
         let message = parser.step().err().unwrap();
-        assert!(message.starts_with("a gzip file of 2147483649 bytes, over the 2147483648"), "{message}");
+        assert!(message.to_string().starts_with("a gzip file of 2147483649 bytes, over the 2147483648"), "{message}");
     }
 
     /// A gzip member's first bytes are tested as what they decode to; a bzip2 stream's first

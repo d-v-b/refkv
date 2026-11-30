@@ -1,15 +1,16 @@
 // Comparing the Rust core's output (src/zarrify/ir) with the frozen TypeScript
 // zarrifiers' (conformance/reference): the hierarchy, outside the source
-// metadata node, whose mirror differs by design.
+// metadata node, which differs by design (the core references the source's bytes there).
 
 import type { Range, Source } from "../../src/protobuf.ts";
 import { CONVENTION_KEY, SOURCE_NODE } from "../../src/zarrify/common.ts";
+import { objectUrls } from "../../src/zarrify/store.ts";
 import { currentNames, SOURCE_NODE as LEGACY_NODE } from "../../../conformance/zarrify/reference/ts/legacy.ts";
 import type { ArchiveDesc } from "../../src/writer.ts";
 import { REVISION_25 } from "../../../conformance/zarrify/reference/ts/revision.ts";
 
 /** The profiles frozen at revision 25, and the members of their root's source metadata
- * the mirror holds instead (conformance/zarrify/compare.py's MIRRORED). */
+ * the shipped code does not write (conformance/zarrify/compare.py's UNWRITTEN). */
 const FROZEN_25: Record<string, string[]> = {
   nifti: ["header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing"],
 };
@@ -117,8 +118,9 @@ function resolve(r: Range, sources: Source[]): unknown {
  * reference's output, `vzip_source/`): documents parsed, other bytes as hex, ranges resolved.
  * Given `frozen` (the frozen reference's revision; 25 for the profiles of FROZEN_25),
  * the documents read with the current names, and a root that records it reads without it
- * (the shipped code records no revision) and without the members the mirror holds instead;
- * without `frozen`, a root reads without the members the reference does not write (ADDED).
+ * (the shipped code records no revision) and without the members the shipped code does not
+ * write; without `frozen`, a root reads without the members the reference does not write
+ * (ADDED, and the source's size).
  * With `bigints`, an integer literal past 2^53 − 1 reads as a bigint. */
 export function hierarchy(desc: ArchiveDesc, frozen?: number, bigints = false): Map<string, unknown> {
   const out = new Map<string, unknown>();
@@ -136,10 +138,42 @@ export function hierarchy(desc: ArchiveDesc, frozen?: number, bigints = false): 
         delete prop.revision;
         for (const k of moved ?? []) delete prop[prop.profile]?.[k];
       }
-      if (frozen === undefined) for (const k of ADDED[prop?.profile] ?? []) delete json.attributes?.ome?.[k];
+      if (frozen === undefined) {
+        for (const k of ADDED[prop?.profile] ?? []) delete json.attributes?.ome?.[k];
+        delete prop?.source?.size;
+      }
       out.set(e.key, { json, compress: !!e.compress });
     } else if (e.key.endsWith(".json")) out.set(e.key, { json: named(parse(e.bytes)), compress: !!e.compress });
     else out.set(e.key, { bytes: hex(e.bytes), compress: !!e.compress });
   }
   return out;
+}
+
+/** The keys of a store's objects (`objects`: each key's size, the store read at `storeUrl`) that
+ * `desc` neither references whole (a range from offset 0 and of the object's size, of the source
+ * at its URL) nor lists as empty (the member `empty` of `refkv_source`'s source metadata, under
+ * the root's profile; spec/zarrify.md §1.1
+ * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). */
+export function unreferenced(desc: ArchiveDesc, storeUrl: string, objects: Map<string, number>): string[] {
+  const whole = new Set<string>();
+  for (const e of desc.entries) {
+    if (!("ranges" in e)) continue;
+    for (const r of e.ranges) {
+      if ("data" in r) continue;
+      const url = desc.sources[r.source]?.url;
+      if (url !== undefined && r.offset === 0n) whole.add(`${r.length} ${url}`);
+    }
+  }
+  const json = (key: string) => {
+    const e = desc.entries.find((x) => x.key === key);
+    return e && "bytes" in e ? JSON.parse(new TextDecoder().decode(e.bytes)) : undefined;
+  };
+  const profile = json("zarr.json")?.attributes?.[CONVENTION_KEY]?.profile;
+  const empty = new Set<string>(json(`${SOURCE_NODE}/zarr.json`)?.attributes?.[CONVENTION_KEY]?.[profile]?.empty ?? []);
+  const keys = [...objects.keys()];
+  const urls = objectUrls(storeUrl, keys);
+  return keys.filter((k, i) => {
+    const size = objects.get(k)!;
+    return size === 0 ? !empty.has(k) : !whole.has(`${size} ${urls[i]}`);
+  });
 }

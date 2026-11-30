@@ -65,8 +65,8 @@ def tiff_tags(parsed: Parsed, i: int) -> dict[int, Value | None]:
     """The tags of the IFD that is IR element `i` (`ifds/<n>`, `ifds/<n>/subifds/<j>`, an Exif
     IFD) by number, each the IR's value as it is (a count-1 tag a one-item list; a rational a
     pair), `None` for one the IR keeps no value of (text of more than 1024 bytes, a value
-    outside the file): only a tag's first entry, which the TIFF profile reads (spec/zarrify/tiff.md
-    §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#51-elements>). Raises
+    outside the file): only a tag's first entry, which the TIFF profile reads (design/source-models/tiff.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>). Raises
     KeyError for an element that is no IFD."""
     ir = parsed.ir
     if not 0 <= i < len(ir):

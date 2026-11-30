@@ -61,8 +61,6 @@ SCHEMA = {"anyOf": [
         "required": ["index", "type", "record", "begin", "vsize"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}
 
 DEFS = {"netcdf3AttributeType": _TYPE}

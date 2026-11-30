@@ -33,7 +33,9 @@ procedure and points into this guide.
 
 A profile works in two stages. A parser reads the input into an **IR**, which
 describes the source as found, and a projection builds the hierarchy from it.
-[conventions §8](../spec/conventions.md#8-the-ir-mirror) has the IR's rules.
+The IR is internal: no output holds it.
+[design/IR.md](../design/IR.md) has its rules, and each format's elements, its
+source model, are in `design/source-models/<p>.md`.
 [spec/stored-array.md](../spec/stored-array.md) says how the IR describes each
 array the source stores, and
 [design/ARCHITECTURE.md §3](../design/ARCHITECTURE.md#3-proposal-an-intermediate-representation)
@@ -188,7 +190,8 @@ the profile".
   among the file profiles. A late signature, on `min(65600, size)` bytes, is
   tested only when no other matches, as for an HDF5 file after a user block.
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
-  it, as TIFF chooses NDPI and QPTIFF.
+  it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
+  one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../spec/zarrify.md#14-store-inputs)).
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
@@ -248,15 +251,21 @@ and [§5](../spec/conventions.md#5-units).
 - Defaults are not data: a unit the file never states is not written
   ([TECHNIQUES §3](../spec/TECHNIQUES.md#3-axes-grids-and-coordinates)).
 
-**Source metadata and the IR mirror.** See
+**Source metadata and the source's bytes.** See
 [conventions §6](../spec/conventions.md#6-source-metadata-as-json),
 [§7](../spec/conventions.md#7-source-values-as-arrays) and
-[§8](../spec/conventions.md#8-the-ir-mirror).
+[§8](../spec/conventions.md#8-the-sources-bytes).
 - The hierarchy must let a reader "recover all the information of the
   source": every header field, every key and every comment, as written.
-- The IR mirror rebuilds the file's non-data bytes exactly. NRRD's detached
-  header had to go into the mirror because no chunk references it, which a CI
-  crash revealed.
+  What the convention does not present, a reader reads from the source's
+  bytes, which every output references under `refkv_source`: a file whole at
+  `refkv_source/file`, a store's objects that no other entry references whole
+  under `refkv_source/objects/`.
+- The IR's leaves must partition the source: the core checks every IR it
+  finishes (`rust/refkv-ir/src/check.rs`), and
+  `rust/refkv-ir/tests/partition.rs` rebuilds every fixture from its IR's
+  leaves, byte for byte. A parser that leaves bytes out (a gap, padding)
+  fails them.
 - Metadata goes wrong silently. IMS channel colors came out white until the
   lookup table was read ([#46](https://github.com/d-v-b/refkv/pull/46)).
   [#131](https://github.com/d-v-b/refkv/pull/131) found integers past 2^53
@@ -320,7 +329,8 @@ the payload limit ([precomputed](../spec/zarrify/precomputed.md)).
 
 ## 4. Write the document
 
-`spec/zarrify/<p>.md` has two parts ([conventions §11](../spec/conventions.md#11-format-documents)).
+`spec/zarrify/<p>.md` has three parts (a dataset layout's, two: [docs/format-documents.md §1](format-documents.md#1-parts)),
+and reads alone: it includes nothing from another file.
 [nrrd.md](../spec/zarrify/nrrd.md) and [mrc.md](../spec/zarrify/mrc.md) are
 good models.
 
@@ -338,7 +348,7 @@ good models.
   - the source's fields (a table of field, offset, type and meaning);
   - data types;
   - the arrays;
-  - source metadata and the IR mirror;
+  - source metadata;
   - an annotated example;
   - "What the layout does not express" (informative). On MRC, writing this
     section surfaced cell angles, symmetry and per-section tilt records, and
@@ -349,10 +359,16 @@ good models.
   - the checks, "in this order", each with its message;
   - chunks and the source table;
   - the summary line both implementations print.
+- **Part 3, the convention's general rules:** those of the rules every convention may follow
+  (attributes, arrays, images, units, source metadata as JSON, source values as arrays, the
+  source's bytes, dataset layouts, coded streams) that the format's output follows, numbered after
+  Part 2 and written for this format alone, with the shared type tables under their usual anchors.
+  Copy them from a model document's Part 3 and adapt each to the format; `spec/conventions.md`
+  lists, for each rule, the documents that state it.
 
 Name type tables `<P>…` (`NrrdRoot`, `FitsHdu`), each with an
 `<a id="type-…">` anchor. Every section reference is a link, never a bare
-"§n" ([conventions §11](../spec/conventions.md#11-format-documents)); `just
+"§n" ([docs/format-documents.md](format-documents.md)); `just
 sections` fails CI on one. Cite other standards with their name, as in "ITU-T
 H.265 §7.4.2".
 
@@ -374,7 +390,8 @@ yet, or that the parser describes nothing yet.
 Copy an existing entry, such as
 [profiles/nrrd.json](../spec/zarrify/profiles/nrrd.json), to
 `spec/zarrify/profiles/<p>.json`:
-- Keep its thirteen members in `FIELDS` order (`spec/tools/profiles.py`).
+- Keep its fourteen members in `FIELDS` order (`spec/tools/profiles.py`, whose docstring says
+  what each holds).
 - Give it a fresh UUID and version 0.
 - Set `reference` to `null`, since there is no frozen twin.
 
@@ -403,7 +420,7 @@ registry. Add:
 - `src/<m>.rs` (where `<m>` is the name with `-` as `_`):
   - a `pub struct Profile` implementing `FileProfile` (`src/run.rs`: `detect`,
     `parser`, `project` (from the IR, the parser's description and the run's `out::Chunking`),
-    and optionally `reads`, `mirrored`, `whole`, `summary_counts`);
+    and optionally `reads`, `whole`, `summary_counts`);
   - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`;
 - `src/project/<m>.rs`, the projection to the Zarr layout;
 - `src/<m>/stored.rs`, which builds the stored-array descriptions, their codec
@@ -411,7 +428,9 @@ registry. Add:
   passes them to `Ir::describe` once its IR is finished
   ([stored-array §6](../spec/stored-array.md#6-in-the-ir)). `src/mrc/stored.rs`
   is a small model;
-- `schema/<p>.json`, the source model;
+- `schema/<p>.json`, the source model's JSON Schema, and its prose in
+  `design/source-models/<p>.md` (the format's document in `spec/zarrify/` has no
+  section on the IR);
 - `tests/<m>.rs`, which includes the reject tests that `build.rs` generates
   from the reject table ([§6](#6-fixtures-tests-and-verification)).
 
@@ -458,7 +477,8 @@ profile whose file may name no sibling reads it **on demand**: its file parser r
 file that names none keeps its file run's output.
 
 Either form, and a store input ([§5.6](#56-a-store-input)), is a member of the registry entry,
-`store_run`, which the hosts read: `{"form": "listed"}` for a store a listing finds, and for a file read as a
+`store_run`, which the hosts read: `{"form": "listed", "root_keys": ...}` for a store a listing finds
+([§5.6](#56-a-store-input)), and for a file read as a
 store `{"form": "always" or "on_demand", "named": ..., "section": ...}`, where `named` is the named file as a
 rejection names it and `section` is the anchor of the section of the profile's document that specifies it.
 The documentation site lists it in the table of [zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores). Then
@@ -512,14 +532,16 @@ reaches:
 - the wasm export, for the browser;
 - a section in the profile's own document, as
   [precomputed §6](../spec/zarrify/precomputed.md#6-the-codec-refkvprecomputed) is, or, for a
-  codec several profiles share, in `spec/conventions.md`, as
-  [`refkv.stream`](../spec/conventions.md#10-coded-streams) is.
+  codec several profiles share, in each of their documents, as `refkv.stream` is in each
+  document's section **Coded streams**.
 
-Every codec an archive may name, refkv's own or another package's, is a row of the table of codec
-names in [conventions §3](../spec/conventions.md#3-arrays), sorted by name; a codec the profile
-decodes chunks with also gets a row of that section's codec table. `spec/tools/test_codecs.py` fails
-when the Rust core writes a codec name the table lacks, or when refkv's `zarr.codecs` entry points
-and the table's codecs of the package refkv differ.
+Every codec an archive of the format may name, refkv's own or another package's, is a row of the
+table of codec names in the document's section **Arrays**, sorted by name; a codec the profile
+decodes chunks with also gets a row of that section's table of codecs and their JSON forms.
+`spec/tools/test_codecs.py` fails when the Rust core writes a codec name no document's table has,
+when two documents give a codec different packages, when a document names a codec its own table
+lacks, or when refkv's `zarr.codecs` entry points and the tables' codecs of the package refkv
+differ.
 
 Make each chunk self-describing. FITS puts every tile's parameters in a
 literal prefix, so "the decoder never needs the chunk's position". For a
@@ -567,7 +589,7 @@ fork lacks has no view there until the fork has it.
 
 A store's source is a listing of objects, not one byte stream
 ([zarrify §1.4](../spec/zarrify.md#14-store-inputs),
-[conventions §8.9](../spec/conventions.md#89-stores)). Its registry entry has `kind`
+[design/IR.md §4](../design/IR.md#4-store-irs)). Its registry entry has `kind`
 `store`, or `both` when it has a file form too, and the generated classes follow:
 `<Name>Store`, and for `both` `<Name>Source` as well.
 
@@ -576,16 +598,19 @@ In the core, and in place of
 
 - a type implementing `StoreParser` (`rust/refkv-ir/src/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
-- `{"form": "listed"}` as the entry's `store_run`, which adds it to the `StoreFormat` that `build.rs`
-  generates, and `store_parser` in `src/<m>.rs` ([§5.3](#53-the-hosts));
-- the projection in `src/project/<m>.rs`, with `store_project`, and in `kept`
-  (`src/project/store.rs`) the members it records beside the mirror.
+- `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
+  `StoreFormat` that `build.rs` generates, and `store_parser` in `src/<m>.rs`
+  ([§5.3](#53-the-hosts)). `root_keys` says which stores are its: its `precedence` among the
+  store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
+  `suffix`, which a key at any depth that ends in it chooses it by;
+- the projection in `src/project/<m>.rs`, with `store_project`.
 
-Decide what each object is in the IR: **held**, with its bytes in the mirror, as for
-a document the profile reads; **described in place**, as for a file whose bytes stay
-at its URL; or **referenced** whole. An object nothing else uses goes under
-`refkv_source/objects/`
-([zarrify §1.4](../spec/zarrify.md#14-store-inputs)).
+Decide what each object is in the IR
+([design/IR.md §4](../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,
+as for a document the profile reads; **described in place**, as for a file read in
+ranges; or **referenced** whole. Whatever it is in the IR, an object that no other
+entry of the output references whole goes under `refkv_source/objects/`
+([conventions §8](../spec/conventions.md#8-the-sources-bytes)).
 
 The hosts register it by hand:
 

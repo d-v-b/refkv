@@ -1,5 +1,5 @@
 """What every output's entries obey, whoever builds them (refkv's projections, a plugin's layout,
-`refkv.build`): the archive's limits, the IR mirror's node, the documents a Zarr reader parses
+`refkv.build`): the archive's limits, the node of the source's bytes, the documents a Zarr reader parses
 and how zarrify writes them, chunk keys, and refkv's declarations on a node. A module of its own
 below `refkv.zarrify` (d-v-b/refkv#459), so that `refkv.build` reads them without importing
 it; `refkv.zarrify.layouts` re-exports the public ones."""
@@ -13,14 +13,17 @@ from typing import Any, override
 
 from refkv.profiles import REGISTRY
 
-__all__ = ["CRC_FIELD", "DOCUMENTS", "MAX_OPEN", "MAX_PAYLOAD", "MERGE_GAP", "MIRROR", "PAGE_ENTRY",
-           "REFKV_MEMBERS", "REFKV_UUIDS", "STORED", "chunk_coords", "chunk_key", "dump", "undeclared"]
+__all__ = ["CRC_FIELD", "DOCUMENTS", "MAX_OPEN", "MAX_PAYLOAD", "MERGE_GAP", "PAGE_ENTRY",
+           "REFKV_MEMBERS", "REFKV_UUIDS", "SOURCE", "SOURCE_FILE", "STORED", "chunk_coords", "chunk_key", "dump",
+           "undeclared"]
 
 # the most bytes of a reference's payload (spec/zarrify.md §1.2
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)
 MAX_PAYLOAD = 65519
-# the IR mirror's node (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-ir-mirror>)
-MIRROR = "refkv_source"
+# where an output references the source's bytes (spec/zarrify.md §1.1
+# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>)
+SOURCE = "refkv_source"
+SOURCE_FILE = f"{SOURCE}/file"  # a file input's bytes, whole
 MAX_OPEN = 256 << 20  # bytes read at open, and of a format entry: the default max_format_entry
 MERGE_GAP = 1 << 16  # ranges of one source this close are one read, as refkv's readers merge them by default
 # a DEFLATE stream that could reach this is not written (spec/bindings/vzip.md §14.1

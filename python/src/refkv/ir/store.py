@@ -1,6 +1,6 @@
-"""The host's side of a store run (rust/refkv-ir/src/store.rs; conventions §8.9
-<https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): the I/O of a store
-input that the Rust core parses, projects and mirrors.
+"""The host's side of a store run (rust/refkv-ir/src/store.rs; design/IR.md §4
+<https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the I/O of a store
+input that the Rust core parses and projects.
 
 The core is sans-IO. The host lists the store and reads its objects through the store readers
 of `refkv.host` (`HttpStore`: S3 `ListObjectsV2` and range requests, every request
@@ -36,17 +36,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import json
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from refkv import _core, _sync
 from refkv._files import replacing
+from refkv._rules import PAGE_SIZE, late
 from refkv.errors import Rejected
-from refkv.host import WORKERS, Opener, Store, object_url, open_store
+from refkv.host import WORKERS, Opener, Store, object_urls, open_store
 from refkv.ir.output import reference_store
 from refkv.pb import Range, Source
 from refkv.policy import Policy
@@ -206,7 +208,7 @@ class StoreIrOutput:
         <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>).
         A reference's parts become (source, offset, length) or bytes."""
         objects, data, refs = self._numbered()
-        return [object_url(self.url, k) for k in objects], data, refs
+        return object_urls(self.url, objects), data, refs
 
     def _numbered(self) -> tuple[list[str], list[bytes], dict[str, list[Ref]]]:
         """`table`, with the url sources as the object keys they are the urls of."""
@@ -241,18 +243,24 @@ class StoreIrOutput:
 
     def write(self, out_path: str) -> None:
         with replacing(out_path) as fh:
-            w = VZipWriter(fh, page_size=1 << 16, checksum=self.checksum)
+            w = VZipWriter(fh, page_size=PAGE_SIZE, checksum=self.checksum)
             whole = self._whole_objects()
             if not self.data and len(whole) == len(self.refs) and len(set(whole.values())) == len(whole):
                 # every reference one whole object of its own (a Zarr v2 store's): the bulk path
                 # (no interning, for millions of chunks) writes the same table, one source per
                 # reference in order of the entries' keys, its size pinned
                 keys = sorted(self.refs, key=lambda k: k.encode())
-                w.add_url_refs(((k, object_url(self.url, whole[k]), self.sizes[whole[k]]) for k in keys), pin_size=True)
+                # the URLs made a batch at a time, so that millions of chunks are never all in memory
+                def url_refs() -> Iterator[tuple[str, str, int]]:
+                    for batch in itertools.batched(keys, 1 << 16):
+                        urls = object_urls(self.url, [whole[k] for k in batch])
+                        yield from ((k, u, self.sizes[whole[k]]) for k, u in zip(batch, urls, strict=True))
+
+                w.add_url_refs(url_refs(), pin_size=True)
             else:
                 objects, data, refs = self._numbered()
-                for i, k in enumerate(objects):
-                    if w.source(Source(url=object_url(self.url, k), size=self.sizes.get(k))) != i:
+                for i, (k, u) in enumerate(zip(objects, object_urls(self.url, objects), strict=True)):
+                    if w.source(Source(url=u, size=self.sizes.get(k))) != i:
                         raise AssertionError("url sources out of order")
                 for i, value in enumerate(data):
                     if w.blob(value) != len(objects) + i:
@@ -260,9 +268,9 @@ class StoreIrOutput:
                 for key, ranges in refs.items():
                     w.add_ranges(key, [Range(data=r) if isinstance(r, bytes) else
                                        Range(source=r[0], offset=r[1], length=r[2]) for r in ranges])
-            for key in sorted(self.entries):
-                late = key.endswith("zarr.json") and not key.startswith(self.lazy)
-                w.add_bytes(key, self.entries[key], compress=not late, late=late)
+            keys = sorted(self.entries)
+            for key, is_late in zip(keys, late(keys, self.lazy), strict=True):
+                w.add_bytes(key, self.entries[key], compress=not is_late, late=is_late)
             w.close()
 
     def to_store(self, *, policy: Policy | None = None, registry: Registry | None = None,
@@ -270,12 +278,13 @@ class StoreIrOutput:
         """The output as a `refkv.ReferenceStore`, which `save_vzip` writes as the archive
         `write` writes, byte for byte (`refkv.ir.output.reference_store`)."""
         objects, data, table = self._numbered()
-        sources = [Source(url=object_url(self.url, k), size=self.sizes.get(k)) for k in objects] + \
+        urls = object_urls(self.url, objects)
+        sources = [Source(url=u, size=self.sizes.get(k)) for k, u in zip(objects, urls, strict=True)] + \
             [Source(data=v) for v in data]
         refs = [(key, [Range(data=r) if isinstance(r, bytes) else Range(source=r[0], offset=r[1], length=r[2])
                        for r in ranges]) for key, ranges in table.items()]
-        entries = [(key, self.entries[key], key.endswith("zarr.json") and not key.startswith(self.lazy))
-                   for key in sorted(self.entries)]
+        keys = sorted(self.entries)
+        entries = [(key, self.entries[key], is_late) for key, is_late in zip(keys, late(keys, self.lazy), strict=True)]
         return reference_store(refs, entries, sources, checksum=self.checksum, policy=policy, registry=registry,
                                info=info)
 
@@ -315,8 +324,8 @@ class StoreParse:
             self.ir: _core.Ir = run.parse()
         except _core.Rejected as e:
             raise Rejected(str(e), format=self.profile) from None
-        # what makes the IR mirror alone, with the keys and directories the listing ignored
-        self.mirrored: _core.Mirror = run.mirror()
+        # what makes the references to the store's objects, with the keys no reference names
+        self.source: _core.SourceEntries = run.source()
         # the input as its format's own class gives it, for that format's routines
         # (`refkv.build.routines`); None for a format that has none
         self.view: object | None = run.view()
@@ -327,12 +336,13 @@ class StoreParse:
         # how the run's parser and projection cut the store's arrays, given at its start
         self.chunking: _core.Chunking = run.chunking
 
-    def output(self, mirror: bool = True, checksums: bool = False, written: bool = True) -> StoreIrOutput:
-        """The built-in output: the format's projection and, with `mirror`, the mirror, sealed as
+    def output(self, checksums: bool = False, written: bool = True) -> StoreIrOutput:
+        """The built-in output: the format's projection and the references to the store's
+        objects under refkv_source, sealed as
         `run_store_async` says. It blocks, on a listing of millions of objects for long: call it
         on a thread."""
         try:
-            t = self._run.project(self.url, mirror, bool(checksums) and written)
+            t = self._run.project(self.url, bool(checksums) and written)
         except _core.Rejected as e:
             raise Rejected(str(e), format=self.profile) from None
         out = from_rust(t, self.sizes)
@@ -370,44 +380,42 @@ async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence
     return await asyncio.to_thread(StoreParse, run, fmt, store.url, getattr(store, "requests", 0))
 
 
-async def run_store_async(store: Store, fmt: str = "zarr2", mirror: bool = True, checksums: bool = False,
+async def run_store_async(store: Store, fmt: str = "zarr2", checksums: bool = False,
                           written: bool = True, *, scope: Sequence[str] | None = None,
                           chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
     """(output, IR, run counts) of the listed `store`, parsed by the core's store format `fmt`:
     the keys its listing ignores given to the run (the recorded ignored keys, which the
     projection records, and the empty `d/` keys, a SAFE directory's directories), its objects
     read at most `store.workers` at a time, and the summary's `listingRequests` the store's
-    requests. With `mirror` false the output has no `refkv_source` mirror, and so no record of
-    the ignored keys either. A rejection names `fmt` (`Rejected.format`), or, for one of the
+    requests. A rejection names `fmt` (`Rejected.format`), or, for one of the
     output's checks, the profile the run decided (`ome-zarr` once the 0.4 test passed). The output
     is sealed for ranges that carry checksums when `checksums` and `written` (the output is written
     as it is, not only built from: `refkv._core.Failed` for a payload over the limit only with
-    them). `scope`,
+    them, as for a bug of refkv's or a response that does not match its request). `scope`,
     when given, is the input's scope (`StoreRun.scope`): `store` is asked to probe no key outside
     it. The calls that block (the core's, on a listing of millions of objects) run on a thread.
     This is `parse_store_async` (with `chunking`), then `StoreParse.output`."""
     parsed = await parse_store_async(store, fmt, scope=scope, chunking=chunking)
-    out = await asyncio.to_thread(parsed.output, mirror, checksums, written)
+    out = await asyncio.to_thread(parsed.output, checksums, written)
     return out, parsed.ir, parsed.stats
 
 
-def run_store(store: Store, fmt: str = "zarr2", mirror: bool = True, checksums: bool = False,
+def run_store(store: Store, fmt: str = "zarr2", checksums: bool = False,
               written: bool = True, *, chunking: _core.Chunking | None = None,
               ) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
     """`run_store_async`, the caller's thread waiting for it (`refkv._sync.run`)."""
-    return _sync.run(run_store_async(store, fmt, mirror, checksums, written, chunking=chunking))
+    return _sync.run(run_store_async(store, fmt, checksums, written, chunking=chunking))
 
 
-def zarrify_store(location: str, url: str | None = None, fmt: str = "zarr2", mirror: bool = True,
+def zarrify_store(location: str, url: str | None = None, fmt: str = "zarr2",
                   policy: Policy | None = None, workers: int | None = None,
                   opener: Opener | None = None,
                   chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
     """(output, IR, run counts) of the store at `location` (an http(s) store URL, listed and
     read under `policy`, or a local directory served at `url`), parsed by the core's store
-    format `fmt`, as `run_store` (`mirror` false: no mirror, and no record of the ignored keys;
-    `chunking` is `parse_store_async`'s)."""
+    format `fmt`, as `run_store` (`chunking` is `parse_store_async`'s)."""
     store = open_store(location, url, policy=policy, opener=opener, workers=WORKERS if workers is None else workers)
     try:
-        return run_store(store, fmt, mirror, chunking=chunking)
+        return run_store(store, fmt, chunking=chunking)
     finally:
         store.close()

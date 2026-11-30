@@ -1,7 +1,7 @@
 # Proposal: the tools to build an output from the IR
 
 refkv's profiles turn a file into an output in two steps: a parser reads the
-file into an **IR** ([conventions §8](../../spec/conventions.md#8-the-ir-mirror))
+file into an **IR** ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror))
 and a set of **facts**, and a projection builds the convention's hierarchy
 from them. A projection is a Rust function of what the parser read, built
 from helpers that cut ranges, join strips, choose codecs, shard chunks and
@@ -76,10 +76,10 @@ the entries it wants.
 - **Facts**: the JSON object a parser returns beside the IR today, the
   projection's other input; unspecified.
 - **Element**: a node of the IR, with a path, a kind and an extent in its
-  source ([conventions §8.1](../../spec/conventions.md#81-elements)). An
+  source ([conventions §8.1](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#81-elements)). An
   element's **form** may carry a **recipe**, the parts that make its bytes
   whole, such as a JPEG tile's tables spliced before its scan
-  ([conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)). An
+  ([conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)). An
   **alias** is an element whose bytes are another's (`ir.target(i)`), such as
   a TIFF IFD that shares an earlier one's tiles. A **derived** element is one
   whose bytes are computed rather than a source's; an element in a **derived
@@ -88,12 +88,12 @@ the entries it wants.
 - **Rounds**: the batches of reads a parser or a plan asks for, each after the
   last's bytes have come; a format bounds them (HDF5's 4096).
 - **Fill**: the run's read, after parsing, of the values the IR's view shows
-  that the parser did not keep ([conventions §8.7](../../spec/conventions.md#87-the-view)).
+  that the parser did not keep ([conventions §8.7](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#87-the-view)).
 - **Gap**: bytes of a source no element claims; the IR's leaves and gaps
-  together cover each source ([conventions §8.1](../../spec/conventions.md#81-elements)).
+  together cover each source ([conventions §8.1](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#81-elements)).
   **Room** is the bound a source model puts on how many elements an IR holds,
   past which more of a source is gaps
-  ([hdf5.md §7.3](../../spec/zarrify/hdf5.md#73-the-ir-mirror)); the **rows
+  ([hdf5.md §7.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/hdf5.md#73-the-ir-mirror)); the **rows
   budget** bounds the IR mirror's table
   ([zarrify §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 - **File run** and **store run**: refkv's reading of one file, and of a store
@@ -136,7 +136,7 @@ Four gaps follow from it.
   (`rust/refkv-ir/src/hdf5/walk.rs`); the dataset's shape, type and filters
   are only in `facts.nodes`. A TIFF's OME-XML is an element with an extent,
   but its value is not decoded in the IR beyond 1024 bytes
-  ([tiff.md §5.3](../../spec/zarrify/tiff.md#53-values)), while the facts hold
+  ([TIFF's source model](../source-models/tiff.md#values)), while the facts hold
   what [tiff.md §3](../../spec/zarrify/tiff.md#3-ome-xml) reads from it. The
   rules that make the facts are specified; their result is not.
 - **The parsers make the convention's decisions, and read for them.** The
@@ -148,14 +148,14 @@ Four gaps follow from it.
   corner the convention uses; it reads every IFD's strip and tile tables
   for the mirror, and checks their values only for the IFDs those decisions
   use ([tiff.md §2](../../spec/zarrify/tiff.md#2-the-source),
-  [§5.3](../../spec/zarrify/tiff.md#53-values),
+  [TIFF's source model](../source-models/tiff.md#values),
   [§7.1](../../spec/zarrify/tiff.md#71-reading)). The HDF5 parser decides
   which datasets are presented (`decide()` in
   `rust/refkv-ir/src/hdf5/file.rs`), writes each one's Zarr data type,
   codecs, fill value and dimension names, reads a masked chunk's Adler-32
   (`read_skipped`) and the strings of the presented datasets, and describes
   their storage whatever the room, other objects only while room lasts
-  ([hdf5.md §7.3](../../spec/zarrify/hdf5.md#73-the-ir-mirror)). So which
+  ([hdf5.md §7.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/hdf5.md#73-the-ir-mirror)). So which
   elements are in the IR depends on the output.
 - **Nothing vouches for a store a caller builds.** `ReferenceStore(mapping,
   sources)` checks source indexes and key types, not that a range lies
@@ -175,7 +175,7 @@ elements.
 
 A profile's document specifies each structure's syntax: the IR element, its
 type, and so its typed value, `ir.value(i)` (the **source model**,
-[conventions §8](../../spec/conventions.md#8-the-ir-mirror)). For some
+[conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)). For some
 structures it also specifies their meaning. That gives each structure one of
 two kinds:
 
@@ -233,7 +233,7 @@ in the profile's document beside the rules that interpret them, with a JSON
 Schema in `spec/zarrify/<format>/description.json`, versioned with the
 profile's source model (which today shares one version with its
 convention). It names a structure by its IR path where it has one
-([tiff.md §5.1](../../spec/zarrify/tiff.md#51-elements)), and gives its
+([TIFF's source model](../source-models/tiff.md#elements)), and gives its
 extent where it may lie past the room. Where a known structure is large,
 such as an HDF5 dataset's chunk index, the parser walks and checks it as
 today, under the budgets of [hdf5.md §8.3](../../spec/zarrify/hdf5.md#83-checks),
@@ -368,7 +368,7 @@ transport open for the reads below until it is closed. `parsed.sources`
 lists every source the run opened, the siblings it found among them with
 their sizes. A file read as a store (VSI, NRRD, an HDF5 file with external
 storage) gives the multi-source IR of
-[conventions §8.9](../../spec/conventions.md#89-stores), and so does a store
+[conventions §8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores), and so does a store
 input, through `StoreRun.finish`. `read` raises `Rejected` for the parser's
 own checks ([The description](#the-description)), and, once a format's plan
 has landed and its IR no longer depends on the output, for the rows budget;
@@ -772,7 +772,7 @@ It needs no plan: writing a TIFF file is its own output's format, so encoding
 IFDs is the caller's code, not a restated rule of refkv's. For each page it
 walks the IFD's entries, a tag's repeats (`tags/<tag>~<k>`) included but for
 the tags it rewrites or leaves out, of which only the first entry counts
-([tiff.md §5.1](../../spec/zarrify/tiff.md#51-elements)), taking each
+([TIFF's source model](../source-models/tiff.md#elements)), taking each
 entry's tag, type and count from `ir.value` (a tag's first entry is the one
 [tiff.md §2](../../spec/zarrify/tiff.md#2-the-source) reads). Most tags are of unknown meaning
 to it and are copied uninterpreted, their values' bytes from `parsed.bytes`
@@ -782,7 +782,7 @@ run of strips (`concat(..., merge=True)`), as the example's is. The strip and
 tile tables (273, 279, 324, 325), which it rewrites, are known, so it takes
 them from the description once TIFF's lands, and from `ir.value` of
 `…/tags/273/value` and the others until then (tiff.md
-[§5.3](../../spec/zarrify/tiff.md#53-values) keeps the tables whole). It
+[TIFF's source model](../source-models/tiff.md#values) keeps the tables whole). It
 builds each strip's `Ref` from the tables, its offset and byte count checked
 against the file's size (`parsed.sources[0].size`), not from the IR's
 `strips/<j>` elements, which exist only for a strip of nonzero length within
@@ -790,7 +790,7 @@ the file. It leaves out what points elsewhere in the old file: SubIFDs,
 Exif, GPS and Interoperability IFDs, free space, the GlobalParametersIFD
 (330, 34665, 34853, 40965, 288, 289, 400), and every entry of field type IFD
 or IFD8 (13, 18), that is, every tag with an `ifd_<tag>` child in the IR
-([tiff.md §5.2](../../spec/zarrify/tiff.md#52-which-ifds)); and entries whose value's size cannot be told (a field type
+([TIFF's source model](../source-models/tiff.md#which-ifds)); and entries whose value's size cannot be told (a field type
 the model does not know) or that lie outside the file. It refuses an
 old-style JPEG's offset (513), a BigTIFF or mixed byte orders
 (`header/magic`, `header/byte_order`), a page without strips or tiles, a
@@ -901,7 +901,7 @@ them, and a Python projection is the test of the tools, not a replacement.
   the plan, with the checks and reads that go with them; the
   Rust projections' one batch of reads into the plan's rounds; the IR
   mirror's rows budget into `read`; TIFF's `ome/planes/<p>` aliases
-  ([tiff.md §5.1](../../spec/zarrify/tiff.md#51-elements)), which record the
+  ([TIFF's source model](../source-models/tiff.md#elements)), which record the
   plane mapping, out of the IR into the plan.
 - **Rewritten**: the `ome-zarr-06`, `tiff-pages`, `hdf5-rechunk` and
   `xarray-v2` examples, over the tools; `ome-zarr-06` moves off `project`

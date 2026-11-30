@@ -49,6 +49,14 @@ The IR's elements become values through the `Parsed`:
 A structure refkv's model of the format does not interpret is still an element, whose typed value
 (`p.ir.value(i)`) and bytes a caller decodes itself.
 
+`refkv.build.read_source(archive)` reads again the source an archive refkv wrote was made from,
+and returns its `Parsed`: an archive holds what its convention presents and references the
+source's bytes ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), so anything else
+(an unpresented TIFF tag, a DICOM attribute too large for the root) is read from the source this
+way. It finds the file where the archive's `refkv_source/file` references it, or the store at the
+root's `source.url`, each resolved against the archive's own place, and raises
+`refkv.errors.ResolutionError` when a file's size is no longer the one the root records.
+
 ## Values
 
 A value is a sequence of parts, each naming what it reads, so that the source table is numbered
@@ -180,12 +188,12 @@ call, so that a caller's output can keep any piece of refkv's convention without
 | `grid(span, shape, item_size, limit=)` | contiguous values cut into chunks as [conventions §7](../spec/conventions.md#7-source-values-as-arrays) cuts them: the chunk shape, and each chunk's range of `span`, an edge chunk padded with `Zeros`, or a `Copy` where the padded reference would not fit |
 | `filled(value)` | a value with a `Copy` as its bytes, read through the input; any other value as it is |
 | `gzip_member(stream, crc32=, size=)` | a raw deflate stream (a ZIP member's) framed as the gzip member the `gzip` codec reads, the stream referenced where it lies |
-| `mirror(parsed)` | the IR mirror's entries under `refkv_source` ([conventions §8](../spec/conventions.md#8-the-ir-mirror)), with their placement: the table, the view, and the keys a store's or an archive's listing ignored, which the convention records there. A store's objects under `refkv_source/objects` are its projection's to write |
+| `source(parsed)` | the references to the input's bytes under `refkv_source` ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), with their placement: a file's at `refkv_source/file`; a store's (or a file read as one's) objects that are not empty under `refkv_source/objects/`, and `refkv_source/zarr.json` with the keys of its empty objects and those its listing ignored, when there are any. refkv's own output leaves out the objects its other entries reference whole (a store's chunk objects), and an output that keeps those references may too |
 | the routines of a format's convention | each format's routines are a module of `refkv.build.routines` named for the format, or for the convention formats share (`refkv.build.routines.hdf5` has `hdf5_hierarchy` and the class it returns, `Hdf5Hierarchy`; `refkv.build.routines.ome` has `ome_image`, the OME-Zarr image of an input of the TIFF family or IMS), whose docstrings say what they give, each made from the parser's description by the function refkv's own projection calls. `refkv.build` exports them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through `refkv.build` they are found at run time |
 | `declaration(parsed, path, own=, attributes=, url=)` | a node's attributes with refkv's convention declared ([conventions §2](../spec/conventions.md#2-attributes)): at the root, the profile, its version and the source, by `url` (the input's by default) |
 
 ```python
-from refkv.build import Array, Written, declaration, filled, grid, mirror, read, seal
+from refkv.build import Array, Written, declaration, filled, grid, read, seal, source
 from refkv.zarrify.layouts.hierarchy import group
 
 with read("volume.npy") as p:
@@ -195,18 +203,18 @@ with read("volume.npy") as p:
                   {coords: filled(v) for coords, v in chunks.items()})
     out = Written({"zarr.json": group(declaration(p, own=p.description["own"]))})
     out |= array.entries(to="array")
-    out |= mirror(p)
+    out |= source(p)
     store = seal(out, [p])
 ```
 
 A declaration is a claim: an output that keeps it says its subtree follows refkv's convention.
-`seal` does not check that; `refkv.zarrify.layouts.hierarchy.check` does, against the IR mirror
-(`mirror`) and against refkv's own outputs the caller gives it as `bases`: it never runs refkv's
+`seal` does not check that; `refkv.zarrify.layouts.hierarchy.check` does, against the input's
+references to its bytes (`source`) and against refkv's own outputs the caller gives it as `bases`: it never runs refkv's
 projection itself.
 
 `python/tests/test_rebuild_npy.py` is the test of these tools: a NumPy projection written with
 them, and with `npy_array_type` and `gzip_codecs`, writes what `zarrify` writes for every NumPy
-fixture, with the same source table, IR mirror, declarations and placement, and without ever
+fixture, with the same source table, references to the source's bytes, declarations and placement, and without ever
 asking for refkv's own output.
 
 ## A TIFF made of several

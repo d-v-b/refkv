@@ -1,7 +1,7 @@
 {
   "source_model": "netcdf3",
   "version": 1,
-  "about": "The source model of a netCDF3 file (spec/zarrify/netcdf3.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#63-the-ir-mirror>): the elements a parser emits, and the bounds of what it reads (§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#74-checks>). The checks are the reader's (`netcdf3/mod.rs`), in the profile's order; projections read a valid IR and check nothing.",
+  "about": "The source model of a netCDF3 file (design/source-models/netcdf3.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/netcdf3.md>): the elements a parser emits, and the bounds of what it reads (§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#74-checks>). The checks are the reader's (`netcdf3/mod.rs`), in the profile's order; projections read a valid IR and check nothing.",
   "limits": {
     "first_read": 65536,
     "header_bytes": 67108864

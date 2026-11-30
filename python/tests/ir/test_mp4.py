@@ -1,5 +1,5 @@
 """The MP4 IR: the Rust parser and its schema, the projection (spec/zarrify/mp4.md) and the
-`refkv.stream` codec against ffmpeg's decoding of every synthetic file, the mirror's rebuild, the
+`refkv.stream` codec against ffmpeg's decoding of every synthetic file, the references to the file, the
 tracks the profile does not zarrify, and the inputs it rejects. MP4 has no frozen Python
 reference: ffmpeg's demuxer and decoders (through PyAV), which read the file's tables
 themselves, are the reader it is compared with."""
@@ -33,7 +33,7 @@ SHIFTED = {"mp4_frag_dash.mp4"}
 
 def zarrified(path, tmp_path, chunk_frames=None):
     """(the output, the hierarchy's root group), with at most `chunk_frames` frames a chunk (None: the
-    profile's 256); the archive rebuilds the file (ir_helpers.zarrified)."""
+    profile's 256); the IR covers the file, which the output references whole (ir_helpers.zarrified)."""
     out, root, _ir = shared_zarrified(path, tmp_path, "mp4", chunking=_core.Chunking(chunk_frames=chunk_frames))
     return out, root
 
@@ -92,7 +92,7 @@ def test_tracks_are_ffmpegs_decoding(path, chunk_frames, tmp_path):
     track's Y, U and V planes and its presentation times, an audio track's samples (spec/zarrify/mp4.md
     §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#4-the-layout>), with chunks of
     the profile's size and of 7 frames (so that every track has several chunks, each with its
-    lead-in); the file is rebuilt from the mirror."""
+    lead-in); the output references the file whole."""
     out, root = zarrified(path, tmp_path, chunk_frames)
     tracks = [mapping(t) for t in sequence(at(root.attrs, "refkv_zarrified", "mp4", "tracks"))]
     assert set(root.attrs) == {"zarr_conventions", "refkv_zarrified"}

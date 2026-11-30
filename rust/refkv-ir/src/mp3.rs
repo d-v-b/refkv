@@ -1,7 +1,7 @@
 //! A sans-IO parser of MP3 files (MPEG-1, MPEG-2 and MPEG-2.5 Layer III audio) into the IR
 //! (spec/zarrify/mp3.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#8-mp3-profile>, and the
-//! source model of §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#53-elements>).
+//! source model of design/source-models/mp3.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>).
 //!
 //! One round: the whole file (an MP3 has no index; each frame's header gives the next). The
 //! schema (`schema/mp3.json`) holds every check, in the profile's order. The IR is the ID3v2
@@ -9,6 +9,8 @@
 //! stream starts with one), the audio frames (a `data` element each, under `frames`), the ID3v1
 //! tag (one record value) and the APE tag (one opaque value) at the end, and gaps for the bytes
 //! that are none of these.
+
+use crate::error::Error;
 
 use crate::expr::V;
 use crate::fed::{Fed, Word};
@@ -239,8 +241,8 @@ pub fn id3v1_json(b: &[u8]) -> J {
     })
 }
 
-/// The ID3v1 tag as one record type (conventions §8.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>).
+/// The ID3v1 tag as one record type (design/IR.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#3-types>).
 pub const ID3V1_TYPE: &str = "{tag:ascii[3],title:cstr[30],artist:cstr[30],album:cstr[30],year:ascii[4],comment:cstr[30],genre:u1}";
 /// An ID3v2 tag's 10-byte header as one record type.
 pub const ID3V2_HEADER_TYPE: &str = "{id:ascii[3],version:u1[2],flags:u1,size:u1[4]}";
@@ -270,7 +272,7 @@ impl Mp3 {
         self.fed.feed(offset, data);
     }
 
-    pub fn step(&mut self) -> Result<Step, String> {
+    pub fn step(&mut self) -> crate::error::Res<Step> {
         match self.phase {
             Phase::Start => {
                 self.phase = Phase::Scan;
@@ -290,7 +292,7 @@ impl Mp3 {
     /// tags, the trailing tags, then the frames between them, and the elements of each.
     fn scan(&mut self) -> Res<()> {
         let n = self.size;
-        let d = self.fed.get(0, n).ok_or("internal: the file was not read")?.to_vec();
+        let d = self.fed.get(0, n).ok_or_else(|| Error::internal("the file was not read"))?.to_vec();
         self.fed.clear();
         self.rules.check("file", rules::env([("size", num(n as f64))]))?;
         // the ID3v2 tags at the front
@@ -396,7 +398,7 @@ impl Mp3 {
             chained = false;
         }
         self.rules.check("audio", rules::env([("frames", num(frames.len() as f64)), ("free", free.map_or(V::Absent, |o| num(o as f64)))]))?;
-        let s = stream.ok_or("internal: no stream")?;
+        let s = stream.ok_or_else(|| Error::internal("no stream"))?;
         // the elements, in the file's order
         let (info_json, info_element) = match info {
             Some((o, h)) => {
@@ -410,7 +412,7 @@ impl Mp3 {
         let span = last.0 + last.1.length() - first_o;
         let frames_struct = self.ir.struct_(0, "frames", NO_INDEX, 0, Some((first_o, span)))?;
         // no data type: what a decoder makes of the samples is an output's decision (conventions
-        // §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let form = json!({
             "geometry": {"samples": s.samples(), "channels": s.channels()},
             "codec": {"name": "mp3", "version": VERSIONS[s.version as usize], "sample_rate": s.rate()},
@@ -459,7 +461,7 @@ impl Mp3 {
         Ok(())
     }
 
-    pub fn finish(self) -> Result<(Ir, J), String> {
+    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
         sans::finish(self.phase == Phase::Done, self.ir, self.facts)
     }
 }
@@ -481,7 +483,7 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> Result<crate::out::Out, String> {
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::mp3::project(ir, description, url, copied, chunking)
     }
 }

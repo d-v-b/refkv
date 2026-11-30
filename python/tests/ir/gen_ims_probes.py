@@ -1,5 +1,5 @@
-"""Hostile IMS probes for the IR (spec/zarrify/ims.md §5.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#53-the-walk>): amplification
+"""Hostile IMS probes for the IR (design/source-models/ims.md
+<https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk>): amplification
 through hard links, loops in B-trees and object headers, deep and wide groups. Each is a
 synthetic Imaris file (fixtures/generators/ims/write_fixtures.py), some patched after h5py
 wrote them.

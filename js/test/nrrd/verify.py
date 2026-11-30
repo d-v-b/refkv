@@ -11,9 +11,8 @@ scales and translation (§4.3
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#43-scales-units-and-position>).
 Every field and key/value pair pynrrd reads must be on the root, the same text or the same
 numbers (pynrrd strips a pair's spaces and leaves its escapes, which the NRRD format keeps and
-reads). Every file of the input must be rebuilt from the archive's IR mirror (the files are
-described in place, but a detached header's, which is held: spec/zarrify/nrrd.md §5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#52-the-ir-mirror>).
+reads). The archive must reference every file of the input whole, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `nrrd_reject_*` inputs must be rejected.
 
 Usage: uv run python js/test/nrrd/verify.py [<dir of NRRD inputs>]
@@ -26,7 +25,6 @@ import re
 import sys
 import tempfile
 import warnings
-import zipfile
 from pathlib import Path
 
 import nrrd
@@ -38,11 +36,10 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv import _core  # noqa: E402
 from refkv._narrow import JSON, at, mapping, ndarray, sequence, string  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, store_source_problems  # noqa: E402
 
 nrrd.reader.ALLOW_DUPLICATE_FIELD = True  # a repeated key, which NRRD allows (its last value counts)
 warnings.filterwarnings("ignore", "Duplicate header field")
@@ -193,21 +190,12 @@ def problems_of(path: Path, out: Path) -> list[str]:
     if got_tr != (None if translation is None else [translation[a] for a in names]):
         problems.append(f"translation {got_tr} != {translation}")
     problems += field_problems(header, dict(own))
-    # the rebuild: every file of the input from the mirror's table and its own bytes
-    with zipfile.ZipFile(out) as z:
-        keys = set(z.namelist())
-        rebuilt = _core.rebuild_store(lambda k: z.read(k) if k in keys else None)
-    detached = "data_file" in own
-    for key, size, held in rebuilt:
-        f = path.parent / key
-        held_header = detached and key == path.name  # a detached header's file, which no chunk references
-        if not f.is_file() or f.stat().st_size != size:
-            problems.append(f"{key}: not a {size}-byte file of the input")
-        elif held_header and held != f.read_bytes():
-            problems.append(f"{key}: the detached header is not held, byte for byte")
-        elif not held_header and held is not None:
-            problems.append(f"{key}: not described in place")
-    return problems
+    # every file of the input referenced whole: the header's, and a detached header's data file
+    files = {path.name: path}
+    if "data_file" in own:
+        key = string(own["data_file"])
+        files[key] = path.parent / key
+    return problems + store_source_problems(out, files)
 
 
 def main(fixtures: Path) -> int:

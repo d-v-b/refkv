@@ -1,16 +1,17 @@
 //! The NRRD parser (src/nrrd.rs; spec/zarrify/nrrd.md): every input it accepts is a valid store
 //! IR whose objects (the header file and a detached header's data file, described in place)
-//! rebuild from their leaves, whose mirror is canonical and whose view is the one it rebuilds;
-//! its arrays are laid out as the convention says (the values are checked against pynrrd by
+//! rebuild from their leaves, and whose output references the source's bytes; its arrays are laid out as the convention says (the values are checked against pynrrd by
 //! python/tests/ir/test_nrrd.py and js/test/nrrd/verify.py); and one test per rejected fixture
 //! (each the role the schema names), the run driven as a host drives it, its probe answered from
 //! the fixture directory.
 
+mod common;
+
+use common::kept;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_ir::check;
 use refkv_ir::ir::{Ir, OBJECT};
-use refkv_ir::mirror::{canonical_problem, load, table_from_out, view_problem};
 use refkv_ir::out::{Out, Part};
 use refkv_ir::run::Format;
 use refkv_ir::store::{StoreFormat, StoreRun};
@@ -25,12 +26,12 @@ fn fixtures() -> PathBuf {
 
 /// Runs the NRRD store format on the header file `key` of `files` (by key), probing for a data
 /// file among them: (the output, the IR, the files the run made objects), or the rejection.
-fn run_files(key: &str, files: BTreeMap<String, Vec<u8>>) -> Result<Ran, String> {
+fn run_files(key: &str, files: BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<Ran> {
     run_with_facts(key, files).map(|r| r.0)
 }
 
 /// As `run_files`, with the facts the parser gave its projection.
-fn run_with_facts(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> Result<(Ran, J), String> {
+fn run_with_facts(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<(Ran, J)> {
     let mut run = StoreRun::new(StoreFormat::Nrrd, vec![(key.to_string(), files[key].len() as u64)], 4)?;
     while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {
@@ -45,14 +46,14 @@ fn run_with_facts(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> Result<(Ra
         }
     }
     let (ir, facts, stats, read) = run.finish()?;
-    let out = refkv_ir::store::store_output(StoreFormat::Nrrd, &ir, &facts, stats, &read, "https://example.org/nrrd/", true, false)?;
+    let out = refkv_ir::store::store_output(StoreFormat::Nrrd, &ir, &facts, stats, &read, "https://example.org/nrrd/", false)?;
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
     files.retain(|k, _| objects.contains(k));
     Ok(((out, ir, files), facts))
 }
 
 /// Runs the fixture at `path`, its directory's files beside it.
-fn run(path: &Path) -> Result<Ran, String> {
+fn run(path: &Path) -> refkv_ir::error::Res<Ran> {
     run_files(path.file_name().unwrap().to_str().unwrap(), beside(path))
 }
 
@@ -84,14 +85,14 @@ fn doc(out: &Out, k: &str) -> J {
 }
 
 /// Every object the chunks reference is described in place, and a detached header's file is held
-/// (no chunk references it); the leaves rebuild every file from its own bytes, the mirror is
-/// canonical and its view is the one the table and the files give, every reference lies within a
-/// file of the input, and every file but a held one is a source of the output.
+/// (no chunk references it); the leaves rebuild every file from its own bytes, the output
+/// references the source's bytes, and every reference lies within a file of the input.
 fn check_input(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &Ir) {
     check::check(ir).unwrap_or_else(|m| panic!("{path:?}: {m}"));
     let src = ir.sources();
     assert_eq!(src.objects.len(), files.len(), "{path:?}");
-    let referenced: std::collections::HashSet<&str> = out.refs.iter().flat_map(|r| &r.1)
+    // the chunks' references: those outside `refkv_source`
+    let referenced: std::collections::HashSet<&str> = out.refs.iter().filter(|r| !r.0.starts_with("refkv_source/")).flat_map(|r| &r.1)
         .filter_map(|p| if let Part::Obj(k, _, _) = p { Some(k.as_str()) } else { None }).collect();
     // the header file is the one the root names; it is held when the header is detached
     let root = doc(out, "zarr.json");
@@ -119,19 +120,7 @@ fn check_input(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &I
     for (k, b) in files {
         assert!(rebuilt.get(k).is_some_and(|r| r == b), "{path:?}: {k} is not rebuilt");
     }
-    let get = entry(out);
-    let back = load(&table_from_out(out).unwrap(), &mut |_, _| Err("no source".into())).unwrap_or_else(|e| panic!("{path:?}: {e}"));
-    assert_eq!(back.len(), ir.len(), "{path:?}");
-    let bsrc = back.sources();
-    let mut read = |v: u64, n: u64| -> Result<Vec<u8>, String> {
-        let (o, base) = bsrc.at(&back, v).ok_or("no object at that virtual offset")?;
-        let x = (v - base) as usize;
-        let b = &files[&back.key(o)];
-        b.get(x..x + n as usize).map(|s| s.to_vec()).ok_or_else(|| format!("[{x}, {}) runs past {:?}", x + n as usize, back.key(o)))
-    };
-    assert_eq!(canonical_problem(&get, &mut read), None, "{path:?}");
-    let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-    assert_eq!(view_problem(&keys, &get, &mut read), None, "{path:?}");
+    common::assert_source_referenced(out, ir, "nrrd");
     for (k, parts) in &out.refs {
         for p in parts {
             if let Part::Obj(key, o, n) = p {
@@ -143,7 +132,7 @@ fn check_input(path: &Path, files: &BTreeMap<String, Vec<u8>>, out: &Out, ir: &I
 }
 
 #[test]
-fn accepted_inputs_are_valid_store_irs_whose_mirrors_rebuild_their_files() {
+fn accepted_inputs_are_valid_store_irs_whose_leaves_rebuild_their_files() {
     let mut n = 0;
     for e in std::fs::read_dir(fixtures()).unwrap() {
         let path = e.unwrap().path();
@@ -164,7 +153,7 @@ fn accepted_inputs_are_valid_store_irs_whose_mirrors_rebuild_their_files() {
 /// translation the origin, the units the space units; the root keeps every field.
 #[test]
 fn an_axis_aligned_orientation_places_the_image() {
-    let (out, ir, _) = run(&fixtures().join("nrrd_space_lps_aligned.nrrd")).unwrap();
+    let (out, ir, files) = run(&fixtures().join("nrrd_space_lps_aligned.nrrd")).unwrap();
     let root = doc(&out, "zarr.json");
     let ms = &root["attributes"]["ome"]["multiscales"][0];
     assert_eq!(ms["datasets"][0]["coordinateTransformations"], json!([
@@ -181,9 +170,11 @@ fn an_axis_aligned_orientation_places_the_image() {
     assert_eq!(own["byte_order"], "little");
     let a = doc(&out, "0/zarr.json");
     assert_eq!(a["codecs"], json!([{"name": "bytes", "configuration": {"endian": "little"}}]));
-    // one chunk, the data's 240 bytes after the header
+    // one chunk, the data's 240 bytes after the header, and the whole file, which no chunk is
     let header = 241;
-    assert_eq!(out.refs, vec![("0/c/0/0/0".to_string(), vec![Part::Obj("nrrd_space_lps_aligned.nrrd".into(), header, 240)])]);
+    let size = files["nrrd_space_lps_aligned.nrrd"].len() as u64;
+    assert_eq!(out.refs, vec![("0/c/0/0/0".to_string(), vec![Part::Obj("nrrd_space_lps_aligned.nrrd".into(), header, 240)]),
+        kept("nrrd_space_lps_aligned.nrrd", size)]);
     assert_eq!(ir.len(), 15);
 }
 
@@ -210,9 +201,10 @@ fn a_gzip_stream_is_one_chunk_of_the_whole_array() {
     assert_eq!(a["codecs"], json!([{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "gzip", "configuration": {"level": 1}}]));
     let size = files["nrrd_gzip_3d.nrrd"].len() as u64;
     match out.refs.as_slice() {
-        [(k, parts)] => {
+        [(k, parts), whole] => {
             assert_eq!(k, "0/c/0/0/0");
             assert!(matches!(parts.as_slice(), [Part::Obj(f, o, n)] if f == "nrrd_gzip_3d.nrrd" && o + n == size));
+            assert_eq!(whole, &kept("nrrd_gzip_3d.nrrd", size));
         }
         other => panic!("{other:?}"),
     }
@@ -229,7 +221,9 @@ fn a_detached_header_references_its_data_file() {
     assert_eq!(own["data_file"], key);
     assert_eq!(own["encoding"], "gzip");
     let size = files[key].len() as u64;
-    assert_eq!(out.refs, vec![("0/c/0/0/0".to_string(), vec![Part::Obj(key.into(), 8, size - 8)])]);
+    let header = files["nrrd_detached_gzip.nhdr"].len() as u64;
+    assert_eq!(out.refs, vec![("0/c/0/0/0".to_string(), vec![Part::Obj(key.into(), 8, size - 8)]),
+        kept("nrrd_detached_gzip.nhdr", header), kept(key, size)]);
 }
 
 /// A color axis stored innermost is the channel axis, put first by `transpose`, with the colors
@@ -299,7 +293,7 @@ fn about_names_no_field_type_encoding_or_space() {
         (kinds.as_str(), "the kinds field \"domain about\" is not NRRD kinds"),
     ];
     for (lines, message) in cases {
-        assert_eq!(run_files("a.nrrd", input(lines)).err().as_deref(), Some(message), "{lines}");
+        assert_eq!(run_files("a.nrrd", input(lines)).err().map(String::from).as_deref(), Some(message), "{lines}");
     }
     assert!(run_files("a.nrrd", input(fields)).is_ok());
 }
@@ -322,7 +316,7 @@ fn a_long_detached_header_is_held() {
         check_input(Path::new("h.nhdr"), &files, &out, &ir);
         let h = ir.sources().objects.iter().copied().find(|&o| ir.key(o) == "h.nhdr").unwrap();
         assert!(!ir.in_place(h));
-        assert_eq!(out.refs, vec![("0/c/0/0".to_string(), vec![Part::Obj("d.raw".into(), 0, 6)])]);
+        assert_eq!(out.refs, vec![("0/c/0/0".to_string(), vec![Part::Obj("d.raw".into(), 0, 6)]), kept("h.nhdr", size)]);
         let read = out.summary["reads"]["bytes"].as_u64().unwrap();
         assert_eq!(read > size + 6, rereads, "{read} bytes read of the {size}-byte header and the data");
     }
@@ -336,7 +330,7 @@ fn a_header_longer_than_16_mib_without_a_blank_line_is_rejected() {
     }
     b.extend_from_slice(b"\n");
     let files = BTreeMap::from([("big.nrrd".to_string(), b)]);
-    assert_eq!(run_files("big.nrrd", files).err().as_deref(), Some("no blank line ends the NRRD header within its first 16777216 bytes"));
+    assert_eq!(run_files("big.nrrd", files).err().map(String::from).as_deref(), Some("no blank line ends the NRRD header within its first 16777216 bytes"));
 }
 
 #[test]
@@ -350,13 +344,13 @@ fn sniff_finds_a_nrrd_header() {
 #[test]
 fn a_nrrd_file_run_is_refused() {
     let data = std::fs::read(fixtures().join("nrrd_raw_uint8_2d.nrrd")).unwrap();
-    assert_eq!(refkv_ir::run::run_bytes(Format::Nrrd, &data).err().as_deref(), Some("a NRRD file is zarrified as a store run, with its data file"));
+    assert_eq!(refkv_ir::run::run_bytes(Format::Nrrd, &data).err().map(String::from).as_deref(), Some("a NRRD file is zarrified as a store run, with its data file"));
 }
 
 #[test]
 fn a_listing_of_more_than_the_header_file_is_refused() {
     let r = StoreRun::new(StoreFormat::Nrrd, vec![("a.nhdr".into(), 100), ("a.raw".into(), 100)], 1);
-    assert!(r.err().unwrap().starts_with("a NRRD run starts from the header file alone"));
+    assert!(r.err().unwrap().to_string().starts_with("a NRRD run starts from the header file alone"));
 }
 
 macro_rules! reject {
@@ -364,7 +358,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             match run(&fixtures().join($file)) {
-                Err(m) => assert!(m.starts_with($msg), "{m}"),
+                Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $file),
             }
         }

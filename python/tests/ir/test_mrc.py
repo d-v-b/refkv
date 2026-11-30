@@ -1,5 +1,5 @@
 """The MRC IR: the Rust parser and its schema, the image projection (spec/zarrify/mrc.md)
-against mrcfile's reading of every synthetic file, the mirror's rebuild, the inputs the
+against mrcfile's reading of every synthetic file, the references to the file, the inputs the
 profile rejects, and the edge chunks it copies. MRC has no frozen Python reference: mrcfile
 is the independent reader."""
 
@@ -112,17 +112,17 @@ def position(header):
 
 
 def zarrified(path, tmp_path, chunking=None):
-    """(the output, the hierarchy's root group), cut as `chunking` says; the archive rebuilds the
-    file (ir_helpers.zarrified)."""
+    """(the output, the hierarchy's root group), cut as `chunking` says; the IR covers the file,
+    which the output references whole (ir_helpers.zarrified)."""
     out, root, _ = shared_zarrified(path, tmp_path, "mrc", chunking=chunking)
     return out, root
 
 @pytest.mark.parametrize("path", [p for p in MRCS if not p.name.startswith("mrc_reject")], ids=lambda p: p.name)
-def test_matches_mrcfile_and_rebuilds(path, tmp_path):
+def test_matches_mrcfile(path, tmp_path):
     """The array is mrcfile's data (for a mode mrcfile does not read, the file's bytes), in its
     shape and type; every header field is mrcfile's reading of it (spec/zarrify/mrc.md §5.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#51-the-root>); the file is
-    rebuilt from the mirror."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#51-the-root>); the output
+    references the file whole."""
     header, want = load(path)
     out, root = zarrified(path, tmp_path)
     arr = root.get_array("0")

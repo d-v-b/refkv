@@ -24,6 +24,10 @@ where installed:
    references, and the tail. Each is compared with the file's bytes.
 4. Every `czi_reject_*` file is rejected.
 
+The checks run on the frozen reference's archive of the file; the archive written must hold the
+same hierarchy outside `refkv_source`, and reference the whole file there, byte for byte
+(spec/zarrify.md §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
+
 Usage: uv run python js/test/czi/verify.py [--impl py|web] [--only <substring>] [--big]
   --big also checks the row-band file written by write_fixtures.py --big.
 """
@@ -60,10 +64,7 @@ from refkv._narrow import at, integer, mapping, ndarray, sequence  # noqa: E402
 from refkv.pb import Concat, Range  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES  # noqa: E402
-
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import is_mirror, mirror_problems  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, source_problems  # noqa: E402
 
 zarr.config.set({"array.rectilinear_chunks": True})
 LETTERS = "XYZCTRSIHVBM"
@@ -83,15 +84,15 @@ def run(impl: str, url: str, out: Path) -> subprocess.CompletedProcess:
     return subprocess.run([*cmd, url, str(out)], capture_output=True, text=True, cwd=ROOT, check=False)
 
 
-def mirror_check(path: Path, url: str, out: Path) -> list[str]:
-    """An archive of the IR, whose refkv_source is its mirror: the checks below run on the
-    frozen reference's archive of the same file (which keeps its revision's names,
+def reference_check(path: Path, url: str, out: Path) -> list[str]:
+    """An archive of the IR, whose refkv_source references the file's bytes: the checks below
+    run on the frozen reference's archive of the same file (which keeps its revision's names,
     vzip_source and vzip_virtualized, as they read), the IR's hierarchy must equal that
     one outside the source metadata node (the reference read with the current names, at
-    the current revision: compare.py's `at_revision`), and the mirror must rebuild the
-    source byte for byte."""
+    the current revision: compare.py's `at_revision`), and the archive must reference the
+    whole file, byte for byte."""
     sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
-    # compare puts the frozen reference's paths on sys.path: imported only for a mirror
+    # compare puts the frozen reference's paths on sys.path: imported only here
     from compare import at_revision, differences, from_vzip, without_source  # noqa: PLC0415 (it edits sys.path)
 
     ref = out.with_suffix(".ref.vzip")
@@ -100,7 +101,7 @@ def mirror_check(path: Path, url: str, out: Path) -> list[str]:
         return [f"the reference failed: {(p.stderr or p.stdout)[-200:]}"]
     problems = [f"differs from the reference: {d}" for d in
                 differences(without_source(at_revision(from_vzip(ref))), without_source(from_vzip(out)))]
-    problems += mirror_problems(out, path)
+    problems += source_problems(out, path)
     ar = Archive(ref)
     problems += check_file(path, ar)
     return problems
@@ -642,12 +643,8 @@ def main(argv: list[str]) -> int:
             failures += 1
             print(f"{path.name:44s} FAILED: {(p.stderr or p.stdout).strip()[-300:]}")
             continue
-        if is_mirror(out):
-            problems = mirror_check(path, server.base + path.name, out)
-            ar = Archive(out.with_suffix(".ref.vzip"))
-        else:
-            ar = Archive(out)
-            problems = check_file(path, ar)
+        problems = reference_check(path, server.base + path.name, out)
+        ar = Archive(out.with_suffix(".ref.vzip"))
         libczi, checked = check_libczi(path, ar)
         problems += libczi
         failures += bool(problems)

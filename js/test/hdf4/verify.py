@@ -6,8 +6,8 @@ https://github.com/HDFGroup/hdf4), is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every dataset the SD interface lists
 must be presented with the values, shape, dimension names and attributes pyhdf reads, or listed with
 a reason (python/tests/ir/hdf4_oracle.py; of the fixtures, the reasons their generator plants), and
-the file must be rebuilt byte for byte from the archive's IR mirror (refkv_source,
-spec/zarrify/hdf4.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#83-the-ir-mirror>).
+the archive must reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `hdf4_reject_*` files must be rejected. A note gives what a corpus file leaves out, by reason.
 
 Usage: uv run python js/test/hdf4/verify.py [<dir of .hdf files>]
@@ -29,8 +29,7 @@ from hdf4_oracle import UNPRESENTED, nodes, own, problems  # noqa: E402
 import refkv.zarr  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 
 def problems_of(path: Path, out: Path, corpus: bool) -> tuple[list[str], str]:
@@ -39,7 +38,7 @@ def problems_of(path: Path, out: Path, corpus: bool) -> tuple[list[str], str]:
     left = Counter(u["reason"] for _, n in nodes(root) for u in own(n).get("unpresented", []))
     arrays = sum(isinstance(n, zarr.Array) for _, n in nodes(root))
     note = f"{arrays} arrays" + (f", not presented: {dict(sorted(left.items()))}" if left else "")
-    return found + mirror_problems(out, path), note
+    return found + source_problems(out, path), note
 
 
 def main(directory: Path, corpus: bool) -> int:

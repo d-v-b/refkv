@@ -1,4 +1,4 @@
-"""python -m refkv.ir <url or path> <out.vzip> [--url <source url>] [--no-mirror]
+"""python -m refkv.ir <url or path> <out.vzip> [--url <source url>]
 [--allow-private-hosts] [--format vzip|phkv]: as python -m refkv.zarrify, through the IR (exit status 3
 when rejected, 2 on a usage error). Every format reads through the read planner, under the reader
 policy (spec/refkv.md §6.7
@@ -13,7 +13,7 @@ from refkv.errors import Rejected, ResolutionError
 from refkv.ir import zarrify
 from refkv.policy import Policy
 
-USAGE = ("usage: python -m refkv.ir <url or path> <out.vzip> [--url <source url>] [--no-mirror]"
+USAGE = ("usage: python -m refkv.ir <url or path> <out.vzip> [--url <source url>]"
          " [--allow-private-hosts] [--format vzip|phkv]")
 
 
@@ -22,9 +22,9 @@ def main(argv: list[str]) -> int:
     if "-h" in args or "--help" in args:
         print(USAGE)
         return 0
-    url, mirror = None, "--no-mirror" not in args
+    url = None
     policy = Policy(allow_private_hosts="--allow-private-hosts" in args)
-    args = [a for a in args if a not in ("--no-mirror", "--planner", "--allow-private-hosts")]
+    args = [a for a in args if a not in ("--planner", "--allow-private-hosts")]
     if "--url" in args:
         i = args.index("--url")
         url = args[i + 1]
@@ -41,7 +41,7 @@ def main(argv: list[str]) -> int:
         print(USAGE, file=sys.stderr)
         return 2
     try:
-        fmt, out, ir = zarrify(args[0], url, mirror, policy)
+        fmt, out, ir = zarrify(args[0], url, policy)
     except Rejected as e:
         print(f"rejected: {e}", file=sys.stderr)
         return 3

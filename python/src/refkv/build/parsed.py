@@ -19,20 +19,22 @@ import threading
 import warnings
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Self, TypeVar, cast, overload
 
 import refkv.zarrify as _zarrify  # its parse, read at call time: refkv.zarrify imports this module (a cycle)
 from refkv import Range, ReferenceStore, Source, _core, _sync
-from refkv.entries import MERGE_GAP
-from refkv.errors import NoIrError, RefkvError
-from refkv.host.urls import object_url
+from refkv import open as open_archive
+from refkv.entries import MERGE_GAP, SOURCE_FILE
+from refkv.errors import NoIrError, RefkvError, ResolutionError
+from refkv.host.urls import object_url, object_urls
 from refkv.ir import Ir, Kind
 from refkv.ir.output import Output, reading_own_files
 from refkv.ir.store import StoreIrOutput, StoreParse
 from refkv.policy import Policy
 from refkv.reader import Registry, Resolver
-from refkv.uri import path_reference
-from refkv.zarrify.common import PROFILES
+from refkv.uri import is_url, path_reference
+from refkv.uri import resolve as resolve_reference
+from refkv.zarrify.common import CONVENTION_KEY, PROFILES
 
 from .values import Part, Ref, Shared, Value
 
@@ -90,7 +92,7 @@ class Parsed:
         self.max_bytes = max_bytes
         self._read = 0  # bytes `bytes` has read from sources
         self._ir = Ir(run.ir)
-        self._mirrored = run.mirrored  # what makes the IR mirror, kept past `close`
+        self._source = run.source  # what makes the references to the source's bytes, kept past `close`
         # the input as its format's own class gives it (`_core.Run.view`), for its routines
         self._view: object | None = run.view
         self._description: dict[str, Any] = run.description
@@ -103,8 +105,9 @@ class Parsed:
         self.version: int = PROFILES[parse.fmt][1]
         if isinstance(run, StoreParse):  # every object the run listed, by key
             self._objects = sorted(run.sizes, key=lambda k: k.encode())
-            self.sources: tuple[Source, ...] = tuple(Source(url=object_url(run.url, k), size=run.sizes[k])
-                                                     for k in self._objects)
+            urls = object_urls(run.url, self._objects)
+            self.sources: tuple[Source, ...] = tuple(
+                Source(url=u, size=run.sizes[k]) for k, u in zip(self._objects, urls, strict=True))
         else:
             self._objects = []
             self.sources = (Source(url=run.url, size=run.size, etag=run.etag),)
@@ -251,7 +254,7 @@ class Parsed:
 
     def form(self, i: int, member: int | None = None) -> dict[str, Any] | None:
         """The form of element `i` (or of its data member `member`), parsed, or None (spec/conventions.md
-        §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)."""
+        design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)."""
         i = self._element(i)
         text = self._ir.form(i) if member is None else self._form_text(self._member(i, member)[2])
         return None if text is None else json.loads(text)
@@ -268,8 +271,8 @@ class Parsed:
 
     def source_of(self, i: int) -> int:
         """The index in `sources` of the source that holds element `i`'s bytes: 0 for a file IR, its
-        object's for a store IR (spec/conventions.md §8.9
-        <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>). ValueError for an
+        object's for a store IR (design/IR.md §4
+        <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). ValueError for an
         element of a store IR in no object (its root, say), or in an object the run did not list."""
         o = self._object(self._target(self._element(i)))
         if o is None:
@@ -319,7 +322,7 @@ class Parsed:
             return Value((Ref(self, source, start, length),))
         shared = self._ir.shared()
         parts: list[Part] = []
-        # the parts of spec/conventions.md §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>
+        # the parts of design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>
         for step in recipe:
             if step[0] == "src":
                 o, n = int(step[1]), step[2]
@@ -622,6 +625,54 @@ async def parsed_async(parse: _Parse, location: str, url: str | None, *, policy:
     except BaseException:
         parse.close()
         raise
+
+
+async def read_source_async(archive: str | os.PathLike[str], *, policy: Policy | None = None,
+                            registry: Registry | None = None, checksums: bool = False,
+                            max_bytes: int = MAX_BYTES, scope: Scope | None = None,
+                            chunking: _core.Chunking | None = None) -> Parsed:
+    """The source an archive refkv wrote was made from, read again as `read` reads it: for the
+    metadata its convention does not present, which the archive does not hold but references the
+    bytes of (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>). `archive`
+    is a vzip or phkv archive's path or URL (`refkv.open`'s). A file input is read where the
+    archive's `refkv_source/file` references it, its URL resolved against the archive's as a reader
+    resolves it; a store, or a file read as one, at the root's `source.url`, resolved so too. The
+    `Parsed` names the URL the root gives when that is absolute. Raises `ResolutionError` when the
+    file's size is not the one the root records (the file changed since the archive was made),
+    `ValueError` for an archive
+    whose root declares no refkv convention, and what `read` raises; `policy`, `registry`, `checksums`,
+    `max_bytes`, `scope` and `chunking` are `read`'s, and `policy` and `registry` open the archive
+    too."""
+    store = open_archive(os.fspath(archive), policy=policy or Policy(), registry=registry)
+    root = await store.get_async("zarr.json")
+    try:
+        prop = json.loads(root if root is not None else b"null")["attributes"][CONVENTION_KEY]
+        given, size = prop["source"]["url"], prop["source"].get("size")
+    except (TypeError, KeyError, ValueError):
+        raise ValueError(f"{os.fspath(archive)}: its root declares no refkv convention") from None
+    whole = await store.value_async(SOURCE_FILE)
+    sources = store.sources
+    if isinstance(whole, Range) and sources[whole.source].url is not None:
+        where = resolve_reference(store.url, cast("str", sources[whole.source].url))
+    else:
+        where = resolve_reference(store.url, given)
+    named = given if is_url(given) else None  # a relative URL names the file as read here
+    parsed = await read_async(where, named, policy=policy, registry=registry, checksums=checksums,
+                              max_bytes=max_bytes, scope=scope, chunking=chunking)
+    if size is not None and parsed.sources[0].size != size:
+        parsed.close()
+        raise ResolutionError(f"{where} is {parsed.sources[0].size} bytes, not the {size} the archive's root records: "
+                              "the file changed since the archive was made")
+    return parsed
+
+
+def read_source(archive: str | os.PathLike[str], *, policy: Policy | None = None, registry: Registry | None = None,
+                checksums: bool = False, max_bytes: int = MAX_BYTES, scope: Scope | None = None,
+                chunking: _core.Chunking | None = None) -> Parsed:
+    """`read_source_async`, the caller's thread waiting for it."""
+    return _sync.run(read_source_async(archive, policy=policy, registry=registry, checksums=checksums,
+                                       max_bytes=max_bytes, scope=scope, chunking=chunking))
 
 
 def read(location: str | os.PathLike[str], url: str | None = None, *, policy: Policy | None = None,

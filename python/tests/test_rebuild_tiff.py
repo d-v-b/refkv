@@ -1,13 +1,13 @@
 """The rebuild test of TIFF (the design of d-v-b/refkv#278, "Rebuilding refkv's own output"): a
 projection of a TIFF, QPTIFF or NDPI input written here, in Python, with the public tools of
 `refkv.build` alone, writes what `zarrify` writes for every fixture of the TIFF family, a file or an
-image across files: the same source table, keys, documents, references, IR mirror and placement,
-and it rejects the inputs `zarrify` rejects. The convention's decisions are the routine
+image across files: the same source table, keys, documents, references, references to the
+source's bytes and placement, and it rejects the inputs `zarrify` rejects. The convention's decisions are the routine
 `ome_image`'s, made from the parser's description through refkv's plan; what the projection adds is
 the layout: the image at the root (spec/zarrify/tiff.md §4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>), each node with its
 declaration (§1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#1-declaration>), and the
-IR mirror (§5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#5-source-metadata>).
+references to the source's bytes (`refkv.build.source`).
 
 It uses neither `project` nor a copy of a built-in array: refkv's own output is made to raise
 while the projection runs."""
@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from refkv import ReferenceStore
-from refkv.build import Parsed, Written, declaration, filled, mirror, ome_image, read, seal
+from refkv.build import Parsed, Written, declaration, filled, ome_image, read, seal, source
 from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.layouts.hierarchy import group
 
@@ -29,7 +29,7 @@ FIXTURES = sorted(p for d in ("tiff", "qptiff", "ndpi") for p in (ROOT / d).iter
 
 def projected(parsed: Parsed) -> Written:
     """A TIFF-family input's output as its convention specifies it, from the convention's image,
-    the declarations and the IR mirror."""
+    the declarations and the references to the source's bytes."""
     image = ome_image(parsed)
     out = Written()
     for path in image.nodes():
@@ -42,7 +42,7 @@ def projected(parsed: Parsed) -> Written:
         doc, chunks = image.array_entries(path)
         out[f"{prefix}zarr.json"] = json.dumps({**doc, "attributes": attributes}).encode()
         out.update({f"{prefix}{k}": filled(v) for k, v in chunks.items()})
-    return out | mirror(parsed)
+    return out | source(parsed)
 
 
 def held(store: ReferenceStore) -> dict[str, Any]:

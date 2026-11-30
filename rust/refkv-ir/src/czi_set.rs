@@ -7,11 +7,12 @@
 //! IR under the file's object once they are all done (`Ir::graft`). The parts are read one at a
 //! time, in order, since whether there is another may depend on what the last one holds.
 
+use crate::error::Error;
+
 use crate::beside::{Tree, MAX_FILES};
 use crate::czi::{Czi, Planes};
 use crate::ir::{Ir, Res};
 use crate::step::Step;
-use crate::run::unread_shown;
 use crate::store::{StoreParser, StoreStep};
 use serde_json::{json, Value as J};
 
@@ -25,8 +26,8 @@ enum Phase {
     Probed,
     /// the last part found
     Part,
-    /// the values the mirror's view shows that the parsers did not keep
-    Fill,
+    /// every part found: the files' IRs are joined
+    Join,
     Done,
 }
 
@@ -58,12 +59,14 @@ fn spellings(key: &str, p: i32) -> [String; 2] {
     [format!("{stem}({p}){ext}"), format!("{stem} ({p}){ext}")]
 }
 
-/// A message of a part's parser, with the file it is about when it does not say.
-fn blamed(key: &str, m: String) -> String {
-    if m.starts_with("the file \"") || m.starts_with("budget:") || m.starts_with("internal:") {
-        m
-    } else {
-        format!("{key}: {m}")
+/// A part's parser's error, with the file it is about when it does not say: a rejection of the
+/// part's own, put after its key, but the one that names the file already (`czi::not_part`); a
+/// budget or a failure, which is the whole input's, as it is.
+fn blamed(key: &str, e: Error) -> Error {
+    match e {
+        Error::Rejected(_) if e == crate::czi::not_part(key) => e,
+        Error::Rejected(m) => Error::Rejected(format!("{key}: {m}")),
+        e => e,
     }
 }
 
@@ -84,7 +87,6 @@ pub struct CziSet {
     planes: Option<Planes>,
     /// the parsed files, in the listing's order: each one's IR and description
     parsed: Vec<(Ir, J)>,
-    fill: Vec<(usize, u32, u64, u64)>,
     finished: Option<(Ir, J)>,
 }
 
@@ -92,7 +94,7 @@ impl CziSet {
     /// The listing's IR, its objects' elements and keys: one key, the named file.
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<CziSet> {
         let [(key, size)] = keys else {
-            return Err(format!("a CZI store run starts from the named file alone, not {} objects", keys.len()));
+            return Err(Error::rejected(format!("a CZI store run starts from the named file alone, not {} objects", keys.len())));
         };
         Ok(CziSet {
             ir: Some(ir),
@@ -108,32 +110,25 @@ impl CziSet {
             highest: 0,
             planes: None,
             parsed: Vec::new(),
-            fill: Vec::new(),
             finished: None,
         })
     }
 
-    /// The parsers' IRs, then the reads of what the view shows that they did not keep.
-    fn finish_parsers(&mut self) -> Res<Option<StoreStep>> {
+    /// The parsers' IRs.
+    fn finish_parsers(&mut self) -> Res<()> {
         let mut parsed = vec![self.named.take_file()?];
         for p in &mut self.parts {
             parsed.push(p.take_file()?);
         }
-        for (k, (ir, ..)) in parsed.iter().enumerate() {
-            self.fill.extend(unread_shown(ir, "czi").into_iter().map(|(i, o, n)| (k, i, o, n)));
-        }
         self.parsed = parsed;
-        let mut asked: Vec<(usize, u64, u64)> = self.fill.iter().map(|&(k, _, o, n)| (k, o, n)).collect();
-        asked.sort_unstable();
-        asked.dedup();
-        Ok((!asked.is_empty()).then_some(StoreStep::Read(asked)))
+        Ok(())
     }
 
     /// Joins the files' IRs into the store IR, and their descriptions into the store's: the named
     /// file's, with the named file's key and each part's key and description, in order, their
     /// elements those of the store IR.
     fn join(&mut self) -> Res<()> {
-        let mut ir = self.ir.take().ok_or("internal: no IR")?;
+        let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let mut facts = J::Null;
         let mut files = Vec::new();
         for (k, (mut file, mut d)) in std::mem::take(&mut self.parsed).into_iter().enumerate() {
@@ -167,11 +162,11 @@ impl StoreParser for CziSet {
                 Phase::Named => match self.named.step()? {
                     Step::Read(r) if r.is_empty() => {}
                     Step::Read(r) => return Ok(StoreStep::Read(r.into_iter().map(|(o, n)| (0, o, n)).collect())),
-                    Step::Beside => return Err("internal: a named file ended its store run".into()),
+                    Step::Beside => return Err(Error::internal("a named file ended its store run")),
                     Step::Done => {
                         self.highest = self.named.highest();
                         if self.highest as u64 > MAX_FILES {
-                            return Err(format!("budget: the input names more than {MAX_FILES} files"));
+                            return Err(Error::budget(format!("the input names more than {MAX_FILES} files")));
                         }
                         self.planes = Some(self.named.planes());
                         self.phase = Phase::Next;
@@ -180,24 +175,22 @@ impl StoreParser for CziSet {
                 Phase::Next => {
                     let complete = self.planes.as_ref().is_none_or(Planes::complete);
                     if self.next > self.highest && complete {
-                        self.phase = Phase::Fill;
-                        if let Some(s) = self.finish_parsers()? {
-                            return Ok(s);
-                        }
+                        self.phase = Phase::Join;
+                        self.finish_parsers()?;
                         continue;
                     }
                     self.phase = Phase::Probed;
                     let [first, second] = spellings(&self.named_key, self.next);
                     return Ok(StoreStep::Probe(vec![if self.second { second } else { first }]));
                 }
-                Phase::Probed => return Err("internal: a step before the probe was answered".into()),
+                Phase::Probed => return Err(Error::internal("a step before the probe was answered")),
                 Phase::Part => {
                     let k = self.parts.len();
-                    let part = self.parts.last_mut().ok_or("internal: no part")?;
+                    let part = self.parts.last_mut().ok_or_else(|| Error::internal("no part"))?;
                     match part.step().map_err(|m| blamed(&self.keys[k], m))? {
                         Step::Read(r) if r.is_empty() => {}
                         Step::Read(r) => return Ok(StoreStep::Read(r.into_iter().map(|(o, n)| (k, o, n)).collect())),
-                        Step::Beside => return Err("internal: a part ended its store run".into()),
+                        Step::Beside => return Err(Error::internal("a part ended its store run")),
                         Step::Done => {
                             if let Some(planes) = self.planes.as_mut() {
                                 part.add_planes(planes);
@@ -208,7 +201,7 @@ impl StoreParser for CziSet {
                         }
                     }
                 }
-                Phase::Fill => {
+                Phase::Join => {
                     self.join()?;
                     self.phase = Phase::Done;
                     return Ok(StoreStep::Done);
@@ -219,13 +212,7 @@ impl StoreParser for CziSet {
     }
 
     fn feed(&mut self, object: usize, offset: u64, data: &[u8]) {
-        if self.phase == Phase::Fill {
-            for &(k, i, o, n) in &self.fill {
-                if k == object && o == offset && n == data.len() as u64 {
-                    self.parsed[k].0.put_value(i, data);
-                }
-            }
-        } else if object == 0 {
+        if object == 0 {
             self.named.feed(offset, data.to_vec());
         } else if let Some(p) = self.parts.get_mut(object - 1) {
             p.feed(offset, data.to_vec());
@@ -242,7 +229,7 @@ impl StoreParser for CziSet {
             }
             if required {
                 let [first, _] = spellings(&self.named_key, self.next);
-                return Err(format!("the file \"{first}\" does not exist"));
+                return Err(Error::rejected(format!("the file \"{first}\" does not exist")));
             }
             // the first absent ends the family
             self.highest = self.next - 1;
@@ -251,9 +238,9 @@ impl StoreParser for CziSet {
             return Ok(None);
         };
         if index != self.keys.len() {
-            return Err("internal: a found object out of order".into());
+            return Err(Error::internal("a found object out of order"));
         }
-        let ir = self.ir.as_mut().ok_or("internal: no IR")?;
+        let ir = self.ir.as_mut().ok_or_else(|| Error::internal("no IR"))?;
         let e = self.tree.object(ir, key, size)?;
         self.keys.push(key.to_string());
         self.elems.push(e);
@@ -266,9 +253,9 @@ impl StoreParser for CziSet {
 
     fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
         if self.phase != Phase::Done || !self.named.is_done() {
-            return Err("internal: the parse is not done".into());
+            return Err(Error::internal("the parse is not done"));
         }
-        self.finished.take().ok_or_else(|| "internal: the files were not joined".to_string())
+        self.finished.take().ok_or_else(|| Error::internal("the files were not joined"))
     }
 }
 

@@ -14,7 +14,7 @@ from refkv import Concat, Range, ReferenceStore, Source, _core
 from refkv.entries import DOCUMENTS, MAX_OPEN, PAGE_ENTRY, STORED, _Counting, _deflate_bound
 from refkv.errors import ResolutionError
 from refkv.ir.output import PAGE_SIZE, reading_own_files
-from refkv.policy import MAX_SOURCES, Policy, crc32c
+from refkv.policy import MAX_SOURCES, Policy, range_crc32c
 from refkv.reader import Registry, Resolver
 from refkv.uri import file_uri, resolve
 from refkv.vzip.names import INDEX_KEY, SOURCES_KEY
@@ -314,17 +314,22 @@ class _Table:
 
 
 def _checksummed(key: str, parts: Sequence[Part], ranges: list[Range]) -> list[Range]:
-    """`ranges` with the CRC-32C of each url range, read through the input of its own part."""
+    """`ranges` with the CRC-32C of each url range, read through the input of its own part, in
+    pieces (`range_crc32c`): a range may be a whole file (`refkv_source/file`)."""
     out = []
     for p, r in zip(parts, ranges, strict=True):
         if not isinstance(p, Ref):
             out.append(r)
             continue
+
+        def read(offset: int, length: int, p: Ref = p) -> bytes:
+            return p.parsed._read_ranges([(p.source, offset, length)])[0]  # noqa: SLF001
+
         try:
-            data = p.parsed._read_ranges([(p.source, p.offset, p.length)])[0] if p.length else b""  # noqa: SLF001
+            crc = range_crc32c(read, p.offset, p.length)
         except (ResolutionError, OSError, ValueError, RuntimeError) as e:
             raise SealError("checksums", key, f"reading a range to checksum it: {e}") from e
-        out.append(Range(r.source, r.offset, r.length, crc32c=crc32c(data)))
+        out.append(Range(r.source, r.offset, r.length, crc32c=crc))
     return out
 
 

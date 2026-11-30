@@ -1,12 +1,13 @@
 """The rebuild test of HDF5 (the design of d-v-b/refkv#278, "Rebuilding refkv's own output"): a
 projection of an HDF5 input written here, in Python, with the public tools of `refkv.build` alone,
 writes what `zarrify` writes for every HDF5 fixture, a file or a store of one with the files it
-names: the same source table, keys, documents, references, IR mirror and placement, and it rejects
+names: the same source table, keys, documents, references, references to the
+source's bytes and placement, and it rejects
 the inputs `zarrify` rejects. The convention's decisions are the routine `hdf5_hierarchy`'s, made
 from the parser's description; what the projection adds is the layout: spec/zarrify/hdf5.md §2
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#2-the-hierarchy>, each node with its
 declaration (§2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#21-declaration-and-attributes>),
-and the IR mirror (§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#73-the-ir-mirror>).
+and the references to the source's bytes (`refkv.build.source`).
 
 It uses neither `project` nor a copy of a built-in array: refkv's own output is made to raise
 while the projection runs."""
@@ -18,7 +19,7 @@ from typing import Any
 import pytest
 
 from refkv import ReferenceStore, _core
-from refkv.build import Parsed, Written, declaration, filled, hdf5_hierarchy, mirror, read, seal
+from refkv.build import Parsed, Written, declaration, filled, hdf5_hierarchy, read, seal, source
 from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.layouts.hierarchy import group
 
@@ -28,7 +29,7 @@ FIXTURES = sorted(p for p in (Path(__file__).resolve().parents[2] / "fixtures" /
 
 def projected(parsed: Parsed) -> Written:
     """An HDF5 input's output as spec/zarrify/hdf5.md specifies it, from the HDF5 convention's
-    hierarchy, the declarations and the IR mirror."""
+    hierarchy, the declarations and the references to the source's bytes."""
     hierarchy = hdf5_hierarchy(parsed)
     out = Written()
     for path in hierarchy.nodes():
@@ -42,7 +43,7 @@ def projected(parsed: Parsed) -> Written:
         out[f"{prefix}zarr.json"] = json.dumps({**doc, "attributes": attributes}).encode()
         # an edge chunk the convention copies is the bytes it holds
         out.update({f"{prefix}{k}": filled(v) for k, v in chunks.items()})
-    return out | mirror(parsed)
+    return out | source(parsed)
 
 
 def held(store: ReferenceStore) -> dict[str, Any]:

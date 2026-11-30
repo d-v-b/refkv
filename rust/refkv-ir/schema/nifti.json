@@ -1,7 +1,7 @@
 {
   "source_model": "nifti",
   "version": 1,
-  "about": "The source model of a NIfTI-1 or NIfTI-2 single file (spec/zarrify/nifti.md §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#53-elements>): the elements a parser emits, the table of data types, and the roles the file, its dimensions, its data type, its voxel offset and its voxel data play, each with the constraints a file must meet to have the NIfTI convention's layout (spec/zarrify/nifti.md §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#71-header>). The parser checks them in this order; the extension chain never rejects; projections read a valid IR and check nothing.",
+  "about": "The source model of a NIfTI-1 or NIfTI-2 single file (design/source-models/nifti.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md#elements>): the elements a parser emits, the table of data types, and the roles the file, its dimensions, its data type, its voxel offset and its voxel data play, each with the constraints a file must meet to have the NIfTI convention's layout (spec/zarrify/nifti.md §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#71-header>). The parser checks them in this order; the extension chain never rejects; projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_header": 16777216
@@ -96,7 +96,7 @@
     "pair_header": {
       "given": {"key": "the header file's key", "size": "its size"},
       "constraints": [
-        {"require": "size <= max_header", "message": "the header file \"{key}\" of {size} bytes is more than 16777216, which the mirror holds"}
+        {"require": "size <= max_header", "message": "the header file \"{key}\" of {size} bytes is more than 16777216, which the profile reads whole"}
       ]
     },
     "voxel_size": {

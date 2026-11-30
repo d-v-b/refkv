@@ -14,6 +14,8 @@
 //! reference's Python twins of the documents and cuts are in
 //! conformance/zarrify/reference/refkv_reference/_legacy_common.py.
 
+use crate::error::Error;
+
 use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
@@ -24,8 +26,8 @@ pub enum Part {
     Src(u64, u64),
     Data(u32, u64, u64),
     Lit(Vec<u8>),
-    /// (key, offset, length): bytes of a store's object (conventions §8.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), whose url source
+    /// (key, offset, length): bytes of a store's object (design/IR.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), whose url source
     /// the host makes (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>: one per
     /// object referenced, its size pinned, in order of the entries' keys).
@@ -618,10 +620,10 @@ fn axis_type(a: &str) -> &'static str {
 
 /// The OME-NGFF 0.5 object of an image, with a translation per level after its scale
 /// when `translations` is given; a translation that is not finite rejects.
-pub fn image_ome(axes: &[&str], units: &Map<String, J>, scales: &[J], name: Option<&J>, translations: Option<&[J]>) -> Result<J, String> {
+pub fn image_ome(axes: &[&str], units: &Map<String, J>, scales: &[J], name: Option<&J>, translations: Option<&[J]>) -> crate::error::Res<J> {
     for t in translations.unwrap_or(&[]) {
         if t.as_array().is_some_and(|v| v.iter().any(|x| x.as_f64().is_some_and(|f| !f.is_finite()) || x.is_null())) {
-            return Err("a translation is not finite".into());
+            return Err(Error::rejected("a translation is not finite"));
         }
     }
     let mut ms = Map::new();
@@ -890,8 +892,7 @@ pub fn grid_chunks(offset: u64, shape: &[u64], item: u64, limit: u64, max_payloa
 }
 
 // ---- JSON sizes, as ECMAScript's JSON.stringify writes values (spec/zarrify/nd2.md §5.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>,
-// conventions §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)
+// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>)
 
 /// The length of ECMAScript's Number::toString of a finite binary64.
 pub fn js_number_size(x: f64) -> usize {
