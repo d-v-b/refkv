@@ -59,7 +59,7 @@ pub trait StoreParser: Send + Sync {
     /// and does not record (spec/zarrify.md §1.4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), told before
     /// the first step ([`StoreRun::ignore`]): a SAFE directory's are its directories. The
-    /// recorded ignored keys reach the projection in the description instead (`ignored`).
+    /// recorded ignored keys are told apart ([`StoreParser::ignored`]).
     fn folders(&mut self, _folders: &[String]) {}
     /// The keys the listing ignored and the store reader recorded (in the order of their UTF-8
     /// bytes), told before the first step ([`StoreRun::ignore`]), for a projection that reads
