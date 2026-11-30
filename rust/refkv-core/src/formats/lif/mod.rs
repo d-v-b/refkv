@@ -21,8 +21,10 @@ use crate::run::sans;
 use crate::infra::xml::{self, Ev, TagRef};
 use serde_json::{Map, Value as J, json};
 use std::collections::HashMap;
+use description::File;
 
 mod describe;
+pub mod description;
 pub mod plan;
 mod stored;
 pub mod xlef;
@@ -235,22 +237,6 @@ struct Predicted {
     size: u64,
 }
 
-/// One image element, read from the XML: what its stored array uses, and what the description
-/// holds of it (spec/zarrify/lif.md §5.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>).
-struct Image {
-    name: Option<String>,
-    memory: Option<String>,
-    /// DimID, NumberOfElements, BytesInc, Origin, Length, Unit, BitInc (attributes as given)
-    dims: Vec<[Option<String>; 7]>,
-    /// DataType, Resolution, BytesInc, ChannelTag, LUTName, BitInc (as given)
-    channels: Vec<[Option<String>; 6]>,
-    /// path, attributes, memory, dimensions and channels
-    meta: Map<String, J>,
-    /// the TileScanInfo attachment's attributes, and its tiles'
-    scan: Option<(Map<String, J>, Vec<J>)>,
-}
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
     Start,
@@ -264,15 +250,6 @@ enum Phase {
     /// a LOF's XML
     ObjectXml,
     Done,
-}
-
-/// Which file of the family this is (spec/zarrify/lif.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#22-the-xml-header>).
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum File {
-    Lif,
-    Lof,
-    Lifext,
 }
 
 /// A LOF's parts that a LIF file does not have (spec/zarrify/lif.md §2.5
@@ -298,7 +275,8 @@ pub struct Lif {
     head: Vec<u8>,
     /// the XML header's bytes, when they are a small value (`SHOWN`)
     xml: Vec<u8>,
-    images: Vec<Image>,
+    /// the XML's image elements, in document order, as the description holds them
+    images: Vec<description::Image>,
     file: File,
     object: Object,
     /// of a LOF of a set, where its image starts in the block's data (`Lif::in_set`)
@@ -316,7 +294,8 @@ pub struct Lif {
     blocks: Vec<Block>,
     at: u64,
     tail: Option<(u64, u64)>,
-    facts: J,
+    /// the description, once the IR is emitted
+    facts: Option<description::Description>,
     /// what each image's stored array needs (`stored.rs`), with the image's index, in the images'
     /// order: of each image that has one (`reached`)
     reached: Vec<(usize, stored::Reached)>,
@@ -347,7 +326,7 @@ impl Lif {
             blocks: Vec::new(),
             at: 0,
             tail: None,
-            facts: J::Null,
+            facts: None,
             reached: Vec::new(),
             asked: sans::Asked::default(),
         }
@@ -664,7 +643,7 @@ impl Lif {
     /// The images, the memory block each names, and what each one's stored array needs, then the
     /// IR and the description. The images' checks and layout are refkv's plan's (`plan.rs`).
     fn layout(&mut self) -> Res<()> {
-        let images = std::mem::take(&mut self.images);
+        let mut images = std::mem::take(&mut self.images);
         let mut by_id: HashMap<Vec<u8>, usize> = HashMap::new();
         for (i, b) in self.blocks.iter().enumerate() {
             by_id.entry(b.id.clone()).or_insert(i);
@@ -672,13 +651,12 @@ impl Lif {
         if self.file == File::Lof {
             self.rules.check("object_images", rules::env([("count", num(images.len() as f64))]))?;
         }
-        let mut described = Vec::with_capacity(images.len());
-        for (k, im) in images.iter().enumerate() {
+        for (k, im) in images.iter_mut().enumerate() {
             // a LOF's one block has no ID: its XML's MemoryBlockID, if it has one, names nothing
             let block = if self.file == File::Lof {
                 Some(0)
             } else {
-                im.memory.as_ref().and_then(|id| {
+                im.memory.as_ref().and_then(|m| m.memory_block_id.as_ref()).and_then(|id| {
                     let key: Vec<u8> = id.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
                     by_id.get(&key).copied()
                 })
@@ -690,10 +668,10 @@ impl Lif {
                     self.reached.push((k, r));
                 }
             }
-            described.push(describe::image(im, block));
+            im.block = block;
         }
         self.emit()?;
-        self.facts = self.describe(described);
+        self.facts = Some(self.describe(images));
         Ok(())
     }
 
@@ -755,17 +733,18 @@ impl Lif {
     /// The finished IR, with its images described (`stored.rs`), and the description, each image's
     /// with `declared_by`, the key of its stored array: the element of the XML that declares it, and
     /// its index among the images that XML declares.
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let stats = self.asked.stats();
-        let crate::parsed::Parsed { mut ir, description: mut facts, .. } = sans::finish(self.phase == Phase::Done, self.ir, self.facts, stats)?;
-        let Some(images) = facts["images"].as_array_mut().filter(|i| !i.is_empty()) else {
+        let crate::parsed::Parsed { mut ir, description: facts, .. } = sans::finish(self.phase == Phase::Done, self.ir, self.facts, stats)?;
+        let mut facts = facts.ok_or_else(|| Error::internal("the file was not described"))?;
+        if facts.images.is_empty() {
             return Ok(crate::parsed::Parsed { ir, description: facts, stats });
-        };
+        }
         let key = stored::declaring(&ir).ok_or_else(|| Error::internal("no element holds the XML of the images"))?;
-        // null of an image with no stored array, which refkv's plan rejects
+        // none of an image with no stored array, which refkv's plan rejects
         let arrays: std::collections::HashSet<usize> = self.reached.iter().map(|r| r.0).collect();
-        for (k, im) in images.iter_mut().enumerate() {
-            im["declared_by"] = if arrays.contains(&k) { json!([key, k]) } else { J::Null };
+        for (k, im) in facts.images.iter_mut().enumerate() {
+            im.declared_by = arrays.contains(&k).then_some((key, k));
         }
         // the chunk map's limit, of the file (spec/stored-array.md §6
         // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#6-in-the-ir>)
@@ -776,22 +755,22 @@ impl Lif {
     }
 }
 
-crate::parser!(Lif);
+crate::parser!(Lif, description::Description);
 
 /// What an image's stored array needs (`stored::Reached`), of an image whose dimensions'
 /// `NumberOfElements` (each at least 1) and `BytesInc`, and channels' `Resolution` (1 to 64 bits)
 /// and `BytesInc`, are integers, with at least one of each; its sample is the first channel's
 /// size. None of another, which has no stored array, and which refkv's plan rejects.
-fn reached(im: &Image, block: usize, start: u64) -> Option<stored::Reached> {
+fn reached(im: &description::Image, block: usize, start: u64) -> Option<stored::Reached> {
     let dims: Vec<(u64, u64)> = im
-        .dims
+        .dimensions
         .iter()
-        .map(|d| Some((integer(d[1].as_deref()).filter(|&n| n >= 1)?, integer(d[2].as_deref())?)))
+        .map(|d| Some((integer(d.number_of_elements.as_deref()).filter(|&n| n >= 1)?, integer(d.bytes_inc.as_deref())?)))
         .collect::<Option<_>>()?;
     let channels: Vec<(u64, u64)> = im
         .channels
         .iter()
-        .map(|c| Some((integer(c[1].as_deref()).filter(|r| (1..=64).contains(r))?, integer(c[2].as_deref())?)))
+        .map(|c| Some((integer(c.resolution.as_deref()).filter(|r| (1..=64).contains(r))?, integer(c.bytes_inc.as_deref())?)))
         .collect::<Option<_>>()?;
     let resolution = channels.first()?.0;
     if dims.is_empty() {
@@ -802,9 +781,10 @@ fn reached(im: &Image, block: usize, start: u64) -> Option<stored::Reached> {
     Some(stored::Reached { dims, offsets, item: plan::item(resolution), block, start })
 }
 
-/// An image element's attributes the layout reads (spec/zarrify/lif.md §2.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#23-images>).
-fn read_image(t: &Tree, n: u32) -> Image {
+/// An image element, as the description holds it (spec/zarrify/lif.md §2.3
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#23-images>), before the memory
+/// block it names is known.
+fn read_image(t: &Tree, n: u32) -> description::Image {
     let desc = t.at(n, &["Data", "Image", "ImageDescription"]);
     let list = |name, item| -> Vec<u32> {
         desc.and_then(|d| t.child(d, name)).map(|l| t.named(l, item).collect()).unwrap_or_default()
@@ -817,36 +797,28 @@ fn read_image(t: &Tree, n: u32) -> Image {
     let mut e = n;
     while e != NONE {
         if t.name(e) == "Element" {
-            path.push(t.attr(e, "Name").map_or(J::Null, J::String));
+            path.push(t.attr(e, "Name"));
         } else if t.name(e) == "ChildrenOf" {
             parent = t.attr(e, "MemoryBlockID");
         }
         e = t.nodes[e as usize].parent;
     }
     path.reverse();
-    let memory = t.child(n, "Memory");
-    let mut meta = Map::new();
-    meta.insert("path".into(), J::Array(path));
-    if let Some(parent) = parent {
-        meta.insert("parent".into(), J::String(parent));
-    }
-    meta.insert("attributes".into(), J::Object(t.attrs(n)));
-    if let Some(m) = memory {
-        meta.insert("memory".into(), J::Object(t.attrs(m)));
-    }
-    meta.insert("dimensions".into(), J::Array(dims.iter().map(|&d| J::Object(t.attrs(d))).collect()));
-    meta.insert("channels".into(), J::Array(channels.iter().map(|&c| J::Object(t.attrs(c))).collect()));
-    let scan = t
+    let tile_scan = t
         .at(n, &["Data", "Image"])
         .and_then(|i| t.named(i, "Attachment").find(|&a| t.attr(a, "Name").as_deref() == Some("TileScanInfo")))
-        .map(|s| (t.attrs(s), t.named(s, "Tile").map(|c| J::Object(t.attrs(c))).collect()));
-    Image {
+        .map(|s| description::TileScan { attributes: t.attrs(s), tiles: t.named(s, "Tile").map(|c| t.attrs(c)).collect() });
+    description::Image {
         name: t.attr(n, "Name"),
-        memory: memory.and_then(|m| t.attr(m, "MemoryBlockID")),
-        dims: dims.iter().map(|&c| ["DimID", "NumberOfElements", "BytesInc", "Origin", "Length", "Unit", "BitInc"].map(|k| t.attr(c, k))).collect(),
-        channels: channels.iter().map(|&c| ["DataType", "Resolution", "BytesInc", "ChannelTag", "LUTName", "BitInc"].map(|k| t.attr(c, k))).collect(),
-        meta,
-        scan,
+        path,
+        parent,
+        attributes: t.attrs(n),
+        memory: t.child(n, "Memory").map(|m| description::Memory::of(t.attrs(m))),
+        dimensions: dims.iter().map(|&d| description::Dimension::of(t.attrs(d))).collect(),
+        channels: channels.iter().map(|&c| description::Channel::of(t.attrs(c))).collect(),
+        tile_scan,
+        block: None,
+        declared_by: None,
     }
 }
 
@@ -854,10 +826,10 @@ fn read_image(t: &Tree, n: u32) -> Image {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
     }
     /// The test value at byte 0 and the magic byte at byte 8 (`detect`), or a LAS X document
     /// (`crate::formats::lif::xlef::detect`), whose file run finds that it is one and starts over as a store run.
@@ -867,13 +839,14 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Lif>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::lif::project(ir, description, url)
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::lif::project(ir, description, &plan, url)
     }
     /// The projection reads nothing; refkv's plan is made here, so that a run rejects an input the
     /// plan rejects before it is done (`plan::plan`).
-    fn reads(&self, _ir: &crate::ir::Ir, description: &serde_json::Value, _chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        plan::plan(description).map(|_| Vec::new())
+    fn reads(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::run::FileProfile::plan(self, ir, description, chunking).map(|_| Vec::new())
     }
 }
 
@@ -886,17 +859,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = description::SetDescription;
+    type Plan = plan::SetPlan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::SetPlan> {
+        plan::plan_set(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::lif::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::lif::project_set(ir, description, &plan, url)
     }
 }

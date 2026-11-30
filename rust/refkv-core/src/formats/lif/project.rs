@@ -11,7 +11,9 @@ use crate::error::Error;
 
 use super::store::object_key;
 use super::vsi::object_url;
-use super::{arr, key, n, obj, strs};
+use super::key;
+use crate::formats::lif::description::{Description, File, SetDescription};
+use crate::formats::lif::plan::{ImagePlan, Plan, SetPlan};
 use crate::ir::Ir;
 use crate::out::{array_json, bioformats2raw, bytes_codec, declare, full_window, group_doc, image_ome, omero_channel, omero_json, transpose_codec, Out, Part};
 use crate::ir::refs::Refs;
@@ -44,8 +46,8 @@ fn block_data(ir: &Ir, file: u32) -> HashMap<u64, (u64, u64, u32)> {
 }
 
 /// A series image's name: its element's Name, and its field when the element has several.
-fn image_name(name: &J, field: Option<(&str, usize)>) -> J {
-    let base = name.as_str().filter(|s| !s.is_empty() && s.len() <= MAX_NAME);
+fn image_name(name: Option<&str>, field: Option<(&str, usize)>) -> J {
+    let base = name.filter(|s| !s.is_empty() && s.len() <= MAX_NAME);
     match (base, field) {
         (Some(b), None) => json!(b),
         (Some(b), Some((word, f))) => json!(format!("{b} ({word} {f})")),
@@ -56,20 +58,19 @@ fn image_name(name: &J, field: Option<(&str, usize)>) -> J {
 
 /// A LIF, LOF or LIFEXT file's output, from its IR, the parser's description and refkv's plan of
 /// it (`lif::plan::plan`).
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    let plan = crate::formats::lif::plan::plan(description)?;
-    let series = n(&plan["series"]);
+pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> crate::error::Res<Out> {
+    let series = plan.series;
     let mut out = Out::new(url);
-    let mut own = json!({"version": plan["version"]});
-    if let Some(file) = description["file"].as_str().filter(|&f| f != "lif") {
-        own["file"] = json!(file);
+    let mut own = json!({"version": plan.version});
+    if description.file != File::Lif {
+        own["file"] = json!(description.file.name());
     }
     bioformats2raw(&mut out, "lif", url, own, series as usize, series > 0);
     let mut refs = Refs::new(ir, out);
-    let chunks = images(ir, &plan, &mut refs)?;
+    let chunks = images(ir, &plan.images, &mut refs)?;
     let mut out = refs.out;
-    out.summary = json!({"version": plan["version"], "images": arr(&plan["images"]).len(), "series": series,
-                         "blocks": arr(&description["blocks"]).len(), "chunks": chunks});
+    out.summary = json!({"version": plan.version, "images": plan.images.len(), "series": series,
+                         "blocks": description.blocks.len(), "chunks": chunks});
     Ok(out)
 }
 
@@ -77,63 +78,59 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
 /// it (`lif::plan::plan_set`): the root names the named document and records every sibling and
 /// every image it leaves out (spec/zarrify/lif.md §5.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>).
-pub fn project_set(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    let plan = crate::formats::lif::plan::plan_set(description)?;
-    let series = n(&plan["series"]);
+pub fn project_set(ir: &Ir, description: &SetDescription, plan: &SetPlan, url: &str) -> crate::error::Res<Out> {
+    let series = plan.series;
     let mut out = Out::new(url);
-    let mut own = json!({"version": description["version"], "file": "set", "files": description["files"]});
-    if !arr(&plan["not_presented"]).is_empty() {
-        own["not_presented"] = plan["not_presented"].clone();
+    let mut own = json!({"version": description.version, "file": "set", "files": description.files});
+    if !plan.not_presented.is_empty() {
+        own["not_presented"] = json!(plan.not_presented);
     }
-    let named = object_url(url, description["named_key"].as_str().unwrap_or(""));
+    let named = object_url(url, &description.named_key);
     bioformats2raw(&mut out, "lif", &named, own, series as usize, series > 0);
     let mut refs = Refs::new(ir, out);
-    let chunks = images(ir, &plan, &mut refs)?;
+    let chunks = images(ir, &plan.images, &mut refs)?;
     let mut out = refs.out;
     // a LOF no image uses: still a source, as an object nothing else uses (spec/zarrify/lif.md §8.2
     // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)
-    for lof in arr(&plan["unused"]) {
-        let key = lof[0].as_str().unwrap_or("");
-        out.refs(&object_key(key), vec![Part::Obj(key.to_string(), 0, n(&lof[1]))]);
+    for (key, size) in &plan.unused {
+        out.refs(&object_key(key), vec![Part::Obj(key.clone(), 0, *size)]);
     }
-    out.summary = json!({"version": description["version"], "images": arr(&plan["images"]).len(), "series": series,
-                         "documents": arr(&description["documents"]).len(), "lofs": arr(&description["lofs"]).len(),
-                         "blocks": plan["blocks"], "notPresented": arr(&plan["not_presented"]).len(), "chunks": chunks});
+    out.summary = json!({"version": description.version, "images": plan.images.len(), "series": series,
+                         "documents": description.documents.len(), "lofs": description.lofs.len(),
+                         "blocks": plan.blocks, "notPresented": plan.not_presented.len(), "chunks": chunks});
     Ok(out)
 }
 
 /// Each image of the plan: its groups and arrays, and its chunks' references; the chunks.
-fn images(ir: &Ir, plan: &J, refs: &mut Refs) -> crate::error::Res<u64> {
+fn images(ir: &Ir, images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u64> {
     let file_blocks = if ir.store { HashMap::new() } else { block_data(ir, 0) };
     let mut s = 0u64;
     let mut chunks = 0u64;
-    for im in arr(&plan["images"]) {
+    for im in images {
         // in a store IR, the LOF that holds its block
-        let object = im["object"].as_u64().map(|e| e as u32);
+        let object = im.object;
         let lof_blocks = object.map(|e| block_data(ir, e));
         let blocks = lof_blocks.as_ref().unwrap_or(&file_blocks);
         if let Some(e) = object {
             refs.in_object_of(e);
         }
-        let axes = strs(&im["axes"]);
-        let shape: Vec<u64> = arr(&im["shape"]).iter().map(n).collect();
-        let chunk_shape: Vec<u64> = arr(&im["chunk_shape"]).iter().map(n).collect();
-        let data_type = im["data_type"].as_str().unwrap_or("uint8");
-        let item = n(&im["item"]);
-        let interleaved = im["interleaved"].as_bool().unwrap_or(false);
+        let axes = im.axes.as_slice();
+        let shape = &im.shape;
+        let data_type = im.data_type;
+        let interleaved = im.interleaved;
         let mut codecs = Vec::new();
         if interleaved {
-            codecs.push(transpose_codec(&axes));
+            codecs.push(transpose_codec(axes));
         }
-        codecs.push(bytes_codec(item, "little"));
-        let array = array_json(&shape, data_type, json!(chunk_shape), J::Array(codecs), &axes);
+        codecs.push(bytes_codec(im.item, "little"));
+        let array = array_json(shape, data_type, json!(im.chunk_shape), J::Array(codecs), axes);
         // omero (spec/zarrify/lif.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#43-image-arrays>)
-        let colors = strs(&im["colors"]);
-        let resolution: Vec<u64> = arr(&im["resolution"]).iter().map(n).collect();
+        let colors = &im.colors;
+        let resolution = &im.resolution;
         let omero = (colors.len() <= MAX_OMERO).then(|| {
             let channels = colors
                 .iter()
-                .zip(&resolution)
+                .zip(resolution)
                 .enumerate()
                 .map(|(c, (color, &bits))| {
                     let window = data_type.starts_with("uint").then(|| full_window(json!(0), json!(u64::MAX >> (64 - bits))));
@@ -142,18 +139,13 @@ fn images(ir: &Ir, plan: &J, refs: &mut Refs) -> crate::error::Res<u64> {
                 .collect();
             omero_json(channels)
         });
-        let units = obj(&im["units"]);
-        let scale = im["scale"].clone();
-        let field_dims: Vec<u64> = arr(&im["field_dims"]).iter().map(n).collect();
-        let fields = arr(&im["fields"]);
-        let word = if field_dims == [MOSAIC] { "tile" } else { "field" };
-        let tiles = arr(&im["tiles"]);
-        let (start, length, form) = *blocks.get(&n(&im["block"])).ok_or_else(|| Error::internal("an image's block has no data"))?;
-        let base = n(&im["base"]);
-        let offsets: Vec<u64> = arr(&im["offsets"]).iter().map(n).collect();
-        let (nt, st) = (n(&im["t"][0]), n(&im["t"][1]));
-        let (nz, sz) = (n(&im["z"][0]), n(&im["z"][1]));
-        let (rows, row, y_stride, band) = (n(&im["rows"]), n(&im["row"]), n(&im["y_stride"]), n(&im["band"]));
+        let units = &im.units;
+        let field_dims = &im.field_dims;
+        let word = if *field_dims == [MOSAIC] { "tile" } else { "field" };
+        let (start, length, form) = *blocks.get(&(im.block as u64)).ok_or_else(|| Error::internal("an image's block has no data"))?;
+        let offsets = &im.offsets;
+        let ((nt, st), (nz, sz)) = (im.t, im.z);
+        let (rows, row, y_stride, band) = (im.rows, im.row, im.y_stride, im.band);
         // the planes, (coordinates, offset) of times, channels and depths, made as they are used:
         // the references' budget stops them (ir/refs.rs)
         let channel_chunks = if interleaved { 1 } else { offsets.len() };
@@ -162,21 +154,20 @@ fn images(ir: &Ir, plan: &J, refs: &mut Refs) -> crate::error::Res<u64> {
                 (0..channel_chunks).flat_map(move |c| (0..nz).map(move |z| (t, c, z)))
             })
         };
-        for (f, field) in fields.iter().enumerate() {
-            let mut meta = obj(&im["meta"]);
+        for (f, (index, offset)) in im.fields.iter().enumerate() {
+            let mut meta = im.meta.clone();
             if !field_dims.is_empty() {
-                let index = arr(&field[0]);
                 let mut m = Map::new();
                 for (d, i) in field_dims.iter().zip(index) {
-                    m.insert(d.to_string(), i.clone());
+                    m.insert(d.to_string(), json!(i));
                 }
                 meta.insert("field".into(), J::Object(m));
             }
-            if let Some(tile) = tiles.get(f) {
-                meta.insert("tile".into(), tile.clone());
+            if let Some(tile) = im.tiles.get(f) {
+                meta.insert("tile".into(), J::Object(tile.clone()));
             }
-            let name = image_name(&im["name"], (!field_dims.is_empty()).then_some((word, f)));
-            let mut ome = image_ome(&axes, &units, std::slice::from_ref(&scale), Some(&name), None)?;
+            let name = image_name(im.name.as_deref(), (!field_dims.is_empty()).then_some((word, f)));
+            let mut ome = image_ome(axes, units, std::slice::from_ref(&im.scale), Some(&name), None)?;
             if let Some(o) = &omero {
                 ome["omero"] = o.clone();
             }
@@ -184,7 +175,7 @@ fn images(ir: &Ir, plan: &J, refs: &mut Refs) -> crate::error::Res<u64> {
             attributes.insert("ome".into(), ome);
             refs.out.json(&format!("{s}/zarr.json"), &group_doc(declare(attributes, "lif", None, Some(J::Object(meta)))));
             refs.out.json(&format!("{s}/0/zarr.json"), &array);
-            let at = base + n(&field[1]);
+            let at = im.base + offset;
             let prefix = format!("{s}/0/c/");
             for (t, c, z) in planes() {
                 let o = offsets[c] + t * st + z * sz;
@@ -213,9 +204,4 @@ fn images(ir: &Ir, plan: &J, refs: &mut Refs) -> crate::error::Res<u64> {
         }
     }
     Ok(chunks)
-}
-
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project_set(ir, description, url)
 }

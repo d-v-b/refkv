@@ -6,7 +6,9 @@
 
 use crate::error::Error;
 
-use super::{along, arr, image_axes, json_text, n};
+use super::{along, image_axes, json_text};
+use crate::formats::nd2::description::{Chunk, Description};
+use crate::formats::nd2::plan::Plan;
 use crate::infra::fed::Word;
 use crate::ir::{source_text, Ir, NO_INDEX, STRUCT};
 use crate::formats::nd2::lv::{base64, well_formed};
@@ -209,14 +211,6 @@ impl Values<'_> {
     }
 }
 
-/// A chunk's name, of its text in the description: UTF-8, or each character a Latin-1 byte.
-fn name_bytes(text: &J) -> Vec<u8> {
-    match text {
-        J::String(s) => s.as_bytes().to_vec(),
-        other => other["latin1"].as_str().unwrap_or("").chars().map(|c| c as u32 as u8).collect(),
-    }
-}
-
 /// Chunks that grow with the frames: the events, and per-frame metadata after frame 0.
 fn frame_scaled(name: &[u8]) -> bool {
     if name == b"ImageEventsLV!" || name == b"CustomData|ExperimentEventsV1_0!" {
@@ -236,14 +230,14 @@ fn frame_scaled(name: &[u8]) -> bool {
 /// chunks of the description (`chunks`, §7.5
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>) that do not grow
 /// with the frames, have at most 16 KiB of JSON, and fit the root's budget.
-fn root_chunks(ir: &Ir, chunks: &[J]) -> crate::error::Res<J> {
+fn root_chunks(ir: &Ir, chunks: &[Chunk]) -> crate::error::Res<J> {
     let mut vals = Values { ir, types: HashMap::new() };
     let mut names: Vec<Vec<u8>> = Vec::new();
     let mut values: Vec<J> = Vec::new();
     let mut sizes: Vec<usize> = Vec::new();
     for d in chunks {
-        let name = name_bytes(&d["name"]);
-        let (e, spent) = (n(&d["element"]) as u32, n(&d["records"]) as usize);
+        let name = d.name.clone();
+        let (e, spent) = (d.element, d.records as usize);
         if frame_scaled(&name) || spent > MAX_ROOT_JSON {
             // bound for refkv_source: each LV record and array byte is at least a byte of JSON
             values.push(J::Null);
@@ -311,8 +305,7 @@ fn rows(start: u64, stride: u64, length: u64, count: u64) -> Vec<Part> {
 /// The ND2 hierarchy: the root (with its source metadata), and an image per position
 /// whose chunks are the frames (or their row blocks), from the parser's description through
 /// refkv's plan (`nd2::plan::plan`).
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    let p = crate::formats::nd2::plan::plan(description)?;
+pub fn project(ir: &Ir, description: &Description, p: &Plan, url: &str) -> crate::error::Res<Out> {
     let (width, height, wb, comp, bpc, row) = (p.width, p.height, p.width_bytes, p.components, p.bits, p.row);
     let (compressed, data_type) = (p.compressed, p.data_type);
     let present = placed_frames(ir);
@@ -331,7 +324,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     let chunk_shape: Vec<u64> = axes.iter().map(|ax| along(ax, [1, comp, 1, h, width])).collect();
     let [sx, sy, sz, st] = &p.scales;
     let (period, step, calibrated) = (p.timed, p.stepped, p.calibrated);
-    let pick = |on: bool, v: &J| if on { v.clone() } else { json!(1) };
+    let pick = |on: bool, v: &Option<f64>| if on { json!(v) } else { json!(1) };
     let scale: Vec<J> = axes
         .iter()
         .map(|ax| along(ax, [pick(period, st), json!(1), pick(step, sz), pick(calibrated, sy), pick(calibrated, sx)]))
@@ -360,7 +353,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
         .and_then(|s| child(s, "data"))
         .and_then(|d| ir.value_bytes(d))
         .ok_or_else(|| Error::internal("no signature"))?;
-    let root_meta = json!({"signature": json_text(sig), "chunks": root_chunks(ir, arr(&description["chunks"]))?});
+    let root_meta = json!({"signature": json_text(sig), "chunks": root_chunks(ir, &description.chunks)?});
     // the layout, even of no positions
     bioformats2raw(&mut out, "nd2", url, root_meta, p.positions as usize, true);
     for pi in 0..p.positions {
@@ -368,7 +361,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
             None
         } else {
             let at = p.translations.get(pi as usize).ok_or_else(|| Error::internal("no translation of a position"))?;
-            Some(vec![super::translation(&axes, [at["x"].clone(), at["y"].clone(), json!(0)])])
+            Some(vec![super::translation(&axes, [json!(at.0), json!(at.1), json!(0)])])
         };
         let mut ome = image_ome(&axes, &units, &[J::Array(scale.clone())], Some(&json!(format!("position {pi}"))), tr.as_deref())?;
         let chans: Vec<J> = p.labels.iter().zip(&p.colors).map(|(label, c)| omero_channel(label, c.as_str(), window.as_ref())).collect();
@@ -410,12 +403,10 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     sizes.insert("y".into(), json!(height));
     sizes.insert("x".into(), json!(width));
     let placed = present.len();
-    let missing = match p.frames.as_i64() {
-        Some(f) => json!(f - placed as i64),
-        None => json!(p.frames.as_f64().unwrap_or(0.0) - placed as f64),
-    };
+    // `N`, a number of the schema's, is never an integer of JSON's
+    let missing = json!(p.frames.unwrap_or(0.0) - placed as f64);
     out.summary = json!({"sizes": sizes, "dataType": data_type, "compressed": compressed, "paddedRows": wb != row,
-                         "rowBlock": h, "positions": p.positions, "frames": p.frames, "missing": missing, "channels": p.labels});
+                         "rowBlock": h, "positions": p.positions, "frames": json!(p.frames), "missing": missing, "channels": p.labels});
     Ok(out)
 }
 
