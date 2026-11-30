@@ -77,7 +77,10 @@ class Model:
             return bytes.fromhex(e["bytes"])
         if not _URI_REF.match(v):
             raise ModelError("not a URI reference")
-        url = v if _SCHEME.match(v) else urljoin(self.base, v)
+        # spec §5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>:
+        # RFC 3986 §5.2.2, a dot segment written with %2E removed as the plain one is
+        v = _plain_dots(v)
+        url = _with_dots_removed(v) if _SCHEME.match(v) else urljoin(self.base, v)
         p = urlparse(url)
         if p.scheme == "http" and "@" in p.netloc:
             raise ModelError("userinfo in an http URL")
@@ -92,7 +95,7 @@ class Model:
                 or not p.path.startswith("/") or re.search(r"%2[fF]|%00", p.path)):
             raise ModelError("bad file: URL")
         if any(seg in (".", "..") for seg in unquote(p.path).split("/")):
-            raise ModelError("encoded dot segment")
+            raise ModelError("encoded dot segment")  # left only by a base given as it is
         path = Path(unquote(p.path))
         if not path.is_file():
             raise ModelError("missing file")
@@ -234,6 +237,52 @@ _URI_REF = re.compile(
     r"|^[A-Za-z][A-Za-z0-9+.\-]*:(?:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})*$"
 )
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
+
+
+def _path_span(ref: str) -> tuple[int, int]:
+    """Where the path of the URI reference `ref` starts and ends (RFC 3986 Appendix B)."""
+    m = _SCHEME.match(ref)
+    start = m.end() if m else 0
+    if ref.startswith("//", start):
+        start = min((i for i in (ref.find(c, start + 2) for c in "/?#") if i >= 0), default=len(ref))
+    end = min((i for i in (ref.find(c, start) for c in "?#") if i >= 0), default=len(ref))
+    return start, end
+
+
+def _plain_dots(ref: str) -> str:
+    """`ref` with each path segment that is `.` or `..` once `%2E` is read as `.` written plainly."""
+    start, end = _path_span(ref)
+    segs = ["." * len(d) if (d := re.sub("%2[eE]", ".", seg)) in (".", "..") else seg
+            for seg in ref[start:end].split("/")]
+    return ref[:start] + "/".join(segs) + ref[end:]
+
+
+def _with_dots_removed(url: str) -> str:
+    """The URL `url` (it has a scheme) with dot segments removed from its path, and the rest as
+    written: not re-serialized, which would add `//` to `file:x` or drop an empty `?`."""
+    start, end = _path_span(url)
+    return url[:start] + _remove_dots(url[start:end]) + url[end:]
+
+
+def _remove_dots(path: str) -> str:
+    """RFC 3986 §5.2.4."""
+    out: list[str] = []
+    while path:
+        if path.startswith(("../", "./")):
+            path = path[path.index("/") + 1:]
+        elif path.startswith("/./") or path == "/.":
+            path = "/" + path[3:]
+        elif path.startswith("/../") or path == "/..":
+            path = "/" + path[4:]
+            if out:
+                out.pop()
+        elif path in (".", ".."):
+            path = ""
+        else:
+            i = path.find("/", 1)
+            seg, path = (path, "") if i < 0 else (path[:i], path[i:])
+            out.append(seg)
+    return "".join(out)
 
 
 def _window(n: int, rng: dict | None) -> tuple[int, int]:

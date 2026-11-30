@@ -62,10 +62,10 @@ pub trait StoreParser: Send + Sync {
     /// recorded ignored keys reach the projection in the description instead (`ignored`).
     fn folders(&mut self, _folders: &[String]) {}
     /// The keys the listing ignored and the store reader recorded (in the order of their UTF-8
-    /// bytes), told before the first step ([`StoreRun::ignore`]), which the parser's description
-    /// carries to the projection and to `refkv_source` ([`crate::parsed::Description::unlisted`]).
-    /// A parser whose description is still JSON is given none: the run adds them to its
-    /// description as its `ignored` when it finishes.
+    /// bytes), told before the first step ([`StoreRun::ignore`]), for a projection that reads
+    /// them, and for the description a host sees. `refkv_source` records them whatever the
+    /// description carries ([`unlisted`]). A description that is still JSON takes them as its
+    /// `ignored` when the run finishes.
     fn ignored(&mut self, _keys: &[String]) {}
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
@@ -631,7 +631,7 @@ impl StoreRun {
         }
         ir.hold_all(held)?;
         let stats = self.stats_json();
-        Ok(StoreParsed { format: self.format, ir, description: Arc::from(description), profile, stats, read })
+        Ok(StoreParsed { format: self.format, ir, description: Arc::from(description), profile, ignored: self.ignored, stats, read })
     }
 
     /// The run's counts: objects read, batches, ranges asked and their bytes, requests, spans
@@ -649,6 +649,18 @@ impl StoreRun {
     }
 }
 
+/// The keys of a store no object of its IR holds, which `refkv_source` records: the
+/// description's, but the listing's ignored keys (`ignored`) in place of the parser's own when the
+/// listing ignored any, so that a store format records them whether or not its description
+/// carries them.
+pub fn unlisted(description: &dyn AnyDescription, ignored: &[String]) -> crate::parsed::Unlisted {
+    let mut u = description.unlisted();
+    if !ignored.is_empty() {
+        u.ignored = ignored.to_vec();
+    }
+    u
+}
+
 /// A finished store run of `format`: the IR (its held objects holding their bytes), the parser's
 /// description, the profile the store was decided to be (a Zarr v2 store whose root declares
 /// OME-NGFF 0.4 is OME-Zarr's; else the format's), the run's counts, and what the run read for the
@@ -658,6 +670,9 @@ pub struct StoreParsed {
     pub ir: Ir,
     pub description: crate::run::Shared,
     pub profile: &'static str,
+    /// the keys the listing ignored ([`StoreRun::ignore`]), which `refkv_source` records
+    /// whatever the parser's description carries
+    pub ignored: Vec<String>,
     pub stats: J,
     pub read: Read,
 }
@@ -666,7 +681,7 @@ impl StoreParsed {
     /// The output (`store_output`), sealed for a host that records the ranges' checksums when
     /// `checksums`.
     pub fn output(&self, url: &str, checksums: bool) -> Res<crate::out::Out> {
-        store_output(self.format, &self.ir, &*self.description, self.profile, self.stats.clone(), &self.read, url, checksums)
+        store_output(self.format, &self.ir, &*self.description, self.profile, &self.ignored, self.stats.clone(), &self.read, url, checksums)
     }
 
     /// The IR, the description as JSON, the run's counts and what it read: the form the tests
@@ -686,8 +701,8 @@ impl StoreParsed {
 /// (`seal::out`), its url sources the objects of the IR its references use, for a host that
 /// records the ranges' checksums when `checksums`.
 #[allow(clippy::too_many_arguments)]
-pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescription, profile: &str, stats: J, read: &Read, url: &str,
-                    checksums: bool) -> Res<crate::out::Out> {
+pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescription, profile: &str, ignored: &[String], stats: J,
+                    read: &Read, url: &str, checksums: bool) -> Res<crate::out::Out> {
     let mut out = format.store_profile().project(ir, description, url, &read.copied, &read.chunking)?;
     crate::run::shard::refuse(&out)?;
     let mut summary = std::mem::take(&mut out.summary);
@@ -706,7 +721,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescripti
         }
     }
     out.summary = summary;
-    crate::run::source::write(&mut out, ir, &description.unlisted(), profile)?;
+    crate::run::source::write(&mut out, ir, &unlisted(description, ignored), profile)?;
     let objects: std::collections::HashMap<String, u64> =
         ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
     crate::run::seal::out(&mut out, None, &objects, checksums)?;
@@ -734,6 +749,28 @@ pub fn run_store_parsed(format: StoreFormat, keys: Vec<(String, u64)>, read: &dy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A description that carries no listing keys of its own (a typed one whose parser ignores
+    /// `StoreParser::ignored`).
+    #[derive(serde::Serialize)]
+    struct Bare;
+    impl crate::parsed::Description for Bare {}
+
+    #[test]
+    fn the_unlisted_keys_are_the_listing_s_ignored_keys_over_the_description_s() {
+        use crate::parsed::Unlisted;
+        let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let described = json!({"ignored": ["p"], "empty_dirs": ["d/"]});
+        let cases: [(&dyn AnyDescription, &[&str], Unlisted); 4] = [
+            (&described, &[], Unlisted { ignored: strings(&["p"]), empty_dirs: strings(&["d/"]) }),
+            (&described, &["z"], Unlisted { ignored: strings(&["z"]), empty_dirs: strings(&["d/"]) }),
+            (&Bare, &["z"], Unlisted { ignored: strings(&["z"]), empty_dirs: Vec::new() }),
+            (&Bare, &[], Unlisted::default()),
+        ];
+        for (d, ignored, want) in cases {
+            assert_eq!(unlisted(d, &strings(ignored)), want, "{ignored:?}");
+        }
+    }
 
     /// A parser that probes `batch` new keys each step, forever, or for `until` steps (then done);
     /// the keys it calls optional are those `optional` holds.

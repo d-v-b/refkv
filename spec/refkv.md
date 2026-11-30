@@ -1,6 +1,6 @@
 # refkv: a reference value type for key-value stores
 
-Format version: 0 (**provisional**) · Specification revision: 11.9
+Format version: 0 (**provisional**) · Specification revision: 12
 
 ## 1. Introduction
 
@@ -162,6 +162,14 @@ to outside review: the ZIP64 end records are present in every archive
 them is no longer valid. It also allowed entries of 4 GiB or more
 ([§10.1](bindings/vzip.md#101-structure) rule 7), which changes nothing for an archive that
 was valid before.
+
+Revision 12 made an **incompatible** change to how a `url` source resolves
+([§5](#5-source-table)): a dot segment written with `%2E` (`%2E%2E`, `.%2e`)
+is removed as the plain one is, a path that would start with `//` with no
+authority is written with `/.` before it, the base URI must be an absolute URI,
+and an IP literal must be an IPv6 address or an IPvFuture. A source that
+named a file through an encoded dot segment, which was an error, now reads
+the file the segment leads to.
 
 **Feedback** — ambiguities, implementation reports, test cases, objections —
 is welcome as issues or pull requests on the specification's repository. A
@@ -535,7 +543,21 @@ The **source value** of each kind:
     referenced as `a%20b.bin`, and `é.bin` as `%C3%A9.bin`.
   - It is resolved against the store's **base URI** using the strict
     algorithm of RFC 3986 §5.2.2: a reference with a scheme is used as it
-    is, even if the scheme matches the base's.
+    is, even if the scheme matches the base's. Two rules close gaps in that
+    algorithm, as the WHATWG URL Standard and the strict RFC 3986 libraries
+    do:
+    - **Dot segments** are removed (RFC 3986 §5.2.4) whether their `.` is
+      written as itself or as `%2E` or `%2e`, which RFC 3986 §2.3 makes the
+      same character: `a/%2E%2E/b` resolves as `a/../b` does, to `b`. A
+      segment that only contains `%2E`, such as `a%2Eb`, is not a dot
+      segment and is kept as it is written.
+    - **A path that would start with `//`** when the result has no
+      authority is written with `/.` before it, since `//` would begin an
+      authority: `.//b` against `foo:/` resolves to `foo:/.//b`, not
+      `foo://b`.
+
+    Nothing else in the reference is changed: not the case of its scheme
+    or host, nor its percent-encoding, port, query or fragment.
   - When a store is opened from a local path, its base URI is built in
     two steps:
     - Make the path absolute and normalize it. A relative path is joined to
@@ -549,7 +571,9 @@ The **source value** of each kind:
       and two uppercase hex digits. For example, `/data/my file.vzip` becomes
       `file:///data/my%20file.vzip`. A `..` segment at the root is removed,
       so `/../a` becomes `/a`.
-  - When opened from a URL, the base URI is that URL.
+  - When opened from a URL, the base URI is that URL, without its
+    fragment (RFC 3986 §5.1). It MUST be an absolute URI (RFC 3986 §4.3);
+    if it is not, resolving any reference against it is a resolution error.
   - A `file:` URI maps to a local path as follows:
     - the scheme and the host `localhost` are case-insensitive;
     - its authority MUST be absent (`file:/x`), empty (`file:///x`) or
@@ -563,9 +587,11 @@ The **source value** of each kind:
       a decoded `%2F` or a NUL byte. The bytes are used as the local path
       as they are; they need not be UTF-8;
     - after decoding, no path segment may be `.` or `..`. Resolution has
-      already removed literal dot segments, so this only rejects encoded ones
-      such as `%2E%2E`, which would otherwise escape the directory after
-      decoding.
+      already removed dot segments, encoded ones too, so this only rejects
+      one in a base URI given as it is (a store opened from
+      `file:///d/%2E%2E/x.vzip`), which would otherwise escape the directory
+      after decoding, and the `/.` that resolution writes before a path
+      starting with `//` (`file:/a/..//x` resolves to `file:/.//x`).
 
     This mapping is for POSIX paths. On Windows, where a path has a drive
     letter or a UNC server and share and `\` separates its segments, the
@@ -598,8 +624,9 @@ The **source value** of each kind:
 
   Readers MUST support `file:`, SHOULD support `http:` and `https:` (byte
   ranges via HTTP Range requests), and MAY support other schemes. It is a
-  resolution error if the reference is not a valid URI reference, uses an
-  unsupported scheme, or violates the `file:` rules, if the reader's policy
+  resolution error if the reference is not a valid URI reference, if the
+  base URI is not an absolute URI, if the reference uses an unsupported
+  scheme or violates the `file:` rules, if the reader's policy
   refuses the URL ([§6.7](#67-reader-policy)), or if the object cannot be
   read ([§5.2](#52-reading-over-http) for HTTP). Readers check URL syntax
   only when they resolve a range of the source, not at open; writers check
@@ -754,8 +781,8 @@ This section applies to readers that support `http:` and `https:`.
   - statuses 301, 302, 303, 307 and 308. A reader follows at most 5
     redirects, so it makes at most 6 requests for one range; a redirect
     received in reply to the 6th request is a resolution error;
-  - the `Location` header is resolved against the URL that was requested
-    (RFC 3986 §5.2.2); a redirect without a `Location` header, or with one
+  - the `Location` header is resolved against the URL that was requested,
+    as a `url` source is ([§5](#5-source-table)); a redirect without a `Location` header, or with one
     that is not a valid URI reference, is a resolution error;
   - only to `http:` or `https:`; a redirect to any other scheme is a
     resolution error;

@@ -13,3 +13,6 @@ publish = false
 [dependencies]
 # percent-decoding (`percent_decode`), pure Rust with no dependencies of its own
 percent-encoding = "2.3"
+# RFC 3986 URI references: their grammar and their resolution (`is_uri_reference`, `resolve`),
+# without normalization beyond dot segments; pure Rust, so the wasm32 modules have it too
+iri-string = { version = "0.7", default-features = false, features = ["alloc"] }
