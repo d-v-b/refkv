@@ -196,3 +196,9 @@ def test_two_entry_points_of_one_name_are_an_error(monkeypatch):
     monkeypatch.setattr(profiles, "ENTRY_POINTS", twice)
     with pytest.raises(ValueError, match="share a name"):
         profiles.pyproject(text)
+
+
+def test_an_empty_registry_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(profiles, "REGISTRY_DIR", tmp_path)
+    with pytest.raises(ValueError, match="no registry entry"):
+        profiles.load()

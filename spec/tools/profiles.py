@@ -85,7 +85,10 @@ FIELDS = ("name", "title", "uuid", "version", "kind", "store_run", "sniff", "cho
 
 
 def load() -> list[dict]:
-    """The registry's entries, by name, validated."""
+    """The registry's entries, by name, validated; an error when it has none, so that a moved
+    registry is not read as an empty one."""
+    if not any(REGISTRY_DIR.glob("*.json")):
+        raise ValueError(f"no registry entry in {REGISTRY_DIR}")
     entries = []
     for path in sorted(REGISTRY_DIR.glob("*.json")):
         e = json.loads(path.read_text(encoding="utf-8"))

@@ -46,6 +46,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+import profiles
 from profiles import REGISTRY_DIR as PROFILES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,13 +60,8 @@ type Record = dict[str, Any]
 
 
 def registry() -> dict[str, int]:
-    """Each profile's version, from the registry's JSON; an error when it has none, so that a moved
-    registry is not read as an empty one."""
-    out = {str(e["name"]): int(e["version"])
-           for e in (json.loads(p.read_text(encoding="utf-8")) for p in sorted(PROFILES.glob("*.json")))}
-    if not out:
-        raise SystemExit(f"no registry entry in {PROFILES}")
-    return out
+    """Each profile's version, from the registry (`profiles.load`, which refuses an empty one)."""
+    return {str(e["name"]): int(e["version"]) for e in profiles.load()}
 
 
 def tag(profile: str, version: int) -> str:

@@ -1,5 +1,5 @@
-// `#profiles` in Node (package.json "imports"): the registry's entries read from the spec,
-// rust/refkv-ir/profiles/<name>.json, by name.
+// `#profiles` in Node (package.json "imports"): the registry's entries read from the core's
+// crate, rust/refkv-ir/profiles/<name>.json, by name.
 
 import { readdirSync, readFileSync } from "node:fs";
 import type { ProfileEntry } from "./profiles.ts";
