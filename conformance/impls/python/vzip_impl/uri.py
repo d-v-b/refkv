@@ -98,8 +98,19 @@ def split(s):
     return URI(m.group(2), m.group(4), m.group(5), m.group(7), m.group(9))
 
 
+def _plain_dots(path):
+    """`path` with each segment that reads `.` or `..` once `%2E` is read as `.` written plainly:
+    revision 12 removes such a segment as it does the plain one (spec §5
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>)."""
+    def seg(s):
+        d = s.replace("%2E", ".").replace("%2e", ".")
+        return d if d in (".", "..") else s
+    return "/".join(seg(s) for s in path.split("/"))
+
+
 def remove_dot_segments(path):
-    inp = path
+    """RFC 3986 §5.2.4, a dot segment written with `%2E` included (revision 12)."""
+    inp = _plain_dots(path)
     out = []
     while inp:
         if inp.startswith("../"):
@@ -136,7 +147,17 @@ def _merge(base, rpath):
 
 
 def resolve(base, ref):
-    """RFC 3986 §5.2.2 strict resolution. base and ref are URI objects (or strings)."""
+    """RFC 3986 §5.2.2 strict resolution, with `/.` before a path that would start with `//`
+    when the result has no authority (revision 12, spec §5
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>). base and ref
+    are URI objects (or strings); base has a scheme."""
+    t = _resolve_rfc(base, ref)
+    if t.authority is None and t.path.startswith("//"):
+        t.path = "/." + t.path
+    return t
+
+
+def _resolve_rfc(base, ref):
     if isinstance(base, str):
         base = split(base)
     if isinstance(ref, str):

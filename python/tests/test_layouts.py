@@ -444,13 +444,14 @@ STORES = ["zarr2/zarr2_hierarchy", "zarr2/zarr2_root_array_objects", "zarr2/zarr
           "n5/n5_root_dataset_objects", "zarr3/zarr3_scalar_root"]
 
 
-@pytest.mark.parametrize("source", [TIFF, NWB, NETCDF, str(paths.of("hdf5").fixtures / "hdf5_filters.h5"),
-                                    str(paths.of("tiff").fixtures / "strips_rgb_contig_deflate_short.tif"),
-                                    *(f"{paths.fixture(s)}/" for s in STORES)])
-def test_check_finds_nothing_in_refkv_s_own_output(source):
+@pytest.mark.parametrize(("source", "url"), [
+    *((f, None) for f in (TIFF, NWB, NETCDF, str(paths.of("hdf5").fixtures / "hdf5_filters.h5"),
+                          str(paths.of("tiff").fixtures / "strips_rgb_contig_deflate_short.tif"))),
+    *((f"{paths.fixture(s)}/", f"https://data.example/{s}/") for s in STORES),
+])
+def test_check_finds_nothing_in_refkv_s_own_output(source, url):
     """refkv's own output, a store's among them (its documents and other objects referenced under
     `refkv_source/objects/`, under a root array too), has no problem."""
-    url = f"https://data.example/{source.split('/fixtures/')[1]}" if source.endswith("/") else None
     with opened(source, url=url) as (p, pr):
         assert check(pr.entries(), [p], bases=[pr]) == []
 
