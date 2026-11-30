@@ -184,10 +184,11 @@ Python-only path, and that is what decides the question:
   reads; a package defines its own, and changes them between versions. Either the extra's
   output is a new, unspecified profile, or it claims the TIFF profile while accepting inputs
   that profile rejects.
-- **No mirror.** The `refkv_source` mirror, which keeps every byte of the source's structure
-  ([conventions §8](../spec/conventions.md#8-the-ir-mirror)), is built from the core's IR of
-  the file. A package gives chunk ranges, not that IR, so a package-backed archive would lose
-  source metadata that every other archive of the format keeps.
+- **No mirror** (moot since 2026-11-29). The `refkv_source` mirror, which kept every byte of the
+  source's structure, was built from the core's IR, which a package does not give. Since
+  d-v-b/refkv#459 step 2d no output holds the IR: `refkv_source` references the source's bytes
+  ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), which a package-backed archive
+  can do as well as any.
 - **Codecs.** tifffile writes the horizontal predictor as `imagecodecs_delta`, which no
   profile names, so those archives would decode in refkv.zarr with imagecodecs and nowhere
   else. (LZW is already named, as `imagecodecs_lzw`, by the QPTIFF profile.)

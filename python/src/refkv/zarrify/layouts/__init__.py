@@ -46,7 +46,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from refkv.entries import (
     MAX_PAYLOAD,
-    MIRROR,
+    SOURCE,
     chunk_coords,
     chunk_key,
     dump,
@@ -58,7 +58,7 @@ from refkv.profiles import REGISTRY
 if TYPE_CHECKING:
     from refkv.build import Parsed, Value, Written
 
-__all__ = ["BASE_PROFILES", "MAX_PAYLOAD", "MIRROR", "Entries", "EntryValue", "Layout",
+__all__ = ["BASE_PROFILES", "MAX_PAYLOAD", "SOURCE", "Entries", "EntryValue", "Layout",
            "LayoutFailed", "LayoutRejected", "LayoutUsageError", "Plugin", "Problem",
            "chunk_coords", "chunk_key", "dump", "encode_entries", "plan"]
 

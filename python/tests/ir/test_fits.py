@@ -1,5 +1,5 @@
 """The FITS IR: the Rust parser and its schema, the projection (spec/zarrify/fits.md) against
-astropy's reading of every synthetic file, the mirror's rebuild, and the inputs the profile
+astropy's reading of every synthetic file, the references to the file, and the inputs the profile
 rejects. FITS has no frozen Python reference: astropy is the independent reader."""
 
 import bz2
@@ -43,8 +43,8 @@ def decoded_bytes(path) -> bytes:
 
 
 def zarrified(path, tmp_path) -> tuple[Output, zarr.Group]:
-    """(the output, the hierarchy's root group); the archive rebuilds the file
-    (ir_helpers.zarrified)."""
+    """(the output, the hierarchy's root group); the IR covers the file, which the output references
+    whole (ir_helpers.zarrified)."""
     out, root, _ = shared_zarrified(path, tmp_path, "fits")
     return out, root
 
@@ -99,10 +99,10 @@ def same_pixels(ours, theirs, what, table=None):
 
 
 @pytest.mark.parametrize("path", ACCEPTED, ids=lambda p: p.name)
-def test_matches_astropy_and_rebuilds(path, tmp_path):
+def test_matches_astropy(path, tmp_path):
     """Every HDU is a node of its index: an image's array is astropy's data (stored values),
     a table's rows and heap are the file's bytes, every node's cards are astropy's, the root
-    lists the HDUs with their offsets, and the file is rebuilt from the mirror."""
+    lists the HDUs with their offsets, and the output references the file whole."""
     out, root = zarrified(path, tmp_path)
     raw = decoded_bytes(path)
     meta = mapping(at(root.attrs, "refkv_zarrified", "fits"))

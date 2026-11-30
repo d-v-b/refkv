@@ -1,16 +1,15 @@
 //! The N5 store format (src/n5.rs, src/project/n5.rs, schema/n5.json; its documents read by
 //! src/json.rs, which tests/zarr2.rs and tests/json.rs test): every accepted fixture store is a
-//! valid store IR whose mirror rebuilds its documents and listing, is canonical and shows the
-//! view it rebuilds; one test per rejected fixture (each the role or rule that rejects it), and
+//! valid store IR whose objects are its listing and whose leaves rebuild its documents, and whose
+//! output references the store's objects; one test per rejected fixture (each the role or rule that rejects it), and
 //! one per other way a store is rejected.
 
 mod common;
 
-use common::{drive, listing, walk};
+use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_ir::check::check;
-use refkv_ir::mirror::{canonical_problem, rebuild_store, view_problem};
 use refkv_ir::out::Out;
 use refkv_ir::store::{store_output, StoreFormat};
 
@@ -19,30 +18,29 @@ fn fixtures() -> PathBuf {
 }
 
 /// The output of the N5 format over a store in memory, with the recorded ignored keys.
-fn zarrify(files: &BTreeMap<String, Vec<u8>>, ignored: &[&str]) -> Result<(Out, refkv_ir::ir::Ir), String> {
-    let keys = listing(&files);
+fn zarrify(files: &BTreeMap<String, Vec<u8>>, ignored: &[&str]) -> refkv_ir::error::Res<(Out, refkv_ir::ir::Ir)> {
+    let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
     let mut r = refkv_ir::store::StoreRun::new(StoreFormat::N5, keys, 4)?;
     r.ignore(ignored.iter().map(|s| s.to_string()).collect(), Vec::new())?;
     drive(&mut r, &bytes)?;
     let (ir, facts, stats, read) = r.finish()?;
-    Ok((store_output(StoreFormat::N5, &ir, &facts, stats, &read, "https://example.org/c.n5/", true, false)?, ir))
+    Ok((store_output(StoreFormat::N5, &ir, &facts, stats, &read, "https://example.org/c.n5/", false)?, ir))
 }
 
 fn entry(out: &Out) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
     |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone())
 }
 
-fn no_source(_: u64, _: u64) -> Result<Vec<u8>, String> {
-    Err("a store's mirror reads no source".into())
-}
-
 fn doc(out: &Out, key: &str) -> serde_json::Value {
     serde_json::from_slice(&entry(out)(key).unwrap_or_else(|| panic!("no {key}"))).unwrap()
 }
 
+/// Every accepted fixture store is a valid store IR whose objects are its files and whose held
+/// objects (its documents) rebuild from their leaves; its output references every object whole,
+/// a chunk at its key and any other object under `refkv_source/objects/`.
 #[test]
-fn accepted_fixtures_mirror_their_documents_and_listing() {
+fn accepted_fixtures_are_valid_store_irs_that_rebuild_their_documents() {
     let mut accepted = 0;
     for p in std::fs::read_dir(fixtures()).unwrap().map(|e| e.unwrap().path()) {
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
@@ -53,26 +51,15 @@ fn accepted_fixtures_mirror_their_documents_and_listing() {
         let (out, ir) = zarrify(&files, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
         check(&ir).unwrap_or_else(|e| panic!("{name}: {e}"));
         // the rebuild: the listing, and every node's document byte for byte
-        let back = rebuild_store(&entry(&out)).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(back.len(), files.len(), "{name}");
-        let mut held = 0;
-        for (k, n, b) in back {
-            assert_eq!(n, files[&k].len() as u64, "{name}: {k}");
-            if let Some(b) = b {
-                assert!(k.ends_with("attributes.json"), "{name}: {k} held");
-                assert_eq!(b, files[&k], "{name}: {k}");
-                held += 1;
-            }
+        let held = assert_store_rebuilt(&ir, &files);
+        assert!(!held.is_empty(), "{name}");
+        for k in &held {
+            assert!(k.ends_with("attributes.json"), "{name}: {k} held");
         }
-        assert!(held >= 1, "{name}");
-        assert_eq!(canonical_problem(&entry(&out), &mut no_source), None, "{name}");
-        let keys: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-        assert_eq!(view_problem(&keys, &entry(&out), &mut no_source), None, "{name}");
-        // refkv_source is the mirror; the root records no revision
+        assert_source_referenced(&out, &ir, "n5");
+        // the root records no revision
         let root = doc(&out, "zarr.json");
         assert!(root["attributes"]["refkv_zarrified"].get("revision").is_none(), "{name}");
-        let own = &doc(&out, "refkv_source/zarr.json")["attributes"]["refkv_zarrified"]["n5"];
-        assert!(own["ir"]["objects"].as_u64() == Some(files.len() as u64), "{name}");
         // chunks at their keys, other objects under refkv_source/objects/, each whole
         for (k, parts) in &out.refs {
             let [refkv_ir::out::Part::Obj(o, 0, n)] = parts.as_slice() else { panic!("{name}: {k}") };
@@ -84,26 +71,21 @@ fn accepted_fixtures_mirror_their_documents_and_listing() {
     assert_eq!(accepted, 17);
 }
 
+/// The keys the listing ignored are recorded, in byte order, as `refkv_source`'s `ignored`.
 #[test]
-fn the_view_shows_each_member_and_ignored_keys_are_recorded() {
+fn ignored_keys_are_recorded() {
     let files = walk(&fixtures().join("n5_cosem"));
-    let (out, _) = zarrify(&files, &["x/", "a//b"]).unwrap();
+    let (out, ir) = zarrify(&files, &["x/", "a//b"]).unwrap();
     let own = &doc(&out, "refkv_source/zarr.json")["attributes"]["refkv_zarrified"]["n5"];
     assert_eq!(own["ignored"], serde_json::json!(["a//b", "x/"]));
-    assert_eq!(canonical_problem(&entry(&out), &mut no_source), None);
-    assert_eq!(rebuild_store(&entry(&out)).unwrap().len(), files.len());
-    let tree = doc(&out, "refkv_source/tree/zarr.json");
-    let view = &tree["attributes"]["refkv_zarrified"]["n5"];
-    let s0 = &view["em"]["fibsem-uint8"]["s0"]["attributes.json"];
-    assert_eq!(s0["dataType"], "\"uint8\"");
-    assert!(s0["dimensions"].as_str().unwrap().starts_with('['));
+    assert_source_referenced(&out, &ir, "n5");
 }
 
 fn rejected(store: &str) -> String {
     let files = walk(&fixtures().join(store));
     match zarrify(&files, &[]) {
         Ok(_) => panic!("{store} accepted"),
-        Err(e) => e,
+        Err(e) => e.to_string(),
     }
 }
 
@@ -125,7 +107,7 @@ fn a_document_over_16_mib_is_refused_before_it_is_read() {
     let mut files = walk(&fixtures().join("n5_hierarchy"));
     files.insert("big/attributes.json".into(), vec![b' '; (1 << 24) + 1]);
     let e = zarrify(&files, &[]).err().unwrap();
-    assert!(e.contains("big/attributes.json: JSON document of 16777217 bytes exceeds 16777216"), "{e}");
+    assert!(e.to_string().contains("big/attributes.json: JSON document of 16777217 bytes exceeds 16777216"), "{e}");
 }
 
 #[test]
@@ -133,7 +115,7 @@ fn a_scale_that_is_not_finite_is_refused() {
     let mut files = walk(&fixtures().join("n5_viewer_downsampling"));
     files.insert("g/attributes.json".into(), br#"{"pixelResolution": [1e300, 1e300], "scales": [[1, 1], [1e300, 2]]}"#.to_vec());
     let e = zarrify(&files, &[]).err().unwrap();
-    assert!(e.contains("g: a scale is not finite"), "{e}");
+    assert!(e.to_string().contains("g: a scale is not finite"), "{e}");
 }
 
 #[test]
@@ -148,7 +130,7 @@ fn a_candidate_inside_a_dataset_is_never_read() {
 fn compressed(c: &str) -> String {
     let doc = format!(r#"{{"dimensions": [4], "blockSize": [2], "dataType": "uint16", "compression": {c}}}"#);
     let files = BTreeMap::from([("attributes.json".to_string(), doc.into_bytes())]);
-    zarrify(&files, &[]).err().unwrap_or_default()
+    zarrify(&files, &[]).err().map(|e| e.to_string()).unwrap_or_default()
 }
 
 #[test]
@@ -175,26 +157,24 @@ fn a_blosc_blocksize_that_is_a_list_is_refused() {
 
 #[test]
 fn a_node_at_refkv_source_is_refused_even_with_nothing_else_to_keep() {
-    // the mirror is always refkv_source (spec/zarrify/n5.md §6
+    // refkv_source is the output's, always (spec/zarrify/n5.md §6
     // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>)
     let files = BTreeMap::from([
         ("attributes.json".to_string(), b"{}".to_vec()),
         ("refkv_source/attributes.json".to_string(), b"{}".to_vec()),
     ]);
     let e = zarrify(&files, &[]).err().unwrap();
-    assert!(e.contains("the node refkv_source is where"), "{e}");
+    assert!(e.to_string().contains("the node refkv_source is where"), "{e}");
 }
 
+/// A root dataset's output records the keys the listing ignored too.
 #[test]
-fn ignored_keys_under_a_root_dataset_are_recorded_beside_its_mirror() {
+fn ignored_keys_under_a_root_dataset_are_recorded() {
     let files = walk(&fixtures().join("n5_root_dataset"));
-    let (out, _) = zarrify(&files, &["b/", "a//c"]).unwrap();
+    let (out, ir) = zarrify(&files, &["b/", "a//c"]).unwrap();
     let own = &doc(&out, "refkv_source/zarr.json")["attributes"]["refkv_zarrified"]["n5"];
     assert_eq!(own["ignored"], serde_json::json!(["a//c", "b/"]));
-    assert!(own["ir"].is_object());
-    assert_eq!(canonical_problem(&entry(&out), &mut no_source), None);
-    assert_eq!(rebuild_store(&entry(&out)).unwrap().len(), files.len());
-    assert!(entry(&out)("refkv_source/empty.json").is_none());
+    assert_source_referenced(&out, &ir, "n5");
 }
 
 #[test]
@@ -216,7 +196,6 @@ fn a_document_of_more_than_4096_members_is_one_value() {
             assert!(kids.iter().any(|&i| named(i) == ("json~".to_string(), 0)));
             assert!(!kids.iter().any(|&i| named(i).0 == "json"));
         }
-        assert_eq!(canonical_problem(&entry(&out), &mut no_source), None);
         assert_eq!(out.summary["objects"], 1);
     }
 }

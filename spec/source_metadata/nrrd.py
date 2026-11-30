@@ -44,6 +44,4 @@ SCHEMA = {"anyOf": [{
     "required": ["magic", "fields", "key_values", "comments", "data_type", "encoding", "axes"],
     "additionalProperties": False,
 },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

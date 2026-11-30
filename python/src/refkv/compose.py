@@ -50,7 +50,7 @@ import heapq
 import json
 import operator
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, SupportsIndex, TypedDict, Unpack, cast
 
 from refkv.bounds import (
@@ -67,6 +67,7 @@ from refkv.bounds import (
     nodes,
     parse_chunk_key,
 )
+from refkv.entries import SOURCE
 from refkv.pb import Concat, Range, Reference, Source
 from refkv.policy import Policy, crc32c
 from refkv.refstore import ReferenceStore
@@ -393,9 +394,22 @@ def _object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return out
 
 
+def _source_object(key: str) -> bool:
+    """Whether `key` is an object a refkv hierarchy references below `refkv_source/objects/`, a
+    source's own bytes (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>), and no
+    document of the hierarchy, whatever its name."""
+    segments = key.split("/")
+    return any(s == SOURCE and segments[i + 1] == "objects" for i, s in enumerate(segments[:-2]))
+
+
 def _unconsolidated(key: str, value: Value) -> Value | None:
     """`value` without the consolidated metadata a combination makes stale: None for a v2
-    `.zmetadata` document, and a v3 `zarr.json` without its `consolidated_metadata`."""
+    `.zmetadata` document, and a v3 `zarr.json` without its `consolidated_metadata`. A source's
+    object a refkv hierarchy references (`_source_object`) is not the result's metadata: it is
+    kept as it is."""
+    if _source_object(key):
+        return value
     name = key.rpartition("/")[2]
     if name == ".zmetadata":
         return None
@@ -658,7 +672,7 @@ def _combine(stores: Sequence[ReferenceStore], agree: bool, options: Options) ->
             if owner == i:
                 kept = _unconsolidated(key, held)
             else:
-                kept = None if key.rpartition("/")[2] == ".zmetadata" else held
+                kept = None if key.rpartition("/")[2] == ".zmetadata" and not _source_object(key) else held
             mine.append((key, held, kept))
             if kept is not None and owner == i:
                 wins.add(key)
@@ -707,7 +721,8 @@ def _combine(stores: Sequence[ReferenceStore], agree: bool, options: Options) ->
                 if key in targets:  # what a key source reads: the bytes held, before any rewrite
                     form: object = ("target", held) if isinstance(held, bytes) else ("target-reference", i)
                 else:
-                    form = _form(key, kept, identity(i))
+                    # a source's object is its bytes, whatever its name: compared as it reads
+                    form = _form(key, kept, identity(i), documents=not _source_object(key))
                 first = seen.setdefault(key, (form, i, set()))
                 if first[0] != form:
                     raise ValueError(f"{key!r}: stores {first[1]} and {i} hold different values")
@@ -837,7 +852,10 @@ def union(*stores: ReferenceStore, **options: Unpack[Options]) -> ReferenceStore
     the absolute URL, pins, offset and length, adjacent ranges joined. Zarr
     documents (`zarr.json`, `.zarray`, `.zgroup`, `.zattrs`) are compared as canonical
     JSON, a `zarr.json` without the consolidated metadata the result drops; the result
-    keeps the last store's bytes. Keys the result drops (`.zmetadata`) are not compared.
+    keeps the last store's bytes. Keys the result drops (`.zmetadata`) are not compared. An
+    object below `refkv_source/objects/` (a source's own bytes, spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>) is
+    compared as it reads and kept, whatever its name.
 
     Raises ValueError naming the key when two stores hold different values for it, or
     when one holds it and another whose bounds contain it does not, and as `overlay`
@@ -1076,6 +1094,17 @@ def shift_chunks(store: ReferenceStore, array: str, offset: Sequence[SupportsInd
     return _map_keys(store, move, bounds, {}, [], options, unconsolidate=False)  # type: ignore[arg-type]
 
 
+def _under_source(key: str, nodes: Mapping[str, str]) -> bool:
+    """Whether `key` is below a group's `refkv_source/`: one of the keys under which a hierarchy
+    refkv wrote references its source's bytes, which are no node (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+    segments = key.split("/")
+    for i, segment in enumerate(segments[:-1]):
+        if segment == SOURCE and nodes.get("/".join(segments[:i])) == "group":
+            return True
+    return False
+
+
 def normalize(store: ReferenceStore, **options: Unpack[Options]) -> ReferenceStore:
     """`store` as a valid Zarr hierarchy: keys no valid node owns dropped, and a group added
     at each missing ancestor of a node.
@@ -1085,7 +1114,8 @@ def normalize(store: ReferenceStore, **options: Unpack[Options]) -> ReferenceSto
     group is dropped, as a chunk an `overlay` left under a group that replaced its array.
     Ownership is decided in the hierarchy with the added groups (a root group among them),
     so a second `normalize` changes nothing, and every key that is neither a node's
-    metadata nor below an array, such as a stray file at the root, is dropped. Where v2 and v3
+    metadata nor below an array, such as a stray file at the root, is dropped, but for the keys
+    below a group's `refkv_source/` (the references to a source's bytes of a hierarchy refkv wrote). Where v2 and v3
     documents mark one path, the v3 document is kept, and a v2 group's documents beside a
     v3 group too, so that v2 nodes below it stay reachable. Each missing ancestor of a v3 node
     gets a v3 group, and of a v2 node a v2 group, where it has no group of that version,
@@ -1151,6 +1181,8 @@ def normalize(store: ReferenceStore, **options: Unpack[Options]) -> ReferenceSto
             continue
         if array_above(key) is not None:
             keep.add(key)  # an array's chunk, or anything else below an array
+        elif _under_source(key, every):
+            keep.add(key)  # a refkv hierarchy's references to its source's bytes
     bounds = [*bounds_kept, *(Key(k) for k in added)] if bounds_kept is not None else None
     return _map_keys(store, lambda k: k if k in keep else None, bounds, dict(added),  # type: ignore[arg-type]
                      list(added), options, unconsolidate=True)

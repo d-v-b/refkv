@@ -1,15 +1,15 @@
 //! The Zarr v2 store format (src/zarr2.rs, src/project/zarr2.rs; spec/zarrify/zarr2.md): one
-//! test over the fixture stores it accepts (their hierarchies' counts, and the mirror rebuilding
-//! every document read), one of the JSON documents it reads, and one test per rejected fixture
+//! test over the fixture stores it accepts (their hierarchies' counts, their IRs rebuilding every
+//! document read, and their outputs referencing the stores' objects), one of the JSON documents it
+//! reads, and one test per rejected fixture
 //! store, each with the reason (the schema's message where a role rejects it).
 
 mod common;
 
-use common::{drive, listing, walk};
+use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_ir::json;
-use refkv_ir::mirror::rebuild_store;
 use refkv_ir::out::{Out, Part};
 use refkv_ir::project::store::object_key;
 use refkv_ir::project::zarr2::is_chunk;
@@ -19,15 +19,20 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zarr2")
 }
 
-/// The output of the store `files`, mirrored.
-fn output(files: &BTreeMap<String, Vec<u8>>) -> Result<Out, String> {
-    let keys = listing(&files);
+/// The output of the store `files`, and its IR.
+fn output_and_ir(files: &BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<(Out, refkv_ir::ir::Ir)> {
+    let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
     let (ir, facts, stats, read) = run_store(StoreFormat::Zarr2, keys, &|k| bytes[k].clone())?;
-    store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://data.test/s/", true, false).map_err(String::from)
+    Ok((store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://data.test/s/", false)?, ir))
 }
 
-fn run(name: &str) -> Result<Out, String> {
+/// The output of the store `files`.
+fn output(files: &BTreeMap<String, Vec<u8>>) -> refkv_ir::error::Res<Out> {
+    output_and_ir(files).map(|r| r.0)
+}
+
+fn run(name: &str) -> refkv_ir::error::Res<Out> {
     output(&walk(&fixtures().join(name)))
 }
 
@@ -37,7 +42,7 @@ fn doc(out: &Out, key: &str) -> serde_json::Value {
 }
 
 #[test]
-fn the_fixture_stores_have_their_hierarchies_and_mirrors() {
+fn the_fixture_stores_have_their_hierarchies_and_rebuild() {
     let cases: [(&str, serde_json::Value); 11] = [
         ("zarr2_types", serde_json::json!({"arrays": 17, "chunks": 13})),
         ("zarr2_codecs", serde_json::json!({"arrays": 16, "chunks": 16})),
@@ -76,20 +81,17 @@ fn the_fixture_stores_have_their_hierarchies_and_mirrors() {
         let [Part::Obj(key, 0, _)] = parts.as_slice() else { panic!("{k}: {parts:?}") };
         assert!(k == key || k.starts_with("refkv_source/objects/"), "{k} {key}");
     }
-    // every accepted store's mirror rebuilds its listing and the documents read
+    // every accepted store's IR is valid, its objects are the listing and its leaves rebuild the
+    // documents read; its output references every object
     let mut accepted = 0;
     for e in std::fs::read_dir(fixtures()).unwrap() {
         let p = e.unwrap().path();
         let files = walk(&p);
-        let Ok(out) = output(&files) else { continue };
+        let Ok((out, ir)) = output_and_ir(&files) else { continue };
         accepted += 1;
-        let get = |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone());
-        for (k, n, b) in rebuild_store(&get).unwrap() {
-            assert_eq!(n, files[&k].len() as u64, "{p:?} {k}");
-            if let Some(b) = b {
-                assert!(b == files[&k], "{p:?} {k}");
-            }
-        }
+        refkv_ir::check::check(&ir).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        assert_store_rebuilt(&ir, &files);
+        assert_source_referenced(&out, &ir, out.summary["format"].as_str().unwrap());
     }
     assert!(accepted >= 14, "{accepted}");
 }
@@ -109,7 +111,7 @@ fn documents_are_read_as_json_by_the_store_rules() {
         (b"{\"a\": \"\x01\"}", "control character"),
     ] {
         let e = json::parse(bad).err().unwrap();
-        assert!(e.contains(why), "{bad:?}: {e}");
+        assert!(e.to_string().contains(why), "{bad:?}: {e}");
     }
     // an unpaired surrogate escape is a key of its own, not the text its marker reads as
     let d = json::parse(br#"{"\ud800": 1, "\ufffdd800": 2, "\uD800": 3}"#).unwrap();
@@ -135,13 +137,10 @@ fn documents_are_read_as_json_by_the_store_rules() {
             let c = kids[0] as usize;
             assert_eq!((ir.names.get(ir.name[c]), ir.start[c], ir.len[c]), ("json", 0, files[".zattrs"].len() as u64));
         }
-        let out = output(&files).unwrap();
-        let get = |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone());
-        let rebuilt = rebuild_store(&get).unwrap();
-        assert!(rebuilt.iter().any(|(k, _, b)| k == ".zattrs" && b.as_deref() == Some(&files[".zattrs"][..])), "{n}");
+        assert!(assert_store_rebuilt(&ir, &files).iter().any(|k| k == ".zattrs"), "{n}");
     }
     let deep = format!("{}{}", "[".repeat(257), "]".repeat(257));
-    assert!(json::parse(deep.as_bytes()).err().unwrap().contains("nests more than 256"));
+    assert!(json::parse(deep.as_bytes()).err().unwrap().to_string().contains("nests more than 256"));
 }
 
 #[test]
@@ -171,39 +170,21 @@ fn the_ignored_keys_are_refkv_source_s_member_ignored_in_byte_order() {
         let mut r = StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
         r.ignore(ignored.clone(), Vec::new()).unwrap();
         drive(&mut r, &bytes).unwrap();
-        let out = r.into_output("https://data.test/h/", true, false).unwrap();
-        let own = &doc(&out, "refkv_source/zarr.json")["attributes"]["refkv_zarrified"]["zarr2"];
+        let out = r.into_output("https://data.test/h/", false).unwrap();
+        // refkv_source's source metadata, which is there when it has a member to hold
+        let own = out.entries.iter().find(|e| e.0 == "refkv_source/zarr.json")
+            .map(|e| serde_json::from_slice::<serde_json::Value>(&e.1).unwrap()["attributes"]["refkv_zarrified"]["zarr2"].clone())
+            .unwrap_or_default();
         let mut sorted = ignored.clone();
         sorted.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
         let want = if ignored.is_empty() { serde_json::Value::Null } else { serde_json::json!(sorted) };
         assert_eq!(own["ignored"], want, "{ignored:?}");
-        assert!(own["ir"].is_object());
         assert!(!out.entries.iter().any(|e| e.0 == "refkv_source/ignored.json"));
-        // the member is outside the table: the mirror is still canonical
-        let get = |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone());
-        let mut never = |_: u64, _: u64| -> Result<Vec<u8>, String> { Err("no source".into()) };
-        assert_eq!(refkv_ir::mirror::canonical_problem(&get, &mut never), None);
-        // any other member beside `ir` is a difference
-        let mut d = doc(&out, "refkv_source/zarr.json");
-        d["attributes"]["refkv_zarrified"]["zarr2"]["junk"] = serde_json::json!(1);
-        let junk = serde_json::to_vec(&d).unwrap();
-        let get = |k: &str| if k == "refkv_source/zarr.json" { Some(junk.clone()) } else { out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone()) };
-        assert_eq!(refkv_ir::mirror::canonical_problem(&get, &mut never).as_deref(), Some("refkv_source/zarr.json differs from the canonical table's"));
     }
-    // without a mirror (tools, tests), there is no refkv_source source metadata, ignored keys or not
-    let keys = listing(&files);
-    let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let mut r = StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
-    r.ignore(vec!["b//c".into(), "./x".into()], Vec::new()).unwrap();
-    drive(&mut r, &bytes).unwrap();
-    let out = r.into_output("https://data.test/h/", false, false).unwrap();
-    assert!(!out.entries.iter().any(|e| e.0 == "refkv_source/zarr.json"));
 }
 
 #[test]
 fn members_named_gaps_or_json_keep_the_ir_valid_and_rebuild() {
-    use refkv_ir::mirror::{canonical_problem, mirror, view_problem};
-    let mut never = |_: u64, _: u64| -> Result<Vec<u8>, String> { Err("no source".into()) };
     for n in [3usize, 4097] {
         let mut files = walk(&fixtures().join("zarr2_hierarchy"));
         let mut members = vec!["\"gaps\": [1, 2]".to_string(), "\"json\": {\"a\": 1}".to_string(), "\"gaps/\": 3".to_string()];
@@ -224,14 +205,7 @@ fn members_named_gaps_or_json_keep_the_ir_valid_and_rebuild() {
             vec![("gaps~".into(), 0), ("json~".into(), 0), ("gaps%2F~".into(), 0)]
         };
         assert_eq!(names, want, "{n}");
-        let mut out = Out::new("https://data.test/s/");
-        mirror(&ir, &mut out, "zarr2").unwrap_or_else(|e| panic!("{n}: {e}"));
-        let get = |k: &str| out.entries.iter().find(|e| e.0 == k).map(|e| e.1.clone());
-        let rebuilt = rebuild_store(&get).unwrap();
-        assert!(rebuilt.iter().any(|(k, _, b)| k == ".zattrs" && b.as_deref() == Some(doc.as_bytes())), "{n}");
-        assert_eq!(canonical_problem(&get, &mut never), None, "{n}");
-        let names: Vec<String> = out.entries.iter().map(|e| e.0.clone()).collect();
-        assert_eq!(view_problem(&names, &get, &mut never), None, "{n}");
+        assert!(assert_store_rebuilt(&ir, &files).iter().any(|k| k == ".zattrs"), "{n}");
     }
 }
 
@@ -240,7 +214,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let e = run($dir).err().unwrap_or_else(|| panic!("{} accepted", $dir));
-            assert!(e.contains($why), "{}: {e}", $dir);
+            assert!(e.to_string().contains($why), "{}: {e}", $dir);
         }
     };
 }

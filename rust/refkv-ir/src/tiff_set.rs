@@ -7,10 +7,11 @@
 //! IR under the file's object once it is done (`Ir::graft`). The named file's parser decides
 //! which files there are and which plane each holds.
 
+use crate::error::Error;
+
 use crate::beside::Tree;
 use crate::ir::{Ir, Res};
 use crate::step::Step;
-use crate::run::unread_shown;
 use crate::store::{StoreParser, StoreStep};
 use crate::tiff::Tiff;
 use serde_json::{json, Value as J};
@@ -25,8 +26,8 @@ enum Phase {
     Layout,
     /// the siblings, which describe themselves
     Planes,
-    /// the values the mirror's view shows that the parsers did not keep
-    Fill,
+    /// every file parsed: their IRs are joined
+    Join,
     /// the bytes the `omero` windows sample
     Samples,
     Done,
@@ -51,7 +52,6 @@ pub struct TiffSet {
     phase: Phase,
     /// the parsed files, in the listing's order: each one's IR and description
     parsed: Vec<(Ir, J)>,
-    fill: Vec<(usize, u32, u64, u64)>,
     /// the store IR and the facts, once the files' IRs have joined it
     finished: Option<(Ir, J)>,
     /// the virtual offset of each range the windows sample, by its (object, offset)
@@ -63,7 +63,7 @@ impl TiffSet {
     /// The listing's IR, its objects' elements and keys: one key, the named file.
     pub fn new(ir: Ir, objects: Vec<u32>, keys: &[(String, u64)]) -> Res<TiffSet> {
         let [(key, size)] = keys else {
-            return Err(format!("a TIFF store run starts from the named file alone, not {} objects", keys.len()));
+            return Err(Error::rejected(format!("a TIFF store run starts from the named file alone, not {} objects", keys.len())));
         };
         Ok(TiffSet {
             ir: Some(ir),
@@ -75,7 +75,6 @@ impl TiffSet {
             elems: objects,
             phase: Phase::Named,
             parsed: Vec::new(),
-            fill: Vec::new(),
             finished: None,
             sampling: Vec::new(),
             sampled: Vec::new(),
@@ -101,22 +100,15 @@ impl TiffSet {
         Ok((!asked.is_empty()).then_some(StoreStep::Read(asked)))
     }
 
-    /// The parsers' IRs and facts, then the reads of what the view shows that they did not keep.
-    fn finish_parsers(&mut self) -> Res<Option<StoreStep>> {
+    /// The parsers' IRs and facts.
+    fn finish_parsers(&mut self) -> Res<()> {
         let mut files = Vec::with_capacity(1 + self.siblings.len());
-        files.push(self.named.take().ok_or("internal: no named file")?);
+        files.push(self.named.take().ok_or_else(|| Error::internal("no named file"))?);
         files.append(&mut self.siblings);
         for f in files {
-            let (ir, description) = f.parser.finish()?;
-            for (i, o, n) in unread_shown(&ir, "tiff") {
-                self.fill.push((f.index, i, o, n));
-            }
-            self.parsed.push((ir, description));
+            self.parsed.push(f.parser.finish()?);
         }
-        let mut asked: Vec<(usize, u64, u64)> = self.fill.iter().map(|&(k, _, o, n)| (k, o, n)).collect();
-        asked.sort_unstable();
-        asked.dedup();
-        Ok((!asked.is_empty()).then_some(StoreStep::Read(asked)))
+        Ok(())
     }
 }
 
@@ -125,7 +117,7 @@ impl TiffSet {
     /// file's, with the named file's key and each other file's key and description, their elements
     /// those of the store IR. Then asks for the bytes the windows of refkv's plan sample.
     fn join(&mut self) -> Res<Option<StoreStep>> {
-        let mut ir = self.ir.take().ok_or("internal: no IR")?;
+        let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let mut facts = J::Null;
         let mut files = Vec::new();
         for (k, (mut file, mut d)) in std::mem::take(&mut self.parsed).into_iter().enumerate() {
@@ -154,8 +146,8 @@ impl TiffSet {
         ranges.sort_unstable();
         ranges.dedup();
         for (at, n) in ranges {
-            let (o, base) = sources.at(&ir, at).ok_or("internal: a sampled range in no object")?;
-            let index = self.elems.iter().position(|&e| e == o).ok_or("internal: a sampled range in an unknown object")?;
+            let (o, base) = sources.at(&ir, at).ok_or_else(|| Error::internal("a sampled range in no object"))?;
+            let index = self.elems.iter().position(|&e| e == o).ok_or_else(|| Error::internal("a sampled range in an unknown object"))?;
             asked.push((index, at - base, n));
             self.sampling.push((index, at - base, at));
         }
@@ -169,7 +161,7 @@ impl StoreParser for TiffSet {
         loop {
             match self.phase {
                 Phase::Named | Phase::Layout => {
-                    let f = self.named.as_mut().ok_or("internal: no named file")?;
+                    let f = self.named.as_mut().ok_or_else(|| Error::internal("no named file"))?;
                     match f.parser.step()? {
                         Step::Read(r) => return Ok(StoreStep::Read(r.into_iter().map(|(o, n)| (0, o, n)).collect())),
                         Step::Beside => {
@@ -192,7 +184,7 @@ impl StoreParser for TiffSet {
                     if let Some(s) = self.sibling_reads()? {
                         return Ok(s);
                     }
-                    let named = self.named.as_mut().ok_or("internal: no named file")?;
+                    let named = self.named.as_mut().ok_or_else(|| Error::internal("no named file"))?;
                     for (k, s) in self.siblings.iter().enumerate() {
                         named.parser.check_sibling(&self.keys[k + 1], &s.parser)?;
                     }
@@ -208,12 +200,10 @@ impl StoreParser for TiffSet {
                     if let Some(s) = self.sibling_reads()? {
                         return Ok(s);
                     }
-                    self.phase = Phase::Fill;
-                    if let Some(s) = self.finish_parsers()? {
-                        return Ok(s);
-                    }
+                    self.phase = Phase::Join;
+                    self.finish_parsers()?;
                 }
-                Phase::Fill => {
+                Phase::Join => {
                     self.phase = Phase::Samples;
                     if let Some(s) = self.join()? {
                         return Ok(s);
@@ -235,14 +225,6 @@ impl StoreParser for TiffSet {
             }
             return;
         }
-        if self.phase == Phase::Fill {
-            for &(k, i, o, n) in &self.fill {
-                if k == object && o == offset && n == data.len() as u64 {
-                    self.parsed[k].0.put_value(i, data);
-                }
-            }
-            return;
-        }
         if object == 0 {
             if let Some(f) = self.named.as_mut() {
                 f.parser.feed(offset, data.to_vec());
@@ -253,15 +235,15 @@ impl StoreParser for TiffSet {
     }
 
     fn found(&mut self, key: &str, index: usize, size: Option<u64>) -> Res<Option<u32>> {
-        let named = self.named.as_mut().ok_or("internal: no named file")?;
+        let named = self.named.as_mut().ok_or_else(|| Error::internal("no named file"))?;
         let Some(size) = size else {
             named.parser.sibling_absent(key)?;
             return Ok(None);
         };
         if index != self.keys.len() {
-            return Err("internal: a found object out of order".into());
+            return Err(Error::internal("a found object out of order"));
         }
-        let ir = self.ir.as_mut().ok_or("internal: no IR")?;
+        let ir = self.ir.as_mut().ok_or_else(|| Error::internal("no IR"))?;
         let e = self.tree.object(ir, key, size)?;
         self.keys.push(key.to_string());
         self.elems.push(e);
@@ -271,9 +253,9 @@ impl StoreParser for TiffSet {
 
     fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
         if self.phase != Phase::Done {
-            return Err("internal: the parse is not done".into());
+            return Err(Error::internal("the parse is not done"));
         }
-        let (ir, description) = self.finished.take().ok_or("internal: the files were not joined")?;
+        let (ir, description) = self.finished.take().ok_or_else(|| Error::internal("the files were not joined"))?;
         Ok((ir, description))
     }
 

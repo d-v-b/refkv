@@ -51,7 +51,7 @@ The interop question of item 2 was settled first, as step 1 planned:
 Sources read: The HDF Group's *HDF5 File Format Specification* version 3;
 the subset of it that [ims.md §7.1](../../spec/zarrify/ims.md#71-hdf5-structures)–[§7.6](../../spec/zarrify/ims.md#76-attributes)
 specifies and `rust/refkv-ir/src/hdf5.rs` reads; the IMS walk
-([ims.md §5.3](../../spec/zarrify/ims.md#53-the-walk)) and its code in
+([ims.md §5.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#53-the-walk)) and its code in
 `rust/refkv-ir/src/ims.rs`; the source code of LINDI (f48e993, March 2026),
 kerchunk's `hdf.py` (37e8f90), VirtualiZarr's HDF parser (4fc1bc5),
 hdmf-zarr (2eef251, release 0.14.0) and bendichter/zindi (79536a5); hdmf's
@@ -276,7 +276,7 @@ the mirror.
 The walk ([§4.2](#42-reading)) gives every reachable object one **canonical
 path**. The path is the first one found depth first from the root group,
 with each group's hard links taken in ascending byte order of their names,
-the order of [ims.md §5.3](../../spec/zarrify/ims.md#53-the-walk). Each
+the order of [ims.md §5.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#53-the-walk). Each
 object is presented once, at that path. Every other hard link to it is a
 link ([§2.8](#28-links)), and the path is also where references to the
 object point ([§2.5](#25-object-references)). Different writers produce
@@ -595,7 +595,7 @@ structure it cannot read ([§4.3](#43-checks)).
 ### 2.11 Source model (the IR)
 
 These are the IMS elements of
-[ims.md §5.2](../../spec/zarrify/ims.md#52-elements) unchanged, with three
+[ims.md §5.2](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#52-elements) unchanged, with three
 changes:
 
 - the walk reaches every object ([§4.2](#42-reading)), so there are no

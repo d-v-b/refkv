@@ -95,6 +95,4 @@ SCHEMA = {"anyOf": [
         "required": [*_MP4_TRACK_COMMON, "format", "sample_rate", "channels", "samples_per_frame", "samples"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

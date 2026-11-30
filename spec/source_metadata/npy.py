@@ -3,10 +3,20 @@
 _NPY = "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md"
 _REASONS = ["not_npy", "name", "reserved", "method", "header", "datatype", "size"]
 
-# a header's descr: a type string, or a list of fields, each [name, descr] or [name, descr, shape]
+# a header's descr: a type string, a list of fields, each [name, descr] or [name, descr, shape], or,
+# as a field's descr, a sub-array type [descr, shape]
 _DESCR = {
     "anyOf": [
         {"type": "string", "description": "A type string, as the header writes it"},
+        {
+            "type": "array",
+            "description": "A sub-array data type, [descr, shape], as a field's descr",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [{"$ref": "#/$defs/npyDescr"},
+                            {"type": "array", "items": {"type": "integer", "minimum": 0}}],
+            "items": False,
+        },
         {
             "type": "array",
             "description": "A structured data type's fields, in order",
@@ -77,8 +87,6 @@ SCHEMA = {
             "oneOf": [{"required": ["array"]}, {"required": ["members"]}],
             "additionalProperties": False,
         },
-        {"$ref": "#/$defs/mirror"},
-        {"$ref": "#/$defs/mirrorView"},
     ]
 }
 

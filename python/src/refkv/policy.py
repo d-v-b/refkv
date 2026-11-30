@@ -10,6 +10,7 @@ import numbers
 import os
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -69,6 +70,22 @@ def _real_path(path: str, fd: int | None = None) -> str:
 def crc32c(data: bytes) -> int:
     """CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`."""
     return _core.crc32c(bytes(data))
+
+
+# The most bytes `range_crc32c` reads at once: a longer range (the reference to a whole file,
+# `refkv_source/file`) is read and checked in pieces of this size, never held whole.
+CHECKSUM_BLOCK = 1 << 24
+
+
+def range_crc32c(read: Callable[[int, int], bytes], offset: int, length: int, block: int = CHECKSUM_BLOCK) -> int:
+    """CRC-32C of `length` bytes from `offset`, which `read(offset, length)` gives, read in pieces
+    of at most `block` bytes."""
+    crc, at = 0, 0
+    while at < length:
+        n = min(block, length - at)
+        crc = _core.crc32c(bytes(read(offset + at, n)), crc)
+        at += n
+    return crc
 
 
 def _scheme(url: str) -> str:

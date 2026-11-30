@@ -1,7 +1,7 @@
 {
   "source_model": "n5",
   "version": 1,
-  "about": "The source model of an N5 container (spec/zarrify/n5.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#8-n5-profile>): the elements a parser emits in a store IR (conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), the tables of data types, compressions and units, and the roles a candidate's document and a dataset's document play, each with the constraints a container must meet to have the N5 convention's layout. The parser checks this schema as it reads each document; the projection reads a valid IR and checks nothing but the keys of its output.",
+  "about": "The source model of an N5 container (spec/zarrify/n5.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#8-n5-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types, compressions and units, and the roles a candidate's document and a dataset's document play, each with the constraints a container must meet to have the N5 convention's layout. The parser checks this schema as it reads each document; the projection reads a valid IR and checks nothing but the keys of its output.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_document": 16777216,
@@ -32,7 +32,7 @@
     "axis_types": {"x": "space", "y": "space", "z": "space", "t": "time", "c": "channel"}
   },
   "elements": {
-    "about": "The store IR of an N5 container: the listing (directories and objects, conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), and the documents the profile reads, held whole. `<D>` is a candidate's directory (spec/zarrify/n5.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>); `<m>` a member name, named by the rule of spec/zarrify/nd2.md §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#53-elements> with `gaps` and `json` the fixed names (a name with an unpaired surrogate escape has U+FFFD in its place).",
+    "about": "The store IR of an N5 container: the listing (directories and objects, design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and the documents the profile reads, held whole. `<D>` is a candidate's directory (spec/zarrify/n5.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>); `<m>` a member name, named by the rule of design/source-models/nd2.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements> with `gaps` and `json` the fixed names (a name with an unpaired surrogate escape has U+FFFD in its place).",
     "<D>/attributes.json": {
       "kind": "object",
       "about": "the document of a node (a group or a dataset), held: its bytes are in ir/held",

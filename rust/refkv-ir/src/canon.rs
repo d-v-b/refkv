@@ -1,13 +1,11 @@
-//! The canonical order of an IR's elements (spec/conventions.md §8.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>): depth
-//! first, a parent before its children; siblings by name group (the groups in order
-//! of their first byte, the least start of an element with a length in their
-//! subtrees), then by name index (none last), then by first byte. The mirror's table
-//! is in this order. `finish` takes the leaves in order of their start, and in this order
+//! The canonical order of an IR's elements: depth first, a parent before its children;
+//! siblings by name group (the groups in order of their first byte, the least start of an
+//! element with a length in their subtrees), then by name index (none last), then by first
+//! byte. `finish` takes the leaves in order of their start, and in this order
 //! among those that start at one byte: a leaf that overlaps the last one kept becomes an alias
 //! of it.
-//! In a store IR an object's first byte is 0, the start of its source (conventions §8.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), so the objects and
+//! In a store IR an object's first byte is 0, the start of its source (design/IR.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), so the objects and
 //! directories of one directory are in order of their names.
 
 use crate::ir::*;

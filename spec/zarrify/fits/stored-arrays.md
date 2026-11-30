@@ -50,7 +50,7 @@ decoded file's.
   cut to the image. Each row of its table that holds a tile is a row of the chunk
   map, at the tile's coordinates (the table's rows are the tiles in storage order, `ZNAXIS1`'s
   fastest): the tile's bytes in the heap, a range of the element of its chunk of the heap
-  (`hdus/<i>/heap/<j>`, [fits.md §6.1](../fits.md#61-elements)), or that element
+  (`hdus/<i>/heap/<j>`, [design/source-models/fits.md](../../../design/source-models/fits.md)), or that element
   alone where the tile is all of it. A table row with both descriptors empty holds no tile, and
   has no row.
   - **The first chain** is that of a tile in `COMPRESSED_DATA`, by `ZCMPTYPE`: `fits_rice` for

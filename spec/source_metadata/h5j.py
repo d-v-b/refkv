@@ -71,6 +71,4 @@ SCHEMA = {"anyOf": [
                      "track", "chunk_frames"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

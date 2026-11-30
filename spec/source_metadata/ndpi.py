@@ -41,6 +41,4 @@ SCHEMA = {"anyOf": [
         "minProperties": 1,
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

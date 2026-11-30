@@ -8,9 +8,8 @@ through the reference reader and zarr-python, must equal the array the generator
 (fixtures/vsi/expected/<name>/<stack>.npy, in TCZYX order, the samples last; a missing tile the
 background), and, when bioio-bioformats can start a JVM, every level of every stack and the
 macro image must be what Bio-Formats reads (within 1 for JPEG 2000, whose decoders round
-differently). Every file of the input must be rebuilt from the archive's IR mirror (the files are
-described in place: their leaves partition them, spec/zarrify/vsi.md §6.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#62-the-ir-mirror>).
+differently). The archive must reference every file of the input whole, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `vsi_reject_*` slides must be rejected.
 
 Usage: uv run python js/test/vsi/verify.py [<dir of .vsi files>] [--no-bioformats]
@@ -20,7 +19,6 @@ from __future__ import annotations
 
 import json
 import sys
-import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -31,11 +29,10 @@ ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv import _core  # noqa: E402
 from refkv._narrow import at, mapping, ndarray  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, store_source_problems  # noqa: E402
 
 
 def as_tczyx(arr: np.ndarray, axes: list[str], samples: int) -> np.ndarray:
@@ -100,19 +97,14 @@ def problems_of(path: Path, out: Path, summary: dict, Reader) -> list[str]:
                     problems.append(f"{scene} level {level}: {got.shape} != Bio-Formats' {want.shape}")
                 elif np.abs(got.astype(np.int64) - want.astype(np.int64)).max() > tolerance:
                     problems.append(f"{scene} level {level}: values differ from Bio-Formats'")
-    # the rebuild: every file of the input from the mirror's table and its own bytes
-    with zipfile.ZipFile(out) as z:
-        names = set(z.namelist())
-
-        def get(key: str):
-            return z.read(key) if key in names else None
-
-        rebuilt = _core.rebuild_store(get)
-    for key, size, held in rebuilt:
-        f = path.parent / key
-        if held is not None or not f.is_file() or f.stat().st_size != size:
-            problems.append(f"{key}: not described in place as a {size}-byte file")
-    return problems
+    # every file of the input referenced whole: the slide's, and each stack's tile file beside it,
+    # `frame_t.ets`, or `frame_t_0.ets` where there is none
+    files = {path.name: path}
+    for stack in sorted((path.parent / f"_{path.stem}_").glob("stack*")):
+        f = next((f for f in (stack / "frame_t.ets", stack / "frame_t_0.ets") if f.is_file()), None)
+        if f is not None:
+            files[f.relative_to(path.parent).as_posix()] = f
+    return problems + store_source_problems(out, files)
 
 
 def main(fixtures: Path, use_bioformats: bool) -> int:

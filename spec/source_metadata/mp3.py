@@ -89,6 +89,4 @@ SCHEMA = {"anyOf": [
                      "samples", "duration", "bitrate_mode", "bitrate_kbps", "crc_frames", "stray_bytes"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

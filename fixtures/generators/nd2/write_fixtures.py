@@ -814,8 +814,8 @@ def revision9() -> None:
     """Round-3 review: byte arrays as one value, refkv_source's budget, decodes
     charged whether or not they succeed, array-index names, -0, and the frame
     times in chunks of at most 64 KiB (spec/zarrify/nd2.md §5.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>-§5.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#53-elements>)."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>, and
+    design/source-models/nd2.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>)."""
     h, w = 3, 4
 
     def frame0(f: Nd2) -> dict:
@@ -888,8 +888,8 @@ def revision10() -> None:
     (spec/zarrify/nd2.md §7.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#71-chunks>), and other and empty
     past refkv_source's budget
-    (spec/zarrify/nd2.md §5.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#54-equivalence>)."""
+    (design/source-models/nd2.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md>)."""
     h, w = 3, 4
 
     # ImageAttributesLV! compressed, inflating to more than 2^26 bytes.
@@ -916,9 +916,8 @@ def revision11() -> None:
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#71-chunks>, §7.3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#73-frames>), sparse frame times
     take smaller chunks, a large declared tag is its index, and path segments that a store cannot
-    hold go to other (spec/zarrify/nd2.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#52-the-ir-mirror>-§5.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#54-equivalence>)."""
+    hold go to other (design/source-models/nd2.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md>)."""
     h, w = 3, 4
 
     def frame0(f: Nd2) -> dict:

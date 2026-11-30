@@ -22,8 +22,8 @@ from refkv._core import Chunking
 from refkv.entries import MAX_PAYLOAD
 
 from . import routines
-from .convention import declaration, filled, grid, gzip_member, mirror
-from .parsed import MAX_BYTES, NoIrError, Parsed, read, read_async
+from .convention import declaration, filled, grid, gzip_member, source
+from .parsed import MAX_BYTES, NoIrError, Parsed, read, read_async, read_source, read_source_async
 from .plugin import apply
 from .project import Projected, project, project_async
 from .seal import CODES, SealError, seal
@@ -75,13 +75,15 @@ __all__ = [
     "fits",
     "grid",
     "gzip_member",
-    "mirror",
     "payload_size",
     "project",
     "project_async",
     "read",
     "read_async",
+    "read_source",
+    "read_source_async",
     "seal",
+    "source",
     "stored_array",
     "value",
     "zarr_codecs",

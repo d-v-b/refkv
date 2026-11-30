@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// A project's store run from the directory `dir`, as a local host drives it: each key probed is
 /// found by listing. Its IR and facts, or its rejection.
-fn run_project(dir: &Path, named: &str) -> Result<(refkv_ir::ir::Ir, serde_json::Value, HashMap<String, Vec<u8>>), String> {
+fn run_project(dir: &Path, named: &str) -> refkv_ir::error::Res<(refkv_ir::ir::Ir, serde_json::Value, HashMap<String, Vec<u8>>)> {
     let read = |key: &str| std::fs::read(dir.join(key)).unwrap();
     let mut files = HashMap::from([(named.to_string(), read(named))]);
     let mut run = StoreRun::new(StoreFormat::Lif, vec![(named.to_string(), files[named].len() as u64)], 4)?;
@@ -20,7 +20,7 @@ fn run_project(dir: &Path, named: &str) -> Result<(refkv_ir::ir::Ir, serde_json:
     while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {
             for k in run.probes().to_vec() {
-                let found = beside::found_key(&k, list).map_err(|(a, b)| format!("{a} {b}"))?;
+                let found = beside::found_key(&k, list).map_err(|(a, b)| refkv_ir::error::Error::Rejected(format!("{a} {b}")))?;
                 match found.filter(|f: &String| dir.join(f).is_file()) {
                     Some(f) => {
                         let data = read(&f);
@@ -56,7 +56,7 @@ fn rejection(input: &str) -> String {
             .and_then(|(_, description)| refkv_ir::lif::plan::plan(&description))
             .map(|_| ())
     };
-    result.err().unwrap_or_else(|| panic!("{input} was accepted"))
+    result.err().unwrap_or_else(|| panic!("{input} was accepted")).to_string()
 }
 
 // one test per case of conformance/zarrify/rejects/lif.json (build.rs), each the message its check gives
@@ -83,7 +83,7 @@ fn a_project_is_a_valid_store_ir() {
         let plan = refkv_ir::lif::plan::plan_set(&facts).unwrap_or_else(|m| panic!("{named}: {m}"));
         assert_eq!(plan["images"].as_array().unwrap().len(), images, "{named}");
         assert_eq!(files.len(), objects, "{named}");
-        let out = refkv_ir::store::store_output(StoreFormat::Lif, &ir, &facts, serde_json::json!({}), &Default::default(), "https://example.org/set/", true, false).map_err(String::from)
+        let out = refkv_ir::store::store_output(StoreFormat::Lif, &ir, &facts, serde_json::json!({}), &Default::default(), "https://example.org/set/", false).map_err(String::from)
             .unwrap_or_else(|m| panic!("{named}: {m}"));
         assert_eq!(out.summary["series"], images, "{named}");
     }

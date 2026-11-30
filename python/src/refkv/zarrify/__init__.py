@@ -4,7 +4,7 @@ Every format (the profiles of spec/zarrify/profiles/; docs/zarrify/README.md lis
 them) goes through the IR (`refkv.ir`): the Rust core's sans-IO parser of the format, driven by
 its read planner (a file) or by the store's reads (`refkv.ir.store`; a Sentinel-2 SAFE product
 is either, a `.SAFE.zip` file or a `.SAFE` directory), projected to the convention's hierarchy
-and mirrored under `refkv_source` by the Rust core. A run may decide the profile itself: the
+by the Rust core, which references the source's bytes under `refkv_source`. A run may decide the profile itself: the
 core's TIFF parser finds NDPI (spec/zarrify/ndpi.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), and its
 Zarr v2 parser decides between Zarr v2 (spec/zarrify/zarr2.md) and OME-Zarr 0.4
@@ -66,12 +66,14 @@ import asyncio
 import contextlib
 import dataclasses
 import functools
+import os
 import threading
 from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 
 from refkv import _sync, ir
 from refkv._core import Chunking
+from refkv._rules import rule as _host_rule
 from refkv.errors import Failed, Rejected
 from refkv.host import (
     WORKERS,
@@ -81,15 +83,16 @@ from refkv.host import (
     hub_endpoint,
     hub_page,
     object_url,
+    object_urls,
     open_store,
 )
 from refkv.host import Store as Listed
 from refkv.host.beside import Scope, VsiFiles, scope_keys
 from refkv.host.stores import DirStore
 from refkv.ir.output import Output
-from refkv.ir.planner import Transport, open_transport, url_scheme
+from refkv.ir.planner import Transport, open_transport
 from refkv.ir.store import StoreIrOutput, StoreParse, parse_store_async
-from refkv.policy import Policy, crc32c
+from refkv.policy import Policy, range_crc32c
 from refkv.profiles import BESIDE, CASE, ON_DEMAND
 from refkv.reader import Registry, Resolver
 from refkv.refstore import ReferenceStore
@@ -240,14 +243,21 @@ def _store_output(parsed: StoreParse, store: Listed,
     reads a store's IR as a file's), and, with `checksums`, its checksum function, which reads
     `store`'s objects."""
     async def output(written: bool) -> StoreIrOutput:
-        out = await asyncio.to_thread(parsed.output, True, checksums, written)
+        out = await asyncio.to_thread(parsed.output, checksums, written)
         out.ir = parsed.ir
         if checksums:
-            keys = {object_url(store.url, k): k for k in store.objects}
-            out.checksum = lambda u, offset, length: crc32c(store.read_range(keys[u], offset, length))
+            keys = dict(zip(object_urls(store.url, list(store.objects)), store.objects, strict=True))
+            out.checksum = lambda u, offset, length: range_crc32c(
+                lambda o, n: store.read_range(keys[u], o, n), offset, length)
         return out
 
     return output
+
+
+# The most objects a store has (spec/zarrify.md §1.4
+# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which the core's store
+# runs hold to and the DICOM store form, which has none, too
+MAX_STORE_OBJECTS = 1 << 24
 
 
 async def _zarrify_dicom_store(store: Listed, location: str, url: str | None, *, checksums: bool,
@@ -255,7 +265,11 @@ async def _zarrify_dicom_store(store: Listed, location: str, url: str | None, *,
                                written: bool = True, chunking: Chunking | None = None) -> SeriesOutput:
     """The DICOM store form (spec/zarrify/dicom.md §9
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#9-the-store-form>): each key
-    ending in `.dcm` zarrified as a file, the others recorded."""
+    ending in `.dcm` zarrified as a file, the others recorded. A store of more than
+    `MAX_STORE_OBJECTS` objects is rejected, as the core rejects any store (spec/zarrify.md §1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
+    if len(store.objects) > MAX_STORE_OBJECTS:
+        raise Rejected(f"budget: more than {MAX_STORE_OBJECTS} objects", format="dicom")
     keys = sorted(k for k in store.objects if k.endswith(".dcm"))
     others = sorted(k for k in store.objects if not k.endswith(".dcm"))
 
@@ -269,7 +283,12 @@ async def _zarrify_dicom_store(store: Listed, location: str, url: str | None, *,
         return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
                                        info={"format": fmt, **out.summary})
 
-    return await zarrify_series_async(keys, others, store.url, read, workers=workers)
+    def checksum(key: str, size: int) -> int:
+        return range_crc32c(lambda o, n: store.read_range(key, o, n), 0, size)
+
+    return await zarrify_series_async(keys, others, store.url, read, workers=workers, sizes=store.objects,
+                                      ignored=list(getattr(store, "ignored", [])),
+                                      checksum=checksum if checksums else None)
 
 
 def _zarrify_store(location: str, url: str | None = None, *, max_objects: int | None = None,
@@ -334,13 +353,19 @@ def local_path(location: str, policy: Policy | None = None) -> str:
 def is_store(location: str) -> bool:
     """Whether `location` is a store input (§1.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): a URL (not a `file:` one)
-    whose path ends in `/`, or a local directory, by its path or its `file:` URL."""
-    if url_scheme(location) not in (None, "file"):
-        return location.split("?", 1)[0].split("#", 1)[0].endswith("/")
-    try:  # a path, or a `file:` URL in either form
-        return Path(local_path(location)).is_dir()
-    except ValueError:  # not a local path (a ResolutionError among them): read as a file, which fails there
+    whose path ends in `/`, or a local directory, by its path or its `file:` URL (the core's
+    `refkv_ir::host::input`, under the default policy's `file:` rules)."""
+    try:
+        location.encode("utf-8")
+    except UnicodeEncodeError:  # a local path not in UTF-8 (surrogate-escaped), which no URL is
+        return Path(location).is_dir()
+    try:
+        r = _host_rule("input", location=location, windows=os.name == "nt", allow_file_hosts=False)
+    except ValueError:  # a `file:` URL that names no local path: read as a file, which fails there
         return False
+    if r["kind"] != "local":
+        return r["kind"] == "store"
+    return Path(r["path"]).is_dir()
 
 
 async def _zarrify_async(location: str, url: str | None = None, *, checksums: bool = False,
@@ -422,7 +447,8 @@ async def _parse_async(location: str, url: str | None = None, *, checksums: bool
     async def output(written: bool) -> Output:
         out = await parsed.output_async(layouts=names, checksums=checksums, written=written)
         if checksums:
-            out.checksum = lambda _u, offset, length: crc32c(transport.get(offset, offset + length))
+            out.checksum = lambda _u, offset, length: range_crc32c(
+                lambda o, n: transport.get(o, o + n), offset, length)
         return out
 
     return _Parse(parsed.fmt, parsed, output, parsed.close)
@@ -624,9 +650,11 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       `ListingFailed` and `StoreLimit` (`refkv.zarrify`) are the two of a store: its listing
       could not be read (a network error, or a 408, 429 or 5xx status), or it lists more than
       `max_objects` objects. A registered store raises its own errors, as it raises them.
-    - `Failed` (`refkv.zarrify.Failed`, a `ValueError`): the output would pass the payload limit
-      only with its checksums, which is no rejection of the input (spec/zarrify.md §1.2
-      <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>).
+    - `Failed` (`refkv.zarrify.Failed`, a `ValueError`): refkv failed on an input it accepted, which
+      is no rejection of the input (spec/zarrify.md §1.2
+      <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): the output would pass
+      the payload limit only with its checksums, a response did not match its request, or a bug
+      of refkv's.
     - `ValueError`: a `file:` URL that names no local path (one with a query, say), or an
       argument out of range.
     - `TypeError`: a read option passed beside a source or store instance.

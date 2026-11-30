@@ -1,12 +1,12 @@
 # NIfTI
 
 The Zarr layout of a NIfTI-1 or NIfTI-2 single file (`.nii`), gzipped or not (`.nii.gz`), or
-header-and-image pair (`.hdr` and `.img`), and the translation of its header into JSON. What all of refkv's conventions share is
-in [spec/conventions.md](../conventions.md), cited here as "conventions §n".
-How refkv produces this layout as a reference store, and which files it
+header-and-image pair (`.hdr` and `.img`), and the translation of its header into JSON. The rules
+every refkv convention may follow that this one follows are stated for it in
+[Part 3](#part-3-the-conventions-general-rules). How refkv produces this layout as a reference store, and which files it
 accepts, is the NIfTI profile, [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `06e5809d-4d54-4b72-afd0-6bf61a7b4c85` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `06e5809d-4d54-4b72-afd0-6bf61a7b4c85` ·
 Schema: [schema.json](nifti/schema.json)
 
 Changes: [changes/nifti/](changes/nifti/), one file per change.
@@ -16,34 +16,51 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§8](#8-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
-| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.3](#43-scales-units-and-position), and `omero` as [§4.4](#44-channels) says |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"nifti"`, `version` `0`, `source.url` the file's URL (of a pair, its header file's) |
+| `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
+| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.3](#43-scales-units-and-position), and `omero` as [§4.4](#44-channels) says |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nifti"`, `version` `0`, `source.url` the file's URL (of a pair, its header file's), and a file input's size as `source.size` |
 | `zarr.json#/attributes/refkv_zarrified/nifti` | attribute | [`NiftiRoot`](#type-niftiroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`NiftiArray`](#type-niftiarray) | the voxels ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`NiftiChunk`](#type-niftichunk) or [`NiftiGzipChunk`](#type-niftigzipchunk) | every chunk of the array ([§7.2](#72-chunks)), or the one chunk of a gzipped file ([§7.4](#74-gzipped-files)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | a pair's ([§7.5](#75-header-and-image-pairs)) source metadata node, present when its image file is empty: its member `empty` ([the source's entries](#table-source)) |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](#table-source): a file input's bytes, whole ([§5](#5-source-metadata)) |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | [the source's entries](#table-source): a pair's header file, and its image file unless a chunk references it whole ([§7.5](#75-header-and-image-pairs)) |
 
 | placeholder | value |
 |---|---|
 | `<coords>` | the chunk's coordinates along the array's axes, in decimal, one key segment each: `<t>/<c>/<z>/<y>/<x>`, each only for the axes present (so it stands for two to five segments) |
+| `<k>` | a file's key, escaped ([§14](#14-the-sources-bytes)) |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
-metadata of [§5.1](#51-the-root) as the member `"nifti"`. Its CMO is:
+The root declares the convention
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
+metadata of [§5.1](#51-the-root) as the member `"nifti"`, and so does a pair's `refkv_source` when
+it has source metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 
 ```json
 {
@@ -54,6 +71,19 @@ metadata of [§5.1](#51-the-root) as the member `"nifti"`. Its CMO is:
   "description": "The Zarr layout of a NIfTI source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"06e5809d-4d54-4b72-afd0-6bf61a7b4c85"`, the same at every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nifti-v<N>/spec/zarrify/nifti/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nifti-v<N>/spec/zarrify/nifti.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a NIfTI source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, and what the URLs of each name, are those of
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
 
 The array has no attributes.
 
@@ -193,7 +223,7 @@ fastest, then `y`, `z`, `t` and `k`, the index along dimension 5.
 
 ## 4. The image
 
-The hierarchy is one image at the root ([conventions §4](../conventions.md#4-images)),
+The hierarchy is one image at the root ([§10](#10-images)),
 without a name, with one array at path `"0"`: the root `zarr.json` is
 `{"zarr_format": 3, "node_type": "group", "attributes": A}`, where `A` has
 `ome` (`M`, below), `zarr_conventions` and `refkv_zarrified` ([§1](#1-declaration)).
@@ -206,12 +236,12 @@ and, for a color type, `c` (the samples). Its sizes are those of the array's axe
 elements are `b` bytes, or 1 byte (a sample) for a color type. The axes of `V` are the
 array's, in another order when `n ≥ 5` (dimension 5 is stored outside dimension 4) or the
 data type is a color type (the samples are stored innermost). `V` is cut as
-[conventions §7](../conventions.md#7-source-values-as-arrays) cuts contiguous values, with
+[§13](#13-source-values-as-arrays) cuts contiguous values, with
 the chunk limit `L = 131072` (2^17) bytes, which gives a chunk shape for `V` (1 along its
 axes before the cut axis, whole along those after) and the bytes of each chunk.
 
 <a id="type-niftiarray"></a>**`NiftiArray`**, the array's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -220,12 +250,12 @@ axes before the cut axis, whole along those after) and the bytes of each chunk.
 | `data_type` | string | required | from [§3](#3-data-types) |
 | `chunk_grid` | object | required | regular, its chunk shape `V`'s chunk shape, each axis's size in the array's axis order; of a gzipped file, the array's shape ([§7.4](#74-gzipped-files)) |
 | `fill_value` | number or array of number | required | 0, or `[0, 0]` for a complex data type |
-| `codecs` | array of object | required | when the axes of `V` are in another order than the array's, `transpose` ([conventions §3](../conventions.md#3-arrays)), with `order` the index in the array's axes of each axis of `V`, in the order of `V` (for example `[1, 0, 2, 3, 4]` for `n ≥ 5`, and `[0, 2, 3, 4, 1]` for a color type with `t`, `c`, `z`, `y` and `x`); then `bytes`, with `"endian"` (`"little"` or `"big"`: the file's byte order) when the data type is larger than 1 byte. There is no compressor but of a gzipped file, whose `bytes` is followed by `refkv.skip` and `gzip` ([§7.4](#74-gzipped-files)) |
+| `codecs` | array of object | required | when the axes of `V` are in another order than the array's, `transpose` ([§9](#9-arrays)), with `order` the index in the array's axes of each axis of `V`, in the order of `V` (for example `[1, 0, 2, 3, 4]` for `n ≥ 5`, and `[0, 2, 3, 4, 1]` for a color type with `t`, `c`, `z`, `y` and `x`); then `bytes`, with `"endian"` (`"little"` or `"big"`: the file's byte order) when the data type is larger than 1 byte. There is no compressor but of a gzipped file, whose `bytes` is followed by `refkv.skip` and `gzip` ([§7.4](#74-gzipped-files)) |
 | `attributes` | object | required | `{}` |
 
 **Chunks:** every chunk is present. The array's chunk with coords `q_a` along each axis `a`
 is the chunk of `V` with the same coords along the same axes: the bytes that
-[conventions §7](../conventions.md#7-source-values-as-arrays) gives it, in the order of `V`,
+[§13](#13-source-values-as-arrays) gives it, in the order of `V`,
 which the transpose codec puts in the array's order. An edge chunk along the cut axis is
 followed by zero bytes up to the whole chunk (Zarr stores edge chunks whole).
 
@@ -297,15 +327,15 @@ always in the source metadata ([§5](#5-source-metadata)).
 | `c` | 1 | none |
 
 **Translation.** With a representable affine, the image has a translation
-([conventions §5](../conventions.md#5-units)): the first, second and third values
+([§11](#11-units)): the first, second and third values
 of its offset for `x`, `y` and `z`, and 0 for `t` and `c` (each only for the
 axes present). Otherwise it has none.
 
 ### 4.4 Channels
 
-`M` has an `"omero"` member, an [`Omero`](../conventions.md#type-omero), in these two
+`M` has an `"omero"` member, an [`Omero`](#type-omero), in these two
 cases, and in no other. Its `channels` are
-[`OmeroChannel`](../conventions.md#type-omerochannel)s:
+[`OmeroChannel`](#type-omerochannel)s:
 
 | case | when | channels | `label` and `color` | `window` |
 |---|---|---|---|---|
@@ -321,11 +351,12 @@ more than 64 channels `M` has no `"omero"` member: the window is the header's `c
 
 ## 5. Source metadata
 
-The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
+The root's source metadata `S` ([§8](#8-attributes))
 is an object with the members of [§5.1](#51-the-root), in that order,
-translated by [conventions §6](../conventions.md#6-source-metadata-as-json).
-Everything the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.2](#52-the-ir-mirror)), from which the file is rebuilt byte for byte.
+translated by [§12](#12-source-metadata-as-json).
+Everything the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file`, or, for a pair, its files' under `refkv_source/objects/`
+([§14](#14-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -347,9 +378,9 @@ there, whose type is the field's:
 
 | field's type | member's type | value |
 |---|---|---|
-| `char[k]` | [`Text`](../conventions.md#type-text) | its bytes up to the first NUL, as a text value (for example, `magic` is `"n+1"` or `"n+2"`, the bytes before the first NUL) |
-| `i16`, `i32`, `i64`, `u8` | [`Integer`](../conventions.md#type-integer) | the field's value |
-| `f32`, `f64` | [`Float`](../conventions.md#type-float) or [`NiftiBits`](#type-niftibits) | the field's value, or its bits when a JSON number or `"NaN"` does not keep them (below) |
+| `char[k]` | [`Text`](#type-text) | its bytes up to the first NUL, as a text value (for example, `magic` is `"n+1"` or `"n+2"`, the bytes before the first NUL) |
+| `i16`, `i32`, `i64`, `u8` | [`Integer`](#type-integer) | the field's value |
+| `f32`, `f64` | [`Float`](#type-float) or [`NiftiBits`](#type-niftibits) | the field's value, or its bits when a JSON number or `"NaN"` does not keep them (below) |
 | `T[k]` | array of `T`'s type | `k` values |
 
 <a id="type-niftibits"></a>**`NiftiBits`**, a float (`f32` or `f64`) value whose bits a JSON
@@ -363,7 +394,8 @@ These values are a negative zero (bits `80000000` or `8000000000000000`), which 
 writers write as `0`, and every NaN but the canonical one (`7fc00000` or
 `7ff8000000000000`), which `"NaN"` stands for: one with a payload, a negative one or a
 signaling one. (The header's bytes, those after a character field's first NUL included, are
-also the mirror's `header` element.)
+also in the file's bytes, but in a file gzipped whole ([§7.4](#74-gzipped-files)), whose bytes do
+not show the header: `NiftiRoot` is all that holds it.)
 
 <a id="type-niftiscaling"></a>**`NiftiScaling`**:
 
@@ -384,54 +416,6 @@ use, so that a reader who needs, say, the slice timing (`slice_code`,
 `slice_duration`), the intent, or the full affine of a rotated image finds
 it here. `scaling` is derived from `header`; it is there so that a reader
 need not repeat the rules of [§4.2](#42-value-scaling).
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the NIfTI **source model**) are below; nothing is left out: the
-header, the extender, the extensions, the voxel data, and every byte between
-and after them.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`; `<i>` is a decimal
-name index ([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types), with `E` the file's byte order
-(`<` little, `>` big).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `header` | value | record | `(0, L)`: the header as one record, a field per field of [§2](#2-the-header) in its order and named as there: `Ei2`, `Ei4`, `Ei8`, `u1`, `Ef4` or `Ef8` for its type (`[k]` for `T[k]`), and `cstr[k]` for `char[k]` |
-| `extender` | value | `u1[4]` | `(L, 4)`: the extender bytes |
-| `extensions/<i>` | value | record | extension `i` of the chain, when the extender's first byte is not 0: `{esize:Ei4,ecode:Ei4,data:cstr[d]}` for the ecodes of text extensions, 4 (AFNI, XML), 6 (comment), 8 (XCEDE, XML), 32 (CIFTI, XML) and 44 (MRS, JSON), `{esize:Ei4,ecode:Ei4,data:bytes[d]}` for the others, and `{esize:Ei4,ecode:Ei4}` when `d` is 0, `d = esize − 8` |
-| `voxels` | data | | `(v, B)`: the voxel data; its form's geometry is `{"datatype": c, "samples": s}` ([§3](#3-data-types)), `c` the header's `datatype` code, in place of a data type (an output's data type is its projection's, [conventions §8.5](../conventions.md#85-forms-and-recipes)), its codec `{"endian": "little" \| "big"}`, and its recipe `[["src", 0, null]]` |
-| `gaps/<offset>` | gap | | bytes no other element claims: padding, bytes the chain does not hold before the voxel data, and bytes after it |
-
-**The chain.** The first extension starts at `q = L + 4`; while `q + 8 ≤ v`,
-the extension at `q` has `esize` (`i32`) at `q` and `ecode` (`i32`) at
-`q + 4`, both in the file's byte order, and the next starts at `q + esize`.
-The chain stops, without the extension at `q`, when `esize < 8` or
-`q + esize > v`. (The standard's rule that `esize` is a multiple of 16 is not
-checked.)
-
-A file gzipped whole ([§7.4](#74-gzipped-files)) has one element beside the root: `voxels`, of
-extent `(0, size)`, the gzip stream, its codec `{"encoding": "gzip", "endian": "little" \| "big",
-"skip": v}`. The file's bytes do not show the header, so `NiftiRoot` is all that holds it.
-
-A pair's IR is a store's ([conventions §8.9](../conventions.md#89-stores)): these elements lie in its
-objects, as [§7.5](#75-header-and-image-pairs) says.
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows the header,
-the extender and each extension of at most 1024 bytes; a text extension's
-data is shown as its text up to the first NUL, with the bytes from the NUL
-on when they are not all NUL.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -454,7 +438,7 @@ root `zarr.json` has these attributes (`M` elided):
   "refkv_zarrified": {
     "profile": "nifti",
     "version": 0,
-    "source": {"url": "https://example.org/brain.nii"},
+    "source": {"url": "https://example.org/brain.nii", "size": 592},
     "nifti": {
       "nifti_version": 1,
       "byte_order": "big",
@@ -485,16 +469,6 @@ root `zarr.json` has these attributes (`M` elided):
 
 Its array has the chunk shape `[5, 2, 3, 4]`: its 240 bytes of voxels are
 a single chunk.
-
-A NIfTI-1 file whose one extension is followed by 4 bytes before the voxel
-data, too few for another (the fixture `nifti_region_chain_tail.nii`), has
-the elements `header`, `extender`, `extensions/0`, `gaps/368` (the 4 bytes)
-and `voxels`, and its view `refkv_source/tree` shows, after `header`:
-
-```json
-"extender": [1, 0, 0, 0],
-"extensions/0": {"esize": 16, "ecode": 6, "data": "abcdefg"}
-```
 
 A `200 × 700` uint8 slice (the fixture `nifti_rowblock_split.nii`) is
 140000 bytes, over `L`, so the cut axis is `y`, of rows of 200 bytes: `k =
@@ -551,10 +525,14 @@ window whose scaling overflows binary64 is left out, by the convention
 [§4.4](#44-channels), rather than rejected by [§1.3](../zarrify.md#13-arithmetic); no other number the layout computes can
 overflow.)
 
-**Extensions.** The 4 extender bytes at offset `L` and the extension chain
-when the first of them is not 0 ([the convention §5.3](#53-elements)) are read
-to make the source metadata. They never reject the input, and never change
-where the voxel data starts: it starts at `v` whatever they hold. A gzipped file is read as
+**Extensions.** The 4 extender bytes at offset `L` and, when the first of them is not 0, the
+extension **chain** are read. The first extension starts at `q = L + 4`; while `q + 8 ≤ v`, the
+extension at `q` has `esize` (`i32`) at `q` and `ecode` (`i32`) at `q + 4`, both in the file's byte
+order, and the next starts at `q + esize`. The chain stops, without the extension at `q`, when
+`esize < 8` or `q + esize > v`. (The standard's rule that `esize` is a multiple of 16 is not
+checked.) The **text ecodes** are 4 (AFNI, XML), 6 (comment), 8 (XCEDE, XML), 32 (CIFTI, XML) and
+44 (MRS, JSON). The extensions never reject the input, and never change where the voxel data
+starts: it starts at `v` whatever they hold. A gzipped file is read as
 [§7.4](#74-gzipped-files) says, and a header-and-image pair as
 [§7.5](#75-header-and-image-pairs) says.
 
@@ -569,14 +547,14 @@ row-major at offset `v`.
 Every chunk of the convention's array is present. The chunk with coords
 `(t, k, z, j, i)` (each only for the axes present), at `0/c/<coords>`, is
 the chunk of `V` with those coords along the same axes, and is referenced
-as [conventions §7](../conventions.md#7-source-values-as-arrays)
+as [§13](#13-source-values-as-arrays)
 references a chunk of contiguous values (with the chunk limit 2^17 bytes):
 one range of source 0, the chunk's bytes in the file, followed for an edge
-chunk by its zero padding. Where [conventions §7](../conventions.md#7-source-values-as-arrays) makes that padding a literal
+chunk by its zero padding. Where [§13](#13-source-values-as-arrays) makes that padding a literal
 range, it is instead the range `(1, 0, p)` of the output's **zero data
 source** ([§1.2](../zarrify.md#12-input)), `p` the padding's bytes: the
 source holds as many zero bytes as the most padding any reference of the
-output holds. Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk (when its reference, with
+output holds. Where [§13](#13-source-values-as-arrays) copies the chunk (when its reference, with
 the padding as a literal range, would not fit in a payload), the chunk is
 copied, with its padding. The ranges lie within the file (by the data size
 check). The output's source table is source 0, followed by the zero data
@@ -584,7 +562,7 @@ source when a reference is padded; it has no other data source.
 
 <a id="type-niftichunk"></a>**`NiftiChunk`**, the chunk of `V` that starts `o` bytes into the
 voxel data and holds `l` of its bytes, padded with `p` zero bytes
-(by [conventions §7](../conventions.md#7-source-values-as-arrays), for the chunk at
+(by [§13](#13-source-values-as-arrays), for the chunk at
 `(i_0, …, i_{a−1}, q, 0, …, 0)`, `o` is the offset it gives the chunk's bytes, `l = m × s_a`
 and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis):
 
@@ -593,12 +571,12 @@ and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis)
 | the voxels | source range `(0, v + o, l)` | required | the chunk's bytes in the file |
 | the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the zero data source |
 
-Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk, it is
+Where [§13](#13-source-values-as-arrays) copies the chunk, it is
 instead `bytes`: the `l` bytes and the `p` zero bytes.
 
-`refkv_source` is the IR mirror ([the convention §5.2](#52-the-ir-mirror)). The
-archive has no other entries than the root's and the array's `zarr.json`, the
-array's chunks, and the mirror's.
+The archive has no other entries than the root's and the array's `zarr.json`, the
+array's chunks, and the references to the source's bytes
+([§14](#14-the-sources-bytes)).
 
 ### 7.3 Summary
 
@@ -665,7 +643,7 @@ is followed by:
 |---|---|---|---|
 | `skip` | integer | required | `v` |
 | `extender` | array of integer | required | the 4 extender bytes |
-| `extensions` | array of [`NiftiGzipExtension`](#type-niftigzipextension) | required | the extensions of the chain ([§5.3](#53-elements)) in the bytes of `S` read, in chain order |
+| `extensions` | array of [`NiftiGzipExtension`](#type-niftigzipextension) | required | the extensions of the chain ([§7.1](#71-header)) in the bytes of `S` read, in chain order |
 
 <a id="type-niftigzipextension"></a>**`NiftiGzipExtension`**:
 
@@ -673,7 +651,7 @@ is followed by:
 |---|---|---|---|
 | `esize` | integer | required | its `esize` |
 | `ecode` | integer | required | its `ecode` |
-| `data` | [`Text`](../conventions.md#type-text) | optional | its data up to the first NUL, for a text ecode ([§5.3](#53-elements)) of an extension of at most 1024 bytes |
+| `data` | [`Text`](#type-text) | optional | its data up to the first NUL, for a text ecode ([§7.1](#71-header)) of an extension of at most 1024 bytes |
 
 **The cost is reads.** Nothing is copied and every value is exact, but the chunk is coarse: a
 gzip stream has no index, so a reader inflates the whole stream to read any value, even one slice,
@@ -702,19 +680,12 @@ magic, such as ANALYZE 7.5's, matches no signature and is rejected.
 | probes | one batch, of the one key; required: `the image file "<key>" does not exist` |
 | identity | the format records nothing that says which files belong together. So the profile checks what it can: that the voxel data lies within the image file |
 | order | first use: the image file is source 0, and the zero data source, when a reference is padded, source 1 |
-| reads and mirror | the header file's first 552 bytes, then the whole of it when it is longer, and the image file only for the edge chunks [§7.2](#72-chunks) copies. The mirror's store IR holds the header file, of at most 2^24 bytes (`the header file "<key>" of <size> bytes is more than 16777216, which the mirror holds`), and describes the image file in place |
+| reads | the header file's first 552 bytes, then the whole of it when it is longer, of at most 2^24 bytes (`the header file "<key>" of <size> bytes is more than 16777216, which the profile reads whole`), and the image file only for the edge chunks [§7.2](#72-chunks) copies |
 
 **The checks** are those of [§7.1](#71-header), of the header file, with two differences. `v`, the voxel
 offset, is a position in the image file, so it is an integer from 0 to 2^53 − 1, and is usually 0. `v
 + B` is at most the image file's size. The header file may end at its header, with no extender;
-when it has one, the chain ([§5.3](#53-elements)) lies in the header file, whose size takes the place of `v`.
-
-**The IR's objects** ([conventions §8.9](../conventions.md#89-stores)):
-
-| object | elements |
-|---|---|
-| the header file, held | `header`, `extender` and `extensions/<i>` as [§5.3](#53-elements) gives them, `gaps/<offset>` for the bytes after the chain |
-| the image file, described in place | `voxels`, of extent `(v, B)`, and `gaps/<offset>` for the bytes before and after them |
+when it has one, the chain ([§7.1](#71-header)) lies in the header file, whose size takes the place of `v`.
 
 **The array and its chunks** are the single file's ([§4.1](#41-the-array), [`NiftiChunk`](#type-niftichunk)), source 0
 being the image file. The root's `source.url` is the header file's object URL
@@ -740,8 +711,8 @@ It is a JSON object with these members:
 | `header` | every field of the header of the version, as the root's `header` gives it ([§5.1](#51-the-root)) |
 | `extender` | the 4 bytes after the header, as integers; null for a pair's header file that ends at its header ([§7.5](#75-header-and-image-pairs)) |
 | `voxels` | the voxel data's range: `offset`, `v`, and `bytes`, its size `B` ([§7.1](#71-header)); of a gzipped file ([§7.4](#74-gzipped-files)), in the stream; of a pair, in the image file |
-| `gzip` | of a gzipped file only: `skip`, `v`; `head`, the header's bytes in the stream, as lowercase hexadecimal; and `extensions`, each extension of the chain the stream's start holds, its `esize` and `ecode`, and the `data` of a text code's of at most 1024 bytes as a text value ([conventions §6](../conventions.md#6-source-metadata-as-json)) |
-| `elements` | the ids of its IR elements ([§5.3](#53-elements)) by name: `voxels`, and of a file that is not gzipped, `header`, `extender` (when there is one) and `extensions`, the chain's in its order |
+| `gzip` | of a gzipped file only: `skip`, `v`; `head`, the header's bytes in the stream, as lowercase hexadecimal; and `extensions`, each extension of the chain the stream's start holds, its `esize` and `ecode`, and the `data` of a text code's of at most 1024 bytes as a text value ([§12](#12-source-metadata-as-json)) |
+| `elements` | the ids of its IR elements ([design/source-models/nifti.md](../../design/source-models/nifti.md)) by name: `voxels`, and of a file that is not gzipped, `header`, `extender` (when there is one) and `extensions`, the chain's in its order |
 | `header_key`, `data_key` | of a pair only: the header file's and the image file's keys |
 
 The voxels' stored description is keyed by `header`, or of a gzipped file by `voxels`, the stream
@@ -753,4 +724,416 @@ which it gives the projection apart from the description, by their offset and le
 file.
 
 The parser still makes one decision of the output: the `voxels` element's form names the data type
-of [§3](#3-data-types) ([§5.3](#53-elements)).
+of [§3](#3-data-types) ([design/source-models/nifti.md](../../design/source-models/nifti.md)).
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 8. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's NIfTI profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in this
+convention, a pair's `refkv_source`, when it has source metadata ([§14](#14-the-sources-bytes)). A
+node that declares it has, in its attributes, the members of a
+<a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the CMO of [§1](#1-declaration) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "nifti", "version": N, "source": {"url": "<U>"}, "nifti": S}
+```
+
+and on any other node `{"nifti": S}`. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§5](#5-source-metadata) specifies: what the source's
+header holds for that node, translated by [§12](#12-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"nifti"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"nifti"` | object | optional | `S`, the root's source metadata, a [`NiftiRoot`](#type-niftiroot); present only when `S` has at least one member |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"nifti"` | object | required | `S`, the node's source metadata, which has at least one member |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the source: of the file for a file input, and of the header file for a pair, a file read as a store ([§7.5](#75-header-and-image-pairs)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no file read as a store ([§14](#14-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+format writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. It declares the convention, with its own source metadata, when it has any, and in
+this convention holds no arrays. OME-NGFF readers ignore it. Producers SHOULD store its documents
+so that a reader fetches them only when it opens the node (refkv writes them with the chunks, not
+with the documents read when an archive is opened). The node's `zarr.json` exists only when it has
+source metadata (a pair's `empty` keys, [§14](#14-the-sources-bytes)). The references to the
+source's bytes are under it too, as keys that are not nodes ([§14](#14-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§10](#10-images)) | the image, the root |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 9. Arrays
+
+The array's `zarr.json` is the JSON object below, but that its fill value is `[0, 0]` for a complex
+data type ([§4.1](#41-the-array)). The object:
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file
+does not contain has no entry (it reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which [§3](#3-data-types) gives |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or array of number | required | `0`, or `[0, 0]` for a complex data type |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | `{}` |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (the image's is an
+[`ImageGroup`](#type-imagegroup), [§10](#10-images)):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or a [`Declaration`](#type-declaration) when the group declares the convention ([§8](#8-attributes)) |
+
+This document names its array's type, [`NiftiArray`](#type-niftiarray), after this one, by the
+members it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape, `fill_value`, `codecs`,
+`dimension_names` and `attributes`); the members it does not name are as here.
+
+**Axes.** An image's axes are a subsequence of `t, c, z, y, x`, in that order: `t` (time), `c`
+(channel), `z`, `y`, `x` (space). `y` and `x` are always present; [§4.1](#41-the-array) says when
+the others are.
+
+**Codecs.** `codecs` is built from these, in the order of their step: at most one codec of each
+step, and always one of step 3.
+
+| step | codec | when |
+|---|---|---|
+| 1 | `{"name": "transpose", "configuration": {"order": [...]}}` | the axes of `V`, the voxels' stored order, are in another order than the array's ([§4.1](#41-the-array)). `order` lists the index in the array's axes of each axis of `V`, in the order of `V` |
+| 3 | `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| 3 | `{"name": "bytes", "configuration": {"endian": "little"}}`, or `"big"` | a larger data type, by the file's byte order |
+| 4 | `{"name": "refkv.skip", "configuration": {"length": v}}` | a file gzipped whole ([§7.4](#74-gzipped-files)): the stream's first `v` bytes, the header, the extender and the extensions, are passed over |
+| 5 | `{"name": "gzip", "configuration": {"level": 6}}` | a file gzipped whole ([§7.4](#74-gzipped-files)): the bytes are one gzip member (RFC 1952) |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, or refkv's own, which are named `refkv.<codec>`. This table lists them,
+one row per codec, by name:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `gzip` | zarr-python | zarr-python |  |
+| `refkv.skip` | refkv | refkv | [npy §4.4](npy.md#44-the-refkvskip-codec) |
+| `transpose` | zarr-python | zarr-python |  |
+
+refkv names a codec of its own only where none of the others decodes the chunks as the convention
+says: no codec of the others drops the header, extender and extensions that a gzipped file's
+stream inflates to before its voxels. refkv's Python package provides its own codecs to
+zarr-python through the `zarr.codecs` entry points.
+
+## 10. Images
+
+The image is a group whose `zarr.json` is
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M}}`, where `M` is the OME-NGFF 0.5
+object below. The image's other attributes are those of [§8](#8-attributes) (the convention's
+declaration and property), and no other member is allowed. `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "axes": [{"name": "t", "type": "time", "unit": "second"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}]}]
+  }]
+}
+```
+
+Its types, from the group's document down:
+
+<a id="type-imagegroup"></a>**`ImageGroup`**, the image's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `ome`, an [`OmeImage`](#type-omeimage), and the members of a [`Declaration`](#type-declaration): the image is the root, which declares the convention |
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`, only where [§4.4](#44-channels) says so |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the image's array, in its order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | the one level |
+
+The image has no name ([§4](#4-the-image)), so `Multiscale` has no `name`.
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"t"`, `"c"`, `"z"`, `"y"` or `"x"` (**Axes**, [§9](#9-arrays)) |
+| `type` | string | required | `"time"` for `t`, `"channel"` for `c`, `"space"` for the others |
+| `unit` | string | optional | an OME-NGFF unit ([§11](#11-units)), only when [§4.3](#43-scales-units-and-position) gives one |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | the level's array, `"0"` |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale), followed by a [`Translation`](#type-translation) only where [§4.3](#43-scales-units-and-position) gives one (**Translation**) |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-translation"></a>**`Translation`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"translation"` |
+| `translation` | array of number | required | one number per axis ([§11](#11-units), **Translations**) |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one per channel, as [§4.4](#44-channels) gives them |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | optional | present when the convention gives the channel a window: in this convention, always ([§4.4](#44-channels)) |
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+## 11. Units
+
+An axis's unit is an OME-NGFF unit, which [§4.3](#43-scales-units-and-position) gives from
+`xyzt_units`: `meter`, `millimeter`, `micrometer`, `second`, `millisecond` or `microsecond`. Any
+other value gives no unit (the scale is still used).
+
+**Translations.** Where the convention places the image in space
+([§4.3](#43-scales-units-and-position), **Translation**), the translation applies to every level,
+and is 0 for every axis it does not name.
+
+## 12. Source metadata as JSON
+
+[§5](#5-source-metadata) lists, for each node, the source's fields and how each becomes a member of
+`S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as NIfTI's own specification (`nifti1.h`, `nifti2.h`) names
+  the field, and members appear in the order the section lists them. A field the source does not
+  have is absent (not `null`). The order of an object's members is not significant: producers
+  compare JSON values ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a
+  JavaScript producer cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a floating-point number | <a id="type-float"></a>`Float` | a number, the source's value converted to binary64 exactly (a binary32 value included); NaN, +∞ and −∞ are the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Zarr fill values are. −0 may be written as `0` or `-0.0`; the two are equal |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | a name taken from the source | <a id="type-name"></a>`Name` | a string, read as a text value is but without the tag: UTF-8 if valid, else ISO 8859-1 |
+  | an array of values | `array of T` | an array, in order |
+  | opaque bytes (binary fields and payloads the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+- **Names from the source.** When two names of one object read alike, the first, in the order the
+  convention gives, is kept and the others are left out (their values are not read).
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
+that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
+reviver that turns into a `BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any other number, one with a
+fraction or an exponent among them, stays a binary64); an engine whose `JSON.parse` gives a reviver
+no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. Where the convention reads an integer from decimal text, it reads it within the range
+NIfTI declares for the value, or, where NIfTI declares none, within a range the convention sets and
+says: an integer outside that range is no value of the format, and the convention reads it as it
+reads text that is not a number. An integer of the source's binary fields is within its field's
+width.
+
+These rules apply to values the convention translates from the source's bytes; it copies no JSON
+document of the source.
+
+## 13. Source values as arrays
+
+This convention keeps no source value as an array of `refkv_source`, but its image's array is the
+voxels `V` cut as contiguous values are ([§4.1](#41-the-array)), with the chunk limit `L` = 131072
+(2^17) bytes, but that the array of a gzipped file is one chunk, the array's shape
+([§7.4](#74-gzipped-files)):
+
+- <a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose
+  elements of `e` bytes the source holds contiguously in row-major order) are cut so that no chunk
+  holds more than `L` bytes and none lies outside the array. With `s_j = e × S[j+1] × … × S[r−1]`,
+  the bytes of one index along axis `j`, an axis `j` with `s_j ≤ L` and `n = S[j]` is cut into
+  `k = ceil(n / floor(L / s_j))` chunks, or rather, among the counts `q = k`, …, `min(2k, n)` (each
+  with chunks of `c = ceil(n / q)` indices and the edge padding `(ceil(n / c) × c − n) × s_j`
+  bytes), the first whose padding is at most 1024 bytes, or, if none is, the one with the least
+  padding (the first of equals), when that padding is at most 64512 bytes (2^16 − 2^10) and, times
+  the number of edge chunks (`S[0] × … × S[j−1]`), at most 2^20 bytes or 1/64 of the array's bytes
+  (`floor(e × S[0] × … × S[r−1] / 64)`), whichever is larger. The cut axis `a` is the first `j`
+  with `s_j ≤ L` (`e` is at most `L`) that some such count fits, or the last axis, with `k` chunks,
+  if none does. The chunk shape is 1 along the axes before `a`, `c` along `a` and `S[j]` along
+  those after, and the grid has `ceil(n / c)` chunks along `a`. The chunk at
+  `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
+  `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
+  when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
+  reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+  chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
+  data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is
+  copied all the same when the reference, with the literal, would not fit.) An array of rank 0 is
+  one chunk; an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
+
+What each chunk holds is these bytes. A producer references them in the source where it can, and
+copies them where it must.
+
+## 14. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by NIfTI's own
+specification. Which entries hold them depends on the input
+([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.8](../zarrify.md#18-files-read-as-stores)):
+
+- **A file**, a single file gzipped or not. The entry `refkv_source/file` is a reference whose
+  single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
+  [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z` is 0.
+- **A file read as a store**, a header-and-image pair
+  ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores),
+  [§7.5](#75-header-and-image-pairs)), whose objects are then the header file and the image file.
+  Every object whose size `s` is not 0, and that no other entry of the hierarchy references whole
+  (by a range of that object from 0, of `s` bytes, as a chunk of the whole image file does), is the
+  entry `refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single range is
+  the whole object. The keys of the objects of size 0 are the member `empty` of `refkv_source`'s
+  source metadata ([§8](#8-attributes)), in ascending order of their UTF-8 bytes, present only when
+  it is not empty. So every object is referenced whole, in one range, by an entry, or named in
+  `empty`.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§8](#8-attributes)), present when it has source metadata: its `empty` member, when present |
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | a file's bytes, whole; present when `Z` is not 0 |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of a pair that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a key
+under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or `.zgroup`
+followed by any number (zero included) of `~`, one `~` is appended to it. So `zarr.json` is kept at
+`refkv_source/objects/zarr.json~`, `a/.zgroup` at `refkv_source/objects/a/.zgroup~`, and
+`zarr.json~` at `refkv_source/objects/zarr.json~~`. The escape is one to one: a key whose last
+segment is one of these names followed by at least one `~` is the object's key with one `~`
+removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then opens a node under
+`refkv_source/objects/`, and none opens one at `refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins each of these references' sources
+([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong ETag when
+every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file read as a
+store's objects with their sizes alone ([spec/zarrify.md
+§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
+but a size pin does not tell apart two objects of one size. **An object pinned by its size alone and
+replaced by another of the same size is detected only in an archive made with checksums**
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
+that entry whole checks the whole file, or object, against the bytes the archive was made from,
+which a size pin does not, and which no ETag gives for a local file or for a server that sends none.
+refkv's `refkv.build.read_source`, which re-parses a file input for what the convention does not
+present, compares the file's size with the one the root records. To detect such a replacement, make
+the archive with checksums.
+
+These entries are references, not nodes.

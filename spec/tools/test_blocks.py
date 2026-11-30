@@ -12,7 +12,18 @@ def test_every_document_renders():
     entries = profiles.load()
     for path, text in profiles.documents().items():
         for m in blocks.BLOCK.finditer(text):
-            assert m.group(3) != blocks.RENDERERS[m.group(2)](entries, blocks.linker(path)), path
+            make = blocks.renderer(m.group(2))
+            assert make is not None, path
+            assert m.group(3) != make(entries, blocks.linker(path)), path
+
+
+def test_the_shared_types_keep_their_anchors():
+    """The shared-types block lists every shared type a document states, in its section 1 (the
+    CMO's) or its general rules, under its anchor."""
+    shown = blocks.shared_types(profiles.load(), blocks.linker("spec/conventions.md"))
+    for anchor in ("type-conventionmetadata", "type-arraydocument", "table-source", "type-integer"):
+        assert f'<a id="{anchor}"></a>' in shown, anchor
+    assert "zarrify/czi.md#1-declaration" in shown
 
 
 def test_blocks_render_from_where_they_are():

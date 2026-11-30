@@ -176,7 +176,7 @@ def test_each_side_of_the_zarrify_and_build_cycle_imports_first(first):
 
 
 @pytest.mark.parametrize("module", ["refkv.errors", "refkv.profiles", "refkv.entries", "refkv.ir", "refkv.ir.output",
-                                    "refkv.ir.planner", "refkv.ir.stored", "refkv.ir.cmirror", "refkv.ir.store",
+                                    "refkv.ir.planner", "refkv.ir.stored", "refkv.ir.store",
                                     "refkv.host", "refkv.host.beside"])
 def test_the_layers_below_zarrify_import_without_it(module):
     """The errors, the profile registry, the rules of an output's entries, the host of the Rust
@@ -208,5 +208,5 @@ def test_moved_names_import_from_their_old_modules():
     for name, home in moved.items():
         assert getattr(common, name) is getattr(importlib.import_module(f"refkv.{home}"), name), name
     entries = importlib.import_module("refkv.entries")
-    for name in ("MAX_PAYLOAD", "MIRROR", "chunk_coords", "chunk_key", "dump"):
+    for name in ("MAX_PAYLOAD", "SOURCE", "chunk_coords", "chunk_key", "dump"):
         assert getattr(layouts, name) is getattr(entries, name), name

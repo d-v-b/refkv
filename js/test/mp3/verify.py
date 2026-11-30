@@ -7,9 +7,9 @@ ffmpeg's float decoder (through PyAV, the codec's own) decoding the audio frames
 pass, sample for sample (spec/zarrify/mp3.md §4.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>), and ffmpeg's
 (fixtures/mp3/expected, written by the generator) within a few units where the generator
-stored it. The root's metadata must agree with the array, and the file must be rebuilt byte
-for byte from the archive's IR mirror (refkv_source, §5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#52-the-ir-mirror>).
+stored it. The root's metadata must agree with the array, and the archive must reference the
+whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `mp3_reject_*` files must be rejected.
 
 Usage: uv run python js/test/mp3/verify.py [<dir of .mp3 files>]
@@ -30,23 +30,20 @@ sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, mapping, ndarray  # noqa: E402
-from refkv.ir.cmirror import Archive, load  # noqa: E402
-
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
+from refkv.ir import zarrify  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 FFMPEG_MAX, FFMPEG_MEAN = 1, 0.6
 
 
-def audio_frames(path: Path, out: Path) -> list[bytes]:
-    """The audio frames' bytes, in order, from the archive's mirror: its data
-    elements (spec/zarrify/mp3.md §5.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#53-elements>)."""
+def audio_frames(path: Path) -> list[bytes]:
+    """The audio frames' bytes, in order: the data elements (design/source-models/mp3.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>) of the IR the
+    Python binding parses from the file."""
     data = path.read_bytes()
-    ir = load(Archive(str(out), lambda o, n: data[o:o + n]))
+    _, _, ir = zarrify(str(path))
     cols = ir.columns()
     kind = np.frombuffer(cols["kind"], np.uint8)
     start, length = np.frombuffer(cols["start"], "<u8"), np.frombuffer(cols["len"], "<u8")
@@ -65,7 +62,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
         return problems
     ctx = av.CodecContext.create("mp3float", "r")
     assert isinstance(ctx, av.AudioCodecContext)
-    decoded = [d for p in audio_frames(path, out) for d in ctx.decode(av.Packet(p))] + ctx.decode(None)
+    decoded = [d for p in audio_frames(path) for d in ctx.decode(av.Packet(p))] + ctx.decode(None)
     if {f.sample_rate for f in decoded} != {meta["sample_rate"]}:
         problems.append(f"sample rate {meta['sample_rate']} is not the decoder's "
                         f"{sorted({f.sample_rate for f in decoded})}")
@@ -80,7 +77,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
         diff = np.abs(scaled - w) if w.shape == got.shape else None
         if diff is None or diff.max() > FFMPEG_MAX or diff.mean() > FFMPEG_MEAN:
             problems.append(f"samples differ from ffmpeg's ({'shape' if diff is None else (diff.max(), diff.mean())})")
-    return problems + mirror_problems(out, path)
+    return problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:

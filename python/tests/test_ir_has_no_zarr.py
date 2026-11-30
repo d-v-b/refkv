@@ -4,8 +4,8 @@ terms, and every output's decisions are its own (spec/stored-array.md §1
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#1-stored-arrays>).
 
 **Zarr output metadata**, for this test, is any of these, found anywhere in the forms of the IR's
-elements (spec/conventions.md §8.5
-<https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>), in the IR's
+elements (design/IR.md §2
+<https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>), in the IR's
 element types, or in the description:
 
 1. A **Zarr data type** used as a type: the value of a key `data_type`, `dtype` or `type` (or an

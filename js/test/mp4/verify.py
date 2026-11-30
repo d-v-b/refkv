@@ -8,8 +8,8 @@ value: a video track's Y, U and V planes and its presentation times on the media
 audio track's samples (spec/zarrify/mp4.md §4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#4-the-layout>; AAC with noise
 substitution only in its level, since a chunk decodes its noise from a generator of its own).
-The file must be rebuilt byte for byte from the archive's IR mirror (refkv_source, §5.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#53-elements>). `mp4_reject_*`
+The archive must reference the whole file under refkv_source, byte for byte (spec/zarrify.md
+§1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). `mp4_reject_*`
 files must be rejected.
 
 Usage: uv run python js/test/mp4/verify.py [<dir of .mp4 and .mov files>]
@@ -33,10 +33,9 @@ import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 NOISE = {"mp4_aac_pns.mp4", "mp4_he_aac.mp4", "mp4_he_aac_v2.mp4", "mp4_he_aac_hierarchical.mp4",
          "mp4_he_aac_v2_hierarchical.mp4", "mp4_he_aac_h264.mp4", "mp4_he_aac_v2_long.mp4"}
@@ -128,7 +127,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
                     problems.append(f"track {track['id']}'s level differs from ffmpeg's")
             elif not np.array_equal(got, want):
                 problems.append(f"track {track['id']}'s samples differ from ffmpeg's")
-    return problems + mirror_problems(out, path)
+    return problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:

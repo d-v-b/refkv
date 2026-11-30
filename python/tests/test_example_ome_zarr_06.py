@@ -20,7 +20,7 @@ import zarr
 import refkv.zarr
 from refkv.build import Written, project, read, seal
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.layouts import MIRROR, Layout, LayoutRejected, encode_entries
+from refkv.zarrify.layouts import SOURCE, Layout, LayoutRejected, encode_entries
 from refkv.zarrify.layouts.examples.ome_zarr_06 import OmeZarr06
 from refkv.zarrify.layouts.hierarchy import check
 
@@ -37,7 +37,7 @@ PLAIN: Json = {"name": "plain", "array": "/plain", "dims": ["y", "x"], "axes": [
 SHUFFLE: Json = {"name": "shuffled", "array": "shuffle", "dims": ["x", "y"], "order": ["y", "x"], "axes": [Y, X],
            "scale": [2, 3]}  # shuffled and compressed
 D3: Json = {"name": "refkv_source", "array": "d3", "dims": ["y", "x", "c"], "order": ["c", "y", "x"],
-      "axes": [C, Y, X]}  # the mirror's name, free when the mirror is not kept
+      "axes": [C, Y, X]}  # the source node's name, free when it is not kept
 
 CASES: list[tuple[str, Json, bool]] = [
     ("tiff/strips_uint16_pyramid_short.ome.tif", {}, False),  # two levels, no translation
@@ -121,7 +121,8 @@ def test_the_output_is_an_ome_zarr_06_image_of_the_arrays_of_refkv_s_own_output(
     """The output has no `check` problems; zarrify writes exactly it; each array reads back equal
     to that of refkv's own output (and, for HDF5, to h5py's), transposed into the image's order;
     the metadata is 0.6, each level's translation moved to its pixel's center on the axes placed
-    by a corner; the mirror is kept, each entry with its placement, unless `source` is false; and
+    by a corner; the entries under `refkv_source` are kept, each with its placement, unless `source`
+    is false; and
     another process writes the same entries."""
     plugin = OmeZarr06()
     options = plugin.options(given)
@@ -130,18 +131,18 @@ def test_the_output_is_an_ome_zarr_06_image_of_the_arrays_of_refkv_s_own_output(
         b = project(parsed)  # every level is a copy of an array of refkv's own output
         assert [p for p in check(entries, [parsed], bases=[b]) if p.code not in ALLOWED] == []
         sealed = seal(entries, [parsed])
-        mirror = b.entries(f"{MIRROR}/")
+        under_source = b.entries(f"{SOURCE}/")
     assert [list(entries), encode_entries(sealed.mapping).hex()] == elsewhere[CASES.index((source, given, checksums))]
 
     store = zarrify(str(FIXTURES / source), layout=Layout(plugin, given), checksums=checksums)
     assert store.mapping == sealed.mapping
     assert store.read_at_open == sealed.read_at_open
     assert isinstance(entries, Written)
-    kept = {k: v for k, v in mirror.items() if entries.get(k) == v}
-    assert kept == (dict(mirror) if options["source"] else {})
+    kept = {k: v for k, v in under_source.items() if entries.get(k) == v}
+    assert kept == (dict(under_source) if options["source"] else {})
     if options["source"]:  # each kept entry placed as refkv's own output places it
         own = zarrify(str(FIXTURES / source), checksums=checksums)
-        opened = lambda s: {k for k in s.read_at_open if k.startswith(f"{MIRROR}/")}  # noqa: E731
+        opened = lambda s: {k for k in s.read_at_open if k.startswith(f"{SOURCE}/")}  # noqa: E731
         assert opened(store) == opened(own)
     out = refkv.zarr.store(store)
 
@@ -182,8 +183,8 @@ def test_the_output_is_an_ome_zarr_06_image_of_the_arrays_of_refkv_s_own_output(
             assert sequence["transformations"] == [{"type": "scale", "scale": scale},
                                                    {"type": "translation", "translation": center}]
             assert np.array_equal(read_array(out, p), read_array(own_store(source), p))
-    if options["source"]:  # the mirror's arrays read as those of refkv's own output do
-        for k, v in mirror.items():
+    if options["source"]:  # any array under refkv_source reads as that of refkv's own output does
+        for k, v in under_source.items():
             if k.endswith("/zarr.json") and isinstance(v, bytes) and json.loads(v)["node_type"] == "array":
                 p = k[: -len("/zarr.json")]
                 assert np.array_equal(read_array(out, p), read_array(own_store(source), p))
@@ -220,8 +221,8 @@ def test_an_image_name_that_is_not_one_key_segment_is_refused(name):
         OmeZarr06().options({"images": [{**MOVIE, "name": name}]})
 
 
-def test_an_image_named_as_the_kept_mirror_is_refused():
-    with pytest.raises(ValueError, match="'refkv_source' is not an image's name while the mirror is kept"):
+def test_an_image_named_as_the_kept_source_node_is_refused():
+    with pytest.raises(ValueError, match="'refkv_source' is not an image's name while the source's bytes are kept"):
         OmeZarr06().options({"images": [{**MOVIE, "name": "refkv_source"}]})
 
 
@@ -308,7 +309,7 @@ def test_a_format_it_does_not_read_is_rejected():
 @pytest.mark.parametrize(("source", "given", "checksums"), CASES, ids=[c[0] for c in CASES])
 def test_it_never_asks_for_refkv_s_own_output(monkeypatch, source, given, checksums):
     """The layout builds from the parsed input and the routines alone (`ome_image`,
-    `hdf5_hierarchy`, `mirror`): refkv's own output is made to raise while it writes."""
+    `hdf5_hierarchy`, `source`): refkv's own output is made to raise while it writes."""
     async def no_output(_self):
         raise AssertionError("refkv's own output was built")
 

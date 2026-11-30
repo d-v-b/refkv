@@ -32,28 +32,25 @@ under Node).
 Others write HARNESS.md's JSON description; give them as `--impl name=command`.
 
 `py` and `web` zarrify every profile through one Rust core (rust/refkv-ir, natively and as
-wasm32), and write its mirror under `refkv_source`, which the frozen reference does not: an
-implementation is compared with the reference outside
-`refkv_source`, and `py` and `web` with each other entirely, entry for entry (they must give the
-same archive contents, `refkv_source` included).
+wasm32), and reference the source's bytes under `refkv_source`, as the frozen reference does not:
+an implementation is compared with the reference outside `refkv_source` and without what names
+the bytes there (the root's `source.size`, and DICOM's `BulkDataURI` values and pixel data
+members; `without_source`, `without_file_ranges`), and `py` and `web` with each other entirely,
+entry for entry (they must give the same archive contents, `refkv_source` included).
 The frozen reference records the revision it implements (20 for TIFF, ND2 and CZI, 25
 for DICOM, NIfTI, IMS, NDPI, SAFE, Zarr v2, N5 and OME-Zarr) in its root, where the shipped
 code records the current one, and writes the names those revisions used (`vzip_source`,
 `vzip_virtualized`, the convention's URLs under d-v-b/vzip), which revision 27 renamed:
 compared with it, the reference's output is read with the current names, at the current
-revision, and without the members of its source metadata that the mirror holds instead
-(NIfTI's extensions and raw bytes; `at_revision`), and the shipped code's without the members
-of its root image added since (TIFF's and NDPI's `omero`; `without_added`) and with NIfTI's
-zero padding, a range of its zero data source since the freeze, as the literal ranges the
-reference writes (`literal_padding`); and the reference's integers past 2^53 − 1, which it writes
-as the strings of their digits (ND2's as the tag `{"int": digits}`, and a record named `int` alone
-as pairs), are read as the exact integers the shipped code writes, and in a DICOM `IS` value or an
-ND2 XML variant an integer the shipped code writes as text, outside its format's range, as that
-text (`with_exact_integers`). Each
-mirror is also checked on its own
-(`mirror_problem`): it reads, it rebuilds a source of source 0's size (a store's: its listing,
-the sizes its sources pin, and every held object byte for byte, read from the store), it is
-canonical, and its view is the one its table and the source give.
+revision, and without the members of its source metadata that named its arrays under
+`vzip_source` or held raw bytes (NIfTI's extensions and raw bytes; `at_revision`), and the
+shipped code's without the members of its root image added since (TIFF's and NDPI's `omero`;
+`without_added`) and with NIfTI's zero padding, a range of its zero data source since the
+freeze, as the literal ranges the reference writes (`literal_padding`); and the reference's
+integers past 2^53 − 1, which it writes as the strings of their digits (ND2's as the tag
+`{"int": digits}`, and a record named `int` alone as pairs), are read as the exact integers the
+shipped code writes, and in a DICOM `IS` value or an ND2 XML variant an integer the shipped code
+writes as text, outside its format's range, as that text (`with_exact_integers`).
 
 Usage: uv run python conformance/zarrify/compare.py <out dir>
            [--impl name=command ...] [--no-builtin web] [--quick] [--only <substring>]
@@ -73,7 +70,6 @@ and does not fail the run (HARNESS.md).
 from __future__ import annotations
 
 import base64
-import bisect
 import hashlib
 import json
 import os
@@ -111,12 +107,9 @@ from validate import validate  # noqa: E402
 from vzip_impl import reader as strict_reader  # noqa: E402
 from vzip_impl.errors import VzError  # noqa: E402
 
-from refkv import _core  # noqa: E402
 from refkv._narrow import mapping, sequence, string  # noqa: E402
-from refkv.host import object_url  # noqa: E402
-from refkv.ir.cmirror import Archive, canonical_problem, load, view_problem  # noqa: E402
 from refkv.pb import Concat, Range, Source, decode_source_table  # noqa: E402
-from refkv.profiles import BESIDE, REGISTRY  # noqa: E402
+from refkv.profiles import REGISTRY  # noqa: E402
 from refkv.zarrify.common import CONVENTION_KEY, SOURCE_NODE  # noqa: E402
 
 IDR = "https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant/20210609-ftp-ome-tiffs/"
@@ -128,8 +121,9 @@ BUILTIN = {
     "py": ("vzip", ["uv", "run", "python", "-m", "refkv.zarrify", "--allow-private-hosts"]),
     "web": ("vzip", ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"]),
 }
-# The profiles whose shipped implementations write the IR's mirror under refkv_source: every
-# profile of the registry (spec/zarrify/profiles/; a dataset layout is no profile).
+# The profiles whose shipped implementations reference the source's bytes under refkv_source, which
+# the frozen reference does not: every profile of the registry (spec/zarrify/profiles/; a dataset
+# layout is no profile).
 IR_PROFILES = tuple(e["name"] for e in REGISTRY if e["kind"] != "layout")
 SOURCE = SOURCE_NODE + "/"
 # The names the frozen reference writes, of the revisions it implements, and their translation.
@@ -140,9 +134,9 @@ current_names = legacy.current_names
 # the profile moved to the IR (the registry's `reference`; a profile the frozen reference never
 # had, such as MRC, has none).
 REFERENCE_REVISIONS = {e["name"]: e["reference"] for e in REGISTRY if e["reference"] is not None}
-# The members of a frozen reference root's source metadata that the IR's mirror holds
-# instead (they named arrays of the reference's vzip_source, or held raw bytes).
-MIRRORED = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
+# The members of a frozen reference root's source metadata that the shipped code does not write
+# (they named arrays of the reference's vzip_source, or held raw bytes).
+UNWRITTEN = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
 # The members of the root image's `ome` the shipped code writes and the frozen reference does
 # not, by profile: TIFF's and NDPI's `omero`, added after the freeze (spec/zarrify/tiff.md §4.4
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>, spec/zarrify/ndpi.md §4
@@ -345,155 +339,12 @@ def run(impl: tuple[str, list[str]], url: str, out: Path) -> tuple[str, object]:
         if p.returncode or not out.exists():
             return "crashed", (p.stderr or p.stdout).strip()[-600:]
         view = from_vzip(out) if kind == "vzip" else from_json(out)
-        if kind == "vzip":
-            problem = mirror_problem(out, view)
-            if problem:
-                return "crashed", f"invalid IR mirror: {problem}"
     except Exception as e:  # noqa: BLE001
         return "crashed", f"unreadable output: {type(e).__name__}: {e}"
     else:
         return "ok", view
     finally:
         out.unlink(missing_ok=True)
-
-
-def mirror_problem(path: Path, view: dict, read=None, fetch=None) -> str | None:
-    """For an archive whose refkv_source is an IR mirror (conventions §8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-ir-mirror>): None when its
-    table reads, its invariants hold, it describes a source of source 0's size, it is
-    canonical (§8.8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>,
-    rebuilt from what it loads, it is the same table) and its view is
-    the one the table and the source give (§8.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>); else what is wrong.
-    The array columns' bytes and the view's values are read from source 0 (small ranges;
-    `read(offset, length)`, by default its URL). A store IR's mirror is checked by
-    `store_mirror_problem`, which reads no source and fetches the held objects with
-    `fetch(url, size)` (by default over HTTP); `read` applies to a file's mirror only. These are
-    checks in addition to comparing mirrors entry for entry (spec/zarrify.md §1.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>)."""
-    doc = view["entries"].get("refkv_source/zarr.json")
-    own = (doc[1].get("attributes", {}).get("refkv_zarrified", {}) if doc and doc[0] == "json" else {})
-    if not any(isinstance(v, dict) and "ir" in v for v in own.values()):
-        return None
-    if any(isinstance(v, dict) and isinstance(v.get("ir"), dict) and "objects" in v["ir"] for v in own.values()):
-        return store_mirror_problem(path, view, fetch)
-
-    url = view["sources"][0]
-
-    def read_source(o: int, n: int) -> bytes:
-        req = urllib.request.Request(url, headers={"Range": f"bytes={o}-{o + n - 1}"})  # noqa: S310 (an http(s) corpus URL)
-        with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (as above)
-            return r.read()
-
-    read = read or read_source
-
-    try:
-        ir = load(Archive(str(path), read))
-        ir.check()
-    except Exception as e:  # noqa: BLE001
-        return f"{type(e).__name__}: {e}"
-    pinned = _source_size(path)
-    if pinned is not None and ir.size != pinned:
-        return f"the mirror describes {ir.size} bytes, source 0 pins {pinned}"
-    problem = canonical_problem(Archive(str(path), read))
-    if problem:
-        return f"not canonical: {problem}"
-    return view_problem(Archive(str(path), read))
-
-
-# A SAFE folder marker's key ends in it (spec/zarrify/safe.md §2.1
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#21-objects>).
-SAFE_MARKER = "_$folder$"
-
-
-def store_mirror_problem(path: Path, view: dict, fetch=None) -> str | None:
-    """For an archive whose refkv_source is a store IR's mirror (conventions §8.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): None when its table
-    reads and its invariants hold, it rebuilds the store's listing (every url source names an
-    object of it and pins its size, and every object the archive references has a source) and
-    every held object byte for byte, it is canonical and its view is the one its table and the
-    store give; else what is wrong. The store's objects are read at its URL (the root's
-    `source.url`) by `fetch(url, offset, length)`, by default over HTTP: the held objects whole,
-    and the values the view shows of an object described in place (a SAFE band file) exactly,
-    each its own range, at the object's virtual offsets. No source 0 is read."""
-    def never(o: int, n: int) -> bytes:
-        raise AssertionError(f"a store's mirror read [{o}, {o + n}) of a source 0")
-
-    def get_url(url: str, o: int, n: int) -> bytes:
-        req = urllib.request.Request(url, headers={"Range": f"bytes={o}-{o + n - 1}"})  # noqa: S310 (an http(s) corpus URL)
-        with urllib.request.urlopen(req, timeout=120) as r:  # noqa: S310 (as above)
-            return r.read()
-
-    fetch = fetch or get_url
-    try:
-        archive = Archive(str(path), never)
-        ir = load(archive)
-        ir.check()
-        rebuilt = _core.rebuild_store(archive.get)
-    except Exception as e:  # noqa: BLE001
-        return f"{type(e).__name__}: {e}"
-    root = view["entries"].get("zarr.json")
-    prop = root[1].get("attributes", {}).get("refkv_zarrified") if root and root[0] == "json" else None
-    url = prop.get("source", {}).get("url") if isinstance(prop, dict) else None
-    if not isinstance(prop, dict) or not isinstance(url, str):
-        return "no store URL on the root"
-    if prop.get("profile") in BESIDE:
-        # the root of a file read as a store names the file, and the store's URL is its directory
-        # (spec/zarrify.md §1.8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#18-files-read-as-stores>)
-        url = url[:url.rfind("/") + 1]
-    pins = {s.url: s.size for s in decode_source_table(zipfile.ZipFile(path).read("__vz__/sources"))
-            if s.url is not None}
-    listed = {object_url(url, key): (key, size) for key, size, _ in rebuilt}
-    for u in pins:
-        if u not in listed:
-            return f"the url source {u} names no object of the listing"
-    for key, size, held in rebuilt:
-        u = object_url(url, key)
-        if u in pins and pins[u] is not None and pins[u] != size:
-            return f"{key}: the mirror lists {size} bytes, its source pins {pins[u]}"
-        # every object the archive references has a source: every object neither held nor
-        # empty, but a SAFE product's folder markers, which it drops (spec/zarrify/safe.md
-        # §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#21-objects>)
-        marker = prop.get("profile") == "safe" and key.endswith(SAFE_MARKER) and len(key) > len(SAFE_MARKER)
-        # nor a VSI slide's files, described in place, each read at its object URL: a file no
-        # reference uses, such as a .vsi file whose IFD images are all left out, has no source
-        # (spec/zarrify/vsi.md §9.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#94-chunks>)
-        in_place = prop.get("profile") == "vsi"
-        if held is None and size > 0 and u not in pins and not marker and not in_place:
-            return f"{key}: a referenced object of {size} bytes that no source names"
-        if held is not None:
-            try:
-                same_bytes = fetch(u, 0, size) == held
-            except Exception as e:  # noqa: BLE001
-                return f"{key}: {type(e).__name__}: {e}"
-            if not same_bytes:
-                return f"{key}: the mirror's bytes are not the object's"
-    problem = canonical_problem(archive)
-    if problem:
-        return f"not canonical: {problem}"
-    # the view's values of an object described in place, by virtual offset: object `o`'s byte
-    # `x` at the sum of the sizes of the objects before it, in id order, plus `x`
-    bases = ir.object_bases()
-    starts = [b for _, b, _ in bases]
-
-    def vread(v: int, n: int) -> bytes:
-        k = bisect.bisect_right(starts, v) - 1
-        while k > 0 and bases[k][2] == 0:
-            k -= 1
-        if k < 0:
-            raise ValueError(f"the virtual offset {v} is before every object")
-        key, base, size = bases[k]
-        if v - base + n > size:
-            raise ValueError(f"[{v - base}, {v - base + n}) runs past the object {key!r} of {size} bytes")
-        return fetch(object_url(url, key), v - base, n)
-
-    return view_problem(Archive(str(path), vread))
-
-
-def _source_size(path: Path) -> int | None:
-    z = zipfile.ZipFile(path)
-    sources = decode_source_table(z.read("__vz__/sources"))
-    return sources[0].size if sources else None
 
 
 def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -> dict:
@@ -519,7 +370,7 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
         return {"name": name, "url": url, "verdicts": {n: ("UNAVAILABLE", [why]) for n in results}}
     ref_name = next(iter(impls))
     ref = results[ref_name]
-    mirror = ref[0] == "ok" and profile(mapping(ref[1])) in IR_PROFILES
+    shipped = ref[0] == "ok" and profile(mapping(ref[1])) in IR_PROFILES
     verdicts = {}
     for n, (status, value) in results.items():
         if status == "crashed":
@@ -530,17 +381,18 @@ def check(item: tuple, impls: dict, out_dir: Path, proxy: Proxy | None = None) -
         elif status == "rejected":
             verdicts[n] = ("rejects", [])
         else:
-            # against the frozen reference, outside the mirror and without what it does not write;
+            # against the frozen reference, outside refkv_source and without what it does not write;
             # without it (no-ref), py and web entry for entry
             a, b = mapping(ref[1]), mapping(value)  # both ok: views
-            if mirror and ref_name == "ref" and n != ref_name:
-                ours = without_source(literal_padding(without_added(b)))
-                diffs = differences(with_exact_integers(without_source(at_revision(a)), ours), ours)
+            if shipped and ref_name == "ref" and n != ref_name:
+                ours = without_file_ranges(without_source(literal_padding(without_added(b))))
+                theirs = without_file_ranges(without_source(at_revision(a)))
+                diffs = differences(with_exact_integers(theirs, ours), ours)
             else:
                 diffs = differences(a, b)
             verdicts[n] = ("DIVERGES", diffs) if diffs else ("equivalent", [])
-    # one core, two hosts: py and web give the same archive contents, the mirror included
-    if mirror and all(results.get(n, ("",))[0] == "ok" for n in ("py", "web")) and \
+    # one core, two hosts: py and web give the same archive contents, refkv_source included
+    if shipped and all(results.get(n, ("",))[0] == "ok" for n in ("py", "web")) and \
             verdicts["web"][0] == "equivalent":
         diffs = differences(mapping(results["py"][1]), mapping(results["web"][1]))
         if diffs:
@@ -563,8 +415,8 @@ def at_revision(output: Mapping[str, Any]) -> Mapping[str, Any]:
     node's keys under `refkv_source/`, and every document outside it with the current
     names (`current_names`); and when its root records the revision the reference
     implements (REFERENCE_REVISIONS), without that revision (the shipped code records none)
-    and without the members of its source metadata that the IR's mirror holds instead
-    (MIRRORED). Any other output is unchanged."""
+    and without the members of its source metadata that the shipped code does not write
+    (UNWRITTEN). Any other output is unchanged."""
     root = output["entries"].get("zarr.json")
     attrs = root[1].get("attributes", {}) if root and root[0] == "json" else {}
     if LEGACY_KEY in attrs:
@@ -578,8 +430,8 @@ def at_revision(output: Mapping[str, Any]) -> Mapping[str, Any]:
     if not isinstance(prop, dict) or p not in REFERENCE_REVISIONS or prop.get("revision") != REFERENCE_REVISIONS[p]:
         return output
     prop = {k: v for k, v in prop.items() if k != "revision"}
-    if isinstance(prop.get(p), dict) and p in MIRRORED:
-        prop[p] = {k: v for k, v in prop[p].items() if k not in MIRRORED[p]}
+    if isinstance(prop.get(p), dict) and p in UNWRITTEN:
+        prop[p] = {k: v for k, v in prop[p].items() if k not in UNWRITTEN[p]}
     attrs = {**root[1]["attributes"], CONVENTION_KEY: prop}
     return {**output, "entries": {**output["entries"], "zarr.json": (root[0], {**root[1], "attributes": attrs})}}
 
@@ -635,11 +487,14 @@ def with_exact_integers(ref: Mapping[str, Any], ours: Mapping[str, Any]) -> dict
 
 
 def without_source(output: Mapping[str, Any]) -> dict:
-    """An output without the entries under refkv_source, its sources those the other entries
-    use, in order of first use (the entries in order of their keys' UTF-8 bytes, each one's
-    ranges in order), renumbered: so that sources only refkv_source used (a store's objects
-    the mirror holds, a profile's own source metadata arrays) and the order a profile gives
-    its url sources do not count, and the hierarchy's references still compare by source."""
+    """An output without the entries under refkv_source and without its root's `source.size`
+    (the size of the file `refkv_source/file` references, which the frozen reference does not
+    record), its sources those the other entries use, in order of first use (the entries in order
+    of their keys' UTF-8 bytes, each one's ranges in order), renumbered: so that sources only
+    refkv_source used (a store's objects no other entry references whole, the frozen reference's
+    source metadata arrays) and the order a profile gives its url sources do not count, and the
+    hierarchy's references still compare by source."""
+    output = _without_source_size(output)
     sources = output["sources"]
     used: list = []
     index: dict[str, int] = {}
@@ -660,6 +515,51 @@ def without_source(output: Mapping[str, Any]) -> dict:
             value = ranges
         entries[k] = (kind, value)
     return {"sources": used, "entries": entries}
+
+
+def _without_source_size(output: Mapping[str, Any]) -> Mapping[str, Any]:
+    """An output without its root's `source.size`; any other output unchanged."""
+    root = output["entries"].get("zarr.json")
+    prop = root[1].get("attributes", {}).get(CONVENTION_KEY) if root and root[0] == "json" else None
+    source = prop.get("source") if isinstance(prop, dict) else None
+    if not isinstance(prop, dict) or not isinstance(source, dict) or "size" not in source:
+        return output
+    prop = {**prop, "source": {k: v for k, v in source.items() if k != "size"}}
+    attrs = {**root[1]["attributes"], CONVENTION_KEY: prop}
+    return {**output, "entries": {**output["entries"], "zarr.json": (root[0], {**root[1], "attributes": attrs})}}
+
+
+# The members of a DICOM root's source metadata that name bytes of the file (spec/zarrify/dicom.md
+# §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>): ranges of
+# `refkv_source/file` in the shipped code, `true` for the pixel data's unreferenced bytes and
+# fragments, and paths of arrays under `vzip_source` in the frozen reference.
+FILE_RANGES = ("pixel_extra", "pixel_unreferenced", "pixel_fragments", "trailing")
+
+
+def without_file_ranges(output: Mapping[str, Any]) -> Mapping[str, Any]:
+    """A DICOM output with what names bytes of the file read as `true`, for comparing the shipped
+    code's output with the frozen reference's, which names them differently: every `BulkDataURI`
+    of its JSON documents, and its root's FILE_RANGES members. Whether each is there still counts.
+    Any other output is unchanged."""
+    if profile(output) != "dicom":
+        return output
+
+    def read_away(v: Any) -> Any:
+        if isinstance(v, dict):
+            return {k: True if k == "BulkDataURI" else read_away(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [read_away(x) for x in v]
+        return v
+
+    entries = {k: (kind, read_away(v)) if kind == "json" else (kind, v) for k, (kind, v) in output["entries"].items()}
+    root = entries["zarr.json"]
+    prop = root[1].get("attributes", {}).get(CONVENTION_KEY, {})
+    own = prop.get("dicom")
+    if isinstance(own, dict):
+        own = {k: True if k in FILE_RANGES else v for k, v in own.items()}
+        attrs = {**root[1]["attributes"], CONVENTION_KEY: {**prop, "dicom": own}}
+        entries["zarr.json"] = (root[0], {**root[1], "attributes": attrs})
+    return {**output, "entries": entries}
 
 
 STORE_FORMATS = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))

@@ -16,7 +16,7 @@ __all__: list[str] = []
 
 class _Hierarchy:
     """A convention's hierarchy of an input, as refkv's own output presents it but for its
-    declarations and its IR mirror: each node the convention presents, its attributes and source
+    declarations and its `refkv_source`: each node the convention presents, its attributes and source
     metadata, and each array's document and chunks, as values of the input; made from what a
     `hierarchy()` routine of `_core` gives (its nodes, its documents and chunks, and the edge chunks
     it copies)."""

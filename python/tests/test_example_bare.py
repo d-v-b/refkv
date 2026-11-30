@@ -1,6 +1,6 @@
 """The example layout `refkv.example.bare` (refkv.zarrify.layouts.examples.bare) over a fixture or
 two of every file and store profile: its output is refkv's own hierarchy without refkv's declarations and
-without the IR mirror, `check` finds nothing in it, and zarr reads every array as that of refkv's own output."""
+without `refkv_source`, `check` finds nothing in it, and zarr reads every array as that of refkv's own output."""
 
 import ast
 import hashlib
@@ -19,7 +19,7 @@ import refkv.zarr
 from refkv.build import project, read, seal
 from refkv.zarrify import zarrify
 from refkv.zarrify.common import PROFILES
-from refkv.zarrify.layouts import BASE_PROFILES, MIRROR, Layout, LayoutUsageError, encode_entries
+from refkv.zarrify.layouts import BASE_PROFILES, SOURCE, Layout, LayoutUsageError, encode_entries
 from refkv.zarrify.layouts.examples.bare import Bare
 from refkv.zarrify.layouts.hierarchy import check
 
@@ -106,8 +106,8 @@ def test_the_cases_cover_every_profile():
                          ids=[f + (" checksums" if c else "") for f, _, c, _ in CASES])
 def test_bare_is_refkv_s_own_output_without_its_declarations(tmp_path, fixture, needs, options, checksums,
                                                              layouts):
-    """`check` finds nothing; the output is the entries of refkv's own output but the mirror's
-    (and, with `dataset: false`, the dataset layout's), each document's attributes as
+    """`check` finds nothing; the output is the entries of refkv's own output but those under
+    `refkv_source` (and, with `dataset: false`, the dataset layout's), each document's attributes as
     `Projected.attributes` gives them; zarr reads every array as that output's, in memory and
     from a saved archive; `info` names the profile, the IR's elements and the layout."""
     if needs is not None:
@@ -125,10 +125,11 @@ def test_bare_is_refkv_s_own_output_without_its_declarations(tmp_path, fixture, 
     assert store.info == info
     docs, theirs = _documents(store), _documents(whole)
     root = theirs["zarr.json"]["attributes"]["refkv_zarrified"]  # read here as refkv's own output declares it
-    left_out = [f"{MIRROR}/"] + ([] if options.get("dataset", True) else
+    left_out = [f"{SOURCE}/"] + ([] if options.get("dataset", True) else
                                  [f"{p}/" for p in root.get("layouts", {}).values()])
     assert pr.datasets == root.get("layouts", {})
-    assert pr.mirror == MIRROR
+    # none for an input whose every object another entry references whole (a GRIB file of one message)
+    assert pr.source == (SOURCE if any(k.startswith(f"{SOURCE}/") for k in whole.mapping) else None)
     assert sorted(store.mapping) == sorted(k for k in whole.mapping if not k.startswith(tuple(left_out)))
     assert sorted(root.get("layouts", {}).values()) == sorted(layouts)
 

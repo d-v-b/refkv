@@ -8,12 +8,14 @@
 //! and the window. The root's source metadata is made from the description's file in the DICOM
 //! JSON Model (`root`).
 
+use crate::error::Error;
+
 use super::{arr, key, n, obj, strs};
 use crate::dicom::plan::plan;
 use crate::dicom::ADOBE;
 use crate::ir::Ir;
-use crate::dicom::json::PER_FRAME;
-use crate::out::{array_json, bytes_codec, image_ome, item_size, js_string_size, json_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA, SOURCE_NODE};
+use crate::dicom::json::{bulk_data_uri, PER_FRAME};
+use crate::out::{array_json, bytes_codec, image_ome, item_size, js_string_size, json_size, omero_channel, omero_json, root_json, transpose_codec, Out, Part, RGBA};
 use crate::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
@@ -31,7 +33,7 @@ fn numpy_dtype(data_type: &str) -> String {
 /// The array `palette` (spec/zarrify/dicom.md §4.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>): each chunk one
 /// lookup table's entries, in the file.
-fn palette(refs: &mut Refs, p: &J, endian: &str) -> Result<(), String> {
+fn palette(refs: &mut Refs, p: &J, endian: &str) -> crate::error::Res<()> {
     let (entries, cell) = (n(&p["entries"]), n(&p["cell"]));
     let data_type = if cell == 1 { "uint8" } else { "uint16" };
     refs.out.json("palette/zarr.json", &array_json(&[3, entries], data_type, json!([1, entries]), json!([bytes_codec(cell, endian)]), &["c", "i"]));
@@ -81,14 +83,9 @@ pub fn root(d: &J) -> J {
     if !model["preamble"].is_null() {
         root.insert("preamble".into(), model["preamble"].clone());
     }
-    // each BulkDataURI under the source node first: the sizes `move_large` measures are the root's
-    let members = |k: &str| {
-        let mut v = model[k].clone();
-        under_source_node(&mut v);
-        match v {
-            J::Object(m) => m,
-            _ => Map::new(),
-        }
+    let members = |k: &str| match &model[k] {
+        J::Object(m) => m.clone(),
+        _ => Map::new(),
     };
     let (mut meta, mut dataset) = (members("meta"), members("dataset"));
     dataset.swap_remove(PER_FRAME);
@@ -99,43 +96,29 @@ pub fn root(d: &J) -> J {
     }
     let pixel = &d["pixel_data"];
     let structure = &pixel["structure"];
-    if !structure["extra"].is_null() && !pixel["encapsulated"].as_bool().unwrap_or(false) {
-        root.insert("pixel_extra".into(), json!(format!("{SOURCE_NODE}/pixel_extra")));
+    let extra = &structure["extra"];
+    if !extra.is_null() && !pixel["encapsulated"].as_bool().unwrap_or(false) {
+        root.insert("pixel_extra".into(), json!(bulk_data_uri(n(&extra["offset"]), n(&extra["bytes"]))));
     }
     let eot = &structure["extended_offset_table"];
     if eot["skips"].as_bool().unwrap_or(false) {
-        root.insert("pixel_unreferenced".into(), json!(format!("{SOURCE_NODE}/pixel_unreferenced")));
+        root.insert("pixel_unreferenced".into(), json!(true));
         if !eot["headers"].as_bool().unwrap_or(false) {
             root.insert("pixel_unreferenced_headers".into(), json!(true));
         }
     }
     let bounds: Vec<u64> = arr(&structure["bounds"]).iter().map(n).collect();
     if bounds.windows(2).any(|w| w[1] - w[0] > 1) {
-        root.insert("pixel_fragments".into(), json!(format!("{SOURCE_NODE}/pixel_fragments")));
+        root.insert("pixel_fragments".into(), json!(true));
     }
     if structure["offset_table"].as_bool().unwrap_or(false) {
         root.insert("pixel_offset_table".into(), json!(true));
     }
-    if !d["trailing"].is_null() {
-        root.insert("trailing".into(), json!(format!("{SOURCE_NODE}/trailing")));
+    let trailing = &d["trailing"];
+    if !trailing.is_null() {
+        root.insert("trailing".into(), json!(bulk_data_uri(n(&trailing["offset"]), n(&trailing["bytes"]))));
     }
     J::Object(root)
-}
-
-/// Each `BulkDataURI`, an element's path, made its path under the source node.
-fn under_source_node(v: &mut J) {
-    match v {
-        J::Object(m) => {
-            for (k, x) in m.iter_mut() {
-                match x {
-                    J::String(path) if k == "BulkDataURI" => *path = format!("{SOURCE_NODE}/{path}"),
-                    _ => under_source_node(x),
-                }
-            }
-        }
-        J::Array(a) => a.iter_mut().for_each(under_source_node),
-        _ => {}
-    }
 }
 
 fn object_size(sizes: &[(String, usize)]) -> usize {
@@ -172,7 +155,7 @@ fn move_large(meta: &mut Map<String, J>, dataset: &mut Map<String, J>) {
 }
 
 /// The output of the file `description` describes.
-pub fn project(ir: &Ir, description: &J, url: &str) -> Result<Out, String> {
+pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     let d = description;
     let plan = plan(d);
     let attributes = &d["attributes"];
@@ -235,7 +218,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> Result<Out, String> {
             mine.push(members[at]);
             at += 1;
         }
-        let (_, start, length, form) = *mine.first().ok_or_else(|| format!("internal: frame {f} has no data element"))?;
+        let (_, start, length, form) = *mine.first().ok_or_else(|| Error::internal(format!("frame {f} has no data element")))?;
         let mut ranges: Vec<(u64, u64)> = mine.iter().map(|m| (m.1, m.2)).collect();
         let (row, col) = if whole_slide { (f / across, f % across) } else { (0, 0) };
         let samples = if planar { 3 } else { 1 };
@@ -280,25 +263,4 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> Result<Out, String> {
         "references": references,
     });
     Ok(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A member whose size is at most 16384 bytes only without the source node in its
-    /// `BulkDataURI`s is left out of the root: the sizes are the root's, the prefix included.
-    #[test]
-    fn a_member_is_measured_with_its_bulk_data_uris_under_the_source_node() {
-        let item = json!({"00281201": {"vr": "OW", "BulkDataURI": "dataset/00082112/0/00281201"}});
-        let one = json_size(&item) + 1;
-        // just under the limit without the prefix, over it with
-        let count = (MAX_MEMBER - 40) / one + 1;
-        let member = json!({"vr": "SQ", "Value": vec![item; count]});
-        let size = json_size(&member);
-        assert!(size <= MAX_MEMBER && size + count * (SOURCE_NODE.len() + 1) > MAX_MEMBER, "{size}");
-        let d = json!({"dicom_json": {"preamble": null, "meta": {}, "dataset": {"00082112": member}},
-                       "pixel_data": {"encapsulated": false, "structure": {"extra": null}}, "trailing": null});
-        assert!(root(&d)["dataset"].get("00082112").is_none());
-    }
 }

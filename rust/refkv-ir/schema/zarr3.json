@@ -35,7 +35,7 @@
   "elements": {
     "about": "The IR of a Zarr v3 store. Names in angle brackets are variables.",
     "store form": {
-      "about": "spec/zarrify/zarr3.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#41-elements>: the store's directories and objects (conventions §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), and in each node document read, a value per top-level member"
+      "about": "design/source-models/zarr3.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr3.md#a-listed-store>: the store's directories and objects (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and in each node document read, a value per top-level member"
     },
     "zip form": {
       "entries/<i>": "struct: the local header and data of central directory entry i, for each object that is not empty",

@@ -1,5 +1,5 @@
 """The MP3 IR: the Rust parser and its schema, the projection (spec/zarrify/mp3.md) and the
-`refkv.stream` codec against two decodings on every synthetic file, the mirror's rebuild, the
+`refkv.stream` codec against two decodings on every synthetic file, the references to the file, the
 inputs the profile rejects, and the lead-in of each chunk. MP3 has no frozen Python reference:
 the codec's own decoder (ffmpeg's float MP3 decoder, through PyAV) run over the whole stream,
 and the ffmpeg command line's 16-bit output (run by the fixture generator and stored) are the
@@ -28,7 +28,7 @@ FFMPEG_MAX, FFMPEG_MEAN = 1, 0.6
 
 def zarrified(path, tmp_path, chunk_frames=None):
     """(the output, the hierarchy's root group, the IR), with at most `chunk_frames` frames a chunk (None: the
-    profile's 256); the archive rebuilds the file (ir_helpers.zarrified)."""
+    profile's 256); the IR covers the file, which the output references whole (ir_helpers.zarrified)."""
     out, root, ir = shared_zarrified(path, tmp_path, "mp3", chunking=_core.Chunking(chunk_frames=chunk_frames))
     return out, root, ir
 
@@ -57,8 +57,8 @@ def chunk_parts(out, q, data):
 
 def frames_of(ir):
     """(offset, length) of each audio frame, in file order: the IR's data elements
-    (spec/zarrify/mp3.md §5.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#53-elements>)."""
+    (design/source-models/mp3.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>)."""
     cols = ir.columns()
     kind = np.frombuffer(cols["kind"], np.uint8)
     start, length = np.frombuffer(cols["start"], "<u8"), np.frombuffer(cols["len"], "<u8")
@@ -92,7 +92,7 @@ def test_chunks_decode_as_the_stream_does(path, tmp_path):
     frames in one pass, sample for sample (spec/zarrify/mp3.md §4.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>, §17.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>); the root's
-    metadata and the summary agree with the array; the file is rebuilt from the mirror."""
+    metadata and the summary agree with the array; the output references the file whole."""
     out, root, ir = zarrified(path, tmp_path, chunk_frames=4)
     meta = mapping(at(root.attrs, "refkv_zarrified", "mp3"))
     arr = root.get_array("samples")

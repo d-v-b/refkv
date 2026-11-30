@@ -7,6 +7,7 @@
   "store_run": {"form": "on_demand", "named": "header file", "section": "75-header-and-image-pairs"},
   "sniff": 60,
   "chosen_by": null,
+  "media": null,
   "suffixes": [
     ".nii",
     ".nii.gz",

@@ -1,6 +1,6 @@
 """The IMS IR: the Rust parser (the layout against schema/ims.json, and the walk), the
-image projection against the frozen reference (revision 25), the mirror's byte-exact
-rebuild, and the hostile probes (python/tests/ir/gen_ims_probes.py)."""
+image projection against the frozen reference (revision 25), the references to the file, and
+the hostile probes (python/tests/ir/gen_ims_probes.py)."""
 
 import json
 
@@ -30,13 +30,13 @@ USER_BLOCK = "ims_user_block.ims"
 
 
 def same_as_reference(path, tmp_path) -> bool:
-    """The IR's output equals the reference's but refkv_source, and its archive rebuilds the
-    file; or both reject it. True when accepted."""
+    """The IR's output equals the reference's but refkv_source, its IR covers the file, which the
+    output references whole; or both reject it. True when accepted."""
     return as_the_reference(path, tmp_path, "ims", named=True) is not None
 
 
 @pytest.mark.parametrize("path", [p for p in IMS if p.name not in (*FILTERED, USER_BLOCK)], ids=lambda p: p.name)
-def test_projects_as_the_reference_and_rebuilds(path, tmp_path):
+def test_projects_as_the_reference(path, tmp_path):
     assert same_as_reference(path, tmp_path) == (not path.name.startswith("ims_reject"))
 
 
@@ -78,8 +78,8 @@ def test_probes_decide_as_the_reference(ims_probes, tmp_path, name, accepted):
 
 
 def objects(ir) -> list[str]:
-    """The paths of the IR's objects (spec/zarrify/ims.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#52-elements>)."""
+    """The paths of the IR's objects (design/source-models/ims.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#elements>)."""
     return [p for p in (ir.path(i) for i in range(len(ir))) if p.count("/") == 1 and p.startswith("objects/")]
 
 

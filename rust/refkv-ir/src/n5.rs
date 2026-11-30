@@ -1,7 +1,7 @@
 //! The N5 store format on the IR (spec/zarrify/n5.md
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md>, its §5
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>; conventions
-//! §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), sans-IO: from
+//! design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), sans-IO: from
 //! the listing's IR, it reads the candidates' `attributes.json` (spec/zarrify/n5.md §2
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>) from the root down,
 //! a round at a time: each round is every candidate not read yet whose candidates above it are
@@ -16,6 +16,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#83-the-description>): each node,
 //! by path and kind, with its document as parsed, from which the projection (`project/n5.rs`)
 //! makes the hierarchy.
+
+use crate::error::Error;
 
 use crate::ir::{Ir, Res};
 use crate::rules::{self, num, text, Vars};
@@ -49,7 +51,7 @@ pub struct N5 {
     got: HashMap<usize, Vec<u8>>,
     docs: Vec<(usize, Doc)>,
     nodes: Vec<(String, bool)>,
-    error: Option<String>,
+    error: Option<Error>,
 }
 
 /// The parent directory of a path (`""` for a path of one segment).
@@ -119,8 +121,8 @@ impl N5 {
         for c in std::mem::take(&mut self.asked) {
             let (path, k) = self.cands[c].clone();
             let key = document_key(&path);
-            let b = self.got.remove(&k).ok_or("internal: a document not read")?;
-            let doc = json::parse(&b).map_err(|e| format!("{key}: {e}"))?;
+            let b = self.got.remove(&k).ok_or_else(|| Error::internal("a document not read"))?;
+            let doc = json::parse(&b).map_err(|e| e.context(|m| format!("{key}: {m}")))?;
             rules.check("document", &mut Vars(vec![("key", text(&key)), ("value", doc.value.to_v())]))?;
             let dataset = doc.value.has("dimensions");
             if dataset {
@@ -173,7 +175,7 @@ impl StoreParser for N5 {
         if !self.started && self.next.is_empty() {
             // the host chose the profile by the root's attributes.json (spec/zarrify.md §1.4
             // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)
-            return Err(format!("not an N5 store: the root has no {DOCUMENT}"));
+            return Err(Error::rejected(format!("not an N5 store: the root has no {DOCUMENT}")));
         }
         self.started = true;
         self.take_round()?;
@@ -195,7 +197,7 @@ impl StoreParser for N5 {
 
     fn feed(&mut self, object: usize, offset: u64, data: &[u8]) {
         if offset != 0 || data.len() as u64 != self.sizes[object] {
-            self.error.get_or_insert_with(|| "internal: a document read in part".into());
+            self.error.get_or_insert_with(|| Error::internal("a document read in part"));
             return;
         }
         self.got.insert(object, data.to_vec());

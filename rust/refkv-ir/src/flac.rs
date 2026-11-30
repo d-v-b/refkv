@@ -1,7 +1,7 @@
 //! A sans-IO parser of FLAC files (RFC 9639 <https://www.rfc-editor.org/rfc/rfc9639>) into the IR
 //! (spec/zarrify/flac.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#8-flac-profile>, and the source
-//! model of §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#53-elements>).
+//! model of design/source-models/flac.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/flac.md>).
 //!
 //! The rounds: the file's first 64 KiB and its last 128 bytes (an ID3v1 tag), then what the
 //! metadata blocks need that the first read does not hold (a block's header; the bodies the
@@ -9,6 +9,8 @@
 //! data), then the frames in windows of 16 MiB, each frame's end found by its CRC-16 and the
 //! next frame's header (a frame header gives no length). The schema (`schema/flac.json`) holds
 //! every check, in the profile's order.
+
+use crate::error::Error;
 
 #[path = "flac/stored.rs"]
 mod stored;
@@ -33,8 +35,8 @@ const MAX_HEADER: u64 = 16;
 /// The metadata block types' names, by type (RFC 9639 §8.1
 /// <https://www.rfc-editor.org/rfc/rfc9639#section-8.1>).
 pub const BLOCKS: [&str; 7] = ["STREAMINFO", "PADDING", "APPLICATION", "SEEKTABLE", "VORBIS_COMMENT", "CUESHEET", "PICTURE"];
-/// A metadata block's 4-byte header as one record type (conventions §8.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>).
+/// A metadata block's 4-byte header as one record type (design/IR.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#3-types>).
 pub const BLOCK_HEADER_TYPE: &str = "{type:u1,length:u1[3]}";
 /// The STREAMINFO block's body.
 pub const STREAMINFO_TYPE: &str = "{min_block_size:>u2,max_block_size:>u2,min_frame_size:u1[3],max_frame_size:u1[3],rate_channels_bits_samples:>u8,md5:bytes[16]}";
@@ -441,7 +443,7 @@ impl Flac {
         self.fed.feed(offset, data);
     }
 
-    pub fn step(&mut self) -> Result<Step, String> {
+    pub fn step(&mut self) -> crate::error::Res<Step> {
         if self.phase == Phase::Start {
             self.phase = Phase::Tags;
             let mut r = vec![(0, self.size.min(HEAD))];
@@ -620,7 +622,7 @@ impl Flac {
             6 => {
                 let v = picture_fields(&b, len);
                 self.rules.check("picture", rules::env([("at", num(m as f64)), ("valid", flag(v.is_ok()))]))?;
-                let (fields, n, mut j) = v.map_err(|_| "internal: a picture's fields")?;
+                let (fields, n, mut j) = v.map_err(|_| Error::internal("a picture's fields"))?;
                 self.ir.value(s, "fields", NO_INDEX, &bytes(fields), 0, (body, fields), None)?;
                 if n > 0 {
                     let d = self.ir.value(s, "data", NO_INDEX, &bytes(n), 0, (body + fields, n), None)?;
@@ -656,7 +658,7 @@ impl Flac {
     /// rate, channel count and bit depth (a header's own, or STREAMINFO's for code 0), the number
     /// `j`, and no more samples than the first frame.
     fn frame_check(&self, at: u64, j: u64, h: &Head) -> Res<()> {
-        let si = self.info.ok_or("internal: no STREAMINFO")?;
+        let si = self.info.ok_or_else(|| Error::internal("no STREAMINFO"))?;
         let (rate, bits) = (h.rate.unwrap_or(si.rate), h.bits.unwrap_or(si.bits));
         let (what, from, to) = if rate != si.rate {
             ("sample rate", si.rate, rate)
@@ -702,7 +704,7 @@ impl Flac {
                     ("at", num(p as f64)), ("frames", flag(p < e)), ("valid", flag(h.is_ok())), ("why", text(h.err().unwrap_or(""))),
                     ("index", num(j as f64)),
                 ]))?;
-                let h = h.map_err(|_| "internal: an invalid header")?;
+                let h = h.map_err(|_| Error::internal("an invalid header"))?;
                 self.frame_check(p, j, &h)?;
                 Scan { p, head: h, s: p, crc: 0, pending: false }
             }
@@ -750,7 +752,7 @@ impl Flac {
             self.rules.check("end", rules::env([
                 ("at", num(sc.p as f64)), ("index", num(j as f64)), ("found", flag(false)), ("longer", flag(longer)),
             ]))?;
-            return Err("internal: a frame without an end".into());
+            return Err(Error::internal("a frame without an end"));
         };
         // the frame [p, q): only the last may hold fewer samples than the first
         if let Some(&(o, _, b)) = self.frames.last() {
@@ -765,7 +767,7 @@ impl Flac {
             return Ok(None);
         }
         let b = self.fed.from(q);
-        let h = Head::parse(&b[..b.len().min(MAX_HEADER as usize)]).and_then(Result::ok).ok_or("internal: no next header")?;
+        let h = Head::parse(&b[..b.len().min(MAX_HEADER as usize)]).and_then(Result::ok).ok_or_else(|| Error::internal("no next header"))?;
         self.frame_check(q, j + 1, &h)?;
         self.scan = Some(Scan { p: q, head: h, s: q, crc: 0, pending: false });
         Ok(None)
@@ -773,14 +775,14 @@ impl Flac {
 
     /// The elements of the frames and the tags after them, and the description.
     fn finish_frames(&mut self) -> Res<()> {
-        let si = self.info.ok_or("internal: no STREAMINFO")?;
+        let si = self.info.ok_or_else(|| Error::internal("no STREAMINFO"))?;
         let samples: u64 = self.frames.iter().map(|f| f.2).sum();
         self.rules.check("total", rules::env([("samples", num(samples as f64)), ("total", num(si.total as f64))]))?;
         let (first_o, last) = (self.frames[0].0, self.frames[self.frames.len() - 1]);
         let s = self.ir.struct_(0, "frames", NO_INDEX, 0, Some((first_o, last.0 + last.1 - first_o)))?;
         // no data type: `bits_per_sample` gives the samples' width, and an output's data type is
-        // its plan's (conventions §8.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)
+        // its plan's (design/IR.md §2
+        // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
         let form = |n: u64| json!({
             "geometry": {"samples": n, "channels": si.channels},
             "codec": {"name": "flac", "sample_rate": si.rate, "bits_per_sample": si.bits},
@@ -825,7 +827,7 @@ impl Flac {
     }
 
     /// The finished IR, with its samples described (`stored.rs`), and the description.
-    pub fn finish(self) -> Result<(Ir, J), String> {
+    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
         let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
         if let Some(si) = self.info {
             let (arrays, chains, map) = stored::described(self.info_value, si.channels, si.bits, &self.units)?;
@@ -861,7 +863,7 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> Result<crate::out::Out, String> {
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::flac::project(ir, description, url, copied, chunking)
     }
 }

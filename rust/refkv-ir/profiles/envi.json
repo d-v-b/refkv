@@ -7,6 +7,7 @@
   "store_run": {"form": "always", "named": "header file", "section": "8-envi-profile"},
   "sniff": 92,
   "chosen_by": null,
+  "media": null,
   "suffixes": [
     ".hdr",
     ".HDR"

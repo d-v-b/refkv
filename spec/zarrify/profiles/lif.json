@@ -7,6 +7,7 @@
   "store_run": {"form": "on_demand", "named": "named document", "section": "8-las-x-documents", "case": true},
   "sniff": 55,
   "chosen_by": null,
+  "media": null,
   "suffixes": [
     ".lif",
     ".lifext",

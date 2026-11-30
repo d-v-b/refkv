@@ -16,7 +16,7 @@ def test_the_derived_files_are_current():
 
 def test_every_profile_has_its_documents():
     """Each entry has its convention document, whose header states the registry's version and
-    UUID, with its schema and (a profile's) its Part 2, whose profile heading is numbered after
+    UUID, with its schema and (a profile's) its Part 2, the profile, whose heading is numbered after
     Part 1; a profile has its rules schema and fixtures."""
     for e in profiles.load():
         doc = ROOT / "spec" / "zarrify" / f"{e['name']}.md"
@@ -24,9 +24,9 @@ def test_every_profile_has_its_documents():
         assert re.search(rf"^Convention version: {e['version']} .*UUID: `{e['uuid']}`", text, re.MULTILINE), doc
         assert (ROOT / "spec" / "zarrify" / e["name"] / "schema.json").is_file(), doc
         if e["kind"] == "layout":
-            assert "# Part 2" not in text, doc
+            assert "# Part 2. The profile" not in text, doc
             continue
-        part1 = text[: text.index("\n# Part 2")]
+        part1 = text[: text.index("\n# Part 2. The profile")]
         last = max(int(n) for n in re.findall(r"^## (\d+)\. ", part1, re.MULTILINE))
         assert profiles.profile_heading(e)[0] == str(last + 1), doc
         assert (ROOT / "rust" / "refkv-ir" / "schema" / f"{e['name']}.json").is_file(), doc
@@ -40,8 +40,22 @@ def test_the_registry_is_validated():
                          ({"chosen_by": "tiff"}, "names the profile that chooses it"),
                          ({"sniff": None}, "names the profile that chooses it"),
                          ({"sniff": None, "chosen_by": "ndpi"}, "not a profile with a signature"),
+                         ({"sniff": None, "chosen_by": "zarr2"}, "not a profile with a signature"),
+                         ({"media": "image"}, "media"),
+                         ({"kind": "layout", "suffixes": [], "sniff": None, "store_run": None, "media": "audio"},
+                          "a layout's"),
+                         ({"kind": "store", "suffixes": [], "sniff": None, "store_run": {"form": "listed"}},
+                          "a listed store run"),
+                         ({"kind": "store", "suffixes": [], "sniff": None,
+                           "store_run": {"form": "listed", "root_keys": {"precedence": 1, "names": ["a", "a"]}}},
+                          "no key twice"),
                          ({"store_run": {"form": "sometimes"}}, "must be null"),
                          ({"store_run": {"form": "listed"}}, "a listed store run"),
+                         ({"kind": "store", "suffixes": [], "sniff": None,
+                           "store_run": {"form": "listed", "root_keys": {"precedence": 1}}}, "`names` or `suffix`"),
+                         ({"kind": "store", "suffixes": [], "sniff": None,
+                           "store_run": {"form": "listed", "root_keys": {"precedence": 1, "names": ["a/b"]}}},
+                          "keys at the root"),
                          ({"store_run": {"form": "always"}}, "has `named` and `section`"),
                          ({"store_run": {"form": "always", "named": "x", "section": "y", "case": False}},
                           "`case` is only ever true")):
@@ -49,6 +63,58 @@ def test_the_registry_is_validated():
         entries[0].update(bad)
         with pytest.raises(ValueError, match=message):
             profiles.validate(entries)
+
+
+def test_a_store_profile_is_chosen_by_one_with_root_keys():
+    entries = profiles.load()
+    ome = next(e for e in entries if e["name"] == "ome-zarr")
+    ome["chosen_by"] = None
+    with pytest.raises(ValueError, match="names the profile that chooses it"):
+        profiles.validate(entries)
+    ome["chosen_by"] = "tiff"
+    with pytest.raises(ValueError, match="with root keys"):
+        profiles.validate(entries)
+
+
+def test_a_profile_of_both_kinds_is_chosen_by_a_file_or_a_store_profile():
+    entries = profiles.load()
+    zarr3 = next(e for e in entries if e["name"] == "zarr3")
+    zarr3["sniff"], zarr3["store_run"] = None, None
+    for chooser in ("tiff", "zarr2"):
+        zarr3["chosen_by"] = chooser
+        profiles.validate(entries)
+    zarr3["chosen_by"] = "ndpi"
+    with pytest.raises(ValueError, match="with root keys"):
+        profiles.validate(entries)
+
+
+def test_two_store_profiles_never_name_one_root_key():
+    entries = profiles.load()
+    n5 = next(e for e in entries if e["name"] == "n5")
+    n5["store_run"]["root_keys"]["names"] = [".zgroup"]
+    with pytest.raises(ValueError, match="name one key"):
+        profiles.validate(entries)
+
+
+def test_a_suffix_never_hides_a_later_profiles_keys():
+    entries = profiles.load()
+    n5 = next(e for e in entries if e["name"] == "n5")
+    for suffix in (".json", ".safetensors"):
+        n5["store_run"]["root_keys"] = {"precedence": 20, "suffix": suffix}
+        with pytest.raises(ValueError, match="later store profile's key"):
+            profiles.validate(entries)
+    # after the keys it would take, it takes none
+    n5["store_run"]["root_keys"] = {"precedence": 70, "suffix": ".json"}
+    profiles.validate(entries)
+
+
+def test_two_store_profiles_never_share_a_precedence():
+    entries = profiles.load()
+    zarr2 = next(e for e in entries if e["name"] == "zarr2")
+    n5 = next(e for e in entries if e["name"] == "n5")
+    n5["store_run"]["root_keys"]["precedence"] = zarr2["store_run"]["root_keys"]["precedence"]
+    with pytest.raises(ValueError, match="share a precedence"):
+        profiles.validate(entries)
 
 
 def test_the_documents_cmos_are_the_registrys():

@@ -1,5 +1,5 @@
 """QPTIFF on the IR (spec/zarrify/qptiff.md): the Rust TIFF parser's QPTIFF variant and the
-QPTIFF projection on the synthetic fixtures: every accepted file is a valid IR that rebuilds its
+QPTIFF projection on the synthetic fixtures: every accepted file is a valid IR that covers its
 source, its levels read through zarr equal what tifffile decodes, its layout (channels, levels in
 tiles and strips, omero, scale and position) is the convention's, and each input the profile
 rejects is rejected for the convention's reason. QPTIFF has no frozen reference twin: tifffile is
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 import tifffile
 import zarr
-from ir_helpers import FIXTURES, assert_rebuilds, omero_and_expected_windows
+from ir_helpers import FIXTURES, assert_references_the_file, omero_and_expected_windows
 
 from refkv._narrow import at, mapping, ndarray, sequence
 from refkv.ir import zarrify as via_ir
@@ -72,7 +72,7 @@ def tifffile_levels(path) -> list[np.ndarray]:
 
 
 @pytest.mark.parametrize("path", QPTIFFS, ids=lambda p: p.name)
-def test_accepted_fixtures_are_valid_irs_that_rebuild(path, tmp_path):
+def test_accepted_fixtures_are_valid_irs_that_cover_the_file(path, tmp_path):
     data = path.read_bytes()
     fmt, out, ir = via_ir(str(path), f"https://data.test/{path.name}")
     assert fmt == "qptiff"
@@ -80,7 +80,7 @@ def test_accepted_fixtures_are_valid_irs_that_rebuild(path, tmp_path):
     root = docs(out)["zarr.json"]["attributes"]["refkv_zarrified"]
     assert root["profile"] == "qptiff"
     assert root["qptiff"] == {"byte_order": "little", "bigtiff": "bigtiff" in path.name}
-    assert_rebuilds(out, data, tmp_path)
+    assert_references_the_file(out, data, tmp_path)
 
 
 @pytest.mark.parametrize("path", QPTIFFS, ids=lambda p: p.name)
@@ -200,7 +200,7 @@ def test_omero_windows_sample_the_coarsest_level(path):
 def test_windows_of_rgb_samples_are_the_type_range():
     """The uncompressed RGB scan's samples, which the core decodes, keep the type's range: a
     window per sample would tint them."""
-    _, out, _ = via_ir(str(FIXTURES / "qptiff" / "qptiff_bf_rgb_uncompressed.qptiff"), "u", mirror=False)
+    _, out, _ = via_ir(str(FIXTURES / "qptiff" / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
     full = {"min": 0, "max": 255, "start": 0, "end": 255}
     assert [c["window"] for c in docs(out)["zarr.json"]["attributes"]["ome"]["omero"]["channels"]] == [full] * 3
 
@@ -225,7 +225,7 @@ def test_tiles_listed_in_the_strips_tables_are_the_same_levels(tmp_path):
     (tmp_path / name).write_bytes(b)
     for want, got in zip(tifffile_levels(FIXTURES / "qptiff" / name), tifffile_levels(tmp_path / name), strict=True):
         assert np.array_equal(want, got)
-    (_, want, _), (_, got, _) = (via_ir(str(p / name), "https://data.test/scan.qptiff", mirror=False)
+    (_, want, _), (_, got, _) = (via_ir(str(p / name), "https://data.test/scan.qptiff")
                                  for p in (FIXTURES / "qptiff", tmp_path))
     assert docs(got) == docs(want)
     assert got.refs == want.refs
@@ -237,7 +237,7 @@ def broken(tmp_path, name: str, key: str):
     last strip) is overwritten with 0xFF bytes, which no LZW stream starts with: the IR
     output of the copy."""
     path = FIXTURES / "qptiff" / name
-    _, out, _ = via_ir(str(path), "u", mirror=False)
+    _, out, _ = via_ir(str(path), "u")
     part, = out.refs[key]
     assert isinstance(part, tuple)
     assert len(part) == 2
@@ -245,7 +245,7 @@ def broken(tmp_path, name: str, key: str):
     b = bytearray(path.read_bytes())
     b[offset:offset + length] = b"\xff" * length
     (tmp_path / name).write_bytes(b)
-    _, out, _ = via_ir(str(tmp_path / name), "u", mirror=False)
+    _, out, _ = via_ir(str(tmp_path / name), "u")
     return [c.get("window") for c in docs(out)["zarr.json"]["attributes"]["ome"]["omero"]["channels"]]
 
 
@@ -268,7 +268,7 @@ def test_a_float_chunk_that_does_not_decode_gives_no_window(tmp_path):
 
 def test_unknown_and_undescribed_images_are_ignored_and_96_dpi_is_no_pixel_size():
     """qptiff_fl_uint16_lzw_bigtiff.qptiff: an IFD of ImageType `Macro` and one without a
-    description are kept in the mirror only; 96 dots per inch gives no unit and no translation."""
+    description are left out of the hierarchy; 96 dots per inch gives no unit and no translation."""
     _, out, ir = via_ir(str(FIXTURES / "qptiff" / "qptiff_fl_uint16_lzw_bigtiff.qptiff"), "u")
     d = docs(out)
     ms = d["zarr.json"]["attributes"]["ome"]["multiscales"][0]

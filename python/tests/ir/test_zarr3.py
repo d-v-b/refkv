@@ -6,7 +6,7 @@ read from a copy without its empty objects, which the profile reads as absent ch
 zarr-python fails on; a zip file is extracted, the last entry of a name winning, as Python's
 zipfile reads it.
 
-The hierarchies' structure, the attributes moved, the nodes left out and the mirror are tested
+The hierarchies' structure, the attributes moved, the nodes left out and `refkv_source` are tested
 in rust/refkv-ir/tests/zarr3.rs; the rejected fixtures in test_rejects.py; the browser code's
 output against this one by conformance/zarrify/compare.py.
 """

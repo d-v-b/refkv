@@ -3,7 +3,7 @@ spec/generate_schemas.py."""
 
 # A VSI slide (spec/zarrify/vsi.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#6-source-metadata>):
 # the root's file, stacks and metadata tree; each image's stack properties and its tile file's
-# headers or its IFD; the macro image's IFD; and the mirror's.
+# headers or its IFD; and the macro image's IFD.
 _VSI_PAIR = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
 
 _VSI_NULLABLE_PAIR = {"anyOf": [_VSI_PAIR, {"type": "null"}]}
@@ -136,7 +136,7 @@ SCHEMA = {"anyOf": [
                                            "float32", "float64"]},
                     "samples": {"enum": [1, 3, 4]},
                     "colorspace": {"type": "integer"},
-                    "compression": {"enum": [0, 2, 3]},
+                    "compression": {"enum": [0, 2, 3, 5, 8, 9]},
                     "codec": {"enum": ["raw", "jpeg", "jpeg2000", "ljpeg", "png", "bmp"]},
                     "quality": {"type": "integer"},
                     "tile_width": {"type": "integer", "minimum": 1, "maximum": 65535},
@@ -145,8 +145,8 @@ SCHEMA = {"anyOf": [
                     "background": {"type": "string", "contentEncoding": "base64"},
                     "component_order": {"type": "integer"},
                     "use_pyramid": {"type": "boolean"},
-                    "dimensions": {"type": "integer", "minimum": 2, "maximum": 10},
-                    "dimension_sizes": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 10},
+                    "dimensions": {"type": "integer", "minimum": 0, "maximum": 10},
+                    "dimension_sizes": {"type": "array", "items": {"type": "integer"}, "maxItems": 10},
                 },
                 "required": ["key", "size", "version", "coordinates", "tiles", "ets_version", "pixel_type", "data_type",
                              "samples", "colorspace", "compression", "codec", "quality", "tile_width", "tile_height",
@@ -170,8 +170,6 @@ SCHEMA = {"anyOf": [
         "required": ["name", "ifd"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}
 
 DEFS = {"vsiField": _VSI_FIELD}

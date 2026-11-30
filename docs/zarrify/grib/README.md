@@ -43,8 +43,9 @@ xarray opens (`xr.open_zarr(store, group="grid0")`), with:
 - **Georeferencing:** the GeoZarr `proj:wkt2` (the CRS, on the file's Earth shape) and
   `spatial:transform`, as for Sentinel-2, where the grid's points are evenly spaced.
 - **Source metadata:** the count of messages and fields, the index the run used, and the fields
-  that are not presented, with their reasons, under `refkv_zarrified.grib`. Every message's
-  sections are in the IR mirror on `refkv_source`, from which the file is rebuilt byte for byte.
+  that are not presented, with their reasons, under `refkv_zarrified.grib`. The GRIB file and
+  every index file the run read are referenced under `refkv_source/objects/`, so every message's
+  sections are read from the file itself.
 
 **Packings.** Simple (5.0), complex (5.2), complex with spatial differencing (5.3, NOAA's), IEEE
 floats (5.4), JPEG 2000 (5.40, which NOAA's RAP uses), PNG (5.41) and CCSDS (5.42, ECMWF's).

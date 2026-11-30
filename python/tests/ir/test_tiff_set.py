@@ -2,8 +2,8 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>) and a Micro-Manager
 stack (spec/zarrify/tiff.md §7.5
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>): each input's
-array read back through zarr-python, its sources and its mirror, from a local directory and over
-HTTP. The rejections are in conformance/zarrify/rejects/tiff.json."""
+array read back through zarr-python, its sources and the references to its files, from a local
+directory and over HTTP. The rejections are in conformance/zarrify/rejects/tiff.json."""
 
 from __future__ import annotations
 
@@ -13,10 +13,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT
+from ir_helpers import FIXTURES, ROOT, unreferenced
 
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import at, integer, ndarray, sequence
 from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
@@ -61,15 +60,14 @@ def read(out, tmp_path: Path, directory: Path = TIFF) -> zarr.Group:
     ("mm_stopped_MMStack_Pos0.ome.tif", ["mm_stopped_MMStack_Pos0.ome.tif"], None),
 ])
 def test_an_image_across_files_is_read_as_a_store(name, files, want, tmp_path):
-    """Its array is the planes' wherever they lie; every file is an object the mirror describes in
-    place, from its own bytes, and each that holds a plane a source of the archive."""
+    """Its array is the planes' wherever they lie; every file is referenced whole, from its own URL,
+    by a chunk or under `refkv_source/objects/`, and so is a source of the archive."""
     fmt, out = zarrify(str(TIFF / name))
     assert fmt == "tiff"
     assert isinstance(out, StoreIrOutput)
     assert set(out.sizes) == set(files)
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k for k, _, _ in rebuilt} == set(files)
-    assert all(held is None for _, _, held in rebuilt)
+    assert all(size == (TIFF / key).stat().st_size for key, size in out.sizes.items())
+    assert unreferenced(out) == []
     root = read(out, tmp_path)
     assert at(root.attrs, "refkv_zarrified", "tiff", "files") == files[1:]
     got = ndarray(root.get_array("0")[...])
@@ -83,7 +81,7 @@ def test_an_image_across_files_is_read_as_a_store(name, files, want, tmp_path):
 
 
 def test_a_stack_in_one_file_stays_a_file_input(tmp_path):
-    """A stack its own index map covers probes nothing, and its mirror is a file IR's."""
+    """A stack its own index map covers probes nothing, and its output is a file input's."""
     fmt, out = zarrify(str(TIFF / "mm_single_MMStack_Pos0.ome.tif"))
     assert fmt == "tiff"
     assert not isinstance(out, StoreIrOutput)

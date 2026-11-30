@@ -79,8 +79,8 @@ impl<'a> Header<'a> {
         &self.raw[at..at + n]
     }
 
-    /// The header as one record type (conventions §8.6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>): a single byte
+    /// The header as one record type (design/IR.md §3
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#3-types>): a single byte
     /// has no byte order.
     pub fn record_type(&self) -> String {
         let e = if self.little { "<" } else { ">" };

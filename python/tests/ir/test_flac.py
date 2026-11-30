@@ -1,7 +1,7 @@
 """The FLAC IR: the Rust parser and its schema, the projection (spec/zarrify/flac.md) and its
 virtual shards (spec/zarrify.md §2.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>), the
-`refkv.stream` codec's FLAC decoder, and the mirror's rebuild, on every synthetic file. The
+`refkv.stream` codec's FLAC decoder, and the references to the file, on every synthetic file. The
 samples are checked against two readings independent of refkv's frame search: STREAMINFO's MD5
 of the stream's samples, and libsndfile's decoding of the whole file (through soundfile; it
 reads 8, 16 and 24 bits, not 12, 20 or 32)."""
@@ -34,7 +34,7 @@ SOUNDFILE_BITS = (8, 16, 24)
 
 def zarrified(path, tmp_path, shard_frames=None):
     """(the output, the hierarchy's root group, the IR), at most `shard_frames` frames a shard
-    (None: the profile's 512); the archive rebuilds the file (ir_helpers.zarrified)."""
+    (None: the profile's 512); the IR covers the file, which the output references whole (ir_helpers.zarrified)."""
     return shared_zarrified(path, tmp_path, "flac", chunking=_core.Chunking(shard_frames=shard_frames))
 
 
