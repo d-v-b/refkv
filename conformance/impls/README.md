@@ -2,7 +2,7 @@
 
 Each directory holds a reader, writer and harness CLI that an agent built from
 [the archive spec of revision 7](../../spec/history/archive/SPEC.r7.md) (format version 0; the current
-spec, revision 11, is [spec/refkv.md](../../spec/refkv.md) and
+spec, revision 12, is [spec/refkv.md](../../spec/refkv.md) and
 [spec/bindings/vzip.md](../../spec/bindings/vzip.md)) and
 [HARNESS.md](../vzip/HARNESS.md) alone. The agents had no access to the
 reference implementation, the test vectors or each other's code. Each agent's
@@ -13,7 +13,7 @@ The Rust one is no longer independent as a writer: its `write` command writes
 with the archive writer of [rust/refkv-vzip](../../rust/refkv-vzip), the one the
 `vzip convert` CLI uses (which writes Python's archives byte for byte), and its
 reader decodes the messages with that crate's codec. Its reader was brought to
-revision 11 (below).
+revisions 11 and 12 (below).
 
 | dir | language | dependencies | HTTP | run |
 |---|---|---|---|---|
@@ -58,3 +58,17 @@ The Rust one now passes every check of the revision-11 suite: its reader
 requires the zip64 end records and takes the directory from them alone, reads
 entries of 4 GiB or more, refuses a pinned large DEFLATE entry and a repeated
 `ETag` field, and its archives are the revision-11 writer's.
+
+**Against revision 12**, which changed how a `url` source resolves
+([spec/refkv.md §5](../../spec/refkv.md#5-source-table)), the TypeScript and
+Python readers still refuse a dot segment written with `%2E`, which now
+resolves as the plain one does. Each fails 40 more read queries (5119 of
+5173), and each writer's cross-read total falls by 80 (19812 of 19892 for
+Rust's archives, 19796 for the others'): the two readers fail 10 queries on
+each of its four read archives. All of them are queries on the read
+description's sources 25 (`data/%2E%2E/data/blob.bin`) and 26
+(`data/%2e/blob.bin`), which must now read `data/blob.bin`. The Rust reader
+was brought to revision 12 (its `remove_dot_segments` removes such a
+segment, and its resolution writes `/.` before a path that would start with
+`//` with no authority) and still passes every read query; the write,
+reject and HTTP results do not change.
