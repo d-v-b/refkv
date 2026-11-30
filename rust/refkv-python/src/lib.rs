@@ -645,7 +645,7 @@ impl PyRun {
     fn source(&mut self) -> PyResult<PySourceEntries> {
         let r = self.get()?;
         let (ir, description) = r.shared().map_err(refused)?;
-        Ok(PySourceEntries { profile: r.format.name().to_string(), ir, description })
+        Ok(PySourceEntries { profile: r.format.name().to_string(), ir, unlisted: description.unlisted() })
     }
     /// `output`, of a run that is kept (`Run::project`): the output alone, in `out_py`'s form.
     #[pyo3(signature = (url, layouts=None, checksums=false, written=true))]
@@ -657,8 +657,8 @@ impl PyRun {
     }
 }
 
-/// What makes the references to the bytes of an input a run parsed (`source::write`): its IR and
-/// its description, shared with the run and never changed, so `entries()` may be called from any
+/// What makes the references to the bytes of an input a run parsed (`source::write`): its IR,
+/// shared with the run and never changed, and the store's keys no object holds, so `entries()` may be called from any
 /// thread, as often as the host likes, while the run is used for something else (its output) or
 /// after it is gone.
 #[pyclass(name = "SourceEntries", module = "refkv._core", frozen)]
@@ -666,7 +666,8 @@ pub struct PySourceEntries {
     /// the convention's profile: a store's, the one the run decided the store to be
     profile: String,
     ir: Arc<Ir>,
-    description: refkv_core::run::Shared,
+    /// the store's keys no object holds, which `refkv_source` records (`run::store::unlisted`)
+    unlisted: refkv_core::parsed::Unlisted,
 }
 
 #[pymethods]
@@ -679,7 +680,7 @@ impl PySourceEntries {
     fn entries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let o = py.detach(|| {
             let mut o = refkv_core::out::Out::new("");
-            refkv_core::run::source::write(&mut o, &self.ir, &self.description.unlisted(), &self.profile).map(|_| o)
+            refkv_core::run::source::write(&mut o, &self.ir, &self.unlisted, &self.profile).map(|_| o)
         }).map_err(refused)?;
         out_py(py, &o)
     }
@@ -705,6 +706,7 @@ struct StoreParsed {
     ir: Arc<Ir>,
     description: refkv_core::run::Shared,
     profile: &'static str,
+    ignored: Vec<String>,
     stats: serde_json::Value,
     read: Arc<refkv_core::run::store::Read>,
 }
@@ -785,7 +787,7 @@ impl PyStoreRun {
         let (o, ir) = py
             .detach(|| -> refkv_core::error::Res<_> {
                 let p = r.finish()?;
-                Ok((refkv_core::run::store::store_output(format, &p.ir, &*p.description, p.profile, p.stats, &p.read, url, checksums)?, p.ir))
+                Ok((refkv_core::run::store::store_output(format, &p.ir, &*p.description, p.profile, &p.ignored, p.stats, &p.read, url, checksums)?, p.ir))
             })
             .map_err(refused)?;
         Ok((out_py(py, &o)?, PyIr::new(ir)))
@@ -803,8 +805,8 @@ impl PyStoreRun {
         let format = r.format;
         let p = py.detach(|| r.finish()).map_err(refused)?;
         let ir = Arc::new(p.ir);
-        self.parsed = Some(StoreParsed { format, ir: Arc::clone(&ir), description: p.description, profile: p.profile, stats: p.stats,
-                                         read: Arc::new(p.read) });
+        self.parsed = Some(StoreParsed { format, ir: Arc::clone(&ir), description: p.description, profile: p.profile, ignored: p.ignored,
+                                         stats: p.stats, read: Arc::new(p.read) });
         Ok(PyIr::of(ir))
     }
     /// The input as its format's own class gives it (`formats`), of a run `parse` finished: its
@@ -825,14 +827,15 @@ impl PyStoreRun {
     /// (`SourceEntries`): its IR and description, shared with the run.
     fn source(&mut self) -> PyResult<PySourceEntries> {
         let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
-        Ok(PySourceEntries { profile: p.profile.to_string(), ir: Arc::clone(&p.ir), description: Arc::clone(&p.description) })
+        let unlisted = refkv_core::run::store::unlisted(&*p.description, &p.ignored);
+        Ok(PySourceEntries { profile: p.profile.to_string(), ir: Arc::clone(&p.ir), unlisted })
     }
     /// `output`, of a run `parse` finished: the output alone, in `out_py`'s form.
     #[pyo3(signature = (url, checksums=false))]
     fn project<'py>(&mut self, py: Python<'py>, url: &str, checksums: bool) -> PyResult<Bound<'py, PyAny>> {
         let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
         let o = py
-            .detach(|| refkv_core::run::store::store_output(p.format, &p.ir, &*p.description, p.profile, p.stats.clone(), &p.read, url, checksums))
+            .detach(|| refkv_core::run::store::store_output(p.format, &p.ir, &*p.description, p.profile, &p.ignored, p.stats.clone(), &p.read, url, checksums))
             .map_err(refused)?;
         out_py(py, &o)
     }
