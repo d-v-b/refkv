@@ -18,6 +18,7 @@
 use crate::error::Error;
 
 pub mod codec;
+pub mod description;
 pub mod meta;
 pub mod names;
 pub mod sections;
@@ -29,7 +30,7 @@ use crate::rules::{self, Rules, flag, num, text};
 use crate::run::store::{StoreParser, StoreStep};
 use meta::{Grid, Ident, Product};
 use sections::{END, INDICATOR, Section};
-use serde_json::{Map, Value as J, json};
+use serde_json::{Value as J, json};
 use std::collections::BTreeMap;
 
 /// The window read at a message's start when its offset is known from an index.
@@ -259,6 +260,8 @@ pub struct Grib {
     pos: u64,
     asked: Vec<(usize, u64, u64)>,
     batches: u64,
+    /// the keys the listing ignored, which the store reader recorded (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 impl Grib {
@@ -269,7 +272,7 @@ impl Grib {
         Ok(Grib {
             rules: rules::of("grib"), phase: Phase::Probe, ir: Some(ir), keys: keys.to_vec(), elems: objects,
             fed: Fed::new(Overlap::MergeKeep), indexes: Vec::new(), listed: None, used: None, messages: BTreeMap::new(),
-            gaps: Vec::new(), pos: 0, asked: Vec::new(), batches: 0,
+            gaps: Vec::new(), pos: 0, asked: Vec::new(), batches: 0, ignored: Vec::new(),
         })
     }
 
@@ -368,7 +371,7 @@ impl Grib {
 
     /// The IR (design/source-models/grib.md
     /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>) and the facts.
-    fn emit(&mut self) -> Res<J> {
+    fn emit(&mut self) -> Res<description::Description> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let file = self.elems[0];
         ir.describe_in_place(file)?;
@@ -456,8 +459,8 @@ impl Grib {
         }
         // the index whose offsets the run read the messages at, when the file agreed with it
         let index = match (&self.listed, self.used) {
-            (Some(_), Some(k)) => json!(self.keys[k].0),
-            _ => J::Null,
+            (Some(_), Some(k)) => Some(self.keys[k].0.clone()),
+            _ => None,
         };
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
@@ -465,63 +468,67 @@ impl Grib {
         let (arrays, chains, map) = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         self.ir = Some(ir);
-        let messages: Vec<J> = self.messages.values().map(|m| json!([m.start, m.length])).collect();
+        let messages = self.messages.values().map(|m| (m.start, m.length)).collect();
         // each grid once: a reduced grid's list of rows may be long, and so may the list of fields
-        let mut grids = Map::new();
+        let mut grids: Vec<(String, Grid)> = Vec::new();
         for f in &fields {
             let key = f.grid.key.iter().map(|x| format!("{x:02x}")).collect::<String>();
-            grids.entry(key).or_insert_with(|| grid_json(&f.grid));
+            if !grids.iter().any(|g| g.0 == key) {
+                grids.push((key, f.grid.clone()));
+            }
         }
-        let fields: Vec<J> = fields.iter().map(field_json).collect();
-        Ok(json!({
-            "file_key": self.keys[0].0,
-            "index_key": index,
-            "messages": messages,
-            "fields": fields,
-            "grids": grids,
-            "reads": {"batches": self.batches},
-        }))
+        let fields = fields.iter().map(field_of).collect();
+        Ok(description::Description {
+            file_key: self.keys[0].0.clone(),
+            index_key: index,
+            messages,
+            fields,
+            grids,
+            reads: description::Reads { batches: self.batches },
+            ignored: self.ignored.clone(),
+        })
     }
 }
 
 /// A field as the description gives it (spec/zarrify/grib.md §8.7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>).
-fn field_json(f: &Field) -> J {
+fn field_of(f: &Field) -> description::Field {
     let discipline = f.discipline;
     let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
-    let mut m = Map::new();
-    m.insert("message".into(), json!(f.message));
-    m.insert("field".into(), json!(f.index));
-    m.insert("reference".into(), json!(f.ident.reference));
-    m.insert("centre".into(), json!(f.ident.centre));
-    m.insert("discipline".into(), json!(discipline));
-    m.insert("identity".into(), json!(format!("{discipline:02x}.{}.{}", hex(&f.ident.key), hex(&f.product.key))));
-    m.insert("grid".into(), json!(hex(&f.grid.key)));
-    m.insert("product".into(), json!(f.product.template));
-    m.insert("category".into(), json!(f.product.category));
-    m.insert("number".into(), json!(f.product.number));
-    m.insert("surfaces".into(), json!([[f.product.first.kind, f.product.first.value], [f.product.second.kind, f.product.second.value]]));
-    m.insert("step".into(), json!(f.product.step));
-    m.insert("member".into(), json!(f.product.member));
-    m.insert("statistic".into(), json!(f.product.statistic.map(|(p, l)| json!([p, l]))));
-    m.insert("qualifier".into(), json!(f.product.qualifier));
-    m.insert("packing".into(), json!(f.packing.template));
-    m.insert("bitmap".into(), json!(f.bitmap));
-    m.insert("single".into(), json!(f.single));
-    m.insert("parts".into(), json!(f.parts));
-    // the key of the description of its values (`declared_by`, the element of its message, and
-    // `array`, its index among the arrays the message declares), and the index of the bitmap
-    // that places them, if any
-    m.insert("element".into(), json!(f.declared_by.0));
-    m.insert("array".into(), json!(f.declared_by.1));
-    m.insert("mask".into(), json!(f.mask));
-    m.insert("values".into(), json!(f.packing.values));
-    m.insert("unread".into(), json!(f.reason));
-    J::Object(m)
+    let p = &f.product;
+    description::Field {
+        message: f.message,
+        field: f.index,
+        reference: f.ident.reference,
+        centre: f.ident.centre,
+        discipline,
+        identity: format!("{discipline:02x}.{}.{}", hex(&f.ident.key), hex(&p.key)),
+        grid: hex(&f.grid.key),
+        product: p.template,
+        category: p.category,
+        number: p.number,
+        surfaces: [(p.first.kind, p.first.value), (p.second.kind, p.second.value)],
+        step: p.step,
+        member: p.member,
+        statistic: p.statistic,
+        qualifier: p.qualifier.clone(),
+        packing: f.packing.template,
+        bitmap: f.bitmap,
+        single: f.single,
+        parts: f.parts.clone(),
+        // the key of the description of its values (`declared_by`, the element of its message, and
+        // `array`, its index among the arrays the message declares), and the index of the bitmap
+        // that places them, if any
+        element: f.declared_by.0,
+        array: f.declared_by.1,
+        mask: f.mask,
+        values: f.packing.values,
+        unread: f.reason,
+    }
 }
 
 /// A grid as the description gives it: its template, shape, scanning mode, Earth and projection.
-fn grid_json(g: &Grid) -> J {
+pub(crate) fn grid_json(g: &Grid) -> J {
     let earth = match g.earth {
         Some(meta::Earth::Sphere(r)) => json!({"radius": r}),
         Some(meta::Earth::Ellipsoid { a, inverse_flattening }) => json!({"a": a, "inverse_flattening": inverse_flattening}),
@@ -656,6 +663,10 @@ impl StoreParser for Grib {
         Ok(Some(e))
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
@@ -673,9 +684,10 @@ impl StoreParser for Grib {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
+    type Description = description::Description;
+    // a GRIB file's run parses nothing: refkv's plan is the store run's (`Store`)
     type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+    fn plan(&self, _: &Ir, _: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
     /// `GRIB` at byte 0 and edition 2 (`detect`).
@@ -685,7 +697,7 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, _size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::refused("a GRIB file is zarrified as a store run, with its index")
     }
-    fn project(&self, _: &Ir, _: &J, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+    fn project(&self, _: &Ir, _: &description::Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         Err(Error::rejected("a GRIB file is zarrified as a store run"))
     }
 }
@@ -719,17 +731,18 @@ mod tests {
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = description::Description;
+    type Plan = crate::project::grib::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::grib::plan(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::grib::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::grib::project(description, &plan, url)
     }
 }

@@ -13,9 +13,11 @@ use crate::error::Error;
 
 use super::{contiguous, key, Copied, CopiedChunk};
 use crate::ir::Ir;
+use crate::formats::netcdf3::description::{Attribute, Description, Text};
 use crate::formats::netcdf3::{named, Ty};
 use crate::out::{bytes_codec, declare, declared_group, grid_chunks, Chunk, Chunking, Out, Part};
 use crate::ir::refs::Refs;
+use serde::Serialize;
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashSet};
 
@@ -28,33 +30,14 @@ const CHUNK_BYTES: u64 = 1 << 20;
 const RESERVED: &[&str] = &["refkv_source"];
 const RESERVED_ATTRIBUTES: &[&str] = &["zarr_conventions", "refkv_zarrified"];
 
-fn n(v: &J) -> u64 {
-    v.as_u64().unwrap_or(0)
+/// The type named `name` (`"NC_FLOAT"` and so on).
+fn type_of(name: &str) -> Option<Ty> {
+    named(name)
 }
 
-fn list(v: &J) -> &[J] {
-    v.as_array().map_or(&[], |a| a.as_slice())
-}
-
-fn shape_of(v: &J) -> Vec<u64> {
-    list(v).iter().map(n).collect()
-}
-
-/// A text value of the description (conventions §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>) as
-/// text: its UTF-8, or its ISO 8859-1 characters.
-fn text(v: &J) -> String {
-    v.as_str().or_else(|| v["latin1"].as_str()).unwrap_or("").to_string()
-}
-
-/// The bytes of a description's hexadecimal (`hdf5::file::hex`, which the parser writes it with).
-fn unhex(v: &J) -> Vec<u8> {
-    crate::formats::hdf5::file::unhex(v.as_str().unwrap_or(""))
-}
-
-/// The type named by `v` (`"NC_FLOAT"` and so on).
-fn type_of(v: &J) -> Option<Ty> {
-    v.as_str().and_then(named)
+/// The bytes of an attribute's hexadecimal (`hdf5::file::hex`, which the parser writes it with).
+fn unhex(a: &Attribute) -> Vec<u8> {
+    crate::formats::hdf5::file::unhex(a.data.as_deref().unwrap_or(""))
 }
 
 /// A type's Zarr data type (spec/zarrify/netcdf3.md §3.1
@@ -99,9 +82,9 @@ fn default_fill(t: &Ty) -> J {
 
 /// Why a name is not a node's (spec/zarrify/netcdf3.md §2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#2-the-hierarchy>), or the
-/// name; `name` a text value of the description, which is UTF-8 when it is a string.
-fn node_name(name: &J) -> Result<String, &'static str> {
-    let s = name.as_str().ok_or("name")?;
+/// name; `name` a text value of the description.
+fn node_name(name: &Text) -> Result<String, &'static str> {
+    let s = name.utf8().ok_or("name")?;
     if s.is_empty() || s == "." || s == ".." || s == "zarr.json" || s.starts_with("__") || s.contains('/') {
         return Err("name");
     }
@@ -116,9 +99,9 @@ fn node_name(name: &J) -> Result<String, &'static str> {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>): of a float
 /// variable, the base64 of the value as a little-endian binary64; of an integer variable, the
 /// integer; None for any other, which xarray's backend refuses.
-fn fill_attribute(a: &J, var: &Ty) -> Option<J> {
-    let t = type_of(&a["type"]).filter(|t| n(&a["count"]) == 1 && t.name != "NC_CHAR" && var.name != "NC_CHAR")?;
-    let raw = unhex(&a["data"]);
+fn fill_attribute(a: &Attribute, var: &Ty) -> Option<J> {
+    let t = type_of(a.ty).filter(|t| a.count == 1 && t.name != "NC_CHAR" && var.name != "NC_CHAR")?;
+    let raw = unhex(a);
     let int = |signed| crate::formats::hdf5::types::int_of(&raw, true, signed);
     let x = if t.float {
         if t.bytes == 4 { f32::from_bits(int(false) as u32) as f64 } else { f64::from_bits(int(false) as u64) }
@@ -138,14 +121,14 @@ fn fill_attribute(a: &J, var: &Ty) -> Option<J> {
 /// (spec/zarrify/netcdf3.md §5
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>). `var`: of a
 /// variable, its type, for `_FillValue`'s form.
-fn presented_attributes(attrs: &[J], var: Option<&Ty>) -> (Map<String, J>, Map<String, J>, Map<String, J>) {
+fn presented_attributes(attrs: &[Attribute], var: Option<&Ty>) -> (Map<String, J>, Map<String, J>, Map<String, J>) {
     let (mut presented, mut types, mut not) = (Map::new(), Map::new(), Map::new());
     for a in attrs {
-        let name = text(&a["name"]);
+        let name = a.name.as_str().to_string();
         if types.contains_key(&name) {
             continue;
         }
-        types.insert(name.clone(), json!({"type": a["type"], "count": a["count"]}));
+        types.insert(name.clone(), json!({"type": a.ty, "count": a.count}));
         if RESERVED_ATTRIBUTES.contains(&name.as_str()) {
             not.insert(name, json!("reserved"));
             continue;
@@ -158,7 +141,7 @@ fn presented_attributes(attrs: &[J], var: Option<&Ty>) -> (Map<String, J>, Map<S
                     continue;
                 }
             },
-            _ => a["value"].clone(),
+            _ => a.value.clone(),
         };
         presented.insert(name, v);
     }
@@ -168,12 +151,12 @@ fn presented_attributes(attrs: &[J], var: Option<&Ty>) -> (Map<String, J>, Map<S
 /// The fill value of a variable of type `t` with attributes `attrs` (spec/zarrify/netcdf3.md §3
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#3-variables>): its first
 /// `_FillValue`, when that is one value of its type, else the type's default.
-fn fill_of(t: &Ty, attrs: &[J]) -> J {
-    let Some(a) = attrs.iter().find(|a| a["name"] == "_FillValue") else { return default_fill(t) };
-    if a["type"] != t.name || n(&a["count"]) != 1 {
+fn fill_of(t: &Ty, attrs: &[Attribute]) -> J {
+    let Some(a) = attrs.iter().find(|a| a.name.utf8() == Some("_FillValue")) else { return default_fill(t) };
+    if a.ty != t.name || a.count != 1 {
         return default_fill(t);
     }
-    let raw = unhex(&a["data"]);
+    let raw = unhex(a);
     if t.name == "NC_CHAR" {
         if raw.first() == Some(&0) { json!("") } else { json!(crate::infra::text::base64(&raw)) }
     } else {
@@ -181,82 +164,125 @@ fn fill_of(t: &Ty, attrs: &[J]) -> J {
     }
 }
 
-/// The hierarchy's nodes, the root's first, then a variable's array each, in the header's order:
-/// each node's `path`, `attributes` as presented and `own`, its source metadata, and an array's
-/// `array`, its `shape`, `data_type`, `fill_value`, `codecs`, `dimension_names` and `store`, where
-/// its chunks are; and the summary, but for the chunks and the rounds.
-fn nodes(description: &J) -> crate::error::Res<(Vec<J>, J)> {
-    let dims = list(&description["dimensions"]);
-    let (records, recsize) = (n(&description["records"]), n(&description["recsize"]));
+/// refkv's plan of a file (spec/zarrify/netcdf3.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#2-the-hierarchy>): the
+/// hierarchy's nodes, the root's first, then a variable's array each, in the header's order, and
+/// the summary, but for the chunks and the rounds. Its nodes' JSON is what a layout reads
+/// (`hierarchy`).
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub nodes: Vec<Node>,
+    pub summary: J,
+}
+
+/// A node of the hierarchy: its `path`, `attributes` as presented and `own`, its source metadata,
+/// and an array's `array`.
+#[derive(Clone, Debug, Serialize)]
+pub struct Node {
+    pub path: String,
+    pub attributes: Map<String, J>,
+    pub own: Map<String, J>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub array: Option<NodeArray>,
+}
+
+/// A variable's array: its `shape`, `data_type`, `fill_value`, `codecs`, `dimension_names`, and
+/// `store`, where its chunks are.
+#[derive(Clone, Debug, Serialize)]
+pub struct NodeArray {
+    pub shape: Vec<u64>,
+    pub data_type: J,
+    pub fill_value: J,
+    pub codecs: Vec<J>,
+    pub dimension_names: Vec<String>,
+    pub store: Store,
+}
+
+/// Where an array's chunks are: a fixed-size variable's values at `offset`, of `item` bytes each,
+/// or a record variable's `records` slices of `length` bytes, `stride` apart from `offset`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Store {
+    Records { offset: u64, stride: u64, length: u64, records: u64 },
+    Fixed { offset: u64, item: u64 },
+}
+
+/// refkv's plan of the file the description describes.
+pub fn plan(description: &Description) -> crate::error::Res<Plan> {
+    let dims = &description.dimensions;
+    let (records, recsize) = (description.records, description.recsize);
     let mut arrays = Vec::new();
     let mut unpresented = Vec::new();
     let mut reasons: BTreeMap<&str, u64> = BTreeMap::new();
     let mut names = HashSet::new();
-    for (k, v) in list(&description["variables"]).iter().enumerate() {
-        let t = type_of(&v["type"]).ok_or_else(|| Error::internal(format!("variable {k} has no type")))?;
-        let name = node_name(&v["name"]).and_then(|n| if names.insert(n.clone()) { Ok(n) } else { Err("duplicate") });
+    for (k, v) in description.variables.iter().enumerate() {
+        let t = type_of(v.ty).ok_or_else(|| Error::internal(format!("variable {k} has no type")))?;
+        let name = node_name(&v.name).and_then(|n| if names.insert(n.clone()) { Ok(n) } else { Err("duplicate") });
         let name = match name {
             Ok(n) => n,
             Err(why) => {
-                unpresented.push(json!({"name": v["name"], "index": k, "reason": why}));
+                unpresented.push(json!({"name": v.name, "index": k, "reason": why}));
                 *reasons.entry(why).or_default() += 1;
                 continue;
             }
         };
-        let attrs = list(&v["attributes"]);
+        let attrs = &v.attributes;
         let (attributes, types, not) = presented_attributes(attrs, Some(&t));
-        let record = v["record"].as_bool() == Some(true);
-        let shape = shape_of(&v["shape"]);
+        let record = v.record;
+        let shape = v.shape.clone();
         let mut own = Map::new();
         own.insert("index".into(), json!(k));
         own.insert("type".into(), json!(t.name));
         own.insert("record".into(), json!(record));
-        own.insert("begin".into(), v["begin"].clone());
-        own.insert("vsize".into(), v["vsize"].clone());
+        own.insert("begin".into(), json!(v.begin));
+        own.insert("vsize".into(), json!(v.vsize));
         if !types.is_empty() {
             own.insert("attributes".into(), J::Object(types));
         }
         if !not.is_empty() {
             own.insert("unpresented_attributes".into(), J::Object(not));
         }
-        let begin = n(&v["begin"]);
+        let begin = v.begin;
         let store = if record {
             // a record's values of it, its slice (spec/zarrify/netcdf3.md §7.2
             // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#72-reading>)
             let slice = shape.iter().skip(1).try_fold(t.bytes, |a, &d| a.checked_mul(d)).ok_or_else(|| Error::internal("a slice past 2^64 bytes"))?;
-            json!({"kind": "records", "offset": begin, "stride": recsize, "length": slice, "records": records})
+            Store::Records { offset: begin, stride: recsize, length: slice, records }
         } else {
-            json!({"kind": "fixed", "offset": begin, "item": t.bytes})
+            Store::Fixed { offset: begin, item: t.bytes }
         };
-        let dimension_names: Vec<String> = list(&v["dimensions"]).iter().map(|d| dims.get(n(d) as usize).map_or(String::new(), |d| text(&d["name"]))).collect();
-        arrays.push(json!({
-            "path": name, "attributes": attributes, "own": own,
-            "array": {
-                "shape": shape, "data_type": data_type(&t), "fill_value": fill_of(&t, attrs),
-                "codecs": [bytes_codec(t.bytes, "big")], "dimension_names": dimension_names, "store": store,
-            },
-        }));
+        let dimension_names: Vec<String> = v.dimensions.iter().map(|&d| dims.get(d).map_or(String::new(), |d| d.name.as_str().to_string())).collect();
+        arrays.push(Node {
+            path: name, attributes, own,
+            array: Some(NodeArray {
+                shape, data_type: data_type(&t), fill_value: fill_of(&t, attrs),
+                codecs: vec![bytes_codec(t.bytes, "big")], dimension_names, store,
+            }),
+        });
     }
-    let format = match n(&description["version"]) {
+    let format = match description.version {
         1 => "classic",
         2 => "64-bit offset",
         _ => "64-bit data",
     };
-    let (attributes, types, not) = presented_attributes(list(&description["attributes"]), None);
+    let (attributes, types, not) = presented_attributes(&description.attributes, None);
     let dimensions: Vec<J> = dims.iter().map(|d| {
-        let mut o = json!({"name": d["name"], "length": d["length"]});
-        if n(&d["length"]) == 0 {
+        let mut o = json!({"name": d.name, "length": d.length});
+        if d.length == 0 {
             o["unlimited"] = json!(true);
         }
         o
     }).collect();
     let mut own = Map::new();
     own.insert("format".into(), json!(format));
-    own.insert("version".into(), description["version"].clone());
-    own.insert("numrecs".into(), if description["numrecs"].is_null() { json!("streaming") } else { description["numrecs"].clone() });
+    own.insert("version".into(), json!(description.version));
+    own.insert("numrecs".into(), match description.numrecs {
+        Some(n) => json!(n),
+        None => json!("streaming"),
+    });
     own.insert("records".into(), json!(records));
     own.insert("recsize".into(), json!(recsize));
-    own.insert("header".into(), description["header"].clone());
+    own.insert("header".into(), json!(description.header));
     own.insert("dimensions".into(), J::Array(dimensions));
     if !types.is_empty() {
         own.insert("attributes".into(), J::Object(types));
@@ -269,24 +295,21 @@ fn nodes(description: &J) -> crate::error::Res<(Vec<J>, J)> {
     }
     let summary = json!({
         "format": format, "dimensions": dims.len(), "variables": arrays.len(), "unpresented": reasons,
-        "records": records, "header": description["header"],
+        "records": records, "header": description.header,
     });
-    let mut nodes = vec![json!({"path": "", "attributes": attributes, "own": own})];
+    let mut nodes = vec![Node { path: String::new(), attributes, own, array: None }];
     nodes.extend(arrays);
-    Ok((nodes, summary))
+    Ok(Plan { nodes, summary })
 }
 
 /// A chunk shape, and each chunk with its grid coordinates.
 type Cut = (Vec<u64>, Vec<(Vec<u64>, Chunk)>);
 
 /// The contiguous cut of a fixed-size variable's array; None for a record variable's, or the root.
-fn cut(node: &J, threshold: usize) -> crate::error::Res<Option<Cut>> {
-    let a = &node["array"];
-    let store = &a["store"];
-    if store["kind"] != "fixed" {
-        return Ok(None);
-    }
-    grid_chunks(n(&store["offset"]), &shape_of(&a["shape"]), n(&store["item"]), CHUNK_BYTES, threshold)
+fn cut(node: &Node, threshold: usize) -> crate::error::Res<Option<Cut>> {
+    let Some(a) = &node.array else { return Ok(None) };
+    let Store::Fixed { offset, item } = a.store else { return Ok(None) };
+    grid_chunks(offset, &a.shape, item, CHUNK_BYTES, threshold)
         .map(Some)
         .ok_or_else(|| Error::internal("the data cannot be cut into chunks"))
 }
@@ -298,51 +321,51 @@ fn prefix(path: &str, rank: usize) -> String {
 }
 
 /// The source's ranges of the edge chunks the projection copies.
-pub fn reads(_ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+pub fn reads(plan: &Plan, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let threshold = chunking.copy_threshold;
     let mut out = Vec::new();
-    for node in nodes(description)?.0 {
-        if let Some((_, chunks)) = cut(&node, threshold)? {
+    for node in &plan.nodes {
+        if let Some((_, chunks)) = cut(node, threshold)? {
             out.extend(contiguous::copy_reads(&chunks));
         }
     }
     Ok(out)
 }
 
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let (nodes, summary) = nodes(description)?;
-    build(ir, &nodes, summary, url, copied, chunking.copy_threshold, None)
+pub fn project(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+    build(ir, plan, url, copied, chunking.copy_threshold, None)
 }
 
 /// The netCDF3 convention's hierarchy of a file's description (spec/zarrify/netcdf3.md §7.7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>): its
-/// nodes (`nodes`), and its documents and chunks as the projection writes them, but for the edge
+/// nodes (`plan`), and its documents and chunks as the projection writes them, but for the edge
 /// chunks it copies, which it gives apart, as ranges to copy: it reads nothing. The routine a
 /// layout calls for the convention's hierarchy (`refkv.build.netcdf3_hierarchy`).
-pub fn hierarchy(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<(Vec<J>, Out, Vec<CopiedChunk>)> {
-    let (nodes, summary) = nodes(description)?;
+pub fn hierarchy(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<(Vec<Node>, Out, Vec<CopiedChunk>)> {
+    let plan = plan(description)?;
     let mut copies = Vec::new();
-    let out = build(ir, &nodes, summary, "", &Copied::new(), chunking.copy_threshold, Some(&mut copies))?;
-    Ok((nodes, out, copies))
+    let out = build(ir, &plan, "", &Copied::new(), chunking.copy_threshold, Some(&mut copies))?;
+    Ok((plan.nodes, out, copies))
 }
 
-/// The output of `nodes`; `defer`: the edge chunks to copy are given there, not written.
-fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, copied: &Copied, threshold: usize,
+/// The output of a plan; `defer`: the edge chunks to copy are given there, not written.
+fn build(ir: &Ir, plan: &Plan, url: &str, copied: &Copied, threshold: usize,
          mut defer: Option<&mut Vec<CopiedChunk>>) -> crate::error::Res<Out> {
+    let nodes = &plan.nodes;
+    let mut summary = plan.summary.clone();
     let mut out = Out::new(url);
     let mut cuts = Vec::with_capacity(nodes.len());
     for node in nodes {
         cuts.push(cut(node, threshold)?);
     }
     for (node, c) in nodes.iter().zip(&cuts) {
-        let path = node["path"].as_str().unwrap_or("");
-        let attributes: Map<String, J> = node["attributes"].as_object().cloned().unwrap_or_default();
-        let a = &node["array"];
-        if a.is_null() {
-            out.json("zarr.json", &declared_group(attributes, PROFILE, Some(url), Some(node["own"].clone())));
+        let path = node.path.as_str();
+        let attributes = node.attributes.clone();
+        let Some(a) = &node.array else {
+            out.json("zarr.json", &declared_group(attributes, PROFILE, Some(url), Some(J::Object(node.own.clone()))));
             continue;
-        }
-        let shape = shape_of(&a["shape"]);
+        };
+        let shape = &a.shape;
         let chunk_shape: Vec<u64> = match c {
             Some((grid, _)) => grid.clone(),
             // one record a chunk, every other axis whole
@@ -352,13 +375,13 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, copied: &Copied, thres
             "zarr_format": 3,
             "node_type": "array",
             "shape": shape,
-            "data_type": a["data_type"],
+            "data_type": a.data_type,
             "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": chunk_shape}},
             "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
-            "fill_value": a["fill_value"],
-            "codecs": a["codecs"],
-            "attributes": declare(attributes, PROFILE, None, Some(node["own"].clone())),
-            "dimension_names": a["dimension_names"],
+            "fill_value": a.fill_value,
+            "codecs": a.codecs,
+            "attributes": declare(attributes, PROFILE, None, Some(J::Object(node.own.clone()))),
+            "dimension_names": a.dimension_names,
         });
         out.json(&format!("{path}/zarr.json"), &doc);
     }
@@ -366,12 +389,9 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, copied: &Copied, thres
     let mut refs = Refs::new(ir, out);
     let mut count = 0u64;
     for (node, c) in nodes.iter().zip(cuts) {
-        let a = &node["array"];
-        if a.is_null() {
-            continue;
-        }
-        let path = node["path"].as_str().unwrap_or("");
-        let shape = shape_of(&a["shape"]);
+        let Some(a) = &node.array else { continue };
+        let path = node.path.as_str();
+        let shape = &a.shape;
         let p = prefix(path, shape.len());
         match c {
             Some((_, mut chunks)) => {
@@ -388,9 +408,12 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, copied: &Copied, thres
                 contiguous::emit(&mut refs, chunks, (0, 0, 0), copied, &[&p], |c| c, &mut zeros)?;
             }
             None => {
-                let store = &a["store"];
-                let (offset, stride, length) = (n(&store["offset"]), n(&store["stride"]), n(&store["length"]));
-                for r in 0..n(&store["records"]) {
+                let (offset, stride, length, records) = match a.store {
+                    Store::Records { offset, stride, length, records } => (offset, stride, length, records),
+                    // a fixed-size variable's array is always cut
+                    Store::Fixed { .. } => (0, 0, 0, 0),
+                };
+                for r in 0..records {
                     let at = r.checked_mul(stride).and_then(|o| o.checked_add(offset)).ok_or_else(|| Error::internal("a record past 2^64 bytes"))?;
                     let coords = std::iter::once(r).chain(shape.iter().skip(1).map(|_| 0));
                     refs.chunk(key(&p, coords), 0, 0, 0, Some(vec![Part::Src(at, length)]))?;
@@ -426,12 +449,13 @@ mod tests {
     /// A name is a node's name when Zarr and the hierarchy allow it.
     #[test]
     fn node_names() {
-        assert_eq!(node_name(&json!("temp")), Ok("temp".into()));
-        assert_eq!(node_name(&json!("zarr.json.x")), Ok("zarr.json.x".into()));
-        let names = [json!(""), json!("."), json!(".."), json!("__x"), json!("a/b"), json!("zarr.json"), json!({"latin1": "ÿ"})];
+        let utf8 = |s: &str| Text::Utf8(s.into());
+        assert_eq!(node_name(&utf8("temp")), Ok("temp".into()));
+        assert_eq!(node_name(&utf8("zarr.json.x")), Ok("zarr.json.x".into()));
+        let names = [utf8(""), utf8("."), utf8(".."), utf8("__x"), utf8("a/b"), utf8("zarr.json"), Text::Latin1 { latin1: "ÿ".into() }];
         for name in names {
-            assert_eq!(node_name(&name), Err("name"), "{name}");
+            assert_eq!(node_name(&name), Err("name"), "{name:?}");
         }
-        assert_eq!(node_name(&json!("refkv_source")), Err("reserved"));
+        assert_eq!(node_name(&utf8("refkv_source")), Err("reserved"));
     }
 }
