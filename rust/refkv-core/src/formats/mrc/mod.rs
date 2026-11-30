@@ -29,9 +29,12 @@ use crate::run::step::Step;
 use crate::infra::record::{Field, Header};
 use crate::rules::{self, Rules, num, text};
 use crate::run::sans;
-use serde_json::{Value as J, json};
+use serde_json::json;
 
+pub mod description;
 mod stored;
+
+use description::{Data, Description, Elements, Gzip};
 
 /// The header's length.
 pub const HEADER: u64 = 1024;
@@ -119,14 +122,14 @@ pub struct Mrc {
     rules: &'static Rules,
     /// a gzipped file's reads
     gzip: Option<gz::Reader>,
-    facts: J,
+    facts: Option<Description>,
     /// what the array's description is built from, at finish (`stored.rs`)
     reached: Option<stored::Reached>,
 }
 
 impl Mrc {
     pub fn new(size: u64) -> Self {
-        Mrc { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mrc"), gzip: None, facts: J::Null, reached: None }
+        Mrc { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mrc"), gzip: None, facts: None, reached: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -250,28 +253,29 @@ impl Mrc {
             let data = self.ir.data(0, "data", NO_INDEX, 0, (0, self.size), &form.to_string())?;
             // the key of the array's description is the stream
             self.reached = Some(reached(data, data, Some(offset)));
-            let gzip = json!({"skip": offset, "head": gz::head(h.raw)});
-            self.facts = describe(&h, (offset, total as u64), json!({"data": data}), Some(&gzip));
+            let gzip = Gzip { skip: offset, head: h.raw.to_vec() };
+            self.facts = Some(describe(&h, (offset, total as u64), Elements { header: None, extended: None, data }, Some(gzip)));
             return Ok(());
         }
         let header = self.ir.value(0, "header", NO_INDEX, &h.record_type(), 0, (0, HEADER), Some(h.raw))?;
-        let mut elements = json!({"header": header});
-        if nsymbt > 0 {
-            elements["extended"] = json!(self.ir.value(0, "extended", NO_INDEX, &format!("bytes[{nsymbt}]"), 0, (HEADER, nsymbt as u64), None)?);
-        }
+        let extended = if nsymbt > 0 {
+            Some(self.ir.value(0, "extended", NO_INDEX, &format!("bytes[{nsymbt}]"), 0, (HEADER, nsymbt as u64), None)?)
+        } else {
+            None
+        };
         let form = json!({"geometry": geometry, "codec": {"endian": endian}, "recipe": [["src", 0, null]]});
         let data = self.ir.data(0, "data", NO_INDEX, 0, (offset, total as u64), &form.to_string())?;
         // the key of the array's description is the header
         self.reached = Some(reached(header, data, None));
-        elements["data"] = json!(data);
-        self.facts = describe(&h, (offset, total as u64), elements, None);
+        self.facts = Some(describe(&h, (offset, total as u64), Elements { header: Some(header), extended, data }, None));
         Ok(())
     }
 
     /// The finished IR, with the file's array described (`stored.rs`), and the description of the
     /// file (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>).
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
-        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.facts, Default::default())?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
+        let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
         if let Some(reached) = &self.reached {
             let (arrays, chains, map) = stored::described(reached)?;
             parsed.ir.describe(arrays, chains, map)?;
@@ -280,34 +284,31 @@ impl Mrc {
     }
 }
 
-crate::parser!(Mrc);
+crate::parser!(Mrc, Description);
 
 /// The description of the file (spec/zarrify/mrc.md §8.5
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>): its byte
 /// order, every field of its header as the root's source metadata gives them, the data's range
 /// (in what a gzipped file's stream inflates to), a gzipped file's stream, and the ids of its IR
 /// elements. It holds none of the output's decisions: no data type, kind, axes or voxel size.
-fn describe(h: &Header, (offset, bytes): (u64, u64), elements: J, gzip: Option<&J>) -> J {
-    let mut d = json!({
-        "byte_order": if h.little { "little" } else { "big" },
-        "header": crate::project::header_json(h),
-        "data": {"offset": offset, "bytes": bytes},
-        "elements": elements,
-    });
-    if let Some(g) = gzip {
-        d["gzip"] = g.clone();
+fn describe(h: &Header, (offset, bytes): (u64, u64), elements: Elements, gzip: Option<Gzip>) -> Description {
+    Description {
+        byte_order: if h.little { "little" } else { "big" },
+        header: crate::project::header_json(h),
+        data: Data { offset, bytes },
+        elements,
+        gzip,
     }
-    d
 }
 
 /// The MRC profile's file run (spec/zarrify/mrc.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = crate::project::mrc::Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::mrc::plan(ir, description, chunking)
     }
     /// `MAP` at byte 208 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
@@ -321,15 +322,16 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Mrc>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::mrc::project(ir, description, url, copied, None, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::run::FileProfile::project_layouts(self, ir, description, url, copied, None, chunking)
     }
     /// The dataset layout (`mrc-dataset`) is written unless `layouts` leaves it out.
-    fn project_layouts(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project_layouts(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied,
                        layouts: Option<&[String]>, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::mrc::project(ir, description, url, copied, layouts, chunking)
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::mrc::project(ir, description, plan, url, copied, layouts)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::mrc::reads(ir, description, chunking)
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(crate::project::mrc::reads(&crate::run::FileProfile::plan(self, ir, description, chunking)?))
     }
 }
