@@ -439,6 +439,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "iri-string"
+version = "0.7.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c7e416dac88ecbabfd77afe2078006bd868aef4b90ef85aedbcb52fa1c7ba13"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -780,6 +789,7 @@ dependencies = [
 name = "refkv-uri"
 version = "0.1.0"
 dependencies = [
+ "iri-string",
  "percent-encoding",
 ]
 

@@ -115,8 +115,22 @@ export function parseUriReference(s: string): Uri | null {
   return u;
 }
 
+/**
+ * `path` with each segment that reads `.` or `..` once `%2E` is read as `.` written plainly:
+ * revision 12 removes such a segment as it does the plain one (spec §5
+ * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>).
+ */
+function plainDots(path: string): string {
+  const seg = (s: string) => {
+    const d = s.replaceAll("%2E", ".").replaceAll("%2e", ".");
+    return d === "." || d === ".." ? d : s;
+  };
+  return path.split("/").map(seg).join("/");
+}
+
+/** RFC 3986 §5.2.4, a dot segment written with `%2E` included (revision 12). */
 export function removeDotSegments(input: string): string {
-  let inp = input;
+  let inp = plainDots(input);
   let out = "";
   while (inp.length > 0) {
     if (inp.startsWith("../")) inp = inp.slice(3);
@@ -147,8 +161,18 @@ function merge(base: Uri, refPath: string): string {
   return i < 0 ? refPath : base.path.slice(0, i + 1) + refPath;
 }
 
-/** RFC 3986 §5.2.2, strict. */
+/**
+ * RFC 3986 §5.2.2, strict, with `/.` before a path that would start with `//` when the result
+ * has no authority (revision 12, spec §5
+ * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>).
+ */
 export function resolve(base: Uri, r: Uri): Uri {
+  const t = resolveRfc(base, r);
+  if (t.authority === undefined && t.path.startsWith("//")) t.path = "/." + t.path;
+  return t;
+}
+
+function resolveRfc(base: Uri, r: Uri): Uri {
   const t: Uri = { path: "" };
   if (r.scheme !== undefined) {
     t.scheme = r.scheme;

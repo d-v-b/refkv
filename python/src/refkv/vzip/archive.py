@@ -60,7 +60,7 @@ FORMAT_VERSION = 0
 # The revision of spec/refkv.md the writer follows, recorded in every archive's source table (§1.3
 # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#13-versioning>, §5
 # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>)
-SPEC_REVISION = 11
+SPEC_REVISION = 12
 MAGIC_COMMENT = f"vzip/{FORMAT_VERSION}".encode()
 
 _LFH = struct.Struct("<IHHHHHIIIHH")  # 30 bytes
