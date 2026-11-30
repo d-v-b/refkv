@@ -900,19 +900,21 @@ yet, or that the parser describes nothing yet.
 <section id="the-registry">
 <span id="51-the-registry"></span><h3>5.1 The registry<a class="headerlink" href="#the-registry" title="Link to this heading">¶</a></h3>
 <p>Copy an existing entry, such as
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/zarrify/profiles/nrrd.json">profiles/nrrd.json</a>, to
-<code class="docutils literal notranslate"><span class="pre">spec/zarrify/profiles/&lt;p&gt;.json</span></code>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nrrd/profile.json">formats/nrrd/profile.json</a>, to
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/profile.json</span></code>:</p>
 <ul class="simple">
 <li><p>Keep its fourteen members in <code class="docutils literal notranslate"><span class="pre">FIELDS</span></code> order (<code class="docutils literal notranslate"><span class="pre">spec/tools/profiles.py</span></code>, whose docstring says
 what each holds).</p></li>
 <li><p>Give it a fresh UUID and version 0.</p></li>
 <li><p>Set <code class="docutils literal notranslate"><span class="pre">reference</span></code> to <code class="docutils literal notranslate"><span class="pre">null</span></code>, since there is no frozen twin.</p></li>
 </ul>
-<p>Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates:</p>
-<ul class="simple">
-<li><p>the core’s copy, <code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/profiles/&lt;p&gt;.json</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/profile_classes.py</span></code>.</p></li>
-</ul>
+<p>The registry is one file per format in the format’s own directory at the repository’s root, the
+home #459 gives a format’s files; every reader (the core’s <code class="docutils literal notranslate"><span class="pre">build.rs</span></code>, the spec tools, the browser
+code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
+time (<code class="docutils literal notranslate"><span class="pre">python/tools/registry.py</span></code>).
+Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/profile_classes.py</span></code> (and
+<code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>’s entry points for codecs, data types and layouts, <a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>
+and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">§5.5</a>).</p>
 <p>Commit them. The profile tables of <code class="docutils literal notranslate"><span class="pre">spec/zarrify.md</span></code>, <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code> and
 <code class="docutils literal notranslate"><span class="pre">docs/zarrify/README.md</span></code>, the stored arrays of every format and the index of
 descriptions are not committed: the documentation site renders them from the
@@ -1421,8 +1423,8 @@ had to change. A new format should need neither; <code class="docutils literal n
 GRIB or HDF5, <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code> runs the comparison instead.</p>
 <p>Stale builds gave agents false results more than once:</p>
 <ul class="simple">
-<li><p>The core embeds the registry at compile time, so rebuild after
-<code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>.</p></li>
+<li><p>The core embeds the registry at compile time, so rebuild after editing a registry
+entry (<code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">ir-build</span></code>; <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> does it too, since the registry is among the package’s cache keys).</p></li>
 <li><p>A rebase can leave the wasm stale, and <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code>’s conventions test runs
 it through Node. Run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">js::wasm</span></code>.</p></li>
 <li><p>A fresh worktree has no wasm build and no <code class="docutils literal notranslate"><span class="pre">js/node_modules</span></code>. Run

@@ -1509,7 +1509,7 @@ gives the data type, <code class="docutils literal notranslate"><span class="pre
 <section id="header">
 <span id="81-header"></span><h3>8.1 Header<a class="headerlink" href="#header" title="Link to this heading">¶</a></h3>
 <p>The input is an MRC2014 file, which its <strong>signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/zarrify/profiles/mrc.json">profiles/mrc.json</a>)
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mrc/profile.json">formats/mrc/profile.json</a>)
 chose: bytes 208–210 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are <code class="docutils literal notranslate"><span class="pre">4D</span> <span class="pre">41</span> <span class="pre">50</span></code> (<code class="docutils literal notranslate"><span class="pre">MAP</span></code>). Its header is the first 1024 bytes of the
 file (<a class="reference internal" href="#the-header">the convention §2</a>); a file shorter than 1024 bytes
 is rejected. The file is <strong>little-endian</strong> if byte 212 (the first byte of

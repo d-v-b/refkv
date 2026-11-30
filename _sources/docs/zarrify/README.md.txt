@@ -17,7 +17,7 @@ who each one is for, what you get, and how to run it.
 ## Formats
 
 <!-- profiles:docs-table -->
-The table is rendered from the registry, [../../spec/zarrify/profiles/](../../spec/zarrify/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/docs/zarrify/README.html#formats).
+The table is rendered from the registry, [../../formats/](../../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/docs/zarrify/README.html#formats).
 <!-- /profiles -->
 
 A format that reads a file takes a URL, or a local path. One that reads a

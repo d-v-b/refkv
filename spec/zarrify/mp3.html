@@ -1420,7 +1420,7 @@ frames, are such frames in a well-formed file.</p></li>
 <section id="the-stream">
 <span id="81-the-stream"></span><h3>8.1 The stream<a class="headerlink" href="#the-stream" title="Link to this heading">¶</a></h3>
 <p>The input is an MP3 file, which its <strong>signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/zarrify/profiles/mp3.json">profiles/mp3.json</a>) chose: bytes
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp3/profile.json">formats/mp3/profile.json</a>) chose: bytes
 0–2 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are <code class="docutils literal notranslate"><span class="pre">49</span> <span class="pre">44</span> <span class="pre">33</span></code> (<code class="docutils literal notranslate"><span class="pre">ID3</span></code>), or bytes 0–3 are an MPEG audio frame header: bits 31–21 all
 ones, bits 20–19 not <code class="docutils literal notranslate"><span class="pre">01</span></code>, bits 18–17 not <code class="docutils literal notranslate"><span class="pre">00</span></code>, bits 11–10 not <code class="docutils literal notranslate"><span class="pre">11</span></code> (<a class="reference internal" href="#frames">the convention
 §2</a>; any layer and bitrate index). The whole file is read: an MP3 file has

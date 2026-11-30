@@ -1630,7 +1630,7 @@ profile’s Part 2 shares is in <a class="reference internal" href="../zarrify.h
 <section id="detection">
 <span id="71-detection"></span><h3>7.1 Detection<a class="headerlink" href="#detection" title="Link to this heading">¶</a></h3>
 <p><strong>Signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/zarrify/profiles/lif.json">profiles/lif.json</a>), either of two:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/lif/profile.json">formats/lif/profile.json</a>), either of two:</p>
 <ol class="arabic simple">
 <li><p>Bytes 0–3 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are <code class="docutils literal notranslate"><span class="pre">70</span> <span class="pre">00</span> <span class="pre">00</span> <span class="pre">00</span></code> (the test value) and byte 8 is <code class="docutils literal notranslate"><span class="pre">2A</span></code> (the magic byte). No other
 profile’s signature matches these bytes: a NIfTI file starts with a header size of 348 or 540, the

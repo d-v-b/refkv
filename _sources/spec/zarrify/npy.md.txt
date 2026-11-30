@@ -392,7 +392,7 @@ document. What every profile's Part 2 shares is in
 
 The input is a `.npy` file or a `.npz` archive, which its **signature**
 ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/npy.json](profiles/npy.json), before the SAFE profile's) chose: bytes 0–5 of `H` are
+[formats/npy/profile.json](../../formats/npy/profile.json), before the SAFE profile's) chose: bytes 0–5 of `H` are
 `93 4E 55 4D 50 59` (a `.npy` file); or bytes 0–3 are `50 4B 03 04`, a ZIP local file header,
 whose file name (its length the `u16` at byte 26, the name at byte 30, within `H`) ends with
 `.npy` (a `.npz` archive). A ZIP file whose first member is not a `.npy` member does not

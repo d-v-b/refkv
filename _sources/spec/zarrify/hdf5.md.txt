@@ -497,7 +497,7 @@ The HDF5 profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-hdf5-profile) o
 ## 8. HDF5 profile
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/hdf5.json](profiles/hdf5.json)): bytes 0–7 of `H` are the HDF5 signature
+[formats/hdf5/profile.json](../../formats/hdf5/profile.json)): bytes 0–7 of `H` are the HDF5 signature
 `89 48 44 46 0D 0A 1A 0A`.
 
 **Late signature**: for an offset `b` of 512, 1024, 2048 and so on, doubling, the 36 bytes of `L` at

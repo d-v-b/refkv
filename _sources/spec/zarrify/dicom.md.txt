@@ -981,7 +981,7 @@ The DICOM profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-dicom-profile)
 ## 7. DICOM profile
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/dicom.json](profiles/dicom.json)): bytes 128–131 of `H` are `44 49 43 4D`
+[formats/dicom/profile.json](../../formats/dicom/profile.json)): bytes 128–131 of `H` are `44 49 43 4D`
 (`DICM`). It is tested first, so a file whose 128-byte preamble holds a TIFF header, as
 dual-personality files and some writers' preambles do, is read by this profile.
 

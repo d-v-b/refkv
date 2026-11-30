@@ -1163,7 +1163,7 @@ this document. What every profile’s Part 2 shares is in
 <span id="81-signature"></span><h3>8.1 Signature<a class="headerlink" href="#signature" title="Link to this heading">¶</a></h3>
 <p>The input is a safetensors file, which its <strong>signature</strong>
 (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/zarrify/profiles/safetensors.json">profiles/safetensors.json</a>, before the TIFF profile’s) chose: <code class="docutils literal notranslate"><span class="pre">H</span></code> has
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/profile.json">formats/safetensors/profile.json</a>, before the TIFF profile’s) chose: <code class="docutils literal notranslate"><span class="pre">H</span></code> has
 at least 10 bytes; the <code class="docutils literal notranslate"><span class="pre">u64</span></code> at byte 0, little-endian, is at least 2 and at most 100000000; byte 8
 is <code class="docutils literal notranslate"><span class="pre">{</span></code> (0x7B); and byte 9 is <code class="docutils literal notranslate"><span class="pre">&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">}</span></code>, or a space, tab, line feed or carriage return. (Its
 precedence is before TIFF’s because a header of 2771273 bytes starts with <code class="docutils literal notranslate"><span class="pre">II*\0</span></code>, TIFF’s

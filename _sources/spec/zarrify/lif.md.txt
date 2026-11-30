@@ -582,7 +582,7 @@ profile's Part 2 shares is in [spec/zarrify.md, Profiles](../zarrify.md#profiles
 ### 7.1 Detection
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/lif.json](profiles/lif.json)), either of two:
+[formats/lif/profile.json](../../formats/lif/profile.json)), either of two:
 
 1. Bytes 0–3 of `H` are `70 00 00 00` (the test value) and byte 8 is `2A` (the magic byte). No other
    profile's signature matches these bytes: a NIfTI file starts with a header size of 348 or 540, the

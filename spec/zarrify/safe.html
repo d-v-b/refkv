@@ -2090,7 +2090,7 @@ row:</p>
 </table>
 </div>
 <p><strong>Zip form.</strong> The zip form’s <strong>signature</strong> (<a class="reference internal" href="../zarrify.html#input"><span class="std std-ref">spec/zarrify.md §1.2</span></a>, tested at the precedence of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/zarrify/profiles/safe.json">profiles/safe.json</a>): bytes 0–3 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safe/profile.json">formats/safe/profile.json</a>): bytes 0–3 of <code class="docutils literal notranslate"><span class="pre">H</span></code> are
 <code class="docutils literal notranslate"><span class="pre">50</span> <span class="pre">4B</span> <span class="pre">03</span> <span class="pre">04</span></code>, a ZIP local file header.</p>
 <p>The Zarr v3 profile’s zip form is tested first, and takes a zip file whose first local header’s
 name does not start with a segment ending in <code class="docutils literal notranslate"><span class="pre">.SAFE</span></code> (<a class="reference internal" href="zarr3.html#choosing-the-profile"><span class="std std-ref">zarr3.md §7.1</span></a>),

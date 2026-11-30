@@ -453,7 +453,7 @@ says which of them are read.
 
 The input is a **file input** that names the header file (a URL, or a local path), which its
 **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/nrrd.json](profiles/nrrd.json)) chose: bytes 0–6 of `H` are `NRRD000` (`4E 52 52 44
+[formats/nrrd/profile.json](../../formats/nrrd/profile.json)) chose: bytes 0–6 of `H` are `NRRD000` (`4E 52 52 44
 30 30 30`), byte 7 is a digit from `1` to `5`, and byte 8 is a LF or a CR. (The magic of 1998's
 files, `NRRD00.01`, does not match.) The profile reads the input as a **file read as a store**
 ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)): the store URL is the header

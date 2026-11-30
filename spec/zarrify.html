@@ -533,7 +533,7 @@ output from the same input.</p>
 <p>This document holds what every profile shares: the input, the output and how
 outputs compare (<a class="reference internal" href="#introduction">§1</a>), and the common parts of the output (<a class="reference internal" href="#the-zarr-layout">§2</a>). Each profile
 is a document of its own, <code class="docutils literal notranslate"><span class="pre">zarrify/&lt;name&gt;.md</span></code>, numbered on its own and cited by its name
-(<a class="reference internal" href="#profiles">Profiles</a>); its registry entry, <code class="docutils literal notranslate"><span class="pre">zarrify/profiles/&lt;name&gt;.json</span></code>, holds its identity.
+(<a class="reference internal" href="#profiles">Profiles</a>); its registry entry, <code class="docutils literal notranslate"><span class="pre">formats/&lt;name&gt;/profile.json</span></code>, holds its identity.
 The table, rendered from the registry, lists them:</p>
 <!-- profiles:spec-table -->
 <div class="table-wrapper colwidths-auto docutils container">
@@ -838,7 +838,7 @@ for a profile that defines none, the table is source 0 alone.</p>
 <p><strong>Choosing the profile.</strong> The file’s first bytes decide. <code class="docutils literal notranslate"><span class="pre">H</span></code> is the file’s first
 <code class="docutils literal notranslate"><span class="pre">min(552,</span> <span class="pre">size)</span></code> bytes; a test that needs a byte beyond <code class="docutils literal notranslate"><span class="pre">H</span></code> does not match. Each file profile’s
 document states its <strong>signature</strong>, a test on <code class="docutils literal notranslate"><span class="pre">H</span></code>, and its registry entry
-(<code class="docutils literal notranslate"><span class="pre">zarrify/profiles/&lt;name&gt;.json</span></code>) the signature’s precedence, <code class="docutils literal notranslate"><span class="pre">sniff</span></code>. The signatures are
+(<code class="docutils literal notranslate"><span class="pre">formats/&lt;name&gt;/profile.json</span></code>) the signature’s precedence, <code class="docutils literal notranslate"><span class="pre">sniff</span></code>. The signatures are
 tested in ascending precedence, those of equal precedence in order of the profiles’ names,
 and the first that matches chooses the profile. When none matches, the same is done with the
 late signatures of those documents that state one, tests on <code class="docutils literal notranslate"><span class="pre">L</span></code>, the file’s first
@@ -1868,7 +1868,7 @@ hardly on the shards.</p>
 <h2>Profiles<a class="headerlink" href="#profiles" title="Link to this heading">¶</a></h2>
 <p>Each profile is Part 2 of its format’s document in <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/spec/zarrify">zarrify/</a>, whose Part 1
 is the format’s Zarr convention, and its registry entry is that document’s name in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/spec/zarrify/profiles">zarrify/profiles/</a>. A format’s document is numbered on its own (its
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats">formats/</a>. A format’s document is numbered on its own (its
 Part 2 after its Part 1, its Part 3 after its Part 2), and other documents cite its sections by its name
 (<code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;name&gt;.md</span> <span class="pre">§n</span></code>), so adding a profile adds its own files and renumbers nothing
 else. The profiles, rendered from the registry:</p>
@@ -2000,7 +2000,7 @@ describes the command an implementation provides). The corpus has:</p>
 <ul class="simple">
 <li><p>the synthetic files and stores in <code class="docutils literal notranslate"><span class="pre">fixtures/&lt;profile&gt;/</span></code>, including inputs
 each profile rejects (the files of the suffixes the registry,
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/spec/zarrify/profiles">zarrify/profiles/</a>, gives the profile;
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats">formats/</a>, gives the profile;
 a store profile’s one directory per store);</p></li>
 <li><p>the 205 OME-TIFFs of IDR idr0096;</p></li>
 <li><p>public files and stores of every profile, listed in
