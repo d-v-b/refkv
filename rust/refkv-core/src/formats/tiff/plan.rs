@@ -9,9 +9,10 @@
 //! (spec/zarrify/tiff.md §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#72-rejection>);
 //! how strips are joined, padded and sharded (§4.5
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>); and the scales and
-//! position, converted to the axes' units. The plan is public data, which the convention's
-//! projections (`formats/tiff/project.rs`, `formats/qptiff/project.rs`, `formats/ndpi/project.rs`) read; it belongs to
-//! refkv's convention, not to the IR.
+//! position, converted to the axes' units. The plan is public data (`TiffPlan`, `QptiffPlan`,
+//! `NdpiPlan`), which the convention's projections (`formats/tiff/project.rs`,
+//! `formats/qptiff/project.rs`, `formats/ndpi/project.rs`) read by field; it belongs to refkv's
+//! convention, not to the IR.
 //!
 //! It lives beside the parser, whose helpers of TIFF's structures it shares, and reads none of the
 //! parser's state: a `Src` is made from a description alone, and gives the parser's helpers' names
@@ -19,33 +20,377 @@
 
 use crate::error::Error;
 
-use super::description::{Description, FileSet, LzwTail, NdpiIfd, NdpiImage, Stream, Structures, Tail, TiffFile, TiffIfd};
+use super::description::{Description, EntryElements, FileSet, LzwTail, NdpiIfd, NdpiImage, Pairs, Stream, Structures, Tail, TiffFile, TiffIfd};
 use super::*;
+use serde::{Serialize, Serializer};
+
+// ---- the plan's types. Each serializes to the JSON the plan was before it had a type, member
+// for member, which the tests read; no host sees it.
+
+/// refkv's plan of an input the TIFF parser read, of the profile it found: a TIFF's, a QPTIFF's
+/// or an NDPI's. Its JSON names the profile (`profile`) of a QPTIFF's and an NDPI's.
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "profile", rename_all = "lowercase")]
+#[allow(clippy::large_enum_variant)] // one a run, which a profile takes apart at once
+pub enum Plan {
+    Qptiff(QptiffPlan),
+    Ndpi(NdpiPlan),
+    #[serde(untagged)]
+    Tiff(TiffPlan),
+}
+
+/// A number of a scale or a translation, as the plan writes it into the output: an integer (the
+/// 1 of a scale along `t` or `c`, the 0 of a translation along an axis without a position), or a
+/// float.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Coord {
+    Int(u64),
+    Float(f64),
+}
+
+impl Serialize for Coord {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match *self {
+            Coord::Int(v) => s.serialize_u64(v),
+            Coord::Float(v) => s.serialize_f64(v),
+        }
+    }
+}
+
+/// The image's physical geometry (spec/zarrify/tiff.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>): each axis's unit,
+/// by axis (only those that have one), each level's scale along the axes, and the translation
+/// every level has, when the image has a position.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Geometry {
+    pub units: BTreeMap<String, String>,
+    pub scales: Vec<Vec<Coord>>,
+    pub translation: Option<Vec<Coord>>,
+}
+
+/// The samples' format, from IFD 0 (spec/zarrify/tiff.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>): the
+/// byte order, BigTIFF or not, the main chain's IFDs, BitsPerSample, SamplesPerPixel,
+/// SampleFormat, PlanarConfiguration, Compression and Predictor, and the
+/// PhotometricInterpretation of JPEG tiles.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Format {
+    pub little: bool,
+    pub bigtiff: bool,
+    pub ifds: usize,
+    pub bits: u64,
+    pub spp: u64,
+    pub sample_format: u64,
+    pub planar: u64,
+    pub compression: u64,
+    pub predictor: u64,
+    pub photometric: Option<u64>,
+}
+
+/// A level of a TIFF or QPTIFF image (spec/zarrify/tiff.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>): its size,
+/// its chunk's, how its strips are joined, sharded and padded, and its planes.
+#[derive(Clone, Debug, Serialize)]
+pub struct Level {
+    pub w: u64,
+    pub h: u64,
+    /// the chunk's width and height: the tile's, or, for a level in strips, the image's width
+    /// and the rows per strip
+    pub tw: u64,
+    pub th: u64,
+    /// the IFDs of its planes, by index in the description
+    #[serde(skip)]
+    pub ifds: Vec<usize>,
+    /// the level is in strips
+    pub strips: bool,
+    /// the strips of a chunk of the level, more than 1 when its uncompressed strips are joined
+    /// (spec/zarrify/tiff.md §4.5
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
+    pub join: u64,
+    /// the strips of a shard of the level, more than 1 when its compressed strips are the inner
+    /// chunks of shards (spec/zarrify/tiff.md §4.5
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
+    pub shard: u64,
+    /// the level's last strip is short and cannot be padded, so that its chunks are those of a
+    /// `rectilinear` grid (spec/zarrify/tiff.md §4.5
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
+    pub rectilinear: bool,
+    /// how a short last strip is padded to the chunk (spec/zarrify/tiff.md §4.5
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>); None when none
+    pub pad: Option<Pad>,
+    /// each plane's element of tiles or strips (None: it has none), in the plane order of the
+    /// image's sizes
+    pub planes: Vec<Option<u32>>,
+    /// each plane's IFD element (or `imagej/planes/<p>`), the key of its stored array's
+    /// description (None: the plane has none)
+    pub declared_by: Vec<Option<u32>>,
+}
+
+impl Level {
+    /// A level of `w` × `h` pixels, of chunks `tw` × `th`, of the IFDs `ifds`, in strips or not:
+    /// its strips neither joined, sharded nor padded, its planes not yet named.
+    pub fn new(w: u64, h: u64, tw: u64, th: u64, ifds: Vec<usize>, strips: bool) -> Level {
+        Level { w, h, tw, th, ifds, strips, join: 1, shard: 1, rectilinear: false, pad: None, planes: Vec::new(), declared_by: Vec::new() }
+    }
+
+    /// The rows of a chunk: a tile's or a strip's, or those of the strips it joins, at most the
+    /// image's length.
+    pub fn chunk_rows(&self) -> u64 {
+        if self.join > 1 { (self.th * self.join).min(self.h) } else { self.th }
+    }
+}
+
+/// How a level's short last strips are padded (spec/zarrify/tiff.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>), each strip keyed by
+/// its IFD's index in the level (`c`) and its own (`k`): with zero bytes (uncompressed), or with a
+/// literal tail spliced into its LZW stream (None for a strip whose stream does not reach its
+/// rows, which the `strip_tail` role rejects).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pad {
+    Zeros(Vec<ZeroPad>),
+    Lzw(Vec<Option<LzwPad>>),
+}
+
+/// An uncompressed strip's zero bytes after it.
+#[derive(Clone, Debug, Serialize)]
+pub struct ZeroPad {
+    pub c: usize,
+    pub k: usize,
+    pub zeros: u64,
+}
+
+/// An LZW strip's stream up to `prefix` bytes, then the literal `tail` in its place.
+#[derive(Clone, Debug, Serialize)]
+pub struct LzwPad {
+    pub c: usize,
+    pub k: usize,
+    pub prefix: u64,
+    pub tail: Vec<u8>,
+}
+
+/// refkv's plan of a TIFF image (spec/zarrify/tiff.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>), in one file or
+/// across files (§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct TiffPlan {
+    #[serde(flatten)]
+    pub format: Format,
+    /// an EER image's codec's bits
+    pub eer: Option<Eer>,
+    pub sizes: Sizes,
+    /// the channels a plane holds: 1 of interleaved or planar samples, else `sizes.c`
+    pub plane_c: u64,
+    /// what the OME-XML, or else a Micro-Manager summary, says of the image
+    pub ome: Option<OmePlan>,
+    /// a Micro-Manager file's summary, as source metadata
+    pub micromanager: Option<J>,
+    pub imagej: Option<ImageJPlan>,
+    /// IFD 0's PhotometricInterpretation
+    pub interpretation: Option<u64>,
+    pub axes: Vec<&'static str>,
+    #[serde(flatten)]
+    pub geometry: Geometry,
+    /// the OME-XML image's name, when not empty
+    pub name: Option<String>,
+    /// IFD 0's ResolutionUnit (0 without one), XResolution and YResolution
+    pub resolution_unit: u64,
+    pub x_resolution: Option<[u64; 2]>,
+    pub y_resolution: Option<[u64; 2]>,
+    pub levels: Vec<Level>,
+    /// of an image across files: the named file's key and the other files'
+    #[serde(flatten)]
+    pub set: Option<SetKeys>,
+}
+
+/// An EER image's skip, horizontal and vertical bits.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Eer {
+    pub skipbits: u64,
+    pub horzbits: u64,
+    pub vertbits: u64,
+}
+
+/// The image's sizes along `t`, `c` and `z`.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct Sizes {
+    pub t: u64,
+    pub c: u64,
+    pub z: u64,
+}
+
+/// What the plan takes of the OME-XML (its image's name, Pixels' attributes, first Plane's and
+/// Channels' names and colors), or else of a Micro-Manager summary (its `ChNames`, each any JSON
+/// value, a name only when text).
+#[derive(Clone, Debug, Serialize)]
+#[serde(untagged)]
+pub enum OmePlan {
+    Ome { name: Option<String>, pixels: Pairs, plane: Option<Pairs>, channels: Vec<OmeChannel> },
+    MicroManager { channels: Vec<MmChannel> },
+}
+
+impl OmePlan {
+    /// Channel `c`'s name, when text, and color, when it has one; None of each where there is no
+    /// channel `c`.
+    pub fn channel(&self, c: usize) -> (Option<&str>, Option<&str>) {
+        match self {
+            OmePlan::Ome { channels, .. } => channels.get(c).map_or((None, None), |o| (o.name.as_deref(), o.color.as_deref())),
+            OmePlan::MicroManager { channels } => (channels.get(c).and_then(|m| m.name.as_str()), None),
+        }
+    }
+}
+
+/// An OME-XML Channel's `Name` and `Color`.
+#[derive(Clone, Debug, Serialize)]
+pub struct OmeChannel {
+    pub name: Option<String>,
+    pub color: Option<String>,
+}
+
+/// A member of a Micro-Manager summary's `ChNames`, as written.
+#[derive(Clone, Debug, Serialize)]
+pub struct MmChannel {
+    pub name: J,
+}
+
+/// An ImageJ hyperstack's sizes, and whether its planes are all in IFD 0.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct ImageJPlan {
+    pub images: u64,
+    pub frames: u64,
+    pub channels: u64,
+    pub slices: u64,
+    pub one_ifd: bool,
+}
+
+/// The keys of an image across files: the named file's, and each other file's.
+#[derive(Clone, Debug, Serialize)]
+pub struct SetKeys {
+    pub named_key: String,
+    pub files: Vec<String>,
+}
+
+/// refkv's plan of a QPTIFF image (spec/zarrify/qptiff.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>).
+#[derive(Clone, Debug, Serialize)]
+pub struct QptiffPlan {
+    #[serde(flatten)]
+    pub format: Format,
+    /// each channel image's QPI `Name` and `Color`
+    pub channels: Vec<QptiffChannel>,
+    pub axes: Vec<&'static str>,
+    #[serde(flatten)]
+    pub geometry: Geometry,
+    /// the slide's ID, when not empty
+    pub name: Option<String>,
+    pub levels: Vec<Level>,
+}
+
+/// A QPTIFF channel image's QPI `Name` and `Color`.
+#[derive(Clone, Debug, Serialize)]
+pub struct QptiffChannel {
+    pub name: Option<String>,
+    pub color: Option<String>,
+}
+
+/// refkv's plan of an NDPI image (spec/zarrify/ndpi.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>, §4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>).
+#[derive(Clone, Debug, Serialize)]
+pub struct NdpiPlan {
+    pub ifds: usize,
+    pub axes: Vec<&'static str>,
+    /// the samples' data type, their count and the codec: of the JPEG XR streams' pixel format,
+    /// else 8-bit RGB JPEG's
+    pub data_type: &'static str,
+    pub samples: u64,
+    pub codec: &'static str,
+    /// the Fluorescence a single channel is labeled with
+    pub label: Option<String>,
+    /// the root's source metadata: level 0's acquisition tags and what is kept of the focal planes
+    pub own: serde_json::Map<String, J>,
+    #[serde(flatten)]
+    pub geometry: Geometry,
+    pub levels: Vec<NdpiLevel>,
+}
+
+/// An NDPI level: its size, its planes (one, or one per focal plane), and each plane's IFD
+/// element, the key of its stored array's description.
+#[derive(Clone, Debug, Serialize)]
+pub struct NdpiLevel {
+    pub w: u64,
+    pub h: u64,
+    pub planes: Vec<NdpiPlane>,
+    pub declared_by: Vec<u32>,
+}
+
+/// An NDPI plane's chunks: a JPEG XR level's tiles, or its strip, each a chunk of `tw` × `th`;
+/// or a JPEG level's strip, whole (with the level's size spliced into its frame header at
+/// `frame`, when the frame's differs) or cut into chunks of its restart intervals (`grid`, with
+/// the IR's elements of McuStarts and McuStartsHighBytes).
+#[derive(Clone, Debug, Serialize)]
+#[serde(untagged)]
+pub enum NdpiPlane {
+    Jpegxr {
+        tw: u64,
+        th: u64,
+        strip: u64,
+        length: u64,
+        /// the IFD of a tiled level, by index in the description
+        tiles_ifd: Option<usize>,
+        /// of a tiled level, the element of its IFD's tiles (None: it has none)
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tiles: Option<Option<u32>>,
+    },
+    Jpeg {
+        strip: u64,
+        length: u64,
+        starts: Option<EntryElements>,
+        high: Option<EntryElements>,
+        grid: Option<ndpi::Planned>,
+        frame: Option<u64>,
+    },
+}
 
 /// refkv's plan of the image a description describes, of profile `profile` (`tiff`, `qptiff` or
 /// `ndpi`): its levels, each with its planes' tiles or strips and the IFDs that declare them, its
 /// sizes and axes, its data type's and codecs' fields, its strips' joins, pads and shards, its
 /// scales, units and translation, and its channels' names and colors. An error for an input the
 /// convention rejects, with the profile's message.
-pub fn plan(profile: &str, description: &Description) -> crate::error::Res<J> {
-    derive(profile, Src::of(profile, description)?)
+pub fn plan(profile: &str, description: &Description) -> crate::error::Res<Plan> {
+    let s = Src::of(profile, description)?;
+    match profile {
+        "ndpi" => done(s.derive_ndpi()).map(Plan::Ndpi),
+        "qptiff" => done(s.derive_qptiff()).map(Plan::Qptiff),
+        _ => done(s.derive()).map(Plan::Tiff),
+    }
+}
+
+/// refkv's plan of a TIFF (`plan` of the profile `tiff`).
+pub fn plan_tiff(description: &Description) -> crate::error::Res<TiffPlan> {
+    done(Src::of("tiff", description)?.derive())
+}
+
+/// refkv's plan of a QPTIFF (`plan` of the profile `qptiff`).
+pub fn plan_qptiff(description: &Description) -> crate::error::Res<QptiffPlan> {
+    done(Src::of("qptiff", description)?.derive_qptiff())
+}
+
+/// refkv's plan of an NDPI (`plan` of the profile `ndpi`).
+pub fn plan_ndpi(description: &Description) -> crate::error::Res<NdpiPlan> {
+    done(Src::of("ndpi", description)?.derive_ndpi())
 }
 
 /// refkv's plan of an image across files (spec/zarrify/tiff.md §7.4
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>), as `plan`
 /// of a TIFF: the named file's image, its planes in the files the named file's parser found.
-pub fn plan_set(description: &FileSet) -> crate::error::Res<J> {
-    derive("tiff", Src::of_set("tiff", description)?)
+pub fn plan_set(description: &FileSet) -> crate::error::Res<TiffPlan> {
+    done(Src::of_set("tiff", description)?.derive())
 }
 
-/// The plan of the file `s` describes, of profile `profile`.
-fn derive(profile: &str, s: Src) -> crate::error::Res<J> {
-    let done = match profile {
-        "ndpi" => s.derive_ndpi(),
-        "qptiff" => s.derive_qptiff(),
-        _ => s.derive(),
-    };
-    match done {
+/// A plan made, or the rejection of the input it was made of.
+fn done<T>(made: Got<T>) -> crate::error::Res<T> {
+    match made {
         Ok(p) => Ok(p),
         Err(Stop::Reject(m)) => Err(m),
         Err(_) => Err(Error::internal("the plan asked for bytes the description does not hold")),
@@ -492,10 +837,8 @@ impl<'a> Src<'a> {
     }
 
     /// An entry's elements for the projection (`Tiff::ent_facts`), as the description holds them.
-    fn ent_facts(&self, k: usize, tag: u16) -> J {
-        self.ifds[k].image().map_or(J::Null, |i| {
-            json!(if tag == 65426 { i.elements.mcu_starts } else { i.elements.mcu_starts_high })
-        })
+    fn ent_facts(&self, k: usize, tag: u16) -> Option<EntryElements> {
+        self.ifds[k].image().and_then(|i| if tag == 65426 { i.elements.mcu_starts } else { i.elements.mcu_starts_high })
     }
 
     /// The bytes the parser read of the short last LZW strips it describes, each distinct range
@@ -761,7 +1104,7 @@ impl Src<'_> {
             let same = dims(k, &vals[&k])? == d0 && self.fmt(k, &vals[&k])? == f0;
             self.rules.check("level_ifd", rules::env([("offset", num(self.ifds[k].offset as f64)), ("same", flag(same))]))?;
         }
-        Ok(Level { w: d0.0, h: d0.1, tw: d0.3, th: d0.4, ifds: ks.to_vec(), strips: !d0.2, join: 1, shard: 1, rectilinear: false, pad: J::Null })
+        Ok(Level::new(d0.0, d0.1, d0.3, d0.4, ks.to_vec(), !d0.2))
     }
 
     /// The `strips` role of an IFD that is not tiled: StripOffsets, StripByteCounts and a
@@ -780,7 +1123,7 @@ impl Src<'_> {
         Ok(())
     }
 
-    fn derive(&self) -> Got<J> {
+    fn derive(&self) -> Got<TiffPlan> {
         self.rules.check("images", rules::env([("ifds", num(self.chain.len() as f64))]))?;
         let i0 = self.chain[0];
         let mut vals: HashMap<usize, Vals> = HashMap::new();
@@ -1168,20 +1511,20 @@ impl Src<'_> {
             .collect();
         let size_of = |a: char| sizes.get(&a).copied();
         let (bw, bh) = (levels[0].w as f64, levels[0].h as f64);
-        let scales: Vec<Vec<J>> = levels
+        let scales: Vec<Vec<Coord>> = levels
             .iter()
             .map(|lv| {
                 axes.iter()
                     .map(|&a| match a {
-                        't' | 'c' => json!(1),
-                        'z' => size_of('z').map(|v| json!(v)).unwrap_or(json!(1)),
-                        'y' => json!(size_of('y').unwrap_or(1.0) * (bh / lv.h as f64)),
-                        _ => json!(size_of('x').unwrap_or(1.0) * (bw / lv.w as f64)),
+                        't' | 'c' => Coord::Int(1),
+                        'z' => size_of('z').map_or(Coord::Int(1), Coord::Float),
+                        'y' => Coord::Float(size_of('y').unwrap_or(1.0) * (bh / lv.h as f64)),
+                        _ => Coord::Float(size_of('x').unwrap_or(1.0) * (bw / lv.w as f64)),
                     })
                     .collect()
             })
             .collect();
-        let mut translation = J::Null;
+        let mut translation = None;
         if units.contains_key(&'x') && units.contains_key(&'y') {
             if let Some((cx, cy)) = centre {
                 let (sx, sy) = (size_of('x').unwrap_or(1.0), size_of('y').unwrap_or(1.0));
@@ -1189,53 +1532,39 @@ impl Src<'_> {
             }
             if let Some((x, y)) = corner {
                 self.rules.check("translation", rules::env([("x", num(x)), ("y", num(y))]))?;
-                translation = J::Array(axes.iter().map(|&a| match a {
-                    'x' => json!(x),
-                    'y' => json!(y),
-                    _ => json!(0),
+                translation = Some(axes.iter().map(|&a| match a {
+                    'x' => Coord::Float(x),
+                    'y' => Coord::Float(y),
+                    _ => Coord::Int(0),
                 }).collect());
             }
         }
         let name = ome.as_ref().and_then(|o| o.name.clone()).filter(|n| !n.is_empty());
         let pair = |m: &Vals, t: u16| match m.get(&t) {
-            Some(Loaded::Pairs(p)) => json!([p[0].0, p[0].1]),
-            _ => J::Null,
+            Some(Loaded::Pairs(p)) => Some([p[0].0, p[0].1]),
+            _ => None,
         };
         let m0 = &vals[&i0];
-        let facts = json!({
-            "little": self.le,
-            "bigtiff": self.big,
-            "ifds": self.chain.len(),
-            "bits": bits,
-            "spp": spp,
-            "sample_format": sample_format,
-            "planar": planar,
-            "compression": compression,
-            "predictor": predictor,
-            "photometric": photometric,
-            "eer": eer.map(|(skip, horz, vert)| json!({"skipbits": skip, "horzbits": horz, "vertbits": vert})),
-            "sizes": {"t": size_t, "c": size_c, "z": size_z},
-            "plane_c": plane_c,
-            "ome": ome.as_ref().map(|o| json!({
-                "name": o.name,
-                "pixels": o.pixels.iter().map(|(k, v)| (k.clone(), J::String(v.clone()))).collect::<serde_json::Map<_, _>>(),
-                "plane": o.plane.as_ref().map(|p| p.iter().map(|(k, v)| (k.clone(), J::String(v.clone()))).collect::<serde_json::Map<_, _>>()),
-                "channels": o.channels.iter().map(|c| json!({"name": get(c, "Name"), "color": get(c, "Color")})).collect::<Vec<_>>(),
-            })).or(mm.as_ref().map(|m| json!({
-                "channels": m.channel_names.iter().map(|n| json!({"name": n})).collect::<Vec<_>>(),
-            }))),
-            "micromanager": mm.as_ref().map(|m| &m.summary),
-            "imagej": imagej.as_ref().map(|ij| json!({"images": ij.images, "frames": ij.sizes.0, "channels": ij.sizes.1, "slices": ij.sizes.2, "one_ifd": ij.plane_bytes.is_some()})),
-            "interpretation": first_int(m0, 262),
-            "axes": axes.iter().map(|a| a.to_string()).collect::<Vec<_>>(),
-            "units": units.iter().map(|(a, u)| (a.to_string(), J::String(u.clone()))).collect::<serde_json::Map<_, _>>(),
-            "scales": scales,
-            "translation": translation,
-            "name": name,
-            "resolution_unit": first_int(m0, 296).unwrap_or(0),
-            "x_resolution": pair(m0, 282),
-            "y_resolution": pair(m0, 283),
-        });
+        let format = Format { little: self.le, bigtiff: self.big, ifds: self.chain.len(), bits, spp, sample_format, planar, compression, predictor, photometric };
+        let ome_plan = ome.as_ref().map(|o| OmePlan::Ome {
+            name: o.name.clone(),
+            pixels: Pairs(o.pixels.clone()),
+            plane: o.plane.clone().map(Pairs),
+            channels: o.channels.iter().map(|c| OmeChannel { name: get(c, "Name").map(str::to_string), color: get(c, "Color").map(str::to_string) }).collect(),
+        }).or(mm.as_ref().map(|m| OmePlan::MicroManager {
+            channels: m.channel_names.iter().map(|n| MmChannel { name: n.clone() }).collect(),
+        }));
+        let axis = |a: char| -> &'static str {
+            match a {
+                't' => "t",
+                'c' => "c",
+                'z' => "z",
+                'y' => "y",
+                _ => "x",
+            }
+        };
+        let (x_resolution, y_resolution) = (pair(m0, 282), pair(m0, 283));
+        let (interpretation, resolution_unit) = (first_int(m0, 262), first_int(m0, 296).unwrap_or(0));
         // the other files' planes, each of the image's size and format, their tiles or strips in
         // them (spec/zarrify/tiff.md §7.4
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>)
@@ -1276,36 +1605,44 @@ impl Src<'_> {
             planes.into_iter().unzip::<_, _, Vec<_>, Vec<_>>()
         });
         let file = |f: usize| if f == 0 { self } else { &self.siblings[f - 1].1 };
-        let levels_json: Vec<J> = levels
-            .iter()
-            .map(|lv| {
-                let (planes, declared_by): (Vec<Option<u32>>, Vec<Option<u32>>) = match (&plan, &imagej_planes) {
-                    (Some(p), _) => p
-                        .iter()
-                        .map(|x| match x {
-                            Some((f, i)) => {
-                                let s = file(*f);
-                                let k = s.chain[*i];
-                                (s.units_of(k, lv.strips), Some(s.ifds[k].el))
-                            }
-                            None => (None, None),
-                        })
-                        .unzip(),
-                    (None, Some((planes, keys))) => (planes.clone(), keys.clone()),
-                    (None, None) => lv.ifds.iter().map(|&k| (self.units_of(k, lv.strips), Some(self.ifds[k].el))).unzip(),
-                };
-                json!({"w": lv.w, "h": lv.h, "tw": lv.tw, "th": lv.th, "strips": lv.strips, "join": lv.join, "shard": lv.shard,
-                       "rectilinear": lv.rectilinear, "pad": lv.pad, "planes": planes, "declared_by": declared_by})
-            })
-            .collect();
-        let mut facts = facts;
-        facts["levels"] = J::Array(levels_json);
-        if let Some(named) = &self.named {
-            facts["named_key"] = json!(named);
-            facts["files"] = json!(self.siblings.iter().map(|s| &s.0).collect::<Vec<_>>());
+        for lv in &mut levels {
+            let (planes, declared_by): (Vec<Option<u32>>, Vec<Option<u32>>) = match (&plan, &imagej_planes) {
+                (Some(p), _) => p
+                    .iter()
+                    .map(|x| match x {
+                        Some((f, i)) => {
+                            let s = file(*f);
+                            let k = s.chain[*i];
+                            (s.units_of(k, lv.strips), Some(s.ifds[k].el))
+                        }
+                        None => (None, None),
+                    })
+                    .unzip(),
+                (None, Some((planes, keys))) => (planes.clone(), keys.clone()),
+                (None, None) => lv.ifds.iter().map(|&k| (self.units_of(k, lv.strips), Some(self.ifds[k].el))).unzip(),
+            };
+            (lv.planes, lv.declared_by) = (planes, declared_by);
         }
+        let set = self.named.as_ref().map(|named| SetKeys { named_key: named.clone(), files: self.siblings.iter().map(|s| s.0.clone()).collect() });
         let _ = (&planes, prefixes);
-        Ok(facts)
+        Ok(TiffPlan {
+            format,
+            eer: eer.map(|(skipbits, horzbits, vertbits)| Eer { skipbits, horzbits, vertbits }),
+            sizes: Sizes { t: size_t, c: size_c, z: size_z },
+            plane_c,
+            ome: ome_plan,
+            micromanager: mm.map(|m| m.summary.clone()),
+            imagej: imagej.as_ref().map(|ij| ImageJPlan { images: ij.images, frames: ij.sizes.0, channels: ij.sizes.1, slices: ij.sizes.2, one_ifd: ij.plane_bytes.is_some() }),
+            interpretation,
+            axes: axes.iter().map(|&a| axis(a)).collect(),
+            geometry: Geometry { units: units.into_iter().map(|(a, u)| (a.to_string(), u)).collect(), scales, translation },
+            name,
+            resolution_unit,
+            x_resolution,
+            y_resolution,
+            levels,
+            set,
+        })
     }
 
     /// A Micro-Manager stack's planes across its files (spec/zarrify/tiff.md §7.5
@@ -1336,7 +1673,7 @@ impl Src<'_> {
 
     /// The NDPI layout: levels, chunk grids, scales and translation, as facts for
     /// `formats/ndpi/project.rs`. Asks for the values and strip headers not read yet.
-    fn derive_ndpi(&self) -> Got<J> {
+    fn derive_ndpi(&self) -> Got<NdpiPlan> {
         let mut need = Vec::new();
         let mut mags = Vec::new();
         for &k in &self.chain {
@@ -1424,16 +1761,17 @@ impl Src<'_> {
             (pixel < 25.4).then_some(pixel)
         };
         let (px, py) = (physical(282), physical(283));
-        let mut units = serde_json::Map::new();
+        let mut units = BTreeMap::new();
         for (a, p) in [("x", px), ("y", py)] {
             if p.is_some() {
-                units.insert(a.into(), json!("micrometer"));
+                units.insert(a.to_string(), "micrometer".to_string());
             }
         }
         // the chunks of each level; the header's pieces are data sources, numbered by first use
         let mut pieces: Vec<Vec<u8>> = Vec::new();
-        // by image: its facts, its grid, and what the focal plane rule reads of it
-        let mut out: Vec<J> = Vec::new();
+        // by image: its plane (None: an image whose frame cannot be given its size, in no level),
+        // its grid, and what the focal plane rule reads of it
+        let mut out: Vec<Option<NdpiPlane>> = Vec::new();
         let mut grids: Vec<Option<ndpi::Grid>> = Vec::new();
         let mut images: Vec<ndpi::Image> = Vec::new();
         // the pixel format of level 0's first JPEG XR stream (spec/zarrify/ndpi.md §3
@@ -1487,10 +1825,9 @@ impl Src<'_> {
                         ("chunk_height", num(ch as f64)),
                     ]),
                 )?;
-                out.push(json!({
-                    "tw": cw, "th": ch, "strip": s0, "length": n,
-                    "tiles_ifd": if tiled { json!(k) } else { J::Null },
-                }));
+                // a tiled JPEG XR level's chunks are its IFD's tiles
+                let tiles_ifd = tiled.then_some(k);
+                out.push(Some(NdpiPlane::Jpegxr { tw: cw, th: ch, strip: s0, length: n, tiles_ifd, tiles: tiles_ifd.map(|k| self.ifds[k].tiles) }));
                 grids.push(None);
                 images.push(image(ndpi::Cut::Fixed(ch, cw), true));
                 continue;
@@ -1515,7 +1852,7 @@ impl Src<'_> {
             // and columns, is spliced the level's (spec/zarrify/ndpi.md §7
             // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>); with
             // others, the level is not a level
-            let mut frame = J::Null;
+            let mut frame = None;
             if head.is_none() {
                 let f = self.ndpi_frame(k);
                 if let Some(f) = f.filter(|f| (f.height, f.width) != (h, w)) {
@@ -1532,12 +1869,12 @@ impl Src<'_> {
                         ]),
                     )?;
                     if !covers {
-                        out.push(J::Null);
+                        out.push(None);
                         grids.push(None);
                         images.push(image(ndpi::Cut::Fixed(h, w), false));
                         continue;
                     }
-                    frame = json!(f.at);
+                    frame = Some(f.at);
                 }
             }
             let grid = match head {
@@ -1551,9 +1888,9 @@ impl Src<'_> {
                     Some(ndpi::Grid::new(s0, n, w, h, hb, hd, starts, &before, &after, self.rules)?)
                 }
             };
-            let high = if added { self.ent_facts(k, 65432) } else { J::Null };
+            let high = if added { self.ent_facts(k, 65432) } else { None };
             let cut = grid.as_ref().map_or(ndpi::Cut::Fixed(h, w), |g| ndpi::Cut::Intervals { restart: g.h.restart, mw: g.h.mw, mh: g.h.mh });
-            out.push(json!({"strip": s0, "length": n, "starts": self.ent_facts(k, 65426), "high": high, "grid": J::Null, "frame": frame}));
+            out.push(Some(NdpiPlane::Jpeg { strip: s0, length: n, starts: self.ent_facts(k, 65426), high, grid: None, frame }));
             grids.push(grid);
             images.push(image(cut, true));
         }
@@ -1587,32 +1924,29 @@ impl Src<'_> {
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>)
         let step = if stacked { ndpi::even_step(offsets) } else { None };
         if step.is_some() {
-            units.insert("z".into(), json!("micrometer"));
+            units.insert("z".to_string(), "micrometer".to_string());
         }
         let (scale_z, start_z) = step.map_or((1.0, 0.0), |s| (s as f64 / 1000.0, offsets[0] as f64 / 1000.0));
         let mut facts_of_levels = Vec::with_capacity(chosen.levels.len());
         let mut scales = Vec::with_capacity(chosen.levels.len());
         for level in &chosen.levels {
             let (w, h) = (images[level[0]].width, images[level[0]].height);
-            let planes: Vec<J> = level
+            let planes: Vec<NdpiPlane> = level
                 .iter()
                 .map(|&i| {
-                    let mut p = out[i].take();
-                    if let Some(g) = &grids[i] {
-                        p["grid"] = g.planned();
+                    // an image of a level has a plane: `ndpi::levels` leaves out those that have none
+                    let mut p = out[i].take().ok_or_else(|| Stop::Reject(Error::internal("an NDPI level's image has no plane")))?;
+                    if let (Some(g), NdpiPlane::Jpeg { grid, .. }) = (&grids[i], &mut p) {
+                        *grid = Some(g.planned());
                     }
-                    // a tiled JPEG XR level's chunks are its IFD's tiles
-                    if let Some(k) = p["tiles_ifd"].as_u64() {
-                        p["tiles"] = json!(self.ifds[k as usize].tiles);
-                    }
-                    p
+                    Ok(p)
                 })
-                .collect();
+                .collect::<Got<_>>()?;
             // `declared_by`: each plane's IFD, the key of its stored array's description
             let declared_by: Vec<u32> = level.iter().map(|&i| self.ifds[levels[i].0].el).collect();
-            facts_of_levels.push(json!({"w": w, "h": h, "planes": planes, "declared_by": declared_by}));
-            let (sy, sx) = (py.unwrap_or(1.0) * (bh as f64 / h as f64), px.unwrap_or(1.0) * (bw as f64 / w as f64));
-            scales.push(if stacked { json!([1, scale_z, sy, sx]) } else { json!([1, sy, sx]) });
+            facts_of_levels.push(NdpiLevel { w, h, planes, declared_by });
+            let (sy, sx) = (Coord::Float(py.unwrap_or(1.0) * (bh as f64 / h as f64)), Coord::Float(px.unwrap_or(1.0) * (bw as f64 / w as f64)));
+            scales.push(if stacked { vec![Coord::Int(1), Coord::Float(scale_z), sy, sx] } else { vec![Coord::Int(1), sy, sx] });
         }
         let mut position = None;
         if let (Some(sx), Some(sy), Some(ox), Some(oy)) =
@@ -1622,11 +1956,12 @@ impl Src<'_> {
             self.rules.check("translation", rules::env([("x", num(x)), ("y", num(y))]))?;
             position = Some((y, x));
         }
+        let (zero, float) = (Coord::Int(0), Coord::Float);
         let translation = match (stacked, position) {
-            (false, Some((y, x))) => json!([0, y, x]),
-            (true, Some((y, x))) => json!([0, start_z, y, x]),
-            (true, None) if step.is_some() => json!([0, start_z, 0, 0]),
-            _ => J::Null,
+            (false, Some((y, x))) => Some(vec![zero, float(y), float(x)]),
+            (true, Some((y, x))) => Some(vec![zero, float(start_z), float(y), float(x)]),
+            (true, None) if step.is_some() => Some(vec![zero, float(start_z), zero, zero]),
+            _ => None,
         };
         // the pixels (spec/zarrify/ndpi.md §3
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>), and level 0's
@@ -1665,22 +2000,18 @@ impl Src<'_> {
                 .collect();
             own.insert("LeftOut".into(), J::Array(entries));
         }
-        let axes: &[&str] = if stacked { &["c", "z", "y", "x"] } else { &["c", "y", "x"] };
-        let facts = json!({
-            "profile": "ndpi",
-            "ifds": self.chain.len(),
-            "axes": axes,
-            "data_type": data_type,
-            "samples": samples,
-            "codec": codec,
-            "label": label,
-            "own": own,
-            "units": units,
-            "scales": scales,
-            "translation": translation,
-            "levels": facts_of_levels,
-        });
-        Ok(facts)
+        let axes: &[&'static str] = if stacked { &["c", "z", "y", "x"] } else { &["c", "y", "x"] };
+        Ok(NdpiPlan {
+            ifds: self.chain.len(),
+            axes: axes.to_vec(),
+            data_type,
+            samples,
+            codec,
+            label,
+            own,
+            geometry: Geometry { units, scales, translation },
+            levels: facts_of_levels,
+        })
     }
 
     /// A QPTIFF level of the IFDs `ks` (one per channel), each checked (the `size`, `samples`,
@@ -1720,7 +2051,7 @@ impl Src<'_> {
             first.get_or_insert(this);
         }
         let (w, h, tiled, tw, th) = first.ok_or_else(|| Stop::Reject(Error::internal("an empty QPTIFF level")))?;
-        Ok(Level { w, h, tw, th, ifds: ks.to_vec(), strips: !tiled, join: 1, shard: 1, rectilinear: false, pad: J::Null })
+        Ok(Level::new(w, h, tw, th, ks.to_vec(), !tiled))
     }
 
     /// Joins the strips of each uncompressed level into chunks of at most 2^20 bytes and 2^10
@@ -1845,11 +2176,11 @@ impl Src<'_> {
                             let z = if lv.join > 1 { missing } else { bytes(lv.th as u128 * rows).saturating_sub(n) };
                             if n > 0 && z > 0 {
                                 most = most.max(z);
-                                pads.push(json!({"c": c, "k": j, "zeros": z}));
+                                pads.push(ZeroPad { c, k: j, zeros: z });
                             }
                         }
                     }
-                    lv.pad = json!({"zeros": pads});
+                    lv.pad = Some(Pad::Zeros(pads));
                 }
                 5 => {
                     let mut pads = Vec::new();
@@ -1866,8 +2197,8 @@ impl Src<'_> {
                                 return Err(Stop::Reject(Error::internal("a short last LZW strip the description does not hold")));
                             };
                             let (ok, problem, pad) = match tail {
-                                Ok((prefix, tail)) => (true, String::new(), json!({"c": c, "k": j, "prefix": prefix, "tail": tail})),
-                                Err(e) => (false, e.to_string(), J::Null),
+                                Ok((prefix, tail)) => (true, String::new(), Some(LzwPad { c, k: j, prefix, tail })),
+                                Err(e) => (false, e.to_string(), None),
                             };
                             self.rules.check(
                                 "strip_tail",
@@ -1881,7 +2212,7 @@ impl Src<'_> {
                             pads.push(pad);
                         }
                     }
-                    lv.pad = json!({"lzw": pads});
+                    lv.pad = Some(Pad::Lzw(pads));
                 }
                 _ => {
                     keep[li] = false; // not padded: no zeros
@@ -1905,7 +2236,7 @@ impl Src<'_> {
     /// chain), the levels (the runs of ReducedResolution images), the data type and codecs,
     /// each IFD's tiles or strips, the pixel size, the position and the channels' names and
     /// colors, as facts for `formats/qptiff/project.rs`. Asks for the values not read yet.
-    fn derive_qptiff(&self) -> Got<J> {
+    fn derive_qptiff(&self) -> Got<QptiffPlan> {
         self.rules.check("images", rules::env([("ifds", num(self.chain.len() as f64))]))?;
         // every main-chain IFD's values but its tile and strip tables, and its description, in one batch
         let loaded = self.load(&self.chain, false, true)?;
@@ -2049,23 +2380,23 @@ impl Src<'_> {
         };
         let (px, py) = (physical(282), physical(283));
         let has_c = n > 1 || spp > 1;
-        let axes: Vec<&str> = if has_c { vec!["c", "y", "x"] } else { vec!["y", "x"] };
-        let mut units = serde_json::Map::new();
+        let axes: Vec<&'static str> = if has_c { vec!["c", "y", "x"] } else { vec!["y", "x"] };
+        let mut units = BTreeMap::new();
         for (a, p) in [("x", px), ("y", py)] {
             if p.is_some() {
-                units.insert(a.into(), json!("micrometer"));
+                units.insert(a.to_string(), "micrometer".to_string());
             }
         }
         let (w0, h0) = (levels[0].w, levels[0].h);
-        let scales: Vec<J> = levels
+        let scales: Vec<Vec<Coord>> = levels
             .iter()
             .map(|lv| {
-                let sy = py.unwrap_or(1.0) * (h0 as f64 / lv.h as f64);
-                let sx = px.unwrap_or(1.0) * (w0 as f64 / lv.w as f64);
-                if has_c { json!([1, sy, sx]) } else { json!([sy, sx]) }
+                let sy = Coord::Float(py.unwrap_or(1.0) * (h0 as f64 / lv.h as f64));
+                let sx = Coord::Float(px.unwrap_or(1.0) * (w0 as f64 / lv.w as f64));
+                if has_c { vec![Coord::Int(1), sy, sx] } else { vec![sy, sx] }
             })
             .collect();
-        let mut translation = J::Null;
+        let mut translation = None;
         if let (Some(_), Some(_), Some(pu)) = (px, py, per_unit) {
             let position = |tag: u16| -> Option<f64> {
                 let (a, b) = rational(tag)?;
@@ -2073,48 +2404,30 @@ impl Src<'_> {
             };
             if let (Some(x), Some(y)) = (position(286), position(287)) {
                 self.rules.check("translation", rules::env([("x", num(x)), ("y", num(y))]))?;
-                translation = if has_c { json!([0, y, x]) } else { json!([y, x]) };
+                let (y, x) = (Coord::Float(y), Coord::Float(x));
+                translation = Some(if has_c { vec![Coord::Int(0), y, x] } else { vec![y, x] });
             }
         }
-        let channels: Vec<J> = kinds[..n]
+        let channels: Vec<QptiffChannel> = kinds[..n]
             .iter()
             .map(|q| {
                 let q = q.as_ref().expect("a channel is a described FullResolution image");
-                json!({"name": q.name, "color": q.color})
+                QptiffChannel { name: q.name.clone(), color: q.color.clone() }
             })
             .collect();
         let name = kinds[0].as_ref().and_then(|q| q.slide_id.clone()).filter(|s| !s.is_empty());
-        let facts = json!({
-            "profile": "qptiff",
-            "little": self.le,
-            "bigtiff": self.big,
-            "ifds": self.chain.len(),
-            "bits": bits,
-            "spp": spp,
-            "sample_format": sample_format,
-            "planar": planar,
-            "compression": compression,
-            "predictor": predictor,
-            "photometric": photometric,
-            "channels": channels,
-            "axes": axes,
-            "units": units,
-            "scales": scales,
-            "translation": translation,
-            "name": name,
-        });
         let _ = prefixes;
-        let mut facts = facts;
-        facts["levels"] = J::Array(
-            levels
-                .iter()
-                .map(|lv| {
-                    let planes: Vec<Option<u32>> = lv.ifds.iter().map(|&k| self.units_of(k, lv.strips)).collect();
-                    let declared_by: Vec<u32> = lv.ifds.iter().map(|&k| self.ifds[k].el).collect();
-                    json!({"w": lv.w, "h": lv.h, "tw": lv.tw, "th": lv.th, "strips": lv.strips, "join": lv.join, "shard": lv.shard,
-                           "rectilinear": lv.rectilinear, "pad": lv.pad, "planes": planes, "declared_by": declared_by})
-                })
-                .collect(),
-        );
-        Ok(facts)
+        let mut levels = levels;
+        for lv in &mut levels {
+            lv.planes = lv.ifds.iter().map(|&k| self.units_of(k, lv.strips)).collect();
+            lv.declared_by = lv.ifds.iter().map(|&k| Some(self.ifds[k].el)).collect();
+        }
+        Ok(QptiffPlan {
+            format: Format { little: self.le, bigtiff: self.big, ifds: self.chain.len(), bits, spp, sample_format, planar, compression, predictor, photometric },
+            channels,
+            axes,
+            geometry: Geometry { units, scales, translation },
+            name,
+            levels,
+        })
     }}

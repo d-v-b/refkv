@@ -498,43 +498,6 @@ fn is_eer(compression: u64) -> bool {
     matches!(compression, 65000..=65002)
 }
 
-struct Level {
-    w: u64,
-    h: u64,
-    /// the chunk's width and height: the tile's, or, for a level in strips, the image's width
-    /// and the rows per strip
-    tw: u64,
-    th: u64,
-    ifds: Vec<usize>,
-    /// the level is in strips
-    strips: bool,
-    /// the strips of a chunk of the level, more than 1 when its uncompressed strips are joined
-    /// (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
-    join: u64,
-    /// the strips of a shard of the level, more than 1 when its compressed strips are the inner
-    /// chunks of shards (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
-    shard: u64,
-    /// the level's last strip is short and cannot be padded, so that its chunks are those of a
-    /// `rectilinear` grid (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
-    rectilinear: bool,
-    /// how a short last strip is padded to the chunk (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>):
-    /// `{"zeros": [{c, k, zeros}, ...]}` (uncompressed) or `{"lzw": [{c, k, prefix, tail}, ...]}`,
-    /// each strip keyed by its IFD's index in the level and its own; null when none
-    pad: J,
-}
-
-impl Level {
-    /// The rows of a chunk: a tile's or a strip's, or those of the strips it joins, at most the
-    /// image's length.
-    fn chunk_rows(&self) -> u64 {
-        if self.join > 1 { (self.th * self.join).min(self.h) } else { self.th }
-    }
-}
-
 /// What the parser found at the layout that the IR's elements follow.
 struct Layout {
     /// an ImageJ hyperstack's planes (spec/zarrify/tiff.md §4.1
@@ -2818,10 +2781,9 @@ pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
     type Description = Description;
-    // refkv's plan is still JSON (`plan::plan`), which the projection makes itself
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Plan = plan::TiffPlan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
+        plan::plan_tiff(description)
     }
     /// A TIFF or BigTIFF header, in either byte order.
     fn detect(&self, head: &[u8]) -> bool {
@@ -2830,11 +2792,12 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Tiff>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::tiff::project(ir, description, url, copied)
+    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::tiff::project(ir, &plan, url, copied)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &Description, _chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::tiff::reads(ir, description)
+    fn reads(&self, ir: &crate::ir::Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::project::tiff::reads(ir, &crate::run::FileProfile::plan(self, ir, description, chunking)?)
     }
 }
 
@@ -2845,8 +2808,7 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use super::plan::shard_strips;
+    use super::plan::{shard_strips, Level};
 
     #[test]
     fn compressed_strips_shard_within_the_limits() {
@@ -2874,7 +2836,7 @@ mod tests {
             (1344, 1000, 16, true, 8, 1, 1, 50000, 1),         // nor one of zstd
         ];
         for (w, h, th, strips, bits, spp, planar, compression, want) in cases {
-            let mut levels = [Level { w, h, tw: w, th, ifds: vec![], strips, join: 1, shard: 1, rectilinear: false, pad: J::Null }];
+            let mut levels = [Level::new(w, h, w, th, vec![], strips)];
             shard_strips(&mut levels, bits, spp, planar, compression);
             assert_eq!(levels[0].shard, want, "{w} x {h}, {th} rows, compression {compression}");
         }
@@ -2886,17 +2848,17 @@ pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
     type Description = description::FileSet;
-    // refkv's plan is still JSON (`plan::plan_set`), which the projection makes itself
-    type Plan = ();
+    type Plan = plan::TiffPlan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
+        plan::plan_set(description)
     }
     fn project(&self, ir: &crate::ir::Ir, description: &description::FileSet, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::tiff::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::tiff::project_set(ir, &plan, url, copied)
     }
 }

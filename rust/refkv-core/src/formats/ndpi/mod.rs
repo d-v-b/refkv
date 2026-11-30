@@ -13,7 +13,6 @@ use crate::infra::fed::Word;
 use crate::ir::Ir;
 use crate::out::{payload_size, Part};
 use crate::rules::{self, flag, num, text, Res, Rules};
-use serde_json::{json, Value as J};
 use std::collections::HashMap;
 
 /// The largest chunk width or height a frame header holds, and the target chunk size.
@@ -221,6 +220,24 @@ pub fn stream(b: &[u8], n: u64) -> Result<Option<Stream>, u64> {
     }
 }
 
+/// What refkv's plan gives the projection of a McuStarts level's grid (`Grid::planned`): the
+/// grid but its starts and ends, which the projection takes from the IR's McuStarts
+/// (`Grid::from_planned`).
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Planned {
+    pub strip: u64,
+    pub q: u64,
+    pub r: u64,
+    pub a: u64,
+    pub b: u64,
+    /// the strip's bytes before its first restart interval, and where its SOF0 segment is in them
+    pub header: Vec<u8>,
+    pub sof: [usize; 2],
+    pub mw: u64,
+    pub mh: u64,
+    pub restart: u64,
+}
+
 /// A McuStarts level's intervals and chunk grid. `starts` are offsets in the strip
 /// (with McuStartsHighBytes); interval `i` is `[starts[i], ends[i])` of the strip.
 #[derive(Clone, Debug)]
@@ -376,35 +393,28 @@ impl Grid {
     }
 
     /// What refkv's plan gives the projection of the grid (the starts are the IR's).
-    pub fn planned(&self) -> J {
-        json!({
-            "strip": self.strip, "q": self.q, "r": self.r, "a": self.a, "b": self.b,
-            "header": self.header, "sof": [self.h.sof.0, self.h.sof.1],
-            "mw": self.h.mw, "mh": self.h.mh, "restart": self.h.restart,
-        })
+    pub fn planned(&self) -> Planned {
+        Planned {
+            strip: self.strip, q: self.q, r: self.r, a: self.a, b: self.b,
+            header: self.header.clone(), sof: [self.h.sof.0, self.h.sof.1],
+            mw: self.h.mw, mh: self.h.mh, restart: self.h.restart,
+        }
     }
 
     /// The grid from its plan (`planned`) and the level's McuStarts as the IR holds them (`starts`,
     /// with McuStartsHighBytes), its strip being `length` bytes long.
-    pub fn from_facts(f: &J, starts: Vec<u64>, length: u64) -> Grid {
-        let n = |k: &str| f[k].as_u64().unwrap_or(0);
-        let header: Vec<u8> = f["header"].as_array().map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0) as u8).collect()).unwrap_or_default();
+    pub fn from_planned(p: &Planned, starts: Vec<u64>, length: u64) -> Grid {
         let ends = starts.iter().skip(1).map(|&s| s - 2).chain([length - 2]).collect();
         Grid {
-            strip: n("strip"),
+            strip: p.strip,
             starts,
             ends,
-            q: n("q"),
-            r: n("r"),
-            a: n("a"),
-            b: n("b"),
-            header,
-            h: Header {
-                sof: (f["sof"][0].as_u64().unwrap_or(0) as usize, f["sof"][1].as_u64().unwrap_or(0) as usize),
-                mw: n("mw"),
-                mh: n("mh"),
-                restart: n("restart"),
-            },
+            q: p.q,
+            r: p.r,
+            a: p.a,
+            b: p.b,
+            header: p.header.clone(),
+            h: Header { sof: (p.sof[0], p.sof[1]), mw: p.mw, mh: p.mh, restart: p.restart },
         }
     }
 }
@@ -616,21 +626,21 @@ pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
     type Description = crate::formats::tiff::description::Description;
-    // refkv's plan is still JSON (`tiff::plan::plan`), which the projection makes itself
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Plan = crate::formats::tiff::plan::NdpiPlan;
+    fn plan(&self, _: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::formats::tiff::plan::plan_ndpi(description)
     }
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<crate::formats::tiff::Tiff>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::ndpi::project(ir, description, url)
+    fn project(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::ndpi::project(ir, &plan, url)
     }
     /// The projection reads nothing; refkv's plan is made here, so that a run rejects the file
-    /// before it is done, as the plan does (`tiff::plan::plan`).
-    fn reads(&self, _ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::formats::tiff::plan::plan("ndpi", description).map(|_| Vec::new())
+    /// before it is done, as the plan does (`tiff::plan::plan_ndpi`).
+    fn reads(&self, ir: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::run::FileProfile::plan(self, ir, description, chunking).map(|_| Vec::new())
     }
 }
 

@@ -141,7 +141,7 @@ impl TiffSet {
         let crate::parsed::Parsed { ir, description: facts, .. } = crate::run::sans::finish(true, ir, facts, Default::default())?;
         let sources = ir.sources();
         let mut asked = Vec::new();
-        let mut ranges = crate::project::tiff::set_reads(&ir, &facts)?;
+        let mut ranges = crate::project::tiff::set_reads(&ir, &super::plan::plan_set(&facts)?)?;
         ranges.sort_unstable();
         ranges.dedup();
         for (at, n) in ranges {

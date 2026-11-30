@@ -281,7 +281,7 @@ fn a_sets_planes_name_their_descriptions_in_their_files() {
     let key = "ome_set_a.ome.tif";
     let parsed = run_set(key, Vec::new());
     let set = parsed.description.get::<refkv_core::formats::tiff::description::FileSet>().unwrap();
-    let facts = refkv_core::formats::tiff::plan::plan_set(set).unwrap();
+    let facts = serde_json::to_value(refkv_core::formats::tiff::plan::plan_set(set).unwrap()).unwrap();
     let (ir, _, _, _) = parsed.into_json().unwrap();
     let (planes, unmodeled, holders) = planes_name_their_descriptions(key, &ir, &facts);
     assert!(planes >= 2 && unmodeled == 0, "{planes} planes, {unmodeled} with no grid");
