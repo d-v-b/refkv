@@ -25,6 +25,7 @@ on:
       - python/tools/**
       - python/tests/check_base_install.py
       - rust/refkv-ir/**
+      - formats/*/profile.json
       - rust/refkv-vzip/**
       - rust/refkv-phkv/**
       - rust/refkv-uri/**
@@ -140,13 +141,15 @@ jobs:
           python-version: "3.12"
       # a tag push builds at its tag (its commit may carry another, such as an -rc tag)
       - run: python python/tools/version.py write ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      # the profile registry (formats/<p>/profile.json), copied into python/ for maturin's include
+      - run: python python/tools/registry.py stage
       - uses: PyO3/maturin-action@v1
         with:
           command: sdist
           working-directory: python
           args: --out ../dist
       # the sdist builds on its own (it holds the bindings and the Rust core,
-      # ../rust/refkv-python and ../rust/refkv-ir) and runs
+      # ../rust/refkv-python and ../rust/refkv-ir, and the profile registry) and runs
       - run: python -m pip install dist/*.tar.gz
       - run: python python/tests/check_base_install.py base
       - uses: actions/upload-artifact@v4

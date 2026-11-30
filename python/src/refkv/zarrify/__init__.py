@@ -1,6 +1,6 @@
 """Zarrifying image files and stores, without copying them, in vzip archives (spec/zarrify.md).
 
-Every format (the profiles of rust/refkv-ir/profiles/; docs/zarrify/README.md lists
+Every format (the profiles of formats/*/profile.json; docs/zarrify/README.md lists
 them) goes through the IR (`refkv.ir`): the Rust core's sans-IO parser of the format, driven by
 its read planner (a file) or by the store's reads (`refkv.ir.store`; a Sentinel-2 SAFE product
 is either, a `.SAFE.zip` file or a `.SAFE` directory), projected to the convention's hierarchy

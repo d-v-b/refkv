@@ -1,6 +1,6 @@
 # The documentation site (docs-site/conf.py; `just docs`): built on every pull request and push to
 # main, failing on any warning (a link to a heading or document that does not exist, a block with
-# no renderer). Its cross-format pages are rendered from the profile registry (rust/refkv-ir/profiles/)
+# no renderer). Its cross-format pages are rendered from the profile registry (formats/*/profile.json)
 # and each format's files as it builds (spec/tools/blocks.py).
 #
 # GitHub Pages serves the gh-pages branch (Settings → Pages → Deploy from a branch: gh-pages, /):

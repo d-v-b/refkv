@@ -1,5 +1,5 @@
 # The browser implementation: a service worker serving vzip archives, and zarrified files and
-# stores of every format of the registry (rust/refkv-ir/profiles/), as plain HTTP Zarr. Every
+# stores of every format of the registry (formats/*/profile.json), as plain HTTP Zarr. Every
 # format is zarrified by the Rust core (rust/refkv-ir) built for wasm32, which `wasm` builds
 # (not committed).
 

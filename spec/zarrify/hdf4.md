@@ -429,7 +429,7 @@ every profile's Part 2 shares is in [spec/zarrify.md, Profiles](../zarrify.md#pr
 ## 9. HDF4 profile
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/hdf4.json](../../rust/refkv-ir/profiles/hdf4.json)): bytes 0–3 of `H` are the HDF4 magic number
+[formats/hdf4/profile.json](../../formats/hdf4/profile.json)): bytes 0–3 of `H` are the HDF4 magic number
 `0E 03 13 01`.
 
 ### 9.1 Choosing the profile

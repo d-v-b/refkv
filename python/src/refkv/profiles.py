@@ -1,4 +1,4 @@
-"""The profile registry, rust/refkv-ir/profiles/<name>.json (one file per profile), as the Rust
+"""The profile registry, formats/<name>/profile.json (one file per profile), as the Rust
 core holds it (`refkv._core.registry` gives it): its entries, by name."""
 
 import json

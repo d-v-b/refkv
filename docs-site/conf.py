@@ -7,7 +7,7 @@ section's heading (spec/tools/sections.py), works on the site as it does on GitH
 each heading the anchor GitHub gives it. As Sphinx reads each document (`read`, on its `source-read` event), it:
 
 - renders the document's cross-format blocks (`<!-- profiles:<block> -->`) from the profile
-  registry (rust/refkv-ir/profiles/<name>.json) and each format's own files (spec/tools/blocks.py),
+  registry (formats/<name>/profile.json) and each format's own files (spec/tools/blocks.py),
   so that no list of formats is committed;
 - points a link to a file the site does not render (code, a schema, a directory with no README)
   at that file on GitHub, and leaves a link to a path that does not exist for MyST to report

@@ -303,8 +303,8 @@ pub const CONVENTION_KEY: &str = "refkv_zarrified";
 // The registry's entries, by name (build.rs)
 include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 
-/// The profile registry, the crate's profiles/<name>.json (spec/tools/profiles.py validates it,
-/// and writes what derives from it outside the crate): one entry per profile and dataset
+/// The profile registry, formats/<name>/profile.json beside the crates (spec/tools/profiles.py
+/// validates it): one entry per profile and dataset
 /// layout, with its `name`, convention `title`, `uuid` and `version`, `kind` ("file", "store",
 /// "both" or "layout"), `sniff` precedence, fixture `suffixes` and the rest the registry
 /// documents; by name. Parsed once.

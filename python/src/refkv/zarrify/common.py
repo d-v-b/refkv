@@ -27,7 +27,7 @@ SOURCE_NODE = "refkv_source"  # the source metadata node (spec/conventions.md §
 # The zarrification conventions (conventions §2
 # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>): one per profile, each
 # with its fixed UUID, its current version and its name in the description, from the profile
-# registry (rust/refkv-ir/profiles/, as `refkv.profiles` reads it from the core).
+# registry (formats/*/profile.json, as `refkv.profiles` reads it from the core).
 CONVENTION_KEY = "refkv_zarrified"
 PROFILES = {string(e["name"]): (string(e["uuid"]), integer(e["version"]), string(e["title"])) for e in REGISTRY}
 UUIDS = frozenset(uuid for uuid, _, _ in PROFILES.values())

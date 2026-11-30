@@ -828,7 +828,7 @@ row:
 | `manifest.safe` | SAFE profile ([§8](#8-safe-profile)) |
 
 **Zip form.** The zip form's **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/safe.json](../../rust/refkv-ir/profiles/safe.json)): bytes 0–3 of `H` are
+[formats/safe/profile.json](../../formats/safe/profile.json)): bytes 0–3 of `H` are
 `50 4B 03 04`, a ZIP local file header.
 
 The Zarr v3 profile's zip form is tested first, and takes a zip file whose first local header's

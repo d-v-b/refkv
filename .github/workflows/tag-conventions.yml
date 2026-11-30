@@ -1,6 +1,6 @@
 # Tags each convention's version after a merge to main (spec/zarrify.md, Profiles, **Conventions
 # and versions**): `zarrify-<profile>-v<N>` for every profile of the registry
-# (rust/refkv-ir/profiles/) at a version of 1 or more that has no tag yet, at the merge that set the
+# (formats/*/profile.json) at a version of 1 or more that has no tag yet, at the merge that set the
 # version (spec/tools/versions.py tag). The tags come from the registry's JSON alone, so nothing is
 # built. A tag is made once and never moved: a version's files never change. Version 0, a draft,
 # has no tag.

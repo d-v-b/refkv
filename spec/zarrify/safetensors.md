@@ -358,7 +358,7 @@ this document. What every profile's Part 2 shares is in
 
 The input is a safetensors file, which its **signature**
 ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/safetensors.json](../../rust/refkv-ir/profiles/safetensors.json), before the TIFF profile's) chose: `H` has
+[formats/safetensors/profile.json](../../formats/safetensors/profile.json), before the TIFF profile's) chose: `H` has
 at least 10 bytes; the `u64` at byte 0, little-endian, is at least 2 and at most 100000000; byte 8
 is `{` (0x7B); and byte 9 is `"`, `}`, or a space, tab, line feed or carriage return. (Its
 precedence is before TIFF's because a header of 2771273 bytes starts with `II*\0`, TIFF's

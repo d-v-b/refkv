@@ -35,9 +35,10 @@ version-write:
 build *args:
     python3 tools/version.py run -- uvx maturin build --release --out {{quote(out)}} {{args}}
 
-# Build the sdist into dist/ (it holds the bindings and the core, and builds on its own)
+# Build the sdist into dist/ (it holds the bindings, the core and the profile registry, staged by
+# tools/registry.py, and builds on its own)
 sdist:
-    python3 tools/version.py run -- uvx maturin sdist --out {{quote(out)}}
+    python3 tools/registry.py run -- python3 tools/version.py run -- uvx maturin sdist --out {{quote(out)}}
 
 # Check an install of refkv without the test environment: pass the Python of an environment
 # where only `pip install python/` (or `pip install 'python/[zarr]'`, with mode=zarr) was run

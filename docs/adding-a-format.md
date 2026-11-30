@@ -388,15 +388,17 @@ yet, or that the parser describes nothing yet.
 ### 5.1 The registry
 
 Copy an existing entry, such as
-[profiles/nrrd.json](../rust/refkv-ir/profiles/nrrd.json), to
-`rust/refkv-ir/profiles/<p>.json`:
+[formats/nrrd/profile.json](../formats/nrrd/profile.json), to
+`formats/<p>/profile.json`:
 - Keep its fourteen members in `FIELDS` order (`spec/tools/profiles.py`, whose docstring says
   what each holds).
 - Give it a fresh UUID and version 0.
 - Set `reference` to `null`, since there is no frozen twin.
 
-The registry lives in the core's crate, so that the crate's package and the Python sdist carry
-it; every other reader (the spec tools, the browser code, the documentation site) reads it there.
+The registry is one file per format in the format's own directory at the repository's root, the
+home #459 gives a format's files; every reader (the core's `build.rs`, the spec tools, the browser
+code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
+time (`python/tools/registry.py`).
 Then run `just profiles`. It regenerates `python/src/refkv/zarrify/profile_classes.py` (and
 `python/pyproject.toml`'s entry points for codecs, data types and layouts, [§5.4](#54-a-new-codec-only-if-none-fits)
 and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)).

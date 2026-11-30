@@ -3,7 +3,7 @@
 //! for, writes their bytes into buffers it allocates here, and feeds them.
 //!
 //! `vz_new(format, n, size)` makes a parser of the format named by the UTF-8 `format` (a name of
-//! `Format::from_name`: the profile's in rust/refkv-ir/profiles/); `vz_step`, `vz_feed`
+//! `Format::from_name`: the profile's in formats/<name>/profile.json); `vz_step`, `vz_feed`
 //! and `vz_finish` drive it.
 
 use crate::error::Error;

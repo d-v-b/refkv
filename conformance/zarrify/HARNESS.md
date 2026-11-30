@@ -114,7 +114,7 @@ implementation that wrote it.
 ## Test inputs
 
 The synthetic files in `fixtures/`, one directory per profile of the registry
-(`rust/refkv-ir/profiles/`; a file profile's files have its suffixes, a
+(`formats/*/profile.json`; a file profile's files have its suffixes, a
 store profile's directory holds one directory per store), are good first inputs. Their names say what they
 exercise, and `unsupported_*`, `edge_reject_*` and `<profile>_reject_*`
 inputs must be rejected. `conformance/zarrify/rejects/<directory>.json` lists
@@ -174,7 +174,7 @@ with the first's:
   shipped before these formats moved to the IR). What they share with the shipped code
   still is the shipped code, through `refkv_reference/legacy.py`, and their own modules
   changed only in their import paths and as the paragraphs below say. It has no other profile: it rejects any other file. A profile added since
-  (its registry entry's `reference` is null, rust/refkv-ir/profiles/) was
+  (its registry entry's `reference` is null, formats/*/profile.json) was
   never implemented outside the core, so it has no reference: its inputs
   (`no-ref` in the corpus) compare `py` with `web` alone. So do the fixtures whose
   layout or verdict a profile changed after the freeze ([`revised/`](revised/README.md)), the stores

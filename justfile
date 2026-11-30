@@ -103,7 +103,7 @@ outputs-update: ir-build
     uv run python conformance/outputs/digest.py --update
 
 # Check that every section reference ("§n") is a link to a heading that exists, and test the check;
-# that what derives from the profile registry (rust/refkv-ir/profiles/) is current; and that each
+# that what derives from the profile registry (formats/*/profile.json) is current; and that each
 # format document's changelog is in spec/zarrify.md's form, and, with a base (`just sections
 # origin/main`), records every change to the document since it (spec/tools/changelog.py); and that
 # every proposal in design/proposals/ has a dated status line (spec/tools/proposals.py)
@@ -156,7 +156,7 @@ docs:
 docs-serve: docs
     uv run python -m http.server -d docs-site/_build 8000
 
-# Regenerate what derives from the profile registry, rust/refkv-ir/profiles/<name>.json (the one
+# Regenerate what derives from the profile registry, formats/<name>/profile.json (the one
 # place a profile's identity is written, one file per profile): the Python package's profile
 # classes, and its entry points. The documents' cross-format blocks are rendered by `just docs`
 profiles:

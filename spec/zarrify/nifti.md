@@ -487,7 +487,7 @@ The NIfTI profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-nifti-profile)
 
 The input is a NIfTI-1 or NIfTI-2 single file (`.nii`), which its **signature**
 ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/nifti.json](../../rust/refkv-ir/profiles/nifti.json)) chose: bytes 0–3 of `H` are the 32-bit integer 348 in either byte order
+[formats/nifti/profile.json](../../formats/nifti/profile.json)) chose: bytes 0–3 of `H` are the 32-bit integer 348 in either byte order
 and bytes 344–347 are `6E 2B 31 00` (`n+1`), NIfTI-1; or bytes 0–3 are the 32-bit integer 540
 in either byte order and bytes 4–11 are `6E 2B 32 00 0D 0A 1A 0A` (`n+2`), NIfTI-2. Its header is the first `L` bytes of the file
 ([the convention §2](#2-the-header)); a file

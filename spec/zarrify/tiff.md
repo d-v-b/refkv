@@ -753,7 +753,7 @@ The TIFF profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-tiff-profile) o
 ## 7. TIFF profile
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/tiff.json](../../rust/refkv-ir/profiles/tiff.json)): bytes 0–3 of `H` are `49 49 2A 00`,
+[formats/tiff/profile.json](../../formats/tiff/profile.json)): bytes 0–3 of `H` are `49 49 2A 00`,
 `4D 4D 00 2A`, `49 49 2B 00` or `4D 4D 00 2B`. A file this signature chose is read by the NDPI
 profile instead when it passes that profile's detection test ([ndpi.md §7](ndpi.md#7-ndpi-profile)), and by the
 QPTIFF profile when it passes that one's ([qptiff.md §7](qptiff.md#7-qptiff-profile)); a VSI file, whose signature

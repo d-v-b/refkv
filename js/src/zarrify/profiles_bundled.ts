@@ -1,5 +1,5 @@
 // `#profiles` in a bundle (package.json "imports"): the registry's entries, by name, which
-// build.mjs inlines as `__REFKV_PROFILES__` from rust/refkv-ir/profiles/<name>.json.
+// build.mjs inlines as `__REFKV_PROFILES__` from formats/<name>/profile.json.
 
 import type { ProfileEntry } from "./profiles.ts";
 

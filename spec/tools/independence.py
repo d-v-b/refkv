@@ -6,7 +6,7 @@ A format's PRs edit only that format's files (d-v-b/refkv#378): a file that list
 prose or in code, is edited by every format's PRs and conflicts across them. This reports the files
 of a branch's diff since its merge base with `--base` that break this, so that independence does not
 erode one convenient edit at a time. It keeps no list of the formats: they are the registry's
-profiles (rust/refkv-ir/profiles/<name>.json), and a format's own paths are found by its name.
+profiles (formats/<name>/profile.json), and a format's own paths are found by its name.
 
 **A path belongs to a format** when the first of its components that names a profile names that
 format. A component names a profile when its stem (the text before its first `.`), split at `_` and

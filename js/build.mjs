@@ -44,11 +44,11 @@ const decoders = [
   path.join(neuroglancer, "src/sliceview/hevc/libde265.wasm"),
 ];
 fs.rmSync(dist, { recursive: true, force: true });
-// The profile registry, rust/refkv-ir/profiles/<name>.json, inlined as `#profiles`
+// The profile registry, formats/<name>/profile.json, inlined as `#profiles`
 // (src/zarrify/profiles_bundled.ts)
-const registryDir = path.join(here, "../rust/refkv-ir/profiles");
-const registry = fs.readdirSync(registryDir).filter((f) => f.endsWith(".json"))
-  .map((f) => JSON.parse(fs.readFileSync(path.join(registryDir, f), "utf8")))
+const formatsDir = path.join(here, "../formats");
+const registry = fs.readdirSync(formatsDir).map((d) => path.join(formatsDir, d, "profile.json")).filter((f) => fs.existsSync(f))
+  .map((f) => JSON.parse(fs.readFileSync(f, "utf8")))
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 // The earliest refkv release the demo's Python script needs: the latest release tag of this
 // commit (python/RELEASING.md), as a PEP 440 version, or none in a checkout without tags

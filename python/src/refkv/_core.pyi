@@ -359,7 +359,7 @@ def sniff(head: bytes) -> str | None:
     """The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its
     profile's name."""
 def registry() -> str:
-    """The profile registry (rust/refkv-ir/profiles/, as the core holds it): its entries, by
+    """The profile registry (formats/*/profile.json, as the core holds it): its entries, by
     name, as a JSON array."""
 def h5_bitshuffle_decode(chunk: bytes, elementsize: int, block_size: int, lz4: bool) -> bytes:
     """The `refkv.h5_bitshuffle` codec (spec/zarrify/hdf5.md §3.4

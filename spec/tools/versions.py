@@ -26,7 +26,7 @@ with its members in another order, or other whitespace, is equivalent under §1.
 `layout` digest. The core writes JSON one way, so only a change to that writer does this; such a
 change to a tagged convention needs the digest made canonical first, not a version raised.
 
-`tag` makes `zarrify-<p>-v<N>` for each profile of the registry (rust/refkv-ir/profiles/) at a
+`tag` makes `zarrify-<p>-v<N>` for each profile of the registry (formats/*/profile.json) at a
 version of 1 or more that has no tag yet, from the registry's JSON alone, so that a workflow tags a
 merge without building the package (.github/workflows/tag-conventions.yml). A tag is made at the
 commit that set the version: in HEAD's first-parent history of the profile's registry file, the
@@ -47,7 +47,6 @@ from pathlib import Path
 from typing import Any
 
 import profiles
-from profiles import REGISTRY_DIR as PROFILES
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFESTS = "conformance/outputs/manifests"
@@ -143,7 +142,7 @@ def problems(versions: Mapping[str, int], tagged: Callable[[str], bool],
         if names:
             shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
             out.append(f"{p}: its output changed since {t} ({shown}), and its version is still {version}: "
-                       f"raise it in rust/refkv-ir/profiles/{p}.json and record the change in "
+                       f"raise it in formats/{p}/profile.json and record the change in "
                        f"spec/zarrify/changes/{p}/")
     return out
 
@@ -197,7 +196,7 @@ def _version_at(commit: str, path: str) -> int | None:
 def _set_at(profile: str, version: int) -> str:
     if _run("rev-parse", "--is-shallow-repository") == "true":
         raise SystemExit("a shallow clone's history is cut: fetch it whole (git fetch --unshallow)")
-    path = str((PROFILES / f"{profile}.json").relative_to(ROOT))
+    path = str(profiles.entry_path(profile).relative_to(ROOT))
     commits = _run("log", "--first-parent", "--format=%H", "HEAD", "--", path).split()
     commit = set_in(((c, _version_at(c, path)) for c in commits), version)
     if commit is None:

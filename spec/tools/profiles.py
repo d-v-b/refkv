@@ -1,4 +1,4 @@
-"""The profile registry, rust/refkv-ir/profiles/<name>.json (one file per profile), and what
+"""The profile registry, formats/<name>/profile.json (one file per profile), and what
 derives from it.
 
     uv run python spec/tools/profiles.py          # write the derived files
@@ -29,8 +29,8 @@ the revision its frozen reference twin records (null: none), and the phrases the
 it by. Everything else is derived from it:
 
 - at build or load time, by each host, from the files themselves: the Rust core's
-  `build.rs` (the registry is inside the crate, so that the crate's package, and the Python
-  package's sdist that holds it, carries it), which the Python host reads
+  `build.rs` (which reads ../../formats from the crate; the Python sdist holds the registry beside
+  the crates, staged by python/tools/registry.py), which the Python host reads
   through `refkv._core.registry`; the browser code's `#profiles` (js/src/zarrify/); and the
   demo page's formats sentence, examples and credits (js/build.mjs, from each profile's
   demo/examples/<name>.html);
@@ -71,7 +71,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-REGISTRY_DIR = ROOT / "rust" / "refkv-ir" / "profiles"
+REGISTRY_DIR = ROOT / "formats"
 KINDS = ("file", "store", "both", "layout")
 STORE_RUN_FORMS = ("listed", "always", "on_demand")
 CONVENTION_KEY = "refkv_zarrified"
@@ -84,16 +84,27 @@ FIELDS = ("name", "title", "uuid", "version", "kind", "store_run", "sniff", "cho
           "reference", "source", "inputs", "for")
 
 
+def registry_files() -> list[Path]:
+    """The registry's files, formats/<name>/profile.json, by name."""
+    return sorted(REGISTRY_DIR.glob("*/profile.json"))
+
+
+def entry_path(name: str) -> Path:
+    """The registry file of the profile `name`."""
+    return REGISTRY_DIR / name / "profile.json"
+
+
 def load() -> list[dict]:
     """The registry's entries, by name, validated; an error when it has none, so that a moved
     registry is not read as an empty one."""
-    if not any(REGISTRY_DIR.glob("*.json")):
+    files = registry_files()
+    if not files:
         raise ValueError(f"no registry entry in {REGISTRY_DIR}")
     entries = []
-    for path in sorted(REGISTRY_DIR.glob("*.json")):
+    for path in files:
         e = json.loads(path.read_text(encoding="utf-8"))
-        if e.get("name") != path.stem:
-            raise ValueError(f"{path.name}: the file is not named for its profile {e.get('name')!r}")
+        if e.get("name") != path.parent.name:
+            raise ValueError(f"{path.parent.name}/{path.name}: not in its profile's directory, {e.get('name')!r}")
         entries.append(e)
     return validate(sorted(entries, key=lambda e: e["name"]))
 
@@ -232,7 +243,7 @@ def classes_module(entries: list[dict]) -> str:
     """python/src/refkv/zarrify/profile_classes.py: the classes, as code a type checker reads."""
     out = ['"""The source and store classes, one per profile of the registry (spec/zarrify.md §1.7',
            "<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):",
-           "written by spec/tools/profiles.py from rust/refkv-ir/profiles/ (`just profiles`; `just sections`",
+           "written by spec/tools/profiles.py from formats/*/profile.json (`just profiles`; `just sections`",
            'checks that it is current). Edit the registry, not this file."""',
            "",
            "from __future__ import annotations",

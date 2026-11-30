@@ -1,5 +1,5 @@
-// The profile registry, rust/refkv-ir/profiles/<name>.json (one file per profile), as `#profiles`
-// gives it: read from the core's crate in Node (profiles_node.ts) and inlined into the bundles by
+// The profile registry, formats/<name>/profile.json (one file per profile), as `#profiles`
+// gives it: read from the repository in Node (profiles_node.ts) and inlined into the bundles by
 // build.mjs (profiles_bundled.ts), so that adding a profile adds its file and edits nothing here.
 
 import { REGISTRY as ENTRIES } from "#profiles";

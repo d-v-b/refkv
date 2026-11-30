@@ -522,7 +522,7 @@ The MRC profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-mrc-profile) of 
 ### 8.1 Header
 
 The input is an MRC2014 file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/mrc.json](../../rust/refkv-ir/profiles/mrc.json))
+[formats/mrc/profile.json](../../formats/mrc/profile.json))
 chose: bytes 208–210 of `H` are `4D 41 50` (`MAP`). Its header is the first 1024 bytes of the
 file ([the convention §2](#2-the-header)); a file shorter than 1024 bytes
 is rejected. The file is **little-endian** if byte 212 (the first byte of
