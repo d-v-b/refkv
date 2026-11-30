@@ -19,7 +19,7 @@ pixels wide. refkv cuts each strip into chunks of about 1024 × 1024 pixels at
 the JPEG restart markers the scanner wrote, and makes every chunk a complete
 JPEG stream out of byte ranges of the file and the strip's shared header. The
 198 MB CMU-1.ndpi became a 5.5 MB archive in about 15 s (at spec/zarrify.md
-revision 16, before the archive kept every tag on `refkv_source`).
+revision 16).
 
 Newer NanoZoomers (such as the C13210) write JPEG XR instead, in tiles or
 single strips. Fluorescence slides hold 16-bit grayscale in those streams, though their tags
@@ -70,9 +70,9 @@ One OME-Zarr 0.5 image at the archive root, with one array per level.
   green and blue, each with the window 0 to 255. A single channel is labeled
   with the slide's fluorescence filter (`TxRed`), with its type's whole range
   as its window.
-- **Metadata:** the file's IR mirror on `refkv_source` (since revision 26):
-  every IFD, tag, high word, strip and tile, from which the file is rebuilt
-  byte for byte, shown as JSON under `refkv_source/tree`. The root holds a
+- **Metadata:** the archive references the whole file at `refkv_source/file`,
+  so every IFD, tag, high word, strip and tile the layout does not present is
+  read from the file itself. The root holds a
   fluorescence slide's filter, emission wavelength and exposure time
   (`Fluorescence`, `Wavelength`, `ExposureTime`), and nothing for a
   brightfield one of a single focal plane.
@@ -223,8 +223,7 @@ requests.
 
 `js/test/ndpi/verify.py` zarrifies the synthetic NDPI files (including
 inputs to reject) with the browser code, reads every level back through `python/src/refkv`
-and zarr-python, compares the pixels with tifffile, and rebuilds each file
-from its mirror. `compare.py` checks that the Python and browser outputs are
+and zarr-python, compares the pixels with tifffile. `compare.py` checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference's outside `refkv_source`, on
 those files and on the 3 NDPI slides of
 [corpus_tiff.txt](../../../conformance/zarrify/corpus_tiff.txt), among
