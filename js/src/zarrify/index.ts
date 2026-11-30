@@ -218,6 +218,8 @@ async function zarrifyStoreProfile(
 ): Promise<ArchiveDesc & { format: StoreProfile; summary: object }> {
   const options = { checksums };
   try {
+    // the choice is a rule of the core, which a store built by its caller has not instantiated
+    await ir();
     const chosen = chooseProfile(store);
     // the core decides the profile, the chosen one or one of its family's (Zarr v2 or OME-Zarr 0.4)
     const { profile, ...desc } = await zarrifyStoreIr(chosen, store, options);

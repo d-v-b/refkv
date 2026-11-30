@@ -324,24 +324,29 @@ ENTRY_POINTS = {
 }
 
 
+GENERATED = "# written by spec/tools/profiles.py (`just profiles`)"
+
+
 def _toml_key(name: str) -> str:
     return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
 
 
 def pyproject(text: str) -> str:
     """python/pyproject.toml's `text` with each table of ENTRY_POINTS written from its modules: the
-    lines from the table's header to the next blank line."""
+    lines after the table's header, up to a blank line, the next table or a comment of another's."""
     lines = text.split("\n")
     for group, (where, found) in ENTRY_POINTS.items():
         header = f'[project.entry-points."{group}"]'
         if header not in lines:
             raise ValueError(f"{PYPROJECT}: no table {header}")
         start = lines.index(header) + 1
-        end = lines.index("", start) if "" in lines[start:] else len(lines)
+        # the table's lines: up to a blank line, the next table, or a comment not written here
+        end = next((i for i in range(start, len(lines)) if not lines[i] or lines[i].startswith("[")
+                    or (lines[i].startswith("#") and not lines[i].startswith(GENERATED))), len(lines))
         entries = sorted(found())
         if len({n for n, _ in entries}) != len(entries):
             raise ValueError(f"{group}: two entry points share a name")
-        lines[start:end] = [f"# written by spec/tools/profiles.py (`just profiles`) from {where}: edit those, not this",
+        lines[start:end] = [f"{GENERATED} from {where}: edit those, not this",
                             *(f"{_toml_key(n)} = {json.dumps(o)}" for n, o in entries)]
     return "\n".join(lines)
 

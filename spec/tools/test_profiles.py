@@ -166,6 +166,17 @@ def test_the_entry_points_are_the_modules():
         assert written == {n for n, _ in found()} != set(), group
 
 
+def test_the_entry_points_end_where_the_table_does():
+    """A table followed by another table, or by another's comment, with no blank line between keeps
+    what follows it."""
+    text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
+    last = '"refkv.virtualizarr" = "refkv.zarrify.layouts.virtualizarr:VirtualiZarr"\n'
+    for after in ("[project.optional-dependencies]", "# the extras"):
+        tight = text.replace(f"{last}\n", f"{last}{after}\n")
+        assert tight != text
+        assert profiles.pyproject(tight) == tight
+
+
 def test_an_entry_point_table_that_is_missing_is_an_error():
     text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8").replace('[project.entry-points."zarr.codecs"]', "")
     with pytest.raises(ValueError, match="no table"):
