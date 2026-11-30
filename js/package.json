@@ -15,6 +15,10 @@
     "#profiles": {
       "node": "./src/zarrify/profiles_node.ts",
       "default": "./src/zarrify/profiles_bundled.ts"
+    },
+    "#uriwasm": {
+      "node": "./src/uri_wasm_node.ts",
+      "default": "./src/uri_wasm_bundled.ts"
     }
   },
   "license": "MIT OR Apache-2.0",

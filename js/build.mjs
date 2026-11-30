@@ -3,7 +3,8 @@
 // (refkv_embed.js, an ES module: src/embed.ts), the demo page, the map page for
 // Sentinel-2 products (map.html, with OpenLayers, and the JPEG 2000 decoder
 // and its worker), and the Rust core's wasm32 build (refkv_core.wasm, which
-// `#irwasm` fetches from beside the script; `just js::wasm` builds it).
+// `#irwasm` fetches from beside the script; `just js::wasm` builds it). refkv-uri's
+// module (refkv_uri.wasm, built with it) is inlined into each bundle as `#uriwasm`.
 //
 // The JPEG 2000, JPEG XR and HEVC decoders (jpeg2000_decoder.wasm: hayro-jpeg2000,
 // Apache-2.0 OR MIT; jpegxr.wasm: jxrlib, BSD-2-Clause; libde265.wasm: libde265,
@@ -35,6 +36,11 @@ const dist = path.join(here, format === "vzip" ? "dist" : `dist-${format}`);
 const wasm = process.env.REFKV_CORE_WASM || path.join(here, "../rust/target/web/refkv_core.wasm");
 if (!fs.existsSync(wasm)) {
   console.error(`${wasm} is missing: build it with \`just js::wasm\``);
+  process.exit(1);
+}
+const uriWasm = process.env.REFKV_URI_WASM || path.join(here, "../rust/target/web/refkv_uri.wasm");
+if (!fs.existsSync(uriWasm)) {
+  console.error(`${uriWasm} is missing: build it with \`just js::wasm\``);
   process.exit(1);
 }
 const neuroglancer = process.env.NEUROGLANCER ?? path.join(here, "../../neuroglancer");
@@ -77,6 +83,7 @@ const common = {
     __REFKV_RELEASE__: JSON.stringify(release),
     __REFKV_BUILD__: JSON.stringify(workerBuild),
     __REFKV_FORMAT__: JSON.stringify(format),
+    __REFKV_URI_WASM__: JSON.stringify(fs.readFileSync(uriWasm).toString("base64")),
   },
 };
 const build = (entry, outfile, options = {}) =>

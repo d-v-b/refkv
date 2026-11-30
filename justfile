@@ -43,6 +43,7 @@ ir-test *args: ir-rust-test ir-build
 ir-rust-test:
     cargo test --release --features zarrs,arrow --manifest-path rust/refkv-core/Cargo.toml
     cargo test --release --manifest-path rust/refkv-uri/Cargo.toml
+    cargo test --release --manifest-path rust/refkv-uri-wasm/Cargo.toml
     just python::cargo-test
 
 # Test the vzip archive writer (rust/refkv-vzip), the phkv store's reader and writers
