@@ -31,9 +31,11 @@ def is_uri_reference(ref: str) -> bool:
 
 
 def resolve(base: str, ref: str) -> str:
-    """Strict RFC 3986 §5.2.2 resolution (urllib's urljoin drops empty queries): the Rust
-    core's (rust/refkv-uri), so that every host resolves a reference alike. Raises ValueError
-    when `ref` is not a URI reference."""
+    """`ref` resolved against `base` as spec §5
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table> says (RFC 3986
+    §5.2.2, with a dot segment written with `%2E` removed too; urllib's urljoin drops empty
+    queries): the Rust core's (rust/refkv-uri), so that every host resolves a reference alike.
+    Raises ValueError when `ref` is not a URI reference or `base` not an absolute URI."""
     try:
         return cast("str", json.loads(_core.coding("resolve_reference", json.dumps({"base": base, "ref": ref}))))
     except _core.Rejected as e:
