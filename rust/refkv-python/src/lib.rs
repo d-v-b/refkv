@@ -626,7 +626,8 @@ impl PyRun {
     }
     /// The profile's description of the source (JSON), of a run that is done (`Run::description`).
     fn description(&mut self) -> PyResult<String> {
-        Ok(self.get()?.description().map_err(refused)?.to_string())
+        let (_, description) = self.get()?.parsed().map_err(refused)?;
+        description.to_text().map_err(refused)
     }
     /// The IR of a run that is done, shared with the run, which is kept.
     fn ir(&mut self) -> PyResult<PyIr> {
@@ -795,8 +796,8 @@ impl PyStoreRun {
     fn finish(&mut self, py: Python<'_>) -> PyResult<(PyIr, String, String)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
         let p = py.detach(|| r.finish()).map_err(refused)?;
-        let description = p.description.to_json().map_err(refused)?;
-        Ok((PyIr::new(p.ir), description.to_string(), p.stats.to_string()))
+        let description = p.description.to_text().map_err(refused)?;
+        Ok((PyIr::new(p.ir), description, p.stats.to_string()))
     }
     /// Finishes without an output: the IR, which the run keeps with its description and counts, so
     /// that `project(...)` gives the built-in output of it, as often as the host likes.
@@ -821,7 +822,7 @@ impl PyStoreRun {
     /// The profile's description of the input (JSON), of a run `parse` finished.
     fn description(&mut self) -> PyResult<String> {
         let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
-        Ok(p.description.to_json().map_err(refused)?.to_string())
+        p.description.to_text().map_err(refused)
     }
     /// What makes the references to the store's objects of a run `parse` finished
     /// (`SourceEntries`): its IR and description, shared with the run.

@@ -66,6 +66,8 @@ impl Description for J {
 pub trait AnyDescription: Send + Sync + 'static {
     /// The description as JSON, as a host or a plugin sees it.
     fn to_json(&self) -> Res<J>;
+    /// `to_json`'s text, written straight from the description.
+    fn to_text(&self) -> Res<String>;
     /// [`Description::unlisted`].
     fn unlisted(&self) -> Unlisted;
     /// [`Description::named_key`].
@@ -79,6 +81,9 @@ pub trait AnyDescription: Send + Sync + 'static {
 impl<D: Description> AnyDescription for D {
     fn to_json(&self) -> Res<J> {
         serde_json::to_value(self).map_err(Error::internal)
+    }
+    fn to_text(&self) -> Res<String> {
+        serde_json::to_string(self).map_err(Error::internal)
     }
     fn unlisted(&self) -> Unlisted {
         Description::unlisted(self)
