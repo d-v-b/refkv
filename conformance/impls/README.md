@@ -13,7 +13,7 @@ The Rust one is no longer independent as a writer: its `write` command writes
 with the archive writer of [rust/refkv-vzip](../../rust/refkv-vzip), the one the
 `vzip convert` CLI uses (which writes Python's archives byte for byte), and its
 reader decodes the messages with that crate's codec. Its reader was brought to
-revisions 11 and 12 (below).
+revisions 11 and 12, and the other two readers to revision 12 (below).
 
 | dir | language | dependencies | HTTP | run |
 |---|---|---|---|---|
@@ -60,15 +60,14 @@ entries of 4 GiB or more, refuses a pinned large DEFLATE entry and a repeated
 `ETag` field, and its archives are the revision-11 writer's.
 
 **Against revision 12**, which changed how a `url` source resolves
-([spec/refkv.md §5](../../spec/refkv.md#5-source-table)), the TypeScript and
-Python readers still refuse a dot segment written with `%2E`, which now
-resolves as the plain one does. Each fails 40 more read queries (5119 of
-5173), and each writer's cross-read total falls by 80 (19812 of 19892 for
-Rust's archives, 19796 for the others'): the two readers fail 10 queries on
-each of its four read archives. All of them are queries on the read
-description's sources 25 (`data/%2E%2E/data/blob.bin`) and 26
-(`data/%2e/blob.bin`), which must now read `data/blob.bin`. The Rust reader
-was brought to revision 12 (its `remove_dot_segments` removes such a
-segment, and its resolution writes `/.` before a path that would start with
-`//` with no authority) and still passes every read query; the write,
-reject and HTTP results do not change.
+([spec/refkv.md §5](../../spec/refkv.md#5-source-table)), all three readers
+were brought to it, each from the spec's text: their `remove_dot_segments`
+removes a dot segment written with `%2E` as it does the plain one, and their
+resolution writes `/.` before a path that would start with `//` with no
+authority. They read the read description's sources 25
+(`data/%2E%2E/data/blob.bin`) and 26 (`data/%2e/blob.bin`) as
+`data/blob.bin`, and `just conformance` reports what it reported for
+revision 11: the Rust one passes every read query, and the TypeScript and
+Python ones fail the same 14 of the 5173. Their base URI is always the
+`file:` URI of a local path, so the rule that a base URI be absolute never
+applies to them.
