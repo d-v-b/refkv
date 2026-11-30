@@ -24,9 +24,51 @@ const PROFILE: &str = "grib";
 const COORD_CHUNK: u64 = 1 << 17;
 const DEGREE: &str = "ANGLEUNIT[\"degree\",0.0174532925199433]";
 
-/// A surface's value, NaN for none.
+/// A float of the description as its JSON gives it: a non-finite one is null there.
+fn read(v: f64) -> Option<f64> {
+    v.is_finite().then_some(v)
+}
+
+/// A float of the description as the projection reads it: NaN for none, and for a non-finite one,
+/// which the description's JSON gives as null.
 fn f(v: Option<f64>) -> f64 {
-    v.unwrap_or(f64::NAN)
+    v.and_then(read).unwrap_or(f64::NAN)
+}
+
+/// `f` of a value.
+fn nan(v: f64) -> f64 {
+    f(Some(v))
+}
+
+/// A field's value of its fixed surface `k`, as the description's JSON gives it (`read`).
+fn surface(x: &Field, k: usize) -> Option<f64> {
+    x.surfaces[k].1.and_then(read)
+}
+
+/// A grid's projection, each of its floats as the projection reads it (`nan`).
+fn projection_read(p: &Projection) -> Projection {
+    match *p {
+        Projection::LatLon { lat0, lon0, dlat, dlon } => Projection::LatLon { lat0: nan(lat0), lon0: nan(lon0), dlat: nan(dlat), dlon: nan(dlon) },
+        Projection::Rotated { lat0, lon0, dlat, dlon, pole_lat, pole_lon, angle } => Projection::Rotated {
+            lat0: nan(lat0), lon0: nan(lon0), dlat: nan(dlat), dlon: nan(dlon), pole_lat: nan(pole_lat), pole_lon: nan(pole_lon), angle: nan(angle),
+        },
+        Projection::Gaussian { lon0, dlon, rows } => Projection::Gaussian { lon0: nan(lon0), dlon: nan(dlon), rows },
+        Projection::Lambert { lat0, lon0, lad, lov, dx, dy, latin1, latin2, south } => Projection::Lambert {
+            lat0: nan(lat0), lon0: nan(lon0), lad: nan(lad), lov: nan(lov), dx: nan(dx), dy: nan(dy), latin1: nan(latin1), latin2: nan(latin2), south,
+        },
+        Projection::Polar { lat0, lon0, lad, lov, dx, dy, south } => Projection::Polar {
+            lat0: nan(lat0), lon0: nan(lon0), lad: nan(lad), lov: nan(lov), dx: nan(dx), dy: nan(dy), south,
+        },
+        Projection::Mercator { lat0, lon0, lad, dx, dy } => Projection::Mercator { lat0: nan(lat0), lon0: nan(lon0), lad: nan(lad), dx: nan(dx), dy: nan(dy) },
+        Projection::Reduced { rows, lon0, ref counts } => {
+            let rows = match rows {
+                ReducedRows::Regular { lat0, dlat } => ReducedRows::Regular { lat0: nan(lat0), dlat: nan(dlat) },
+                rows => rows,
+            };
+            Projection::Reduced { rows, lon0: nan(lon0), counts: counts.clone() }
+        }
+        Projection::Unstructured { grid, reference, uuid } => Projection::Unstructured { grid, reference, uuid },
+    }
 }
 
 /// A level value as an ordered key (its bits, NaN-free values compare as numbers).
@@ -77,9 +119,12 @@ struct Variable<'a> {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing>), from a
 /// grid's description: its Earth and projection.
 fn wkt2(g: &Grid) -> Option<String> {
+    // a non-finite value, null in the description's JSON, gives no ellipsoid
     let ellipsoid = match g.earth? {
-        Earth::Sphere(r) => format!("ELLIPSOID[\"sphere\",{r},0,LENGTHUNIT[\"metre\",1]]"),
-        Earth::Ellipsoid { a, inverse_flattening } => format!("ELLIPSOID[\"ellipsoid\",{a},{inverse_flattening},LENGTHUNIT[\"metre\",1]]"),
+        Earth::Sphere(r) => format!("ELLIPSOID[\"sphere\",{},0,LENGTHUNIT[\"metre\",1]]", read(r)?),
+        Earth::Ellipsoid { a, inverse_flattening } => {
+            format!("ELLIPSOID[\"ellipsoid\",{},{},LENGTHUNIT[\"metre\",1]]", read(a)?, read(inverse_flattening)?)
+        }
     };
     let geog = format!("DATUM[\"GRIB\",{ellipsoid}],PRIMEM[\"Greenwich\",0,{DEGREE}]");
     let par = |name: &str, v: f64, id: u32| format!("PARAMETER[\"{name}\",{v},{DEGREE},ID[\"EPSG\",{id}]]");
@@ -91,7 +136,7 @@ fn wkt2(g: &Grid) -> Option<String> {
         )
     };
     let ellipsoidal = format!("CS[ellipsoidal,2],AXIS[\"latitude\",north,ORDER[1],{DEGREE}],AXIS[\"longitude\",east,ORDER[2],{DEGREE}]");
-    Some(match *g.projection.as_ref()? {
+    Some(match projection_read(g.projection.as_ref()?) {
         Projection::LatLon { .. } | Projection::Gaussian { .. } | Projection::Reduced { .. } => format!("GEOGCRS[\"GRIB\",{geog},{ellipsoidal}]"),
         Projection::Rotated { pole_lat, pole_lon, angle, .. } => {
             let par = |name: &str, v: f64| format!("PARAMETER[\"{name} (GRIB convention)\",{v},{DEGREE}]");
@@ -156,11 +201,12 @@ fn radians(d: f64) -> f64 {
 
 /// An Earth's semi-major axis and eccentricity.
 fn axis_and_eccentricity(earth: Option<&Earth>) -> (f64, f64) {
+    // each value as the description's JSON gives it (`read`): a sphere of a non-finite radius,
+    // like no Earth the profile models, has no axis
     let (a, inverse_flattening) = match earth {
-        Some(&Earth::Sphere(radius)) => return (radius, 0.0),
-        Some(&Earth::Ellipsoid { a, inverse_flattening }) => (a, inverse_flattening),
-        // no Earth the profile models: no axis
-        None => (f64::NAN, f64::NAN),
+        Some(&Earth::Sphere(radius)) if radius.is_finite() => return (radius, 0.0),
+        Some(&Earth::Ellipsoid { a, inverse_flattening }) => (nan(a), nan(inverse_flattening)),
+        Some(&Earth::Sphere(_)) | None => (f64::NAN, f64::NAN),
     };
     let fl = 1.0 / inverse_flattening;
     (a, libm::sqrt(fl * (2.0 - fl)))
@@ -259,7 +305,7 @@ fn axes(g: &Grid) -> (Vec<Dimension>, Option<J>) {
         regular(("y", y0, dy, "m", "projection_y_coordinate"), ("x", x0, dx, "m", "projection_x_coordinate"))
     };
     let earth = g.earth.as_ref();
-    match g.projection {
+    match g.projection.as_ref().map(projection_read) {
         Some(Projection::LatLon { lat0, lon0, dlat, dlon }) => regular(
             ("latitude", lat0, dlat, "degrees_north", "latitude"),
             ("longitude", lon0, dlon, "degrees_east", "longitude"),
@@ -437,7 +483,10 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
         let g = d.grid(gkey).ok_or_else(|| Error::internal("a field's grid is not described"))?;
         let (dimensions, transform) = axes(g);
         let positions = match &g.projection {
-            Some(Projection::Reduced { rows, lon0, counts }) => Some(reduced_positions(rows, *lon0, counts)),
+            Some(p @ Projection::Reduced { .. }) => match projection_read(p) {
+                Projection::Reduced { rows, lon0, counts } => Some(reduced_positions(&rows, lon0, &counts)),
+                _ => None,
+            },
             _ => None,
         };
 
@@ -445,7 +494,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
         let mut order: Vec<String> = Vec::new();
         let mut by: BTreeMap<String, Vec<&Field>> = BTreeMap::new();
         for x in &in_grid {
-            let has = |k: usize| x.surfaces[k].1.is_some();
+            let has = |k: usize| surface(x, k).is_some();
             let id = format!("{}:{}{}", x.identity, has(0) as u8, has(1) as u8);
             if !by.contains_key(&id) {
                 order.push(id.clone());
@@ -502,7 +551,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
                 k += 1;
             }
             taken.insert(name.clone());
-            let level = x.surfaces[0].1.is_some().then_some(lname);
+            let level = surface(x, 0).is_some().then_some(lname);
             let member = x.member.is_some();
             variables.push(Variable { fields: fs, name, level, member });
         }
