@@ -42,6 +42,11 @@ def test_the_registry_is_validated():
                          ({"sniff": None, "chosen_by": "ndpi"}, "not a profile with a signature"),
                          ({"sniff": None, "chosen_by": "zarr2"}, "not a profile with a signature"),
                          ({"media": "image"}, "media"),
+                         ({"kind": "store", "suffixes": [], "sniff": None, "store_run": {"form": "listed"}},
+                          "a listed store run"),
+                         ({"kind": "store", "suffixes": [], "sniff": None,
+                           "store_run": {"form": "listed", "root_keys": {"precedence": 1, "names": ["a", "a"]}}},
+                          "no key twice"),
                          ({"store_run": {"form": "sometimes"}}, "must be null"),
                          ({"store_run": {"form": "listed"}}, "a listed store run"),
                          ({"kind": "store", "suffixes": [], "sniff": None,
@@ -66,6 +71,14 @@ def test_a_store_profile_is_chosen_by_one_with_root_keys():
         profiles.validate(entries)
     ome["chosen_by"] = "tiff"
     with pytest.raises(ValueError, match="with root keys"):
+        profiles.validate(entries)
+
+
+def test_two_store_profiles_never_name_one_root_key():
+    entries = profiles.load()
+    n5 = next(e for e in entries if e["name"] == "n5")
+    n5["store_run"]["root_keys"]["names"] = [".zgroup"]
+    with pytest.raises(ValueError, match="name one key"):
         profiles.validate(entries)
 
 

@@ -477,7 +477,8 @@ profile whose file may name no sibling reads it **on demand**: its file parser r
 file that names none keeps its file run's output.
 
 Either form, and a store input ([§5.6](#56-a-store-input)), is a member of the registry entry,
-`store_run`, which the hosts read: `{"form": "listed"}` for a store a listing finds, and for a file read as a
+`store_run`, which the hosts read: `{"form": "listed", "root_keys": ...}` for a store a listing finds
+([§5.6](#56-a-store-input)), and for a file read as a
 store `{"form": "always" or "on_demand", "named": ..., "section": ...}`, where `named` is the named file as a
 rejection names it and `section` is the anchor of the section of the profile's document that specifies it.
 The documentation site lists it in the table of [zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores). Then

@@ -23,7 +23,8 @@ profiles' (`sniff`, lower first, ties by name; null for none), for a profile tha
 signature nor its root keys choose the profile whose reading chooses it, its family's
 (`chosen_by`: the TIFF profile's chooses NDPI and QPTIFF, the HDF5 profile's IMS and H5J, and the
 Zarr v2 profile's OME-Zarr), the kind of coded streams its arrays hold, which the `refkv.stream`
-codec decodes (`media`: "audio", "video", or null for none), the suffixes of its fixture files,
+codec decodes (`media`: "audio" for a profile of audio streams alone, "video" for one whose
+streams include video, or null for none), the suffixes of its fixture files,
 the revision its frozen reference twin records (null: none), and the phrases the indexes describe
 it by. Everything else is derived from it:
 
@@ -103,22 +104,27 @@ def validate(entries: list[dict]) -> list[dict]:
             raise ValueError(f"{e['name']}: kind {e['kind']!r} is not one of {KINDS}")
         if e["sniff"] is not None and (type(e["sniff"]) is not int or e["kind"] not in ("file", "both")):
             raise ValueError(f"{e['name']}: only a file profile has a signature, whose precedence is an integer")
+        validate_store_run(e)
         if (e["chosen_by"] is None) != (e["kind"] == "layout" or e["sniff"] is not None or chosen_by_keys(e)):
             raise ValueError(f"{e['name']}: a profile with no signature and no root keys names the profile that "
                              "chooses it, and no other profile does")
-        if e["media"] not in MEDIA:
-            raise ValueError(f"{e['name']}: media {e['media']!r} is not one of {MEDIA}")
+        if e["media"] not in MEDIA or (e["media"] is not None and e["kind"] == "layout"):
+            raise ValueError(f"{e['name']}: media {e['media']!r} is not one of {MEDIA}, or is a layout's")
         if bool(e["suffixes"]) != (e["kind"] in ("file", "both")):
             raise ValueError(f"{e['name']}: a file input has suffixes, a store or layout none")
         if not UUID.fullmatch(e["uuid"]):
             raise ValueError(f"{e['name']}: {e['uuid']!r} is not a UUID")
-        validate_store_run(e)
     precedences = [keys["precedence"] for _, keys in root_keys(entries)]
     if len(set(precedences)) != len(precedences):
         raise ValueError("two store profiles' root_keys share a precedence")
-    # a file profile is chosen by one with a signature, a store profile by one with root keys
-    choosers = {"file": {e["name"] for e in entries if e["sniff"] is not None},
-                "store": {e["name"] for e in entries if chosen_by_keys(e)}}
+    named = [k for _, keys in root_keys(entries) for k in keys.get("names", [])]
+    if len(set(named)) != len(named):
+        raise ValueError("two store profiles' root_keys name one key")
+    # a file profile is chosen by one with a signature, a store profile by one with root keys, and a
+    # profile of both by either
+    signed = {e["name"] for e in entries if e["sniff"] is not None}
+    keyed = {e["name"] for e in entries if chosen_by_keys(e)}
+    choosers = {"file": signed, "store": keyed, "both": signed | keyed}
     for e in entries:
         if e["chosen_by"] is not None and e["chosen_by"] not in choosers.get(e["kind"], set()):
             raise ValueError(f"{e['name']}: chosen by {e['chosen_by']!r}, which is not a profile with a signature "
@@ -156,9 +162,10 @@ def validate_root_keys(name: str, keys: object) -> None:
             or set(keys) not in ({"precedence", "names"}, {"precedence", "suffix"})):
         raise ValueError(f"{name}: root_keys has an integer `precedence`, and `names` or `suffix`")
     names = keys["names"] if "names" in keys else [keys["suffix"]]
-    if (not isinstance(names, list) or not names
-            or any(not isinstance(k, str) or not k or ("names" in keys and "/" in k) for k in names)):
-        raise ValueError(f"{name}: root_keys names keys at the root (no `/`), or a suffix, never empty")
+    if (not isinstance(names, list) or not names or len(set(map(str, names))) != len(names)
+            or any(not isinstance(k, str) or not k.strip() or ("names" in keys and "/" in k) for k in names)):
+        raise ValueError(f"{name}: root_keys names keys at the root (no `/`), or a suffix, never empty, "
+                         "and no key twice")
 
 
 def chosen_by_keys(e: dict) -> bool:

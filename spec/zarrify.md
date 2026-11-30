@@ -205,7 +205,8 @@ file gzipped whole: `H` is then what those bytes inflate to, at most its first 5
 same order. Any other file that no signature matches is rejected.
 A profile whose `sniff` is null has no signature: the reading of another profile, its registry
 entry's `chosen_by`, chooses it (the TIFF profile's chooses NDPI and QPTIFF, the HDF5 profile's
-IMS). The precedences, rendered from the registry, by
+IMS and H5J). A store profile is chosen the same way when no root keys choose it: the Zarr v2
+profile's run chooses OME-Zarr ([§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
 profile name:
 
 <!-- profiles:sniff-table -->

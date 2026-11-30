@@ -34,7 +34,8 @@ export interface ProfileEntry {
   /** The profile whose reading chooses a profile that no signature or root keys choose, its
    * family's (the TIFF profile's chooses NDPI and QPTIFF, the Zarr v2 profile's OME-Zarr), or null. */
   chosen_by: Profile | null;
-  /** The coded streams the profile's arrays hold, which the refkv.stream codec decodes, or null. */
+  /** The coded streams the profile's arrays hold, which the refkv.stream codec decodes: audio for a
+   * profile of audio streams alone, video for one whose streams include video; or null. */
   media: "audio" | "video" | null;
   suffixes: string[];
   reference: number | null;
