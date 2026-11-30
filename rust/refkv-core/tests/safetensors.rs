@@ -3,8 +3,8 @@
 
 mod common;
 
-use refkv_core::safetensors::plan::{plan, plan_store};
-use refkv_core::safetensors::Safetensors;
+use refkv_core::formats::safetensors::plan::{plan, plan_store};
+use refkv_core::formats::safetensors::Safetensors;
 
 #[test]
 fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
@@ -84,7 +84,7 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
 /// or not, its tensors keyed by its own `header`; a shard whose header fails a check has none.
 #[test]
 fn a_stores_description_names_each_shards_stored_arrays() {
-    use refkv_core::store::{run_store, StoreFormat};
+    use refkv_core::run::store::{run_store, StoreFormat};
     let (mut presented, mut unpresented, mut none) = (0, 0, 0);
     for store in ["st_store_model", "st_store_mixed"] {
         let files = common::walk(&common::fixtures().join("safetensors").join(store));

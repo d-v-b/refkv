@@ -24,14 +24,14 @@ mod tiled;
 pub(crate) use tiled::MAX_NAME;
 mod window;
 
-// Every profile's projection (src/project/<profile>.rs), by the registry (formats/<name>/profile.json; build.rs)
+// Every profile's projection (src/formats/<m>/project.rs), by the registry (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/projections.rs"));
 
-use crate::fed::uint;
+use crate::infra::fed::uint;
 use crate::ir::Ir;
 use crate::out::{Chunking, Out};
-use crate::record::{Header, Num, width};
-use crate::text::text_json;
+use crate::infra::record::{Header, Num, width};
+use crate::infra::text::text_json;
 use crate::run::Format;
 use serde_json::{Map, Value as J};
 use std::fmt::Write;
@@ -67,7 +67,7 @@ pub fn reads(format: Format, ir: &Ir, description: &J, chunking: &Chunking) -> c
 pub fn ome_image_reads(profile: &str, ir: &Ir, description: &J) -> crate::error::Res<Vec<(u64, u64)>> {
     match profile {
         "qptiff" => qptiff::reads(ir, description),
-        "ndpi" => crate::tiff::plan::plan("ndpi", description).map(|_| Vec::new()),
+        "ndpi" => crate::formats::tiff::plan::plan("ndpi", description).map(|_| Vec::new()),
         "ims" => Ok(Vec::new()),
         _ if description.get("files").is_some() => Ok(Vec::new()),
         _ => tiff::reads(ir, description),
@@ -95,7 +95,7 @@ pub fn ome_image(profile: &str, ir: &Ir, description: &J, copied: &Copied, check
         "tiff" => tiff::project(ir, description, "", copied)?,
         other => return Err(Error::internal(format!("no OME image of a {other} input"))),
     };
-    crate::shard::apply_all(&mut out, !checksums)?;
+    crate::run::shard::apply_all(&mut out, !checksums)?;
     let mut nodes = Vec::new();
     for (key, bytes) in &out.entries {
         let Some(path) = key.strip_suffix("zarr.json").map(|p| p.trim_end_matches('/')) else { continue };
@@ -128,7 +128,7 @@ pub(crate) fn json_text(b: &[u8]) -> J {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>):
 /// their base64 encoding.
 fn base64(b: &[u8]) -> String {
-    crate::text::base64(b)
+    crate::infra::text::base64(b)
 }
 
 /// A float header value as the source metadata writes it (conventions §6

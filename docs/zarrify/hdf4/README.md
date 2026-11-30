@@ -162,6 +162,6 @@ fixture's IR partitions the file (its leaves rebuild it byte for byte,
 thousands of corrupted copies without a panic.
 
 - Convention and profile: [spec/zarrify/hdf4.md](../../../spec/zarrify/hdf4.md)
-- Rust core: [rust/refkv-core/src/hdf4/](../../../rust/refkv-core/src/hdf4/), the projection [rust/refkv-core/src/project/hdf4.rs](../../../rust/refkv-core/src/project/hdf4.rs)
+- Rust core: [rust/refkv-core/src/formats/hdf4/](../../../rust/refkv-core/src/formats/hdf4/), the projection [rust/refkv-core/src/formats/hdf4/project.rs](../../../rust/refkv-core/src/formats/hdf4/project.rs)
 - Fixtures: [fixtures/hdf4/](../../../fixtures/hdf4/)
 - Design: design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326))

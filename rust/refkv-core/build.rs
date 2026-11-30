@@ -3,10 +3,10 @@
 //! root, and at the sdist's; spec/tools/profiles.py validates it),
 //! so that adding a format adds its own files and edits no shared list:
 //!
-//! - `modules.rs`, included by lib.rs: `pub mod <m>` for every profile but a dataset layout,
-//!   from src/<m>.rs or src/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
+//! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile but a dataset
+//!   layout, from its directory's src/formats/<m>/mod.rs (`<m>` the profile's name, `-` as `_`);
 //! - `projections.rs`, included by project/mod.rs: `pub mod <m>` for every profile with a
-//!   projection module, src/project/<m>.rs;
+//!   projection module, src/formats/<m>/project.rs;
 //! - `formats.rs`, included by run.rs: `Format`, one variant per file profile (kind `file` or
 //!   `both`), each with its module's `Profile` (`crate::run::FileProfile`), and the order in
 //!   which a file's first bytes are tested (the registry's `sniff`, ties by name);
@@ -15,7 +15,8 @@
 //!   keys that choose a store's format (the registry's `store_run.root_keys`), in their precedence
 //!   order, which the hosts' `choose_profile` reads;
 //! - `registry.rs`, included by out.rs: the registry's entries, by name;
-//! - `schemas.rs`, included by rules.rs: the source models, schema/<name>.json, by name;
+//! - `schemas.rs`, included by rules.rs: the source models, src/formats/<m>/schema.json, by the
+//!   profile's name;
 //! - `rejects_<dir>.rs`, which the integration test tests/<dir>.rs includes (`-` as `_`): a
 //!   `reject!(test, "input", "message")` line per case of the repository's
 //!   conformance/zarrify/rejects/<dir>.json, the inputs in fixtures/<dir> its profile
@@ -73,17 +74,6 @@ fn lit(p: &Path) -> String {
     format!("{:?}", p.to_str().expect("a UTF-8 path"))
 }
 
-/// The `.json` files of `dir`, by name.
-fn json_files(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .collect();
-    out.sort();
-    out
-}
-
 /// `StoreFormat`, one variant per entry with a `store_run`: the names, titles and named files the hosts
 /// ask for, and the parser and projection in each profile's own modules.
 fn store_formats(all: &[Entry]) -> String {
@@ -128,7 +118,7 @@ fn store_formats(all: &[Entry]) -> String {
     }
     text.push_str("    ];\n\n    fn parser(self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn StoreParser>> {\n        match self {\n");
     for (e, _) in &runs {
-        writeln!(text, "            StoreFormat::{} => crate::{}::store_parser(ir, objects, keys, chunking),", e.variant(), e.module()).unwrap();
+        writeln!(text, "            StoreFormat::{} => crate::formats::{}::store_parser(ir, objects, keys, chunking),", e.variant(), e.module()).unwrap();
     }
     text.push_str("        }\n    }\n\n    fn project(self, ir: &Ir, description: &J, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {\n        match self {\n");
     for (e, _) in &runs {
@@ -189,9 +179,7 @@ fn main() {
     // #459's step 8), and the modules a profile adds or removes
     let formats = root.join("../../formats");
     println!("cargo::rerun-if-changed={}", formats.display());
-    for p in ["schema", "src"] {
-        println!("cargo::rerun-if-changed={p}");
-    }
+    println!("cargo::rerun-if-changed=src");
     let all = entries(&formats);
     let src = root.join("src");
 
@@ -199,12 +187,10 @@ fn main() {
     let mut projections = String::new();
     for e in all.iter().filter(|e| e.kind != "layout") {
         let m = e.module();
-        let file = [src.join(format!("{m}.rs")), src.join(&m).join("mod.rs")]
-            .into_iter()
-            .find(|p| p.is_file())
-            .unwrap_or_else(|| panic!("the profile {} has no module src/{m}.rs or src/{m}/mod.rs", e.name));
+        let file = src.join("formats").join(&m).join("mod.rs");
+        assert!(file.is_file(), "the profile {} has no module src/formats/{m}/mod.rs", e.name);
         writeln!(modules, "#[path = {}]\npub mod {m};", lit(&file)).unwrap();
-        let projection = src.join("project").join(format!("{m}.rs"));
+        let projection = src.join("formats").join(&m).join("project.rs");
         if projection.is_file() {
             writeln!(projections, "#[path = {}]\npub mod {m};", lit(&projection)).unwrap();
         }
@@ -231,7 +217,7 @@ fn main() {
     }
     formats.push_str("        }\n    }\n\n    /// The profile's half of a file run: its module's `Profile`.\n    pub fn profile(self) -> &'static dyn FileProfile {\n        match self {\n");
     for e in &files {
-        writeln!(formats, "            Format::{} => &crate::{}::Profile,", e.variant(), e.module()).unwrap();
+        writeln!(formats, "            Format::{} => &crate::formats::{}::Profile,", e.variant(), e.module()).unwrap();
     }
     formats.push_str("        }\n    }\n\n    /// Whether the format's input, a file, is zarrified by a store run rather than a file\n    /// run (a file run of it only rejects, so a host hands it to its store run): the registry's\n    /// `store_run` form \"always\".\n    pub fn store_run(self) -> bool {\n        matches!(self, ");
     let always: Vec<String> = files.iter().filter(|e| e.store_run.as_ref().is_some_and(|r| r.form == "always")).map(|e| format!("Format::{}", e.variant())).collect();
@@ -246,10 +232,14 @@ fn main() {
     }
     registry.push_str("];\n");
 
-    let schemas = json_files(&root.join("schema"));
-    let mut schema = format!("/// The source models (schema/<name>.json), by name.\nconst SCHEMAS: [(&str, &str); {}] = [\n", schemas.len());
-    for p in &schemas {
-        writeln!(schema, "    ({:?}, include_str!({})),", p.file_stem().unwrap().to_str().unwrap(), lit(p)).unwrap();
+    let schemas: Vec<(&str, PathBuf)> = all
+        .iter()
+        .map(|e| (e.name.as_str(), src.join("formats").join(e.module()).join("schema.json")))
+        .filter(|(_, p)| p.is_file())
+        .collect();
+    let mut schema = format!("/// The source models (src/formats/<m>/schema.json), by profile name.\nconst SCHEMAS: [(&str, &str); {}] = [\n", schemas.len());
+    for (name, p) in &schemas {
+        writeln!(schema, "    ({name:?}, include_str!({})),", lit(p)).unwrap();
     }
     schema.push_str("];\n");
 

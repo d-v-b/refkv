@@ -1,5 +1,5 @@
-//! The precomputed store format (src/precomputed.rs, src/project/precomputed.rs,
-//! schema/precomputed.json): every accepted fixture store is a valid store IR whose objects are its
+//! The precomputed store format (src/formats/precomputed/mod.rs, src/formats/precomputed/project.rs,
+//! src/formats/precomputed/schema.json): every accepted fixture store is a valid store IR whose objects are its
 //! listing and whose leaves rebuild its `info`, whose output references the store's objects, and
 //! whose chunk references are each a position header and one object; one test per rejected fixture, one of
 //! the scales that are not presented, and one of the shard arithmetic on BANC's numbers.
@@ -7,11 +7,11 @@
 mod common;
 
 use common::{assert_source_referenced, assert_store_rebuilt, drive, kept, listing, walk};
-use refkv_core::check::check;
-use refkv_core::json;
+use refkv_core::ir::check::check;
+use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
-use refkv_core::precomputed::{read_scale, shard_box};
-use refkv_core::store::{store_output, StoreFormat};
+use refkv_core::formats::precomputed::{read_scale, shard_box};
+use refkv_core::run::store::{store_output, StoreFormat};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -22,7 +22,7 @@ fn fixtures() -> PathBuf {
 fn zarrify(files: &BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Out, refkv_core::ir::Ir)> {
     let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let mut r = refkv_core::store::StoreRun::new(StoreFormat::Precomputed, keys, 4)?;
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Precomputed, keys, 4)?;
     drive(&mut r, &bytes)?;
     let (ir, facts, stats, read) = r.finish()?;
     Ok((store_output(StoreFormat::Precomputed, &ir, &facts, stats, &read, "https://example.org/v/", false)?, ir))

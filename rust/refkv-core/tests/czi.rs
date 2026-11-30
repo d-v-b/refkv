@@ -1,10 +1,10 @@
-//! The CZI parser (src/czi.rs; spec/zarrify/czi.md): one test per rejected fixture, and a
+//! The CZI parser (src/formats/czi/mod.rs; spec/zarrify/czi.md): one test per rejected fixture, and a
 //! segment id read as its 16 bytes.
 
 mod common;
 
 use common::fixtures;
-use refkv_core::czi::Czi;
+use refkv_core::formats::czi::Czi;
 use refkv_core::parse_bytes;
 
 // one test per case of conformance/zarrify/rejects/czi.json (build.rs), each the message its check
@@ -14,7 +14,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let data = std::fs::read(fixtures().join(concat!("czi/", $input))).unwrap();
-            match parse_bytes::<Czi>(&data).and_then(|(_, d)| refkv_core::czi::plan::plan(&d)) {
+            match parse_bytes::<Czi>(&data).and_then(|(_, d)| refkv_core::formats::czi::plan::plan(&d)) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
             }
@@ -40,14 +40,14 @@ fn a_segment_id_with_bytes_after_its_nul_is_not_the_id() {
 /// The IR, the description and refkv's plan of the input `key` of fixtures/czi (`described`).
 fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value)> {
     let (ir, description) = described(key)?;
-    let plan = refkv_core::czi::plan::plan(&description)?;
+    let plan = refkv_core::formats::czi::plan::plan(&description)?;
     Ok((ir, description, plan))
 }
 
 /// The IR and the description of the input `key` of fixtures/czi: a file's by its parser, and, of
 /// a file that names siblings, a store run's, which finds its parts in the directory.
 fn described(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value)> {
-    use refkv_core::store::{StoreFormat, StoreRun};
+    use refkv_core::run::store::{StoreFormat, StoreRun};
     let dir = fixtures().join("czi");
     let data = std::fs::read(dir.join(key)).unwrap();
     match parse_bytes::<Czi>(&data) {

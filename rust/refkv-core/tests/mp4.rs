@@ -1,9 +1,9 @@
-//! The MP4 parser (src/mp4.rs; spec/zarrify/mp4.md): one test per rejected fixture.
+//! The MP4 parser (src/formats/mp4/mod.rs; spec/zarrify/mp4.md): one test per rejected fixture.
 
 mod common;
 
 use refkv_core::error::Error;
-use refkv_core::mp4::Mp4;
+use refkv_core::formats::mp4::Mp4;
 
 // one test per rejected fixture, each the message its check gives
 // one test per case of conformance/zarrify/rejects/mp4.json (build.rs), each the message its check gives
@@ -138,7 +138,7 @@ fn a_motion_jpeg_track_reads_its_first_sample_s_frame_header() {
         let media = mdat as u64 + GROWN as u64..moov as u64 + GROWN as u64;
         let mut parser = Mp4::new(data.len() as u64);
         let mut reads = Vec::new();
-        while let refkv_core::step::Step::Read(ranges) = parser.step().unwrap() {
+        while let refkv_core::run::step::Step::Read(ranges) = parser.step().unwrap() {
             for (o, n) in ranges {
                 if media.contains(&o) && n != 16 {
                     reads.push(n);
@@ -193,7 +193,7 @@ fn a_fragment_takes_one_read() {
     }
     let mut parser = Mp4::new(data.len() as u64);
     let mut reads = 0;
-    while let refkv_core::step::Step::Read(ranges) = parser.step().unwrap() {
+    while let refkv_core::run::step::Step::Read(ranges) = parser.step().unwrap() {
         for (o, n) in ranges {
             reads += 1;
             parser.feed(o, data[o as usize..(o + n) as usize].to_vec());

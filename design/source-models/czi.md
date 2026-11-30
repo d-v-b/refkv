@@ -2,7 +2,7 @@
 
 The elements of a CZI source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/czi.json`.
+`rust/refkv-core/src/formats/czi/schema.json`.
 
 Nothing is left out, deleted and unreferenced segments, spare bytes and dead space included.
 

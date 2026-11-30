@@ -1,16 +1,16 @@
-//! How a store format holds a document in its IR (src/json.rs `hold`, which the N5 and Zarr v2
+//! How a store format holds a document in its IR (src/infra/json.rs `hold`, which the N5 and Zarr v2
 //! formats share): a value per top-level member, named apart from the gaps and from the name of a
 //! document held whole; a document of more than `MAX_MEMBERS` members is one value `json`.
 
 use refkv_core::ir::{Ir, VALUE, GAP};
-use refkv_core::json::{hold, parse, MAX_MEMBERS};
+use refkv_core::infra::json::{hold, parse, MAX_MEMBERS};
 
 /// The children of the one object of a store IR holding `doc`: (name, name index, kind).
 fn held(doc: &str) -> Vec<(String, u64, u8)> {
     let mut ir = Ir::new_store();
     let objects = ir.listing(&[("d".to_string(), doc.len() as u64)]).unwrap();
     hold(&mut ir, objects[0], doc.len() as u64, &parse(doc.as_bytes()).unwrap().members).unwrap();
-    refkv_core::check::finish(&mut ir).unwrap();
+    refkv_core::ir::check::finish(&mut ir).unwrap();
     (0..ir.len() as u32).filter(|&i| ir.parent[i as usize] == objects[0])
         .map(|i| (ir.names.get(ir.name[i as usize]).to_string(), ir.nidx[i as usize], ir.kind[i as usize])).collect()
 }

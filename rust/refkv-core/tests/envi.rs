@@ -1,4 +1,4 @@
-//! The ENVI parser (src/envi.rs; spec/zarrify/envi.md): every input it accepts is a valid store
+//! The ENVI parser (src/formats/envi/mod.rs; spec/zarrify/envi.md): every input it accepts is a valid store
 //! IR whose objects (the header file, held, and the data file, described in place) rebuild from
 //! their leaves, and whose output references the source's bytes; its array is laid out as the
 //! convention says (the values are checked against NumPy and GDAL by
@@ -10,10 +10,10 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::ir::{Ir, OBJECT};
 use refkv_core::out::{Out, Part};
-use refkv_core::store::{StoreFormat, StoreRun};
+use refkv_core::run::store::{StoreFormat, StoreRun};
 use serde_json::{json, Value as J};
 
 /// A run's output, its IR, and the files it made objects, by key.
@@ -41,7 +41,7 @@ fn run_with_facts(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> refkv_core
         }
     }
     let (ir, facts, stats, read) = run.finish()?;
-    let out = refkv_core::store::store_output(StoreFormat::Envi, &ir, &facts, stats, &read, "https://example.org/envi/", false)?;
+    let out = refkv_core::run::store::store_output(StoreFormat::Envi, &ir, &facts, stats, &read, "https://example.org/envi/", false)?;
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
     files.retain(|k, _| objects.contains(k));
     Ok(((out, ir, files), facts))

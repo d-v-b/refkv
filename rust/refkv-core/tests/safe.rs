@@ -1,4 +1,4 @@
-//! The SAFE parser in both forms (src/safe/; spec/zarrify/safe.md): every product fixture
+//! The SAFE parser in both forms (src/formats/safe/; spec/zarrify/safe.md): every product fixture
 //! it accepts is a valid IR that rebuilds its source from its leaves (a directory's held
 //! documents, a zip file byte for byte), and whose output references the source's bytes; its band
 //! files are described in place; and one test per rejected fixture (each the role the schema
@@ -10,11 +10,11 @@ use refkv_core::error::Error;
 use common::{assert_source_referenced, assert_store_rebuilt, listing, walk};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::ir::{Ir, OBJECT};
 use refkv_core::out::Out;
 use refkv_core::run::{output, run_bytes, Format};
-use refkv_core::store::{run_store, store_output, StoreFormat};
+use refkv_core::run::store::{run_store, store_output, StoreFormat};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/safe")
@@ -147,7 +147,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_safe.rs"));
 
 #[test]
 fn a_band_file_whose_main_header_passes_64_kib_is_refused_near_the_bound() {
-    use refkv_core::safe::jp2::BandReader;
+    use refkv_core::formats::safe::jp2::BandReader;
     // a JP2 signature and file type, then a codestream whose main header after SIZ is COD, QCD
     // and COM segments, 4 MiB in all, then an SOT: refused once the walk passes 64 KiB, without
     // reading on

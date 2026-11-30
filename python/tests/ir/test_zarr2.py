@@ -1,4 +1,4 @@
-"""Zarr v2 stores through the Rust IR (rust/refkv-core/src/zarr2.rs; spec/zarrify/zarr2.md) on
+"""Zarr v2 stores through the Rust IR (rust/refkv-core/src/formats/zarr2/mod.rs; spec/zarrify/zarr2.md) on
 the synthetic stores: the hierarchy outside `refkv_source` as the convention gives it, and every
 object of the listing referenced whole (under `refkv_source/objects/` when no other entry does) or
 listed as empty on `refkv_source`'s source metadata.

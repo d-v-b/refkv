@@ -10,7 +10,7 @@ use crate::error::Error;
 
 use super::{key, Copied};
 use crate::out::{grid_chunks, payload_size, Chunk, Out, Part};
-use crate::refs::Refs;
+use crate::ir::refs::Refs;
 
 /// The one chunk of an array of `shape` that a compressed stream `(start, length)` holds whole:
 /// its grid, and the chunk.

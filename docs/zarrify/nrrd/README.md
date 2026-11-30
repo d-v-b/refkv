@@ -109,4 +109,4 @@ compares the values, the axes, the scales and every header field with pynrrd's r
 `rust/refkv-core/tests/nrrd.rs` checks the layout and each rejection.
 
 - Profile: [spec/zarrify/nrrd.md](../../../spec/zarrify/nrrd.md#part-2-the-profile)
-- Core: [rust/refkv-core/src/nrrd.rs](../../../rust/refkv-core/src/nrrd.rs)
+- Core: [rust/refkv-core/src/formats/nrrd/mod.rs](../../../rust/refkv-core/src/formats/nrrd/mod.rs)

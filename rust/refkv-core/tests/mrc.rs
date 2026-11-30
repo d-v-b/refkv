@@ -1,9 +1,9 @@
-//! The MRC parser (src/mrc.rs; spec/zarrify/mrc.md): one test per rejected fixture, and the
+//! The MRC parser (src/formats/mrc/mod.rs; spec/zarrify/mrc.md): one test per rejected fixture, and the
 //! accepted fixtures' descriptions against their stored arrays' descriptions.
 
 mod common;
 
-use refkv_core::mrc::Mrc;
+use refkv_core::formats::mrc::Mrc;
 
 // one test per rejected fixture, each the message its check gives
 // one test per case of conformance/zarrify/rejects/mrc.json (build.rs), each the message its check gives

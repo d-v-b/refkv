@@ -554,7 +554,7 @@ The input is rejected when a rule of [§1.4](../zarrify.md#14-store-inputs)–[�
 and when the convention gives it no layout: wherever it says that the input is rejected, or that
 something MUST hold and it does not. A node below the root that fails its rules is left out
 instead ([the convention §3.3](#33-nodes-that-are-not-presented)). The rejection messages of the
-roles are the source model's, [schema/zarr3.json](../../rust/refkv-core/schema/zarr3.json).
+roles are the source model's, [schema.json](../../rust/refkv-core/src/formats/zarr3/schema.json).
 
 ### 7.6 The description
 

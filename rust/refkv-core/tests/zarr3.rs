@@ -1,4 +1,4 @@
-//! The Zarr v3 store format (src/zarr3.rs, src/project/zarr3.rs; spec/zarrify/zarr3.md), in both
+//! The Zarr v3 store format (src/formats/zarr3/mod.rs, src/formats/zarr3/project.rs; spec/zarrify/zarr3.md), in both
 //! forms: one test over the fixture stores and zip files it accepts (their hierarchies' counts,
 //! the documents it writes, the references, the IR rebuilding every document read, or the zip
 //! file byte for byte, and the output referencing the source's bytes), and one test per rejected
@@ -7,12 +7,12 @@
 mod common;
 
 use common::{assert_source_referenced, assert_store_rebuilt, listing, walk};
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::zarr3::is_chunk;
 use refkv_core::run::{output, run_bytes, Format};
-use refkv_core::store::{run_store, store_output, StoreFormat};
-use refkv_core::zarr3::is_zipped;
+use refkv_core::run::store::{run_store, store_output, StoreFormat};
+use refkv_core::formats::zarr3::is_zipped;
 use serde_json::{json, Value as J};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -153,7 +153,7 @@ fn documents_pass_through_with_the_declaration() {
     // of refkv_source, only the whole file: the zip form keeps no objects
     let size = data.len() as u64;
     assert_eq!(refs(&z).into_iter().filter(|(k, _)| k.starts_with("refkv_source/")).collect::<Vec<_>>(),
-               [(refkv_core::source::FILE, &[Part::Src(0, size)][..])]);
+               [(refkv_core::run::source::FILE, &[Part::Src(0, size)][..])]);
     // the rectilinear grid's chunks, and not the one beyond it
     let rect = refs(&run("zarr3_rectilinear").unwrap()).keys().map(|k| k.to_string()).collect::<Vec<_>>();
     assert!(rect.contains(&"r/c/2/1".into()) && rect.contains(&"refkv_source/objects/r/c/3/0".into()), "{rect:?}");

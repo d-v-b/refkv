@@ -5,7 +5,7 @@
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::run::{run_bytes, Format};
 use std::path::Path;
 
@@ -45,7 +45,7 @@ fn accepted_fixtures_are_valid_irs_that_rebuild() {
             let data = std::fs::read(&path).unwrap();
             // a LAS X document, read as a store run, or a file of a project the profile rejects:
             // tests/lif.rs drives them with their files
-            if refkv_core::xlef::detect(&data[..data.len().min(552)]) || path.to_string_lossy().contains("_edge_reject_") {
+            if refkv_core::formats::lif::xlef::detect(&data[..data.len().min(552)]) || path.to_string_lossy().contains("_edge_reject_") {
                 continue;
             }
             match run_bytes(f, &data) {

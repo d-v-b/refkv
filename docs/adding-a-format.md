@@ -262,7 +262,7 @@ and [§5](../spec/conventions.md#5-units).
   `refkv_source/file`, a store's objects that no other entry references whole
   under `refkv_source/objects/`.
 - The IR's leaves must partition the source: the core checks every IR it
-  finishes (`rust/refkv-core/src/check.rs`), and
+  finishes (`rust/refkv-core/src/ir/check.rs`), and
   `rust/refkv-core/tests/partition.rs` rebuilds every fixture from its IR's
   leaves, byte for byte. A parser that leaves bytes out (a gap, padding)
   fails them.
@@ -297,7 +297,7 @@ and [§5](../spec/conventions.md#5-units).
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../spec/zarrify.md#21-virtual-shards) and
 [TECHNIQUES §2](../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
-array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/shard.rs` does the
+array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/run/shard.rs` does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.
 
@@ -419,23 +419,24 @@ adds its own files and edits no shared list.
 
 All parsing is in `rust/refkv-core`, which runs natively for Python and the CLI
 and as wasm in the browser. `build.rs` finds the new profile through the
-registry. Add:
+registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` as `_`), holding:
 
-- `src/<m>.rs` (where `<m>` is the name with `-` as `_`):
-  - a `pub struct Profile` implementing `FileProfile` (`src/run.rs`: `detect`,
+- `mod.rs`:
+  - a `pub struct Profile` implementing `FileProfile` (`src/run/mod.rs`: `detect`,
     `parser`, `project` (from the IR, the parser's description and the run's `out::Chunking`),
     and optionally `reads`, `whole`, `summary_counts`);
   - a sans-IO parser with `new(size)`, `step`, `feed` and `finish`;
-- `src/project/<m>.rs`, the projection to the Zarr layout;
-- `src/<m>/stored.rs`, which builds the stored-array descriptions, their codec
+- `project.rs`, the projection to the Zarr layout (which `build.rs` mounts as
+  `crate::project::<m>`, beside the projections' shared helpers in `src/project/`);
+- `stored.rs`, which builds the stored-array descriptions, their codec
   chains and the chunk map from what the parser reached. The parser's `finish`
   passes them to `Ir::describe` once its IR is finished
-  ([stored-array §6](../spec/stored-array.md#6-in-the-ir)). `src/mrc/stored.rs`
+  ([stored-array §6](../spec/stored-array.md#6-in-the-ir)). `src/formats/mrc/stored.rs`
   is a small model;
-- `schema/<p>.json`, the source model's JSON Schema, and its prose in
+- `schema.json`, the source model's JSON Schema, and its prose in
   `design/source-models/<p>.md` (the format's document in `spec/zarrify/` has no
   section on the IR);
-- `tests/<m>.rs`, which includes the reject tests that `build.rs` generates
+And beside the directory, `tests/<m>.rs`, which includes the reject tests that `build.rs` generates
   from the reject table ([§6](#6-fixtures-tests-and-verification)).
 
 **Never panic.** The wasm build must reject malformed input, not abort.
@@ -475,7 +476,7 @@ each reads the registry. Python needs only the generated classes.
 A file read as a store run ([zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores), as NRRD's detached
 headers, VSI's tiles and GRIB's index files are) follows
 [zarrify §1.9](../spec/zarrify.md#19-sources-beside-the-input), and its document gives that
-section's sibling table. `refkv_core::beside::written_key` turns a written name into a key. A
+section's sibling table. `refkv_core::run::beside::written_key` turns a written name into a key. A
 profile whose file may name no sibling reads it **on demand**: its file parser returns
 `Step::Beside` on finding one, each host then starts over with a store run of the format, and a
 file that names none keeps its file run's output.
@@ -488,8 +489,8 @@ rejection names it and `section` is the anchor of the section of the profile's d
 The documentation site lists it in the table of [zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores). Then
 add two functions, which `build.rs` calls from the `StoreFormat` it generates:
 
-- `pub fn store_parser(ir, objects, keys, chunking)` in `src/<m>.rs`;
-- `pub fn store_project(ir, description, url, copied, chunking)` in `src/project/<m>.rs`.
+- `pub fn store_parser(ir, objects, keys, chunking)` in `src/formats/<m>/mod.rs`;
+- `pub fn store_project(ir, description, url, copied, chunking)` in `src/formats/<m>/project.rs`.
 
 `chunking` is the run's `out::Chunking`, how refkv's convention cuts the source: a parser or
 projection that cuts contiguous values, and so chooses the edge chunks to copy, uses its
@@ -527,7 +528,7 @@ behavior ([#136](https://github.com/d-v-b/refkv/pull/136)). FITS's
 ([#121](https://github.com/d-v-b/refkv/pull/121)) show every place a codec
 reaches:
 
-- `rust/refkv-core/src/<codec>.rs` and its `pub mod`;
+- `rust/refkv-core/src/formats/<m>/<codec>.rs` and its `pub mod` in the format's `mod.rs`;
 - the bindings in `rust/refkv-python/src/lib.rs` and
   `python/src/refkv/_core.pyi`;
 - `python/src/refkv/zarr/codecs/<codec>.py`, which registers it
@@ -577,7 +578,7 @@ safetensors ([#186](https://github.com/d-v-b/refkv/pull/186)) shows every place 
 data type reaches that zarr-python lacks:
 
 - the profile's document, which names the type, or defines it when it is refkv's own;
-- the `types` table of `rust/refkv-core/schema/<p>.json`, which the parser checks;
+- the `types` table of `rust/refkv-core/src/formats/<m>/schema.json`, which the parser checks;
 - a `ZDType` in `python/src/refkv/zarr/dtypes.py`, listed in its `DATA_TYPES`;
 - its `zarr.data_type` entry point in `python/pyproject.toml`, which `just profiles` writes from
   the class's `_zarr_v3_name`, and any library it needs in the `zarr` extra;
@@ -600,14 +601,14 @@ A store's source is a listing of objects, not one byte stream
 In the core, and in place of
 [§5.2](#52-the-rust-core)'s `FileProfile`, add:
 
-- a type implementing `StoreParser` (`rust/refkv-core/src/store.rs`: `step`, `feed`,
+- a type implementing `StoreParser` (`rust/refkv-core/src/run/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
 - `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
-  `StoreFormat` that `build.rs` generates, and `store_parser` in `src/<m>.rs`
+  `StoreFormat` that `build.rs` generates, and `store_parser` in `src/formats/<m>/mod.rs`
   ([§5.3](#53-the-hosts)). `root_keys` says which stores are its: its `precedence` among the
   store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
   `suffix`, which a key at any depth that ends in it chooses it by;
-- the projection in `src/project/<m>.rs`, with `store_project`.
+- the projection in `src/formats/<m>/project.rs`, with `store_project`.
 
 Decide what each object is in the IR
 ([design/IR.md §4](../design/IR.md#4-store-irs)): **held**, with its bytes in the IR,
@@ -621,7 +622,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:
 
 - a row in the table of root keys in
   [zarrify §1.4](../spec/zarrify.md#14-store-inputs), and the keys in the rejection message
-  `NOT_CHOSEN` (`rust/refkv-core/src/store.rs`), which changes the reject tables' entries of the
+  `NOT_CHOSEN` (`rust/refkv-core/src/run/store.rs`), which changes the reject tables' entries of the
   other store profiles;
 - the usage text: `STORES` in `python/src/refkv/zarrify/__main__.py`, and
   `rust/refkv-cli/src/main.rs`;
@@ -835,7 +836,7 @@ just typecheck
 branch changes outside your format's own paths and the few files shared on
 purpose ([spec/tools/independence.py](../spec/tools/independence.py)). A path
 is your format's when one of its components is named for it
-(`rust/refkv-core/src/<p>.rs`, `spec/zarrify/changes/<p>/`, `test_<p>_stored.py`,
+(`rust/refkv-core/src/formats/<p>/`, `spec/zarrify/changes/<p>/`, `test_<p>_stored.py`,
 `fixtures/<p>_series/`). Your format is the one your commits' scopes name
 (`feat(<p>): ...`). The report is a warning: it never fails preflight or CI,
 where it shows as annotations on the PR's diff. For each file it lists,

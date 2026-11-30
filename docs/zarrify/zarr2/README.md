@@ -198,8 +198,8 @@ those stores and on the 6 OpenOrganelle stores of
 [corpus_zarr2.txt](../../../conformance/zarrify/corpus_zarr2.txt).
 
 - Profile: [spec/zarrify/zarr2.md](../../../spec/zarrify/zarr2.md#part-2-the-profile)
-- Rust core: [rust/refkv-core/src/zarr2.rs](../../../rust/refkv-core/src/zarr2.rs) (the parser) and
-  [rust/refkv-core/src/project/zarr2.rs](../../../rust/refkv-core/src/project/zarr2.rs) (the projection)
+- Rust core: [rust/refkv-core/src/formats/zarr2/mod.rs](../../../rust/refkv-core/src/formats/zarr2/mod.rs) (the parser) and
+  [rust/refkv-core/src/formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs) (the projection)
 - Python host: [python/src/refkv/ir/store.py](../../../python/src/refkv/ir/store.py); browser host:
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/zarr2/](../../../conformance/zarrify/reference/refkv_reference/zarr2/)

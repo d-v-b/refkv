@@ -12,7 +12,7 @@ import type { Profile } from "../profiles.ts";
 import type { RangeSource, Span } from "./source.ts";
 import { ir, type IrExports, out, put, rule } from "./wasm.ts";
 
-/** The formats of the core's file runs (`Format::from_name` in rust/refkv-core/src/run.rs): the
+/** The formats of the core's file runs (`Format::from_name` in rust/refkv-core/src/run/mod.rs): the
  * names of the registry's file profiles, `FILE_FORMATS`. (`vsi`, `nrrd` and `grib` are sniffed as
  * files but zarrified by the store run of vsi.ts; their file runs only reject.) */
 export type IrFormat = Profile;

@@ -181,7 +181,7 @@ fn parse(argv: &[String]) -> Result<Args, Fail> {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#18-files-read-as-stores>): its sources
 /// are the files some reference uses, their sizes pinned.
 /// `scope` is the keys of the input's scope (`vsi::scope_keys` of the location as given).
-fn zarrify_beside(a: &Args, client: &std::sync::Arc<http::Client>, beside: refkv_core::store::StoreFormat, scope: Option<Vec<String>>) -> Result<(String, serde_json::Value, output::Archive), Fail> {
+fn zarrify_beside(a: &Args, client: &std::sync::Arc<http::Client>, beside: refkv_core::run::store::StoreFormat, scope: Option<Vec<String>>) -> Result<(String, serde_json::Value, output::Archive), Fail> {
     let t = transport::Transport::open(&a.input, client)?;
     let (out, files) = vsi::zarrify_vsi(&a.input, a.url.as_deref(), t, client, a.connections, beside, a.checksums, scope)?;
     let summary = out.summary.clone();

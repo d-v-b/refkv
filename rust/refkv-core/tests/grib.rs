@@ -1,4 +1,4 @@
-//! The GRIB parser (src/grib/; spec/zarrify/grib.md): every input it accepts is a valid store IR
+//! The GRIB parser (src/formats/grib/; spec/zarrify/grib.md): every input it accepts is a valid store IR
 //! whose objects (the GRIB file, described in place, and an index beside it, held) rebuild from
 //! their leaves, and whose output references the source's bytes; its index is a hint, so an input zarrifies the same with or without it; its fields are laid out as the
 //! convention says (the values are checked against ecCodes by python/tests/ir/test_grib.py); and
@@ -9,10 +9,10 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::ir::{Ir, OBJECT};
 use refkv_core::out::{Out, Part};
-use refkv_core::store::{StoreFormat, StoreRun};
+use refkv_core::run::store::{StoreFormat, StoreRun};
 use serde_json::Value as J;
 
 /// A run's output, its IR, and the files it made objects, by key.
@@ -39,7 +39,7 @@ fn run_files(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> refkv_core::err
         }
     }
     let (ir, facts, stats, read) = run.finish()?;
-    let out = refkv_core::store::store_output(StoreFormat::Grib, &ir, &facts, stats, &read, "https://example.org/grib/", false)?;
+    let out = refkv_core::run::store::store_output(StoreFormat::Grib, &ir, &facts, stats, &read, "https://example.org/grib/", false)?;
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
     files.retain(|k, _| objects.contains(k));
     Ok((out, ir, files))
@@ -211,8 +211,8 @@ fn reject_section_size() {
 /// rejection of a file whose one field is then not presented.
 fn rejection_with_section3(name: &str, patch: impl Fn(&mut Vec<u8>)) -> String {
     let b = std::fs::read(fixtures().join(name)).unwrap();
-    let ind = refkv_core::grib::sections::indicator(&b).unwrap();
-    let all = refkv_core::grib::sections::sections(&b, ind.length).unwrap();
+    let ind = refkv_core::formats::grib::sections::indicator(&b).unwrap();
+    let all = refkv_core::formats::grib::sections::sections(&b, ind.length).unwrap();
     let s = all.iter().find(|s| s.number == 3).unwrap();
     let (at, end) = (s.offset as usize, (s.offset + s.length) as usize);
     let mut s3 = b[at..end].to_vec();

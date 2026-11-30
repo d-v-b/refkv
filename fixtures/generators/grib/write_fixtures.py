@@ -43,7 +43,7 @@ encoder does not write:
   and `grib_reduced_ll` (3.0 with a list); `grib_unstructured` (3.101);
 - messages of three fields: `grib_fields_4to7` (sections 4–7 repeated) and `grib_fields_3to7`
   (sections 3–7 repeated, each field on another grid);
-- rejects, one per role of the profile's schema (rust/refkv-core/schema/grib.json) a fixture can
+- rejects, one per role of the profile's schema (rust/refkv-core/src/formats/grib/schema.json) a fixture can
   break: `grib_reject_truncated` (the message cut short), `grib_reject_end` (its last four
   bytes are not `7777`), `grib_reject_short` (a file shorter than a section 0),
   `grib_reject_edition1` (an edition 1 message after an edition 2 one), `grib_reject_section`

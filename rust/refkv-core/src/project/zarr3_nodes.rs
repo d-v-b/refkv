@@ -4,7 +4,7 @@
 //! the parser's description of the store (§7.6
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#76-the-description>): its
 //! candidates classified from the root down ([`classify`]), a node's document checked by the source
-//! model schema (`schema/zarr3.json`), a node below an array or a node left out not a node, and a
+//! model schema (`src/formats/zarr3/schema.json`), a node below an array or a node left out not a node, and a
 //! node that fails below the root left out and recorded; a zipped array with a chunk the zip file
 //! compresses left out; and what the projection writes of each node, its own `zarr.json` with its
 //! attributes in place but those the convention moves into the source metadata `S`, and
@@ -17,10 +17,10 @@
 use crate::error::Error;
 
 use crate::ir::Res;
-use crate::json::{self, Jv};
+use crate::infra::json::{self, Jv};
 use crate::project::zarr3::is_chunk;
 use crate::rules::{self, Rules, Vars};
-use crate::zarr3::{ancestors, doc_key, PROFILE, SOURCE_GROUP};
+use crate::formats::zarr3::{ancestors, doc_key, PROFILE, SOURCE_GROUP};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -31,7 +31,7 @@ fn schema() -> &'static Rules {
     rules::of(PROFILE)
 }
 
-/// The plan the hierarchy is written from (`project/zarr3.rs`), of the store's description:
+/// The plan the hierarchy is written from (`formats/zarr3/project.rs`), of the store's description:
 /// each node presented, with what it writes of it and its chunk keys, and the nodes left out and
 /// why. A root that fails rejects the store.
 pub fn hierarchy(description: &J) -> Res<J> {

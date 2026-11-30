@@ -1,4 +1,4 @@
-//! The Zarr v2 store format (src/zarr2.rs, src/project/zarr2.rs; spec/zarrify/zarr2.md): one
+//! The Zarr v2 store format (src/formats/zarr2/mod.rs, src/formats/zarr2/project.rs; spec/zarrify/zarr2.md): one
 //! test over the fixture stores it accepts (their hierarchies' counts, their IRs rebuilding every
 //! document read, and their outputs referencing the stores' objects), one of the JSON documents it
 //! reads, and one test per rejected fixture
@@ -9,11 +9,11 @@ mod common;
 use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use refkv_core::json;
+use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::store::object_key;
 use refkv_core::project::zarr2::is_chunk;
-use refkv_core::store::{run_store, store_output, StoreFormat, StoreRun};
+use refkv_core::run::store::{run_store, store_output, StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zarr2")
@@ -89,7 +89,7 @@ fn the_fixture_stores_have_their_hierarchies_and_rebuild() {
         let files = walk(&p);
         let Ok((out, ir)) = output_and_ir(&files) else { continue };
         accepted += 1;
-        refkv_core::check::check(&ir).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        refkv_core::ir::check::check(&ir).unwrap_or_else(|e| panic!("{p:?}: {e}"));
         assert_store_rebuilt(&ir, &files);
         assert_source_referenced(&out, &ir, out.summary["format"].as_str().unwrap());
     }
@@ -194,7 +194,7 @@ fn members_named_gaps_or_json_keep_the_ir_valid_and_rebuild() {
         let keys = listing(&files);
         let bytes: Vec<&Vec<u8>> = files.values().collect();
         let (ir, _, _, _) = run_store(StoreFormat::Zarr2, keys, &|k| bytes[k].clone()).unwrap_or_else(|e| panic!("{n}: {e}"));
-        refkv_core::check::check(&ir).unwrap_or_else(|e| panic!("{n}: {e}"));
+        refkv_core::ir::check::check(&ir).unwrap_or_else(|e| panic!("{n}: {e}"));
         // the members `gaps` and `json` are escaped and indexed, as repeated keys are
         let o = (0..ir.len() as u32).find(|&i| ir.kind[i as usize] == refkv_core::ir::OBJECT && ir.key(i) == ".zattrs").unwrap();
         let names: Vec<(String, u64)> = ir.children(o).iter().filter(|&&c| ir.kind[c as usize] == refkv_core::ir::VALUE)

@@ -13,11 +13,11 @@
 use crate::error::Error;
 
 use crate::ir::{Ir, Res};
-use crate::json::{self, Jv};
-use crate::npy::header::{self, Dtype, Lit};
+use crate::infra::json::{self, Jv};
+use crate::formats::npy::header::{self, Dtype, Lit};
 use crate::rules::{self, Vars};
 use crate::expr::V;
-use crate::zarr2::{base64, descr, schema};
+use crate::formats::zarr2::{base64, descr, schema};
 use serde_json::{json, Value as J};
 use std::collections::BTreeMap;
 
@@ -65,7 +65,7 @@ fn presented(shown: &str, node: &J) -> Res<(Array, Option<Jv>)> {
     Ok((array(shown, &doc)?, attrs))
 }
 
-/// The plan the hierarchy is written from (`project/zarr2.rs`), of the store's description:
+/// The plan the hierarchy is written from (`formats/zarr2/project.rs`), of the store's description:
 /// each node presented, with its `zarr.json` and source metadata, the arrays not presented and
 /// why, and the OME layer's, of a store whose root declares OME-NGFF 0.4.
 pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
@@ -73,7 +73,7 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
     let ome = description["profile"] == "ome-zarr";
     // each node: its plan, its attributes (an explicit group's, for the OME layer) and M
     let mut found: Vec<(J, Option<Jv>, Jv)> = Vec::new();
-    let mut arrays: BTreeMap<String, crate::ome_zarr::ArrayInfo> = BTreeMap::new();
+    let mut arrays: BTreeMap<String, crate::formats::ome_zarr::ArrayInfo> = BTreeMap::new();
     // the arrays left out, and why
     let mut left_out: BTreeMap<String, String> = BTreeMap::new();
     // the arrays that are not levels of an image (spec/zarrify/ome-zarr.md
@@ -88,7 +88,7 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
                 Ok((a, attrs)) => {
                     let dims = a.grid.len();
                     let data_type = a.doc.get("data_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    arrays.insert(path.clone(), crate::ome_zarr::ArrayInfo { dims, data_type });
+                    arrays.insert(path.clone(), crate::formats::ome_zarr::ArrayInfo { dims, data_type });
                     if a.trailing {
                         no_level.insert(path.clone(), "it has a trailing axis of bytes".into());
                     }
@@ -129,9 +129,9 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
         let mut groups: BTreeMap<String, Jv> = found.iter().filter(|(n, _, _)| n["kind"] == "group")
             .map(|(n, a, _)| (n["path"].as_str().unwrap_or("").to_string(), a.clone().unwrap_or(Jv::Obj(Vec::new())))).collect();
         no_level.extend(left_out.iter().map(|(p, r)| (p.clone(), format!("it is not presented: {r}"))));
-        not_ome = crate::ome_zarr::not_ome(&mut groups, &no_level);
+        not_ome = crate::formats::ome_zarr::not_ome(&mut groups, &no_level);
         let keys: Vec<(String, u64)> = ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
-        Some(crate::ome_zarr::layer(&groups, &arrays, &keys)?)
+        Some(crate::formats::ome_zarr::layer(&groups, &arrays, &keys)?)
     } else {
         None
     };

@@ -2,7 +2,7 @@
 
 The elements of a SAFE source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/safe.json`.
+`rust/refkv-core/src/formats/safe/schema.json`.
 
 ## The IR in each form
 

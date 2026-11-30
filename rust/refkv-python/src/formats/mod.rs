@@ -14,7 +14,7 @@ pub struct View {
     pub ir: Arc<Ir>,
     pub description: Arc<serde_json::Value>,
     pub store: bool,
-    pub held: Option<Arc<refkv_core::store::Read>>,
+    pub held: Option<Arc<refkv_core::run::store::Read>>,
     pub chunking: refkv_core::out::Chunking,
 }
 

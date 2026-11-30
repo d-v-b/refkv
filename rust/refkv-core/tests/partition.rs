@@ -5,7 +5,7 @@
 
 mod common;
 
-use refkv_core::check::check;
+use refkv_core::ir::check::check;
 use refkv_core::error::Error;
 use refkv_core::ir::{Ir, NO_INDEX, STRUCT};
 use refkv_core::run::{Format, Run};

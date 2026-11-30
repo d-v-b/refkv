@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use refkv_core::store::StoreRun;
+use refkv_core::run::store::StoreRun;
 
 pub fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
@@ -13,7 +13,7 @@ pub fn fixtures() -> PathBuf {
 /// The source's bytes again, from the leaves of its IR.
 pub fn rebuilt(ir: &refkv_core::ir::Ir, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
-    for (o, n) in refkv_core::check::leaves(ir).unwrap() {
+    for (o, n) in refkv_core::ir::check::leaves(ir).unwrap() {
         out.extend_from_slice(&data[o as usize..(o + n) as usize]);
     }
     out
@@ -75,8 +75,8 @@ pub(crate) use reject;
 /// The TIFF parser's IR and description of a file, and refkv's plan of it (`tiff::plan::plan`),
 /// of the profile the parser found: Err with the parser's rejection, or the plan's.
 pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value)> {
-    use refkv_core::step::Step;
-    let mut p = refkv_core::tiff::Tiff::new(data.len() as u64);
+    use refkv_core::run::step::Step;
+    let mut p = refkv_core::formats::tiff::Tiff::new(data.len() as u64);
     loop {
         match p.step()? {
             Step::Read(r) => {
@@ -90,7 +90,7 @@ pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, ser
     }
     let profile = if p.ndpi { "ndpi" } else if p.qptiff { "qptiff" } else { "tiff" };
     let (ir, description) = p.finish()?;
-    let plan = refkv_core::tiff::plan::plan(profile, &description)?;
+    let plan = refkv_core::formats::tiff::plan::plan(profile, &description)?;
     Ok((ir, description, plan))
 }
 
@@ -120,7 +120,7 @@ pub fn assert_source_referenced(out: &refkv_core::out::Out, ir: &refkv_core::ir:
     use refkv_core::out::Part;
     if !ir.store {
         let want = if ir.size > 0 { Some(vec![Part::Src(0, ir.size)]) } else { None };
-        assert_eq!(out.reference(refkv_core::source::FILE).map(|p| p.to_vec()), want, "the file's reference");
+        assert_eq!(out.reference(refkv_core::run::source::FILE).map(|p| p.to_vec()), want, "the file's reference");
         assert!(!out.refs.iter().any(|r| r.0.starts_with("refkv_source/objects/")), "a file's output has no objects");
         let root = out.entries.iter().find(|e| e.0 == "zarr.json").map(|e| serde_json::from_slice::<serde_json::Value>(&e.1).unwrap());
         let size = root.as_ref().map(|r| r["attributes"]["refkv_zarrified"]["source"]["size"].clone());
@@ -163,7 +163,7 @@ pub fn assert_store_rebuilt(ir: &refkv_core::ir::Ir, files: &BTreeMap<String, Ve
     let sizes: BTreeMap<String, u64> = files.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
     assert_eq!(objects, sizes, "the IR's objects are not the store's files");
     let mut held = Vec::new();
-    for (o, ranges) in refkv_core::check::held_leaves(ir).unwrap() {
+    for (o, ranges) in refkv_core::ir::check::held_leaves(ir).unwrap() {
         let key = ir.key(o);
         let b = &files[&key];
         let mut rebuilt = Vec::new();

@@ -133,7 +133,7 @@ Four gaps follow from it.
 - **The IR does not describe what the facts do.** In the HDF5 IR, every object
   header message but attributes and links (dataspace, datatype, layout,
   filters, fill value) is an opaque `bytes[n]` leaf
-  (`rust/refkv-core/src/hdf5/walk.rs`); the dataset's shape, type and filters
+  (`rust/refkv-core/src/formats/hdf5/walk.rs`); the dataset's shape, type and filters
   are only in `facts.nodes`. A TIFF's OME-XML is an element with an extent,
   but its value is not decoded in the IR beyond 1024 bytes
   ([TIFF's source model](../source-models/tiff.md#values)), while the facts hold
@@ -142,7 +142,7 @@ Four gaps follow from it.
 - **The parsers make the convention's decisions, and read for them.** The
   TIFF parser maps planes to IFDs, scans for levels, decides which strips
   join into a chunk, when to shard and how to pad (`join_strips`,
-  `shard_strips`, `pad_strips` in `rust/refkv-core/src/tiff.rs`), reads an LZW
+  `shard_strips`, `pad_strips` in `rust/refkv-core/src/formats/tiff/mod.rs`), reads an LZW
   strip's head to build its tail, and converts the image's position (OME's
   center, Aperio's corner, NDPI's offset from the slide's center) to the
   corner the convention uses; it reads every IFD's strip and tile tables
@@ -151,7 +151,7 @@ Four gaps follow from it.
   [TIFF's source model](../source-models/tiff.md#values),
   [§7.1](../../spec/zarrify/tiff.md#71-reading)). The HDF5 parser decides
   which datasets are presented (`decide()` in
-  `rust/refkv-core/src/hdf5/file.rs`), writes each one's Zarr data type,
+  `rust/refkv-core/src/formats/hdf5/file.rs`), writes each one's Zarr data type,
   codecs, fill value and dimension names, reads a masked chunk's Adler-32
   (`read_skipped`) and the strings of the presented datasets, and describes
   their storage whatever the room, other objects only while room lasts
@@ -479,7 +479,7 @@ entries. It is computed once per `Parsed`: a second call returns the same
 plan, so its reads, rounds and findings do not depend on how often, or after
 what, it is called. (`refkv.zarrify.layouts.plan`, a plugin's checked
 options today, becomes internal, and the read planner of
-`rust/refkv-core/src/plan.rs` is the core's own.)
+`rust/refkv-core/src/run/plan.rs` is the core's own.)
 
 ```python
 plan = refkv.build.plan(parsed)
@@ -1021,7 +1021,7 @@ refkv's model does not.
 (an Open Grid Forum standard, which Apache Daffodil compiles to a parser it
 runs) and Kaitai Struct (whose compiler writes a parser's source code)
 describe a format's layout in a machine-readable language. refkv's source
-models are partly machine-readable already: `rust/refkv-core/schema/<format>.json`
+models are partly machine-readable already: `rust/refkv-core/src/formats/<format>/schema.json`
 gives each format's elements, limits and constraints as `require`
 expressions, which the parsers' checks apply. The parsers themselves stay
 hand-written, for their budgets and their reading order. The description

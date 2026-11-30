@@ -1,7 +1,7 @@
 // NDPI in the browser zarrifier, through the Rust core (spec/zarrify/ndpi.md §7
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): the
 // data sources that hold the strips' headers, JPEG XR levels, and rejections. The JPEG header parser is
-// tested in Rust (rust/refkv-core/src/ndpi.rs); whole files are checked against tifffile
+// tested in Rust (rust/refkv-core/src/formats/ndpi/mod.rs); whole files are checked against tifffile
 // by ndpi/verify.py.
 
 import assert from "node:assert/strict";

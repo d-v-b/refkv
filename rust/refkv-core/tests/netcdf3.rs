@@ -1,4 +1,4 @@
-//! The netCDF3 parser (src/netcdf3/; spec/zarrify/netcdf3.md): one test per rejected fixture, the
+//! The netCDF3 parser (src/formats/netcdf3/; spec/zarrify/netcdf3.md): one test per rejected fixture, the
 //! rebuild of each accepted fixture from its IR's leaves, its variables' descriptions keyed by
 //! the header, and no panic on any cut or corrupted copy of one. The values are checked against
 //! netCDF4-python and scipy by python/tests/ir/test_netcdf3.py.
@@ -6,7 +6,7 @@
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::netcdf3::{named, Netcdf3};
+use refkv_core::formats::netcdf3::{named, Netcdf3};
 use refkv_core::parse_bytes;
 
 // one test per case of conformance/zarrify/rejects/netcdf3.json (build.rs), each the message its check gives

@@ -182,6 +182,6 @@ implementation's output is the same. The public files of
 against h5py the same way.
 
 - Convention and profile: [spec/zarrify/hdf5.md](../../../spec/zarrify/hdf5.md)
-- Rust core: [rust/refkv-core/src/hdf5/](../../../rust/refkv-core/src/hdf5/) (the reader, the walk, the datatypes, the profile), the projection [rust/refkv-core/src/project/hdf5.rs](../../../rust/refkv-core/src/project/hdf5.rs)
+- Rust core: [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the reader, the walk, the datatypes, the profile), the projection [rust/refkv-core/src/formats/hdf5/project.rs](../../../rust/refkv-core/src/formats/hdf5/project.rs)
 - Fixtures: [fixtures/hdf5/](../../../fixtures/hdf5/)
 - Design: [design/plans/nwb.md](../../../design/plans/nwb.md)

@@ -11,9 +11,9 @@ profiles (formats/<name>/profile.json), and a format's own paths are found by it
 **A path belongs to a format** when the first of its components that names a profile names that
 format. A component names a profile when its stem (the text before its first `.`), split at `_` and
 `-`, holds the profile's name as a run of whole words; the longest name wins. So
-`rust/refkv-core/src/nifti_pair.rs`, `spec/zarrify/changes/mp3/<date>-<slug>.md`,
+`rust/refkv-core/src/formats/nifti/pair.rs`, `spec/zarrify/changes/mp3/<date>-<slug>.md`,
 `python/tests/ir/test_czi_description.py`, `fixtures/dicom_series/...` and
-`rust/refkv-core/src/ome_zarr.rs` belong to nifti, mp3, czi, dicom and ome-zarr, and
+`rust/refkv-core/src/formats/ome_zarr/mod.rs` belong to nifti, mp3, czi, dicom and ome-zarr, and
 `fixtures/grib/expected/grib_bitmap.0.npy` to grib. The output manifests,
 `conformance/outputs/manifests/<fixture directory>.jsonl`, record each input's profile: a row a
 branch changes is the branch's when its profile or its fixture directory's format is one of the
@@ -65,9 +65,9 @@ CENTRAL = ("a file of no format, and not shared on purpose: if it lists formats,
 # allowlist, but split into per-format files (#415).
 SHARED: dict[str, str] = {
     "rust/refkv-core/src/project/mod.rs": "the projections' shared helpers",
-    "rust/refkv-core/src/run.rs": "the run traits every parser implements",
+    "rust/refkv-core/src/run/mod.rs": "the run traits every parser implements",
     "rust/refkv-core/src/array.rs": "the IR's array model",
-    "rust/refkv-core/src/ir.rs": "the IR's element model",
+    "rust/refkv-core/src/ir/mod.rs": "the IR's element model",
     "python/src/refkv/zarrify/profile_classes.py": "written whole from the registry by `just profiles` (#378 item 10)",
 }
 

@@ -3,7 +3,7 @@
 
 mod common;
 
-use refkv_core::npy::Npy;
+use refkv_core::formats::npy::Npy;
 
 #[test]
 fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
@@ -23,10 +23,10 @@ fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
 
 /// The header a description's entry of `arrays` gives as text, parsed, and the presented data
 /// type of its `descr`.
-fn declared(a: &serde_json::Value) -> (refkv_core::npy::header::Header, refkv_core::npy::header::Dtype) {
+fn declared(a: &serde_json::Value) -> (refkv_core::formats::npy::header::Header, refkv_core::formats::npy::header::Dtype) {
     let rules = refkv_core::rules::of("npy");
-    let h = refkv_core::npy::header::parse(a["header"].as_str().unwrap(), 64).unwrap();
-    let t = refkv_core::npy::header::dtype(rules, &h.descr).unwrap();
+    let h = refkv_core::formats::npy::header::parse(a["header"].as_str().unwrap(), 64).unwrap();
+    let t = refkv_core::formats::npy::header::dtype(rules, &h.descr).unwrap();
     (h, t)
 }
 

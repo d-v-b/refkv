@@ -6,9 +6,9 @@ mod formats;
 mod phkv;
 mod vzip;
 
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::ir::*;
-use refkv_core::types::{self, Val};
+use refkv_core::ir::types::{self, Val};
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyCapsule, PyDict, PyList};
@@ -454,14 +454,14 @@ impl PyChunkMap {
 /// The values the CZI layout reads from a metadata XML (JSON), as the parser streams them.
 #[pyfunction]
 fn czi_xml_values(data: &[u8]) -> String {
-    refkv_core::cxml::values(data, 1 << 26).to_json().to_string()
+    refkv_core::formats::czi::cxml::values(data, 1 << 26).to_json().to_string()
 }
 
 /// The y chunk lengths (JSON) and bands (rows a band holds, bands a tile row) of a
 /// CZI level of r tile rows of height h (the last h2), w pixels of q bytes wide.
 #[pyfunction]
 fn czi_bands(h: u64, h2: u64, r: u64, w: u64, q: u64, uncompressed: bool) -> (String, u64, u64) {
-    let (y, rows, per) = refkv_core::czi::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
+    let (y, rows, per) = refkv_core::formats::czi::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
     (y.to_string(), rows, per)
 }
 
@@ -679,7 +679,7 @@ impl PySourceEntries {
     fn entries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let o = py.detach(|| {
             let mut o = refkv_core::out::Out::new("");
-            refkv_core::source::write(&mut o, &self.ir, &self.description, &self.profile).map(|_| o)
+            refkv_core::run::source::write(&mut o, &self.ir, &self.description, &self.profile).map(|_| o)
         }).map_err(refused)?;
         out_py(py, &o)
     }
@@ -692,15 +692,15 @@ impl PySourceEntries {
 /// before the first poll, gives the keys the listing ignores.
 #[pyclass(name = "StoreRun", module = "refkv._core")]
 pub struct PyStoreRun {
-    r: Option<refkv_core::store::StoreRun>,
+    r: Option<refkv_core::run::store::StoreRun>,
     /// the run finished without an output (`parse`): its format, IR, description, and the run's counts
     /// with what it read for the projection, kept
-    parsed: Option<(refkv_core::store::StoreFormat, Arc<Ir>, Arc<serde_json::Value>, (serde_json::Value, Arc<refkv_core::store::Read>))>,
+    parsed: Option<(refkv_core::run::store::StoreFormat, Arc<Ir>, Arc<serde_json::Value>, (serde_json::Value, Arc<refkv_core::run::store::Read>))>,
     chunking: refkv_core::out::Chunking,
 }
 
 impl PyStoreRun {
-    fn get(&mut self) -> PyResult<&mut refkv_core::store::StoreRun> {
+    fn get(&mut self) -> PyResult<&mut refkv_core::run::store::StoreRun> {
         self.r.as_mut().ok_or_else(|| PyValueError::new_err("finished"))
     }
 }
@@ -710,9 +710,9 @@ impl PyStoreRun {
     #[new]
     #[pyo3(signature = (format, listing, concurrency, chunking=None))]
     fn new(format: &str, listing: Vec<(String, u64)>, concurrency: usize, chunking: Option<PyChunking>) -> PyResult<Self> {
-        let f = refkv_core::store::StoreFormat::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no store format {format:?}")))?;
+        let f = refkv_core::run::store::StoreFormat::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no store format {format:?}")))?;
         let chunking = chunking.map(|c| c.0).unwrap_or_default();
-        let r = refkv_core::store::StoreRun::with_chunking(f, listing, concurrency, chunking).map_err(refused)?;
+        let r = refkv_core::run::store::StoreRun::with_chunking(f, listing, concurrency, chunking).map_err(refused)?;
         Ok(PyStoreRun { r: Some(r), parsed: None, chunking })
     }
     /// How the run's parser and projection cut the store's arrays, given at its start.
@@ -775,7 +775,7 @@ impl PyStoreRun {
         let (o, ir) = py
             .detach(|| -> refkv_core::error::Res<_> {
                 let (ir, description, stats, read) = r.finish()?;
-                Ok((refkv_core::store::store_output(format, &ir, &description, stats, &read, url, checksums)?, ir))
+                Ok((refkv_core::run::store::store_output(format, &ir, &description, stats, &read, url, checksums)?, ir))
             })
             .map_err(refused)?;
         Ok((out_py(py, &o)?, PyIr::new(ir)))
@@ -821,7 +821,7 @@ impl PyStoreRun {
     fn project<'py>(&mut self, py: Python<'py>, url: &str, checksums: bool) -> PyResult<Bound<'py, PyAny>> {
         let (format, ir, description, (stats, read)) = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
         let o = py
-            .detach(|| refkv_core::store::store_output(*format, ir, description, stats.clone(), read, url, checksums))
+            .detach(|| refkv_core::run::store::store_output(*format, ir, description, stats.clone(), read, url, checksums))
             .map_err(refused)?;
         out_py(py, &o)
     }
@@ -857,8 +857,8 @@ pub(crate) fn out_py<'py>(py: Python<'py>, o: &refkv_core::out::Out) -> PyResult
 
 /// A part of a value for `seal`: bytes (literal), (0, url, offset, length), (1, data, offset,
 /// length) or (2, length) of zero bytes.
-fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_core::seal::Piece> {
-    use refkv_core::seal::Piece;
+fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_core::run::seal::Piece> {
+    use refkv_core::run::seal::Piece;
     if let Ok(b) = p.cast::<PyBytes>() {
         return Ok(Piece::Lit(b.as_bytes().to_vec()));
     }
@@ -871,7 +871,7 @@ fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_core::seal::Piece> {
     }
 }
 
-/// The core's `seal` (`refkv_core::seal::seal`) of the output whose bytes entries' keys are
+/// The core's `seal` (`refkv_core::run::seal::seal`) of the output whose bytes entries' keys are
 /// `documents` and whose values are `values`, each (key, parts (`piece`)): `urls` are
 /// (url, size, etag), `data` byte strings, `first` the url that is source 0. Returns (the table,
 /// each source ("url", index), ("data", index) or ("zeros", length); the values in key order,
@@ -882,7 +882,7 @@ fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_core::seal::Piece> {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn seal<'py>(py: Python<'py>, urls: Vec<(String, Option<u64>, Option<String>)>, data: Vec<Vec<u8>>, first: Option<usize>,
              documents: Vec<String>, values: Vec<(String, Bound<'py, PyList>)>, max_sources: usize, checksums: bool) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>)> {
-    use refkv_core::seal::{Limits, Range, Source, Url, Value};
+    use refkv_core::run::seal::{Limits, Range, Source, Url, Value};
     let urls: Vec<Url> = urls.into_iter().map(|(url, size, etag)| Url { url, size, etag }).collect();
     let mut vs = Vec::with_capacity(values.len());
     for (key, parts) in values {
@@ -890,7 +890,7 @@ fn seal<'py>(py: Python<'py>, urls: Vec<(String, Option<u64>, Option<String>)>, 
         vs.push(Value { key, pieces });
     }
     let limits = Limits { max_sources, checksums };
-    let sealed = py.detach(|| refkv_core::seal::seal(&urls, &data, first, &documents, vs, &limits))
+    let sealed = py.detach(|| refkv_core::run::seal::seal(&urls, &data, first, &documents, vs, &limits))
         .map_err(|e| SealRefused::new_err((e.code.name(), e.key, e.message)))?;
     let table = PyList::empty(py);
     for s in &sealed.sources {
@@ -949,7 +949,7 @@ fn registry() -> String {
 /// gap threshold, an amplification cap and a concurrency (the policy's core, for tests).
 #[pyfunction]
 fn plan_spans(ranges: Vec<(u64, u64)>, threshold: u64, cap: f64, concurrency: usize) -> Vec<(u64, u64)> {
-    refkv_core::plan::plan_spans(&ranges, threshold, cap, concurrency)
+    refkv_core::run::plan::plan_spans(&ranges, threshold, cap, concurrency)
 }
 
 /// The `refkv.fits_tiles` codec (spec/zarrify/fits.md §3.3
@@ -959,8 +959,8 @@ fn plan_spans(ranges: Vec<(u64, u64)>, threshold: u64, cap: f64, concurrency: us
 #[pyfunction]
 fn fits_tiles_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Vec<u64>) -> PyResult<Bound<'py, PyBytes>> {
     let cfg: serde_json::Value = serde_json::from_str(config).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let cfg = refkv_core::fits_tiles::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let out = py.detach(|| refkv_core::fits_tiles::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let cfg = refkv_core::formats::fits::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let out = py.detach(|| refkv_core::formats::fits::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &out))
 }
 
@@ -970,7 +970,7 @@ fn fits_tiles_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_sha
 /// elements, LZ4-compressed when `lz4`.
 #[pyfunction]
 fn h5_bitshuffle_decode<'py>(py: Python<'py>, chunk: &[u8], elementsize: usize, block_size: usize, lz4: bool) -> PyResult<Bound<'py, PyBytes>> {
-    let out = py.detach(|| refkv_core::h5_bitshuffle::decode(chunk, elementsize, block_size, lz4)).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let out = py.detach(|| refkv_core::formats::hdf5::codec::decode(chunk, elementsize, block_size, lz4)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &out))
 }
 
@@ -981,8 +981,8 @@ fn h5_bitshuffle_decode<'py>(py: Python<'py>, chunk: &[u8], elementsize: usize, 
 #[pyfunction]
 fn grib_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Vec<u64>) -> PyResult<Bound<'py, PyBytes>> {
     let cfg: serde_json::Value = serde_json::from_str(config).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let cfg = refkv_core::grib::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let out = py.detach(|| refkv_core::grib::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let cfg = refkv_core::formats::grib::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let out = py.detach(|| refkv_core::formats::grib::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &bytes_of(&out, f64::to_le_bytes)))
 }
 

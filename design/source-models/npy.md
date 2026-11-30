@@ -2,7 +2,7 @@
 
 The elements of a NumPy source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/npy.json`.
+`rust/refkv-core/src/formats/npy/schema.json`.
 
 The IR's elements leave nothing out: the preamble and header of every NPY
 array the profile read, every member (a deflated member's preamble, header and data are in

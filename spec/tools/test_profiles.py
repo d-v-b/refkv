@@ -29,7 +29,8 @@ def test_every_profile_has_its_documents():
         part1 = text[: text.index("\n# Part 2. The profile")]
         last = max(int(n) for n in re.findall(r"^## (\d+)\. ", part1, re.MULTILINE))
         assert profiles.profile_heading(e)[0] == str(last + 1), doc
-        assert (ROOT / "rust" / "refkv-core" / "schema" / f"{e['name']}.json").is_file(), doc
+        module = e["name"].replace("-", "_")
+        assert (ROOT / "rust" / "refkv-core" / "src" / "formats" / module / "schema.json").is_file(), doc
         assert (ROOT / "fixtures" / e["name"]).is_dir(), doc
 
 

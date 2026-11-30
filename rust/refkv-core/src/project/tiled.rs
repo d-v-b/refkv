@@ -9,7 +9,7 @@ use super::contiguous::Zeros;
 use super::{arr, key, n, obj, strs, translations, truthy, window, Copied};
 use crate::ir::Ir;
 use crate::out::{array_json, image_ome, rectilinear_array_json, tiff_codecs, transpose_codec, Out, Part};
-use crate::refs::Refs;
+use crate::ir::refs::Refs;
 use serde_json::{json, Value as J};
 use std::collections::HashMap;
 

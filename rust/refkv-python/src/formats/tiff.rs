@@ -18,7 +18,7 @@ pub struct PyOmeImage {
     profile: &'static str,
     /// the bytes a store run read for the image (`store::Read::copied`), which `image` adds to
     /// those the caller read; empty of a file run
-    held: Option<Arc<refkv_core::store::Read>>,
+    held: Option<Arc<refkv_core::run::store::Read>>,
 }
 
 #[pymethods]

@@ -1,12 +1,12 @@
-//! The TIFF parser (src/tiff.rs; spec/zarrify/tiff.md): one test per rejected fixture; NDPI
+//! The TIFF parser (src/formats/tiff/mod.rs; spec/zarrify/tiff.md): one test per rejected fixture; NDPI
 //! found as NDPI; and the round-3 probes built here (IFD loops, huge counts, too many IFDs).
 
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::parse_bytes;
-use refkv_core::tiff::Tiff;
+use refkv_core::formats::tiff::Tiff;
 
 // one test per rejected fixture, each the message its check gives
 // one test per case of conformance/zarrify/rejects/tiff.json (build.rs), each the message its check gives
@@ -252,7 +252,7 @@ fn every_accepted_fixtures_planes_name_their_descriptions() {
 /// it: the element of its IFD, in the file that holds the plane.
 #[test]
 fn a_sets_planes_name_their_descriptions_in_their_files() {
-    use refkv_core::store::{StoreFormat, StoreRun};
+    use refkv_core::run::store::{StoreFormat, StoreRun};
     let dir = fixtures().join("tiff");
     let key = "ome_set_a.ome.tif".to_string();
     let mut files = std::collections::BTreeMap::from([(key.clone(), std::fs::read(dir.join(&key)).unwrap())]);
@@ -272,7 +272,7 @@ fn a_sets_planes_name_their_descriptions_in_their_files() {
         }
     }
     let (ir, description, _, _) = run.finish().unwrap();
-    let facts = refkv_core::tiff::plan::plan("tiff", &description).unwrap();
+    let facts = refkv_core::formats::tiff::plan::plan("tiff", &description).unwrap();
     let (planes, unmodeled, holders) = planes_name_their_descriptions(&key, &ir, &facts);
     assert!(planes >= 2 && unmodeled == 0, "{planes} planes, {unmodeled} with no grid");
     assert!(holders.len() >= 2 && holders.iter().all(|&o| ir.kind[o as usize] == refkv_core::ir::OBJECT), "planes in {holders:?}");
@@ -381,6 +381,6 @@ fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_me
     let size = description["size"].clone();
     // the level's tail left out, and another range read to the file's size in its place
     description["lzw_tails"] = serde_json::json!([{"ifd": 0, "strip": 999, "offset": 0, "read": size, "prefix": 0, "tail": ""}]);
-    let e = refkv_core::tiff::plan::plan("tiff", &description).unwrap_err();
+    let e = refkv_core::formats::tiff::plan::plan("tiff", &description).unwrap_err();
     assert!(e.to_string().starts_with("the short last LZW strips would be read for their tails"), "{e}");
 }

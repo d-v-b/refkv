@@ -194,8 +194,8 @@ stores of [corpus_n5.txt](../../../conformance/zarrify/corpus_n5.txt)
 (the full-resolution level with the Python command only).
 
 - Profile: [spec/zarrify/n5.md](../../../spec/zarrify/n5.md#part-2-the-profile)
-- Rust core: [rust/refkv-core/src/n5.rs](../../../rust/refkv-core/src/n5.rs)
-  (the parser) and [rust/refkv-core/src/project/n5.rs](../../../rust/refkv-core/src/project/n5.rs)
+- Rust core: [rust/refkv-core/src/formats/n5/mod.rs](../../../rust/refkv-core/src/formats/n5/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/n5/project.rs](../../../rust/refkv-core/src/formats/n5/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/store.py](../../../python/src/refkv/ir/store.py); browser host:
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)

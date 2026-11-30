@@ -1,14 +1,14 @@
-//! The OME layer of the Zarr v2 store format (src/ome_zarr.rs): every OME-Zarr fixture store it
+//! The OME layer of the Zarr v2 store format (src/formats/ome_zarr/mod.rs): every OME-Zarr fixture store it
 //! accepts is OME-Zarr's, a valid store IR whose leaves rebuild each held document byte for byte
 //! and whose output references the store's objects; a Zarr v2 store that does not declare OME-NGFF 0.4 stays Zarr v2's; one test per
-//! rejected fixture (each the role of `schema/ome-zarr.json`, or the Zarr v2 rule, that
+//! rejected fixture (each the role of `src/formats/ome_zarr/schema.json`, or the Zarr v2 rule, that
 //! rejects it); and the hostile probes.
 
 mod common;
 
 use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::path::{Path, PathBuf};
-use refkv_core::store::{run_store, store_output, StoreFormat};
+use refkv_core::run::store::{run_store, store_output, StoreFormat};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
@@ -51,7 +51,7 @@ fn accepted_stores_are_valid_store_irs_that_rebuild_their_documents() {
             Ok((out, ir)) => {
                 assert!(!name.contains("reject"), "{name} was accepted");
                 assert_eq!(out.summary["format"], "ome-zarr", "{name}");
-                refkv_core::check::check(&ir).unwrap_or_else(|e| panic!("{name}: {e}"));
+                refkv_core::ir::check::check(&ir).unwrap_or_else(|e| panic!("{name}: {e}"));
                 assert!(!assert_store_rebuilt(&ir, &files).is_empty(), "{name}");
                 assert_source_referenced(&out, &ir, "ome-zarr");
                 accepted += 1;
@@ -260,7 +260,7 @@ fn ignored_keys_are_refkv_source_metadata() {
     // the recorded ignored keys are refkv_source's source metadata, sorted by their bytes
     let objects = image("", &["0"]);
     let keys: Vec<(String, u64)> = objects.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
-    let mut r = refkv_core::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
     r.ignore(vec!["z/./a".into(), "donn\u{e9}es/./x".into()], Vec::new()).unwrap();
     let bytes: Vec<&[u8]> = objects.iter().map(|o| o.1.as_slice()).collect();
     drive(&mut r, &bytes).unwrap();
@@ -307,7 +307,7 @@ fn a_run_names_the_profile_it_decided() {
     // before its batch a Zarr v2 run is zarr2's; after it, OME-Zarr's when the root declares 0.4
     let objects = image("", &["0"]);
     let keys: Vec<(String, u64)> = objects.iter().map(|(k, b)| (k.clone(), b.len() as u64)).collect();
-    let mut r = refkv_core::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Zarr2, keys, 4).unwrap();
     assert_eq!(r.profile(), "zarr2");
     let bytes: Vec<&[u8]> = objects.iter().map(|o| o.1.as_slice()).collect();
     drive(&mut r, &bytes).unwrap();

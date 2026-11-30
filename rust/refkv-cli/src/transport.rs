@@ -2,7 +2,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#35-resources-and-io>): the I/O
 //! of a file input, as python/src/refkv/ir/planner.py performs it. The policy (what to request:
 //! coalescing by cost, the amplification cap, multi-range packing, the budget) is the Rust core's
-//! (`refkv_core::plan`); a transport only performs the requests a run asks for, and reports each
+//! (`refkv_core::run::plan`); a transport only performs the requests a run asks for, and reports each
 //! one's bytes and time.
 //!
 //! - `File`: a local file, mapped; its requests are served in the calling thread.

@@ -1,8 +1,8 @@
-//! The FITS parser (src/fits.rs; spec/zarrify/fits.md): one test per rejected fixture.
+//! The FITS parser (src/formats/fits/mod.rs; spec/zarrify/fits.md): one test per rejected fixture.
 
 mod common;
 
-use refkv_core::fits::Fits;
+use refkv_core::formats::fits::Fits;
 
 // FITS (spec/zarrify/fits.md §9.3
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>): one per rejected

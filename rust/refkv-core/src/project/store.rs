@@ -6,7 +6,7 @@
 
 use crate::error::Error;
 
-use crate::json::Jv;
+use crate::infra::json::Jv;
 use crate::out::{convention, root_property, CONVENTION_KEY};
 use serde_json::Value as J;
 

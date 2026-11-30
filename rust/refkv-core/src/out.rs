@@ -62,8 +62,8 @@ impl Default for Chunking {
     fn default() -> Self {
         Chunking {
             copy_threshold: MAX_PAYLOAD,
-            chunk_frames: crate::mp3::DEFAULT_CHUNK_FRAMES,
-            shard_frames: crate::flac::DEFAULT_SHARD_FRAMES,
+            chunk_frames: crate::formats::mp3::DEFAULT_CHUNK_FRAMES,
+            shard_frames: crate::formats::flac::DEFAULT_SHARD_FRAMES,
         }
     }
 }
@@ -723,7 +723,7 @@ pub const GZIP_HEADER: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
 pub fn gzip(raw: &[u8]) -> Vec<u8> {
     let mut out = GZIP_HEADER.to_vec();
     out.extend(miniz_oxide::deflate::compress_to_vec(raw, GZIP_LEVEL));
-    out.extend_from_slice(&crate::zip::crc32(raw).to_le_bytes());
+    out.extend_from_slice(&crate::infra::zip::crc32(raw).to_le_bytes());
     out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
     out
 }

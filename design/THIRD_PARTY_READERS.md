@@ -14,9 +14,9 @@ Any proposal answers to the current architecture
 ([ARCHITECTURE.md](ARCHITECTURE.md)):
 
 - **One parser per format, in Rust.** Every format is parsed by a sans-IO parser in the Rust
-  core (`rust/refkv-core/src/<format>.rs`), projected to the convention's hierarchy
+  core (`rust/refkv-core/src/formats/<format>/`), projected to the convention's hierarchy
   (`src/project/`) and mirrored under `refkv_source`. A read planner
-  (`python/src/refkv/ir/planner.py`, policy in `rust/refkv-core/src/plan.rs`) drives it with
+  (`python/src/refkv/ir/planner.py`, policy in `rust/refkv-core/src/run/plan.rs`) drives it with
   bounded, batched, concurrent ranged reads.
 - **Three hosts share that parser.** It is compiled into the Python package (`refkv._core`),
   the browser (wasm, `js/`) and the Rust CLI (`rust/refkv-cli`), and their archives are byte

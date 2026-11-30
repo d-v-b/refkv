@@ -2,7 +2,7 @@
 
 The elements of an ND2 source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/nd2.json`.
+`rust/refkv-core/src/formats/nd2/schema.json`.
 
 Nothing is left out: every chunk, the chunk map, frames beyond the image, padding and dead space.
 

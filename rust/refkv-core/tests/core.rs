@@ -4,7 +4,7 @@
 //! the IRs that keep them and one per way to break them.
 
 use refkv_core::error::Error;
-use refkv_core::check::{check, finish, leaves, names};
+use refkv_core::ir::check::{check, finish, leaves, names};
 use refkv_core::ir::*;
 
 /// `n` segments of a 32-byte header and `body` bytes of data, `stride` apart from `at`.

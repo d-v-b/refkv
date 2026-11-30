@@ -3,7 +3,7 @@
 //! file named by the input and the tile files beside it, and a NRRD input (spec/zarrify/nrrd.md
 //! §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>), the
 //! header file named by the input and a detached header's data file. The core's `vsi` and `nrrd`
-//! store formats ask for those files by key (the probes of `refkv_core::store::StoreRun`) rather
+//! store formats ask for those files by key (the probes of `refkv_core::run::store::StoreRun`) rather
 //! than from a listing. The files are the objects of a store whose URL is the named file's
 //! directory, each read through a transport of its own (`transport.rs`); a probe opens the file,
 //! and one that does not exist (a missing local file, an HTTP 404) is absent. A LAS X project's files
@@ -17,7 +17,7 @@ use refkv_core::host::{check_store_url, object_url};
 use crate::transport::Transport;
 use crate::Fail;
 use refkv_core::out::Out;
-use refkv_core::store::{StoreFormat, StoreRun};
+use refkv_core::run::store::{StoreFormat, StoreRun};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -163,7 +163,7 @@ impl Files {
     /// The size and key of the file `written` once opened, or None when it does not exist.
     fn probe(&mut self, written: &str) -> Result<Option<(u64, String)>, Fail> {
         let found = if self.case {
-            match refkv_core::beside::found_key(written, |d| self.listdir(d)) {
+            match refkv_core::run::beside::found_key(written, |d| self.listdir(d)) {
                 Ok(Some(k)) => k,
                 Ok(None) => return Ok(None),
                 Err((a, b)) => return Err(Fail::Rejected(format!("the file \"{written}\" matches both \"{a}\" and \"{b}\""))),

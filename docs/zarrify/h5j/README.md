@@ -130,6 +130,6 @@ Rust tests check that every fixture's IR partitions the file (its leaves rebuild
 byte, [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)).
 
 - Convention and profile: [spec/zarrify/h5j.md](../../../spec/zarrify/h5j.md)
-- Rust core: [rust/refkv-core/src/h5j.rs](../../../rust/refkv-core/src/h5j.rs), the HDF5 parser's last phase, and the projection [rust/refkv-core/src/project/h5j.rs](../../../rust/refkv-core/src/project/h5j.rs)
+- Rust core: [rust/refkv-core/src/formats/h5j/mod.rs](../../../rust/refkv-core/src/formats/h5j/mod.rs), the HDF5 parser's last phase, and the projection [rust/refkv-core/src/formats/h5j/project.rs](../../../rust/refkv-core/src/formats/h5j/project.rs)
 - Fixtures: [fixtures/h5j/](../../../fixtures/h5j/)
 - Design: [design/plans/h5j.md](../../../design/plans/h5j.md)

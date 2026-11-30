@@ -1,8 +1,8 @@
-//! The FLAC parser (src/flac.rs; spec/zarrify/flac.md): one test per rejected fixture.
+//! The FLAC parser (src/formats/flac/mod.rs; spec/zarrify/flac.md): one test per rejected fixture.
 
 mod common;
 
-use refkv_core::flac::Flac;
+use refkv_core::formats::flac::Flac;
 
 // one test per case of conformance/zarrify/rejects/flac.json (build.rs), each the message its check gives
 macro_rules! reject {
@@ -16,7 +16,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_flac.rs"));
 fn reads(data: &[u8]) -> (Vec<(u64, u64)>, refkv_core::ir::Ir) {
     let mut p = Flac::new(data.len() as u64);
     let mut asked = Vec::new();
-    while let refkv_core::step::Step::Read(r) = p.step().unwrap() {
+    while let refkv_core::run::step::Step::Read(r) = p.step().unwrap() {
         for (o, n) in r {
             asked.push((o, n));
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
@@ -82,7 +82,7 @@ fn the_host_says_whether_it_records_checksums() {
 fn windowed(data: &[u8], window: u64) -> (refkv_core::ir::Ir, serde_json::Value, u64) {
     let mut p = Flac::with_window(data.len() as u64, window);
     let mut rounds = 0;
-    while let refkv_core::step::Step::Read(r) = p.step().unwrap() {
+    while let refkv_core::run::step::Step::Read(r) = p.step().unwrap() {
         rounds += 1;
         for (o, n) in r {
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
@@ -109,7 +109,7 @@ fn frames_found_across_windows_are_the_same() {
     data.extend_from_slice(&[0x81, 0x01, 0x00, 0x00]);
     data.extend_from_slice(&[0; 1 << 16]);
     data.extend_from_slice(frames);
-    let (want, want_facts, _) = windowed(&data, refkv_core::flac::WINDOW);
+    let (want, want_facts, _) = windowed(&data, refkv_core::formats::flac::WINDOW);
     let mut rounds = Vec::new();
     for window in [1, 7, 100] {
         let (ir, facts, n) = windowed(&data, window);

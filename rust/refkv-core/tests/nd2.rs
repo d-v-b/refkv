@@ -1,8 +1,8 @@
-//! The ND2 parser (src/nd2.rs; spec/zarrify/nd2.md): one test per rejected fixture.
+//! The ND2 parser (src/formats/nd2/mod.rs; spec/zarrify/nd2.md): one test per rejected fixture.
 
 mod common;
 
-use refkv_core::nd2::Nd2;
+use refkv_core::formats::nd2::Nd2;
 
 // one test per case of conformance/zarrify/rejects/nd2.json (build.rs), each the message its check gives
 macro_rules! reject {

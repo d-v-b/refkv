@@ -1,7 +1,7 @@
 //! Store inputs (spec/zarrify.md §1.4
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>, §1.5
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>): the host's side
-//! of a store run (rust/refkv-core/src/store.rs), as python/src/refkv/ir/store.py and
+//! of a store run (rust/refkv-core/src/run/store.rs), as python/src/refkv/ir/store.py and
 //! python/src/refkv/host/stores.py have it. The core is sans-IO: the host lists the store
 //! (`DirStore`: a local directory; `HttpStore`: S3 `ListObjectsV2`, or a Hugging Face Hub
 //! repository's tree at a commit, every request under the reader policy), gives the listing to a
@@ -12,7 +12,7 @@
 use crate::http::{self, Client};
 use crate::Fail;
 use refkv_core::host::{self, HubRepo};
-use refkv_core::store::{StoreFormat, StoreRun};
+use refkv_core::run::store::{StoreFormat, StoreRun};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;

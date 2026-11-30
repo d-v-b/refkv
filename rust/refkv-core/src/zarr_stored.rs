@@ -13,8 +13,8 @@
 //! the Zarr profiles refuse is described as far as it reads.
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Fill, Grid, Param, Place, Row, Run, StoredArray};
-use crate::json::Jv;
-use crate::npy::header::{self, Lit};
+use crate::infra::json::Jv;
+use crate::formats::npy::header::{self, Lit};
 use crate::project::store::canonical_index;
 use serde_json::{json, Value as J};
 
@@ -215,7 +215,7 @@ fn numcodec(id: &str, conf: &Jv) -> Option<Codec> {
 pub fn zarr2(z: &Jv) -> Option<Layout> {
     let shape = ints(z.get("shape"), 0)?;
     let n = shape.len();
-    let descr = z.get("dtype").map(crate::zarr2::descr);
+    let descr = z.get("dtype").map(crate::formats::zarr2::descr);
     let item = descr.as_ref().and_then(header::item_size);
     let item_bits = item.and_then(|i| i.checked_mul(8));
     let order = match z.get("order").and_then(Jv::as_str) {
@@ -284,7 +284,7 @@ fn zarr2_fill(z: &Jv, descr: &Lit, item: u64) -> Option<Vec<u8>> {
         b
     });
     match name.as_str() {
-        _ if t.trailing.is_some() || name == "struct" => padded(crate::zarr2::base64(v.as_str()?)?),
+        _ if t.trailing.is_some() || name == "struct" => padded(crate::formats::zarr2::base64(v.as_str()?)?),
         "bool" => bool_bytes(v),
         "fixed_length_utf32" => {
             let s = match v {
@@ -689,7 +689,7 @@ mod tests {
 
     #[test]
     fn rectilinear_axes_are_canonical() {
-        let conf = |v: &str| crate::json::parse(format!(r#"{{"kind": "inline", "chunk_shapes": {v}}}"#).as_bytes()).unwrap().value;
+        let conf = |v: &str| crate::infra::json::parse(format!(r#"{{"kind": "inline", "chunk_shapes": {v}}}"#).as_bytes()).unwrap().value;
         let axes = |v: &str, shape: &[u64]| grid_axes("rectilinear", Some(&conf(v)), shape).map(|(a, _)| a);
         assert_eq!(axes("[[2, [3, 2]], 4]", &[8, 6]), Some(vec![AxisUnits::List(vec![Run::One(2), Run::Repeat(3, 2)]), AxisUnits::Each(4)]));
         assert_eq!(axes("[[[1, 100]]]", &[7]), Some(vec![AxisUnits::Each(1)]));

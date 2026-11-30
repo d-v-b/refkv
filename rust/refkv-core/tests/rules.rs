@@ -164,7 +164,7 @@ fn kind_and_int_read_json_values() {
 
 #[test]
 fn the_n5_schema_is_valid() {
-    let n = refkv_core::n5::schema();
+    let n = refkv_core::formats::n5::schema();
     assert!(n.has_role("candidate") && n.has_role("document") && n.has_role("dataset"));
 }
 

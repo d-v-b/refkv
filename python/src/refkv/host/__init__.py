@@ -19,7 +19,7 @@ stores without importing `refkv.zarrify`.
 - `beside`: the files of a VSI or NRRD input, as a store the Rust core probes (`VsiFiles`);
   not gathered here, since it reads through `refkv.ir.planner`.
 
-The Rust core parses every store format (rust/refkv-core/src/zarr2.rs, n5.rs, safe/, vsi/), driven
+The Rust core parses every store format (rust/refkv-core/src/formats/zarr2/mod.rs, n5.rs, safe/, vsi/), driven
 by `refkv.ir.store`, and writes their outputs (`refkv.ir.store.StoreIrOutput`).
 """
 

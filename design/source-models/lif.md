@@ -2,7 +2,7 @@
 
 The elements of a LIF source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/lif.json`.
+`rust/refkv-core/src/formats/lif/schema.json`.
 
 Nothing is left out: the XML header, every memory block (an image's or not, of size 0 or not) and
 the tail.

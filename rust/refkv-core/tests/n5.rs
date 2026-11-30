@@ -1,5 +1,5 @@
-//! The N5 store format (src/n5.rs, src/project/n5.rs, schema/n5.json; its documents read by
-//! src/json.rs, which tests/zarr2.rs and tests/json.rs test): every accepted fixture store is a
+//! The N5 store format (src/formats/n5/mod.rs, src/formats/n5/project.rs, src/formats/n5/schema.json; its documents read by
+//! src/infra/json.rs, which tests/zarr2.rs and tests/json.rs test): every accepted fixture store is a
 //! valid store IR whose objects are its listing and whose leaves rebuild its documents, and whose
 //! output references the store's objects; one test per rejected fixture (each the role or rule that rejects it), and
 //! one per other way a store is rejected.
@@ -9,9 +9,9 @@ mod common;
 use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use refkv_core::check::check;
+use refkv_core::ir::check::check;
 use refkv_core::out::Out;
-use refkv_core::store::{store_output, StoreFormat};
+use refkv_core::run::store::{store_output, StoreFormat};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/n5")
@@ -21,7 +21,7 @@ fn fixtures() -> PathBuf {
 fn zarrify(files: &BTreeMap<String, Vec<u8>>, ignored: &[&str]) -> refkv_core::error::Res<(Out, refkv_core::ir::Ir)> {
     let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let mut r = refkv_core::store::StoreRun::new(StoreFormat::N5, keys, 4)?;
+    let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::N5, keys, 4)?;
     r.ignore(ignored.iter().map(|s| s.to_string()).collect(), Vec::new())?;
     drive(&mut r, &bytes)?;
     let (ir, facts, stats, read) = r.finish()?;

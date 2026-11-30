@@ -68,7 +68,7 @@ pub fn call(name: &str, p: &J) -> R<J> {
         "dicom_codecs" => {
             let uid = text(p, "transfer_syntax")?;
             let rules = rules::of("dicom");
-            let (enc, codec) = crate::dicom::syntax(rules, uid.as_bytes())
+            let (enc, codec) = crate::formats::dicom::syntax(rules, uid.as_bytes())
                 .ok_or_else(|| Refused::NoCodec(format!("unsupported transfer syntax {uid}")))?;
             let data_type = text(p, "data_type")?;
             let endian = if enc.little { "little" } else { "big" };
@@ -80,9 +80,9 @@ pub fn call(name: &str, p: &J) -> R<J> {
             // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>), with
             // its header's order and shape
             let rules = rules::of("npy");
-            let header = crate::npy::header::parse(text(p, "header")?, rules.limit("max_rank") as usize)
+            let header = crate::formats::npy::header::parse(text(p, "header")?, rules.limit("max_rank") as usize)
                 .map_or_else(|e| bad(format!("not an NPY header: {e}")), Ok)?;
-            let t = crate::npy::header::dtype(rules, &header.descr).map_err(|e| Refused::NoCodec(e.to_string()))?;
+            let t = crate::formats::npy::header::dtype(rules, &header.descr).map_err(|e| Refused::NoCodec(e.to_string()))?;
             Ok(json!({
                 "data_type": t.zarr, "fill_value": t.fill, "item_size": t.item, "trailing": t.trailing,
                 "endian": t.little.map(|l| if l { "little" } else { "big" }),
@@ -129,13 +129,13 @@ pub fn call(name: &str, p: &J) -> R<J> {
 /// The compressions the CZI profile reads (spec/zarrify/czi.md §3.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>).
 const CZI_COMPRESSIONS: [i64; 7] = [
-    crate::coding::UNCOMPRESSED as i64, crate::coding::JPEG as i64, crate::coding::LJPEG as i64,
-    crate::coding::LZW as i64, crate::coding::JPEGXR as i64, crate::coding::ZSTD0 as i64, crate::coding::ZSTD1 as i64,
+    crate::formats::czi::coding::UNCOMPRESSED as i64, crate::formats::czi::coding::JPEG as i64, crate::formats::czi::coding::LJPEG as i64,
+    crate::formats::czi::coding::LZW as i64, crate::formats::czi::coding::JPEGXR as i64, crate::formats::czi::coding::ZSTD0 as i64, crate::formats::czi::coding::ZSTD1 as i64,
 ];
 
 /// A CZI pixel type's (data type, samples a pixel), or NoCodec.
 fn czi_type(pt: i64) -> R<(&'static str, u64)> {
-    let t = i32::try_from(pt).ok().and_then(crate::coding::pixel_type);
+    let t = i32::try_from(pt).ok().and_then(crate::formats::czi::coding::pixel_type);
     t.map(|(dt, p, _)| (dt, p)).ok_or_else(|| Refused::NoCodec(format!("unsupported pixel type {pt}")))
 }
 
@@ -286,7 +286,7 @@ fn tiff_codecs_of(tags: &Map<String, J>, little: bool, x: usize, row: u64, chunk
         if !tiled && rows > 0 && length % rows != 0 {
             return Err(Refused::NoCodec(format!("an EER image of {length} rows in strips of {rows}: its last strip is short")));
         }
-        let (skip, horz, vert) = crate::tiff::eer_bits(f.compression, |t, default| int(tags, t, default).unwrap_or(default));
+        let (skip, horz, vert) = crate::formats::tiff::eer_bits(f.compression, |t, default| int(tags, t, default).unwrap_or(default));
         return Ok(vec![json!({"name": "imagecodecs_eer", "configuration": {
             "shape": [rows, columns], "skipbits": skip, "horzbits": horz, "vertbits": vert
         }})]);

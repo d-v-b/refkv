@@ -2,7 +2,7 @@
 
 The elements of a Zarr v2 source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/zarr2.json`.
+`rust/refkv-core/src/formats/zarr2/schema.json`.
 
 ## Elements
 

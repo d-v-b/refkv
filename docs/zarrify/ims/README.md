@@ -171,8 +171,8 @@ profile of revision 25), on those files and on the 21 public files of
 which must be rejected (a scene file).
 
 - Profile: [spec/zarrify/ims.md](../../../spec/zarrify/ims.md#part-2-the-profile)
-- Rust core: [rust/refkv-core/src/ims.rs](../../../rust/refkv-core/src/ims.rs) (the layout and the walk),
-  [rust/refkv-core/src/hdf5/](../../../rust/refkv-core/src/hdf5/) (the HDF5 reader),
-  [rust/refkv-core/schema/ims.json](../../../rust/refkv-core/schema/ims.json) (the source model)
+- Rust core: [rust/refkv-core/src/formats/ims/mod.rs](../../../rust/refkv-core/src/formats/ims/mod.rs) (the layout and the walk),
+  [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the HDF5 reader),
+  [rust/refkv-core/src/formats/ims/schema.json](../../../rust/refkv-core/src/formats/ims/schema.json) (the source model)
 - Frozen reference (revision 25): [conformance/zarrify/reference/refkv_reference/ims/](../../../conformance/zarrify/reference/refkv_reference/ims/)
 - Fixtures: [fixtures/ims/](../../../fixtures/ims/)

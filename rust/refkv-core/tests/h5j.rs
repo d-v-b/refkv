@@ -1,11 +1,11 @@
-//! The H5J parser (src/h5j.rs, the HDF5 parser's last phase; spec/zarrify/h5j.md): one test per
+//! The H5J parser (src/formats/h5j/mod.rs, the HDF5 parser's last phase; spec/zarrify/h5j.md): one test per
 //! rejected fixture, and the IR of an accepted one.
 
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::check;
-use refkv_core::hdf5::file::H5jParser;
+use refkv_core::ir::check;
+use refkv_core::formats::hdf5::file::H5jParser;
 
 // one test per case of conformance/zarrify/rejects/h5j.json (build.rs), each the message its check gives
 macro_rules! reject {

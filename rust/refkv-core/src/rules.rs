@@ -1,5 +1,5 @@
-//! The checker of a source model schema made of roles (`schema/tiff.json`,
-//! `schema/czi.json`). A role is a kind of thing a parser meets (an IFD read, a
+//! The checker of a source model schema made of roles (`src/formats/tiff/schema.json`,
+//! `src/formats/czi/schema.json`). A role is a kind of thing a parser meets (an IFD read, a
 //! directory entry, a level of an image): the schema names what the parser gives
 //! for it (`given`), the quantities derived from that (`derive`), and the
 //! constraints it must meet, each with the message a file that fails is rejected
@@ -38,7 +38,7 @@ use std::sync::OnceLock;
 
 pub use crate::error::Res;
 
-// The source models, schema/<name>.json, by name (build.rs)
+// The source models, src/formats/<m>/schema.json, by profile name (build.rs)
 include!(concat!(env!("OUT_DIR"), "/schemas.rs"));
 
 struct Role {
@@ -53,10 +53,10 @@ pub struct Rules {
     roles: HashMap<String, Role>,
 }
 
-/// The rules of the source model schema/<name>.json, parsed once.
+/// The rules of the profile `name`'s source model (src/formats/<m>/schema.json), parsed once.
 pub fn of(name: &str) -> &'static Rules {
     static S: [OnceLock<Rules>; SCHEMAS.len()] = [const { OnceLock::new() }; SCHEMAS.len()];
-    let i = SCHEMAS.iter().position(|(n, _)| *n == name).unwrap_or_else(|| panic!("no source model schema/{name}.json"));
+    let i = SCHEMAS.iter().position(|(n, _)| *n == name).unwrap_or_else(|| panic!("the profile {name} has no source model"));
     S[i].get_or_init(|| Rules::new(SCHEMAS[i].1).unwrap_or_else(|e| panic!("the {name} schema is not valid: {e}")))
 }
 

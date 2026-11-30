@@ -1,11 +1,11 @@
-//! The store run (src/store.rs): a store parser's batches of object reads, as requests (one
+//! The store run (src/run/store.rs): a store parser's batches of object reads, as requests (one
 //! per object, its ranges merged into spans), the bytes fed back, the held objects' bytes
 //! kept; one test of a run, and one per error.
 
 use serde_json::{json, Value as J};
 use refkv_core::ir::{Ir, Res, NO_INDEX};
 use refkv_core::error::Error;
-use refkv_core::store::{ObjectRequest, StoreFormat, StoreParser, StoreRun, StoreStep};
+use refkv_core::run::store::{ObjectRequest, StoreFormat, StoreParser, StoreRun, StoreStep};
 
 /// A parser that asks for `batches` in turn, then holds the objects `hold` (one value each).
 struct Asks {
@@ -34,7 +34,7 @@ impl StoreParser for Asks {
             let n = ir.len[o as usize];
             ir.value(o, "v", NO_INDEX, &format!("bytes[{n}]"), 0, (0, n), None)?;
         }
-        refkv_core::check::finish(&mut ir)?;
+        refkv_core::ir::check::finish(&mut ir)?;
         Ok((ir, json!({"fed": self.fed.iter().map(|f| json!([f.0, f.1, f.2])).collect::<Vec<_>>(), "folders": self.folders})))
     }
 }
@@ -175,7 +175,7 @@ fn a_listing_the_ir_cannot_hold_is_refused() {
 fn two_objects() -> Ir {
     let mut ir = Ir::new_store();
     ir.listing(&[("a".to_string(), 4), ("e".to_string(), 0)]).unwrap();
-    refkv_core::check::finish(&mut ir).unwrap();
+    refkv_core::ir::check::finish(&mut ir).unwrap();
     ir
 }
 
@@ -194,7 +194,7 @@ fn the_source_s_objects_and_unreferenced_keys_are_recorded_under_any_profile() {
     let ir = two_objects();
     for profile in ["zarr2", "n5", "tiff"] {
         let mut out = refkv_core::out::Out::new("https://example.org/s/");
-        refkv_core::source::write(&mut out, &ir, &json!({"empty_dirs": ["d/"], "ignored": ["z", "b"]}), profile).unwrap();
+        refkv_core::run::source::write(&mut out, &ir, &json!({"empty_dirs": ["d/"], "ignored": ["z", "b"]}), profile).unwrap();
         assert_eq!(out.refs, vec![("refkv_source/objects/a".to_string(), vec![refkv_core::out::Part::Obj("a".into(), 0, 4)])]);
         let own = recorded(&out, profile);
         assert_eq!((&own["empty_dirs"], &own["empty"], &own["ignored"]), (&json!(["d/"]), &json!(["e"]), &json!(["b", "z"])), "{profile}");
@@ -202,15 +202,15 @@ fn the_source_s_objects_and_unreferenced_keys_are_recorded_under_any_profile() {
     // an object another entry references whole has no reference of its own
     let mut out = refkv_core::out::Out::new("https://example.org/s/");
     out.refs("a", vec![refkv_core::out::Part::Obj("a".into(), 0, 4)]);
-    refkv_core::source::write(&mut out, &ir, &json!({}), "zarr2").unwrap();
+    refkv_core::run::source::write(&mut out, &ir, &json!({}), "zarr2").unwrap();
     assert_eq!(out.refs.len(), 1);
     assert_eq!(recorded(&out, "zarr2"), json!({"empty": ["e"]}));
     // a store of no empty object, and a description of no keys: no refkv_source/zarr.json
     let mut ir = Ir::new_store();
     ir.listing(&[("a".to_string(), 4)]).unwrap();
-    refkv_core::check::finish(&mut ir).unwrap();
+    refkv_core::ir::check::finish(&mut ir).unwrap();
     let mut out = refkv_core::out::Out::new("https://example.org/s/");
-    refkv_core::source::write(&mut out, &ir, &json!({}), "zarr2").unwrap();
+    refkv_core::run::source::write(&mut out, &ir, &json!({}), "zarr2").unwrap();
     assert!(out.entries.is_empty());
 }
 
@@ -220,7 +220,7 @@ fn the_source_s_objects_and_unreferenced_keys_are_recorded_under_any_profile() {
 fn an_object_whose_key_is_taken_is_refused() {
     let mut out = refkv_core::out::Out::new("https://example.org/s/");
     out.refs("refkv_source/objects/a", vec![refkv_core::out::Part::Obj("a".into(), 0, 2)]);
-    let e = refkv_core::source::write(&mut out, &two_objects(), &json!({}), "zarr2").unwrap_err();
+    let e = refkv_core::run::source::write(&mut out, &two_objects(), &json!({}), "zarr2").unwrap_err();
     assert_eq!(e, Error::internal("refkv_source/objects/a is taken by another reference"));
 }
 
@@ -231,6 +231,6 @@ fn a_member_refkv_source_already_has_is_refused() {
     let mut out = refkv_core::out::Out::new("https://example.org/s/");
     let doc = json!({"zarr_format": 3, "node_type": "group", "attributes": {"refkv_zarrified": {"zarr2": {"empty": ["x"]}}}});
     out.json("refkv_source/zarr.json", &doc);
-    let e = refkv_core::source::write(&mut out, &two_objects(), &json!({}), "zarr2").unwrap_err();
+    let e = refkv_core::run::source::write(&mut out, &two_objects(), &json!({}), "zarr2").unwrap_err();
     assert_eq!(e, Error::internal("refkv_source/zarr.json already has the member empty"));
 }

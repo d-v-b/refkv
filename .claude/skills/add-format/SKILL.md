@@ -62,7 +62,7 @@ feasibility.
      [§8](../../../docs/adding-a-format.md#8-before-opening-the-pull-request).
 5. **Implement.** See [§5](../../../docs/adding-a-format.md#5-implement-it).
    - The registry file, then `just profiles`.
-   - The Rust module, its projection and its source model (`schema/<p>.json`, and its
+   - The Rust module, its projection and its source model (`src/formats/<m>/` in `rust/refkv-core`: `mod.rs`, `project.rs`, `schema.json`; and its
      prose in `design/source-models/<p>.md`; the format's spec document has no IR section).
    - The parser builds a stored-array description of every array it reaches
      when its IR is finished ([stored-array §6](../../../spec/stored-array.md#6-in-the-ir)).
@@ -114,7 +114,7 @@ feasibility.
 - **Many small units: consider a virtual shard first.** Frames, strips or small
   tiles on a regular grid can be the inner chunks of the stock `sharding_indexed`
   codec: call `Out::shard(path, shape)` from the projection, and
-  `rust/refkv-core/src/shard.rs` writes the reference and its literal index. No new
+  `rust/refkv-core/src/run/shard.rs` writes the reference and its literal index. No new
   codec, nothing decoded, compressed units allowed, and partial reads stay exact.
   Only zarr-python makes fewer requests from it, so measure before promising speed.
   See [§3](../../../docs/adding-a-format.md#3-decide-the-layout).

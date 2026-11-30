@@ -1,4 +1,4 @@
-//! The VSI parser (src/vsi/; spec/zarrify/vsi.md): every slide fixture it accepts is a valid
+//! The VSI parser (src/formats/vsi/; spec/zarrify/vsi.md): every slide fixture it accepts is a valid
 //! store IR whose objects (the `.vsi` file and its tile files, described in place) rebuild from
 //! their leaves, and whose output references the source's bytes; its images
 //! are the fixtures' (the generator's expected arrays are checked by python/tests/ir/test_vsi.py);
@@ -9,11 +9,11 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use refkv_core::check;
+use refkv_core::ir::check;
 use refkv_core::ir::{Ir, OBJECT};
 use refkv_core::out::{Out, Part};
 use refkv_core::run::Format;
-use refkv_core::store::{StoreFormat, StoreRun};
+use refkv_core::run::store::{StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/vsi")
@@ -23,7 +23,7 @@ fn fixtures() -> PathBuf {
 /// (the output, the IR, the files read by key), or the rejection.
 fn run(path: &Path) -> refkv_core::error::Res<(Out, Ir, BTreeMap<String, Vec<u8>>)> {
     let (ir, facts, (stats, read), mut files) = parsed(path)?;
-    let out = refkv_core::store::store_output(StoreFormat::Vsi, &ir, &facts, stats, &read, "https://example.org/slides/", false)?;
+    let out = refkv_core::run::store::store_output(StoreFormat::Vsi, &ir, &facts, stats, &read, "https://example.org/slides/", false)?;
     // the files of the input: those the run made objects (a second tile file name found beside
     // the first is neither read nor an object)
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
@@ -33,7 +33,7 @@ fn run(path: &Path) -> refkv_core::error::Res<(Out, Ir, BTreeMap<String, Vec<u8>
 
 /// The run of `run`, before its projection: (the IR, the facts, the run's counts with what it
 /// read for the projection, the files read by key).
-type Parsed = (Ir, serde_json::Value, (serde_json::Value, refkv_core::store::Read), BTreeMap<String, Vec<u8>>);
+type Parsed = (Ir, serde_json::Value, (serde_json::Value, refkv_core::run::store::Read), BTreeMap<String, Vec<u8>>);
 
 fn parsed(path: &Path) -> refkv_core::error::Res<Parsed> {
     let dir = path.parent().unwrap();
@@ -406,7 +406,7 @@ fn every_accepted_fixtures_plan_finds_its_descriptions() {
             continue;
         }
         let (ir, description, _, _) = parsed(&path).unwrap_or_else(|m| panic!("{name}: {m}"));
-        let plan = refkv_core::vsi::plan::plan(&description).unwrap_or_else(|m| panic!("{name}: {m}"));
+        let plan = refkv_core::formats::vsi::plan::plan(&description).unwrap_or_else(|m| panic!("{name}: {m}"));
         let s = &ir.stored;
         assert!(s.undescribed_keys.is_empty(), "{name}");
         let described = |key: u32| -> Vec<usize> { (0..s.arrays.len()).filter(|&k| s.arrays[k].element == key).collect() };

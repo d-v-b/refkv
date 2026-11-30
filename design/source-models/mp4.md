@@ -2,7 +2,7 @@
 
 The elements of an MP4 source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/mp4.json`.
+`rust/refkv-core/src/formats/mp4/schema.json`.
 
 ## Elements
 

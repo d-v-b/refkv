@@ -5,7 +5,7 @@
 
 use crate::ir::Ir;
 use crate::out::stream_parts;
-use crate::refs::Refs;
+use crate::ir::refs::Refs;
 
 /// The first frame of the lead-in of an MP3 chunk that starts at frame `a`: none for the first
 /// chunk; else the two frames before the chunk, and before them the fewest frames whose main

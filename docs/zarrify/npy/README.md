@@ -136,4 +136,4 @@ copied edge chunks. `js/test/npy/verify.py` does the same for the browser code. 
 [conformance/zarrify/rejects/npy.json](../../../conformance/zarrify/rejects/npy.json).
 
 - Profile: [spec/zarrify/npy.md](../../../spec/zarrify/npy.md#part-2-the-profile)
-- Rust core: [rust/refkv-core/src/npy/](../../../rust/refkv-core/src/npy/)
+- Rust core: [rust/refkv-core/src/formats/npy/](../../../rust/refkv-core/src/formats/npy/)

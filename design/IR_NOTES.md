@@ -68,7 +68,7 @@ size, read calls ≤ 2^20 + size / 64, references ≤ 2^22 + 4 × size, repeated
 references ≤ 2^20, mirror documents ≤ 2^24 bytes.
 
 **Now:** records ≤ 2^22 + size / 4, and elements, with runs expanded, ≤ 2^30 + size
-(`Budget::new`, `rust/refkv-core/src/ir.rs`). There is no longer one budget: the limits
+(`Budget::new`, `rust/refkv-core/src/ir/mod.rs`). There is no longer one budget: the limits
 are kept where each quantity is counted, and `Budget`'s `read` and `reads` are not
 charged
 ([ARCHITECTURE.md §3.5](ARCHITECTURE.md#35-resources-and-io)).
@@ -594,7 +594,7 @@ server (multipart):
 
 ## 13. Schema-driven validation
 
-`rust/refkv-core/schema/nd2.json` is ND2's source model as data: the element
+`rust/refkv-core/src/formats/nd2/schema.json` is ND2's source model as data: the element
 vocabulary the parser emits; the limits (budgets, depths, counts); the three
 objects the convention reads with each member's kind (number, integer, color,
 flag, string, object, list, members), `required` (with its message),
@@ -1087,14 +1087,14 @@ moved into the parser with the checks. The source-metadata translators
   parser that asks for headers rarely makes.
   **Now:** closed. Until calibrated the planner plans conservatively (4 KiB, cap 4),
   and sends a request to measure the bandwidth
-  ([§29](#29-the-read-cap-per-server), `rust/refkv-core/src/plan.rs`).
+  ([§29](#29-the-read-cap-per-server), `rust/refkv-core/src/run/plan.rs`).
 - **The Python core of round 1** (`model.py`, `check.py`, `emit.py`,
   `mirror.py`) was kept for its tests and the mirror's helpers; nothing
   parsed with it any more, and the repository's reorganization removed it.
 - **Pointer IFDs** (EXIF, GPS, private IFD tags) are described for the IR only;
   they are read after the layout, so they add rounds (one per depth) but no
   checks.
-  **Now:** still so (`Phase::Pointers`, `rust/refkv-core/src/tiff.rs`).
+  **Now:** still so (`Phase::Pointers`, `rust/refkv-core/src/formats/tiff/mod.rs`).
 
 ## 27. Tests
 
@@ -1144,7 +1144,7 @@ paths, as frozen reference oracles out of the shipped trees.
 
 ## 29. The read cap, per server
 
-`rust/refkv-core/src/plan.rs` (the policy, sans-IO) and `python/src/refkv/ir/planner.py` /
+`rust/refkv-core/src/run/plan.rs` (the policy, sans-IO) and `python/src/refkv/ir/planner.py` /
 `js/src/zarrify/ir/source.ts` (the I/O). The cost model: a request costs a
 latency `L`, a byte `1 / B` per connection; merging two ranges pays when the gap
 `g < L × B`. What the planner learns about the server sets the threshold and the
@@ -1392,7 +1392,7 @@ ready in 51 ms, the module's fetch and compilation included.
   ([§37](#37-connections-the-cost-of-bytes-small-files)).
 - **Multi-range packs** are 100 ranges (half of Apache's default MaxRanges); at 6
   connections xt.czi needs 1,005 of them.
-  **Now:** still so (`MAX_RANGES`, `rust/refkv-core/src/plan.rs`).
+  **Now:** still so (`MAX_RANGES`, `rust/refkv-core/src/run/plan.rs`).
 - **wasm size**: 1.58 MB (498 KB gzip), built at opt-level 3 without LTO or
   wasm-opt.
   **Now:** closed. The build has LTO and `wasm-opt`

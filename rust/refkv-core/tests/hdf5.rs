@@ -1,11 +1,11 @@
-//! The HDF5 parser (src/hdf5/file.rs; spec/zarrify/hdf5.md): one test per rejected fixture, an
+//! The HDF5 parser (src/formats/hdf5/file.rs; spec/zarrify/hdf5.md): one test per rejected fixture, an
 //! Imaris file handed to the IMS parser, the rebuild of each accepted fixture from its IR's
 //! leaves, and the description's datasets and their stored arrays.
 
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::hdf5::Hdf5;
+use refkv_core::formats::hdf5::Hdf5;
 use refkv_core::Parser;
 
 // one test per case of conformance/zarrify/rejects/hdf5.json (build.rs), each the message its check
@@ -30,7 +30,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_hdf5.rs"));
 fn alone(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value)> {
     let mut p = Hdf5::new(data.len() as u64);
     p.resolve(Default::default());
-    while let refkv_core::step::Step::Read(r) = p.step()? {
+    while let refkv_core::run::step::Step::Read(r) = p.step()? {
         for (o, n) in r {
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
@@ -90,7 +90,7 @@ fn every_accepted_fixtures_datasets_have_their_descriptions() {
 /// IR numbers them, each in the file's object.
 #[test]
 fn a_store_runs_datasets_name_their_storage_in_their_objects() {
-    use refkv_core::store::{StoreFormat, StoreRun};
+    use refkv_core::run::store::{StoreFormat, StoreRun};
     let dir = fixtures().join("hdf5");
     let key = "hdf5_external.h5".to_string();
     let mut files = std::collections::BTreeMap::from([(key.clone(), std::fs::read(dir.join(&key)).unwrap())]);
@@ -135,7 +135,7 @@ fn counted(data: &[u8], strings_before: u128, whole: bool) -> serde_json::Value 
     if whole {
         p.feed(0, data.to_vec());
     }
-    while let refkv_core::step::Step::Read(r) = p.step().unwrap() {
+    while let refkv_core::run::step::Step::Read(r) = p.step().unwrap() {
         for (o, n) in r {
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
@@ -173,17 +173,17 @@ fn an_imaris_file_is_found_to_be_ims() {
     let mut p = Hdf5::new(data.len() as u64);
     loop {
         match p.step().unwrap() {
-            refkv_core::step::Step::Read(r) => {
+            refkv_core::run::step::Step::Read(r) => {
                 for (o, n) in r {
                     p.feed(o, data[o as usize..(o + n) as usize].to_vec());
                 }
             }
-            refkv_core::step::Step::Beside => panic!("the file names siblings"),
-            refkv_core::step::Step::Done => break,
+            refkv_core::run::step::Step::Beside => panic!("the file names siblings"),
+            refkv_core::run::step::Step::Done => break,
         }
     }
     assert_eq!(Parser::found(&p), Some("ims"));
     let (_, facts) = p.finish().unwrap();
-    let (_, direct) = refkv_core::parse_bytes::<refkv_core::ims::Ims>(&data).unwrap();
+    let (_, direct) = refkv_core::parse_bytes::<refkv_core::formats::ims::Ims>(&data).unwrap();
     assert_eq!(facts["levels"], direct["levels"]);
 }

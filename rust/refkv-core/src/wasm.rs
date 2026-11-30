@@ -7,7 +7,7 @@
 //! and `vz_finish` drive it.
 
 use crate::error::Error;
-use crate::step::Step;
+use crate::run::step::Step;
 use crate::run::AnyParser;
 use std::cell::RefCell;
 
@@ -85,8 +85,8 @@ pub unsafe extern "C" fn vz_fits_tiles_decode(chunk: *const u8, n: usize, config
     let decoded = std::str::from_utf8(config)
         .map_err(|e| Error::Internal(e.to_string()))
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s).map_err(|e| Error::Internal(e.to_string())))
-        .and_then(|v| crate::fits_tiles::Config::from_json(&v))
-        .and_then(|cfg| crate::fits_tiles::decode(chunk, &cfg, &shape));
+        .and_then(|v| crate::formats::fits::codec::Config::from_json(&v))
+        .and_then(|cfg| crate::formats::fits::codec::decode(chunk, &cfg, &shape));
     match decoded {
         Ok(b) => set_out(b) as i64,
         Err(e) => err_out(e),
@@ -110,8 +110,8 @@ pub unsafe extern "C" fn vz_grib_decode(chunk: *const u8, n: usize, config: *con
     let decoded = std::str::from_utf8(config)
         .map_err(|e| Error::Internal(e.to_string()))
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s).map_err(|e| Error::Internal(e.to_string())))
-        .and_then(|v| crate::grib::codec::Config::from_json(&v))
-        .and_then(|cfg| crate::grib::codec::decode(chunk, &cfg, &shape));
+        .and_then(|v| crate::formats::grib::codec::Config::from_json(&v))
+        .and_then(|cfg| crate::formats::grib::codec::decode(chunk, &cfg, &shape));
     match decoded {
         Ok(v) => set_out(v.iter().flat_map(|x| x.to_le_bytes()).collect()) as i64,
         Err(e) => err_out(e),
@@ -133,7 +133,7 @@ fn finish_out(r: crate::error::Res<(crate::ir::Ir, serde_json::Value)>) -> i64 {
             let out = serde_json::json!({
                 "elements": ir.len(),
                 "runs": ir.runs.len(),
-                "check": crate::check::check(&ir).is_ok(),
+                "check": crate::ir::check::check(&ir).is_ok(),
                 "digest": format!("{:016x}", ir.digest()),
                 "description": description,
             });
@@ -397,10 +397,10 @@ pub unsafe extern "C" fn vz_run_free(p: *mut Run) {
     drop(unsafe { Box::from_raw(p) });
 }
 
-// ---- store runs (src/store.rs; design/IR.md §4
+// ---- store runs (src/run/store.rs; design/IR.md §4
 // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>)
 
-use crate::store::{StoreFormat, StoreRun};
+use crate::run::store::{StoreFormat, StoreRun};
 
 /// A store run of the store format named `format` (UTF-8, e.g. `zarr2`) over the
 /// listing `listing` (the JSON `[[key, size], ...]`; both from `vz_alloc`, consumed), the

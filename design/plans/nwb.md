@@ -52,7 +52,7 @@ Sources read: The HDF Group's *HDF5 File Format Specification* version 3;
 the subset of it that [ims.md §7.1](../../spec/zarrify/ims.md#71-hdf5-structures)–[§7.6](../../spec/zarrify/ims.md#76-attributes)
 specifies and `rust/refkv-core/src/hdf5.rs` reads; the IMS walk
 ([ims.md §5.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#53-the-walk)) and its code in
-`rust/refkv-core/src/ims.rs`; the source code of LINDI (f48e993, March 2026),
+`rust/refkv-core/src/formats/ims/mod.rs`; the source code of LINDI (f48e993, March 2026),
 kerchunk's `hdf.py` (37e8f90), VirtualiZarr's HDF parser (4fc1bc5),
 hdmf-zarr (2eef251, release 0.14.0) and bendichter/zindi (79536a5); hdmf's
 `H5SpecWriter`; the hdmf-common and NWB schemas; the zarr-extensions
@@ -222,7 +222,7 @@ Zarr file that `NWBZarrIO` opens, with no copy and no conversion.
 - **Metadata reads are the cost.** h5py over fsspec gave up on 000728 after
   240 s, reading pointer by pointer. refkv's reader asks for every sibling
   structure of a round at once, so its round count is the depth of the
-  pointer chains ([hdf5/mod.rs](../../rust/refkv-core/src/hdf5/mod.rs), module
+  pointer chains ([hdf5/mod.rs](../../rust/refkv-core/src/formats/hdf5/mod.rs), module
   docs).
 - **DANDI's bucket serves what the profile needs.**
   `dandiarchive.s3.amazonaws.com/blobs/…` answers range requests with

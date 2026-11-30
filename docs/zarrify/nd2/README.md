@@ -187,8 +187,8 @@ the Python ND2 profile refkv shipped before the core.
 
 - Profile: [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md#part-2-the-profile); convention:
   [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md)
-- Rust core: [rust/refkv-core/src/nd2.rs](../../../rust/refkv-core/src/nd2.rs)
-  (the parser) and [rust/refkv-core/src/project/nd2.rs](../../../rust/refkv-core/src/project/nd2.rs)
+- Rust core: [rust/refkv-core/src/formats/nd2/mod.rs](../../../rust/refkv-core/src/formats/nd2/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/nd2/project.rs](../../../rust/refkv-core/src/formats/nd2/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)

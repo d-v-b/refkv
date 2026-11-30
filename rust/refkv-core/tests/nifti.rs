@@ -1,12 +1,12 @@
-//! The NIfTI parser (src/nifti.rs; spec/zarrify/nifti.md): one test per rejected fixture.
+//! The NIfTI parser (src/formats/nifti/mod.rs; spec/zarrify/nifti.md): one test per rejected fixture.
 
 mod common;
 
-use refkv_core::step::Step;
-use refkv_core::nifti::Nifti;
+use refkv_core::run::step::Step;
+use refkv_core::formats::nifti::Nifti;
 use refkv_core::out::Part;
 use refkv_core::run::Format;
-use refkv_core::store::{StoreFormat, StoreRun};
+use refkv_core::run::store::{StoreFormat, StoreRun};
 
 // one test per case of conformance/zarrify/rejects/nifti.json (build.rs), each the message its check gives:
 // a file's by its parser, a header-and-image pair's by a store run, the file beside it found in the directory
@@ -27,7 +27,7 @@ fn fixture(key: &str) -> Option<Vec<u8>> {
 /// The rejection of the input `key` of fixtures/nifti.
 fn rejection(key: &str) -> String {
     let data = fixture(key).unwrap();
-    if refkv_core::nifti::detect_pair(&data).is_some() {
+    if refkv_core::formats::nifti::detect_pair(&data).is_some() {
         return run_pair(key, &data, fixture).err().expect("the pair was accepted").to_string();
     }
     refkv_core::parse_bytes::<Nifti>(&data).err().expect("the file was accepted").to_string()
@@ -36,12 +36,12 @@ fn rejection(key: &str) -> String {
 /// A store run of the pair whose header file is `key`, the image file found by `beside`.
 fn run_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_core::error::Res<refkv_core::out::Out> {
     let (ir, facts, stats, read) = parse_pair(key, data, beside)?;
-    refkv_core::store::store_output(StoreFormat::Nifti, &ir, &facts, stats, &read, "https://example.org/nifti/", false)
+    refkv_core::run::store::store_output(StoreFormat::Nifti, &ir, &facts, stats, &read, "https://example.org/nifti/", false)
 }
 
 /// The store IR, the description, the run's counts and what it read for the projection, of the
 /// pair whose header file is `key`, the image file found by `beside`.
-fn parse_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value, refkv_core::store::Read)> {
+fn parse_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value, refkv_core::run::store::Read)> {
     let mut run = StoreRun::new(StoreFormat::Nifti, vec![(key.to_string(), data.len() as u64)], 4)?;
     while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {

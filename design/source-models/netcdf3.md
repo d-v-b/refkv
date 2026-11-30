@@ -2,7 +2,7 @@
 
 The elements of a netCDF3 source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-core/schema/netcdf3.json`.
+`rust/refkv-core/src/formats/netcdf3/schema.json`.
 
 | path | kind | what |
 |---|---|---|

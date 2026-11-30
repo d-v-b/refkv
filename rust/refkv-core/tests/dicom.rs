@@ -1,11 +1,11 @@
-//! The DICOM parser (src/dicom/; spec/zarrify/dicom.md): one test per rejected fixture, a
+//! The DICOM parser (src/formats/dicom/; spec/zarrify/dicom.md): one test per rejected fixture, a
 //! long fragment chain built here, and a range asked for and not fed.
 
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::check;
-use refkv_core::dicom::Dicom;
+use refkv_core::ir::check;
+use refkv_core::formats::dicom::Dicom;
 
 // one test per rejected fixture, each the message its check gives
 // one test per case of conformance/zarrify/rejects/dicom.json (build.rs), each the message its check gives
@@ -65,13 +65,13 @@ fn a_long_fragment_chain_is_walked_to_its_end() {
     check::check(&ir).unwrap();
     assert!(rebuilt(&ir, &data) == data);
     // the parser's counts, which a run takes apart from the description
-    let (_, parsed) = refkv_core::parse_bytes::<refkv_core::dicom::Dicom>(&data).unwrap();
+    let (_, parsed) = refkv_core::parse_bytes::<refkv_core::formats::dicom::Dicom>(&data).unwrap();
     assert!(parsed["rounds"].as_u64().unwrap() > n as u64);
 }
 
 #[test]
 fn rejects_a_dicom_range_asked_for_and_not_fed() {
-    use refkv_core::step::Step;
+    use refkv_core::run::step::Step;
     let err = |r: refkv_core::error::Res<Step>| match r {
         Err(m) => m,
         Ok(_) => panic!("stepped on"),
@@ -132,7 +132,7 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
         assert_eq!(named, described, "{name}");
         let k = s.arrays.iter().position(|a| a.element == key).unwrap();
         let rows = (0..s.map.len()).filter(|&r| s.map.array[r] == k as u32).count() as u64;
-        let units = if s.arrays[k].grid.is_some() { refkv_core::dicom::plan::plan(&facts)["count"].as_u64().unwrap() } else { 0 };
+        let units = if s.arrays[k].grid.is_some() { refkv_core::formats::dicom::plan::plan(&facts)["count"].as_u64().unwrap() } else { 0 };
         assert_eq!(rows, units, "{name}");
         cut += u64::from(units > 0);
         files += 1;

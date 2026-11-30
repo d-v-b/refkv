@@ -1,4 +1,4 @@
-//! The `refkv.grib` codec (src/grib/codec.rs; spec/zarrify/grib.md §3.4
+//! The `refkv.grib` codec (src/formats/grib/codec.rs; spec/zarrify/grib.md §3.4
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): every field
 //! of every fixture decodes to eccodes' values (fixtures/generators/grib/write_fixtures.py), and
 //! one test per error.
@@ -6,8 +6,8 @@
 mod common;
 
 use refkv_core::error::Error;
-use refkv_core::grib::codec::{Config, decode, grid_shape};
-use refkv_core::grib::sections::{Section, fields, indicator, sections};
+use refkv_core::formats::grib::codec::{Config, decode, grid_shape};
+use refkv_core::formats::grib::sections::{Section, fields, indicator, sections};
 use std::path::Path;
 
 fn fixture(name: &str) -> Vec<u8> {

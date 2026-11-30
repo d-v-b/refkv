@@ -84,7 +84,7 @@ pub const MAX_REDIRECTS: u32 = 5;
 /// `store_run.root_keys` (`StoreFormat::choose`), or Rejected. A Zarr v2 store's run finds out
 /// whether it is OME-Zarr's.
 pub fn choose_profile<'a>(keys: impl IntoIterator<Item = &'a str>) -> Result<&'static str, Fail> {
-    crate::store::StoreFormat::choose(keys).map(|f| f.name()).map_or_else(|| rejected(crate::store::NOT_CHOSEN), Ok)
+    crate::run::store::StoreFormat::choose(keys).map(|f| f.name()).map_or_else(|| rejected(crate::run::store::NOT_CHOSEN), Ok)
 }
 
 /// The hosts' defaults, as JSON (the rule `defaults`).
@@ -93,7 +93,7 @@ pub fn defaults() -> J {
         "workers": WORKERS, "prefetch_bytes": PREFETCH_BYTES, "connections": CONNECTIONS, "open": OPEN,
         "user_agent": USER_AGENT, "retry": RETRY, "attempts": ATTEMPTS, "redirects": REDIRECTS,
         "max_redirects": MAX_REDIRECTS, "page_size": PAGE_SIZE, "hub": HUB,
-        "max_document": crate::json::MAX_DOCUMENT, "max_safe": listing::MAX_SAFE,
+        "max_document": crate::infra::json::MAX_DOCUMENT, "max_safe": listing::MAX_SAFE,
     })
 }
 
@@ -277,15 +277,15 @@ mod tests {
     #[test]
     fn rejects_a_store_no_profile_chooses() {
         let r = call("choose_profile", &json!({"keys": ["a/zarr.json", "a/.zgroup", "x.dcm", "info/0"]}));
-        assert_eq!(r, Some(Err(Fail::Rejected(crate::store::NOT_CHOSEN.into()))));
+        assert_eq!(r, Some(Err(Fail::Rejected(crate::run::store::NOT_CHOSEN.into()))));
     }
 
     #[test]
     fn the_rejection_names_every_key_that_chooses() {
-        for (_, by) in crate::store::StoreFormat::CHOSEN {
+        for (_, by) in crate::run::store::StoreFormat::CHOSEN {
             match by {
-                crate::store::ChosenBy::RootKeys(names) => assert!(names.iter().all(|n| crate::store::NOT_CHOSEN.contains(n))),
-                crate::store::ChosenBy::Suffix(s) => assert!(crate::store::NOT_CHOSEN.contains(&format!("ends in {s}"))),
+                crate::run::store::ChosenBy::RootKeys(names) => assert!(names.iter().all(|n| crate::run::store::NOT_CHOSEN.contains(n))),
+                crate::run::store::ChosenBy::Suffix(s) => assert!(crate::run::store::NOT_CHOSEN.contains(&format!("ends in {s}"))),
             }
         }
     }

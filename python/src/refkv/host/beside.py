@@ -44,7 +44,7 @@ from refkv.uri import path_reference
 def folded(name: str) -> str:
     """A name under Unicode's simple case folding (spec/zarrify.md §1.9
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>, **Case**),
-    as refkv_core::beside::folded gives it: each character's single-character uppercase, then that
+    as refkv_core::run::beside::folded gives it: each character's single-character uppercase, then that
     one's single-character lowercase. Dotless `ı`, which folds only under the Turkic rules, stays
     itself."""
     out = []
@@ -62,7 +62,7 @@ def found_key(key: str, listdir: Callable[[str], list[str] | None]) -> str | Non
     `listdir` gives the entries of the directory at a key (empty for the store's root), or None
     when there is no such directory. Each segment is the entry equal to it, else the only one equal
     to it under `folded`. None when one has neither; two such entries reject the input. The twin of
-    refkv_core::beside::found_key."""
+    refkv_core::run::beside::found_key."""
     at = ""
     for segment in key.split("/"):
         entries = listdir(at)

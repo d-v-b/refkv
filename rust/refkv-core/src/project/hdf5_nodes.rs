@@ -10,8 +10,8 @@
 use crate::error::Error;
 
 use super::arr;
-use crate::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
-use crate::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
+use crate::formats::hdf5::types::{self, describe, present, Dt, Field, FieldKind, Kind, Present};
+use crate::formats::hdf5::{unhex, BITSHUFFLE, BLOSC, CHECKSUM, DEFLATE, FLETCHER32, LZ4, LZF, SHUFFLE, ZSTD};
 use crate::rules::{self, num};
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -339,7 +339,7 @@ fn filter_codec(f: u64, cd: &[u32], size: u64) -> Option<J> {
                 _ => return None,
             };
             let block = match cd.get(3).copied().unwrap_or(0) as u64 {
-                0 => crate::h5_bitshuffle::default_block(size),
+                0 => crate::formats::hdf5::codec::default_block(size),
                 b => b,
             };
             Some(json!({"name": "refkv.h5_bitshuffle", "configuration": {"elementsize": size, "block_size": block, "compression": compression}}))
@@ -504,7 +504,7 @@ fn xarray_fill(o: &J, of: &Dt) -> Option<J> {
         return None;
     }
     match of.kind {
-        Kind::Float { .. } => Some(json!(crate::text::base64(&types::as_f64(&dt, &data)?.to_le_bytes()))),
+        Kind::Float { .. } => Some(json!(crate::infra::text::base64(&types::as_f64(&dt, &data)?.to_le_bytes()))),
         Kind::Int { .. } if types::number(of).is_some() => {
             // the attribute's integer, read exactly (an integer attribute's), or a float's value
             // when it is an integer, exactly (its decimal digits, every one, however large)
@@ -713,7 +713,7 @@ pub fn nodes(description: &J) -> crate::error::Res<Nodes> {
                             attrs.insert("_REFERENCE_FIELDS".into(), json!(refs));
                         }
                         record_type = Some((data_type, fill));
-                        json!({"kind": "records", "hex": crate::hdf5::hex(&bytes), "item": item})
+                        json!({"kind": "records", "hex": crate::formats::hdf5::hex(&bytes), "item": item})
                     }
                     (Present::References, _) => {
                         let paths = arr(&values["paths"]);
@@ -800,7 +800,7 @@ pub fn nodes(description: &J) -> crate::error::Res<Nodes> {
                     own.insert("filters".into(), json!(ds.filters));
                 }
                 if let Some(f) = &ds.fill {
-                    own.insert("fill_value".into(), json!(crate::text::base64(f)));
+                    own.insert("fill_value".into(), json!(crate::infra::text::base64(f)));
                 }
                 if !attr_types.is_empty() {
                     own.insert("attributes".into(), J::Object(attr_types));

@@ -1,11 +1,11 @@
-//! The IMS parser (src/ims.rs; spec/zarrify/ims.md): one test per rejected fixture, and the
+//! The IMS parser (src/formats/ims/mod.rs; spec/zarrify/ims.md): one test per rejected fixture, and the
 //! walk's room.
 
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::check;
-use refkv_core::ims::Ims;
+use refkv_core::ir::check;
+use refkv_core::formats::ims::Ims;
 
 // one test per rejected fixture, each the message its check gives
 // one test per case of conformance/zarrify/rejects/ims.json (build.rs), each the message its check gives
@@ -22,13 +22,13 @@ fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, serde_j
     p.room = room;
     loop {
         match p.step().unwrap() {
-            refkv_core::step::Step::Read(r) => {
+            refkv_core::run::step::Step::Read(r) => {
                 for (o, n) in r {
                     p.feed(o, data[o as usize..(o + n) as usize].to_vec());
                 }
             }
-            refkv_core::step::Step::Beside => panic!("the file names siblings"),
-            refkv_core::step::Step::Done => break,
+            refkv_core::run::step::Step::Beside => panic!("the file names siblings"),
+            refkv_core::run::step::Step::Done => break,
         }
     }
     p.finish().unwrap()

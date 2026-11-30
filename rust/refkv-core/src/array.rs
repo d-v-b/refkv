@@ -1619,7 +1619,7 @@ impl StoredArray {
         if let (Some(Fill::Given(f)), Some(bits)) = (self.fill(), self.item_bits) {
             let want = bits.div_ceil(8);
             let got = match f {
-                Param::Value(J::String(s)) => crate::zarr2::base64(s).map(|b| b.len() as u64).ok_or_else(|| Error::rejected("its fill value is not base64"))?,
+                Param::Value(J::String(s)) => crate::formats::zarr2::base64(s).map(|b| b.len() as u64).ok_or_else(|| Error::rejected("its fill value is not base64"))?,
                 Param::Value(_) => return Err(Error::rejected("its fill value is not a base64 string")),
                 Param::Source(p) => {
                     ctx.place(p).map_err(|e| e.context(|m| format!("its fill {m}")))?;
@@ -2071,7 +2071,7 @@ mod tests {
         let third = ir.data(s, "c", 2, 0, (30, 10), "{}").unwrap();
         assert!(ir.fold(first, third));
         ir.data(0, "data", NO_INDEX, 0, (40, 60), "{}").unwrap();
-        crate::check::finish(&mut ir).unwrap();
+        crate::ir::check::finish(&mut ir).unwrap();
         ir
     }
 
@@ -2361,7 +2361,7 @@ mod tests {
         let mut own = Ir::new_store();
         let o = own.listing(&[("x.raw".into(), 100), ("y.raw".into(), 100)]).unwrap();
         let header = own.value(o[1], "header", NO_INDEX, "bytes[8]", 0, (0, 8), None).unwrap();
-        crate::check::finish(&mut own).unwrap();
+        crate::ir::check::finish(&mut own).unwrap();
         own.budget.as_mut().unwrap().descriptions = own.budget.as_ref().unwrap().spent_descriptions;
         let a = |index: u64| StoredArray { element: header, index: Some(index), ..valid().arrays[2].clone() };
         own.describe(vec![a(0), a(1)], vec![], ChunkMap::default()).unwrap();
@@ -2417,7 +2417,7 @@ mod tests {
         assert_eq!(s.undescribed_keys, ["c.bin", "d.bin"]);
         assert_eq!(s.document(&store)["undescribed"], json!(["c.bin", "d.bin"]));
         assert_ne!(store.digest(), before);
-        crate::check::finish(&mut store).unwrap();
+        crate::ir::check::finish(&mut store).unwrap();
     }
 
     /// The chunk map's limit is 2^22 plus four entries per byte of the source, so a map of one
@@ -2523,7 +2523,7 @@ mod tests {
         let s = &store.stored;
         assert_eq!((s.arrays[0].grid.is_some(), s.arrays[1].grid.is_none()), (true, true));
         assert_eq!(s.map.array, [0, 0, 0, 0]);
-        crate::check::finish(&mut store).unwrap();
+        crate::ir::check::finish(&mut store).unwrap();
     }
 
     /// Two files whose chains name one offset of their own source (`object: None`) keep two chains
@@ -2585,7 +2585,7 @@ mod tests {
         assert_eq!(s.arrays.iter().map(|a| a.element).collect::<Vec<_>>()[2], o2[1]);
         assert!(s.arrays[2].element < s.arrays[0].element);
         check_with(&store2, TEST_CODECS).unwrap();
-        crate::check::finish(&mut store2).unwrap();
+        crate::ir::check::finish(&mut store2).unwrap();
         assert_eq!(store2.stored.arrays[2].element, o2[1]);
     }
 
@@ -2652,7 +2652,7 @@ mod tests {
         assert!(store.stored.arrays[1].grid.is_none());
         assert!(store.stored.map.params.is_empty() && store.stored.map.objects.is_empty());
         assert_eq!(store.stored.chains, vec![Vec::<Codec>::new()]);
-        crate::check::finish(&mut store).unwrap();
+        crate::ir::check::finish(&mut store).unwrap();
         store.budget.as_mut().unwrap().descriptions = store.budget.as_ref().unwrap().spent_descriptions;
         let (arrays, rows) = (store.stored.arrays.len(), store.stored.map.len());
         store.graft(&file, o[1]).unwrap();
@@ -2775,7 +2775,7 @@ mod tests {
         store.graft(&file, o[0]).unwrap();
         assert_eq!(store.stored.chains, vec![source]);
         assert_eq!((store.stored.arrays[0].chains.clone(), store.stored.arrays[1].chains.clone()), (vec![0], vec![]));
-        crate::check::finish(&mut store).unwrap();
+        crate::ir::check::finish(&mut store).unwrap();
     }
 
     /// A graft past the store's map limit: the file's arrays that fit keep their rows, the next
@@ -2793,7 +2793,7 @@ mod tests {
         let s = &store.stored;
         assert_eq!((s.arrays[0].grid.is_some(), s.arrays[1].grid.is_none()), (true, true));
         assert_eq!(s.map.array, [0, 0, 0, 0]);
-        crate::check::finish(&mut store).unwrap();
+        crate::ir::check::finish(&mut store).unwrap();
     }
 
     #[test]
@@ -2810,7 +2810,7 @@ mod tests {
         store.graft(&file_ir(), o[0]).unwrap();
         let a = StoredArray { element: 9999, ..a };
         store.stored = std::sync::Arc::new(Stored { arrays: vec![a], ..Stored::default() });
-        let e = crate::check::finish(&mut store).unwrap_err();
+        let e = crate::ir::check::finish(&mut store).unwrap_err();
         assert_eq!(e, Error::internal("the stored array of element 9999: names element 9999, which the IR has not"));
         assert!(!store.finished);
     }
@@ -3298,7 +3298,7 @@ mod tests {
         let mut store = Ir::new_store();
         let o = store.listing(&[("f.bin".into(), 100)]).unwrap();
         store.graft(&file_ir(), o[0]).unwrap();
-        crate::check::finish(&mut store).unwrap();
+        crate::ir::check::finish(&mut store).unwrap();
         let mut s = Stored { arrays: vec![valid().arrays[2].clone()], ..Stored::default() };
         s.arrays[0].element = 1;
         s.arrays[0].index = None;
@@ -3517,7 +3517,7 @@ mod tests {
     fn refuses_a_store_parsers_own_array_in_no_object() {
         let mut own = Ir::new_store();
         own.listing(&[("x.raw".into(), 100)]).unwrap();
-        crate::check::finish(&mut own).unwrap();
+        crate::ir::check::finish(&mut own).unwrap();
         let a = StoredArray { element: 0, index: None, ..valid().arrays[2].clone() };
         assert_eq!(own.describe(vec![a], vec![], ChunkMap::default()).unwrap_err(), Error::internal("a store's own stored array of element 0 (\"\") lies in no object"));
     }

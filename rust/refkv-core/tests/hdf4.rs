@@ -1,11 +1,11 @@
-//! The HDF4 parser (src/hdf4/; spec/zarrify/hdf4.md): one test per rejected fixture, the
+//! The HDF4 parser (src/formats/hdf4/; spec/zarrify/hdf4.md): one test per rejected fixture, the
 //! rebuild of each accepted fixture from its IR's leaves, its arrays' chunks within the file, and
 //! no panic on any cut or corrupted copy of one. The values are checked against pyhdf by python/tests/ir/test_hdf4.py.
 
 mod common;
 
 use common::{fixtures, rebuilt};
-use refkv_core::hdf4::Hdf4;
+use refkv_core::formats::hdf4::Hdf4;
 use refkv_core::parse_bytes;
 
 // one test per case of conformance/zarrify/rejects/hdf4.json (build.rs), each the message its check gives

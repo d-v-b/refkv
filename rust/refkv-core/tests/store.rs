@@ -6,7 +6,7 @@
 //! a store past it.
 
 use refkv_core::error::Error;
-use refkv_core::check::{check, finish, held_leaves};
+use refkv_core::ir::check::{check, finish, held_leaves};
 use refkv_core::ir::*;
 
 /// A store of `.zgroup` (held: one text value), `a/.zarray` (held: two values), the chunk
