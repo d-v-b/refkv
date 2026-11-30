@@ -50,7 +50,7 @@ class StoreIrOutput:
     sizes: dict[str, int] = field(default_factory=dict)
     # The CRC-32C of a url source's bytes, when the ranges are to carry checksums
     # (spec/refkv.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>);
-    # set by refkv.zarrify._store_output.
+    # set by refkv.pipeline.parse.store_output.
     checksum: Callable[[str, int, int], int] | None = None
     # The IR the output was projected from, for the layouts plugins write (spec/layout.md
     # <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>).

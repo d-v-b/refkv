@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, cast
+from typing import Any, BinaryIO, cast
 
 from refkv import Concat, Range, ReferenceStore, Source, _core
 from refkv.entries import DOCUMENTS, MAX_OPEN, PAGE_ENTRY, STORED, _Counting, _deflate_bound
@@ -19,11 +19,8 @@ from refkv.reader import Registry, Resolver
 from refkv.uri import file_uri, resolve
 from refkv.vzip.names import INDEX_KEY, SOURCES_KEY
 
-from . import parsed as _parsed  # the module, its Parsed read at call time: refkv.zarrify imports this one (a cycle)
+from .parsed import Parsed
 from .values import Copy, Data, Literal, Part, Ref, Shared, Value, Written, Zeros, value
-
-if TYPE_CHECKING:
-    from .parsed import Parsed
 
 __all__ = ["CODES", "SealError", "seal"]
 
@@ -213,7 +210,7 @@ def _check_inputs(inputs: Sequence[Parsed], policy: object, registry: object) ->
     """That the inputs go together, as `refkv.compose` treats its operands: one reader policy and
     one registry (unless seal is given them), all read with checksums or none."""
     for p in inputs:
-        if not isinstance(p, _parsed.Parsed):
+        if not isinstance(p, Parsed):
             raise SealError("inputs", None, f"inputs are what refkv.build.read returns, not {type(p).__name__}")
     if len({id(p) for p in inputs}) != len(inputs):
         raise SealError("inputs", None, "an input is given twice")

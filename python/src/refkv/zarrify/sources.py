@@ -17,35 +17,21 @@ There is one class per profile of the registry (formats/*/profile.json), in
 `<Name>Source` for a file profile (`TiffSource`, `Mp4Source`, `NdpiSource`, ...), `<Name>Store`
 for a store profile (`Zarr2Store`, `N5Store`, `OmeZarrStore`), and both for a profile whose
 input is either (`SafeSource`, a `.SAFE.zip` file, and `SafeStore`, a `.SAFE` directory).
+`Image` and `Dataset`, the layouts, are `refkv.pipeline.options`'.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import ClassVar
 from urllib.parse import urlsplit
 
-from refkv._narrow import string
 from refkv.host import WORKERS
 from refkv.host.beside import Scope
 from refkv.host.planner import url_scheme
+from refkv.pipeline.options import Dataset, Image
 from refkv.policy import Policy
-from refkv.profiles import REGISTRY
 from refkv.reader import Registry
-
-
-@dataclass(frozen=True)
-class Image:
-    """The format's image layout: its convention's hierarchy, the root of every output."""
-
-
-@dataclass(frozen=True)
-class Dataset:
-    """The format's dataset layout (conventions §9
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), beside the
-    image in the same hierarchy, referencing the same bytes: for a format with a dataset
-    convention, `<format>-dataset` in the registry (MRC's, `mrc-dataset`)."""
 
 
 @dataclass(frozen=True)
@@ -112,26 +98,4 @@ class Store:
         return u._replace(path=u.path if u.path.endswith("/") else u.path + "/").geturl()
 
 
-# the profiles with a dataset layout: those whose `<name>-dataset` is a layout of the registry
-DATASET_LAYOUTS = frozenset(string(e["name"]).removesuffix("-dataset") for e in REGISTRY if e["kind"] == "layout")
-
 __all__ = ["Dataset", "Image", "Source", "Store"]
-
-
-def layout_names(layouts: Iterable[object] | None, fmt: str) -> list[str] | None:
-    """The layouts the projection of `fmt` writes beside the image, as the Rust core names
-    them, for `layouts` (None: every one the format has)."""
-    if layouts is None:
-        return None
-    layouts = list(layouts)
-    if not any(isinstance(layout, Image) for layout in layouts):
-        raise ValueError("layouts must hold Image(): the image layout is the hierarchy's root")
-    for layout in layouts:
-        if not isinstance(layout, (Image, Dataset)):
-            raise TypeError(f"a layout is Image() or Dataset(), not {layout!r}")
-    if any(isinstance(layout, Dataset) for layout in layouts):
-        if fmt not in DATASET_LAYOUTS:
-            have = ", ".join(sorted(DATASET_LAYOUTS)) or "none"
-            raise ValueError(f"{fmt} has no dataset layout (the formats with one: {have})")
-        return ["dataset"]
-    return []

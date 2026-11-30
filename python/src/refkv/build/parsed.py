@@ -2,7 +2,7 @@
 the accessors that turn the IR's elements into values (the design of d-v-b/refkv#278, "Reading" and
 "References and values"). A `Parsed` is what a plugin layout is given of each input.
 
-`read` runs `zarrify`'s own parse, so that sniffing, siblings, pins, the reader policy and the
+`read` runs `zarrify`'s own parse (`refkv.pipeline.parse`), so that sniffing, siblings, pins, the reader policy and the
 object stores are exactly `zarrify`'s, and stops there: it keeps the IR and the sources it
 opened, and makes no output. The built-in output is `project`'s, made when it is asked for, with
 the reads that output alone needs (the ranges a projection copies or samples)."""
@@ -21,7 +21,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self, TypeVar, cast, overload
 
-import refkv.zarrify as _zarrify  # its parse, read at call time: refkv.zarrify imports this module (a cycle)
 from refkv import Range, ReferenceStore, Source, _core, _sync
 from refkv import open as open_archive
 from refkv.entries import MERGE_GAP, SOURCE_FILE
@@ -32,6 +31,7 @@ from refkv.host.urls import object_url, object_urls
 from refkv.ir import Ir, Kind
 from refkv.ir.output import Output, reading_own_files
 from refkv.ir.store import StoreIrOutput
+from refkv.pipeline import parse as stage
 from refkv.policy import Policy
 from refkv.profiles import CONVENTION_KEY, PROFILES
 from refkv.reader import Registry, Resolver
@@ -42,7 +42,6 @@ from .values import Part, Ref, Shared, Value
 
 if TYPE_CHECKING:
     from refkv.host.beside import Scope
-    from refkv.zarrify import _Parse
 
 __all__ = ["NoIrError", "Parsed", "read", "read_async"]
 
@@ -62,20 +61,22 @@ class Parsed:
     read(...) as p:` or `async with await read_async(...) as p:`, or call `close()`: one that is
     collected unclosed releases the input then, with a `ResourceWarning`."""
 
-    def __init__(self, parse: _Parse, location: str, *, policy: Policy | None,
+    def __init__(self, parse: stage.Parse, location: str, *, policy: Policy | None,
                  registry: Resolver, checksums: bool, max_bytes: int, registry_given: Registry | None = None,
                  read_base: str | None = None) -> None:
+        run = parse.parse
+        if run is None:  # a store form's, joined from its files' outputs (`read` refuses it before)
+            raise NoIrError(f"{location}: its run keeps no IR, so refkv.build cannot read it")
         self._fmt = parse.fmt
         # the parse keeps what the built-in output reads through (a file's transport, a local
         # file's mapping among them) until this is closed
-        self._parse: _Parse | None = parse
+        self._parse: stage.Parse | None = parse
         # the built-in output, once asked for: made by the first to ask, which the others wait for
         self._made: concurrent.futures.Future[Output | StoreIrOutput] | None = None
         self._making = threading.Lock()
         # the last error of a read of the input refkv made itself (a source's bytes, the built-in
         # output's reads), kept so that `refkv.build.apply` can tell it from a plugin's own
         self._own_error: BaseException | None = None
-        run = parse.parse
         self._location = location
         #: the URL an output names the input by: the one `read` was given, else where it read
         self.url: str = run.url
@@ -192,7 +193,7 @@ class Parsed:
         task.add_done_callback(settle)
         return made
 
-    async def _make(self, parse: _Parse) -> Output | StoreIrOutput:
+    async def _make(self, parse: stage.Parse) -> Output | StoreIrOutput:
         out = await parse.output_async(written=False)
         # the run's checksum function holds what read the input: `Parsed` reads its sources
         # itself, and `seal` checksums them
@@ -590,19 +591,19 @@ async def read_async(location: str | os.PathLike[str], url: str | None = None, *
     location = os.fspath(location)
     resolver = Resolver(registry)
     # the built-in output, if asked for, is only built from: `seal` holds what is written to the limits
-    parse = await _zarrify._parse_async(location, url, checksums=checksums, policy=policy,  # noqa: SLF001
-                                        registry=resolver, written=False, scope=scope, chunking=chunking)
-    if not isinstance(parse, _zarrify._Parse):  # noqa: SLF001
+    parse = await stage.parse_async(location, url, checksums=checksums, policy=policy, registry=resolver,
+                                    written=False, scope=scope, chunking=chunking)
+    if parse.formed is not None:
         raise NoIrError(f"{location}: its run keeps no IR, so refkv.build cannot read it")
     # a `file:` URL, read as its path
     return await parsed_async(parse, local_path(location, policy), url, policy=policy, registry=registry,
                               resolver=resolver, checksums=checksums, max_bytes=max_bytes, scope=scope)
 
 
-async def parsed_async(parse: _Parse, location: str, url: str | None, *, policy: Policy | None,
+async def parsed_async(parse: stage.Parse, location: str, url: str | None, *, policy: Policy | None,
                        registry: Registry | None, resolver: Resolver, checksums: bool,
                        max_bytes: int = MAX_BYTES, scope: Scope | None = None) -> Parsed:
-    """The `Parsed` of a parse `refkv.zarrify` made of the input at `location` (named `url`),
+    """The `Parsed` of a parse (`refkv.pipeline.parse`) made of the input at `location` (named `url`),
     which it closes with it: for `read`, and for `zarrify` with a plugin layout, which parses
     with its own options. `scope` is the scope the input was parsed with."""
     run = parse.parse
@@ -614,11 +615,10 @@ async def parsed_async(parse: _Parse, location: str, url: str | None, *, policy:
             read_base = read_base if read_base.endswith("/") else read_base + "/"
         elif isinstance(run, StoreParse) and url is not None:
             # a file read as a store, its objects found beside it: read again as `read` opened them
-            local = await _zarrify._parse_async(location, None, policy=policy, registry=resolver,  # noqa: SLF001
-                                                fmt=parse.fmt, scope=scope, chunking=run.chunking)
-            there = local.parse if isinstance(local, _zarrify._Parse) else None  # noqa: SLF001
-            if isinstance(local, _zarrify._Parse):  # noqa: SLF001
-                local.close()  # read for where its objects lie, and their sizes
+            local = await stage.parse_async(location, None, policy=policy, registry=resolver, fmt=parse.fmt,
+                                            scope=scope, chunking=run.chunking)
+            there = local.parse
+            local.close()  # read for where its objects lie, and their sizes
             if not isinstance(there, StoreParse) or sorted(there.sizes.items()) != sorted(run.sizes.items()):
                 raise ValueError(f"{location}: its objects, read at {location} and named under {url}, differ")  # noqa: TRY301
             read_base = there.url

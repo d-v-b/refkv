@@ -19,7 +19,7 @@ from xml.sax.saxutils import escape
 import paths
 import pytest
 
-import refkv.zarrify
+import refkv.pipeline.parse
 from refkv.host import object_url, open_store
 from refkv.host.stores import _Prefetch
 from refkv.policy import Policy
@@ -87,7 +87,7 @@ def directory(root: Path) -> dict[str, bytes]:
 def outcome(monkeypatch, s3: FakeS3, workers: int):
     """("ok", format, docs, chunks), ("rejected", message) or ("failed", type, message)."""
     # The store reads through `s3` as a test's opener, so without kept-alive connections.
-    monkeypatch.setattr(refkv.zarrify, "open_store",
+    monkeypatch.setattr(refkv.pipeline.parse, "open_store",
                         lambda location, url=None, **kw: open_store(location, url, opener=s3, **kw))
     try:
         fmt, out = zarrify_store(URL, workers=workers)

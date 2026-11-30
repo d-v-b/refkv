@@ -48,7 +48,7 @@ class Output:
     # and the CRC-32C of a url source's bytes, when the
     # ranges are to carry checksums (spec/refkv.md §4.2
     # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); set by
-    # refkv.zarrify._zarrify.
+    # refkv.pipeline.parse.parse_async.
     size: int | None = None
     etag: str | None = None
     checksum: Callable[[str, int, int], int] | None = None

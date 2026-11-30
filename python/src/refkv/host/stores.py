@@ -21,6 +21,7 @@ from email.message import Message
 from pathlib import Path
 from typing import Literal, Protocol, override
 
+from refkv._modules import format_hooks
 from refkv._narrow import JSON, integer, string
 from refkv._rules import DEFAULTS, rule
 from refkv.errors import Rejected
@@ -587,11 +588,13 @@ def open_store(location: str, url: str | None = None, *, max_objects: int | None
 def choose_profile(store: Store) -> str:
     """The store profile that the keys select (§1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the core's rule,
-    from the registry's `store_run.root_keys`; failing that, in this binding alone, the DICOM
-    profile's store form for a store with a key that ends in `.dcm`, which the core does not run."""
+    from the registry's `store_run.root_keys`; failing that, in this binding alone, the first a
+    format's `store_profile` hook gives (`refkv._modules.format_hooks`), for a store form the core
+    does not run."""
     try:
         return string(rule("choose_profile", keys=list(store.objects)), "profile")
     except Rejected:
-        if any(k.endswith(".dcm") for k in store.objects):
-            return "dicom"
+        for hook in format_hooks("store_profile"):
+            if (profile := hook(store.objects)) is not None:
+                return string(profile, "profile")
         raise

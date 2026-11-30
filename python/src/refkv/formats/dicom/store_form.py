@@ -6,7 +6,9 @@ image's levels as multiscales. Each file's own hierarchy stays under `instances/
 metadata and the references to its bytes, so no file's attributes are lost to the join.
 
 The form lives here, in the Python binding, because `refkv.compose` does: the Rust core reads one
-file at a time, and the browser code and the CLI refuse such a store.
+file at a time, and the browser code and the CLI refuse such a store. `refkv.pipeline.parse` finds
+it as the `store_form` module of the profile's package (`refkv._modules.format_module`), and calls
+`store_form` for a store of the profile, with a function that zarrifies one of its files.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import json
 import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from refkv import _core
@@ -25,12 +28,17 @@ from refkv.bounds import Bound, ChunkBox, Key, Prefix
 from refkv.compose import Options, map_keys, mount, normalize, union
 from refkv.entries import SOURCE
 from refkv.errors import Rejected
+from refkv.host import Store
+from refkv.host.stores import DirStore
 from refkv.host.urls import object_url
 from refkv.ir.output import reading_own_files
 from refkv.pb import Range, Source
-from refkv.policy import Policy
+from refkv.policy import Policy, range_crc32c
 from refkv.reader import Registry
 from refkv.refstore import ReferenceStore
+
+PROFILE = "dicom"
+"""The store profile this module is the form of."""
 
 Doc = dict[str, Any]
 """A JSON document of the store, as read from or written to a `zarr.json`."""
@@ -330,11 +338,17 @@ def _document(store: ReferenceStore, key: str) -> Doc:
 
 @dataclass
 class SeriesOutput:
-    """The hierarchy of a store of DICOM files, as `refkv.zarrify` hands on an output."""
+    """The hierarchy of a store of DICOM files, as `refkv.zarrify` hands on an output (a
+    `refkv.pipeline.parse.Formed`)."""
 
     documents: dict[str, bytes]
     parts: list[ReferenceStore]
     summary: Doc
+
+    @property
+    def noun(self) -> str:
+        """What the form's input is, as a message names it."""
+        return "a store of DICOM files"
 
     def to_store(self, *, policy: Policy | None = None, registry: Registry | None = None,
                  info: Doc | None = None) -> ReferenceStore:
@@ -439,5 +453,34 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
     return SeriesOutput(documents, parts, summary)
 
 
-__all__ = ["SeriesOutput", "zarrify_series_async"]
+async def store_form(store: Store, location: str, url: str | None,
+                     zarrify_file: Callable[[str, str | None, str], Awaitable[ReferenceStore]], *,
+                     max_objects: int, checksums: bool, workers: int) -> SeriesOutput:
+    """The DICOM store form of `store`, listed at `location` (named by `url`, when given): each key
+    ending in `.dcm` zarrified as a file by `zarrify_file(location, url, profile)`, up to
+    `workers` at a time, the others recorded; with `checksums`, each object the output references
+    whole carries its CRC-32C. A store of more than `max_objects` objects is rejected, as the core
+    rejects any store (spec/zarrify.md §1.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
+    if len(store.objects) > max_objects:
+        raise Rejected(f"budget: more than {max_objects} objects", format=PROFILE)
+    keys = sorted(k for k in store.objects if k.endswith(".dcm"))
+    others = sorted(k for k in store.objects if not k.endswith(".dcm"))
+
+    async def read(key: str) -> ReferenceStore:
+        # a local directory's files are read there, and named by the URL it is served from
+        local = isinstance(store, DirStore)
+        where = str(Path(location) / key) if local else object_url(location, key)
+        named = object_url(store.url, key) if local or url is not None else None
+        return await zarrify_file(where, named, PROFILE)
+
+    def checksum(key: str, size: int) -> int:
+        return range_crc32c(lambda o, n: store.read_range(key, o, n), 0, size)
+
+    return await zarrify_series_async(keys, others, store.url, read, workers=workers, sizes=store.objects,
+                                      ignored=list(getattr(store, "ignored", [])),
+                                      checksum=checksum if checksums else None)
+
+
+__all__ = ["PROFILE", "SeriesOutput", "store_form", "zarrify_series_async"]
 

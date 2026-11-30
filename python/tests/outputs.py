@@ -24,8 +24,7 @@ from refkv.host.planner import Transport, drive, new_run
 from refkv.host.runs import parse_store_async
 from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
-from refkv.zarrify import _parse_async
-from refkv.zarrify.dicom_series import SeriesOutput
+from refkv.pipeline.parse import parse_async
 
 
 def built_in(path: str | Path, url: str | None = None, *, fmt: str | None = None, checksums: bool = False,
@@ -37,9 +36,9 @@ def built_in(path: str | Path, url: str | None = None, *, fmt: str | None = None
     its checksum function is set. The output of a store, or of a file read with the files beside it,
     is a `StoreIrOutput`, not an `Output`: a TypeError here (`refkv.zarrify._zarrify` gives it)."""
     async def run() -> tuple[str, Output | StoreIrOutput]:
-        parsed = await _parse_async(str(path), url, fmt=fmt, checksums=checksums, scope=scope, chunking=chunking)
-        if isinstance(parsed, SeriesOutput):
-            raise TypeError("a store of DICOM files has no built-in output with an IR")
+        parsed = await parse_async(str(path), url, fmt=fmt, checksums=checksums, scope=scope, chunking=chunking)
+        if parsed.formed is not None:
+            raise TypeError(f"{parsed.formed.noun} has no built-in output with an IR")
         return parsed.fmt, await parsed.output_async()
 
     fmt, out = _sync.run(run())

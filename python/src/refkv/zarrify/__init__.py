@@ -64,40 +64,28 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import dataclasses
 import functools
 import threading
-from collections.abc import Awaitable, Callable, Iterable
-from pathlib import Path
+from collections.abc import Callable, Iterable
 
+# refkv.build.plugin imports refkv.zarrify.layouts, which runs this package's __init__: a module
+# whose import may be under way when this one runs (a process that imports refkv.build first), so
+# `apply` is read from it at call time. The layouts leaving refkv.zarrify ends that (d-v-b/refkv#459).
+import refkv.build.plugin as _build_plugin
 from refkv import _sync
 from refkv._core import Chunking
+from refkv.build.parsed import parsed_async
 from refkv.errors import Failed, Rejected
-from refkv.host import (
-    WORKERS,
-    ListingFailed,
-    StoreLimit,
-    choose_profile,
-    hub_endpoint,
-    hub_page,
-    object_url,
-    object_urls,
-    open_store,
-)
-from refkv.host import Store as Listed
-from refkv.host.beside import Scope, VsiFiles, scope_keys
-from refkv.host.inputs import is_store, local_path
-from refkv.host.planner import Transport, open_transport
-from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, parse_async, parse_store_async, sniffed
-from refkv.host.stores import DirStore
+from refkv.host import WORKERS, ListingFailed, StoreLimit
+from refkv.host.beside import Scope
+from refkv.host.inputs import local_path
 from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
-from refkv.policy import Policy, range_crc32c
-from refkv.profiles import BESIDE, CASE, ON_DEMAND, STORE_RUN
+from refkv.pipeline import parse as stage
+from refkv.policy import Policy
 from refkv.reader import Registry, Resolver
 from refkv.refstore import ReferenceStore
 from refkv.zarrify import profile_classes
-from refkv.zarrify.dicom_series import SeriesOutput, zarrify_series_async
 from refkv.zarrify.layouts import (
     Layout,
     LayoutFailed,
@@ -108,54 +96,11 @@ from refkv.zarrify.layouts import (
     plan,
 )
 from refkv.zarrify.profile_classes import *  # noqa: F403 (one class per profile: profile_classes.__all__)
-from refkv.zarrify.sources import Dataset, Image, Source, Store, layout_names
-
-# a plugin layout is given the input parsed (refkv.build.read's Parsed) and its output is sealed
-# (refkv.build.seal): modules of refkv.build, which reads its inputs with this module's parse, so
-# each side names the other's module and reads its names at call time (a cycle). They come after
-# this package's own modules, which refkv.build imports names from.
-# isort: split
-import refkv.build.parsed as _build_parsed
-import refkv.build.plugin as _build_plugin
-
-NOT_SUPPORTED = "not a file of any supported format"
+from refkv.zarrify.sources import Dataset, Image, Source, Store
 
 __all__ = ["Chunking", "Dataset", "Failed", "Image", "Layout", "ListingFailed", "Rejected", "Source", "Store",
            "StoreLimit", "zarrify", "zarrify_async", "zarrify_store", "zarrify_store_async"]
 __all__ += profile_classes.__all__  # the source and store classes, one per profile
-
-
-def _no_store_layouts(layouts: Iterable[Image | Dataset] | None, fmt: str) -> None:
-    """Checks `layouts` for the store profile `fmt`. No store profile has a dataset layout
-    (`DATASET_LAYOUTS`), and a store projection takes none, so one the registry gave would be
-    refused here, not dropped."""
-    if layout_names(layouts, fmt):
-        raise NotImplementedError(f"{fmt}: a store profile writes no dataset layout yet")
-
-
-@dataclasses.dataclass(frozen=True)
-class _Parse:
-    """An input parsed, with no output made of it: its profile (`fmt`), the core's parse of it
-    (a file's or a store's, which holds its IR), and its built-in output when asked for
-    (`output_async`), as often as asked. Reading the input and deciding its profile are done; what
-    the built-in output alone reads is read when one is asked for."""
-
-    fmt: str
-    parse: FileParse | StoreParse
-    _output: Callable[[bool], Awaitable[Output | StoreIrOutput]]
-    _close: Callable[[], None]
-
-    async def output_async(self, written: bool = True) -> Output | StoreIrOutput:
-        """The built-in output, its IR and (when the call asked for checksums) its checksum
-        function set. `written`: the output is written as it is; false for one only built from,
-        which is not held to the payload limit with checksums."""
-        return await self._output(written)
-
-    def close(self) -> None:
-        """Releases what the input was read through (a local file's mapping, and those of the
-        files beside it). An output made before stays; its checksum function, which reads
-        through the same, does not work after, and no other output is made."""
-        self._close()
 
 
 async def _zarrify_store_async(location: str, url: str | None = None, *, max_objects: int | None = None,
@@ -163,130 +108,18 @@ async def _zarrify_store_async(location: str, url: str | None = None, *, max_obj
                                fmt: str | None = None,
                                layouts: Iterable[Image | Dataset] | None = None,
                                registry: Resolver | None = None, written: bool = True,
-                               chunking: Chunking | None = None) -> tuple[str, StoreIrOutput | SeriesOutput]:
-    """`_parse_store_async`, and the built-in output of what it parsed."""
-    parsed = await _parse_store_async(location, url, max_objects=max_objects, checksums=checksums, workers=workers,
-                                      policy=policy, fmt=fmt, layouts=layouts, registry=registry, written=written,
-                                      chunking=chunking)
-    if isinstance(parsed, SeriesOutput):
-        return "dicom", parsed
+                               chunking: Chunking | None = None) -> tuple[str, StoreIrOutput | stage.Formed]:
+    """`refkv.pipeline.parse.parse_store_async`, and the built-in output of what it parsed (a store
+    form's, which it made)."""
+    parsed = await stage.parse_store_async(location, url, max_objects=max_objects, checksums=checksums,
+                                           workers=workers, policy=policy, fmt=fmt, layouts=layouts,
+                                           registry=registry, written=written, chunking=chunking)
+    if parsed.formed is not None:
+        return parsed.fmt, parsed.formed
     out = await parsed.output_async(written)
     if isinstance(out, Output):
         raise TypeError("internal: a store run gave a file's output")
     return parsed.fmt, out
-
-
-async def _parse_store_async(location: str, url: str | None = None, *, max_objects: int | None = None,
-                             checksums: bool = False, workers: int = WORKERS, policy: Policy | None = None,
-                             fmt: str | None = None,
-                             layouts: Iterable[Image | Dataset] | None = None,
-                             registry: Resolver | None = None, written: bool = True,
-                             chunking: Chunking | None = None) -> _Parse | SeriesOutput:
-    """The store at `location` parsed (§1.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), its documents
-    read by up to `workers` requests at a time; with `checksums`, the output's ranges
-    carry the CRC-32C of their bytes (spec/refkv.md §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>). A store at an http(s) URL
-    is listed and read under the reader policy `policy` (default: `Policy()`), and one under a
-    prefix of `registry` with the store registered for it. The store
-    profile is `fmt`, when given, else the one its root keys select (§1.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>);
-    `layouts` the layouts it writes (`refkv.zarrify.sources.layout_names`). A store of DICOM
-    files, which is joined from its files' outputs and keeps no IR, is its output already
-    (a `SeriesOutput`, made for `written`). `chunking`: how the run cuts the store's arrays
-    (default: the convention's)."""
-    location = local_path(location, policy)
-    if fmt is not None:
-        _no_store_layouts(layouts, fmt)  # before the store is listed
-    named = fmt
-
-    def listed() -> tuple[Listed, str]:
-        """The store listed, and its profile; on a thread, whose connections are closed after."""
-        store = open_store(location, url, max_objects=max_objects, workers=workers, policy=policy,
-                           registry=registry)
-        try:
-            return store, named or choose_profile(store)
-        except BaseException:
-            store.close()
-            raise
-        finally:
-            store._release()  # noqa: SLF001 (this thread's connections)
-
-    store, fmt = await asyncio.to_thread(listed)
-    if fmt == "dicom":
-        try:
-            return await _zarrify_dicom_store(store, location, url, checksums=checksums, policy=policy,
-                                              workers=workers, registry=registry, written=written,
-                                              chunking=chunking)
-        finally:
-            store.close()
-    try:
-        if named is None:
-            _no_store_layouts(layouts, fmt)  # a named profile's were checked before the store was listed
-        # the core's store format that runs the profile (`STORE_RUN`), which decides the profile:
-        # its own, or one of its family's (a Zarr v2 store is OME-Zarr 0.4's or not)
-        parsed = await parse_store_async(store, STORE_RUN.get(fmt, fmt), chunking=chunking)
-        if named == "ome-zarr" and parsed.profile != "ome-zarr":
-            raise Rejected("not an OME-Zarr 0.4 store: the Zarr v2 store format found no OME-NGFF 0.4 "
-                           "image, plate or bioformats2raw layout at its root")
-        fmt = parsed.profile
-    finally:
-        store.close()
-    return _Parse(fmt, parsed, _store_output(parsed, store, checksums), store.close)
-
-
-def _store_output(parsed: StoreParse, store: Listed,
-                  checksums: bool) -> Callable[[bool], Awaitable[StoreIrOutput]]:
-    """A store parse's built-in output, as `_Parse` gives it: its IR set (for refkv.build, which
-    reads a store's IR as a file's), and, with `checksums`, its checksum function, which reads
-    `store`'s objects."""
-    async def output(written: bool) -> StoreIrOutput:
-        out = await asyncio.to_thread(parsed.output, checksums, written)
-        out.ir = parsed.ir
-        if checksums:
-            keys = dict(zip(object_urls(store.url, list(store.objects)), store.objects, strict=True))
-            out.checksum = lambda u, offset, length: range_crc32c(
-                lambda o, n: store.read_range(keys[u], o, n), offset, length)
-        return out
-
-    return output
-
-
-# The most objects a store has (spec/zarrify.md §1.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), which the core's store
-# runs hold to and the DICOM store form, which has none, too
-MAX_STORE_OBJECTS = 1 << 24
-
-
-async def _zarrify_dicom_store(store: Listed, location: str, url: str | None, *, checksums: bool,
-                               policy: Policy | None, workers: int, registry: Resolver | None,
-                               written: bool = True, chunking: Chunking | None = None) -> SeriesOutput:
-    """The DICOM store form (spec/zarrify/dicom.md §9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#9-the-store-form>): each key
-    ending in `.dcm` zarrified as a file, the others recorded. A store of more than
-    `MAX_STORE_OBJECTS` objects is rejected, as the core rejects any store (spec/zarrify.md §1.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
-    if len(store.objects) > MAX_STORE_OBJECTS:
-        raise Rejected(f"budget: more than {MAX_STORE_OBJECTS} objects", format="dicom")
-    keys = sorted(k for k in store.objects if k.endswith(".dcm"))
-    others = sorted(k for k in store.objects if not k.endswith(".dcm"))
-
-    async def read(key: str) -> ReferenceStore:
-        # a local directory's files are read there, and named by the URL it is served from
-        local = isinstance(store, DirStore)
-        where = str(Path(location) / key) if local else object_url(location, key)
-        named = object_url(store.url, key) if local or url is not None else None
-        fmt, out = await _zarrify_async(where, named, checksums=checksums, policy=policy, fmt="dicom",
-                                        registry=registry, written=written, chunking=chunking)
-        return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
-                                       info={"format": fmt, **out.summary})
-
-    def checksum(key: str, size: int) -> int:
-        return range_crc32c(lambda o, n: store.read_range(key, o, n), 0, size)
-
-    return await zarrify_series_async(keys, others, store.url, read, workers=workers, sizes=store.objects,
-                                      ignored=list(getattr(store, "ignored", [])),
-                                      checksum=checksum if checksums else None)
 
 
 def _zarrify_store(location: str, url: str | None = None, *, max_objects: int | None = None,
@@ -295,41 +128,13 @@ def _zarrify_store(location: str, url: str | None = None, *, max_objects: int | 
                    layouts: Iterable[Image | Dataset] | None = None,
                    chunking: Chunking | None = None) -> tuple[str, StoreIrOutput]:
     """`_zarrify_store_async`, the caller's thread waiting for it (`refkv._sync.run`), for a
-    store the core reads: a store of DICOM files is joined in `zarrify_async`'s path alone."""
+    store the core reads: a store form's store is joined in `zarrify_async`'s path alone."""
     fmt, out = _sync.run(_zarrify_store_async(location, url, max_objects=max_objects, checksums=checksums,
                                               workers=workers, policy=policy, fmt=fmt, layouts=layouts,
                                               chunking=chunking))
-    if isinstance(out, SeriesOutput):
-        raise TypeError("a store of DICOM files has no IR output: zarrify it with zarrify_store")
+    if not isinstance(out, StoreIrOutput):
+        raise TypeError(f"{out.noun} has no IR output: zarrify it with zarrify_store")
     return fmt, out
-
-
-async def _parse_beside_async(fmt: str, location: str, url: str | None, transport: Transport, *,
-                              checksums: bool = False, policy: Policy | None = None,
-                              connections: int | None = None,
-                              scope: list[str] | None = None, registry: Resolver | None = None,
-                              chunking: Chunking | None = None) -> _Parse:
-    """The parse of the input at `location` of a profile of `BESIDE`, a file (opened as
-    `transport`) read with the files beside it: a VSI slide's `.vsi` file, whose tile files lie
-    beside it (spec/zarrify/vsi.md §9.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>), or a NRRD
-    header file, whose data file a detached header names (spec/zarrify/nrrd.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>): a store
-    run of the core's `fmt` format over the files, probed as the run asks for them
-    (`refkv.host.beside.VsiFiles`). `url`, when given, is the URL of the named file's
-    directory (ending in `/`), the store URL the output's object URLs are made from. `scope`, when
-    given, the keys of the input's scope (§1.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>,
-    **Scope**; `scope_keys`): no file outside it is opened. `chunking` is the run's (default: the
-    convention's)."""
-    title, noun = BESIDE[fmt]
-    store = VsiFiles(location, url, policy=policy, workers=connections, transport=transport, title=title, noun=noun,
-                     case=fmt in CASE, registry=registry)
-    try:
-        parsed = await parse_store_async(store, fmt, scope=scope, chunking=chunking)
-    finally:
-        store.close()
-    return _Parse(fmt, parsed, _store_output(parsed, store, checksums), store.close_files)
 
 
 async def _zarrify_async(location: str, url: str | None = None, *, checksums: bool = False,
@@ -337,85 +142,15 @@ async def _zarrify_async(location: str, url: str | None = None, *, checksums: bo
                          byte_cost: float | None = None, workers: int = WORKERS, fmt: str | None = None,
                          layouts: Iterable[Image | Dataset] | None = None, scope: Scope | None = None,
                          registry: Resolver | None = None, written: bool = True,
-                         chunking: Chunking | None = None) -> tuple[str, Output | StoreIrOutput | SeriesOutput]:
-    """`_parse_async`, and the built-in output of what it parsed: (format, output)."""
-    parsed = await _parse_async(location, url, checksums=checksums, policy=policy, connections=connections,
-                                byte_cost=byte_cost, workers=workers, fmt=fmt, layouts=layouts, scope=scope,
-                                registry=registry, written=written, chunking=chunking)
-    if isinstance(parsed, SeriesOutput):
-        return "dicom", parsed
+                         chunking: Chunking | None = None) -> tuple[str, Output | StoreIrOutput | stage.Formed]:
+    """`refkv.pipeline.parse.parse_async`, and the built-in output of what it parsed (a store
+    form's, which it made): (format, output)."""
+    parsed = await stage.parse_async(location, url, checksums=checksums, policy=policy, connections=connections,
+                                     byte_cost=byte_cost, workers=workers, fmt=fmt, layouts=layouts, scope=scope,
+                                     registry=registry, written=written, chunking=chunking)
+    if parsed.formed is not None:
+        return parsed.fmt, parsed.formed
     return parsed.fmt, await parsed.output_async(written)
-
-
-async def _parse_async(location: str, url: str | None = None, *, checksums: bool = False,
-                       policy: Policy | None = None, connections: int | None = None,
-                       byte_cost: float | None = None, workers: int = WORKERS, fmt: str | None = None,
-                       layouts: Iterable[Image | Dataset] | None = None, scope: Scope | None = None,
-                       registry: Resolver | None = None, written: bool = True,
-                       chunking: Chunking | None = None) -> _Parse | SeriesOutput:
-    """The parse (`_Parse`) of the file at `location`, by its first bytes, or of
-    the store at `location` (a URL ending in `/`, or a directory); for the file at `location`
-    by the file profile `fmt`, when given, its first bytes untested (§1.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>).
-
-    Source 0 pins the file's size, and its ETag when every response gave the
-    same strong one and the output names the URL that was read (§1.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>). With
-    `checksums`, the output's ranges of source 0 carry the CRC-32C of their
-    bytes (spec/refkv.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>),
-    which reads them. `policy` is the reader policy a file
-    or store at an http(s) URL is read under (default: `Policy()`, private hosts
-    refused), and a URL under a prefix of `registry` is read with the store registered for it.
-    For a file input, `connections` is how many requests run at a time to a
-    remote source (default 8), and `byte_cost` the seconds of wall time the read
-    planner charges a byte fetched beyond those asked (default 0.1 s per MB).
-    A store's documents are read by up to `workers` requests at a time. `layouts`: the
-    layouts the output holds (`refkv.zarrify.sources.layout_names`). `written`: the output is written
-    as it is; false for one only built from (`refkv.build.project`), which is not
-    held to the payload limit with checksums (`Failed`), as the output built from it is. `scope`:
-    what a file input may read besides itself (`scope_keys`); a store input, whose objects are its
-    listing's, takes none. `chunking`: how the run's projection cuts the source (default: the
-    convention's; `Chunking`), which the run reads for, so it is given here.
-
-    The options that are an output's (`checksums`, `layouts`) are kept for the parse's
-    `output_async`, which takes `written`; a store of DICOM files, which keeps no IR, is its
-    output already (a `SeriesOutput`, made for `written`)."""
-    if fmt is None and is_store(location):
-        if scope is not None:
-            raise ValueError("a store input reads the objects its listing gives: scope is for a file input")
-        return await _parse_store_async(location, url, checksums=checksums, workers=workers, policy=policy,
-                                        layouts=layouts, registry=registry, written=written, chunking=chunking)
-    within = None if scope is None else scope_keys(location, scope)
-    location = local_path(location, policy)  # a `file:` URL, read as its path (its scope keys are the same)
-    # a Hub tree's web page (§1.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>)
-    if location.startswith(("http://", "https://")) and hub_page(location, hub_endpoint()):
-        raise Rejected(f"{location} is a Hub repository's page, not a file: end it in / to zarrify the repository")
-    # the names, before the file is read when the profile is named (once: `layouts` may be an iterator)
-    names = layout_names(layouts, fmt) if fmt is not None else None
-    transport = await asyncio.to_thread(open_transport, location, policy, registry)
-    if fmt is None:
-        fmt = await sniffed(transport)
-        if fmt is None:
-            raise Rejected(NOT_SUPPORTED)
-        names = layout_names(layouts, fmt)
-    if fmt in BESIDE and fmt not in ON_DEMAND:
-        return await _parse_beside_async(fmt, location, url, transport, checksums=checksums, policy=policy,
-                                         connections=connections, scope=within, registry=registry, chunking=chunking)
-    try:
-        parsed = await parse_async(location, url, transport=transport, connections=connections,
-                                      byte_cost=byte_cost, fmt=fmt, chunking=chunking)
-    except NamesSiblingsError as e:
-        return await _parse_beside_async(e.args[0], location, url, transport, checksums=checksums, policy=policy,
-                                         connections=connections, scope=within, registry=registry, chunking=chunking)
-
-    async def output(written: bool) -> Output:
-        out = await parsed.output_async(layouts=names, checksums=checksums, written=written)
-        if checksums:
-            out.checksum = lambda _u, offset, length: range_crc32c(
-                lambda o, n: transport.get(o, o + n), offset, length)
-        return out
-
-    return _Parse(parsed.fmt, parsed, output, parsed.close)
 
 
 def _zarrify(location: str, url: str | None = None, *, checksums: bool = False,
@@ -424,22 +159,20 @@ def _zarrify(location: str, url: str | None = None, *, checksums: bool = False,
              layouts: Iterable[Image | Dataset] | None = None,
              scope: Scope | None = None, chunking: Chunking | None = None) -> tuple[str, Output | StoreIrOutput]:
     """`_zarrify_async`, the caller's thread waiting for it (`refkv._sync.run`), for an input the
-    core reads: a store of DICOM files is joined in `zarrify_async`'s path alone."""
+    core reads: a store form's store is joined in `zarrify_async`'s path alone."""
     fmt, out = _sync.run(_zarrify_async(location, url, checksums=checksums, policy=policy, connections=connections,
                                         byte_cost=byte_cost, workers=workers, fmt=fmt, layouts=layouts,
                                         scope=scope, chunking=chunking))
-    if isinstance(out, SeriesOutput):
-        raise TypeError("a store of DICOM files has no IR output: zarrify it with zarrify")
+    if not isinstance(out, (Output, StoreIrOutput)):
+        raise TypeError(f"{out.noun} has no IR output: zarrify it with zarrify")
     return fmt, out
 
 
-async def _built_in(parse: _Parse | SeriesOutput, policy: Policy | None, registry: Resolver) -> ReferenceStore:
-    """The built-in output of a parsed input, as a `refkv.ReferenceStore`: its projection, then
-    the store, on a thread of its own."""
-    if isinstance(parse, SeriesOutput):
-        fmt, out = "dicom", parse
-    else:
-        fmt, out = parse.fmt, await parse.output_async()
+async def _built_in(parse: stage.Parse, policy: Policy | None, registry: Resolver) -> ReferenceStore:
+    """The built-in output of a parsed input, as a `refkv.ReferenceStore`: its projection (or the
+    output a store form made), then the store, on a thread of its own."""
+    fmt = parse.fmt
+    out = parse.formed if parse.formed is not None else await parse.output_async()
 
     def store() -> ReferenceStore:
         return out.to_store(policy=policy, registry=registry, info={"format": fmt, **out.summary})
@@ -447,7 +180,7 @@ async def _built_in(parse: _Parse | SeriesOutput, policy: Policy | None, registr
     return await _on_own_thread(store)
 
 
-async def _laid_out(planned: Planned, parse: _Parse | SeriesOutput, location: str, url: str | None, *,
+async def _laid_out(planned: Planned, parse: stage.Parse, location: str, url: str | None, *,
                     policy: Policy | None, registry: Registry | None, resolver: Resolver, checksums: bool,
                     scope: Scope | None = None) -> ReferenceStore:
     """The output the plugin layout `planned` writes of a parsed input (spec/layout.md
@@ -455,12 +188,12 @@ async def _laid_out(planned: Planned, parse: _Parse | SeriesOutput, location: st
     gives it, the plugin's `write` on a thread of its own, and its output sealed
     (`refkv.build.plugin.apply`). No output of refkv's own is built, unless the plugin asks for
     it. The input is closed when the plugin's output is made."""
-    if isinstance(parse, SeriesOutput):  # the DICOM store form's, a series of files' outputs with no IR
-        raise LayoutRejected(f"{planned.name}: a store of DICOM files has no IR for a plugin layout: "
+    if parse.formed is not None:  # a store form's, joined from its files' outputs, with no IR
+        raise LayoutRejected(f"{planned.name}: {parse.formed.noun} has no IR for a plugin layout: "
                              "name one of its files")
     # a `file:` URL, read as its path
-    parsed = await _build_parsed.parsed_async(parse, local_path(location, policy), url, policy=policy,
-                                              registry=registry, resolver=resolver, checksums=checksums, scope=scope)
+    parsed = await parsed_async(parse, local_path(location, policy), url, policy=policy,
+                                registry=registry, resolver=resolver, checksums=checksums, scope=scope)
     try:
         info = {"format": parsed.profile, "elements": len(parsed.ir)}
         return await _on_own_thread(functools.partial(_build_plugin.apply, planned, [parsed], info=info))
@@ -636,12 +369,12 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
         source = location
         resolver = Resolver(source.registry)
         if isinstance(source, Store):
-            where, scoped, parsing = source.store_url, None, _parse_store_async(
+            where, scoped, parsing = source.store_url, None, stage.parse_store_async(
                 source.store_url, source.url, max_objects=source.max_objects, checksums=source.checksums,
                 workers=source.workers, policy=source.policy, fmt=source.profile, layouts=layouts,
                 registry=resolver, written=planned is None, chunking=chunking)
         else:
-            where, scoped, parsing = source.location, source.scope, _parse_async(
+            where, scoped, parsing = source.location, source.scope, stage.parse_async(
                 source.location, source.url, checksums=source.checksums, policy=source.policy,
                 connections=source.connections, byte_cost=source.byte_cost, fmt=source.profile, layouts=layouts,
                 scope=source.scope, registry=resolver, written=planned is None, chunking=chunking)
@@ -651,7 +384,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
                                    scope=scoped)
         return await _built_in(await parsing, source.policy, resolver)
     resolver = Resolver(registry)
-    parsing = _parse_async(location, url, checksums=bool(checksums), policy=policy, connections=connections,
+    parsing = stage.parse_async(location, url, checksums=bool(checksums), policy=policy, connections=connections,
                            byte_cost=byte_cost, workers=WORKERS if workers is None else workers, layouts=layouts,
                            scope=scope, registry=resolver, written=planned is None, chunking=chunking)
     if planned is not None:

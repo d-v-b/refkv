@@ -173,22 +173,24 @@ def test_importing_refkv_imports_no_zip_code():
                                    "refkv.zarrify.layouts", "refkv.build", "refkv.build.parsed",
                                    "refkv.build.seal", "refkv.build.plugin", "refkv.zarrify.layouts.examples.bare"])
 def test_each_side_of_the_zarrify_and_build_cycle_imports_first(first):
-    """refkv.zarrify gives a plugin layout its input through refkv.build, which reads inputs with
-    refkv.zarrify's parse, and both use refkv.ir: each of them can be the first module of them a
-    process imports."""
+    """refkv.zarrify gives a plugin layout its input through refkv.build, whose refkv.build.plugin
+    imports refkv.zarrify.layouts and so runs refkv.zarrify's `__init__` (the cycle
+    test_layering.py's PENDING leaves out): each of them can be the first module of them a process
+    imports. It goes with that import."""
     code = f"import {first}, refkv.ir, refkv.zarrify, refkv.build; print(refkv.build.apply.__name__)"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert (out.returncode, out.stdout.strip()) == (0, "apply"), out.stderr
 
 
-
 @pytest.mark.parametrize("module", ["refkv.errors", "refkv.profiles", "refkv.entries", "refkv.ir", "refkv.ir.output",
                                     "refkv.ir.stored", "refkv.ir.store", "refkv.host", "refkv.host.planner",
-                                    "refkv.host.beside", "refkv.host.inputs", "refkv.host.runs"])
+                                    "refkv.host.beside", "refkv.host.inputs", "refkv.host.runs",
+                                    "refkv.pipeline.parse"])
 def test_the_layers_below_zarrify_import_without_it(module):
-    """The errors, the profile registry, the rules of an output's entries, the IR (refkv.ir) and
-    the host of the Rust core (refkv.host: its store readers, read planner and runs) import nothing
-    of refkv.zarrify or refkv.build, which build on them: no cycle runs through them."""
+    """The errors, the profile registry, the rules of an output's entries, the IR (refkv.ir), the
+    host of the Rust core (refkv.host: its store readers, read planner and runs) and the parse stage
+    (refkv.pipeline.parse) import nothing of refkv.zarrify or refkv.build, which build on them, when
+    they are imported: test_layering.py reads the same of their sources."""
     code = (f"import sys, {module}; "
             "print(sorted(n for n in sys.modules if n.startswith(('refkv.zarrify', 'refkv.build'))))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
