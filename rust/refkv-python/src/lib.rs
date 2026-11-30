@@ -667,7 +667,7 @@ pub struct PySourceEntries {
     /// the convention's profile: a store's, the one the run decided the store to be
     profile: String,
     ir: Arc<Ir>,
-    /// the store's keys no object holds, which `refkv_source` records (`run::store::unlisted`)
+    /// the store's keys no object holds, which `refkv_source` records (`Description::unlisted`)
     unlisted: refkv_core::parsed::Unlisted,
 }
 
@@ -707,7 +707,6 @@ struct StoreParsed {
     ir: Arc<Ir>,
     description: refkv_core::run::Shared,
     profile: &'static str,
-    ignored: Vec<String>,
     stats: serde_json::Value,
     read: Arc<refkv_core::run::store::Read>,
 }
@@ -788,7 +787,7 @@ impl PyStoreRun {
         let (o, ir) = py
             .detach(|| -> refkv_core::error::Res<_> {
                 let p = r.finish()?;
-                Ok((refkv_core::run::store::store_output(format, &p.ir, &*p.description, p.profile, &p.ignored, p.stats, &p.read, url, checksums)?, p.ir))
+                Ok((refkv_core::run::store::store_output(format, &p.ir, &*p.description, p.profile, p.stats, &p.read, url, checksums)?, p.ir))
             })
             .map_err(refused)?;
         Ok((out_py(py, &o)?, PyIr::new(ir)))
@@ -806,7 +805,7 @@ impl PyStoreRun {
         let format = r.format;
         let p = py.detach(|| r.finish()).map_err(refused)?;
         let ir = Arc::new(p.ir);
-        self.parsed = Some(StoreParsed { format, ir: Arc::clone(&ir), description: p.description, profile: p.profile, ignored: p.ignored,
+        self.parsed = Some(StoreParsed { format, ir: Arc::clone(&ir), description: p.description, profile: p.profile,
                                          stats: p.stats, read: Arc::new(p.read) });
         Ok(PyIr::of(ir))
     }
@@ -828,7 +827,7 @@ impl PyStoreRun {
     /// (`SourceEntries`): its IR and description, shared with the run.
     fn source(&mut self) -> PyResult<PySourceEntries> {
         let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
-        let unlisted = refkv_core::run::store::unlisted(&*p.description, &p.ignored);
+        let unlisted = p.description.unlisted();
         Ok(PySourceEntries { profile: p.profile.to_string(), ir: Arc::clone(&p.ir), unlisted })
     }
     /// `output`, of a run `parse` finished: the output alone, in `out_py`'s form.
@@ -836,7 +835,7 @@ impl PyStoreRun {
     fn project<'py>(&mut self, py: Python<'py>, url: &str, checksums: bool) -> PyResult<Bound<'py, PyAny>> {
         let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
         let o = py
-            .detach(|| refkv_core::run::store::store_output(p.format, &p.ir, &*p.description, p.profile, &p.ignored, p.stats.clone(), &p.read, url, checksums))
+            .detach(|| refkv_core::run::store::store_output(p.format, &p.ir, &*p.description, p.profile, p.stats.clone(), &p.read, url, checksums))
             .map_err(refused)?;
         out_py(py, &o)
     }
