@@ -63,8 +63,8 @@ A Zarr v3 hierarchy that mirrors the file's:
   header's address, each dataset's HDF5 datatype, layout, chunk index,
   filters and fill value, and each attribute's HDF5 datatype. A group lists
   the children and attributes it does not present, each with the reason;
-  the whole file is described on `refkv_source` by the IR mirror, from
-  which it is rebuilt byte for byte.
+  the archive references the whole file at `refkv_source/file`, so
+  anything else is read from the file itself.
 
 **What is not presented**, and recorded instead: region references, opaque,
 time, array and sequence datatypes, compounds with gaps, filters other than
@@ -174,8 +174,9 @@ pynwb by
 [the generator](../../../fixtures/generators/hdf5/write_fixtures.py)) and
 compares every dataset with h5py's values, every reference with h5py's
 dereferenced objects, and each NWB file read by `NWBZarrIO` with the same
-file read by `NWBHDF5IO`. The Rust tests rebuild every fixture byte for byte
-from its mirror; `test_zarrify_conventions.py` checks that the browser
+file read by `NWBHDF5IO`. The Rust tests check that every fixture's IR
+partitions the file (its leaves rebuild it byte for byte,
+[rust/refkv-ir/tests/partition.rs](../../../rust/refkv-ir/tests/partition.rs)); `test_zarrify_conventions.py` checks that the browser
 implementation's output is the same. The public files of
 [corpus_hdf5.txt](../../../conformance/zarrify/corpus_hdf5.txt) were checked
 against h5py the same way.

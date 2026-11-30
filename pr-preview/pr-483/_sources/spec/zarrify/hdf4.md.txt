@@ -3,30 +3,44 @@
 The Zarr layout of an HDF4 file, HDF-EOS2 files among them: a group per Vgroup the writer made
 and an array per scientific dataset of a numeric type, with the file's and the datasets'
 attributes, so that xarray reads a zarrified MODIS or SeaWiFS product as it reads the netCDF
-variables the SD interface models. What all of refkv's conventions share is in
-[spec/conventions.md](../conventions.md), cited here as "conventions §n". How refkv produces this
+variables the SD interface models. The rules it shares with refkv's other conventions are stated
+for it in [Part 3](#part-3-the-conventions-general-rules). How refkv produces this
 layout as a reference store, which files it reads and which inputs it rejects, is the HDF4
 profile, [Part 2](#part-2-the-profile) below. The format is the HDF Group's HDF4, as its library
 writes and reads it (the `hdf4` repository: `hdf/src` for the file layer and the Vdata and Vgroup
 interfaces, `mfhdf/src` for the SD interface), cited here by its source files. The design note is
 design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326)).
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `af66c29e-fc1a-44a4-bb71-1055ad5fdb0a` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `af66c29e-fc1a-44a4-bb71-1055ad5fdb0a` ·
 Schema: [schema.json](hdf4/schema.json)
 
 Changes: [changes/hdf4/](changes/hdf4/), one file per change.
 
 Added 2026-11-17.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 This version covers the first two steps of the plan's order of work
 (design/plans/hdf4.md, in [#326](https://github.com/d-v-b/refkv/pull/326)): the SD interface's datasets of numbers and of
 text, their attributes, the writer's Vdata tables, and the writer's Vgroups. Raster images, external
 elements and the codecs other than deflate are listed with a reason
-([§8.4](#84-what-is-not-presented)), and their bytes stay in the IR mirror.
+([§8.4](#84-what-is-not-presented)), and their bytes stay in the file's, which the hierarchy
+references ([§14](#14-the-sources-bytes)).
 
 Like HDF5's, HDF4's datasets are not images: the hierarchy holds no OME-NGFF metadata.
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§14](#14-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§10](#10-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -39,7 +53,7 @@ Like HDF5's, HDF4's datasets are not images: the hierarchy holds no OME-NGFF met
 | `<path>/zarr.json` | array | a scientific dataset at its canonical path ([§3](#3-datasets)), with its source metadata ([§8.2](#82-datasets)) |
 | `<path>/zarr.json` | array or group | a table the writer made, at its canonical path ([§4](#4-tables)): an array of its records, or a group of an array per field |
 | `<path>/c/<coords>`, `<path>/c` | chunk | a chunk of a dataset's or table's array ([§3.2](#32-chunks), [§4](#4-tables)): `<path>/c` for a dataset of text of rank 1 |
-| `refkv_source/**` | subtree | the IR mirror ([§8.3](#83-the-ir-mirror)) |
+| `refkv_source/file` | object | the file's bytes, whole: the reference `(0, 0, Z)`, `Z` the file's size, present when `Z` is not 0 ([the source's entries](#table-source)) |
 
 | placeholder | value |
 |---|---|
@@ -49,7 +63,7 @@ Like HDF5's, HDF4's datasets are not images: the hierarchy holds no OME-NGFF met
 ## 1. Declaration
 
 The root, every dataset's array and every group declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), and so does `refkv_source`. Its CMO is:
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)). Its CMO is:
 
 ```json
 {
@@ -60,6 +74,19 @@ The root, every dataset's array and every group declare the convention
   "description": "The Zarr layout of a HDF4 source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"af66c29e-fc1a-44a4-bb71-1055ad5fdb0a"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-hdf4-v<N>/spec/zarrify/hdf4/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-hdf4-v<N>/spec/zarrify/hdf4.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a HDF4 source zarrified by refkv, and the source's metadata"` |
+
+There are no other members. The convention's version is in the URLs, and changes as
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
 
 ## 2. The hierarchy
 
@@ -145,7 +172,7 @@ gives.
   byte `0x81`); `int16` −32767 and `uint16` 32769; `int32` −2147483647 and `uint32` 2147483649;
   `float32` and `float64` 9.9692099683868690 × 10^36, which is 15 × 2^119 exactly in both.
   A dataset with no data, an unwritten chunk and a linked element with no element read as it. This
-  departs from [conventions §3](../conventions.md#3-arrays)'s fill value 0, as HDF5's does. An
+  departs from [§11](#11-arrays)'s fill value 0, as HDF5's does. An
   integer is the JSON integer of its value; a float is the encoding of [§7](#7-attributes).
 - **Dimension names:** the names of the `Var0.0` Vgroup's dimension Vgroups, in order
   ([§5](#5-dimensions-and-coordinates)).
@@ -199,7 +226,7 @@ The array's chunks:
 
 - **contiguous** (plain, linked, or compressed with method 0): the first `nbytes` bytes of the data
   (`nbytes` the array's), which MUST be there (else `length`), are cut as contiguous values
-  ([conventions §7](../conventions.md#7-source-values-as-arrays)) with the chunk limit 2^20 bytes;
+  ([§13](#13-source-values-as-arrays)) with the chunk limit 2^20 bytes;
 - **compressed** with deflate: one chunk, the whole array, whose uncompressed length MUST be the
   array's `nbytes` (else `length`), its codecs `bytes` and `numcodecs.zlib`
   (`{"name": "numcodecs.zlib", "configuration": {"level": 1}}`);
@@ -252,7 +279,7 @@ data type a `struct` of its fields in order, each `{"name": its name, "data_type
 the object of the fields' fills, its `dimension_names` `["record"]`, and its codecs `bytes`, of the
 byte order of its fields of more than one byte, which MUST be one (else `byte_order`), big-endian when
 it has none; without a field of more than one byte, `bytes` alone. Its records are contiguous values
-([conventions §7](../conventions.md#7-source-values-as-arrays)), cut with the chunk limit 2^20 bytes,
+([§13](#13-source-values-as-arrays)), cut with the chunk limit 2^20 bytes,
 whole records, referenced in the Vdata's records element (VS, plain or in linked blocks), nothing
 copied. The fields MUST tile a record: each at the offset the header gives, in order, their sizes
 summing to the record's (else `fields`).
@@ -305,7 +332,7 @@ each a member of the node's attributes, by name, its value as JSON:
 
 | field type | JSON |
 |---|---|
-| `char8` | its text to its first NUL, trailing spaces kept (HDF4 records no padding), as a text value ([conventions §6](../conventions.md#6-source-metadata-as-json)) |
+| `char8` | its text to its first NUL, trailing spaces kept (HDF4 records no padding), as a text value ([§12](#12-source-metadata-as-json)) |
 | an integer type, `uchar8` included | a JSON integer, exact |
 | `float32`, `float64` | a **float value**: [hdf5.md §6](hdf5.md#6-attributes)'s encoding, the Zarr v3 fill value of the value in the float data type of its size |
 
@@ -325,6 +352,9 @@ When two attributes of a node have one name, the first is presented. An attribut
 interlace 0 whose records the file holds (`attribute`).
 
 ## 8. Source metadata
+
+Everything else the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([§14](#14-the-sources-bytes)).
 
 ### 8.1 Groups
 
@@ -364,21 +394,6 @@ value); `interlace`; `records`, its record count; `fields`, each field's `{"name
 field's attributes as JSON, by the field's name, when it has any; and `attributes` and
 `unpresented_attributes` as a group's.
 
-### 8.3 The IR mirror
-
-`refkv_source` is the file's IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-Its elements:
-
-| path | kind | what |
-|---|---|---|
-| `magic` | value, `bytes[4]` | the magic number |
-| `descriptors/<k>` | value | the `k`-th descriptor block of the chain, from 0: `{count:>i2,next:>u4,descriptors:{tag:>u2,ref:>u2,offset:>u4,length:>u4}[count]}` |
-| `elements/<tag>/<ref>` | value or data | every element a descriptor describes with a length of at least 1: a value (`bytes[n]`; a number type `{version:u1,type:u1,width:u1,class:u1}`) when the profile reads it ([§9.2](#92-reading)), else data whose form is `{"recipe": [["src", 0, null]]}` |
-| `gaps/<offset>` | gap | bytes no element claims |
-
-Two descriptors whose elements overlap are an element and an alias of it. Every byte no element
-claims is a gap: the mirror rebuilds the file.
-
 ### 8.4 What is not presented
 
 | reason | what |
@@ -391,13 +406,8 @@ claims is a gap: the mirror rebuilds the file.
 | `version`, `datatype`, `fields`, `byte_order` | a table's ([§4](#4-tables)) |
 | `object` | any other member of a group: a raster image, a palette, an annotation, an interface's Vgroup |
 
-Every byte of an object not presented is in the mirror, so the hierarchy loses none of the file:
-what it does not present it records, and the mirror rebuilds.
-
-### 8.5 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Every byte of an object not presented is in the file's bytes, which the hierarchy references, so
+the hierarchy loses none of the file: what it does not present it records.
 
 ### 8.6 What the layout does not express
 
@@ -409,7 +419,7 @@ This section is informative.
   both coordinate variables and groups.
 - **HDF-EOS2 geolocation** ([§6](#6-hdf-eos2)), which a later layout may turn into coordinates.
 - **The SD interface's dimension metadata**: a dimension Vgroup's own attributes and Vdatas, and the
-  record count the `UDim0.0` Vgroup keeps for a netCDF file, are in the mirror only.
+  record count the `UDim0.0` Vgroup keeps for a netCDF file, are in the file's bytes only.
 
 # Part 2. The profile
 
@@ -446,8 +456,8 @@ The profile reads in rounds, each the reads that what was read so far calls for,
    cover the element's length (one round per table), the records of each attribute Vdata and chunk
    table, with the blocks that hold them, and each chunk's header.
 
-An element is read as its descriptor gives it, its offset and length exactly, and held in the IR
-mirror ([§8.3](#83-the-ir-mirror)). The data of a dataset is never read.
+An element is read as its descriptor gives it, its offset and length exactly. The data of a
+dataset is never read.
 
 Structures:
 
@@ -542,7 +552,7 @@ codecs and chunks ([§3.1](#31-data-types), [§3.2](#32-chunks), [§3.3](#33-tex
 presented ([§7](#7-attributes)) and the source metadata ([§8](#8-source-metadata)) are the
 projection's. Those decisions are refkv's **plan** of the file, made from the description alone by
 the function the convention's projection calls; a layout that wants another hierarchy makes its own
-from the description. Text is a text value ([conventions §6](../conventions.md#6-source-metadata-as-json)).
+from the description. Text is a text value ([§12](#12-source-metadata-as-json)).
 
 It is a JSON object with these members:
 
@@ -551,7 +561,7 @@ It is a JSON object with these members:
 | `descriptors` | the count of the file's descriptors, the null descriptors aside |
 | `version` | the library version element (tag 30): `major`, `minor`, `release` and `text`, its text up to its first NUL; null without one |
 | `vgroups` | every Vgroup (tag 1965), in ref order: `ref`, `name`, `class`, `version`, `members` (each `[tag, ref]`, in order) and `attributes` (a version 4 Vgroup's, each `[tag, ref]`) |
-| `vdatas` | every Vdata, by its header (tag 1962), in ref order: `ref`, `name`, `class`, `version`, `interlace`, `records`, `record_size`, `fields` (each its `name`, `type` (the number type's code, its byte-order bit 0x4000 included), `size`, `offset` and `order`), `attributes` (a version 4 header's, each `[field index or −1, tag, ref]`) and `data`, its records' storage (below); and of an attribute (class `Attr0.0`) that [§7](#7-attributes) reads, of one field, not interlaced, of at most the budget's `attribute_bytes`, its records stored as they are: `bytes`, its value's bytes in hex, and `value`, a `char8` field's text (all of it, NULs too), a number type's numbers in a list (a float's NaN and infinities as [conventions §6](../conventions.md#6-source-metadata-as-json) writes them), or null for another type |
+| `vdatas` | every Vdata, by its header (tag 1962), in ref order: `ref`, `name`, `class`, `version`, `interlace`, `records`, `record_size`, `fields` (each its `name`, `type` (the number type's code, its byte-order bit 0x4000 included), `size`, `offset` and `order`), `attributes` (a version 4 header's, each `[field index or −1, tag, ref]`) and `data`, its records' storage (below); and of an attribute (class `Attr0.0`) that [§7](#7-attributes) reads, of one field, not interlaced, of at most the budget's `attribute_bytes`, its records stored as they are: `bytes`, its value's bytes in hex, and `value`, a `char8` field's text (all of it, NULs too), a number type's numbers in a list (a float's NaN and infinities as [§12](#12-source-metadata-as-json) writes them), or null for another type |
 | `datasets` | the SD interface's datasets, the `Var0.0` members of the first `CDF0.0` Vgroup in their order, each below |
 | `ndgs` | the refs of every NDG (tag 720), the DFSD interface's datasets among them, in the descriptors' order |
 
@@ -567,7 +577,7 @@ A dataset is an object:
 | `number_type` | its number type element (tag 106): `version`, `type`, `width` and `class`; null without one |
 | `dimension_sizes` | the sizes its dimension record (tag 701) gives; null without one |
 | `data` | its data's storage (below) |
-| `element` | the IR element that keys its stored array ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), its `Var0.0` Vgroup's; null where the parse describes none |
+| `element` | the IR element ([design/source-models/hdf4.md](../../design/source-models/hdf4.md)) that keys its stored array ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), its `Var0.0` Vgroup's; null where the parse describes none |
 
 A storage is null where no descriptor describes the element, else an object with `kind`:
 
@@ -584,3 +594,256 @@ every Vdata's records' storage, following its linked blocks, and every chunked d
 and chunks. So the checks of [§9.3](#93-checks) on linked blocks, compressed elements and chunk tables
 apply to each of them, and a broken one rejects the file even where the convention does not present
 the object it belongs to.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 10. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in this
+convention, every group and every dataset's array ([§1](#1-declaration)), and a table's array or
+group ([§8.2](#82-datasets)). A node that declares it has, in its attributes, the members of a
+<a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "hdf4", "version": N, "source": {"url": "<U>", "size": Z}, "hdf4": S}
+```
+
+and on any other node `{"hdf4": S}`. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§8](#8-source-metadata) specifies: what the file holds
+for that node, translated by [§12](#12-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"hdf4"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"hdf4"` | object | required | `S`, the root's source metadata ([§8.1](#81-groups)) |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"hdf4"` | object | required | `S`, the node's source metadata, which has at least one member: a group's ([§8.1](#81-groups)), or a dataset's or table's ([§8.2](#82-datasets)) |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the file |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§14](#14-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the format
+writes. A reader ignores the members it does not know, and the convention's JSON Schema accepts them
+without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, would hold the
+source's metadata that grows with the data and the source's values kept as arrays
+([§13](#13-source-values-as-arrays)). This convention keeps neither, so the node's `zarr.json`,
+which exists only when it has source metadata or arrays, does not exist. The references to the
+source's bytes are under it, as keys that are not nodes ([§14](#14-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where the convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata. This convention departs from this, as
+HDF5's does: a node's attributes are also the file's HDF4 attributes, beside the key
+([§7](#7-attributes)), because they are the netCDF attributes xarray reads.
+
+## 11. Arrays
+
+Every dataset's and table's array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members, and the values [§3](#3-datasets) and [§4](#4-tables) give. Chunk keys are
+`<array path>/c/<i0>/<i1>/...` (`<array path>/c` for an array of rank 0). A chunk whose data the
+file does not contain has no entry (it reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis ([§3](#3-datasets), [§3.3](#33-text), [§4](#4-tables)) |
+| `data_type` | string or object | required | a Zarr v3 data type, by the number type ([§3.1](#31-data-types)), or of text ([§3.3](#33-text)) or a table's fields ([§4](#4-tables)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis ([§3.2](#32-chunks), [§4](#4-tables)) |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number, string or object | required | a dataset's fill value ([§3](#3-datasets), [§3.3](#33-text)) or a table's fields' fills ([§4](#4-tables)), not always `0` |
+| `codecs` | array of object | required | the codecs below |
+| `dimension_names` | array of string | required | the axes' names, in order ([§3](#3-datasets), [§3.3](#33-text), [§4](#4-tables), [§5](#5-dimensions-and-coordinates)) |
+| `attributes` | object | required | the node's HDF4 attributes ([§7](#7-attributes)), and a [`Declaration`](#type-declaration) when the array has source metadata ([§10](#10-attributes)) |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (the root's, a Vgroup's or
+an interlace 1 table's):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | the node's HDF4 attributes ([§7](#7-attributes)), and a [`Declaration`](#type-declaration) ([§10](#10-attributes)) |
+
+**Codecs.** `codecs` is `bytes`: of a dataset of a number type, `{"name": "bytes"}` (no
+`configuration`) for a 1-byte data type, and `{"name": "bytes", "configuration": {"endian": E}}`
+for a larger one, `E` `"big"` or `"little"` by the source's byte order ([§3.1](#31-data-types));
+of a dataset of text, `{"name": "bytes"}`, whatever its strings' length ([§3.3](#33-text)); of a
+table, or a column of one, `bytes` with or without `endian` as [§4](#4-tables) gives it. It is
+followed, for data compressed with deflate, by `{"name": "numcodecs.zlib", "configuration":
+{"level": 1}}` ([§3.2](#32-chunks)).
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name, zarr-python's own (and its names for numcodecs' codecs):
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `numcodecs.zlib` | zarr-python | zarr-python |  |
+
+## 12. Source metadata as JSON
+
+[§8](#8-source-metadata) lists, for each node, the file's fields and how each becomes a member of
+`S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as the format's own specification names the field, and
+  members appear in the order the section lists them. A field the source does not have is absent
+  (not `null`). The order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a floating-point number | <a id="type-float"></a>`Float` | a number, the source's value converted to binary64 exactly (a binary32 value included); NaN, +∞ and −∞ are the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Zarr fill values are. −0 may be written as `0` or `-0.0`; the two are equal |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | a name taken from the source (an attribute's or a field's name) | <a id="type-name"></a>`Name` | a string, read as a text value is but without the tag: UTF-8 if valid, else ISO 8859-1 |
+  | an array of values | `array of T` | an array, in order |
+  | opaque bytes (binary fields and payloads the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+- **Names from the source.** When two names of one object read alike, the first, in the order the
+  convention gives, is kept and the others are left out (their values are not read).
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
+that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
+reviver that turns into a `BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any other number, one with a
+fraction or an exponent among them, stays a binary64); an engine whose `JSON.parse` gives a reviver
+no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. An integer of the source's binary fields is within its field's width.
+
+## 13. Source values as arrays
+
+This convention keeps none of the source's values as arrays of the source metadata node. A
+dataset's contiguous data ([§3.2](#32-chunks)) and an interlace 0 table's records
+([§4](#4-tables)) are cut as **contiguous values**, by the rule below, with the chunk limit 2^20
+bytes.
+
+<a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
+holds contiguously in row-major order, as rows of numbers or of fixed-size records) are cut so that
+no chunk holds more than the chunk limit and none lies outside the array. With
+`s_j = e × S[j+1] × … × S[r−1]`, the bytes of one index along axis `j`, and `L` the chunk limit, an
+axis `j` with `s_j ≤ L` and `n = S[j]` is cut into `k = ceil(n / floor(L / s_j))` chunks, or rather,
+among the counts `q = k`, …, `min(2k, n)` (each with chunks of `c = ceil(n / q)` indices and the
+edge padding `(ceil(n / c) × c − n) × s_j` bytes), the first whose padding is at most 1024 bytes,
+or, if none is, the one with the least padding (the first of equals), when that padding is at most
+64512 bytes (2^16 − 2^10) and, times the number of edge chunks (`S[0] × … × S[j−1]`), at most 2^20
+bytes or 1/64 of the array's bytes (`floor(e × S[0] × … × S[r−1] / 64)`), whichever is larger. The
+cut axis `a` is the first `j` with `s_j ≤ L` (`e` is at most `L`) that some such count fits, or the
+last axis, with `k` chunks, if none does. The chunk shape is 1 along the axes before `a`, `c` along
+`a` and `S[j]` along those after, and the grid has `ceil(n / c)` chunks along `a`. The chunk at
+`(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
+`((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
+when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
+reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
+data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is copied
+all the same when the reference, with the literal, would not fit.) An array of rank 0 is one chunk;
+an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
+
+What each chunk holds is these bytes. A producer references them in the source where it can, and
+copies them where it must.
+
+## 14. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by the format's own
+specification. An HDF4 source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the
+entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
+size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
+when `Z` is 0.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the file's bytes, whole; present when `Z` is not 0 |
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins the reference's source
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it would reject the input; this convention presents none there, since an object named
+`refkv_source` at the root is not presented (reason `reserved`, [§2.2](#22-paths)).

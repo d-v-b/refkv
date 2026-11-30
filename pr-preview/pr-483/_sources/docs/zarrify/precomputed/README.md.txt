@@ -35,9 +35,9 @@ A Zarr v3 hierarchy whose root is an OME-NGFF 0.5 image, one array per scale, fu
   pyramid line up. An `image` also gets channel windows.
 - **Other objects:** `provenance`, meshes, skeletons, segment properties and anything else are kept
   whole under `refkv_source/objects/`, each referenced where it is.
-- **The store itself:** `refkv_source` is the store's IR mirror
-  ([conventions §8.9](../../../spec/conventions.md#89-stores)): the listing (every object's key and
-  size) and `info`, byte for byte.
+- **The store itself:** `info` is referenced whole under `refkv_source/objects/` too, so the
+  listing is recovered from the hierarchy
+  ([conventions §8](../../../spec/conventions.md#8-the-sources-bytes)).
 
 The layout and its reasons are in
 [spec/zarrify/precomputed.md](../../../spec/zarrify/precomputed.md).

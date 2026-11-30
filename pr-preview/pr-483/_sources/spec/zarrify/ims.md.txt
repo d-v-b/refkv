@@ -1,12 +1,12 @@
 # IMS
 
 The Zarr layout of an Imaris file (`.ims`, HDF5), and the translation of
-its HDF5 attributes into JSON. What all of refkv's conventions share is in
-[spec/conventions.md](../conventions.md), cited here as "conventions §n". How
+its HDF5 attributes into JSON. The rules every refkv convention may follow that this one follows
+are stated for it in [Part 3](#part-3-the-conventions-general-rules). How
 refkv produces this layout as a reference store, and the subset of HDF5 that
 it reads, is the IMS profile, [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `5067a535-8261-4b25-a93c-1985ed333bde` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `5067a535-8261-4b25-a93c-1985ed333bde` ·
 Schema: [schema.json](ims/schema.json)
 
 Changes: [changes/ims/](changes/ims/), one file per change.
@@ -16,7 +16,20 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§12](#12-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§8](#8-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -27,17 +40,17 @@ convention, and the profile rejects it.
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-output)) |
-| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one level per resolution level `r`, the array `<r>`, with the name, scales and translation of [§4](#4-output), and `omero` as [§4](#4-output) says |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"ims"`, `version` `0`, `source.url` the file's URL; no member `"ims"`: the root has no source metadata of its own ([§1](#1-declaration)) |
+| `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-output)) |
+| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level per resolution level `r`, the array `<r>`, with the name, scales and translation of [§4](#4-output), and `omero` as [§4](#4-output) says |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"ims"`, `version` `0`, `source.url` the file's URL and `source.size` its size; no member `"ims"`: the root has no source metadata of its own ([§1](#1-declaration)) |
 | `<r>/zarr.json` | array | [`ImsArray`](#type-imsarray) | the pixels of level `r` ([§4](#4-output)) |
 | `<r>/c/<coords>` | chunk | [`ImsChunk`](#type-imschunk) | an allocated chunk of a dataset `(r, t, c)` that is not wholly outside the image ([§4](#4-output), [§7.8](#78-chunk-references)); the others have no entry |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.1](#51-the-ir-mirror)): its elements are [§5.2](#52-elements)'s |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
 |---|---|
@@ -46,10 +59,10 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)). The root has no source
-metadata of its own: the whole HDF5 file is described by `refkv_source`, its IR
-mirror ([§5](#5-source-metadata)). Its CMO is:
+The root declares the convention
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)). It has no source
+metadata of its own: the HDF5 file is in its bytes, which the hierarchy
+references ([§5](#5-source-metadata)). Its CMO is:
 
 ```json
 {
@@ -60,6 +73,19 @@ mirror ([§5](#5-source-metadata)). Its CMO is:
   "description": "The Zarr layout of a IMS source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"5067a535-8261-4b25-a93c-1985ed333bde"`, the same at every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ims-v<N>/spec/zarrify/ims/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ims-v<N>/spec/zarrify/ims.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a IMS source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, and what the URLs of each name, are those of
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -199,7 +225,7 @@ never rejects the input. It is text, or absent:
   ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), and if `e > 0` the axis has the **extent** `e`.
 - **Unit.** If `Unit` is absent or empty, the unit is `micrometer`, Imaris's
   default. Otherwise it is the unit of `Unit` by
-  [conventions §5](../conventions.md#5-units) (matched exactly) if that is a length unit, and there is none if not.
+  [§11](#11-units) (matched exactly) if that is a length unit, and there is none if not.
 - **Time step.** Imaris records the date and time of each time point, not a
   period. A time point's text is **valid** if it is exactly `YYYY-MM-DD
   hh:mm:ss`, optionally followed by `.` and one or more digits, with each
@@ -221,7 +247,7 @@ never rejects the input. It is text, or absent:
 
 ## 4. Output
 
-One image at the archive root ([conventions §4](../conventions.md#4-images)), with one array per level `r` at path
+One image at the archive root ([§10](#10-images)), with one array per level `r` at path
 `"<r>"`.
 
 **Axes:** `t` if `T > 1`; `c` if `C > 1`; `z` if level 0's `Z` is
@@ -230,8 +256,8 @@ planes keeps them, so that its bytes decode to its Zarr chunk); then `y`,
 `x`. When level 0's `Z` is 1, every level's `Z` MUST be 1.
 
 <a id="type-imsarray"></a>**`ImsArray`**, the **array** of level `r`'s `zarr.json`
-([conventions §3](../conventions.md#3-arrays)): an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+([§9](#9-arrays)): an
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -255,7 +281,7 @@ planes keeps them, so that its bytes decode to its Zarr chunk); then `y`,
 over its size.)
 
 **Translation:** when every spatial axis present has an extent, every level
-has the translation ([conventions §4](../conventions.md#4-images)) `ExtMin0` for `x`, `ExtMin1` for
+has the translation ([§10](#10-images)) `ExtMin0` for `x`, `ExtMin1` for
 `y`, `ExtMin2` for `z` and 0 for `t` and `c`: Imaris's extents are
 the outer corners of the image. Otherwise there is none.
 
@@ -263,8 +289,8 @@ the outer corners of the image. Otherwise there is none.
 long in UTF-8.
 
 **omero:** when `C` is at most 64, `M` has `"omero"`, an
-[`Omero`](../conventions.md#type-omero) with one
-[`OmeroChannel`](../conventions.md#type-omerochannel) per channel `c` (even when there is no
+[`Omero`](#type-omero) with one
+[`OmeroChannel`](#type-omerochannel) per channel `c` (even when there is no
 `c` axis). With more channels `M` has no `"omero"` member, so that the root does not grow
 with `C` (the channels' metadata is kept in the source metadata, [§5](#5-source-metadata)).
 Channel `c`'s members:
@@ -302,7 +328,7 @@ input. (The color table need not be read when the base color is
 chosen first and exists, or when `ColorTableLength` is not such an
 integer: the color is the same.)
 
-The window, a [`Window`](../conventions.md#type-window), where `lo` and `hi` are the smallest
+The window, a [`Window`](#type-window), where `lo` and `hi` are the smallest
 and largest values of the data type (0 and 2^n − 1 unsigned, −2^(n−1) and 2^(n−1) − 1
 signed, for `n` bits), and `s`, `e` the two values of `ColorRange`:
 
@@ -327,132 +353,8 @@ An Imaris file is an HDF5 file, and the image ([§4](#4-output)) is only part of
 rest (the attributes of every group, which hold the extents, units,
 channels, acquisition settings and time points; the histograms; the
 thumbnail; `DataSetTimes`; the objects of `Scene` and `Scene8`; and
-whatever else a writer adds) is kept by the file's IR mirror.
-
-### 5.1 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the IMS **source model**, below) describe the HDF5 structures the
-walk ([§5.3](#53-the-walk)) reads; every other byte of the file (free space,
-unused allocations, the padding of blocks and heaps, the data of datasets
-the walk does not reach, and structures outside the subset the profile
-reads) is a gap. Nothing is left out: the mirror rebuilds every byte, and so
-every group, dataset, attribute, link and named datatype of the file.
-
-### 5.2 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)); `<i>`, `<k>`, `<j>`, `<n>` are decimal
-name indexes. Integers are little-endian, as HDF5 writes them. A value
-whose type is not given is `bytes[n]`.
-
-| path | kind | type | what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, extent `(0, size)` |
-| `superblock` | value | record | the superblock ([§7.1](#71-hdf5-structures)): versions 2 and 3, its 48 bytes `{signature:bytes[8],version:u1,offset_size:u1,length_size:u1,flags:u1,base:<u8,extension:<u8,eof:<u8,root:<u8,checksum:<u4}`; versions 0 and 1, its 96 or 100 bytes, the root group's symbol table entry included |
-| `superblock_extension` | struct | | the superblock extension's object header, as an object's `prefix`, `checksum`, `messages` and `blocks` below |
-| `objects/<i>` | struct | | object `i` of the walk ([§5.3](#53-the-walk)): a group, a dataset or a named datatype |
-| `objects/<i>/prefix` | value | record | the object header's prefix ([§7.2](#72-object-headers)): version 1, `{version:u1,reserved:u1,messages:<u2,references:<u4,size:<u4,padding:bytes[4]}`; version 2, `{signature:ascii[4],version:u1,flags:u1}` with `times:<u4[4]` and `phase:<u2[2]` when its flags hold them and `size`, the first block's size (`u1`, `<u2`, `<u4` or `<u8`) |
-| `objects/<i>/checksum` | value | `<u4` | version 2: the checksum after the first block |
-| `objects/<i>/blocks/<j>` | struct | | version 2: continuation block `j` (from 1): its `signature` (`ascii[4]`, `OCHK`) and `checksum` (`<u4`) |
-| `objects/<i>/messages/<k>` | struct | | message `k` of the header, in block order, continuation and null messages included |
-| `…/messages/<k>/header` | value | record | version 1, `{type:<u2,size:<u2,flags:u1,reserved:bytes[3]}`; version 2, `{type:u1,size:<u2,flags:u1}` (with `order:<u2` when the header tracks creation order) |
-| `…/messages/<k>/data` | value or struct | | the message's data; an attribute message (type 0x0C, not shared) is the struct of an **attribute** (below), a link message (0x06) the struct of a **link** |
-| `objects/<i>/symbol_table` | struct | | an old-style group's links ([§7.3](#73-groups-and-links)): `heap` (its `header`, `{signature:ascii[4],version:u1,reserved:bytes[3],data_size:<u8,free_list:<u8,data:<u8}`, and `data`, the data segment), `nodes/<k>` (each version 1 B-tree node's `header`, `{signature:ascii[4],type:u1,level:u1,entries:<u2,left:<u8,right:<u8}`, and `entries`, its keys and children) and `snods/<k>` (each symbol table node's `header`, `{signature:ascii[4],version:u1,reserved:u1,entries:<u2}`, and `entries`, `{name:<u8,header:<u8,cache_type:<u4,reserved:<u4,scratch:bytes[16]}[e]`) |
-| `objects/<i>/links` | struct | | a dense group's links ([§7.4](#74-version-2-b-trees-and-fractal-heaps)): `heap` (the fractal heap), `index` (the version 2 B-tree of names) and `items/<j>`, the link of the index's record `j` (a **link**) |
-| `objects/<i>/attributes` | struct | | dense attributes ([§7.6](#76-attributes)): `heap`, `index` and `items/<j>`, the attribute of the index's record `j` (an **attribute**) |
-| `…/heap` | struct | | a fractal heap: its `header` (146 bytes, a record of its fields), `blocks/<k>` (the indirect blocks the walk reads, whole, and the direct blocks' headers, in address order; the objects of a direct block are the items that name them) and `huge_index` (the version 2 B-tree of huge objects, when one was read) |
-| `…/index`, `…/huge_index` | struct | | a version 2 B-tree: its `header` (`{signature:ascii[4],version:u1,type:u1,node_size:<u4,record_size:<u2,depth:<u2,split:u1,merge:u1,root:<u8,root_records:<u2,records:<u8,checksum:<u4}`) and `nodes/<k>`, each node's records, child pointers and checksum |
-| `objects/<i>/index` | struct | | a chunked dataset's chunk index ([§7.5](#75-datasets-and-chunks)): its structures by kind, each in index order: `headers/<k>` (a fixed array's, extensible array's or version 2 B-tree's header), `nodes/<k>` (version 1 or 2 B-tree nodes), `index_blocks/<k>`, `super_blocks/<k>`, `data_blocks/<k>` and `pages/<k>` |
-| `objects/<i>/chunks/<n>` | data | | the allocated chunk of grid index `n` (the row-major index of its grid coordinates, the last dimension fastest): form geometry `{"chunk": [...], "size": s}` (the chunk shape and the datatype's size), codec `{"filters": [...]}` (the pipeline's identifiers, and `"mask"` when the chunk's filter mask is not 0), recipe the whole chunk |
-| `objects/<i>/data` | data | | a contiguous dataset's allocated data: form geometry `{"shape": [...], "size": s}`, codec `{"filters": []}`, recipe the whole range; or, for a dataset with an implicit chunk index that is not one of the image's, its chunks as one range from the first to the end of the last: geometry `{"chunk": [...], "size": s, "grid": [...]}`, the maximum grid ([§7.5](#75-datasets-and-chunks)), the chunk at grid coordinates `x` being the bytes `[i × B, (i + 1) × B)` of the range, `i` the row-major index of `x` over the maximum grid and `B` the chunk's byte count (slots of the maximum grid outside the dataset's grid are allocated, unused) |
-| `global_heaps/<k>` | struct | | a global heap collection that an attribute's variable-length or region reference elements name ([§7.9](#79-source-metadata-structures)), in address order: its `header` (`{signature:ascii[4],version:u1,reserved:bytes[3],size:<u8}`), `objects/<p>` (the `p`th object of the collection: its `header`, `{index:<u2,references:<u2,reserved:bytes[4],size:<u8}`, and `data`) and `free` (the free space's `header`) |
-| `gaps/<offset>` | gap | | any byte no element claims |
-
-An **attribute** (a message's `data`, or a dense attribute's item) is the
-struct of these elements. An attribute message whose parts do not lie within it
-is one value.
-
-| element | type | what |
-|---|---|---|
-| `prelude` | `{version:u1,flags:u1,name_size:<u2,datatype_size:<u2,dataspace_size:<u2}`, with `encoding:u1` in version 3 | the attribute message's fields |
-| `name` | `cstr[n]` | its name |
-| `datatype` | | its datatype |
-| `dataspace` | | its dataspace |
-| `value` | by the datatype (below) | the data |
-
-| datatype | `value`'s type |
-|---|---|
-| a string | `ascii[n]` |
-| an integer of 1, 2, 4 or 8 bytes with no padding bits | `<uN[c]` or `<iN[c]` (or `>` for big-endian), `c` the element count (no dimension for a scalar) |
-| an IEEE binary32 or binary64 float | `<fN[c]` (or `>` for big-endian), `c` as above |
-| any other | `bytes[n]` |
-
-A **link** is the struct of these elements. A link message that does not parse is
-one value.
-
-| element | type | what |
-|---|---|---|
-| `fields` | `{version:u1,flags:u1}` with `type:u1`, `order:<u8` and `charset:u1` when its flags hold them, then `name_size` | the link message's fields |
-| `name` | `cstr[n]` | its name |
-| `target` | `<u8` | a hard link's object header address |
-| `target` | `{size:<u2,path:ascii[m]}` | a soft link's path |
-| `target` | `{size:<u2,value:bytes[m]}` | another type's value |
-
-A structure two elements claim (bytes two objects share, or that a
-structure overlaps) is described once; the other is an alias
-([conventions §8.1](../conventions.md#81-elements)). An image chunk that is an
-alias is referenced all the same (the repeats of
-[the references' budget](../zarrify.md#12-input) bound the amplification).
-
-### 5.3 The walk
-
-The **walk** reads the objects that hard links reach from the root group,
-by level, and never rejects the input: an object whose header cannot be read
-([§7.2](#72-object-headers)) is an empty `objects/<i>`, and a
-structure that cannot be read (its links, its attributes, its dataset
-messages, its chunk index or a global heap collection) is not described.
-
-- **Level 0** is the root group and every object the layout opens
-  ([§2](#2-the-source)–[§3](#3-metadata): `DataSet`, the levels, time points and
-  channels, the `Data` datasets, `DataSetInfo` and its groups, a channel's
-  `ColorTable` dataset, and the groups a soft link's path opens).
-- **Level `d + 1`** is the objects that the hard links of level `d`'s groups
-  lead to and that no earlier level holds, in ascending address order, as
-  many as the walk has room for: it holds at most `100,000 + 5 × N` objects
-  in all, `N` the number of `Data` datasets ([§2.2](#22-the-imaris-layout)).
-  The walk stops after level 64, or when a level is empty.
-- Each object read: its header; a group's links (and the structures that
-  hold them); its attributes (and, when dense, their heap and index); a
-  dataset's messages ([§7.9](#79-source-metadata-structures)'s datasets of every layout; a
-  dataset that reading rejects is read as the layout reads one,
-  [§7.5](#75-datasets-and-chunks)) and, when chunked, its
-  chunk index and allocated chunks (any filters, any filter masks); and the
-  global heap collections that its attributes' variable-length (16-byte) or
-  region reference (12-byte) elements name, at most 4,096 per object.
-
-The walk's **room** is `2^21 + floor(size / 8)` elements (the source
-model's limits `walk_elements` and `walk_bytes_per_element`), so that the
-IR's records and the mirror's rows ([conventions §8.3](../conventions.md#83-column-runs))
-leave room for the gaps between them. The objects of level 0 are described
-first, then the others in the order below; within an object its messages,
-link and attribute structures, heap blocks, B-tree nodes, chunk index
-structures and chunks, and then the global heap collections and their
-objects, each in order, are described only while the IR holds fewer
-elements than the room. The image's `Data` datasets are described in full
-whatever the count. What is not described is a gap.
-
-The objects are numbered (`objects/<i>`) depth first from the root group,
-each group's hard links taken in ascending byte order of their names, each
-object once; objects the walk read that this order does not reach follow,
-in ascending address order. The superblock extension's header, when the
-superblock names one, is read as an object's.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+whatever else a writer adds) is in the file's bytes, which the hierarchy references at
+`refkv_source/file` ([§12](#12-the-sources-bytes)).
 
 ## 6. Example
 
@@ -464,38 +366,6 @@ The root of a file at `https://example.org/a.ims`:
   "version": 0,
   "source": {
     "url": "https://example.org/a.ims"
-  }
-}
-```
-
-`refkv_source` is the file's IR mirror ([§5.1](#51-the-ir-mirror)). Its view's root document,
-`refkv_source/tree`, starts (the object header of the root group, version 2,
-its messages in order; values larger than the document allows are given by
-their row in the table):
-
-```json
-{
-  "superblock": {"signature": {"$vz": "bytes", "b64": "iUhERg0KGgo="}, "version": 2,
-    "offset_size": 8, "length_size": 8, "flags": 0, "base": 0,
-    "extension": 18446744073709551615, "eof": 7604, "root": 48,
-    "checksum": 2289594336},
-  "objects": {
-    "0": {
-      "prefix": {"signature": "OHDR", "version": 2, "flags": 1, "size": 390},
-      "messages": {
-        "3": {"header": {"type": 12, "size": 64, "flags": 0},
-              "data": {"prelude": {"version": 3, "flags": 0, "name_size": 14, "datatype_size": 8,
-                                   "dataspace_size": 20, "encoding": 0},
-                       "name": "ImarisDataSet", "datatype": {"$vz": "element", "id": 20},
-                       "dataspace": {"$vz": "element", "id": 21}, "value": "ImarisDataSet"}},
-        "10": {"header": {"type": 6, "size": 18, "flags": 0},
-               "data": {"fields": {"version": 1, "flags": 0, "name_size": 7}, "name": "DataSet",
-                        "target": 450}},
-        "...": "..."
-      },
-      "...": "..."
-    },
-    "...": "..."
   }
 }
 ```
@@ -534,7 +404,7 @@ format bounds (superblock version 3, layout versions 4 and 5) index chunks by
 fixed arrays or as a single chunk, by extensible arrays or version 2
 B-trees when dimensions are unlimited, and implicitly when chunks are
 allocated early. Imaris 10 can also compress chunks with LZ4
-(filter 32004), alone or after byte shuffling (filter 2); no codec of [conventions §3](../conventions.md#3-arrays)
+(filter 32004), alone or after byte shuffling (filter 2); no codec of [§9](#9-arrays)
 decodes those, so such files are rejected.
 
 ### 7.1 HDF5 structures
@@ -791,7 +661,7 @@ message (type 0x0B) ([§7.2](#72-object-headers)).
   bytes at 8. Version 3: with bit 5 of byte 1 clear there is no fill value;
   otherwise `s` is the 4 bytes at 2 and the value the `s` bytes at 6. Other
   versions reject. Every byte of the value MUST be 0: chunks that are not
-  allocated read as 0, as in Zarr ([conventions §3](../conventions.md#3-arrays)). (No fill value message, or no fill
+  allocated read as 0, as in Zarr ([§9](#9-arrays)). (No fill value message, or no fill
   value, also reads as 0.)
 - **Filter pipeline.** Byte 0 is the version (1 or 2; others reject), byte 1
   the number of filters, and the filters start at byte 8 (version 1) or 2
@@ -987,7 +857,8 @@ wherever it says that the input is rejected, or that something MUST hold
 and it does not. It also rejects an input whose reads need more than 4096 rounds (each round
 the reads that what was read so far calls for, all at once: `more than 4096 rounds of
 dependent reads`), and one past the references' budget
-([spec/zarrify.md §1.2](../zarrify.md#12-input)). The walk of the source metadata ([the convention §5.3](#53-the-walk)) never rejects the
+([spec/zarrify.md §1.2](../zarrify.md#12-input)). The walk of the source metadata
+([design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.
 
 ### 7.8 Chunk references
@@ -1011,7 +882,8 @@ of dataset `(r, t, c)` ([§7.5](#75-datasets-and-chunks) gives its address and s
 
 ### 7.9 Source metadata structures
 
-The walk of the source metadata ([the convention §5.3](#53-the-walk)) reads, besides [§7.1](#71-hdf5-structures)–[§7.6](#76-attributes):
+The walk of the source metadata
+([design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) reads, besides [§7.1](#71-hdf5-structures)–[§7.6](#76-attributes):
 
 | structure | how the walk reads it |
 |---|---|
@@ -1064,7 +936,7 @@ It is a JSON object with these members:
 | `times`, `channels` | `T` and `C` |
 | `data` | each dataset `(r, t, c)`, in the order read: `level`, `time` and `channel`; `chunks`, the id of the IR element whose members are its chunks, null when it has none allocated; `grid`, its chunk grid's size (z, y, x); and `object`, the id of its object's IR element, which keys its stored array, null when the IR has none |
 | `info` | the metadata's attributes as [§3](#3-metadata) reads them: `image`, of `Image`, `ext_min` and `ext_max` (each axis's decimal or null), `unit` and `name` (text or null); `channels`, of each `Channel c` (none when `C` is more than 64): `name`, `color_mode`, `color_table_length` (text or null), `color` (3 decimals or null), `color_range` (2 decimals or null), and `color_table`, the color table's text, null when it is absent or was not read (the base color decides the color first, or `ColorTableLength` is not an integer); `time_points`, when `T > 1`, `first` and `last`, the texts of `TimePoint1` and `TimePoint<T>`, else null |
-| `objects` | the number of objects the walk visited ([the convention §5.3](#53-the-walk)) |
+| `objects` | the number of objects the walk visited ([design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) |
 
 A text is the attribute's text by [§2.1](#21-attributes-as-text), at any length: the 256-byte
 limit on names and labels ([§4](#4-output)) is the projection's.
@@ -1072,3 +944,298 @@ limit on names and labels ([§4](#4-output)) is the projection's.
 refkv's projection makes every decision of [§3](#3-metadata) and [§4](#4-output) from the
 description, through its plan of the image; the parser makes none, and checks only what
 [§2.2](#22-the-imaris-layout)–[§4](#4-output) reject.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 8. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's IMS profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node would declare it when, and only when, the node has source metadata; in this
+convention no other node has any, so the root alone declares it. The root has, in its attributes,
+the members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the CMO of [§1](#1-declaration) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) | required | the property (below) |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "ims", "version": N, "source": {"url": "<U>", "size": Z}}
+```
+
+`N` is the convention's version. The root has no source metadata member: the root's source
+metadata, which would be the member `"ims"`, has no members in this convention
+([§1](#1-declaration), [§5](#5-source-metadata)).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"ims"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the file |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§12](#12-the-sources-bytes)), which this convention's input always is |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+format writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, would be the source
+metadata node; in this convention it has neither source metadata nor arrays, so it has no
+`zarr.json`. The reference to the source's bytes is under it, as a key that is not a node
+([§12](#12-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§10](#10-images)) | the image, the root |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the root, which declares the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 9. Arrays
+
+Every array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file
+does not contain has no entry (it reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which [§2.2](#22-the-imaris-layout) gives |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `0` |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | `{}` |
+
+This document names its arrays' type, [`ImsArray`](#type-imsarray), after this one, by the members
+it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape, `codecs`, `dimension_names` and
+`attributes`); the members it does not name are as here.
+
+**Axes.** An image's axes are a subsequence of `t, c, z, y, x`, in that order: `t` (time), `c`
+(channel), `z`, `y`, `x` (space). `y` and `x` are always present; [§4](#4-output) says when the
+others are.
+
+**Codecs.** `codecs` is built from these, in the order of their step: at most one codec of each
+step, and always one of step 3.
+
+| step | codec | when |
+|---|---|---|
+| 3 | `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| 3 | `{"name": "bytes", "configuration": {"endian": "little"}}`, or `"big"` | a larger data type |
+| 4 | `{"name": "numcodecs.shuffle", "configuration": {"elementsize": s}}` | the bytes are byte-shuffled (HDF5's shuffle filter), `s` the data type's size |
+| 5 | `{"name": "numcodecs.zlib", "configuration": {"level": 1}}` | the bytes are zlib streams (RFC 1950) |
+| 5 | `{"name": "imagecodecs_lz4h5"}` | the bytes are HDF5 LZ4 streams (filter 32004) |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own (and its names for numcodecs' codecs) or imagecodecs-zarr's. This table
+lists them, one row per codec, by name:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `imagecodecs_lz4h5` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `numcodecs.shuffle` | zarr-python | zarr-python |  |
+| `numcodecs.zlib` | zarr-python | zarr-python |  |
+
+refkv's `images` extra installs imagecodecs-zarr.
+
+## 10. Images
+
+The image is a group whose `zarr.json` is
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M}}`, where `M` is the OME-NGFF 0.5
+object below. The image's other attributes are those of [§8](#8-attributes) (the convention's
+declaration and property), and no other member is allowed. `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "name": "...",
+    "axes": [{"name": "t", "type": "time", "unit": "second"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}]}, ...]
+  }]
+}
+```
+
+Its types, from the group's document down:
+
+<a id="type-imagegroup"></a>**`ImageGroup`**, the image's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `ome`, an [`OmeImage`](#type-omeimage), and the members of a [`Declaration`](#type-declaration): the image is the root, which declares the convention |
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`, only where [§4](#4-output) says so (**omero**) |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | optional | present only when [§4](#4-output) gives one (**Name**) |
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the image's arrays, in their order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | the pyramid levels, full resolution first |
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"t"`, `"c"`, `"z"`, `"y"` or `"x"` (**Axes**, [§9](#9-arrays)) |
+| `type` | string | required | `"time"` for `t`, `"channel"` for `c`, `"space"` for the others |
+| `unit` | string | optional | an OME-NGFF unit ([§11](#11-units)), only when [§4](#4-output) gives one (**Scale**) |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | the level's array, `"0"`, `"1"`, ... in order |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale), followed by a [`Translation`](#type-translation) only where [§4](#4-output) gives one (**Translation**) |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-translation"></a>**`Translation`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"translation"` |
+| `translation` | array of number | required | one number per axis ([§11](#11-units), **Translations**) |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one per channel, as [§4](#4-output) gives them (**omero**) |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | optional | present when the convention gives the channel a window: in this convention, but for a `float32` channel without `ColorRange` ([§4](#4-output)) |
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+## 11. Units
+
+Imaris's length unit symbols map to OME-NGFF units:
+
+| symbol | unit |
+|---|---|
+| `µm` (U+00B5), `μm` (U+03BC), `um` | `micrometer` |
+| `nm` | `nanometer` |
+| `mm` | `millimeter` |
+| `cm` | `centimeter` |
+| `m` | `meter` |
+| `Å` (U+00C5), `Å` (U+212B) | `angstrom` |
+| `pm` | `picometer` |
+| `in` | `inch` |
+| `ft` | `foot` |
+
+Any other symbol gives no unit (the scale is still used). `t` has the unit `second` when
+[§4](#4-output) gives it a time step.
+
+**Translations.** Where the convention places the image in space ([§4](#4-output),
+**Translation**), the translation applies to every level, and is 0 for every axis it does not
+name.
+
+## 12. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by the format's own
+specification. The input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+`refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
+size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
+when `Z` is 0.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the file's bytes, whole; present when `Z` is not 0 |
+
+No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins this reference's source
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
+
+This entry is a reference, not a node.

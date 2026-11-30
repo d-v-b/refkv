@@ -42,8 +42,8 @@ with one array per NumPy array:
 - **Source metadata:** each array's header (format version, `descr`, `fortran_order`,
   `shape`, the data's offset) under `refkv_zarrified.npy`, and for an archive every member:
   its name, compression method, sizes, and its path or the reason it is not presented. The
-  whole file, the ZIP structures included, is described on `refkv_source` by the Rust core's
-  IR mirror, from which it is rebuilt byte for byte.
+  archive references the whole file at `refkv_source/file`, so anything else, the ZIP
+  structures included, is read from the file itself.
 
 **Not presented.** An archive's member is left out, and listed with its reason, when it is
 compressed by a method other than deflate (bzip2, LZMA; `method`), is not a
@@ -132,8 +132,7 @@ Rejected:
 [fixtures/generators/npy/write_fixtures.py](../../../fixtures/generators/npy/write_fixtures.py))
 and compares every presented array with `np.load`'s, value for value, in its shape and data
 type; it checks the members an archive leaves out and their reasons, the chunk shapes, and the
-copied edge chunks. `js/test/npy/verify.py` does the same for the browser code. Every archive's
-mirror rebuilds its file, and the inputs the profile rejects are listed with their messages in
+copied edge chunks. `js/test/npy/verify.py` does the same for the browser code. The inputs the profile rejects are listed with their messages in
 [conformance/zarrify/rejects/npy.json](../../../conformance/zarrify/rejects/npy.json).
 
 - Profile: [spec/zarrify/npy.md](../../../spec/zarrify/npy.md#part-2-the-profile)

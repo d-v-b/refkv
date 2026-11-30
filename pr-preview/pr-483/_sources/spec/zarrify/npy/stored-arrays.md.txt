@@ -26,7 +26,7 @@ its data does not fit) has no grid, nor, by the general fallback ([stored-array.
 whose element's bits would pass 2^64 (an array of no elements may be of such a type), whose
 `item_bits` is then absent too. A deflated member's `header` and `data` elements lie in a
 derived space, what its deflate stream inflates to
-([npy.md §5.3](../npy.md#53-elements)): its unit is its `data` element there, in the same
+([design/source-models/npy.md](../../../design/source-models/npy.md)): its unit is its `data` element there, in the same
 empty chain, since inflating the stream is the IR's transform of the derived element and no codec
 of the array. No range of the file holds such a unit; a projection references the derived
 element's own bytes, the stream, and decodes them.
