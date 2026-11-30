@@ -42,6 +42,8 @@ def test_the_registry_is_validated():
                          ({"sniff": None, "chosen_by": "ndpi"}, "not a profile with a signature"),
                          ({"sniff": None, "chosen_by": "zarr2"}, "not a profile with a signature"),
                          ({"media": "image"}, "media"),
+                         ({"kind": "layout", "suffixes": [], "sniff": None, "store_run": None, "media": "audio"},
+                          "a layout's"),
                          ({"kind": "store", "suffixes": [], "sniff": None, "store_run": {"form": "listed"}},
                           "a listed store run"),
                          ({"kind": "store", "suffixes": [], "sniff": None,
@@ -70,6 +72,18 @@ def test_a_store_profile_is_chosen_by_one_with_root_keys():
     with pytest.raises(ValueError, match="names the profile that chooses it"):
         profiles.validate(entries)
     ome["chosen_by"] = "tiff"
+    with pytest.raises(ValueError, match="with root keys"):
+        profiles.validate(entries)
+
+
+def test_a_profile_of_both_kinds_is_chosen_by_a_file_or_a_store_profile():
+    entries = profiles.load()
+    zarr3 = next(e for e in entries if e["name"] == "zarr3")
+    zarr3["sniff"], zarr3["store_run"] = None, None
+    for chooser in ("tiff", "zarr2"):
+        zarr3["chosen_by"] = chooser
+        profiles.validate(entries)
+    zarr3["chosen_by"] = "ndpi"
     with pytest.raises(ValueError, match="with root keys"):
         profiles.validate(entries)
 
