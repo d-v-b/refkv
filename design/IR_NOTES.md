@@ -1497,7 +1497,7 @@ and keep their extra rounds: reading 7 MB whole costs more at 2.5 MB/s.
 `rust/refkv-core/wasm/build.sh`: cargo's `wasm` profile (LTO, one codegen unit,
 opt-level 2, panic=abort), then binaryen's `wasm-opt -O3` when installed
 (installed here with Homebrew; CI installs it with apt), into
-`rust/refkv-core/target/web/refkv_core.wasm`. Measured with
+`rust/refkv-ir/target/web/refkv_ir.wasm` (the crate's name and directory then). Measured with
 `design/experiments/ir_adopt/wasm_bench.ts` under Node (compile and instantiate cold;
 the 220 fixtures through the shipped driver twice; four files from disk):
 

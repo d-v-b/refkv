@@ -84,7 +84,9 @@ const build = (entry, outfile, options = {}) =>
 await build("src/sw.ts", "vzip-sw.js", { format: "iife" });
 await build("../demo/demo.ts", "demo.js", { format: "esm" });
 // The zarrifier for a host that reads the input itself (src/embed.ts): the Neuroglancer fork
-// vendors it, with refkv_core.wasm, for its `refkv:` kvstore (src/third_party/refkv/)
+// vendors it, with the core's wasm32 module, for its `refkv:` kvstore (src/third_party/refkv/).
+// The module is refkv_core.wasm since the crate's rename (refkv_ir.wasm before it): a fork that
+// vendors this build loads it by that name
 await build("src/embed.ts", "refkv_embed.js", { format: "esm", sourcemap: false });
 // zarrita imports its blosc, lz4 and zstd codecs (numcodecs, 1.4 MB with their
 // wasm inline) dynamically: split them out, to be loaded only when an array

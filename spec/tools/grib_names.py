@@ -33,7 +33,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "spec" / "zarrify" / "grib" / "parameters.tsv"
-OUT = ROOT / "rust" / "refkv-core" / "src" / "grib" / "names_table.rs"
+OUT = ROOT / "rust" / "refkv-core" / "src" / "formats" / "grib" / "names_table.rs"
 COLUMNS = ["centre", "discipline", "category", "number", "short_name", "name", "units"]
 ECCODES = "2.50.0"
 DISCIPLINES = [0, 1, 2, 3, 4, 10, 20]
