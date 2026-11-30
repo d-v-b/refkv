@@ -912,7 +912,7 @@ what each holds).</p></li>
 home #459 gives a format’s files; every reader (the core’s <code class="docutils literal notranslate"><span class="pre">build.rs</span></code>, the spec tools, the browser
 code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
 time (<code class="docutils literal notranslate"><span class="pre">python/tools/registry.py</span></code>).
-Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/profile_classes.py</span></code> (and
+Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/pipeline/profile_classes.py</span></code> (and
 <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>’s entry points for codecs, data types and layouts, <a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>
 and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">§5.5</a>).</p>
 <p>Commit them. The profile tables of <code class="docutils literal notranslate"><span class="pre">spec/zarrify.md</span></code>, <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code> and
