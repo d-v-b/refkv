@@ -13,7 +13,8 @@ default:
 install:
     npm ci
 
-# Build the Rust core for wasm32 (rust/target/web/refkv_ir.wasm; optimized by wasm-opt when installed)
+# Build the Rust core for wasm32 (rust/target/web/refkv_ir.wasm), and refkv-uri's own module
+# (rust/target/web/refkv_uri.wasm); optimized by wasm-opt when installed
 wasm:
     ../rust/refkv-ir/wasm/build.sh
 

@@ -132,7 +132,12 @@ requests its read planner asks for (several at once, multi-range ones under
 Node), under the reader policy, and writes its output. `just js::wasm` builds
 the module, which `just js::build` copies to `dist/refkv_ir.wasm` (beside the
 service worker, which fetches it) and which the Node tests and CLIs read from
-cargo's target directory (or `$REFKV_IR_WASM`). `src/zarrify/store.ts` holds
+cargo's target directory (or `$REFKV_IR_WASM`). It also builds refkv-uri's
+own small module (`rust/refkv-uri-wasm`, `refkv_uri.wasm`), by whose rules
+`src/uri.ts` validates and resolves every URI reference: `just js::build` inlines
+it into each bundle, so that reading an archive needs no request for it, and
+the Node tests read it from cargo's target directory (or `$REFKV_URI_WASM`).
+`src/zarrify/store.ts` holds
 the store machinery (the listing, the object and JSON readers). The TypeScript
 zarrifiers the core replaced are kept, frozen, in `conformance/zarrify/reference/ts/` (with CLIs
 `conformance/zarrify/reference/ts/virtualize.ts` and `virtualize_file.ts`), for
