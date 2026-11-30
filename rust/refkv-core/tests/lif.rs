@@ -4,13 +4,14 @@ mod common;
 
 use refkv_core::run::beside;
 use refkv_core::formats::lif::Lif;
-use refkv_core::run::store::{StoreFormat, StoreRun};
+use refkv_core::formats::lif::description::SetDescription;
+use refkv_core::run::store::{StoreFormat, StoreParsed, StoreRun};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// A project's store run from the directory `dir`, as a local host drives it: each key probed is
-/// found by listing. Its IR and facts, or its rejection.
-fn run_project(dir: &Path, named: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, HashMap<String, Vec<u8>>)> {
+/// found by listing. The finished run and the files it read, or its rejection.
+fn run_project(dir: &Path, named: &str) -> refkv_core::error::Res<(StoreParsed, HashMap<String, Vec<u8>>)> {
     let read = |key: &str| std::fs::read(dir.join(key)).unwrap();
     let mut files = HashMap::from([(named.to_string(), read(named))]);
     let mut run = StoreRun::new(StoreFormat::Lif, vec![(named.to_string(), files[named].len() as u64)], 4)?;
@@ -38,8 +39,12 @@ fn run_project(dir: &Path, named: &str) -> refkv_core::error::Res<(refkv_core::i
             run.complete(i, q.spans.iter().map(|&(a, b)| data[a as usize..b as usize].to_vec()).collect())?;
         }
     }
-    let (ir, facts, _, _) = run.finish()?.into_json()?;
-    Ok((ir, facts, files))
+    Ok((run.finish()?, files))
+}
+
+/// A finished project run's description.
+fn set_description(parsed: &StoreParsed) -> &SetDescription {
+    parsed.description.get::<SetDescription>().unwrap()
 }
 
 fn lif_dir() -> PathBuf {
@@ -50,10 +55,10 @@ fn lif_dir() -> PathBuf {
 /// by refkv's plan of its description.
 fn rejection(input: &str) -> String {
     let result = if input.ends_with(".xlef") {
-        run_project(&lif_dir(), input).and_then(|(_, description, _)| refkv_core::formats::lif::plan::plan_set(&description)).map(|_| ())
+        run_project(&lif_dir(), input).and_then(|(p, _)| refkv_core::formats::lif::plan::plan_set(set_description(&p))).map(|_| ())
     } else {
-        refkv_core::parse_bytes::<Lif>(&std::fs::read(lif_dir().join(input)).unwrap())
-            .and_then(|(_, description)| refkv_core::formats::lif::plan::plan(&description))
+        refkv_core::parse_typed::<Lif>(&std::fs::read(lif_dir().join(input)).unwrap())
+            .and_then(|p| refkv_core::formats::lif::plan::plan(&p.description))
             .map(|_| ())
     };
     result.err().unwrap_or_else(|| panic!("{input} was accepted")).to_string()
@@ -78,13 +83,12 @@ fn a_project_is_a_valid_store_ir() {
     let cases = [("lif_xlef_tree.xlef", 2, 9), ("lif_xlef_lowercase.xlef", 2, 9), ("lif_xlef_cycle.xlef", 1, 4), ("lif_xlef_chain.xlef", 0, 16),
                  ("lif_xlef_frames.xlef", 1, 5), ("lif_xlif.xlif", 1, 2), ("lif_xlcf.xlcf", 1, 3), ("lif_xllf.xllf", 1, 3)];
     for (named, images, objects) in cases {
-        let (ir, facts, files) = run_project(&lif_dir(), named).unwrap_or_else(|m| panic!("{named}: {m}"));
-        refkv_core::ir::check::check(&ir).unwrap_or_else(|m| panic!("{named}: {m}"));
-        let plan = refkv_core::formats::lif::plan::plan_set(&facts).unwrap_or_else(|m| panic!("{named}: {m}"));
-        assert_eq!(plan["images"].as_array().unwrap().len(), images, "{named}");
+        let (parsed, files) = run_project(&lif_dir(), named).unwrap_or_else(|m| panic!("{named}: {m}"));
+        refkv_core::ir::check::check(&parsed.ir).unwrap_or_else(|m| panic!("{named}: {m}"));
+        let plan = refkv_core::formats::lif::plan::plan_set(set_description(&parsed)).unwrap_or_else(|m| panic!("{named}: {m}"));
+        assert_eq!(plan.images.len(), images, "{named}");
         assert_eq!(files.len(), objects, "{named}");
-        let out = refkv_core::run::store::store_output(StoreFormat::Lif, &ir, &facts, "lif", &[], serde_json::json!({}), &Default::default(), "https://example.org/set/", false).map_err(String::from)
-            .unwrap_or_else(|m| panic!("{named}: {m}"));
+        let out = parsed.output("https://example.org/set/", false).map_err(String::from).unwrap_or_else(|m| panic!("{named}: {m}"));
         assert_eq!(out.summary["series"], images, "{named}");
     }
 }
@@ -102,9 +106,10 @@ fn two_spellings_of_a_key_are_one_object() {
     let doc = format!("\u{feff}<?xml version=\"1.0\"?><LMSDataContainerHeader Version=\"2\"><Element Name=\"a\" UniqueID=\"{uid}\"><Data/>\
         <Children><Reference File=\".%5Csolo.xlif\"/><Reference File=\".%5CSOLO.XLIF\"/></Children></Element></LMSDataContainerHeader>");
     std::fs::write(dir.join("a.xlef"), doc).unwrap();
-    let (_, facts, files) = run_project(&dir, "a.xlef").unwrap();
-    assert_eq!(facts["documents"].as_array().unwrap().len(), 2);
-    assert_eq!(refkv_core::formats::lif::plan::plan_set(&facts).unwrap()["images"].as_array().unwrap().len(), 1);
+    let (parsed, files) = run_project(&dir, "a.xlef").unwrap();
+    let description = set_description(&parsed);
+    assert_eq!(description.documents.len(), 2);
+    assert_eq!(refkv_core::formats::lif::plan::plan_set(description).unwrap().images.len(), 1);
     assert_eq!(files.len(), 3);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -154,7 +159,7 @@ fn every_accepted_fixtures_images_name_their_descriptions() {
                 (ir, facts, false)
             }
             Some("xlef" | "xlcf" | "xlif" | "xllf") => {
-                let (ir, facts, _) = run_project(&lif_dir(), &name).unwrap();
+                let (ir, facts, _, _) = run_project(&lif_dir(), &name).unwrap().0.into_json().unwrap();
                 (ir, facts, true)
             }
             _ => continue,
