@@ -221,7 +221,8 @@ def test_references_are_the_cores():
     for ref, want in [("g", "http://a/b/c/g"), ("../g", "http://a/b/g"), ("//g", "http://g"), ("", base),
                       ("#s", base + "#s"), ("g:h", "g:h")]:
         assert resolve(base, ref) == want, ref
-    # spec §5's dot segments, `/.`, and a base's fragment
+    # the dot segments, `/.`, and base fragment of spec §5
+    # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>
     for b, ref, want in [("x:/bar/baz/", "%2E%2E/y", "x:/bar/y"), ("foo:/", ".//b", "foo:/.//b"),
                          ("http://a/b#f", "c", "http://a/c")]:
         assert resolve(b, ref) == want, (b, ref)

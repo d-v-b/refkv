@@ -5,12 +5,13 @@
 //! through their own wasm32 module (rust/refkv-uri-wasm). The `file:` rules are also
 //! python/src/refkv/uri.py's.
 //!
-//! Validation and resolution are `iri-string`'s, whose rules are spec §5's: RFC 3986's grammar
-//! (an IP literal is an IPv6 address or an IPvFuture), and §5.2's resolution, which removes a dot
-//! segment written with `%2E` too and writes `/.` before a path that would start with `//` with no
-//! authority, against a base that is an absolute URI. `url` is not used: it follows the WHATWG
-//! URL Standard, which normalizes (`http://H/a/./b c` is `http://h/a/b%20c`). `split` is
-//! written here because it takes any string, which no crate's parser does.
+//! Validation and resolution are `iri-string`'s, whose rules are those of spec/refkv.md §5
+//! <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>: RFC 3986's grammar
+//! (an IP literal is an IPv6 address or an IPvFuture), and RFC 3986 §5.2's resolution, which
+//! removes a dot segment written with `%2E` too and writes `/.` before a path that would start
+//! with `//` with no authority, against a base that is an absolute URI. `url` is not used: it
+//! follows the WHATWG URL Standard, which normalizes (`http://H/a/./b c` is `http://h/a/b%20c`).
+//! `split` is written here because it takes any string, which no crate's parser does.
 
 use iri_string::format::ToDedicatedString;
 use iri_string::types::{UriAbsoluteStr, UriReferenceStr};
@@ -389,7 +390,8 @@ mod tests {
         }
         assert_eq!(resolve("http://h", "x").unwrap(), "http://h/x");
         assert_eq!(resolve("file:///data/a.vzip", "img.tif").unwrap(), "file:///data/img.tif");
-        // spec §5: `%2E` dot segments, `/.` before `//` with no authority, a base's fragment
+        // spec/refkv.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>:
+        // `%2E` dot segments, `/.` before `//` with no authority, a base's fragment
         assert_eq!(resolve("x:/bar/baz/", "%2E%2E/y").unwrap(), "x:/bar/y");
         assert_eq!(resolve("file:///data/a.vzip", "d/%2e/x").unwrap(), "file:///data/d/x");
         assert_eq!(resolve("foo:/", ".//b").unwrap(), "foo:/.//b");

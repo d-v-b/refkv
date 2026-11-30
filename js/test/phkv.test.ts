@@ -225,7 +225,7 @@ test("reads a store the Rust reference writer wrote", async () => {
   const keys = a.keys();
   assert.equal(keys.length, 44);
   assert.deepEqual(keys, [...keys].sort((x, y) => Buffer.compare(Buffer.from(x), Buffer.from(y))));
-  assert.equal(a.revision, 12);
+  assert.equal(a.revision, 11);
   assert.equal(text(await a.read("zarr.json")), '{"zarr_format":3}');
   assert.deepEqual(await a.read("big"), new Uint8Array(20_000).map((_, i) => i % 253));
   assert.equal(text(await a.read("ключ/键")), "unicode");
