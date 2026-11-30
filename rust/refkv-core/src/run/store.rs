@@ -63,9 +63,10 @@ pub trait StoreParser: Send + Sync {
     fn folders(&mut self, _folders: &[String]) {}
     /// The keys the listing ignored and the store reader recorded (in the order of their UTF-8
     /// bytes), told before the first step ([`StoreRun::ignore`]), for a projection that reads
-    /// them, and for the description a host sees. `refkv_source` records them whatever the
-    /// description carries ([`unlisted`]). A description that is still JSON takes them as its
-    /// `ignored` when the run finishes.
+    /// them, and for the description a host sees: a typed description must give them back from
+    /// [`crate::parsed::Description::unlisted`], or the run fails. `refkv_source` records them
+    /// whatever the description carries ([`unlisted`]). A description that is still JSON takes
+    /// them as its `ignored` when the run finishes.
     fn ignored(&mut self, _keys: &[String]) {}
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
@@ -610,8 +611,16 @@ impl StoreRun {
         let (mut ir, mut description) = p.finish()?;
         // a description that is still JSON takes the ignored keys as its `ignored`
         // (`StoreParser::ignored`)
-        if let Some(m) = description.as_any_mut().downcast_mut::<J>().and_then(J::as_object_mut).filter(|_| !self.ignored.is_empty()) {
-            m.insert("ignored".into(), json!(self.ignored));
+        if !self.ignored.is_empty() {
+            if let Some(j) = description.as_any_mut().downcast_mut::<J>() {
+                if let Some(m) = j.as_object_mut() {
+                    m.insert("ignored".into(), json!(self.ignored));
+                }
+            } else if description.unlisted().ignored != self.ignored {
+                // a typed description carries them itself, as `unlisted` gives them: one that does
+                // not would hide them from the hosts and the projection
+                return Err(Error::internal("the store's description does not carry the keys its listing ignored"));
+            }
         }
         ir.sort_values();
         let kids = ir.has_children();
@@ -755,6 +764,30 @@ mod tests {
     #[derive(serde::Serialize)]
     struct Bare;
     impl crate::parsed::Description for Bare {}
+
+    /// A parser done at once whose typed description carries none of the keys the listing
+    /// ignored.
+    struct Forgets(Option<Ir>);
+
+    impl StoreParser for Forgets {
+        fn step(&mut self) -> crate::ir::Res<StoreStep> {
+            Ok(StoreStep::Done)
+        }
+        fn feed(&mut self, _: usize, _: u64, _: &[u8]) {}
+        fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
+            let mut ir = self.0.take().unwrap();
+            crate::ir::check::finish(&mut ir)?;
+            Ok((ir, Box::new(Bare)))
+        }
+    }
+
+    #[test]
+    fn a_typed_description_that_drops_the_ignored_keys_fails_the_run() {
+        let mut run = StoreRun::with(StoreFormat::Zarr2, vec![("a".into(), 1)], 1, &|ir, _, _| Ok(Box::new(Forgets(Some(ir))))).unwrap();
+        run.ignore(vec!["z".into()], Vec::new()).unwrap();
+        assert!(run.poll().unwrap().is_none());
+        assert_eq!(run.finish().err(), Some(Error::internal("the store's description does not carry the keys its listing ignored")));
+    }
 
     #[test]
     fn the_unlisted_keys_are_the_listing_s_ignored_keys_over_the_description_s() {
