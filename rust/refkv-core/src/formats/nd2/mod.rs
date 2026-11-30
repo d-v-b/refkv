@@ -20,6 +20,7 @@ use crate::infra::fed::{Fed, Overlap, Word};
 use std::collections::HashMap;
 use crate::run::step::Step;
 
+pub mod description;
 pub mod plan;
 mod stored;
 pub mod lv;
@@ -950,7 +951,7 @@ impl Nd2 {
 
     /// The IR, finished (aliases and gaps), with its frames described (`stored.rs`), and the
     /// parser's description of the file.
-    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<serde_json::Value>> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -973,13 +974,16 @@ impl Nd2 {
         // the description (spec/zarrify/nd2.md §7.5
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>), with
         // the chunks the IR holds decoded for the source metadata
-        let mut facts = read.json;
-        facts["chunks"] = serde_json::Value::Array(
-            self.decoded
+        let facts = description::Description {
+            attributes: read.attributes,
+            loops: read.loops.iter().map(description::Loop::of).collect(),
+            picture: read.picture,
+            chunks: self
+                .decoded
                 .iter()
-                .map(|&(k, e, spent)| serde_json::json!({"name": crate::infra::text::text_json(&self.chunks[k].0), "element": e, "records": spent}))
+                .map(|&(k, element, records)| description::Chunk { name: self.chunks[k].0.clone(), element, records })
                 .collect(),
-        );
+        };
         let stats = crate::parsed::ParseStats { requests: Some(self.requests), requested: Some(self.requested), rounds: None };
         Ok(crate::parsed::Parsed { ir: self.ir, description: facts, stats })
     }
@@ -1022,16 +1026,16 @@ fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx
     Ok(())
 }
 
-crate::parser!(Nd2);
+crate::parser!(Nd2, description::Description);
 
 /// The ND2 profile's file run (spec/zarrify/nd2.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
     }
     /// The chunk magic `DA CE BE 0A`.
     fn detect(&self, head: &[u8]) -> bool {
@@ -1044,7 +1048,8 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::nd2::project(ir, description, url)
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::nd2::project(ir, description, &plan, url)
     }
 }
