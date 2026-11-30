@@ -1039,9 +1039,9 @@ reaches:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/src/&lt;codec&gt;.rs</span></code> and its <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">mod</span></code>;</p></li>
 <li><p>the bindings in <code class="docutils literal notranslate"><span class="pre">rust/refkv-python/src/lib.rs</span></code> and
 <code class="docutils literal notranslate"><span class="pre">python/src/refkv/_core.pyi</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarr/codecs/&lt;codec&gt;.py</span></code>, and its <code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code> entry point
-in <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code> (<code class="docutils literal notranslate"><span class="pre">python/tests/check_base_install.py</span></code> fails when a
-module of <code class="docutils literal notranslate"><span class="pre">refkv/zarr/codecs/</span></code> has none);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarr/codecs/&lt;codec&gt;.py</span></code>, which registers it
+(<code class="docutils literal notranslate"><span class="pre">register_codec(&quot;&lt;name&gt;&quot;,</span> <span class="pre">&lt;Class&gt;)</span></code>); <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code> writes its <code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code> entry point
+in <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code> from that call, and <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code> fails until it is written;</p></li>
 <li><p>the wasm export, for the browser;</p></li>
 <li><p>a section in the profile’s own document, as
 <a class="reference internal" href="../spec/zarrify/precomputed.html#the-codec-refkv-precomputed"><span class="std std-ref">precomputed §6</span></a> is, or, for a
@@ -1086,8 +1086,8 @@ data type reaches that zarr-python lacks:</p>
 <li><p>the profile’s document, which names the type, or defines it when it is refkv’s own;</p></li>
 <li><p>the <code class="docutils literal notranslate"><span class="pre">types</span></code> table of <code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/schema/&lt;p&gt;.json</span></code>, which the parser checks;</p></li>
 <li><p>a <code class="docutils literal notranslate"><span class="pre">ZDType</span></code> in <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarr/dtypes.py</span></code>, listed in its <code class="docutils literal notranslate"><span class="pre">DATA_TYPES</span></code>;</p></li>
-<li><p>its <code class="docutils literal notranslate"><span class="pre">zarr.data_type</span></code> entry point in <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>, with any library it
-needs in the <code class="docutils literal notranslate"><span class="pre">zarr</span></code> extra;</p></li>
+<li><p>its <code class="docutils literal notranslate"><span class="pre">zarr.data_type</span></code> entry point in <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>, which <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code> writes from
+the class’s <code class="docutils literal notranslate"><span class="pre">_zarr_v3_name</span></code>, and any library it needs in the <code class="docutils literal notranslate"><span class="pre">zarr</span></code> extra;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">python/tests/test_zarr_dtypes.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">python/tests/check_base_install.py</span></code>,
 which reads each entry point’s type on a clean install.</p></li>
 </ul>
@@ -1121,16 +1121,13 @@ as for a document the profile reads; <strong>described in place</strong>, as for
 ranges; or <strong>referenced</strong> whole. Whatever it is in the IR, an object that no other
 entry of the output references whole goes under <code class="docutils literal notranslate"><span class="pre">refkv_source/objects/</span></code>
 (<a class="reference internal" href="../spec/conventions.html#the-source-s-bytes"><span class="std std-ref">conventions §8</span></a>).</p>
-<p>The hosts register it by hand:</p>
+<p>The hosts choose it by its <code class="docutils literal notranslate"><span class="pre">root_keys</span></code>, through the core’s rule (<code class="docutils literal notranslate"><span class="pre">refkv_ir::host::choose_profile</span></code>,
+which the CLI, Python and the browser call), and run it by name. By hand:</p>
 <ul class="simple">
 <li><p>a row in the table of root keys in
-<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>, and its test in all three
-choosers, with one rejection message: <code class="docutils literal notranslate"><span class="pre">choose_profile</span></code> in
-<code class="docutils literal notranslate"><span class="pre">python/src/refkv/host/stores.py</span></code>, <code class="docutils literal notranslate"><span class="pre">chooseProfile</span></code> in
-<code class="docutils literal notranslate"><span class="pre">js/src/zarrify/store.ts</span></code>, and <code class="docutils literal notranslate"><span class="pre">choose_profile</span></code> in <code class="docutils literal notranslate"><span class="pre">rust/refkv-cli/src/store.rs</span></code>.
-The message changes the reject tables’ entries of the other store profiles;</p></li>
-<li><p>its dispatch: <code class="docutils literal notranslate"><span class="pre">zarrifyStoreProfile</span></code> in <code class="docutils literal notranslate"><span class="pre">js/src/zarrify/index.ts</span></code>, and <code class="docutils literal notranslate"><span class="pre">zarrify_store</span></code>
-in <code class="docutils literal notranslate"><span class="pre">rust/refkv-cli/src/store.rs</span></code>;</p></li>
+<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>, and the keys in the rejection message
+<code class="docutils literal notranslate"><span class="pre">NOT_CHOSEN</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/src/store.rs</span></code>), which changes the reject tables’ entries of the
+other store profiles;</p></li>
 <li><p>the usage text: <code class="docutils literal notranslate"><span class="pre">STORES</span></code> in <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/__main__.py</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">rust/refkv-cli/src/main.rs</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">conformance/zarrify/reference/ts/store.ts</span></code>, which uses the shipped chooser, so must
