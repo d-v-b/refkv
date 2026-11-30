@@ -10,7 +10,8 @@
 
 use crate::error::Error;
 
-use super::{arr, audio, n, Copied};
+use super::audio;
+use crate::formats::mp4::description::{Description, Entry, Track};
 use crate::ir::Ir;
 use crate::formats::mp4::{pcm_of_entry, PcmEntry};
 use crate::rules::{self, num, text};
@@ -150,12 +151,10 @@ pub fn pcm_parts(a: u64, b: u64, frame: u64, runs: &[(u64, u64)], at: &mut (usiz
 /// A video track's chunks of at most `chunk` pictures (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>, §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>), its `count` samples
-/// the IR's elements from `first` on and its planned track `t`: each chunk's length along the pictures'
-/// axis, with its first presented picture's range and its `refkv.stream` parts; and the pictures
-/// in presentation order, by decode index.
-pub fn video_chunks(ir: &Ir, t: &J, first: usize, count: usize, chunk: u64) -> crate::error::Res<(Vec<(u64, (u64, u64), Vec<Part>)>, Vec<usize>)> {
-    let pts: Vec<i64> = arr(&t["pts"]).iter().map(|v| v.as_i64().unwrap_or(0)).collect();
-    let sync: Vec<u64> = arr(&t["sync"]).iter().map(n).collect();
+/// the IR's elements from `first` on, presented at `pts` with the sync samples `sync`: each chunk's
+/// length along the pictures' axis, with its first presented picture's range and its
+/// `refkv.stream` parts; and the pictures in presentation order, by decode index.
+pub fn video_chunks(ir: &Ir, pts: &[i64], sync: &[u64], first: usize, count: usize, chunk: u64) -> crate::error::Res<(Vec<(u64, (u64, u64), Vec<Part>)>, Vec<usize>)> {
     if pts.len() != count || first + count > ir.len() || sync.iter().any(|&s| s as usize >= count) {
         return Err(Error::internal("a video track's samples are not its tables'"));
     }
@@ -174,7 +173,7 @@ pub fn video_chunks(ir: &Ir, t: &J, first: usize, count: usize, chunk: u64) -> c
     for len in video_lengths(count, chunk as usize, &presented) {
         let a = b;
         b = a + len as usize;
-        let units: Vec<(u64, u64, i64)> = video_units(a, b, &order, &rank, &sync)
+        let units: Vec<(u64, u64, i64)> = video_units(a, b, &order, &rank, sync)
             .into_iter()
             .map(|(d, pos)| {
                 let (o, len) = sample(d);
@@ -186,10 +185,10 @@ pub fn video_chunks(ir: &Ir, t: &J, first: usize, count: usize, chunk: u64) -> c
     Ok((chunks, order))
 }
 
-pub fn stream_codec(format: &str, setup: &J, plane: Option<&str>) -> J {
+pub fn stream_codec(format: &str, setup: Option<&str>, plane: Option<&str>) -> J {
     let mut c = Map::new();
     c.insert("format".into(), json!(format));
-    if let Some(s) = setup.as_str() {
+    if let Some(s) = setup {
         c.insert("setup".into(), json!(s));
     }
     if let Some(p) = plane {
@@ -198,36 +197,59 @@ pub fn stream_codec(format: &str, setup: &J, plane: Option<&str>) -> J {
     json!([{"name": "refkv.stream", "configuration": c}])
 }
 
+/// A described track's presentation times, none when the description gives none.
+pub fn pts_of(t: &Track) -> &[i64] {
+    t.pts.as_deref().unwrap_or(&[])
+}
+
+/// A described track's sync samples, none when the description gives none.
+pub fn sync_of(t: &Track) -> &[u64] {
+    t.sync.as_deref().unwrap_or(&[])
+}
+
+/// A described track's sample entry's type, `""` without one.
+pub fn codec_of(t: &Track) -> &str {
+    t.entry.as_ref().map_or("", |e| e.typ.as_str())
+}
+
 /// A track's source metadata (§5.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#52-the-tracks>).
-fn track_json(t: &J, chunk: u64) -> J {
+fn track_json(t: &Track, c: &Coding, chunk: u64) -> J {
     let mut m = Map::new();
     // a PCM track's frames are its bytes', not its elements'
-    let frames = if t["format"] == "pcm" { t["frames"].clone() } else { t["count"].clone() };
-    for k in ["id", "handler", "codec", "format", "timescale", "duration", "edits"] {
-        m.insert(k.into(), t[k].clone());
-    }
-    m.insert("frames".into(), frames.clone());
-    match t["format"].as_str() {
-        Some("mjpeg") => {
-            m.insert("width".into(), t["geometry"]["width"].clone());
-            m.insert("height".into(), t["geometry"]["height"].clone());
-            m.insert("channels".into(), t["geometry"]["channels"].clone());
+    let frames = match c {
+        Coding::Pcm { frames, .. } => *frames,
+        _ => t.samples as u64,
+    };
+    m.insert("id".into(), json!(t.id));
+    m.insert("handler".into(), json!(t.handler));
+    m.insert("codec".into(), json!(codec_of(t)));
+    m.insert("format".into(), json!(c.format()));
+    m.insert("timescale".into(), json!(t.timescale));
+    m.insert("duration".into(), json!(t.duration));
+    m.insert("edits".into(), J::Array(t.edits.clone()));
+    m.insert("frames".into(), json!(frames));
+    match c {
+        Coding::Mjpeg { width, height, channels } => {
+            m.insert("width".into(), json!(width));
+            m.insert("height".into(), json!(height));
+            m.insert("channels".into(), json!(channels));
         }
-        Some("h264" | "hevc" | "av1" | "vp9") => {
-            m.insert("width".into(), t["geometry"]["width"].clone());
-            m.insert("height".into(), t["geometry"]["height"].clone());
-            m.insert("chroma".into(), t["geometry"]["chroma"].clone());
-            m.insert("bit_depth".into(), t["bit_depth"].clone());
-            m.insert("profile".into(), t["profile"].clone());
-            m.insert("level".into(), t["level"].clone());
-            m.insert("sync_samples".into(), json!(arr(&t["sync"]).len()));
+        Coding::Video { width, height, chroma, bit_depth, profile, level, .. } => {
+            m.insert("width".into(), json!(width));
+            m.insert("height".into(), json!(height));
+            m.insert("chroma".into(), json!(chroma));
+            m.insert("bit_depth".into(), json!(bit_depth));
+            m.insert("profile".into(), json!(profile));
+            m.insert("level".into(), json!(level));
+            m.insert("sync_samples".into(), json!(sync_of(t).len()));
         }
-        _ => {
-            m.insert("sample_rate".into(), t["sample_rate"].clone());
-            m.insert("channels".into(), t["channels"].clone());
-            m.insert("samples_per_frame".into(), t["spf"].clone());
-            m.insert("samples".into(), json!(n(&frames) * n(&t["spf"])));
+        Coding::Pcm { sample_rate, channels, .. } | Coding::Audio { sample_rate, channels, .. } => {
+            let spf = c.spf();
+            m.insert("sample_rate".into(), json!(sample_rate));
+            m.insert("channels".into(), json!(channels));
+            m.insert("samples_per_frame".into(), json!(spf));
+            m.insert("samples".into(), json!(frames * spf));
         }
     }
     m.insert("chunk_frames".into(), json!(chunk));
@@ -249,101 +271,157 @@ fn time_array(out: &mut Out, dir: &str, order: &[usize], pts: &[i64]) {
 /// Whether a described sample entry stores each sample as a JPEG stream (spec/zarrify/mp4.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): `jpeg`, `mjpa`,
 /// `dmb1`, or `mp4v` of object type indication 0x6C.
-fn is_mjpeg(e: &J) -> bool {
-    match e["type"].as_str() {
-        Some("jpeg" | "mjpa" | "dmb1") => true,
-        Some("mp4v") => e["esds"]["object_type_indication"] == 0x6C,
+fn is_mjpeg(e: &Entry) -> bool {
+    match e.typ.as_str() {
+        "jpeg" | "mjpa" | "dmb1" => true,
+        "mp4v" => e.esds.as_ref().is_some_and(|x| x.object_type_indication == Some(0x6C)),
         _ => false,
     }
 }
 
-/// refkv's plan of a described track (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): `reason`, null for a
-/// track the convention zarrifies, else why it does not; and of one it zarrifies, its `format`, its
-/// samples' `geometry` (with the arrays' data type), and what its arrays read: a video track's
-/// `setup`, `profile`, `level` and `bit_depth`, an audio track's `sample_rate`, `channels` and
-/// `spf` (samples a frame), and a PCM track's `endian`, `bytes` and `frames`.
-fn track_plan(t: &J) -> J {
-    let mut f = json!({"reason": null, "format": null, "geometry": null});
-    if let Err(r) = classify(t, &mut f) {
-        f = json!({"reason": r.to_string(), "format": null, "geometry": null});
-    }
-    f
+/// How refkv's convention zarrifies a track (spec/zarrify/mp4.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): its format, its
+/// samples' geometry with the arrays' data type, and what its arrays read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Coding {
+    /// Motion JPEG: a picture's width, height and components, of 8 bits each
+    Mjpeg { width: u64, height: u64, channels: u64 },
+    /// H.264 (`h264`), HEVC (`hevc`), AV1 (`av1`) or VP9 (`vp9`): the pictures' width, height,
+    /// planes, data type and chroma format, the configuration box's payload (base64) the stream
+    /// codec is set up with, and the profile, level and luma bit depth
+    Video { format: &'static str, width: u64, height: u64, planes: u64, data_type: &'static str, chroma: &'static str, setup: String, profile: u8, level: u8, bit_depth: u64 },
+    /// PCM: its samples' data type, byte order and bytes, the sample rate and channels, and the
+    /// frames its bytes hold
+    Pcm { data_type: &'static str, endian: &'static str, bytes: u64, sample_rate: u64, channels: u64, frames: u64 },
+    /// AAC (`aac`) or MP3 (`mp3`): the decoder specific information AAC is set up with, the
+    /// sample rate, channels, and samples a frame
+    Audio { format: &'static str, setup: Option<String>, sample_rate: u64, channels: u64, spf: u64 },
 }
 
-fn classify(t: &J, f: &mut J) -> crate::error::Res<()> {
-    let handler = t["handler"].as_str().unwrap_or("");
-    let kind = match handler {
+impl Coding {
+    /// The track's format, as its source metadata names it.
+    pub fn format(&self) -> &'static str {
+        match self {
+            Coding::Mjpeg { .. } => "mjpeg",
+            Coding::Video { format, .. } | Coding::Audio { format, .. } => format,
+            Coding::Pcm { .. } => "pcm",
+        }
+    }
+
+    /// An audio track's samples a frame: a PCM frame's 1; none of a picture's.
+    pub fn spf(&self) -> u64 {
+        match self {
+            Coding::Audio { spf, .. } => *spf,
+            Coding::Pcm { .. } => 1,
+            _ => 0,
+        }
+    }
+}
+
+/// refkv's plan of a described track: how it is zarrified, or why it is not.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TrackPlan {
+    Zarrified(Coding),
+    Not(String),
+}
+
+impl TrackPlan {
+    /// Why the track is not zarrified, if it is not.
+    pub fn reason(&self) -> Option<&str> {
+        match self {
+            TrackPlan::Not(r) => Some(r),
+            TrackPlan::Zarrified(_) => None,
+        }
+    }
+
+    /// How the track is zarrified, if it is.
+    pub fn coding(&self) -> Option<&Coding> {
+        match self {
+            TrackPlan::Zarrified(c) => Some(c),
+            TrackPlan::Not(_) => None,
+        }
+    }
+}
+
+/// refkv's plan of a described track (spec/zarrify/mp4.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>), before the checks
+/// across tracks (`track_plans`).
+fn track_plan(t: &Track) -> TrackPlan {
+    match classify(t) {
+        Ok(c) => TrackPlan::Zarrified(c),
+        Err(r) => TrackPlan::Not(r.to_string()),
+    }
+}
+
+fn classify(t: &Track) -> crate::error::Res<Coding> {
+    let kind = match t.handler.as_str() {
         "vide" => "video",
         "soun" => "audio",
         h => return Err(Error::rejected(format!("a {} track", h.trim()))),
     };
-    if t["stz2"] == true {
+    if t.stz2 {
         return Err(Error::rejected("compact sample sizes (stz2) are not supported"));
     }
-    let count = n(&t["samples"]);
+    let count = t.samples as u64;
     if count == 0 {
         return Err(Error::rejected("no samples"));
     }
-    if n(&t["sample_descriptions"]) != 1 || n(&t["entries"]) != 1 || t["other_description"] == true {
+    if t.sample_descriptions != 1 || t.entries != 1 || t.other_description {
         return Err(Error::rejected("more than one sample description"));
     }
-    if n(&t["timescale"]) == 0 {
+    if t.timescale == 0 {
         return Err(Error::rejected("a media timescale of 0"));
     }
-    let e = &t["entry"];
-    let codec = e["type"].as_str().unwrap_or("");
-    let (width, height) = (n(&e["width"]), n(&e["height"]));
-    let pts: Vec<i64> = arr(&t["pts"]).iter().map(|v| v.as_i64().unwrap_or(0)).collect();
+    let e = t.entry.as_ref().ok_or_else(|| Error::internal("a track of one sample entry describes none"))?;
+    let codec = e.typ.as_str();
+    let (width, height) = (e.width, e.height);
+    let pts = pts_of(t);
     // a picture's presentation time for each sample: the description gives none when the stts box
     // and the fragments do not count the samples laid out (§8.5
     // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>)
     let untimed = || {
-        if t["pts"].is_null() || pts.len() as u64 != count || t["sync"].is_null() {
+        if t.pts.is_none() || pts.len() as u64 != count || t.sync.is_none() {
             Err(Error::rejected(format!("its stts box and track fragments do not give each of its {count} samples a time")))
         } else {
             Ok(())
         }
     };
     if is_mjpeg(e) {
-        let frame = &e["jpeg"];
-        if frame.is_null() {
+        let Some(frame) = &e.jpeg else {
             return Err(Error::rejected("a first sample without a JPEG frame header"));
-        }
+        };
         if width == 0 || height == 0 {
             return Err(Error::rejected("a sample entry of width or height 0"));
         }
-        let (marker, precision, components) = (n(&frame["marker"]), n(&frame["precision"]), n(&frame["components"]));
+        let (marker, precision, components) = (frame.marker, frame.precision, frame.components);
         if !matches!(marker, 0xC0..=0xC2) || precision != 8 {
             return Err(Error::rejected(format!("JPEG of marker 0x{marker:02X} and {precision} bits is not supported: only 8-bit baseline, extended and progressive JPEG is")));
         }
         if !matches!(components, 1 | 3) {
             return Err(Error::rejected(format!("JPEG of {components} components is not supported: only 1 or 3 is")));
         }
-        let (fw, fh) = (n(&frame["width"]), n(&frame["height"]));
+        let (fw, fh) = (frame.width, frame.height);
         if (fw, fh) != (width, height) {
             return Err(Error::rejected(format!("JPEG pictures of {fw}x{fh} in a sample entry of {width}x{height}, as an interlaced picture's fields are")));
         }
         untimed()?;
-        let mut sorted = pts.clone();
+        let mut sorted = pts.to_vec();
         sorted.sort_unstable();
         if sorted.windows(2).any(|w| w[0] == w[1]) {
             return Err(Error::rejected("two samples share a presentation time"));
         }
-        f["format"] = json!("mjpeg");
-        f["geometry"] = json!({"width": width, "height": height, "channels": components, "data_type": "uint8"});
-        return Ok(());
+        return Ok(Coding::Mjpeg { width, height, channels: components as u64 });
     }
     if kind == "video" {
-        let config = &e["video_config"];
-        let fields = &config["fields"];
-        let (format, chroma, luma, chroma_bits) = (codec, n(&fields["chroma"]), n(&fields["luma_bits"]), n(&fields["chroma_bits"]));
-        let format = match format {
+        let config = e.video_config.as_ref();
+        let fields = config.and_then(|c| c.fields.as_ref());
+        let (chroma, luma, chroma_bits) = fields.map_or((0, 0, 0), |f| (f.chroma, f.luma_bits, f.chroma_bits));
+        let format = match codec {
             "avc1" => {
-                if config.is_null() {
+                if config.is_none() {
                     return Err(Error::rejected("an avc1 sample entry without an avcC box"));
                 }
-                if fields.is_null() {
+                if fields.is_none() {
                     return Err(Error::rejected("an avcC box without a parameter set the profile reads"));
                 }
                 if chroma != 1 || luma != chroma_bits || !matches!(luma, 8 | 10) {
@@ -352,10 +430,10 @@ fn classify(t: &J, f: &mut J) -> crate::error::Res<()> {
                 "h264"
             }
             "hvc1" | "hev1" => {
-                if config.is_null() {
+                if config.is_none() {
                     return Err(Error::rejected(format!("an {} sample entry without an hvcC box", codec.trim())));
                 }
-                if fields.is_null() {
+                if fields.is_none() {
                     return Err(Error::rejected("an hvcC box without a VPS, SPS and PPS the profile reads"));
                 }
                 // a 4:0:0 picture has no chroma, whatever bit depth the SPS gives it
@@ -367,10 +445,10 @@ fn classify(t: &J, f: &mut J) -> crate::error::Res<()> {
                 "hevc"
             }
             "av01" => {
-                if config.is_null() {
+                if config.is_none() {
                     return Err(Error::rejected("an av01 sample entry without an av1C box"));
                 }
-                if fields.is_null() {
+                if fields.is_none() {
                     return Err(Error::rejected("an av1C box the profile cannot read"));
                 }
                 if chroma != 1 || !matches!(luma, 8 | 10) {
@@ -379,10 +457,10 @@ fn classify(t: &J, f: &mut J) -> crate::error::Res<()> {
                 "av1"
             }
             "vp09" => {
-                if config.is_null() {
+                if config.is_none() {
                     return Err(Error::rejected("a vp09 sample entry without a vpcC box"));
                 }
-                if fields.is_null() {
+                if fields.is_none() {
                     return Err(Error::rejected("a vpcC box the profile cannot read"));
                 }
                 if !matches!(chroma, 1 | 2) || !matches!(luma, 8 | 10 | 12) {
@@ -392,110 +470,90 @@ fn classify(t: &J, f: &mut J) -> crate::error::Res<()> {
             }
             _ => return Err(Error::rejected(format!("{} video is not supported: only H.264 (avc1), HEVC (hvc1, hev1), AV1 (av01), VP9 (vp09) and Motion JPEG (jpeg, mjpa, dmb1) are", codec.trim()))),
         };
+        let (Some(config), Some(fields)) = (config, fields) else { return Err(Error::internal("a video configuration that is not read")) };
         if width == 0 || height == 0 {
             return Err(Error::rejected("a sample entry of width or height 0"));
         }
         untimed()?;
-        let sync: Vec<u64> = arr(&t["sync"]).iter().map(n).collect();
-        crate::formats::mp4::gops(&pts, &sync)?;
+        crate::formats::mp4::gops(pts, sync_of(t))?;
         let data_type = if luma > 8 { "uint16" } else { "uint8" };
         let (chroma, planes) = match chroma {
             0 => ("4:0:0", 1),
             2 => ("4:2:2", 3),
             _ => ("4:2:0", 3),
         };
-        f["format"] = json!(format);
-        f["geometry"] = json!({"width": width, "height": height, "planes": planes, "data_type": data_type, "chroma": chroma});
-        f["setup"] = config["data"].clone();
-        f["profile"] = fields["profile"].clone();
-        f["level"] = fields["level"].clone();
-        f["bit_depth"] = json!(luma);
-        return Ok(());
+        return Ok(Coding::Video {
+            format, width, height, planes, data_type, chroma, setup: config.data.clone(), profile: fields.profile, level: fields.level,
+            bit_depth: luma,
+        });
     }
-    let (rate, channels, sound_version) = (n(&e["sample_rate"]), n(&e["channels"]), n(&e["sound_version"]));
+    let (rate, channels, sound_version) = (e.sample_rate, e.channels, e.sound_version);
     if sound_version > 1 && codec != "lpcm" {
         return Err(Error::rejected(format!("a version {sound_version} QuickTime sound description")));
     }
-    let pcmc = &e["pcmC"];
     let entry = PcmEntry {
-        typ: codec.as_bytes(), bits: n(&e["sample_size"]), channels, sound_version, lpcm_flags: n(&e["lpcm_flags"]),
-        lpcm_packet: n(&e["lpcm_packet"]), pcmc: (!pcmc.is_null()).then(|| (n(&pcmc["format_flags"]) as u8, n(&pcmc["sample_size"]) as u8)),
-        enda: e["enda"] == true,
+        typ: codec.as_bytes(), bits: e.sample_size, channels, sound_version, lpcm_flags: e.lpcm_flags,
+        lpcm_packet: e.lpcm_packet, pcmc: e.pcmc.as_ref().map(|p| (p.format_flags, p.sample_size)),
+        enda: e.enda == Some(true),
     };
     if let Some(pcm) = pcm_of_entry(&entry) {
         let pcm = pcm?;
         // a sample rate past 16 bits may be 0 in the sample entry; the media timescale is it
-        let rate = if rate > 0 { rate } else { n(&t["timescale"]) };
+        let rate = if rate > 0 { rate } else { t.timescale };
         if rate == 0 || channels == 0 {
             return Err(Error::rejected("a sample rate or channel count of 0"));
         }
-        f["format"] = json!("pcm");
-        f["geometry"] = json!({"channels": channels, "data_type": pcm.data_type});
-        f["endian"] = json!(pcm.endian);
-        f["bytes"] = json!(pcm.bytes);
-        f["sample_rate"] = json!(rate);
-        f["channels"] = json!(channels);
-        f["spf"] = json!(1);
-        return Ok(());
+        // its frames are counted once its samples are found whole (`track_plans`)
+        return Ok(Coding::Pcm { data_type: pcm.data_type, endian: pcm.endian, bytes: pcm.bytes, sample_rate: rate, channels, frames: 0 });
     }
     let mp3_spf = if rate >= 32000 { 1152 } else { 576 };
     let (format, setup, rate, channels, spf) = match codec {
         "mp4a" => {
-            let esds = &e["esds"];
-            if esds.is_null() {
+            let Some(esds) = &e.esds else {
                 return Err(Error::rejected("an mp4a sample entry without an esds box"));
-            }
-            if esds["object_type_indication"].is_null() {
+            };
+            let Some(oti) = esds.object_type_indication else {
                 return Err(Error::rejected("an esds box the profile cannot read"));
-            }
-            match n(&esds["object_type_indication"]) {
+            };
+            match oti {
                 0x40 | 0x66 | 0x67 | 0x68 => {
-                    let a = &esds["aac"];
-                    if a.is_null() {
+                    let Some(a) = &esds.aac else {
                         return Err(Error::rejected("an AudioSpecificConfig the profile cannot read"));
-                    }
-                    let aot = n(&a["object_type"]);
+                    };
+                    let aot = a.object_type;
                     if aot != 2 {
                         return Err(Error::rejected(format!("AAC object type {aot} is not supported: only AAC-LC (2), and HE-AAC of it (5 and 29), are")));
                     }
-                    if a["short_frames"] == true {
+                    if a.short_frames {
                         return Err(Error::rejected("960-sample AAC frames are not supported"));
                     }
-                    let core = n(&a["sample_rate"]);
-                    let channels = if n(&a["channels"]) > 0 { n(&a["channels"]) } else { channels };
-                    match a["sbr_sample_rate"].as_u64() {
-                        None => ("aac", esds["config"].clone(), core, channels, 1024),
-                        Some(r) if r == 2 * core => ("aac", esds["config"].clone(), r, if a["parametric_stereo"] == true { 2 } else { channels }, 2048),
+                    let core = a.sample_rate;
+                    let channels = if a.channels > 0 { a.channels } else { channels };
+                    match a.sbr_sample_rate {
+                        None => ("aac", esds.config.clone(), core, channels, 1024),
+                        Some(r) if r == 2 * core => ("aac", esds.config.clone(), r, if a.parametric_stereo { 2 } else { channels }, 2048),
                         Some(r) => return Err(Error::rejected(format!("HE-AAC of SBR at {r} Hz over a core at {core} Hz is not supported: only at twice its rate is"))),
                     }
                 }
-                0x69 | 0x6B => ("mp3", J::Null, rate, channels, mp3_spf),
+                0x69 | 0x6B => ("mp3", None, rate, channels, mp3_spf),
                 x => return Err(Error::rejected(format!("audio of object type indication 0x{x:02x} is not supported"))),
             }
         }
-        ".mp3" => ("mp3", J::Null, rate, channels, mp3_spf),
+        ".mp3" => ("mp3", None, rate, channels, mp3_spf),
         _ => return Err(Error::rejected(format!("{} audio is not supported: only AAC, MP3 and PCM are", codec.trim()))),
     };
     if rate == 0 || channels == 0 {
         return Err(Error::rejected("a sample rate or channel count of 0"));
     }
-    f["format"] = json!(format);
-    f["geometry"] = json!({"samples": spf, "channels": channels, "data_type": "float32"});
-    if !setup.is_null() {
-        f["setup"] = setup;
-    }
-    f["sample_rate"] = json!(rate);
-    f["channels"] = json!(channels);
-    f["spf"] = json!(spf);
-    Ok(())
+    Ok(Coding::Audio { format, setup, sample_rate: rate, channels, spf })
 }
 
 /// The reason a PCM track's samples are not zarrified when one is not a whole number of its frames
 /// of `frame` bytes: its `stsz` box's one sample size, but 1, QuickTime's for one frame of any size,
 /// or else a sample's.
-fn ragged(t: &J, frame: u64) -> Option<String> {
-    let fixed = t["stsz_sample_size"].as_u64().filter(|&s| s != 1 && s % frame != 0);
-    let n = fixed.or(arr(&t["sizes"]).iter().map(n).find(|s| s % frame != 0))?;
+fn ragged(t: &Track, frame: u64) -> Option<String> {
+    let fixed = t.stsz_sample_size.filter(|&s| s != 1 && s % frame != 0);
+    let n = fixed.or(t.sizes.iter().copied().find(|s| s % frame != 0))?;
     Some(format!("PCM samples of {n} bytes, not a whole number of {frame}-byte frames"))
 }
 
@@ -504,21 +562,22 @@ fn ragged(t: &J, frame: u64) -> Option<String> {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): after the reasons of
 /// its own, a track whose ID an earlier zarrified track has is not zarrified, nor a PCM track a
 /// sample of which is not a whole number of its frames. Without the check that one track is.
-pub fn track_plans(description: &J) -> Vec<J> {
+pub fn track_plans(description: &Description) -> Vec<TrackPlan> {
     let mut ids = std::collections::HashSet::new();
-    arr(&description["tracks"])
+    description
+        .tracks
         .iter()
         .map(|t| {
             let mut f = track_plan(t);
             // the last reasons: a zarrified track's group is named by its ID
-            if f["reason"].is_null() && !ids.insert(n(&t["id"])) {
-                f = json!({"reason": format!("its track ID {} is an earlier zarrified track's", t["id"]), "format": null, "geometry": null});
+            if f.reason().is_none() && !ids.insert(t.id) {
+                f = TrackPlan::Not(format!("its track ID {} is an earlier zarrified track's", t.id));
             }
-            if f["format"] == "pcm" {
-                let frame = n(&f["channels"]) * n(&f["bytes"]);
+            if let TrackPlan::Zarrified(Coding::Pcm { channels, bytes, frames, .. }) = &mut f {
+                let frame = *channels * *bytes;
                 match ragged(t, frame) {
-                    Some(r) => f = json!({"reason": r, "format": null, "geometry": null}),
-                    None => f["frames"] = json!(n(&t["bytes"]) / frame),
+                    Some(r) => f = TrackPlan::Not(r),
+                    None => *frames = t.bytes / frame,
                 }
             }
             f
@@ -529,55 +588,45 @@ pub fn track_plans(description: &J) -> Vec<J> {
 /// refkv's plan of the file a description describes (spec/zarrify/mp4.md §8.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>, §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>): `tracks`, each
-/// track's plan (`track_plans`), and `chunk_frames`, the most frames of a chunk (`chunking`'s). An error, the
-/// profile's, when it zarrifies no track. The plan is public data that belongs to refkv's
-/// convention, not to the IR.
-pub fn plan(description: &J, chunking: &Chunking) -> crate::error::Res<J> {
+/// track's plan (`track_plans`), in the description's order, and `chunk_frames`, the most frames of
+/// a chunk (`chunking`'s). The plan is public data that belongs to refkv's convention, not to the IR.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub tracks: Vec<TrackPlan>,
+    pub chunk_frames: u64,
+}
+
+/// refkv's plan of the file `description` describes; an error, the profile's, when it zarrifies
+/// no track.
+pub fn plan(description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
     let tracks = track_plans(description);
-    let described = arr(&description["tracks"]);
-    let reasons: Vec<String> = described
+    let reasons: Vec<String> = description
+        .tracks
         .iter()
         .zip(&tracks)
-        .filter(|(_, f)| !f["reason"].is_null())
-        .map(|(t, f)| {
-            let codec = t["entry"]["type"].as_str().unwrap_or("none");
-            format!("track {} ({}): {}", t["id"], codec.trim(), f["reason"].as_str().unwrap_or(""))
+        .filter_map(|(t, f)| {
+            let codec = t.entry.as_ref().map_or("none", |e| e.typ.as_str());
+            Some(format!("track {} ({}): {}", t.id, codec.trim(), f.reason()?))
         })
         .collect();
     let projected = tracks.len() - reasons.len();
     rules::of("mp4").check("tracks", rules::env([("projected", num(projected as f64)), ("reasons", text(&reasons.join("; ")))]))?;
-    Ok(json!({"tracks": tracks, "chunk_frames": chunking.chunk_frames.max(1)}))
+    Ok(Plan { tracks, chunk_frames: chunking.chunk_frames.max(1) as u64 })
 }
 
-/// A track as refkv's convention reads it: its description (`t`) and its plan (`f`) together, with
-/// the description's `samples` as `count`, its entry's type as `codec`, and its first sample's
-/// element as `first`.
-pub fn planned_track(t: &J, f: &J) -> J {
-    let mut m = f.as_object().cloned().unwrap_or_default();
-    for k in ["index", "id", "handler", "timescale", "duration", "edits", "pts", "sync"] {
-        m.insert(k.into(), t[k].clone());
-    }
-    m.insert("count".into(), t["samples"].clone());
-    m.insert("codec".into(), t["entry"]["type"].as_str().map_or(json!(""), |c| json!(c)));
-    m.insert("first".into(), t["elements"]["first"].clone());
-    J::Object(m)
-}
-
-pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let plan = plan(description, chunking)?;
-    let limit = n(&plan["chunk_frames"]).max(1);
-    let tracks: Vec<J> = arr(&description["tracks"]).iter().zip(arr(&plan["tracks"])).map(|(t, f)| planned_track(t, f)).collect();
+pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> crate::error::Res<Out> {
+    let limit = plan.chunk_frames.max(1);
+    let tracks: Vec<(&Track, &TrackPlan)> = description.tracks.iter().zip(&plan.tracks).collect();
     // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#51-the-root>)
     let mut own = Map::new();
-    if !description["brand"].is_null() {
-        own.insert("brand".into(), description["brand"].clone());
+    if let Some(brand) = &description.brand {
+        own.insert("brand".into(), serde_json::to_value(brand).map_err(Error::internal)?);
     }
-    own.insert("timescale".into(), description["timescale"].clone());
-    own.insert("duration".into(), description["duration"].clone());
-    let listed: Vec<J> = tracks.iter().map(|t| {
-        let projected = t["reason"].is_null();
-        json!({"id": t["id"], "handler": t["handler"], "codec": t["codec"],
-               "path": if projected { json!(format!("tracks/{}", t["id"])) } else { J::Null }, "reason": t["reason"]})
+    own.insert("timescale".into(), json!(description.timescale));
+    own.insert("duration".into(), json!(description.duration));
+    let listed: Vec<J> = tracks.iter().map(|(t, f)| {
+        let path = if f.reason().is_none() { json!(format!("tracks/{}", t.id)) } else { J::Null };
+        json!({"id": t.id, "handler": t.handler, "codec": codec_of(t), "path": path, "reason": f.reason()})
     }).collect();
     own.insert("tracks".into(), J::Array(listed));
     let mut out = Out::new(url);
@@ -585,114 +634,116 @@ pub fn project(ir: &Ir, description: &J, url: &str, _copied: &Copied, chunking: 
     out.json("tracks/zarr.json", &group_doc(Map::new()));
     let mut refs = Refs::new(ir, out);
     let mut summary = Vec::new();
-    for t in tracks.iter().filter(|t| t["reason"].is_null()) {
-        let first = n(&t["first"]) as usize;
-        let count = n(&t["count"]) as usize;
-        let id = n(&t["id"]);
+    for (t, c) in tracks.iter().filter_map(|(t, f)| Some((*t, f.coding()?))) {
+        let first = t.elements.first.unwrap_or(0) as usize;
+        let count = t.samples;
+        let id = t.id;
         let dir = format!("tracks/{id}");
-        let format = t["format"].as_str().unwrap_or("");
+        let format = c.format();
         let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a sample has no form"))?;
         let sample = |j: usize| (ir.start[first + j], ir.len[first + j]);
         let chunks;
         let chunk;
-        if format == "mjpeg" {
-            // a picture a chunk, each its sample's own JPEG stream, in presentation order (§4.3
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#43-motion-jpeg-tracks>)
-            let (w, h, channels) = (n(&t["geometry"]["width"]), n(&t["geometry"]["height"]), n(&t["geometry"]["channels"]));
-            let pts: Vec<i64> = arr(&t["pts"]).iter().map(|v| v.as_i64().unwrap_or(0)).collect();
-            let mut order: Vec<usize> = (0..count).collect();
-            order.sort_by_key(|&d| pts[d]);
-            chunk = 1;
-            chunks = count;
-            refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, chunk))));
-            let codecs = json!([{"name": "imagecodecs_jpeg"}]);
-            let frames = count as u64;
-            let doc = if channels == 1 {
-                array_json(&[frames, h, w], "uint8", json!([1, h, w]), codecs, &["time", "y", "x"])
-            } else {
-                array_json(&[frames, h, w, channels], "uint8", json!([1, h, w, channels]), codecs, &["time", "y", "x", "c"])
-            };
-            refs.out.json(&format!("{dir}/pictures/zarr.json"), &doc);
-            let tail = if channels == 1 { "0/0" } else { "0/0/0" };
-            for (q, &d) in order.iter().enumerate() {
-                let (o, len) = sample(d);
-                refs.chunk(format!("{dir}/pictures/c/{q}/{tail}"), o, len, form, None)?;
+        match c {
+            &Coding::Mjpeg { width: w, height: h, channels } => {
+                // a picture a chunk, each its sample's own JPEG stream, in presentation order (§4.3
+                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#43-motion-jpeg-tracks>)
+                let pts = pts_of(t);
+                let mut order: Vec<usize> = (0..count).collect();
+                order.sort_by_key(|&d| pts[d]);
+                chunk = 1;
+                chunks = count;
+                refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, c, chunk))));
+                let codecs = json!([{"name": "imagecodecs_jpeg"}]);
+                let frames = count as u64;
+                let doc = if channels == 1 {
+                    array_json(&[frames, h, w], "uint8", json!([1, h, w]), codecs, &["time", "y", "x"])
+                } else {
+                    array_json(&[frames, h, w, channels], "uint8", json!([1, h, w, channels]), codecs, &["time", "y", "x", "c"])
+                };
+                refs.out.json(&format!("{dir}/pictures/zarr.json"), &doc);
+                let tail = if channels == 1 { "0/0" } else { "0/0/0" };
+                for (q, &d) in order.iter().enumerate() {
+                    let (o, len) = sample(d);
+                    refs.chunk(format!("{dir}/pictures/c/{q}/{tail}"), o, len, form, None)?;
+                }
+                time_array(&mut refs.out, &dir, &order, pts);
             }
-            time_array(&mut refs.out, &dir, &order, &pts);
-        } else if format == "pcm" {
-            // the samples, in chunks of the file's own bytes (§4.2
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>)
-            let channels = n(&t["channels"]);
-            let frame = channels * n(&t["bytes"]);
-            let frames = n(&t["frames"]);
-            let data_type = t["geometry"]["data_type"].as_str().unwrap_or("int16");
-            chunk = limit * PCM_FRAMES;
-            chunks = frames.div_ceil(chunk) as usize;
-            // a short last chunk is the rectilinear grid's: the bytes codec's chunk is its shape
-            let last = frames - chunk * (chunks.max(1) as u64 - 1);
-            let along = if chunks > 1 && last < chunk {
-                json!([[chunk, chunks - 1], last])
-            } else {
-                json!(if chunks > 1 { chunk } else { frames })
-            };
-            refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, chunk))));
-            let codecs = J::Array(vec![bytes_codec(n(&t["bytes"]), t["endian"].as_str().unwrap_or("little"))]);
-            let doc = rectilinear_array_json(&[frames, channels], data_type, &json!([along, channels]), codecs, &["time", "channel"]);
-            refs.out.json(&format!("{dir}/samples/zarr.json"), &doc);
-            let runs: Vec<(u64, u64)> = (0..count).map(sample).collect();
-            let mut at = (0, 0);
-            for q in 0..chunks as u64 {
-                let (a, b) = (q * chunk, ((q + 1) * chunk).min(frames));
-                let parts = pcm_parts(a, b, frame, &runs, &mut at);
-                let Some(&Part::Src(o, len)) = parts.first() else { return Err(Error::internal("a PCM chunk has no bytes")) };
-                refs.chunk(format!("{dir}/samples/c/{q}/0"), o, len, form, Some(parts))?;
-            }
-        } else if matches!(format, "h264" | "hevc" | "av1" | "vp9") {
-            // the planes of the pictures, in presentation order (§4.1
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>):
-            // uint8 for 8 bits a sample, uint16 for more
-            let (w, h) = (n(&t["geometry"]["width"]), n(&t["geometry"]["height"]));
-            let data_type = t["geometry"]["data_type"].as_str().unwrap_or("uint8");
-            chunk = video_chunk(limit, w, h, if data_type == "uint16" { 2 } else { 1 });
-            let (cut, order) = video_chunks(ir, t, first, count, chunk)?;
-            let pts: Vec<i64> = arr(&t["pts"]).iter().map(|v| v.as_i64().unwrap_or(0)).collect();
-            let lengths: Vec<u64> = cut.iter().map(|c| c.0).collect();
-            let along = grid_lengths(&lengths);
-            refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, chunk))));
-            // a 4:2:2 picture's chroma is half the width alone
-            let ch = if t["geometry"]["chroma"] == "4:2:2" { h } else { h.div_ceil(2) };
-            // a 4:0:0 picture has its luma alone
-            let all = [("y", w, h), ("u", w.div_ceil(2), ch), ("v", w.div_ceil(2), ch)];
-            let planes = if t["geometry"]["chroma"] == "4:0:0" { &all[..1] } else { &all[..] };
-            for &(p, pw, ph) in planes {
-                let doc = rectilinear_array_json(&[count as u64, ph, pw], data_type, &json!([along, ph, pw]), stream_codec(format, &t["setup"], Some(p)), &["time", "y", "x"]);
-                refs.out.json(&format!("{dir}/{p}/zarr.json"), &doc);
-            }
-            chunks = lengths.len();
-            for (q, (_, (o, len), parts)) in cut.into_iter().enumerate() {
-                refs.chunk(format!("{dir}/y/c/{q}/0/0"), o, len, form, Some(parts.clone()))?;
-                for &(p, _, _) in &planes[1..] {
-                    refs.out.refs(&format!("{dir}/{p}/c/{q}/0/0"), parts.clone());
+            &Coding::Pcm { data_type, endian, bytes, channels, frames, .. } => {
+                // the samples, in chunks of the file's own bytes (§4.2
+                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>)
+                let frame = channels * bytes;
+                chunk = limit * PCM_FRAMES;
+                chunks = frames.div_ceil(chunk) as usize;
+                // a short last chunk is the rectilinear grid's: the bytes codec's chunk is its shape
+                let last = frames - chunk * (chunks.max(1) as u64 - 1);
+                let along = if chunks > 1 && last < chunk {
+                    json!([[chunk, chunks - 1], last])
+                } else {
+                    json!(if chunks > 1 { chunk } else { frames })
+                };
+                refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, c, chunk))));
+                let codecs = J::Array(vec![bytes_codec(bytes, endian)]);
+                let doc = rectilinear_array_json(&[frames, channels], data_type, &json!([along, channels]), codecs, &["time", "channel"]);
+                refs.out.json(&format!("{dir}/samples/zarr.json"), &doc);
+                let runs: Vec<(u64, u64)> = (0..count).map(sample).collect();
+                let mut at = (0, 0);
+                for q in 0..chunks as u64 {
+                    let (a, b) = (q * chunk, ((q + 1) * chunk).min(frames));
+                    let parts = pcm_parts(a, b, frame, &runs, &mut at);
+                    let Some(&Part::Src(o, len)) = parts.first() else { return Err(Error::internal("a PCM chunk has no bytes")) };
+                    refs.chunk(format!("{dir}/samples/c/{q}/0"), o, len, form, Some(parts))?;
                 }
             }
-            time_array(&mut refs.out, &dir, &order, &pts);
-        } else {
-            // the samples (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>)
-            let (spf, channels) = (n(&t["spf"]), n(&t["channels"]));
-            chunk = limit;
-            refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, chunk))));
-            let doc = array_json(&[count as u64 * spf, channels], "float32", json!([chunk * spf, channels]), stream_codec(format, &t["setup"], None), &["time", "channel"]);
-            refs.out.json(&format!("{dir}/samples/zarr.json"), &doc);
-            let sizes: Vec<u64> = (0..count).map(|j| sample(j).1).collect();
-            chunks = audio::chunks(&mut refs, ir, &format!("{dir}/samples"), first, count, chunk as usize, spf, form, |a| audio_lead(a, format, spf, &sizes))?;
+            Coding::Video { width, height, data_type, chroma, setup, .. } => {
+                // the planes of the pictures, in presentation order (§4.1
+                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>):
+                // uint8 for 8 bits a sample, uint16 for more
+                let (w, h, data_type) = (*width, *height, *data_type);
+                chunk = video_chunk(limit, w, h, if data_type == "uint16" { 2 } else { 1 });
+                let (cut, order) = video_chunks(ir, pts_of(t), sync_of(t), first, count, chunk)?;
+                let lengths: Vec<u64> = cut.iter().map(|c| c.0).collect();
+                let along = grid_lengths(&lengths);
+                refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, c, chunk))));
+                // a 4:2:2 picture's chroma is half the width alone
+                let ch = if *chroma == "4:2:2" { h } else { h.div_ceil(2) };
+                // a 4:0:0 picture has its luma alone
+                let all = [("y", w, h), ("u", w.div_ceil(2), ch), ("v", w.div_ceil(2), ch)];
+                let planes = if *chroma == "4:0:0" { &all[..1] } else { &all[..] };
+                for &(p, pw, ph) in planes {
+                    let doc = rectilinear_array_json(&[count as u64, ph, pw], data_type, &json!([along, ph, pw]), stream_codec(format, Some(setup), Some(p)), &["time", "y", "x"]);
+                    refs.out.json(&format!("{dir}/{p}/zarr.json"), &doc);
+                }
+                chunks = lengths.len();
+                for (q, (_, (o, len), parts)) in cut.into_iter().enumerate() {
+                    refs.chunk(format!("{dir}/y/c/{q}/0/0"), o, len, form, Some(parts.clone()))?;
+                    for &(p, _, _) in &planes[1..] {
+                        refs.out.refs(&format!("{dir}/{p}/c/{q}/0/0"), parts.clone());
+                    }
+                }
+                time_array(&mut refs.out, &dir, &order, pts_of(t));
+            }
+            Coding::Audio { setup, channels, spf, .. } => {
+                // the samples (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>)
+                let (spf, channels) = (*spf, *channels);
+                chunk = limit;
+                refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, c, chunk))));
+                let doc = array_json(&[count as u64 * spf, channels], "float32", json!([chunk * spf, channels]), stream_codec(format, setup.as_deref(), None), &["time", "channel"]);
+                refs.out.json(&format!("{dir}/samples/zarr.json"), &doc);
+                let sizes: Vec<u64> = (0..count).map(|j| sample(j).1).collect();
+                chunks = audio::chunks(&mut refs, ir, &format!("{dir}/samples"), first, count, chunk as usize, spf, form, |a| audio_lead(a, format, spf, &sizes))?;
+            }
         }
-        let frames = if format == "pcm" { n(&t["frames"]) } else { count as u64 };
+        let frames = match c {
+            Coding::Pcm { frames, .. } => *frames,
+            _ => count as u64,
+        };
         summary.push(json!({"id": id, "format": format, "path": dir, "frames": frames, "chunkFrames": chunk, "chunks": chunks}));
     }
     let mut out = refs.out;
-    let skipped: Vec<J> = tracks.iter().filter(|t| !t["reason"].is_null()).map(|t| json!({"id": t["id"], "codec": t["codec"], "reason": t["reason"]})).collect();
+    let skipped: Vec<J> = tracks.iter().filter_map(|(t, f)| Some(json!({"id": t.id, "codec": codec_of(t), "reason": f.reason()?}))).collect();
     out.summary = json!({
-        "brand": description["brand"]["major"].clone(), "tracks": summary, "skipped": skipped,
+        "brand": description.brand.as_ref().map(|b| &b.major), "tracks": summary, "skipped": skipped,
     });
     Ok(out)
 }
@@ -791,62 +842,74 @@ mod tests {
 
 #[cfg(test)]
 mod plan_tests {
-    use super::{plan, track_plans};
-    use serde_json::{json, Value as J};
+    use super::{plan, track_plans, Coding, TrackPlan};
+    use crate::formats::mp4::description::{Description, Elements, Entry, Jpeg, SpsFields, Track, VideoConfig};
+
+    /// A sample entry of `typ` with no field the profile reads.
+    fn entry(typ: &str) -> Entry {
+        Entry {
+            typ: typ.into(), width: 0, height: 0, channels: 0, sample_rate: 0, sound_version: 0, sample_size: 0, lpcm_flags: 0,
+            lpcm_packet: 0, video_config: None, esds: None, pcmc: None, enda: None, jpeg: None,
+        }
+    }
 
     /// A described track of `handler`, ID `id` and sample entry `entry`, of two samples, both sync
     /// samples.
-    fn track(handler: &str, id: u64, entry: J) -> J {
-        json!({"handler": handler, "id": id, "stz2": false, "samples": 2, "sample_descriptions": 1, "entries": 1,
-               "other_description": false, "timescale": 1000, "entry": entry, "pts": [0, 1], "sync": [0, 1],
-               "sizes": [8], "stsz_sample_size": null, "bytes": 16})
+    fn track(handler: &str, id: u64, entry: Option<Entry>) -> Track {
+        Track {
+            index: 0, id, handler: handler.into(), timescale: 1000, duration: 0, edits: Vec::new(), samples: 2, sizes: vec![8], bytes: 16,
+            stz2: false, stsz_sample_size: None, sample_descriptions: 1, entries: 1, other_description: false, entry,
+            pts: Some(vec![0, 1]), sync: Some(vec![0, 1]), elements: Elements { trak: 0, first: None },
+        }
     }
 
-    fn avc1(chroma: u64, bits: u64) -> J {
-        json!({"type": "avc1", "width": 64, "height": 48, "video_config": {"box": "avcC", "data": "AA==",
-               "fields": {"profile": 100, "level": 30, "chroma": chroma, "luma_bits": bits, "chroma_bits": bits}}})
+    fn described(tracks: Vec<Track>) -> Description {
+        Description { brand: None, timescale: 1000, duration: 0, tracks }
+    }
+
+    fn avc1(chroma: u64, bits: u64) -> Option<Entry> {
+        let fields = SpsFields { profile: 100, level: 30, chroma, luma_bits: bits, chroma_bits: bits };
+        Some(Entry { width: 64, height: 48, video_config: Some(VideoConfig { box_type: "avcC".into(), data: "AA==".into(), fields: Some(fields) }), ..entry("avc1") })
     }
 
     /// A 4:2:0 H.264 track of 10 bits is zarrified as 16-bit planes; a text track, a second track of
     /// the first's ID, a 4:4:4 one, and 16-bit PCM in 6-byte samples are not, each for its reason.
     #[test]
     fn each_track_is_zarrified_or_has_its_reason() {
-        let sowt = json!({"type": "sowt", "channels": 2, "sample_rate": 8000, "sample_size": 16, "sound_version": 0,
-                          "lpcm_flags": 0, "lpcm_packet": 0, "pcmC": null, "enda": null, "esds": null});
+        let sowt = Some(Entry { channels: 2, sample_rate: 8000, sample_size: 16, ..entry("sowt") });
         let mut ragged = track("soun", 5, sowt.clone());
-        ragged["sizes"] = json!([8, 6]);
-        let d = json!({"tracks": [track("vide", 1, avc1(1, 10)), track("text", 2, J::Null), track("vide", 1, avc1(1, 8)),
-                                   track("vide", 3, avc1(3, 8)), track("soun", 4, sowt), ragged]});
+        ragged.sizes = vec![8, 6];
+        let d = described(vec![track("vide", 1, avc1(1, 10)), track("text", 2, None), track("vide", 1, avc1(1, 8)),
+                               track("vide", 3, avc1(3, 8)), track("soun", 4, sowt), ragged]);
         let plans = track_plans(&d);
-        assert_eq!(plans[0]["format"], "h264");
-        assert_eq!(plans[0]["geometry"], json!({"width": 64, "height": 48, "planes": 3, "data_type": "uint16", "chroma": "4:2:0"}));
-        assert_eq!(plans[1]["reason"], "a text track");
-        assert_eq!(plans[2]["reason"], "its track ID 1 is an earlier zarrified track's");
-        assert!(plans[3]["reason"].as_str().unwrap().starts_with("H.264 with chroma format 3"));
-        assert_eq!((plans[4]["format"].clone(), plans[4]["frames"].clone()), (json!("pcm"), json!(4)));
-        assert_eq!(plans[5]["reason"], "PCM samples of 6 bytes, not a whole number of 4-byte frames");
+        let TrackPlan::Zarrified(Coding::Video { format, width, height, planes, data_type, chroma, .. }) = &plans[0] else { panic!("{:?}", plans[0]) };
+        assert_eq!((*format, *width, *height, *planes, *data_type, *chroma), ("h264", 64, 48, 3, "uint16", "4:2:0"));
+        assert_eq!(plans[1].reason(), Some("a text track"));
+        assert_eq!(plans[2].reason(), Some("its track ID 1 is an earlier zarrified track's"));
+        assert!(plans[3].reason().unwrap().starts_with("H.264 with chroma format 3"));
+        assert!(matches!(plans[4].coding(), Some(Coding::Pcm { frames: 4, .. })), "{:?}", plans[4]);
+        assert_eq!(plans[5].reason(), Some("PCM samples of 6 bytes, not a whole number of 4-byte frames"));
     }
 
     /// A video or Motion JPEG track whose samples' times the description does not give (the stts
     /// box and fragments count other samples than those laid out) is not zarrified.
     #[test]
     fn a_track_whose_samples_have_no_time_is_not_zarrified() {
-        let jpeg = json!({"type": "jpeg", "width": 64, "height": 48,
-                          "jpeg": {"marker": 0xC0, "precision": 8, "width": 64, "height": 48, "components": 3}});
+        let jpeg = Some(Entry { width: 64, height: 48, jpeg: Some(Jpeg { marker: 0xC0, precision: 8, width: 64, height: 48, components: 3 }), ..entry("jpeg") });
         let reason = "its stts box and track fragments do not give each of its 2 samples a time";
         for entry in [avc1(1, 8), jpeg] {
-            for (pts, sync) in [(J::Null, J::Null), (json!([0]), json!([0])), (json!([0, 1]), J::Null)] {
+            for (pts, sync) in [(None, None), (Some(vec![0]), Some(vec![0])), (Some(vec![0, 1]), None)] {
                 let mut t = track("vide", 1, entry.clone());
-                t["pts"] = pts;
-                t["sync"] = sync;
-                assert_eq!(track_plans(&json!({"tracks": [t]}))[0]["reason"], reason, "{entry}");
+                t.pts = pts;
+                t.sync = sync;
+                assert_eq!(track_plans(&described(vec![t]))[0].reason(), Some(reason), "{entry:?}");
             }
         }
     }
 
     #[test]
     fn a_file_with_no_track_to_zarrify_has_no_plan() {
-        let d = json!({"tracks": [track("text", 2, json!({"type": "tx3g"}))]});
+        let d = described(vec![track("text", 2, Some(entry("tx3g")))]);
         assert_eq!(plan(&d, &crate::out::Chunking::default()).unwrap_err(), crate::error::Error::rejected("no track can be zarrified: track 2 (tx3g): a text track"));
     }
 }

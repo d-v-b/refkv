@@ -3,6 +3,7 @@
 mod common;
 
 use refkv_core::error::Error;
+use refkv_core::formats::mp4::description::Description;
 use refkv_core::formats::mp4::Mp4;
 
 // one test per rejected fixture, each the message its check gives
@@ -24,25 +25,37 @@ include!(concat!(env!("OUT_DIR"), "/rejects_mp4.rs"));
 /// The MP4 parser's description of a file read whole, with refkv's plan of it
 /// (`project::mp4::plan`): Err with the parser's rejection, or the plan's (`with_plan`).
 fn planned(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value)> {
-    let (ir, description) = refkv_core::parse_bytes::<Mp4>(data)?;
-    Ok((ir, with_plan(&description)?))
+    let parsed = refkv_core::parse_typed::<Mp4>(data)?;
+    Ok((parsed.ir, with_plan(&parsed.description)?))
 }
 
-/// A description with refkv's plan of each track: its tracks each as the convention reads it
-/// (`project::mp4::planned_track`), a video or audio track's key as `declared_by`.
-fn with_plan(description: &serde_json::Value) -> refkv_core::error::Res<serde_json::Value> {
-    use refkv_core::project::mp4::{plan, planned_track};
+/// A description as JSON with refkv's plan of each track among its track's members: why it is not
+/// zarrified (`reason`), or its `format`, its pictures' `chroma` (`geometry`) and a PCM track's
+/// `frames`; its sample count as `count`, its first sample's element as `first`, and a video or
+/// audio track's key as `declared_by`.
+fn with_plan(description: &Description) -> refkv_core::error::Res<serde_json::Value> {
+    use refkv_core::project::mp4::{plan, Coding};
     let p = plan(description, &Default::default())?;
-    let tracks: Vec<serde_json::Value> = description["tracks"].as_array().unwrap().iter().zip(p["tracks"].as_array().unwrap())
+    let tracks: Vec<serde_json::Value> = description.tracks.iter().zip(&p.tracks)
         .map(|(t, f)| {
-            let mut m = planned_track(t, f);
-            if matches!(t["handler"].as_str(), Some("vide" | "soun")) {
-                m["declared_by"] = t["elements"]["trak"].clone();
+            let mut m = serde_json::to_value(t).unwrap();
+            m["reason"] = serde_json::json!(f.reason());
+            m["format"] = serde_json::json!(f.coding().map(Coding::format));
+            if let Some(Coding::Video { chroma, .. }) = f.coding() {
+                m["geometry"] = serde_json::json!({"chroma": chroma});
+            }
+            if let Some(Coding::Pcm { frames, .. }) = f.coding() {
+                m["frames"] = serde_json::json!(frames);
+            }
+            m["count"] = serde_json::json!(t.samples);
+            m["first"] = serde_json::json!(t.elements.first);
+            if matches!(t.handler.as_str(), "vide" | "soun") {
+                m["declared_by"] = serde_json::json!(t.elements.trak);
             }
             m
         })
         .collect();
-    let mut out = description.clone();
+    let mut out = serde_json::to_value(description).unwrap();
     out["tracks"] = serde_json::json!(tracks);
     Ok(out)
 }
@@ -148,7 +161,7 @@ fn a_motion_jpeg_track_reads_its_first_sample_s_frame_header() {
         }
         assert_eq!(reads.len(), want, "{name}: {reads:?}");
         assert!(reads[0] <= 4096, "{name}: {reads:?}");
-        let (ir, description) = parser.finish().unwrap().erase().into_json().unwrap();
+        let refkv_core::parsed::Parsed { ir, description, .. } = parser.finish().unwrap();
         let facts = with_plan(&description).unwrap();
         assert_eq!(facts["tracks"][0]["format"], "mjpeg", "{name}");
         assert!(common::rebuilt(&ir, &data) == data, "{name}");
@@ -199,7 +212,7 @@ fn a_fragment_takes_one_read() {
             parser.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
     }
-    let (ir, description) = parser.finish().unwrap().erase().into_json().unwrap();
+    let refkv_core::parsed::Parsed { ir, description, .. } = parser.finish().unwrap();
     let facts = with_plan(&description).unwrap();
     assert!(moofs > 1);
     assert!(reads <= moofs + 2, "{reads} reads of {moofs} moof boxes");

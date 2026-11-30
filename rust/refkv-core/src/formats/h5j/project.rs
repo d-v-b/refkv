@@ -7,8 +7,10 @@
 
 use crate::error::Error;
 
-use super::mp4::{grid_lengths, stream_codec, video_chunk, video_chunks};
-use super::{arr, n};
+use super::mp4::{codec_of, grid_lengths, plan as plan_mp4, pts_of, stream_codec, sync_of, video_chunk, video_chunks, Coding, TrackPlan};
+use crate::formats::h5j::description::Channel;
+use crate::formats::hdf5::description::File;
+use crate::formats::mp4::description::{Brand, Description, Track};
 use crate::ir::Ir;
 use crate::out::{declare, declared_group, full_window, group_doc, image_ome, omero_channel, omero_json, rectilinear_array_json, Chunking, Out};
 use crate::ir::refs::Refs;
@@ -44,92 +46,116 @@ fn attributes<'a>(nodes: &'a [J], path: &str) -> &'a J {
     nodes.iter().find(|n| n["path"] == path).map(|n| &n["attributes"]).unwrap_or(&J::Null)
 }
 
-/// An MP4 file as refkv's MP4 convention reads it, from the parser's description: its brand, movie
-/// timescale and duration, the most frames of a chunk, and each track's description and refkv's
-/// plan of it together (`project::mp4::planned_track`); an error, the convention's, when it
-/// zarrifies no track (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>).
-fn planned(description: &J, chunking: &Chunking) -> crate::error::Res<J> {
-    use super::mp4::{plan, planned_track};
-    let p = plan(description, chunking)?;
-    let tracks: Vec<J> = arr(&description["tracks"]).iter().zip(arr(&p["tracks"])).map(|(t, f)| planned_track(t, f)).collect();
-    Ok(json!({
-        "brand": description["brand"], "timescale": description["timescale"], "duration": description["duration"],
-        "chunk_frames": p["chunk_frames"], "tracks": tracks,
-    }))
+/// A channel refkv's convention zarrifies: its MP4 file's brand, timescale and duration, the most
+/// frames of a chunk, and its one track's description and plan (`crate::project::mp4::plan`).
+#[derive(Clone, Debug)]
+pub struct Presented {
+    pub brand: Option<Brand>,
+    pub timescale: u64,
+    pub duration: u64,
+    pub chunk_frames: u64,
+    pub track: Track,
+    pub coding: Coding,
 }
 
-/// refkv's plan of each channel (spec/zarrify/h5j.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>), from the
-/// description's channels and the padding `/Channels` gives: its `name`, `path`, `offset`, `length`
-/// and `attributes`; its `reason`, null for a channel the convention zarrifies; and of such a
-/// channel its MP4 file's `brand`, `timescale`, `duration` and `chunk_frames`, and its one track as
-/// refkv's MP4 plan reads it (`track`, null for another). `chunking` gives `chunk_frames`, and no
-/// reason.
-pub fn channels(described: &[J], pad: &crate::error::Res<(u64, u64)>, chunking: &Chunking) -> Vec<J> {
+/// refkv's plan of a channel (spec/zarrify/h5j.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>): its name, dataset
+/// path, offset, length and attributes; why the convention does not zarrify it, or how it does.
+#[derive(Clone, Debug)]
+pub struct ChannelPlan {
+    pub name: String,
+    pub path: String,
+    pub offset: u64,
+    pub length: u64,
+    pub attributes: J,
+    pub reason: Option<String>,
+    pub presented: Option<Presented>,
+}
+
+/// refkv's plan of each channel, from the description's channels and the padding `/Channels`
+/// gives. `chunking` gives `chunk_frames`, and no reason.
+pub fn channels(described: &[Channel], pad: &crate::error::Res<(u64, u64)>, chunking: &Chunking) -> Vec<ChannelPlan> {
     described.iter().map(|c| {
-        let mut m = Map::new();
-        for k in ["name", "path", "offset", "length", "attributes"] {
-            m.insert(k.into(), c[k].clone());
-        }
-        let file = match (c["unread"].as_str(), &c["mp4"]) {
+        let none = Description { brand: None, timescale: 0, duration: 0, tracks: Vec::new() };
+        let file = match (&c.unread, &c.mp4) {
             (Some(r), _) => Err(r.to_string()),
-            (None, d) => planned(d, chunking).map_err(|e| format!("its MP4 file: {e}")),
+            (None, d) => {
+                let d = d.as_ref().unwrap_or(&none);
+                plan_mp4(d, chunking).map(|p| (d, p)).map_err(|e| format!("its MP4 file: {e}"))
+            }
         };
         let reason = match &file {
             Err(r) => Some(r.to_string()),
-            Ok(f) => match arr(&f["tracks"]) {
-                [t] if !t["reason"].is_null() => Some(format!("its MP4 file's track {}: {}", t["id"], t["reason"].as_str().unwrap_or(""))),
-                [t] if !matches!(t["format"].as_str(), Some("h264" | "hevc" | "av1" | "vp9")) => {
-                    Some(format!("its MP4 file's track is {}, not video", t["format"].as_str().unwrap_or("none")))
+            Ok((d, p)) => match (d.tracks.as_slice(), p.tracks.as_slice()) {
+                ([t], [TrackPlan::Not(r)]) => Some(format!("its MP4 file's track {}: {}", t.id, r)),
+                ([_], [TrackPlan::Zarrified(c)]) if !matches!(c, Coding::Video { .. }) => Some(format!("its MP4 file's track is {}, not video", c.format())),
+                ([_], [TrackPlan::Zarrified(Coding::Video { chroma, .. })]) if *chroma != "4:0:0" => {
+                    Some(format!("its pictures are {chroma}, not 4:0:0 (monochrome)"))
                 }
-                [t] if t["geometry"]["chroma"] != "4:0:0" => {
-                    Some(format!("its pictures are {}, not 4:0:0 (monochrome)", t["geometry"]["chroma"].as_str().unwrap_or("")))
-                }
-                [t] => match pad {
+                ([_], [TrackPlan::Zarrified(Coding::Video { width: w, height: h, .. })]) => match pad {
                     Err(m) => Some(m.to_string()),
-                    Ok((right, bottom)) => {
-                        let (w, h) = (n(&t["geometry"]["width"]), n(&t["geometry"]["height"]));
-                        (*right >= w || *bottom >= h).then(|| format!("a padding of {right} by {bottom} of pictures of {w} by {h}"))
-                    }
+                    Ok((right, bottom)) => (*right >= *w || *bottom >= *h).then(|| format!("a padding of {right} by {bottom} of pictures of {w} by {h}")),
                 },
-                tracks => Some(format!("its MP4 file has {} tracks, not one", tracks.len())),
+                (tracks, _) => Some(format!("its MP4 file has {} tracks, not one", tracks.len())),
             },
         };
-        let mut track = J::Null;
-        if let (None, Ok(f)) = (&reason, &file) {
-            for k in ["brand", "timescale", "duration", "chunk_frames"] {
-                m.insert(k.into(), f[k].clone());
-            }
-            track = arr(&f["tracks"])[0].clone();
+        let presented = match (&reason, file) {
+            (None, Ok((d, p))) => match (d.tracks.first(), p.tracks.into_iter().next()) {
+                (Some(t), Some(TrackPlan::Zarrified(coding))) => Some(Presented {
+                    brand: d.brand.clone(), timescale: d.timescale, duration: d.duration, chunk_frames: p.chunk_frames, track: t.clone(), coding,
+                }),
+                _ => None,
+            },
+            _ => None,
+        };
+        ChannelPlan {
+            name: c.name.clone(), path: c.path.clone(), offset: c.offset, length: c.length, attributes: c.attributes.clone(), reason, presented,
         }
-        m.insert("reason".into(), json!(reason));
-        m.insert("track".into(), track);
-        J::Object(m)
     }).collect()
 }
 
-/// refkv's plan of the file: its channels (`channels`) and the padding (right, bottom), null when
-/// `/Channels`'s attributes give none that reads.
-pub fn plan(description: &J, nodes: &[J], chunking: &Chunking) -> J {
-    let pad = crate::formats::h5j::pad(attributes(nodes, crate::formats::h5j::GROUP));
-    let pad_json = pad.as_ref().map_or(J::Null, |&(r, b)| json!([r, b]));
-    json!({"channels": channels(arr(&description["h5j"]["channels"]), &pad, chunking), "pad": pad_json})
+/// refkv's plan of the file (spec/zarrify/h5j.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>): the root's and
+/// `/Channels`'s attributes as the HDF5 hierarchy presents them, each channel's plan (`channels`),
+/// and the padding (right, bottom), None when `/Channels`'s attributes give none that reads.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub root: J,
+    pub channels_attributes: J,
+    pub channels: Vec<ChannelPlan>,
+    pub pad: Option<(u64, u64)>,
 }
 
-/// The output of the file `description` describes, through refkv's plan of it (`plan`).
-pub fn project(ir: &Ir, description: &J, url: &str, chunking: &Chunking) -> crate::error::Res<Out> {
+/// refkv's plan of the H5J file `description` describes, from the HDF5 hierarchy's nodes.
+pub fn plan(description: &File, chunking: &Chunking) -> crate::error::Res<Plan> {
     let nodes = super::hdf5_nodes::nodes(description)?.nodes;
-    let h = &plan(description, &nodes, chunking);
-    let root = attributes(&nodes, "");
-    let channels = arr(&h["channels"]);
-    let (pad_right, pad_bottom) = (n(&h["pad"][0]), n(&h["pad"][1]));
+    Ok(plan_of(description, &nodes, chunking))
+}
+
+/// `plan`, of the HDF5 hierarchy's `nodes` of the file.
+pub fn plan_of(description: &File, nodes: &[J], chunking: &Chunking) -> Plan {
+    let group = attributes(nodes, crate::formats::h5j::GROUP);
+    let pad = crate::formats::h5j::pad(group);
+    let described = description.h5j.as_ref().map_or(&[][..], |h| h.channels.as_slice());
+    Plan {
+        root: attributes(nodes, "").clone(),
+        channels_attributes: group.clone(),
+        channels: channels(described, &pad, chunking),
+        pad: pad.ok(),
+    }
+}
+
+/// The output of the file refkv's plan `h` is of.
+pub fn project(ir: &Ir, h: &Plan, url: &str) -> crate::error::Res<Out> {
+    let root = &h.root;
+    let channels = &h.channels;
+    let (pad_right, pad_bottom) = h.pad.unwrap_or((0, 0));
     // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#51-the-root>)
     let listed: Vec<J> = channels
         .iter()
-        .map(|c| json!({"name": c["name"], "path": if c["reason"].is_null() { c["name"].clone() } else { J::Null }, "reason": c["reason"]}))
+        .map(|c| json!({"name": c.name, "path": if c.reason.is_none() { json!(c.name) } else { J::Null }, "reason": c.reason}))
         .collect();
-    let own = json!({"attributes": root.clone(), "channels_attributes": attributes(&nodes, crate::formats::h5j::GROUP).clone(), "channels": listed});
+    let own = json!({"attributes": root.clone(), "channels_attributes": h.channels_attributes.clone(), "channels": listed});
     let mut out = Out::new(url);
     out.json("zarr.json", &declared_group(Map::new(), "h5j", Some(url), Some(own)));
     let units: Map<String, J> = match root["unit"].as_str().and_then(length_unit) {
@@ -139,40 +165,48 @@ pub fn project(ir: &Ir, description: &J, url: &str, chunking: &Chunking) -> crat
     let scales = [json!(scale(&root["voxel_size"]))];
     let mut refs = Refs::new(ir, out);
     let mut summary = Vec::new();
-    for c in channels.iter().filter(|c| c["reason"].is_null()) {
-        let name = c["name"].as_str().ok_or_else(|| Error::internal("a channel has no name"))?;
-        let t = &c["track"];
-        let first = n(&t["first"]) as usize;
-        let count = n(&t["count"]) as usize;
-        let (w, hgt) = (n(&t["geometry"]["width"]), n(&t["geometry"]["height"]));
-        let data_type = t["geometry"]["data_type"].as_str().unwrap_or("uint8");
-        let bits = n(&t["bit_depth"]);
-        let limit = n(&c["chunk_frames"]).max(1);
-        let chunk = video_chunk(limit, w, hgt, if data_type == "uint16" { 2 } else { 1 });
+    for c in channels.iter().filter(|c| c.reason.is_none()) {
+        let name = c.name.as_str();
+        let p = c.presented.as_ref().ok_or_else(|| Error::internal("a channel presented has no track"))?;
+        let Coding::Video { format, width: w, height: hgt, data_type, chroma, setup, profile, level, bit_depth: bits, .. } = &p.coding else {
+            return Err(Error::internal("a channel presented is not video"));
+        };
+        let t = &p.track;
+        let first = t.elements.first.unwrap_or(0) as usize;
+        let count = t.samples;
+        let (w, hgt) = (*w, *hgt);
+        let limit = p.chunk_frames.max(1);
+        let chunk = video_chunk(limit, w, hgt, if *data_type == "uint16" { 2 } else { 1 });
         // the pictures in presentation order, a picture a slice, in the MP4 profile's chunks (§4.1
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#41-a-channel>, §8.4
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#84-chunks>)
-        let (cut, _) = video_chunks(ir, t, first, count, chunk)?;
+        let (cut, _) = video_chunks(ir, pts_of(t), sync_of(t), first, count, chunk)?;
         let lengths: Vec<u64> = cut.iter().map(|c| c.0).collect();
-        let sync = arr(&t["sync"]).len();
+        let sync = sync_of(t).len();
         // the image group, its source metadata (§5.2
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#52-a-channel>)
         let mut ome = image_ome(&AXES, &units, &scales, Some(&json!(name)), None)?;
-        let label = c["attributes"]["content_type"].as_str().unwrap_or(name);
-        let top = (1u64 << bits.min(16)) - 1;
+        let label = c.attributes["content_type"].as_str().unwrap_or(name);
+        let top = (1u64 << (*bits).min(16)) - 1;
         ome["omero"] = omero_json(vec![omero_channel(label, "FFFFFF", Some(&full_window(json!(0), json!(top))))]);
         let mut track = Map::new();
-        for k in ["id", "codec", "format", "timescale", "duration", "edits", "bit_depth", "profile", "level"] {
-            track.insert(k.into(), t[k].clone());
-        }
-        track.insert("width".into(), t["geometry"]["width"].clone());
-        track.insert("height".into(), t["geometry"]["height"].clone());
-        track.insert("chroma".into(), t["geometry"]["chroma"].clone());
+        track.insert("id".into(), json!(t.id));
+        track.insert("codec".into(), json!(codec_of(t)));
+        track.insert("format".into(), json!(format));
+        track.insert("timescale".into(), json!(t.timescale));
+        track.insert("duration".into(), json!(t.duration));
+        track.insert("edits".into(), J::Array(t.edits.clone()));
+        track.insert("bit_depth".into(), json!(bits));
+        track.insert("profile".into(), json!(profile));
+        track.insert("level".into(), json!(level));
+        track.insert("width".into(), json!(w));
+        track.insert("height".into(), json!(hgt));
+        track.insert("chroma".into(), json!(chroma));
         track.insert("frames".into(), json!(count));
         track.insert("sync_samples".into(), json!(sync));
         let own = json!({
-            "dataset": c["path"], "offset": c["offset"], "length": c["length"], "attributes": c["attributes"],
-            "brand": c["brand"], "movie_timescale": c["timescale"], "movie_duration": c["duration"],
+            "dataset": c.path, "offset": c.offset, "length": c.length, "attributes": c.attributes,
+            "brand": p.brand, "movie_timescale": p.timescale, "movie_duration": p.duration,
             "track": J::Object(track), "chunk_frames": chunk,
         });
         let mut a = Map::new();
@@ -180,7 +214,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, chunking: &Chunking) -> crat
         refs.out.json(&format!("{name}/zarr.json"), &group_doc(declare(a, "h5j", None, Some(own))));
         // the array: the padding is past its end, in each chunk
         let shape = [count as u64, hgt - pad_bottom, w - pad_right];
-        let codecs = stream_codec(t["format"].as_str().unwrap_or("hevc"), &t["setup"], Some("y"));
+        let codecs = stream_codec(format, Some(setup), Some("y"));
         let doc = rectilinear_array_json(&shape, data_type, &json!([grid_lengths(&lengths), hgt, w]), codecs, &AXES);
         refs.out.json(&format!("{name}/0/zarr.json"), &doc);
         let form = ir.form_id(first as u32).ok_or_else(|| Error::internal("a sample has no form"))?;
@@ -190,7 +224,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, chunking: &Chunking) -> crat
         summary.push(json!({"name": name, "path": format!("{name}/0"), "frames": count, "chunkFrames": chunk, "chunks": lengths.len()}));
     }
     let mut out = refs.out;
-    let skipped: Vec<J> = channels.iter().filter(|c| !c["reason"].is_null()).map(|c| json!({"name": c["name"], "reason": c["reason"]})).collect();
+    let skipped: Vec<J> = channels.iter().filter_map(|c| Some(json!({"name": c.name, "reason": c.reason.as_ref()?}))).collect();
     out.summary = json!({"channels": summary, "skipped": skipped});
     Ok(out)
 }

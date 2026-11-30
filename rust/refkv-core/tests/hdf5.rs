@@ -15,7 +15,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let data = std::fs::read(common::fixtures().join(concat!("hdf5/", $input))).unwrap();
-            let got = refkv_core::parse_bytes::<Hdf5>(&data).and_then(|(_, facts)| refkv_core::project::hdf5_nodes::nodes(&facts).map(|_| ()));
+            let got = refkv_core::parse_typed::<Hdf5>(&data).and_then(|p| refkv_core::project::hdf5_nodes::nodes(p.description.file()?).map(|_| ()));
             match got {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
@@ -183,7 +183,7 @@ fn an_imaris_file_is_found_to_be_ims() {
         }
     }
     assert_eq!(Parser::found(&p), Some("ims"));
-    let facts = p.finish().unwrap().description;
+    let facts = serde_json::to_value(p.finish().unwrap().description).unwrap();
     let (_, direct) = refkv_core::parse_bytes::<refkv_core::formats::ims::Ims>(&data).unwrap();
     assert_eq!(facts["levels"], direct["levels"]);
 }

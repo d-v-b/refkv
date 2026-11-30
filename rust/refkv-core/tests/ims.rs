@@ -5,6 +5,7 @@ mod common;
 
 use common::{fixtures, rebuilt};
 use refkv_core::ir::check;
+use refkv_core::formats::hdf5::description::Description;
 use refkv_core::formats::ims::Ims;
 
 // one test per rejected fixture, each the message its check gives
@@ -17,7 +18,7 @@ macro_rules! reject {
 include!(concat!(env!("OUT_DIR"), "/rejects_ims.rs"));
 
 /// Runs the IMS parser over bytes in memory, the walk's room in elements set to `room`.
-fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, serde_json::Value) {
+fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, Description) {
     let mut p = Ims::new(data.len() as u64);
     p.room = room;
     loop {
@@ -31,12 +32,13 @@ fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, serde_j
             refkv_core::run::step::Step::Done => break,
         }
     }
-    p.finish().unwrap().erase().into_json().unwrap()
+    let p = p.finish().unwrap();
+    (p.ir, Description::Ims(Box::new(p.description)))
 }
 
 #[test]
 fn past_the_walks_room_the_image_is_described_and_the_rest_is_gaps() {
-    let project = |ir: &refkv_core::ir::Ir, facts: &serde_json::Value| {
+    let project = |ir: &refkv_core::ir::Ir, facts: &Description| {
         let out = refkv_core::project::project(refkv_core::run::Format::Ims, ir, facts, "u", &Default::default(), None, &Default::default()).unwrap();
         out.refs.iter().map(|(k, p)| format!("{k}{p:?}")).collect::<Vec<_>>()
     };
@@ -172,6 +174,7 @@ fn every_accepted_fixtures_images_name_their_descriptions() {
             continue;
         }
         let (ir, facts) = ims_with_room(&std::fs::read(&p).unwrap(), None);
+        let facts = serde_json::to_value(&facts).unwrap();
         let s = &ir.stored;
         let mut keys = std::collections::HashSet::new();
         for im in facts["data"].as_array().unwrap() {
