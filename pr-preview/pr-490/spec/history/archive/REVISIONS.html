@@ -2566,6 +2566,53 @@ that spelling, and the prefix’s real path still binds the file read. refkv’s
 Python reader does this: <code class="docutils literal notranslate"><span class="pre">refkv.Policy</span></code> matches a <code class="docutils literal notranslate"><span class="pre">file:</span></code> prefix as given and
 in <code class="docutils literal notranslate"><span class="pre">refkv.uri.file_uri</span></code>’s spelling.</p>
 </section>
+<section id="revision-12-references-resolve-as-the-strict-rfc-3986-libraries-resolve-them">
+<h2>Revision 12: references resolve as the strict RFC 3986 libraries resolve them<a class="headerlink" href="#revision-12-references-resolve-as-the-strict-rfc-3986-libraries-resolve-them" title="Link to this heading">¶</a></h2>
+<p>Format version 0, specification revision 12. <strong>Status: provisional.</strong>
+<strong>Incompatible:</strong> a <code class="docutils literal notranslate"><span class="pre">url</span></code> source that names its object through a dot
+segment written with <code class="docutils literal notranslate"><span class="pre">%2E</span></code>, which was a resolution error, now reads the
+object the segment leads to, and a source resolved against a base URI that
+is not an absolute URI, which resolved, is now a resolution error. Every
+other result of a store valid under 11.9 is the same. Stores record
+revision 12.</p>
+<p><strong>What prompted it.</strong> refkv’s three hosts each carried their own copy of
+RFC 3986’s grammar and §5.2 resolution (Python and JavaScript regular
+expressions, and Rust), and none was a library’s. A comparison of the Rust
+copy with the maintained crates <code class="docutils literal notranslate"><span class="pre">iri-string</span></code> and <code class="docutils literal notranslate"><span class="pre">fluent-uri</span></code>, over 550,460
+pairs of base and reference
+(<a class="reference external" href="https://github.com/d-v-b/refkv/pull/476">#476</a>), found that they agreed
+everywhere except where refkv’s text or its copies were wrong:</p>
+<ul class="simple">
+<li><p><strong>IP literals.</strong> The copies accepted any unreserved or sub-delim
+characters between <code class="docutils literal notranslate"><span class="pre">[</span></code> and <code class="docutils literal notranslate"><span class="pre">]</span></code> (<code class="docutils literal notranslate"><span class="pre">//[hello]</span></code>, <code class="docutils literal notranslate"><span class="pre">//[1::2::3]</span></code>), though
+<a class="reference internal" href="../../refkv.html#source-table"><span class="std std-ref">§5</span></a> already required RFC 3986’s grammar,
+whose IP literal is an IPv6 address or an IPvFuture. The libraries were
+right; no text changes for this.</p></li>
+<li><p><strong>Encoded dot segments.</strong> RFC 3986 §5.2.4 removes <code class="docutils literal notranslate"><span class="pre">.</span></code> and <code class="docutils literal notranslate"><span class="pre">..</span></code> as written;
+<code class="docutils literal notranslate"><span class="pre">%2E</span></code> is the same character (§2.3), and the libraries, like the WHATWG URL
+Standard, remove <code class="docutils literal notranslate"><span class="pre">%2E%2E</span></code> as <code class="docutils literal notranslate"><span class="pre">..</span></code>. A browser’s <code class="docutils literal notranslate"><span class="pre">fetch</span></code> does so in any
+case, so a browser reader could not keep the encoded segment that the
+text kept.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">//</span></code> with no authority.</strong> §5.2’s algorithm turns <code class="docutils literal notranslate"><span class="pre">foo:/</span></code> and <code class="docutils literal notranslate"><span class="pre">.//b</span></code> into
+<code class="docutils literal notranslate"><span class="pre">foo://b</span></code>, which parses back with <code class="docutils literal notranslate"><span class="pre">b</span></code> as its host. The libraries and the
+WHATWG URL Standard write <code class="docutils literal notranslate"><span class="pre">foo:/.//b</span></code>.</p></li>
+<li><p><strong>The base URI.</strong> RFC 3986 §5.1 requires an absolute URI; refkv resolved
+against any string.</p></li>
+</ul>
+<p><strong>The change.</strong> <a class="reference internal" href="../../refkv.html#source-table"><span class="std std-ref">§5</span></a> states the two rules
+that close the gaps (encoded dot segments, and <code class="docutils literal notranslate"><span class="pre">/.</span></code> before <code class="docutils literal notranslate"><span class="pre">//</span></code>), requires
+the base URI to be an absolute URI without its fragment, and says why the
+<code class="docutils literal notranslate"><span class="pre">file:</span></code> rule against encoded dot segments remains (a store’s own location,
+which nothing resolves). <a class="reference internal" href="../../refkv.html#reading-over-http"><span class="std std-ref">§5.2</span></a>
+resolves a redirect’s <code class="docutils literal notranslate"><span class="pre">Location</span></code> as a <code class="docutils literal notranslate"><span class="pre">url</span></code> source.
+<a class="reference internal" href="../../refkv.html#versioning"><span class="std std-ref">§1.3</span></a> announces the incompatible change.
+refkv’s hosts take validation and resolution from <code class="docutils literal notranslate"><span class="pre">iri-string</span></code>, through the
+Rust core: the CLI directly, Python through the core’s host rules, and the
+browser code through refkv-uri’s own wasm32 module.</p>
+<p><strong>Conformance.</strong> The suite tests revision 12: cases 25 (<code class="docutils literal notranslate"><span class="pre">data/%2E%2E/data/blob.bin</span></code>)
+and 26 (<code class="docutils literal notranslate"><span class="pre">data/%2e/blob.bin</span></code>) of the read description now read
+<code class="docutils literal notranslate"><span class="pre">data/blob.bin</span></code>, where they were errors.</p>
+</section>
 </section>
 
         </article>
@@ -2643,6 +2690,7 @@ in <code class="docutils literal notranslate"><span class="pre">refkv.uri.file_u
 <li><a class="reference internal" href="#revision-11-7-a-store-reads-no-local-file-unless-the-application-allows-it">Revision 11.7: a store reads no local file unless the application allows it</a></li>
 <li><a class="reference internal" href="#revision-11-8-the-schema-split-by-part-editorial">Revision 11.8: the schema split by part (editorial)</a></li>
 <li><a class="reference internal" href="#revision-11-9-a-file-prefix-in-another-spelling">Revision 11.9: a <code class="docutils literal notranslate"><span class="pre">file:</span></code> prefix in another spelling</a></li>
+<li><a class="reference internal" href="#revision-12-references-resolve-as-the-strict-rfc-3986-libraries-resolve-them">Revision 12: references resolve as the strict RFC 3986 libraries resolve them</a></li>
 </ul>
 </li>
 </ul>

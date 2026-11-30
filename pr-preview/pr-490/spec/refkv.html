@@ -508,7 +508,7 @@
         <article role="main" id="furo-main-content">
           <section id="refkv-a-reference-value-type-for-key-value-stores">
 <h1>refkv: a reference value type for key-value stores<a class="headerlink" href="#refkv-a-reference-value-type-for-key-value-stores" title="Link to this heading">¶</a></h1>
-<p>Format version: 0 (<strong>provisional</strong>) · Specification revision: 11.9</p>
+<p>Format version: 0 (<strong>provisional</strong>) · Specification revision: 12</p>
 <section id="introduction">
 <span id="1-introduction"></span><h2>1. Introduction<a class="headerlink" href="#introduction" title="Link to this heading">¶</a></h2>
 <p>refkv (“reference key value”) is a reference value type for key-value
@@ -674,6 +674,13 @@ to outside review: the ZIP64 end records are present in every archive
 them is no longer valid. It also allowed entries of 4 GiB or more
 (<a class="reference internal" href="bindings/vzip.html#structure"><span class="std std-ref">§10.1</span></a> rule 7), which changes nothing for an archive that
 was valid before.</p>
+<p>Revision 12 made an <strong>incompatible</strong> change to how a <code class="docutils literal notranslate"><span class="pre">url</span></code> source resolves
+(<a class="reference internal" href="#source-table">§5</a>): a dot segment written with <code class="docutils literal notranslate"><span class="pre">%2E</span></code> (<code class="docutils literal notranslate"><span class="pre">%2E%2E</span></code>, <code class="docutils literal notranslate"><span class="pre">.%2e</span></code>)
+is removed as the plain one is, a path that would start with <code class="docutils literal notranslate"><span class="pre">//</span></code> with no
+authority is written with <code class="docutils literal notranslate"><span class="pre">/.</span></code> before it, the base URI must be an absolute URI,
+and an IP literal must be an IPv6 address or an IPvFuture. A source that
+named a file through an encoded dot segment, which was an error, now reads
+the file the segment leads to.</p>
 <p><strong>Feedback</strong> — ambiguities, implementation reports, test cases, objections —
 is welcome as issues or pull requests on the specification’s repository. A
 report is most useful when it names the section, the input, and the
@@ -1085,7 +1092,23 @@ characters as their UTF-8 bytes). For example, a file named <code class="docutil
 referenced as <code class="docutils literal notranslate"><span class="pre">a%20b.bin</span></code>, and <code class="docutils literal notranslate"><span class="pre">é.bin</span></code> as <code class="docutils literal notranslate"><span class="pre">%C3%A9.bin</span></code>.</p></li>
 <li><p>It is resolved against the store’s <strong>base URI</strong> using the strict
 algorithm of RFC 3986 §5.2.2: a reference with a scheme is used as it
-is, even if the scheme matches the base’s.</p></li>
+is, even if the scheme matches the base’s. Two rules close gaps in that
+algorithm, as the WHATWG URL Standard and the strict RFC 3986 libraries
+do:</p>
+<ul class="simple">
+<li><p><strong>Dot segments</strong> are removed (RFC 3986 §5.2.4) whether their <code class="docutils literal notranslate"><span class="pre">.</span></code> is
+written as itself or as <code class="docutils literal notranslate"><span class="pre">%2E</span></code> or <code class="docutils literal notranslate"><span class="pre">%2e</span></code>, which RFC 3986 §2.3 makes the
+same character: <code class="docutils literal notranslate"><span class="pre">a/%2E%2E/b</span></code> resolves as <code class="docutils literal notranslate"><span class="pre">a/../b</span></code> does, to <code class="docutils literal notranslate"><span class="pre">b</span></code>. A
+segment that only contains <code class="docutils literal notranslate"><span class="pre">%2E</span></code>, such as <code class="docutils literal notranslate"><span class="pre">a%2Eb</span></code>, is not a dot
+segment and is kept as it is written.</p></li>
+<li><p><strong>A path that would start with <code class="docutils literal notranslate"><span class="pre">//</span></code></strong> when the result has no
+authority is written with <code class="docutils literal notranslate"><span class="pre">/.</span></code> before it, since <code class="docutils literal notranslate"><span class="pre">//</span></code> would begin an
+authority: <code class="docutils literal notranslate"><span class="pre">.//b</span></code> against <code class="docutils literal notranslate"><span class="pre">foo:/</span></code> resolves to <code class="docutils literal notranslate"><span class="pre">foo:/.//b</span></code>, not
+<code class="docutils literal notranslate"><span class="pre">foo://b</span></code>.</p></li>
+</ul>
+<p>Nothing else in the reference is changed: not the case of its scheme
+or host, nor its percent-encoding, port, query or fragment.</p>
+</li>
 <li><p>When a store is opened from a local path, its base URI is built in
 two steps:</p>
 <ul class="simple">
@@ -1102,7 +1125,9 @@ and two uppercase hex digits. For example, <code class="docutils literal notrans
 so <code class="docutils literal notranslate"><span class="pre">/../a</span></code> becomes <code class="docutils literal notranslate"><span class="pre">/a</span></code>.</p></li>
 </ul>
 </li>
-<li><p>When opened from a URL, the base URI is that URL.</p></li>
+<li><p>When opened from a URL, the base URI is that URL, without its
+fragment (RFC 3986 §5.1). It MUST be an absolute URI (RFC 3986 §4.3);
+if it is not, resolving any reference against it is a resolution error.</p></li>
 <li><p>A <code class="docutils literal notranslate"><span class="pre">file:</span></code> URI maps to a local path as follows:</p>
 <ul class="simple">
 <li><p>the scheme and the host <code class="docutils literal notranslate"><span class="pre">localhost</span></code> are case-insensitive;</p></li>
@@ -1117,9 +1142,11 @@ which the application must allow;</p></li>
 a decoded <code class="docutils literal notranslate"><span class="pre">%2F</span></code> or a NUL byte. The bytes are used as the local path
 as they are; they need not be UTF-8;</p></li>
 <li><p>after decoding, no path segment may be <code class="docutils literal notranslate"><span class="pre">.</span></code> or <code class="docutils literal notranslate"><span class="pre">..</span></code>. Resolution has
-already removed literal dot segments, so this only rejects encoded ones
-such as <code class="docutils literal notranslate"><span class="pre">%2E%2E</span></code>, which would otherwise escape the directory after
-decoding.</p></li>
+already removed dot segments, encoded ones too, so this only rejects
+one in a base URI given as it is (a store opened from
+<code class="docutils literal notranslate"><span class="pre">file:///d/%2E%2E/x.vzip</span></code>), which would otherwise escape the directory
+after decoding, and the <code class="docutils literal notranslate"><span class="pre">/.</span></code> that resolution writes before a path
+starting with <code class="docutils literal notranslate"><span class="pre">//</span></code> (<code class="docutils literal notranslate"><span class="pre">file:/a/..//x</span></code> resolves to <code class="docutils literal notranslate"><span class="pre">file:/.//x</span></code>).</p></li>
 </ul>
 <p>This mapping is for POSIX paths. On Windows, where a path has a drive
 letter or a UNC server and share and <code class="docutils literal notranslate"><span class="pre">\</span></code> separates its segments, the
@@ -1155,8 +1182,9 @@ systems such a URI has no mapping and is always a resolution error.</p></li>
 </ul>
 <p>Readers MUST support <code class="docutils literal notranslate"><span class="pre">file:</span></code>, SHOULD support <code class="docutils literal notranslate"><span class="pre">http:</span></code> and <code class="docutils literal notranslate"><span class="pre">https:</span></code> (byte
 ranges via HTTP Range requests), and MAY support other schemes. It is a
-resolution error if the reference is not a valid URI reference, uses an
-unsupported scheme, or violates the <code class="docutils literal notranslate"><span class="pre">file:</span></code> rules, if the reader’s policy
+resolution error if the reference is not a valid URI reference, if the
+base URI is not an absolute URI, if the reference uses an unsupported
+scheme or violates the <code class="docutils literal notranslate"><span class="pre">file:</span></code> rules, if the reader’s policy
 refuses the URL (<a class="reference internal" href="#reader-policy">§6.7</a>), or if the object cannot be
 read (<a class="reference internal" href="#reading-over-http">§5.2</a> for HTTP). Readers check URL syntax
 only when they resolve a range of the source, not at open; writers check
@@ -1364,8 +1392,8 @@ representation, and readers MUST accept it.</p></li>
 <li><p>statuses 301, 302, 303, 307 and 308. A reader follows at most 5
 redirects, so it makes at most 6 requests for one range; a redirect
 received in reply to the 6th request is a resolution error;</p></li>
-<li><p>the <code class="docutils literal notranslate"><span class="pre">Location</span></code> header is resolved against the URL that was requested
-(RFC 3986 §5.2.2); a redirect without a <code class="docutils literal notranslate"><span class="pre">Location</span></code> header, or with one
+<li><p>the <code class="docutils literal notranslate"><span class="pre">Location</span></code> header is resolved against the URL that was requested,
+as a <code class="docutils literal notranslate"><span class="pre">url</span></code> source is (<a class="reference internal" href="#source-table">§5</a>); a redirect without a <code class="docutils literal notranslate"><span class="pre">Location</span></code> header, or with one
 that is not a valid URI reference, is a resolution error;</p></li>
 <li><p>only to <code class="docutils literal notranslate"><span class="pre">http:</span></code> or <code class="docutils literal notranslate"><span class="pre">https:</span></code>; a redirect to any other scheme is a
 resolution error;</p></li>
