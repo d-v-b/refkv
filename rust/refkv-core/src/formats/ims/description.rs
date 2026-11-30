@@ -1,0 +1,90 @@
+//! The IMS profile's description of a file (spec/zarrify/ims.md §7.10
+//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>): what the
+//! layout read of the image, which refkv's plan and projection read (`project.rs`). Its JSON, a
+//! host's `description()`, is its `Serialize`'s. A run holds it as the HDF5 parser's description
+//! (`crate::formats::hdf5::description::Description::Ims`), whichever parser read the file.
+
+use serde::Serialize;
+
+/// The description: each resolution level, the Data datasets' datatype, the time points and
+/// channels, the metadata groups' attributes, each Data dataset, and the objects walked.
+#[derive(Clone, Debug, Serialize)]
+pub struct Description {
+    pub levels: Vec<Level>,
+    /// the Data datasets' datatype; None when there is none
+    pub datatype: Option<Datatype>,
+    pub times: u64,
+    pub channels: u64,
+    pub info: Info,
+    pub data: Vec<Data>,
+    pub objects: usize,
+}
+
+/// A description of its own too: `Ims::finish` gives it, which the IMS parser's `Parser` impl wraps.
+impl crate::parsed::Description for Description {}
+
+/// A resolution level's image size (z, y, x), chunk shape and filters.
+#[derive(Clone, Debug, Serialize)]
+pub struct Level {
+    pub image_size: [u64; 3],
+    pub chunk: [u64; 3],
+    pub filters: Vec<u64>,
+}
+
+/// A Data dataset's datatype: its class, size, sign and byte order.
+#[derive(Clone, Debug, Serialize)]
+pub struct Datatype {
+    pub class: u8,
+    pub size: u64,
+    pub signed: bool,
+    pub byte_order: &'static str,
+}
+
+/// The metadata groups' attributes the plan reads, as text, or as the numbers they write.
+#[derive(Clone, Debug, Serialize)]
+pub struct Info {
+    pub image: Image,
+    pub channels: Vec<Channel>,
+    /// the first and last time points, of more than one
+    pub time_points: Option<TimePoints>,
+}
+
+/// `DataSetInfo/Image`'s extents, unit and name.
+#[derive(Clone, Debug, Serialize)]
+pub struct Image {
+    pub ext_min: [Option<f64>; 3],
+    pub ext_max: [Option<f64>; 3],
+    pub unit: Option<String>,
+    pub name: Option<String>,
+}
+
+/// `DataSetInfo/Channel <c>`'s name, colors and color range.
+#[derive(Clone, Debug, Serialize)]
+pub struct Channel {
+    pub name: Option<String>,
+    pub color: Option<Vec<f64>>,
+    pub color_mode: Option<String>,
+    pub color_table_length: Option<String>,
+    /// the color table, as text, when the color is not decided without it
+    pub color_table: Option<String>,
+    pub color_range: Option<Vec<f64>>,
+}
+
+/// `DataSetInfo/TimeInfo`'s first and last time points.
+#[derive(Clone, Debug, Serialize)]
+pub struct TimePoints {
+    pub first: Option<String>,
+    pub last: Option<String>,
+}
+
+/// A Data dataset: its level, time point and channel, the struct of its chunks (None when it has
+/// none allocated), its chunk grid, and its object's struct.
+#[derive(Clone, Debug, Serialize)]
+pub struct Data {
+    pub level: usize,
+    pub time: usize,
+    pub channel: usize,
+    pub chunks: Option<u32>,
+    pub grid: [u64; 3],
+    pub object: Option<u32>,
+}

@@ -32,6 +32,9 @@ use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc as Rc;
 
+pub mod description;
+use description::{Channel, Data, Datatype, Description, Image as ImageInfo, Info, Level as LevelInfo, TimePoints};
+
 pub(crate) const WS: &[char] = &[' ', '\t', '\r', '\n'];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -61,8 +64,8 @@ pub struct Ims {
     rounds: u64,
     requests: u64,
     requested: u64,
-    /// the layout's outcome
-    facts: Option<J>,
+    /// the layout's outcome: the description but for the Data datasets and the objects walked
+    facts: Option<Description>,
     image_sets: Vec<Image>,
     /// the objects the layout reads (they are walked first, whatever the budget)
     core: BTreeSet<u64>,
@@ -328,11 +331,8 @@ impl Ims {
     /// A Data dataset's datatype, as the description gives it (spec/zarrify/ims.md §7.10
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>): its
     /// class, size, sign and byte order.
-    fn datatype_description(dt: &hdf5::Datatype) -> J {
-        json!({
-            "class": dt.cls, "size": dt.size, "signed": dt.cls == 0 && dt.bits & 8 != 0,
-            "byte_order": if dt.bits & 1 != 0 { "big" } else { "little" },
-        })
+    fn datatype_description(dt: &hdf5::Datatype) -> Datatype {
+        Datatype { class: dt.cls, size: dt.size, signed: dt.cls == 0 && dt.bits & 8 != 0, byte_order: if dt.bits & 1 != 0 { "big" } else { "little" } }
     }
 
     /// Checks a Data dataset's datatype (spec/zarrify/ims.md §2.2
@@ -408,21 +408,24 @@ impl Ims {
         let z0 = level_info[0].0[0];
         let most = level_info.iter().map(|i| i.0[0]).max().unwrap_or(1);
         self.check("z_levels", rules::env([("z0", num(z0 as f64)), ("most", num(most as f64))]))?;
-        let image = &info["image"];
+        let image = &info.image;
         for i in 0..3 {
-            if let (Some(lo), Some(hi)) = (image["ext_min"][i].as_f64(), image["ext_max"][i].as_f64()) {
+            // as the description's JSON gives them: a number that is not finite is none
+            if let (Some(lo), Some(hi)) = (image.ext_min[i].filter(|x| x.is_finite()), image.ext_max[i].filter(|x| x.is_finite())) {
                 self.check("extent", rules::env([("i", num(i as f64)), ("finite", flag((hi - lo).is_finite()))]))?;
             }
         }
         // the description (spec/zarrify/ims.md §7.10
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>)
-        let facts = json!({
-            "levels": level_info.iter().map(|(sizes, chunk, filters)| json!({"image_size": sizes, "chunk": chunk, "filters": filters})).collect::<Vec<_>>(),
-            "datatype": datatype,
-            "times": times,
-            "channels": channels,
-            "info": info,
-        });
+        let facts = Description {
+            levels: level_info.iter().map(|(sizes, chunk, filters)| LevelInfo { image_size: *sizes, chunk: *chunk, filters: filters.clone() }).collect(),
+            datatype,
+            times,
+            channels,
+            info,
+            data: Vec::new(),
+            objects: 0,
+        };
         self.image_sets = chunk_list;
         self.images = level_info.len() as u64 * times * channels;
         self.facts = Some(facts);
@@ -432,9 +435,9 @@ impl Ims {
     /// Levels' (sizes, chunk, filters), the data type, and each dataset's chunks.
     #[allow(clippy::type_complexity)]
     fn datasets(&mut self, dataset: &Links, level0: &Rc<Links>, first_time: &Rc<Links>, levels: u64, times: u64, channels: u64)
-                -> R<(Vec<Level>, Vec<Image>, J)> {
+                -> R<(Vec<Level>, Vec<Image>, Option<Datatype>)> {
         let mut acc = Acc::default();
-        let mut datatype: Option<J> = None;
+        let mut datatype: Option<Datatype> = None;
         let mut level_info = Vec::new();
         let mut chunk_list = Vec::new();
         'levels: for r in 0..levels as usize {
@@ -474,8 +477,8 @@ impl Ims {
                                 None
                             };
                             // one byte has no byte order
-                            let same_type = datatype.as_ref().is_none_or(|d| d["class"] == dt["class"] && d["size"] == dt["size"]
-                                && d["signed"] == dt["signed"] && (dt["size"] == 1 || d["byte_order"] == dt["byte_order"]));
+                            let same_type = datatype.as_ref().is_none_or(|d| d.class == dt.class && d.size == dt.size
+                                && d.signed == dt.signed && (dt.size == 1 || d.byte_order == dt.byte_order));
                             let same_level = info.is_none() || info == this;
                             let filters = V::List(ds.filters.iter().map(|&f| V::Num(f as f64)).collect());
                             let pipeline = pipeline_ok(&ds.filters);
@@ -516,7 +519,7 @@ impl Ims {
             level_info.push(info.unwrap_or(([1, 1, 1], [1, 1, 1], Vec::new())));
         }
         acc.done()?;
-        Ok((level_info, chunk_list, datatype.unwrap_or(J::Null)))
+        Ok((level_info, chunk_list, datatype))
     }
 
     /// A channel group's image size and Data dataset (spec/zarrify/ims.md §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#22-the-imaris-layout>).
@@ -540,7 +543,7 @@ impl Ims {
     }
 
     /// The metadata groups' attributes (spec/zarrify/ims.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#3-metadata>), and the channels' colors.
-    fn metadata(&mut self, root: &Links, times: u64, channels: u64) -> R<J> {
+    fn metadata(&mut self, root: &Links, times: u64, channels: u64) -> R<Info> {
         let meta = if root.has("DataSetInfo") {
             let (_, l) = self.opened(root, "DataSetInfo")?;
             Some(l)
@@ -573,29 +576,29 @@ impl Ims {
         }
         let unit = self.attr_text(im, "Unit")?;
         let name = self.attr_text(im, "Name")?;
-        let image_info = json!({"ext_min": ext_min, "ext_max": ext_max, "unit": unit, "name": name});
+        let image_info = ImageInfo { ext_min, ext_max, unit, name };
         let mut channel_info = Vec::new();
         let mut acc = Acc::default();
         for g in groups {
             let (attrs, links) = g.unwrap();
             let a = attrs.as_deref();
-            let mut read = json!({"name": self.attr_text(a, "Name")?});
+            let mut read = Channel { name: self.attr_text(a, "Name")?, color: None, color_mode: None, color_table_length: None, color_table: None, color_range: None };
             // the color table is read only where the base color does not decide the color first
             acc.take(self.channel_color(a, links.as_deref(), &mut read));
             if acc.stopped() {
                 break;
             }
-            read["color_range"] = json!(decimals(self.attr_text(a, "ColorRange")?.as_deref(), 2));
+            read.color_range = decimals(self.attr_text(a, "ColorRange")?.as_deref(), 2);
             channel_info.push(read);
         }
         acc.done()?;
         let (time_attrs, _) = time.unwrap();
-        let mut time_points = J::Null;
+        let mut time_points = None;
         if times > 1 {
             let ta = time_attrs.as_deref();
-            time_points = json!({"first": self.attr_text(ta, "TimePoint1")?, "last": self.attr_text(ta, &format!("TimePoint{times}"))?});
+            time_points = Some(TimePoints { first: self.attr_text(ta, "TimePoint1")?, last: self.attr_text(ta, &format!("TimePoint{times}"))? });
         }
-        Ok(json!({"image": image_info, "channels": channel_info, "time_points": time_points}))
+        Ok(Info { image: image_info, channels: channel_info, time_points })
     }
 
     /// A group's attributes and links, or none if it is missing.
@@ -613,15 +616,15 @@ impl Ims {
     /// A channel's omero color (spec/zarrify/ims.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>).
     /// What it read goes in `read`: `color`, `color_mode`, `color_table_length` and
     /// `color_table` (null when the color is decided without it).
-    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, read: &mut J) -> R<String> {
+    fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, read: &mut Channel) -> R<String> {
         let color = decimals(self.attr_text(attrs, "Color")?.as_deref(), 3);
         let base = unit_rgb(color.as_deref());
         let mode = self.optional_text(attrs, "ColorMode")?;
         let length_text = self.optional_text(attrs, "ColorTableLength")?;
-        read["color"] = json!(color);
-        read["color_mode"] = json!(mode);
-        read["color_table_length"] = json!(length_text);
-        read["color_table"] = J::Null;
+        read.color = color.clone();
+        read.color_mode = mode.clone();
+        read.color_table_length = length_text.clone();
+        read.color_table = None;
         let table_first = mode.as_deref().is_some_and(|m| m.trim_matches(WS) == "TableColor");
         if base.is_some() && !table_first {
             return Ok(base.unwrap());
@@ -630,7 +633,7 @@ impl Ims {
         let table = match length {
             Some(l) => {
                 let t = self.color_table(attrs, links)?;
-                read["color_table"] = json!(t);
+                read.color_table = t.clone();
                 decimals(t.as_deref(), 3 * l)
             }
             None => None,
@@ -737,7 +740,7 @@ impl Ims {
 
     // ---- the IR
 
-    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -809,20 +812,20 @@ impl Ims {
         let mut data = Vec::new();
         for im in &self.image_sets {
             let el = match e.chunks_of.get(&im.at) {
-                Some(&x) => json!(x),
+                Some(&x) => Some(x),
                 None if im.allocated => return Err(Error::internal(format!("the chunks of the dataset at {} are not described", im.at))),
-                None => J::Null,
+                None => None,
             };
-            data.push(json!({"level": im.r, "time": im.t, "channel": im.c, "chunks": el, "grid": im.grid, "object": struct_of.get(&im.at)}));
+            data.push(Data { level: im.r, time: im.t, channel: im.c, chunks: el, grid: im.grid, object: struct_of.get(&im.at).copied() });
         }
         let crate::formats::hdf5::walk::Emit { mut ir, rec, data_of, .. } = e;
         ir.sort_values();
         check::finish(&mut ir)?;
         let em = crate::formats::hdf5::stored::Emitted { order: &order, structs: &structs, rec: &rec, data_of: &data_of };
         crate::formats::hdf5::stored::describe(&mut ir, &mut self.h, &em, &self.visited, &HashMap::new(), None, &[])?;
-        let mut facts = self.facts.take().unwrap_or(J::Null);
-        facts["data"] = J::Array(data);
-        facts["objects"] = json!(order.len());
+        let mut facts = self.facts.take().ok_or_else(|| Error::internal("the parse is not done"))?;
+        facts.data = data;
+        facts.objects = order.len();
         let stats = crate::parsed::ParseStats::all(self.requests, self.requested, self.rounds);
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
@@ -830,16 +833,33 @@ impl Ims {
 
 
 
-crate::parser!(Ims);
+/// The IMS parser's description is the HDF5 parser's (`crate::formats::hdf5::description::Description::Ims`):
+/// a run of the HDF5 profile hands an Imaris file to the IMS profile, which takes the one type.
+impl crate::Parser for Ims {
+    type Description = crate::formats::hdf5::description::Description;
+    fn new(size: u64) -> Self {
+        Ims::new(size)
+    }
+    fn step(&mut self) -> crate::error::Res<Step> {
+        Ims::step(self)
+    }
+    fn feed(&mut self, offset: u64, data: Vec<u8>) {
+        Ims::feed(self, offset, data)
+    }
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Self::Description>> {
+        let crate::parsed::Parsed { ir, description, stats } = Ims::finish(self)?;
+        Ok(crate::parsed::Parsed { ir, description: crate::formats::hdf5::description::Description::Ims(Box::new(description)), stats })
+    }
+}
 
 /// The IMS profile's file run (spec/zarrify/ims.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = crate::formats::hdf5::description::Description;
+    type Plan = crate::project::ims::Plan;
+    fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(crate::project::ims::plan(description.ims()?))
     }
     /// The HDF5 signature.
     fn detect(&self, head: &[u8]) -> bool {
@@ -848,8 +868,9 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Ims>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::ims::project(ir, description, url)
+    fn project(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::ims::project_planned(ir, description.ims()?, plan, url)
     }
 }
 

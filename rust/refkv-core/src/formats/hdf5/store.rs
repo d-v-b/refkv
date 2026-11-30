@@ -12,7 +12,8 @@ use crate::run::beside::Tree;
 use crate::ir::{Ir, Res};
 use crate::run::step::Step;
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{json, Map, Value as J};
+use super::description::{Description, Store};
+use serde_json::{json, Value as J};
 use std::collections::HashMap;
 
 #[derive(PartialEq)]
@@ -87,13 +88,14 @@ impl Hdf5Store {
 
 /// A file's description with its storage elements as `map` numbers them in the store IR, and each
 /// dataset's object `object`.
-fn placed(description: &mut J, map: &[u32], object: u32) {
-    for o in description["objects"].as_array_mut().into_iter().flatten() {
-        let Some(storage) = o.get_mut("storage") else { continue };
-        if let Some(e) = storage["element"].as_u64() {
-            storage["element"] = json!(map[e as usize]);
+fn placed(description: &mut Description, map: &[u32], object: u32) {
+    let Description::Hdf5(file) = description else { return };
+    for o in file.objects.iter_mut() {
+        let Some(Ok(d)) = o.dataset.as_mut() else { continue };
+        if let Some(e) = d.storage.element {
+            d.storage.element = Some(map[e as usize]);
         }
-        storage["object"] = json!(object);
+        d.storage.object = Some(object);
     }
 }
 
@@ -162,7 +164,7 @@ impl StoreParser for Hdf5Store {
         ir.describe_in_place(elems[0])?;
         let map = ir.graft(&named_ir, elems[0])?;
         placed(&mut facts, &map, elems[0]);
-        let mut files: HashMap<String, J> = HashMap::new();
+        let mut files: HashMap<String, Description> = HashMap::new();
         files.insert(keys[0].0.clone(), facts);
         for f in followers {
             let Some(parser) = f.parser.filter(|p| !p.is_ims()) else { continue };
@@ -175,11 +177,7 @@ impl StoreParser for Hdf5Store {
         // the projection presents the named file's hierarchy with what its links name
         // (`crate::project::hdf5::project_store`); each file's parse's counts are its own (the
         // named file's rounds reach the summary through `StoreParser::counts`)
-        let mut out = Map::new();
-        out.insert("named_key".into(), json!(keys[0].0));
-        out.insert("siblings".into(), json!(keys[1..].iter().map(|k| &k.0).collect::<Vec<_>>()));
-        out.insert("files".into(), J::Object(files.into_iter().collect()));
-        let description = J::Object(out);
+        let description = Store { named_key: keys[0].0.clone(), siblings: keys[1..].iter().map(|k| k.0.clone()).collect(), files };
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
         Ok((ir, Box::new(description)))

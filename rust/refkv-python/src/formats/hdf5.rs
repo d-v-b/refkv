@@ -26,7 +26,7 @@ impl PyHdf5 {
     #[allow(clippy::type_complexity)]
     fn hierarchy<'py>(&self, py: Python<'py>) -> PyResult<(String, Bound<'py, PyAny>, Vec<(String, u64, u64, u64)>)> {
         let (nodes, out, copies) = py
-            .detach(|| refkv_core::project::hdf5::hierarchy(&self.ir, self.description.get()?, self.store, &self.chunking))
+            .detach(|| refkv_core::project::hdf5::hierarchy(&self.ir, &*self.description, self.store, &self.chunking))
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?, copies))
     }
