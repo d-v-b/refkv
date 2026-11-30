@@ -283,7 +283,6 @@ for (const [label, u] of [
   ["file port", "file://localhost:1/x"],
   ["file query", "/x?"],
   ["encoded slash", "a%2Fb"],
-  ["encoded dot-dot", "%2E%2E/x"],
   ["NUL", "a%00b"],
   ["relative file path", "file:x"],
 ]) {
@@ -292,13 +291,18 @@ for (const [label, u] of [
     assert.equal(await errClass(() => a.get("s", WHOLE)), "resolution");
   });
 }
-test("file: URL forms that are accepted (absolute, LOCALHOST, fragment, #-only)", async () => {
+test("file: URL forms that are accepted (absolute, LOCALHOST, fragment, #-only, encoded dot segments)", async () => {
   const sub = fs.mkdtempSync(path.join(dir, "f-"));
   fs.writeFileSync(path.join(sub, "d a.bin"), "0123456789");
   const abs = "file://LOCALHOST" + encodeURI(path.join(sub, "d a.bin")) + "#frag";
   const arch = rawZip({
-    entries: [ref1("a", R(0, 2, 3)), ref1("b", R(1, 1, 2)), ref1("c", R(2, 0, 4)), ref1("d", R(3, 0, 1))],
-    sources: [url(abs), url("./x/../d%20a.bin"), url("#self"), url("file:" + encodeURI(path.join(sub, "d a.bin")))],
+    entries: [
+      ref1("a", R(0, 2, 3)), ref1("b", R(1, 1, 2)), ref1("c", R(2, 0, 4)), ref1("d", R(3, 0, 1)), ref1("e", R(4, 1, 2)),
+    ],
+    sources: [
+      url(abs), url("./x/../d%20a.bin"), url("#self"), url("file:" + encodeURI(path.join(sub, "d a.bin"))),
+      url("x/%2E%2E/y/.%2e/%2e/d%20a.bin"),
+    ],
   });
   const p = path.join(sub, "arch.vzip");
   fs.writeFileSync(p, arch);
@@ -307,6 +311,7 @@ test("file: URL forms that are accepted (absolute, LOCALHOST, fragment, #-only)"
   assert.deepEqual(await a.get("b", WHOLE), Buffer.from("12"));
   assert.deepEqual(await a.get("c", WHOLE), arch.subarray(0, 4));
   assert.deepEqual(await a.get("d", WHOLE), Buffer.from("0"));
+  assert.deepEqual(await a.get("e", WHOLE), Buffer.from("12")); // encoded dot segments are removed (revision 12)
 });
 test("file pins: size, modified_not_after pass and fail; etag cannot be checked", async () => {
   const sub = fs.mkdtempSync(path.join(dir, "p-"));

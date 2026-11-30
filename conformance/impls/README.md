@@ -2,7 +2,7 @@
 
 Each directory holds a reader, writer and harness CLI that an agent built from
 [the archive spec of revision 7](../../spec/history/archive/SPEC.r7.md) (format version 0; the current
-spec, revision 11, is [spec/refkv.md](../../spec/refkv.md) and
+spec, revision 12, is [spec/refkv.md](../../spec/refkv.md) and
 [spec/bindings/vzip.md](../../spec/bindings/vzip.md)) and
 [HARNESS.md](../vzip/HARNESS.md) alone. The agents had no access to the
 reference implementation, the test vectors or each other's code. Each agent's
@@ -13,7 +13,7 @@ The Rust one is no longer independent as a writer: its `write` command writes
 with the archive writer of [rust/refkv-vzip](../../rust/refkv-vzip), the one the
 `vzip convert` CLI uses (which writes Python's archives byte for byte), and its
 reader decodes the messages with that crate's codec. Its reader was brought to
-revision 11 (below).
+revisions 11 and 12, and the other two readers to revision 12 (below).
 
 | dir | language | dependencies | HTTP | run |
 |---|---|---|---|---|
@@ -58,3 +58,16 @@ The Rust one now passes every check of the revision-11 suite: its reader
 requires the zip64 end records and takes the directory from them alone, reads
 entries of 4 GiB or more, refuses a pinned large DEFLATE entry and a repeated
 `ETag` field, and its archives are the revision-11 writer's.
+
+**Against revision 12**, which changed how a `url` source resolves
+([spec/refkv.md §5](../../spec/refkv.md#5-source-table)), all three readers
+were brought to it, each from the spec's text: their `remove_dot_segments`
+removes a dot segment written with `%2E` as it does the plain one, and their
+resolution writes `/.` before a path that would start with `//` with no
+authority. They read the read description's sources 25
+(`data/%2E%2E/data/blob.bin`) and 26 (`data/%2e/blob.bin`) as
+`data/blob.bin`, and `just conformance` reports what it reported for
+revision 11: the Rust one passes every read query, and the TypeScript and
+Python ones fail the same 14 of the 5173. Their base URI is always the
+`file:` URI of a local path, so the rule that a base URI be absolute never
+applies to them.
