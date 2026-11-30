@@ -40,8 +40,15 @@ def test_the_registry_is_validated():
                          ({"chosen_by": "tiff"}, "names the profile that chooses it"),
                          ({"sniff": None}, "names the profile that chooses it"),
                          ({"sniff": None, "chosen_by": "ndpi"}, "not a profile with a signature"),
+                         ({"sniff": None, "chosen_by": "zarr2"}, "not a profile with a signature"),
+                         ({"media": "image"}, "media"),
                          ({"store_run": {"form": "sometimes"}}, "must be null"),
                          ({"store_run": {"form": "listed"}}, "a listed store run"),
+                         ({"kind": "store", "suffixes": [], "sniff": None,
+                           "store_run": {"form": "listed", "root_keys": {"precedence": 1}}}, "`names` or `suffix`"),
+                         ({"kind": "store", "suffixes": [], "sniff": None,
+                           "store_run": {"form": "listed", "root_keys": {"precedence": 1, "names": ["a/b"]}}},
+                          "keys at the root"),
                          ({"store_run": {"form": "always"}}, "has `named` and `section`"),
                          ({"store_run": {"form": "always", "named": "x", "section": "y", "case": False}},
                           "`case` is only ever true")):
@@ -49,6 +56,26 @@ def test_the_registry_is_validated():
         entries[0].update(bad)
         with pytest.raises(ValueError, match=message):
             profiles.validate(entries)
+
+
+def test_a_store_profile_is_chosen_by_one_with_root_keys():
+    entries = profiles.load()
+    ome = next(e for e in entries if e["name"] == "ome-zarr")
+    ome["chosen_by"] = None
+    with pytest.raises(ValueError, match="names the profile that chooses it"):
+        profiles.validate(entries)
+    ome["chosen_by"] = "tiff"
+    with pytest.raises(ValueError, match="with root keys"):
+        profiles.validate(entries)
+
+
+def test_two_store_profiles_never_share_a_precedence():
+    entries = profiles.load()
+    zarr2 = next(e for e in entries if e["name"] == "zarr2")
+    n5 = next(e for e in entries if e["name"] == "n5")
+    n5["store_run"]["root_keys"]["precedence"] = zarr2["store_run"]["root_keys"]["precedence"]
+    with pytest.raises(ValueError, match="share a precedence"):
+        profiles.validate(entries)
 
 
 def test_the_documents_cmos_are_the_registrys():

@@ -9,16 +9,23 @@ The registry is the one place a profile's identity is written, one file per prof
 two profiles added at once never touch the same file: its name (the file's), its convention's
 title, UUID and version, its kind (a file input, a store input, both, or a dataset layout,
 which is a convention but no profile), its store run in the Rust core (`store_run`: null for none;
-`form` "listed" for a store a listing finds, or, for a file read with the files beside it
+`form` "listed" for a store a listing finds, with `root_keys`, the keys that choose the profile for a
+store input (spec/zarrify.md §1.4
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): its `precedence` among
+the store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
+`suffix`, which a key at any depth ending in it chooses it by; or, for a file read with the files beside it
 (spec/zarrify.md §1.8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#18-files-read-as-stores>),
 "always" or "on_demand", with `named`, the named file as a rejection names it, `section`, the anchor of
 the section of its document that specifies this, and `case` true where its writers name files in another
 case than they have),
 the precedence of its signature among the file
-profiles' (`sniff`, lower first, ties by name; null for none), for a file profile with none the
-profile whose reading chooses it (`chosen_by`: the TIFF profile's chooses NDPI and QPTIFF), the
-suffixes of its fixture files, the revision its frozen reference twin records (null: none), and
-the phrases the indexes describe it by. Everything else is derived from it:
+profiles' (`sniff`, lower first, ties by name; null for none), for a profile that neither its
+signature nor its root keys choose the profile whose reading chooses it, its family's
+(`chosen_by`: the TIFF profile's chooses NDPI and QPTIFF, the HDF5 profile's IMS and H5J, and the
+Zarr v2 profile's OME-Zarr), the kind of coded streams its arrays hold, which the `refkv.stream`
+codec decodes (`media`: "audio", "video", or null for none), the suffixes of its fixture files,
+the revision its frozen reference twin records (null: none), and the phrases the indexes describe
+it by. Everything else is derived from it:
 
 - at build or load time, by each host, from the files themselves: the Rust core's
   `build.rs` (from its copies, `rust/refkv-ir/profiles/<name>.json`, which this writes: the
@@ -70,8 +77,9 @@ SITE = "https://d-v-b.github.io/refkv"  # the documentation site (docs-site/)
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 # A flat JSON object with a member "uuid", as a CMO is written (its members are strings).
 CMO_TEXT = re.compile(r'\{[^{}]*"uuid"\s*:[^{}]*\}')
-FIELDS = ("name", "title", "uuid", "version", "kind", "store_run", "sniff", "chosen_by", "suffixes", "reference",
-          "source", "inputs", "for")
+MEDIA = (None, "audio", "video")
+FIELDS = ("name", "title", "uuid", "version", "kind", "store_run", "sniff", "chosen_by", "media", "suffixes",
+          "reference", "source", "inputs", "for")
 
 
 def load() -> list[dict]:
@@ -95,18 +103,26 @@ def validate(entries: list[dict]) -> list[dict]:
             raise ValueError(f"{e['name']}: kind {e['kind']!r} is not one of {KINDS}")
         if e["sniff"] is not None and (type(e["sniff"]) is not int or e["kind"] not in ("file", "both")):
             raise ValueError(f"{e['name']}: only a file profile has a signature, whose precedence is an integer")
-        if (e["chosen_by"] is None) != (e["sniff"] is not None or e["kind"] != "file"):
-            raise ValueError(f"{e['name']}: a file profile with no signature names the profile that chooses it, "
-                             "and no other profile does")
+        if (e["chosen_by"] is None) != (e["kind"] == "layout" or e["sniff"] is not None or chosen_by_keys(e)):
+            raise ValueError(f"{e['name']}: a profile with no signature and no root keys names the profile that "
+                             "chooses it, and no other profile does")
+        if e["media"] not in MEDIA:
+            raise ValueError(f"{e['name']}: media {e['media']!r} is not one of {MEDIA}")
         if bool(e["suffixes"]) != (e["kind"] in ("file", "both")):
             raise ValueError(f"{e['name']}: a file input has suffixes, a store or layout none")
         if not UUID.fullmatch(e["uuid"]):
             raise ValueError(f"{e['name']}: {e['uuid']!r} is not a UUID")
         validate_store_run(e)
-    signed = {e["name"] for e in entries if e["sniff"] is not None}
+    precedences = [keys["precedence"] for _, keys in root_keys(entries)]
+    if len(set(precedences)) != len(precedences):
+        raise ValueError("two store profiles' root_keys share a precedence")
+    # a file profile is chosen by one with a signature, a store profile by one with root keys
+    choosers = {"file": {e["name"] for e in entries if e["sniff"] is not None},
+                "store": {e["name"] for e in entries if chosen_by_keys(e)}}
     for e in entries:
-        if e["chosen_by"] is not None and e["chosen_by"] not in signed:
-            raise ValueError(f"{e['name']}: chosen by {e['chosen_by']!r}, which is not a profile with a signature")
+        if e["chosen_by"] is not None and e["chosen_by"] not in choosers.get(e["kind"], set()):
+            raise ValueError(f"{e['name']}: chosen by {e['chosen_by']!r}, which is not a profile with a signature "
+                             "(a file profile's) or with root keys (a store profile's)")
     for key in ("name", "uuid"):
         values = [e[key] for e in entries]
         if len(set(values)) != len(values):
@@ -121,13 +137,40 @@ def validate_store_run(e: dict) -> None:
     if not isinstance(run, dict) or run.get("form") not in STORE_RUN_FORMS:
         raise ValueError(f"{e['name']}: store_run must be null, or have a form of {STORE_RUN_FORMS}")
     if run["form"] == "listed":
-        if set(run) - {"form"} or e["kind"] not in ("store", "both"):
-            raise ValueError(f"{e['name']}: a listed store run is a store input's, with no member but `form`")
+        if set(run) != {"form", "root_keys"} or e["kind"] not in ("store", "both"):
+            raise ValueError(f"{e['name']}: a listed store run is a store input's, with the members `form` and "
+                             "`root_keys`")
+        validate_root_keys(e["name"], run["root_keys"])
     else:
         if set(run) - {"form", "named", "section", "case"} or not {"named", "section"} <= set(run):
             raise ValueError(f"{e['name']}: a store run of a file has `named` and `section`, and may have `case`")
         if e["kind"] != "file" or run.get("case", True) is not True:
             raise ValueError(f"{e['name']}: a store run of a file is a file profile's, and `case` is only ever true")
+
+
+def validate_root_keys(name: str, keys: object) -> None:
+    """A listed store run's `root_keys`: its `precedence`, an integer, and either `names`, the
+    keys at a store's root any one of which chooses the profile, or `suffix`, which a key at any
+    depth that ends in it chooses the profile by."""
+    if (not isinstance(keys, dict) or type(keys.get("precedence")) is not int
+            or set(keys) not in ({"precedence", "names"}, {"precedence", "suffix"})):
+        raise ValueError(f"{name}: root_keys has an integer `precedence`, and `names` or `suffix`")
+    names = keys["names"] if "names" in keys else [keys["suffix"]]
+    if (not isinstance(names, list) or not names
+            or any(not isinstance(k, str) or not k or ("names" in keys and "/" in k) for k in names)):
+        raise ValueError(f"{name}: root_keys names keys at the root (no `/`), or a suffix, never empty")
+
+
+def chosen_by_keys(e: dict) -> bool:
+    """Whether a store's keys choose the entry's profile: its store run has `root_keys`."""
+    return isinstance(e["store_run"], dict) and "root_keys" in e["store_run"]
+
+
+def root_keys(entries: list[dict]) -> list[tuple[dict, dict]]:
+    """(entry, root_keys) of each profile a store's keys choose, in the order they are tested:
+    by `precedence`."""
+    return sorted(((e, run["root_keys"]) for e in entries if (run := e["store_run"]) and "root_keys" in run),
+                  key=lambda c: c[1]["precedence"])
 
 
 def profiles(entries: list[dict]) -> list[dict]:

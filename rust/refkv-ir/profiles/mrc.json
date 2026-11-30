@@ -7,6 +7,7 @@
   "store_run": null,
   "sniff": 90,
   "chosen_by": null,
+  "media": null,
   "suffixes": [
     ".mrc",
     ".map.gz",

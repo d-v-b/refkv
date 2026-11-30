@@ -7,6 +7,7 @@
   "store_run": null,
   "sniff": 85,
   "chosen_by": null,
+  "media": "video",
   "suffixes": [
     ".mp4",
     ".mov"

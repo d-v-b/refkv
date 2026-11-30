@@ -17,15 +17,25 @@ export interface ProfileEntry {
   /** The profile's store run in the core, or null: a store a listing finds, or a file read with the
    * files beside it, always or on demand (spec/tools/profiles.py). */
   store_run:
-    | { form: "listed"; described?: true }
+    | {
+        form: "listed";
+        /** The keys that choose the profile for a store (spec/zarrify.md §1.4
+         * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): its
+         * precedence (lower first), and keys at the root any one of which chooses it, or a suffix
+         * a key at any depth chooses it by. */
+        root_keys: { precedence: number } & ({ names: string[] } | { suffix: string });
+        described?: true;
+      }
     | { form: "always" | "on_demand"; named: string; section: string; case?: true; described?: true }
     | null;
   /** Where the file profile's signature is tested among the others (lower first; ties by name),
    * or null for one a file's first bytes never select. */
   sniff: number | null;
-  /** The profile whose reading chooses a file profile with no signature (the TIFF profile's
-   * chooses NDPI and QPTIFF), or null. */
+  /** The profile whose reading chooses a profile that no signature or root keys choose, its
+   * family's (the TIFF profile's chooses NDPI and QPTIFF, the Zarr v2 profile's OME-Zarr), or null. */
   chosen_by: Profile | null;
+  /** The coded streams the profile's arrays hold, which the refkv.stream codec decodes, or null. */
+  media: "audio" | "video" | null;
   suffixes: string[];
   reference: number | null;
   source: string;
