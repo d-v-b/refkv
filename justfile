@@ -114,6 +114,7 @@ sections base="":
     uv run python spec/tools/blocks.py check
     uv run python spec/tools/proposals.py check
     uv run python spec/tools/stored_formats.py check
+    uv run python spec/tools/versions.py check
     uv run python spec/tools/changelog.py check {{ if base != "" { "--base " + base } else { "" } }}
 
 # Report the files the branch changes, since its merge base with `base`, outside the paths of the
@@ -293,10 +294,10 @@ compare-mutants count="10" seed="0" *args:
     uv run python conformance/zarrify/compare.py conformance/results/mutants-out \
         --fixtures conformance/results/mutants {{args}}
 
-# On main after a merge: tag each convention's version as zarrify-<profile>-v<N> at HEAD
-# (spec/conventions.md §1
-# <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#1-conventions>); version 0, before
-# the release, has no tags
+# Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):
+# `zarrify-<profile>-v<N>` for each profile of the registry at a version of 1 or more that has no
+# tag, at the commit on main that set the version (spec/tools/versions.py tag); version 0 has none.
+# It pushes nothing: push a tag with `git push origin refs/tags/<tag>`
 tag-conventions:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -305,21 +306,7 @@ tag-conventions:
         echo "tag-conventions: HEAD is on '$branch'; the convention tags are made on main" >&2
         exit 1
     fi
-    tags="$(uv run python -c 'from refkv.zarrify.common import PROFILES
-    for p, (_, v, _) in PROFILES.items(): print(f"zarrify-{p}-v{v}")')"
-    for tag in $tags; do
-        if [ "${tag##*-v}" = "0" ]; then
-            echo "$tag: version 0 is not tagged (its URLs name main), kept untagged"
-            continue
-        fi
-        if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "$tag exists (at $(git rev-list -n 1 "$tag")), kept"
-        else
-            git tag -a "$tag" -m "spec/zarrify.md convention ${tag#zarrify-}"
-            echo "$tag created at $(git rev-parse HEAD)"
-        fi
-    done
-    echo "push them with: git push origin --tags"
+    python3 spec/tools/versions.py tag
 
 # Zarrify an image file (a URL or a path) or a store (a URL ending in "/") of any format of
 # docs/zarrify/README.md into a vzip archive
