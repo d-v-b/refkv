@@ -73,8 +73,9 @@ export function isUriReference(ref: string): boolean {
 }
 
 /**
- * Resolves `ref` against `base` with the strict algorithm of RFC 3986
- * §5.2.2 (the core's `refkv_uri::resolve`). Throws if `ref` is not a valid URI reference.
+ * Resolves `ref` against `base` as spec §5 says (RFC 3986 §5.2.2, with a dot segment
+ * written with `%2E` removed too: the core's `refkv_uri::resolve`). Throws if `ref` is not a
+ * valid URI reference or `base` not an absolute URI.
  */
 export function resolveReference(base: string, ref: string): string {
   const w = uri();

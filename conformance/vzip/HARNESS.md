@@ -1,6 +1,9 @@
 # vzip conformance harness interface
 
-For format version 0 (provisional), specification revision 11. Revision 11
+For format version 0 (provisional), specification revision 12. Revision 12
+changed how a `url` source resolves ([spec §5](../../spec/refkv.md#5-source-table)): a
+dot segment written with `%2E` is removed as `.` is, so the read description's
+sources 25 and 26 read `data/blob.bin`. Revision 11
 changed the ZIP binding: every archive has the ZIP64 end records
 ([spec §10.2](../../spec/bindings/vzip.md#102-zip64)), and entries of 4 GiB or more
 are allowed ([spec §10.1](../../spec/bindings/vzip.md#101-structure) rule 7). The

@@ -5,14 +5,15 @@
 //! through their own wasm32 module (rust/refkv-uri-wasm). The `file:` rules are also
 //! python/src/refkv/uri.py's.
 //!
-//! The RFC 3986 parts (`split`, `is_uri_reference`, `remove_dot_segments`, `resolve`) are written
-//! here, not taken from a crate, because the spec forbids normalizing a reference. The
-//! strict crates differ: `iri-string` and `fluent-uri` refuse a lax IP literal (`//[v.x]`) these
-//! accept, remove a percent-encoded dot segment (`%2E%2E`) while resolving, write `/.//` for a
-//! path that would start with `//` with no authority, and refuse a base that is not a URI;
-//! `fluent-uri` also refuses a reference against a base with a rootless path and no authority.
-//! `url` follows the WHATWG URL Standard, which normalizes (`http://H/a/./b c` is
-//! `http://h/a/b%20c`). `split` takes any string, which no crate's parser does.
+//! Validation and resolution are `iri-string`'s, whose rules are spec §5's: RFC 3986's grammar
+//! (an IP literal is an IPv6 address or an IPvFuture), and §5.2's resolution, which removes a dot
+//! segment written with `%2E` too and writes `/.` before a path that would start with `//` with no
+//! authority, against a base that is an absolute URI. `url` is not used: it follows the WHATWG
+//! URL Standard, which normalizes (`http://H/a/./b c` is `http://h/a/b%20c`). `split` is
+//! written here because it takes any string, which no crate's parser does.
+
+use iri_string::format::ToDedicatedString;
+use iri_string::types::{UriAbsoluteStr, UriReferenceStr};
 
 /// The components of a URI reference (RFC 3986 Appendix B): scheme, authority, path, query and
 /// fragment, each but the path absent when its delimiter is.
@@ -61,160 +62,23 @@ fn sub_delim(c: u8) -> bool {
     matches!(c, b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=')
 }
 
-/// Does `s` consist of the bytes `ok` allows and of percent-encodings `%XX`?
-fn chars(s: &str, ok: impl Fn(u8) -> bool) -> bool {
-    let b = s.as_bytes();
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' {
-            if i + 2 >= b.len() || !b[i + 1].is_ascii_hexdigit() || !b[i + 2].is_ascii_hexdigit() {
-                return false;
-            }
-            i += 3;
-        } else if ok(b[i]) {
-            i += 1;
-        } else {
-            return false;
-        }
-    }
-    true
-}
-
-fn pchar(c: u8) -> bool {
-    unreserved(c) || sub_delim(c) || c == b':' || c == b'@'
-}
-
-fn authority_ok(a: &str) -> bool {
-    let hostport = match a.find('@') {
-        Some(i) => {
-            if !chars(&a[..i], |c| unreserved(c) || sub_delim(c) || c == b':') {
-                return false;
-            }
-            &a[i + 1..]
-        }
-        None => a,
-    };
-    let port = if let Some(r) = hostport.strip_prefix('[') {
-        let Some(j) = r.find(']') else { return false };
-        let lit = &r[..j];
-        if lit.is_empty() || !lit.bytes().all(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.' | b'v' | b'V') || unreserved(c) || sub_delim(c)) {
-            return false;
-        }
-        &r[j + 1..]
-    } else {
-        let j = hostport.find(':').unwrap_or(hostport.len());
-        if !chars(&hostport[..j], |c| unreserved(c) || sub_delim(c)) {
-            return false;
-        }
-        &hostport[j..]
-    };
-    port.is_empty() || (port.starts_with(':') && port[1..].bytes().all(|c| c.is_ascii_digit()))
-}
-
-/// Does `r` match the URI-reference of RFC 3986 §4.1?
+/// Does `r` match the URI-reference of RFC 3986 §4.1? (spec/refkv.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>)
 pub fn is_uri_reference(r: &str) -> bool {
-    if !r.is_ascii() {
-        return false;
-    }
-    let p = split(r);
-    if let Some(s) = p.scheme {
-        let b = s.as_bytes();
-        if !b[0].is_ascii_alphabetic() || !b.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'.' | b'-')) {
-            return false;
-        }
-    }
-    if let Some(a) = p.authority
-        && !authority_ok(a) {
-            return false;
-        }
-    if !chars(p.path, |c| pchar(c) || c == b'/') {
-        return false;
-    }
-    if p.scheme.is_none() && p.authority.is_none() && p.path.split('/').next().unwrap_or("").contains(':') {
-        return false; // a relative-path reference: its first segment has no colon
-    }
-    [p.query, p.fragment].iter().flatten().all(|x| chars(x, |c| pchar(c) || c == b'/' || c == b'?'))
+    UriReferenceStr::new(r).is_ok()
 }
 
-/// RFC 3986 §5.2.4.
-pub fn remove_dot_segments(path: &str) -> String {
-    let mut out: Vec<&str> = Vec::new();
-    let mut p = path;
-    while !p.is_empty() {
-        if let Some(r) = p.strip_prefix("../") {
-            p = r;
-        } else if let Some(r) = p.strip_prefix("./") {
-            p = r;
-        } else if p.starts_with("/./") {
-            p = &p[2..];
-        } else if p == "/." {
-            p = "/";
-        } else if p.starts_with("/../") {
-            p = &p[3..];
-            out.pop();
-        } else if p == "/.." {
-            p = "/";
-            out.pop();
-        } else if p == "." || p == ".." {
-            p = "";
-        } else {
-            // by bytes: `p` may start with a multi-byte character (a base is any string)
-            let i = p.bytes().skip(1).position(|c| c == b'/').map_or(p.len(), |i| i + 1);
-            out.push(&p[..i]);
-            p = &p[i..];
-        }
-    }
-    out.concat()
-}
-
-fn compose(scheme: Option<&str>, authority: Option<&str>, path: &str, query: Option<&str>, fragment: Option<&str>) -> String {
-    let mut s = String::new();
-    if let Some(x) = scheme {
-        s += x;
-        s.push(':');
-    }
-    if let Some(x) = authority {
-        s += "//";
-        s += x;
-    }
-    s += path;
-    if let Some(x) = query {
-        s.push('?');
-        s += x;
-    }
-    if let Some(x) = fragment {
-        s.push('#');
-        s += x;
-    }
-    s
-}
-
-/// Strict RFC 3986 §5.2.2 resolution of `r` against `base`; an error when `r` is not a URI
-/// reference.
+/// `r` resolved against `base` as spec/refkv.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table> says: RFC 3986 §5.2.2,
+/// with a dot segment written with `%2E` removed as `.` is, and `/.` before a path that would
+/// start with `//` and has no authority. `base` is an absolute URI once its fragment, which plays
+/// no part (RFC 3986 §5.1), is removed. An error when `r` is not a URI reference or `base` is not
+/// such a URI.
 pub fn resolve(base: &str, r: &str) -> Result<String, String> {
-    if !is_uri_reference(r) {
-        return Err(format!("not a valid URI reference: {r:?}"));
-    }
-    let b = split(base);
-    let x = split(r);
-    if x.scheme.is_some() {
-        return Ok(compose(x.scheme, x.authority, &remove_dot_segments(x.path), x.query, x.fragment));
-    }
-    if x.authority.is_some() {
-        return Ok(compose(b.scheme, x.authority, &remove_dot_segments(x.path), x.query, x.fragment));
-    }
-    if x.path.is_empty() {
-        return Ok(compose(b.scheme, b.authority, b.path, x.query.or(b.query), x.fragment));
-    }
-    let path = if x.path.starts_with('/') {
-        remove_dot_segments(x.path)
-    } else if b.authority.is_some() && b.path.is_empty() {
-        remove_dot_segments(&format!("/{}", x.path))
-    } else {
-        let cut = b.path.rfind('/').map_or(0, |i| i + 1);
-        remove_dot_segments(&format!("{}{}", &b.path[..cut], x.path))
-    };
-    Ok(compose(b.scheme, b.authority, &path, x.query, x.fragment))
+    let r = UriReferenceStr::new(r).map_err(|_| format!("not a valid URI reference: {r:?}"))?;
+    let absolute = base.split_once('#').map_or(base, |(b, _)| b);
+    let b = UriAbsoluteStr::new(absolute).map_err(|_| format!("not a valid base URI: {base:?}"))?;
+    Ok(r.resolve_against(b).to_dedicated_string().into())
 }
 
 /// Percent-encodes every byte of `data` but the unreserved ones and those of `safe`, as Python's
@@ -483,6 +347,11 @@ mod tests {
             ("é", false),
             ("http://h h/", false),
             ("http://[]/", false),
+            ("//[v1.x]", true),
+            ("//[::ffff:1.2.3.4]", true),
+            ("//[hello]", false),
+            ("//[1::2::3]", false),
+            ("//[v.x]", false),
             ("http://h:8a/", false),
             ("http://a@b@c/", false),
             ("p#f#g", false),
@@ -520,13 +389,24 @@ mod tests {
         }
         assert_eq!(resolve("http://h", "x").unwrap(), "http://h/x");
         assert_eq!(resolve("file:///data/a.vzip", "img.tif").unwrap(), "file:///data/img.tif");
-        assert_eq!(resolve("é/x", "g").unwrap(), "é/g");
-        assert_eq!(resolve("x:é/y", "./g").unwrap(), "x:é/g");
+        // spec §5: `%2E` dot segments, `/.` before `//` with no authority, a base's fragment
+        assert_eq!(resolve("x:/bar/baz/", "%2E%2E/y").unwrap(), "x:/bar/y");
+        assert_eq!(resolve("file:///data/a.vzip", "d/%2e/x").unwrap(), "file:///data/d/x");
+        assert_eq!(resolve("foo:/", ".//b").unwrap(), "foo:/.//b");
+        assert_eq!(resolve("http://a/b#f", "c").unwrap(), "http://a/c");
+        assert_eq!(resolve("http://a/b/c", "a%2Eb").unwrap(), "http://a/b/a%2Eb");
     }
 
     #[test]
     fn resolve_rejects_invalid_reference() {
         assert!(resolve("http://h/", "a b").is_err());
+    }
+
+    #[test]
+    fn resolve_rejects_a_base_that_is_no_uri() {
+        for base in ["rel/base", "é/x", "http://h/a b/", "http://h/?a\nb"] {
+            assert!(resolve(base, "g").unwrap_err().contains("not a valid base URI"), "{base:?}");
+        }
     }
 
     #[test]
