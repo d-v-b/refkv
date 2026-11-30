@@ -24,14 +24,13 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-HERE = Path(__file__).parent
 sys.path.insert(0, str(paths.PYTHON_TESTS / "ir"))
-from hdf4_oracle import UNPRESENTED, nodes, own, problems  # noqa: E402
+from hdf4_oracle import UNPRESENTED, nodes, own, problems
 
-import refkv.zarr  # noqa: E402
+import refkv.zarr
 
-sys.path.insert(0, str(HERE.parent))
-from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 
 def problems_of(path: Path, out: Path, corpus: bool) -> tuple[list[str], str]:

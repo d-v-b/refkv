@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 # each format's list, where it has one
-LISTS = [f for f in (paths.of(p).revised for p in paths.names()) if f.is_file()]
+LISTS = list(paths.each("revised").values())
 
 
 def names_of(path: Path) -> list[str]:

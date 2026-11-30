@@ -52,7 +52,7 @@ from proxy import Proxy  # noqa: E402
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers zlib)
 from refkv._narrow import ndarray  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, OBJECTS, run, store_objects, store_source_problems  # noqa: E402
 
 NUMCODECS = {"blosc": {"id", "cname", "clevel", "shuffle", "blocksize"}, "zlib": {"id", "level"},

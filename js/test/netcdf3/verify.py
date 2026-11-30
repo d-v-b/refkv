@@ -25,15 +25,14 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-HERE = Path(__file__).parent
 sys.path.insert(0, str(paths.PYTHON_TESTS / "ir"))
-from netcdf3_oracle import problems  # noqa: E402
+from netcdf3_oracle import problems
 
-import refkv.zarr  # noqa: E402
-from refkv.profiles import REGISTRY  # noqa: E402
+import refkv.zarr
+from refkv.profiles import REGISTRY
 
-sys.path.insert(0, str(HERE.parent))
-from verify_common import LOOPBACK_SOURCES, rejected_by_name, run, serve, source_problems  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, rejected_by_name, run, serve, source_problems
 
 UNREAD = {"netcdf3_unpresented.nc", "netcdf3_streaming.nc"}
 

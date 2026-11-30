@@ -151,18 +151,30 @@ def names() -> list[str]:
     return sorted(d.parent.name for d in FORMATS.glob(f"*/{Path(TEMPLATES['profile']).name}"))
 
 
+def _name(m: re.Match[str]) -> str:
+    """The name a template's match gives: its `{p}`, or the format whose module its `{m}` is (or the
+    module name itself, where no format's is)."""
+    if (p := m.groupdict().get("p")) is not None:
+        return p
+    return {module(n): n for n in names()}.get(m.group("m"), m.group("m"))
+
+
+def _pattern(kind: str, part: str) -> str:
+    """A regex of the paths of `kind`, with `part` matching the template's name."""
+    return re.escape(TEMPLATES[kind]).replace(r"\{p\}", f"(?P<p>{part})").replace(r"\{m\}", f"(?P<m>{part})")
+
+
 def each(kind: str, root: Path = ROOT) -> dict[str, Path]:
-    """Each file or directory of `kind` that exists under `root` (the repository's root by
-    default), by the name its path gives (a format's, a fixture directory's, or another the
-    template's place holds), sorted by name."""
-    modules = {module(n): n for n in names()}
-    pattern = re.compile(re.escape(TEMPLATES[kind]).replace(r"\{p\}", "(?P<p>[^/]+)")
-                         .replace(r"\{m\}", "(?P<m>[^/]+)"))
+    """Every file or directory of `kind` that exists under `root` (the repository's root by
+    default), by the name its path gives, in the order of the paths: every match of the template,
+    a format's or not (`each("fixtures")` includes `generators`; `fixture_dirs` leaves it out), so
+    that a check over them also sees a stray one."""
+    pattern = re.compile(_pattern(kind, "[^/]+"))
     found = {}
-    for path in root.glob(template(kind, "*")):
+    for path in sorted(root.glob(template(kind, "*"))):
         if m := pattern.fullmatch(path.relative_to(root).as_posix()):
-            found[m.group("p") if "p" in m.groupdict() else modules.get(m.group("m"), m.group("m"))] = path
-    return dict(sorted(found.items()))
+            found[_name(m)] = path
+    return found
 
 
 def fixture(key: str) -> Path:
@@ -173,7 +185,8 @@ def fixture(key: str) -> Path:
 
 
 def fixture_key(path: Path) -> str:
-    """The key of the fixture at `path`: the inverse of `fixture`."""
+    """The key of the fixture at `path`: the inverse of `fixture`, but that a store's key here has
+    no trailing `/`."""
     for d in fixture_dirs():
         root = of(d).fixtures
         if path == root or root in path.parents:
@@ -188,16 +201,12 @@ def fixture_dirs() -> list[str]:
 
 def owner(rel: str, kinds: tuple[str, ...] = tuple(TEMPLATES)) -> tuple[str, str] | None:
     """The (kind, name) of a format's file that the root-relative path `rel` is, or is inside,
-    among `kinds`, the most specific kind first; None for a file of no format."""
+    among `kinds`, the most specific kind first; None for a file of no format or fixture
+    directory."""
     known = set(names()) | set(fixture_dirs())
     for kind in sorted(kinds, key=lambda k: len(TEMPLATES[k]), reverse=True):
-        pattern = re.escape(TEMPLATES[kind]).replace(r"\{p\}", "(?P<p>[a-z0-9_-]+)")
-        pattern = pattern.replace(r"\{m\}", "(?P<m>[a-z0-9_]+)")
-        m = re.fullmatch(pattern + "(?:/.*)?", rel)
-        if not m:
-            continue
-        found = m.groupdict().get("p") or m.group("m").replace("_", "-")
-        if found in known or m.groupdict().get("m") in known:
+        m = re.fullmatch(_pattern(kind, "[a-z0-9_-]+") + "(?:/.*)?", rel)
+        if m and (found := _name(m)) in known:
             return kind, found
     return None
 

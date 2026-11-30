@@ -71,7 +71,7 @@ from refkv._narrow import ndarray  # noqa: E402
 from refkv.host import object_url, open_store  # noqa: E402
 from refkv.pb import decode_source_table  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, source_problems, store_source_problems  # noqa: E402
 
 

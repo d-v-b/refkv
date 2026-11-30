@@ -57,7 +57,7 @@ from proxy import Proxy  # noqa: E402
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers n5_default and zlib)
 from refkv._narrow import ndarray  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run  # noqa: E402
 
 # The other objects' check is the Zarr v2 verifier's (spec/zarrify/n5.md §6
@@ -128,13 +128,13 @@ def zarr_n5_read(store_dir: Path, path: str) -> np.ndarray | None:
 def arrays_of(out: Path) -> list[str]:
     """The arrays of the hierarchy (none under refkv_source/, which holds the source's bytes)."""
     z = zipfile.ZipFile(out)
-    paths = []
+    files = []
     for name in z.namelist():
         if name.startswith("refkv_source/"):
             continue
         if name.endswith("zarr.json") and json.loads(z.read(name)).get("node_type") == "array":
-            paths.append(name[: -len("zarr.json")].rstrip("/"))
-    return sorted(paths)
+            files.append(name[: -len("zarr.json")].rstrip("/"))
+    return sorted(files)
 
 
 def zarrify(url: str, out: Path) -> subprocess.CompletedProcess:

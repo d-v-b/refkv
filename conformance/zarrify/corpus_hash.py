@@ -93,7 +93,7 @@ def main(argv: list[str]) -> int:
     cache_only = {argv[i + 1] for i, a in enumerate(argv) if a == "--cache-only"}
     upstream = Upstream(CACHE)
     bad = unavailable = 0
-    for path in sorted(f for f in (paths.of(p).corpus for p in paths.names()) if f.is_file()):
+    for path in paths.each("corpus").values():
         lines = path.read_text().split("\n")
         for j, line in enumerate(lines):
             if not line or line.startswith("#"):

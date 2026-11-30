@@ -158,6 +158,8 @@ def _tagged(t: str) -> bool:
 
 
 def _manifest_at(rev: str) -> dict[str, Record]:
+    # the manifests as `rev` laid them out, which is the current layout until a move changes it; a
+    # move of the manifests reads each revision's own layout here
     names = _git("ls-tree", "--name-only", f"{rev}:{MANIFESTS}").stdout.split()
     return records([_git("show", f"{rev}:{MANIFESTS}/{n}").stdout for n in names if n.endswith(".jsonl")])
 

@@ -44,7 +44,7 @@ sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, ndarray, sequence, string  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_problems  # noqa: E402
 
 # compiled modules that h5py loads but does not import in its __init__: no stub names them

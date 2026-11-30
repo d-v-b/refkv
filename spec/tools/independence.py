@@ -123,9 +123,9 @@ def branch_formats(changes: list[Change], scopes: set[str] | None, names: list[s
     by their fixture directories unless their profile is one of the others."""
     if scopes:
         return scopes
-    paths = {f for c in changes if not c.rows if (f := owner(c.path, names))}
-    rows = {directory(c, r, names) for c in changes for r in c.rows if not row_owners(c, r, names) & paths}
-    return paths | {f for f in rows if f}
+    files = {f for c in changes if not c.rows if (f := owner(c.path, names))}
+    rows = {directory(c, r, names) for c in changes for r in c.rows if not row_owners(c, r, names) & files}
+    return files | {f for f in rows if f}
 
 
 def declared(subjects: list[str], names: list[str]) -> set[str] | None:

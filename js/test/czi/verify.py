@@ -66,7 +66,7 @@ import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, integer, mapping, ndarray, sequence  # noqa: E402
 from refkv.pb import Concat, Range  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, source_problems  # noqa: E402
 
 zarr.config.set({"array.rectilinear_chunks": True})
@@ -623,14 +623,14 @@ def check_libczi(path: Path, ar: Archive) -> tuple[list[str], int]:
 def main(argv: list[str]) -> int:
     impl = argv[argv.index("--impl") + 1] if "--impl" in argv else "web"
     only = argv[argv.index("--only") + 1] if "--only" in argv else ""
-    paths = sorted(p for p in FIXTURES.glob("czi_*.czi") if only in p.name)
+    files = sorted(p for p in FIXTURES.glob("czi_*.czi") if only in p.name)
     tmp = Path(tempfile.mkdtemp())
     if "--big" in argv:
         subprocess.run([sys.executable, str(GENERATOR), "--big",
                         str(tmp / "big")], check=True)
-        paths.append(tmp / "big" / "czi_big_bands.czi")
+        files.append(tmp / "big" / "czi_big_bands.czi")
     failures = 0
-    for path in paths:
+    for path in files:
         if path.name in REVISED:  # the frozen reference rejects it: python/tests/ir/test_czi.py reads its pixels
             print(f"{path.name:44s} skipped (conformance/zarrify/revised/czi.txt)")
             continue
@@ -655,7 +655,7 @@ def main(argv: list[str]) -> int:
               f"({len(czifile.CziFile(path).subblock_directory)} subblocks, {checked} libCZI planes)")
         for x in problems[:6]:
             print(f"      {x}")
-    print(f"\n{len(paths)} files, {failures} failed")
+    print(f"\n{len(files)} files, {failures} failed")
     return 1 if failures else 0
 
 

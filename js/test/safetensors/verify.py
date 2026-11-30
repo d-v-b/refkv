@@ -29,13 +29,11 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-HERE = Path(__file__).parent
+import refkv.zarr  # a vzip archive as a zarr store, and the data types
+from refkv._narrow import at, mapping, ndarray, sequence, string
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store, and the data types)
-from refkv._narrow import at, mapping, ndarray, sequence, string  # noqa: E402
-
-sys.path.insert(0, str(HERE.parent))
-from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 # a dtype's NumPy type and bits (spec/zarrify/safetensors.md §3
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>)

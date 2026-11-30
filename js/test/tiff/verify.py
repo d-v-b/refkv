@@ -27,13 +27,13 @@ import zarr
 import refkv.zarr
 from refkv._narrow import at, mapping, ndarray, sequence, string
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import FILE_SOURCES, source_problems, tiff_page
 
 logging.getLogger("tifffile").setLevel(logging.CRITICAL)  # its warnings on the odd fixtures
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
-import paths  # noqa: E402
 
 FIXTURES = paths.of("tiff").fixtures
 CLI = ["node", str(paths.JS_CONFORMANCE / "zarrify_file.ts")]

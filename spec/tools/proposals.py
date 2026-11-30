@@ -54,10 +54,10 @@ def problem_of(name: str, text: str) -> str | None:
 
 
 def check() -> list[str]:
-    paths = sorted(PROPOSALS.glob("*.md"))
-    if not paths:
+    files = sorted(PROPOSALS.glob("*.md"))
+    if not files:
         return [f"{PROPOSALS.relative_to(ROOT).as_posix()}/: no proposals"]
-    found = (problem_of(p.stem, p.read_text(encoding="utf-8")) for p in paths)
+    found = (problem_of(p.stem, p.read_text(encoding="utf-8")) for p in files)
     return [f for f in found if f is not None]
 
 

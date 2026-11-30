@@ -173,7 +173,7 @@ def store_objects(root: Path) -> dict[str, Path]:
     return {p.relative_to(root).as_posix(): p for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def serve(paths: Iterable[Path]) -> Callable[[Path], str]:
+def serve(files: Iterable[Path]) -> Callable[[Path], str]:
     """The URL of each file of `paths` on a local HTTP server, one server per directory."""
     servers: dict[Path, Server] = {}
 
@@ -183,7 +183,7 @@ def serve(paths: Iterable[Path]) -> Callable[[Path], str]:
             server = servers[path.parent] = Server(path.parent)
         return server.base + path.name
 
-    for path in paths:
+    for path in files:
         url(path)
     return url
 

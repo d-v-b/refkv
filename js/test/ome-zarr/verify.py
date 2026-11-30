@@ -51,7 +51,7 @@ from proxy import Proxy  # noqa: E402
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers zlib)
 from refkv._narrow import ndarray  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("zarr2_verify", paths.of("zarr2").js_tests / "verify.py")
@@ -132,7 +132,7 @@ def v04_check(store_dir: Path) -> tuple[list[str], list[str], int]:
     return validate(lambda p: zarr.open_group(local, path=p, mode="r", zarr_format=2), input_groups(store_dir), v04)
 
 
-def remote(store_url: str, paths: list[str]) -> int:
+def remote(store_url: str, files: list[str]) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "remote.vzip"
         p = zarr2_verify.zarrify(store_url, out)
@@ -145,7 +145,7 @@ def remote(store_url: str, paths: list[str]) -> int:
         for x in problems[:5] + notes[:3]:
             print("   ", x)
         failures = len(problems)
-        for path in paths:
+        for path in files:
             got = ndarray(zarr.open_array(refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES), path=path, mode="r",
                                           zarr_format=3)[...])
             want = ndarray(zarr.open_array(FsspecStore.from_url(store_url, read_only=True), path=path, mode="r",

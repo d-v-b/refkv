@@ -32,7 +32,7 @@ import paths
 import refkv.zarr  # a vzip archive as a zarr store
 from refkv._narrow import at, mapping, ndarray, string
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, store_source_problems
 
 # ENVI's data type codes, as NumPy names their types

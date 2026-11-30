@@ -28,7 +28,6 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-HERE = Path(__file__).parent
 FIXTURES = paths.FIXTURES
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy  # noqa: E402
@@ -37,7 +36,7 @@ import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers the 
 from refkv._narrow import at, integer, ndarray  # noqa: E402
 from refkv.zarrify import zarrify  # noqa: E402
 
-sys.path.insert(0, str(HERE.parent))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, store_objects, store_source_problems  # noqa: E402
 
 # a chunk's coding is the HTTP response's for tensorstore, so these read only here

@@ -39,7 +39,7 @@ from refkv._narrow import at, mapping, ndarray  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 CANONICAL_NAN = 0x7FC00000

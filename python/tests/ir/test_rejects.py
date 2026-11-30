@@ -15,7 +15,8 @@ from refkv.zarrify import _zarrify as zarrify
 from refkv.zarrify import zarrify as zarrify_named
 from refkv.zarrify.profile_classes import CLASSES
 
-TABLES = [t for t in (paths.of(d).rejects for d in paths.fixture_dirs()) if t.exists()]
+# each rejection table, by the fixture directory it lists
+TABLES = paths.each("rejects")
 
 
 def rejected_name(name: str) -> bool:
@@ -30,8 +31,8 @@ def table(path) -> list[dict]:
     return json.loads(path.read_text())["cases"]
 
 
-CASES = [pytest.param(paths.of(t.stem).fixtures, case, id=f"{t.stem}/{case['input']}")
-         for t in TABLES for case in table(t)]
+CASES = [pytest.param(paths.of(d).fixtures, case, id=f"{d}/{case['input']}")
+         for d, t in TABLES.items() for case in table(t)]
 
 
 @pytest.mark.parametrize(("directory", "case"), CASES)
@@ -53,9 +54,9 @@ def test_the_host_rejects(directory, case):
     assert case.get("host", case["message"]) in str(e.value)
 
 
-@pytest.mark.parametrize("path", TABLES, ids=lambda t: t.stem)
-def test_every_rejected_fixture_is_in_its_table(path):
-    fixtures = paths.of(path.stem).fixtures
+@pytest.mark.parametrize(("directory", "path"), TABLES.items(), ids=list(TABLES))
+def test_every_rejected_fixture_is_in_its_table(directory, path):
+    fixtures = paths.of(directory).fixtures
     listed = {case["input"] for case in table(path)}
     named = {p.name for p in fixtures.iterdir() if rejected_name(p.name)}
     assert named <= listed, f"not in {path}: {sorted(named - listed)}"
@@ -66,5 +67,5 @@ def test_every_format_with_rejected_fixtures_has_a_table():
     """A fixture directory that holds rejected inputs has a table of them."""
     dirs = {d for d in (paths.of(n).fixtures for n in paths.fixture_dirs())
             if any(rejected_name(p.name) for p in d.iterdir())}
-    tabled = {paths.of(t.stem).fixtures for t in TABLES}
+    tabled = {paths.of(d).fixtures for d in TABLES}
     assert dirs <= tabled, sorted(d.name for d in dirs - tabled)

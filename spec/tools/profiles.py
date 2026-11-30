@@ -404,6 +404,8 @@ def cmo(e: dict) -> dict:
     if n == 0:
         schema_url, spec_url = f"{SITE}/conventions/{p}/schema.json", f"{SITE}/conventions/{p}/"
     else:
+        # a tag's files where they were at the tag, so not from tools/paths.py, which names where
+        # they are now; a move that changes these paths keeps the URLs of the tags before it
         t = f"zarrify-{p}-v{n}"
         schema_url = f"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/spec/zarrify/{p}/schema.json"
         spec_url = f"https://github.com/d-v-b/refkv/blob/{t}/spec/zarrify/{p}.md"

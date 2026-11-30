@@ -502,9 +502,9 @@ def broken_links(path: str, text: str) -> list[tuple[int, str, str]]:
     return out
 
 
-def check_files(paths: list[str]) -> list[str]:
+def check_files(files: list[str]) -> list[str]:
     problems = []
-    for path in paths:
+    for path in files:
         try:
             text = (ROOT / path).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
@@ -519,18 +519,18 @@ def check_files(paths: list[str]) -> list[str]:
 
 
 def check(args: argparse.Namespace) -> int:
-    paths = args.paths
-    if not paths:
+    files = args.paths
+    if not files:
         # every file git tracks, and every one it would (new, not ignored): a file written and not
         # yet added is checked before the commit that adds it, not by CI after it
         listed = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
         out = subprocess.run(listed, cwd=ROOT, capture_output=True, text=True, check=True)
-        paths = [
+        files = [
             p
             for p in out.stdout.splitlines()
             if PurePosixPath(p).suffix in TEXT_SUFFIXES or PurePosixPath(p).name == "justfile"
         ]
-    problems = check_files(paths)
+    problems = check_files(files)
     for p in problems:
         print(p, file=sys.stderr)
     if problems:

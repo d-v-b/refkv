@@ -36,7 +36,7 @@ from refkv._narrow import at, mapping, ndarray, sequence  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 # a nameless column is valid FITS, which astropy cannot open (python/tests/ir/test_fits.py reads it)

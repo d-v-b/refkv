@@ -37,11 +37,11 @@ from pydicom.encaps import generate_frames
 import refkv.zarr
 from refkv._narrow import ndarray
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, metadata_v3, source_problems
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
+
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, metadata_v3, source_problems
 
 sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 from http_server import Server

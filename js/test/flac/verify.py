@@ -38,7 +38,7 @@ from refkv._narrow import at, integer, mapping, ndarray, string  # noqa: E402
 
 sys.path.insert(0, str(HERE.parent))
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
 
 

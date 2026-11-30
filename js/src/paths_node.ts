@@ -51,6 +51,34 @@ export function names(): string[] {
   return fs.readdirSync(shared("formats")).filter((p) => fs.existsSync(path("profile", p))).sort();
 }
 
+/** Every file or directory of `kind` that exists, by the name its path gives, in the order of the
+ * paths: every match of the template, a format's or not, as tools/paths.py's `each`. */
+export function each(kind: string): Map<string, URL> {
+  const template = PATHS.templates[kind];
+  if (template === undefined) throw new Error(`tools/paths.json names no kind ${kind}`);
+  const modules = new Map(names().map((p) => [p.replaceAll("-", "_"), p]));
+  let found: [string, string][] = [["", ""]];
+  for (const segment of template.split("/")) {
+    const slot = segment.includes("{p}") ? "{p}" : segment.includes("{m}") ? "{m}" : null;
+    if (slot === null) {
+      found = found.map(([name, rel]) => [name, rel ? `${rel}/${segment}` : segment]);
+      continue;
+    }
+    const [head, tail] = segment.split(slot);
+    found = found.flatMap(([, rel]) => {
+      const dir = new URL(rel ? `${rel}/` : "./", ROOT);
+      if (!fs.existsSync(dir)) return [];
+      return fs.readdirSync(dir).sort()
+        .filter((f) => f.length > head.length + tail.length && f.startsWith(head) && f.endsWith(tail))
+        .map((f): [string, string] => {
+          const name = f.slice(head.length, f.length - tail.length);
+          return [slot === "{m}" ? (modules.get(name) ?? name) : name, rel ? `${rel}/${f}` : f];
+        });
+    });
+  }
+  return new Map(found.filter(([, rel]) => fs.existsSync(new URL(rel, ROOT))).map(([name, rel]) => [name, at(rel)]));
+}
+
 /** The fixture directory `dir`: a format's name, or a group of its inputs (`dicom_series`). */
 export function fixtures(dir: string): URL {
   const url = path("fixtures", dir);

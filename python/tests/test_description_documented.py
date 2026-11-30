@@ -43,9 +43,8 @@ def test_description_is_documented(profile):
         'titled "The description"')
 
 
-@pytest.mark.parametrize("schema", [d for d in (paths.of(p).description for p in paths.names()) if d.exists()],
-                         ids=lambda p: p.parent.name)
-def test_schema_has_section(schema):
-    assert documented(schema.parent.name), (
-        f'{paths.rel(schema)} has no section titled "The description" in '
-        f"spec/zarrify/{schema.parent.name}.md")
+@pytest.mark.parametrize(("profile", "schema"), paths.each("description").items(),
+                         ids=list(paths.each("description")))
+def test_schema_has_section(profile, schema):
+    assert documented(profile), (
+        f'{paths.rel(schema)} has no section titled "The description" in {paths.template("spec", profile)}')

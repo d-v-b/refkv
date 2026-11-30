@@ -33,7 +33,7 @@ import refkv.zarr  # a vzip archive as a zarr store
 from refkv._narrow import at, mapping, ndarray
 from refkv.ir import zarrify
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 FFMPEG_MAX, FFMPEG_MEAN = 1, 0.6

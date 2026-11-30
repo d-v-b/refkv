@@ -73,10 +73,10 @@ def mutate_json(data: bytes, rng: random.Random) -> bytes:
         doc = json.loads(data)
     except ValueError:
         return mutate(data, rng) if data else b"{"
-    paths = [p for p, _ in _paths(doc) if p]
-    if not paths:
+    files = [p for p, _ in _paths(doc) if p]
+    if not files:
         return json.dumps(rng.choice(EDGE_VALUES)).encode()
-    path = rng.choice(paths)
+    path = rng.choice(files)
     parent = doc
     for k in path[:-1]:
         parent = parent[k]
