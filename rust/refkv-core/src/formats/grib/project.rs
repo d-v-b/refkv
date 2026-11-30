@@ -467,19 +467,23 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
     root.insert(CONVENTION_KEY.into(), J::Object(prop));
     out.json("zarr.json", &group_doc(root));
 
-    // the grids, in the order of their first fields
-    let mut grids: Vec<&str> = Vec::new();
-    for x in &fields {
+    // the grids, in the order of their first fields, each with its fields in order (one pass: a
+    // file may have as many grids as fields)
+    let mut grids: Vec<(&str, Vec<&Field>)> = Vec::new();
+    let mut grid_at: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for &x in &fields {
         let g = x.grid.as_str();
-        if !grids.contains(&g) {
-            grids.push(g);
-        }
+        let k = *grid_at.entry(g).or_insert_with(|| {
+            grids.push((g, Vec::new()));
+            grids.len() - 1
+        });
+        grids[k].1.push(x);
     }
     let mut summary = Vec::new();
     let mut refs: Vec<(String, Vec<Part>)> = Vec::new();
-    for (gi, gkey) in grids.iter().enumerate() {
+    let grid_count = grids.len();
+    for (gi, (gkey, in_grid)) in grids.into_iter().enumerate() {
         let group = format!("grid{gi}");
-        let in_grid: Vec<&Field> = fields.iter().copied().filter(|x| x.grid == *gkey).collect();
         let g = d.grid(gkey).ok_or_else(|| Error::internal("a field's grid is not described"))?;
         let (dimensions, transform) = axes(g);
         let positions = match &g.projection {
@@ -744,7 +748,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
         *unpresented.entry(r.to_string()).or_default() += 1;
     }
     let mut summary = json!({
-        "messages": messages.len(), "fields": d.fields.len(), "grids": grids.len(), "arrays": summary,
+        "messages": messages.len(), "fields": d.fields.len(), "grids": grid_count, "arrays": summary,
         "chunks": count, "unpresented": unpresented, "index": d.index_key,
     });
     if let Some(m) = summary.as_object_mut() {
