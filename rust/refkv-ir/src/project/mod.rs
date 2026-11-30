@@ -24,7 +24,7 @@ mod tiled;
 pub(crate) use tiled::MAX_NAME;
 mod window;
 
-// Every profile's projection (src/project/<profile>.rs), by the registry (profiles/; build.rs)
+// Every profile's projection (src/project/<profile>.rs), by the registry (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/projections.rs"));
 
 use crate::fed::uint;

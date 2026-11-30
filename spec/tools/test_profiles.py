@@ -198,6 +198,14 @@ def test_two_entry_points_of_one_name_are_an_error(monkeypatch):
         profiles.pyproject(text)
 
 
+def test_an_entry_outside_its_profiles_directory_is_an_error(tmp_path, monkeypatch):
+    (tmp_path / "tiff").mkdir()
+    (tmp_path / "tiff" / "profile.json").write_text(json.dumps({"name": "tif"}), encoding="utf-8")
+    monkeypatch.setattr(profiles, "REGISTRY_DIR", tmp_path)
+    with pytest.raises(ValueError, match="not in its profile's directory"):
+        profiles.load()
+
+
 def test_an_empty_registry_is_an_error(tmp_path, monkeypatch):
     monkeypatch.setattr(profiles, "REGISTRY_DIR", tmp_path)
     with pytest.raises(ValueError, match="no registry entry"):

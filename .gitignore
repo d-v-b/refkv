@@ -29,9 +29,9 @@ rust/target/
 # and each crate's own, which builds before the workspace left: delete them (`rm -rf rust/*/target`)
 rust/*/target/
 
-# the Python bindings to the Rust core, compiled into the package by `uv sync` (python/pyproject.toml)
 # the profile registry's copy for the sdist build (python/tools/registry.py)
 python/formats/
+# the Python bindings to the Rust core, compiled into the package by `uv sync` (python/pyproject.toml)
 python/src/refkv/_core*.so
 python/src/refkv/_core*.pyd
 examples-out/

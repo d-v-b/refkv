@@ -10,7 +10,10 @@ use std::path::Path;
 
 fn main() {
     pyo3_build_config::add_extension_module_link_args();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    // the manifest's directory when the script runs, not when it was compiled: a cached script
+    // must not read a build's directory that is gone
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let root = Path::new(&manifest);
     let registry = root.join("../../formats");
     let formats = root.join("src/formats");
     println!("cargo:rerun-if-changed={}", registry.display());

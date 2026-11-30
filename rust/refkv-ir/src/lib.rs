@@ -55,7 +55,7 @@ pub mod zarr_stored;
 pub mod wasm;
 
 // Every profile's module (src/<profile>.rs or src/<profile>/mod.rs), by the registry
-// (profiles/; build.rs): a format's own modules, such as its codecs, are its module's.
+// (formats/<name>/profile.json; build.rs): a format's own modules, such as its codecs, are its module's.
 include!(concat!(env!("OUT_DIR"), "/modules.rs"));
 
 /// A sans-IO parser: `step` gives the next batch of ranges to read (or done),

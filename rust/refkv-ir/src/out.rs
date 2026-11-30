@@ -310,7 +310,7 @@ include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 /// documents; by name. Parsed once.
 pub fn registry() -> &'static [J] {
     static REGISTRY: std::sync::OnceLock<Vec<J>> = std::sync::OnceLock::new();
-    REGISTRY.get_or_init(|| REGISTRY_TEXT.iter().map(|t| serde_json::from_str(t).expect("a profile of profiles/")).collect())
+    REGISTRY.get_or_init(|| REGISTRY_TEXT.iter().map(|t| serde_json::from_str(t).expect("a registry entry, formats/<name>/profile.json")).collect())
 }
 
 /// (uuid, version, title) of a profile's convention, from the registry.

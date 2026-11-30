@@ -18,7 +18,7 @@ pub const SNIFF: usize = 552;
 /// The bytes its late signatures test: up to a superblock after a 64 KiB user block.
 pub const SNIFF_LATE: usize = 65_600;
 
-// `Format`: one variant per file profile of the registry (profiles/; build.rs)
+// `Format`: one variant per file profile of the registry (formats/<name>/profile.json; build.rs)
 include!(concat!(env!("OUT_DIR"), "/formats.rs"));
 
 impl Format {
