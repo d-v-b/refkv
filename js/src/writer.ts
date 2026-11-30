@@ -32,7 +32,7 @@ export interface ArchiveDesc {
  * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#13-versioning>, §5
  * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>).
  */
-export const SPEC_REVISION = 11;
+export const SPEC_REVISION = 12;
 export const SOURCES_KEY = "__vz__/sources";
 export const INDEX_KEY = "__vz__/index";
 export const RANGE_ID = 0x7a76;

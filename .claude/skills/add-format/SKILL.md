@@ -62,12 +62,12 @@ feasibility.
      [§8](../../../docs/adding-a-format.md#8-before-opening-the-pull-request).
 5. **Implement.** See [§5](../../../docs/adding-a-format.md#5-implement-it).
    - The registry file, then `just profiles`.
-   - The Rust module, its projection and its source model (`src/formats/<m>/` in `rust/refkv-core`: `mod.rs`, `project.rs`, `schema.json`; and its
+   - The Rust module, its typed description, its projection and its source model (`src/formats/<m>/` in `rust/refkv-core`: `mod.rs`, `description.rs`, `project.rs`, `schema.json`; and its
      prose in `design/source-models/<p>.md`; the format's spec document has no IR section).
    - The parser builds a stored-array description of every array it reaches
      when its IR is finished ([stored-array §6](../../../spec/stored-array.md#6-in-the-ir)).
    - For a file read as a store, or a store input: the registry's `store_run`,
-     `store_parser` and `store_project`. The hosts read the rest from the registry.
+     and a `pub struct Store` implementing `StoreProfile`. The hosts read the rest from the registry.
    - A codec, only if none fits. Every codec the profile writes, even another
      package's, needs a row in the codec names table of the format document's
      section **Arrays** (its Part 3, the convention's general rules).
