@@ -197,9 +197,16 @@ def fixture_key(path: Path) -> str:
 
 
 def fixture_dirs() -> list[str]:
-    """Every fixture directory's name (a format's, or a group of its inputs'), sorted."""
+    """Every fixture directory's name (a format's, or a group of its inputs'), in the order of their
+    paths: none reached through a symbolic link, nor the generators'."""
     return [name for name, d in each("fixtures").items()
-            if d.is_dir() and not d.is_symlink() and d != GENERATORS]
+            if d.is_dir() and d != GENERATORS and not _linked(d)]
+
+
+def _linked(path: Path) -> bool:
+    """Whether `path`, or a directory between the root and it, is a symbolic link."""
+    parts = path.relative_to(ROOT).parts
+    return any(ROOT.joinpath(*parts[:i]).is_symlink() for i in range(1, len(parts) + 1))
 
 
 @dataclass(frozen=True)
@@ -240,9 +247,10 @@ class FixtureTree:
         directory and everything below it when `under` is empty, with no symbolic link nor what one
         leads to, sorted by key."""
         out: list[tuple[str, Path, bool]] = []
-        if under.strip("/"):
+        under = "/".join(s for s in under.split("/") if s)  # as `path` reads it
+        if under:
             top = self.path(under)
-            tops = [(under.strip("/"), top)] if top is not None and top.is_dir() else []
+            tops = [(under, top)] if top is not None and top.is_dir() else []
         else:
             tops = [(name, top) for name, top in self.dirs.items() if top.is_dir()]
             out += [(name, top, top.is_dir()) for name, top in self.dirs.items()
