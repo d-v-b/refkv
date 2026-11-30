@@ -162,7 +162,7 @@ mod tests {
                 x_pos: None, y_pos: None,
                 planes: Planes {
                     count: Some(2),
-                    planes: Some(IndexedPlanes(vec![("0".into(), plane("DAPI", 16711680)), ("1".into(), plane("GFP", 65280))])),
+                    planes: Some(IndexedPlanes::of(vec![("0".into(), plane("DAPI", 16711680)), ("1".into(), plane("GFP", 65280))])),
                 },
             }),
             chunks: Vec::new(),

@@ -19,8 +19,7 @@ pub struct Description {
     pub fields: Vec<Field>,
     /// each grid by its key (its section 3's identifying octets in hexadecimal), in the order of
     /// the fields
-    #[serde(serialize_with = "grids")]
-    pub grids: Vec<(String, Grid)>,
+    pub grids: Grids,
     pub reads: Reads,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignored: Vec<String>,
@@ -35,18 +34,44 @@ impl crate::parsed::Description for Description {
 impl Description {
     /// The grid of key `key`.
     pub fn grid(&self, key: &str) -> Option<&Grid> {
-        self.grids.iter().find(|g| g.0 == key).map(|g| &g.1)
+        self.grids.get(key)
+    }
+}
+
+/// Each grid once by its key, in the order of the fields: a key given twice keeps its first grid,
+/// at its first place, as the JSON object's `entry` did. Each is found by its key in constant
+/// time: a file may hold as many grids as messages.
+#[derive(Clone, Debug, Default)]
+pub struct Grids {
+    grids: Vec<(String, Grid)>,
+    at: std::collections::HashMap<String, usize>,
+}
+
+impl Grids {
+    /// Adds grid `grid` of key `key`, unless a grid of that key is already there.
+    pub fn insert(&mut self, key: String, grid: impl FnOnce() -> Grid) {
+        if !self.at.contains_key(&key) {
+            self.at.insert(key.clone(), self.grids.len());
+            self.grids.push((key, grid()));
+        }
+    }
+
+    /// The grid of key `key`.
+    pub fn get(&self, key: &str) -> Option<&Grid> {
+        self.at.get(key).map(|&k| &self.grids[k].1)
     }
 }
 
 /// The grids as the description gives them: an object of each grid's template, shape, scanning
 /// mode, Earth and projection, by its key (`grid_json`).
-fn grids<S: Serializer>(grids: &[(String, Grid)], s: S) -> Result<S::Ok, S::Error> {
-    let mut m = s.serialize_map(Some(grids.len()))?;
-    for (k, g) in grids {
-        m.serialize_entry(k, &super::grid_json(g))?;
+impl Serialize for Grids {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(Some(self.grids.len()))?;
+        for (k, g) in &self.grids {
+            m.serialize_entry(k, &super::grid_json(g))?;
+        }
+        m.end()
     }
-    m.end()
 }
 
 /// A field (spec/zarrify/grib.md §8.7
@@ -88,4 +113,27 @@ pub struct Field {
 #[derive(Clone, Debug, Serialize)]
 pub struct Reads {
     pub batches: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Grid, Grids};
+
+    fn grid(points: u64) -> Grid {
+        Grid { template: 0, points, nx: points, ny: 1, scan: 0, earth: None, projection: None, reason: None, key: Vec::new() }
+    }
+
+    /// A key given twice keeps its first grid at its first place; a grid is found by its key.
+    #[test]
+    fn grids_keep_the_first_place_and_the_first_grid_of_a_key() {
+        let mut grids = Grids::default();
+        for (key, points) in [("b", 1), ("a", 2), ("b", 3)] {
+            grids.insert(key.into(), || grid(points));
+        }
+        let json = serde_json::to_value(&grids).unwrap();
+        assert_eq!(json.as_object().unwrap().keys().collect::<Vec<_>>(), ["b", "a"]);
+        assert_eq!(grids.get("b").map(|g| g.points), Some(1));
+        assert_eq!(grids.get("a").map(|g| g.points), Some(2));
+        assert!(grids.get("c").is_none());
+    }
 }

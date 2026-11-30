@@ -74,23 +74,41 @@ pub struct Planes {
     pub planes: Option<IndexedPlanes>,
 }
 
-/// `sPlaneNew`'s planes below `uiCount`, each by its index's digits (its member `a<digits>`), in
-/// the file's order.
+/// `sPlaneNew`'s planes, each by its index's digits (its member `a<digits>`), in the file's order:
+/// a member named twice is the last one's, at the first one's place, as a JSON object's member is.
+/// Each is found by its digits in constant time: a file may hold as many planes as its records.
 #[derive(Clone, Debug, Default)]
-pub struct IndexedPlanes(pub Vec<(String, Plane)>);
+pub struct IndexedPlanes {
+    planes: Vec<(String, Plane)>,
+    at: std::collections::HashMap<String, usize>,
+}
 
 impl IndexedPlanes {
+    /// The planes `planes` (digits, plane) give, in their order.
+    pub fn of(planes: impl IntoIterator<Item = (String, Plane)>) -> IndexedPlanes {
+        let mut out = IndexedPlanes::default();
+        for (digits, p) in planes {
+            match out.at.get(&digits) {
+                Some(&k) => out.planes[k].1 = p,
+                None => {
+                    out.at.insert(digits.clone(), out.planes.len());
+                    out.planes.push((digits, p));
+                }
+            }
+        }
+        out
+    }
+
     /// Plane `i`, if the file has it.
     pub fn get(&self, i: u64) -> Option<&Plane> {
-        let digits = i.to_string();
-        self.0.iter().find(|(d, _)| *d == digits).map(|(_, p)| p)
+        self.at.get(&i.to_string()).map(|&k| &self.planes[k].1)
     }
 }
 
 impl Serialize for IndexedPlanes {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut m = s.serialize_map(Some(self.0.len()))?;
-        for (digits, p) in &self.0 {
+        let mut m = s.serialize_map(Some(self.planes.len()))?;
+        for (digits, p) in &self.planes {
             m.serialize_entry(&format!("a{digits}"), p)?;
         }
         m.end()
@@ -215,17 +233,8 @@ impl Planes {
         };
         let planes = match member(v, "sPlaneNew") {
             V::Obj(m) => {
-                // a member named twice is the last one's, at the first one's place, as a JSON
-                // object's member is
-                let mut out: Vec<(String, Plane)> = Vec::new();
-                for (digits, p) in m {
-                    let p = Plane::of(p)?;
-                    match out.iter_mut().find(|(d, _)| d == digits) {
-                        Some(at) => at.1 = p,
-                        None => out.push((digits.clone(), p)),
-                    }
-                }
-                Some(IndexedPlanes(out))
+                let planes = m.iter().map(|(digits, p)| Ok((digits.clone(), Plane::of(p)?))).collect::<Res<Vec<_>>>()?;
+                Some(IndexedPlanes::of(planes))
             }
             V::Absent => None,
             _ => return Err(Error::internal("sPlaneNew is not an object")),
@@ -274,5 +283,26 @@ impl Loop {
             Along::Stage { stage } => (0.0, false, stage.iter().map(|&(x, y)| (finite(x), finite(y))).collect()),
         };
         schema::Loop { kind: self.kind.clone(), count: self.count as f64, scale, depth: self.depth, flip, stage }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{IndexedPlanes, Plane};
+
+    fn plane(description: &str) -> Plane {
+        Plane { description: description.into(), color: 0, components: 1 }
+    }
+
+    /// A member named twice is the last one's, at the first one's place; a plane is found by its
+    /// index.
+    #[test]
+    fn planes_keep_the_first_place_and_the_last_value_of_a_member() {
+        let planes = IndexedPlanes::of([("1", "a"), ("0", "b"), ("1", "c")].map(|(d, p)| (d.to_string(), plane(p))));
+        let json = serde_json::to_value(&planes).unwrap();
+        assert_eq!(json.as_object().unwrap().keys().collect::<Vec<_>>(), ["a1", "a0"]);
+        assert_eq!(planes.get(1).map(|p| p.description.as_str()), Some("c"));
+        assert_eq!(planes.get(0).map(|p| p.description.as_str()), Some("b"));
+        assert!(planes.get(2).is_none());
     }
 }

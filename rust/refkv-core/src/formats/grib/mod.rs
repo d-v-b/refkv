@@ -470,12 +470,10 @@ impl Grib {
         self.ir = Some(ir);
         let messages = self.messages.values().map(|m| (m.start, m.length)).collect();
         // each grid once: a reduced grid's list of rows may be long, and so may the list of fields
-        let mut grids: Vec<(String, Grid)> = Vec::new();
+        let mut grids = description::Grids::default();
         for f in &fields {
             let key = f.grid.key.iter().map(|x| format!("{x:02x}")).collect::<String>();
-            if !grids.iter().any(|g| g.0 == key) {
-                grids.push((key, f.grid.clone()));
-            }
+            grids.insert(key, || f.grid.clone());
         }
         let fields = fields.iter().map(field_of).collect();
         Ok(description::Description {
