@@ -66,7 +66,8 @@ impl Description for J {
 pub trait AnyDescription: Send + Sync + 'static {
     /// The description as JSON, as a host or a plugin sees it.
     fn to_json(&self) -> Res<J>;
-    /// `to_json`'s text, written straight from the description.
+    /// `to_json`'s text, written straight from a format's description (a store run's with its
+    /// listing's ignored keys builds the JSON first).
     fn to_text(&self) -> Res<String>;
     /// [`Description::unlisted`].
     fn unlisted(&self) -> Unlisted;
