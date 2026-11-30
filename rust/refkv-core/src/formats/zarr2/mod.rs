@@ -28,9 +28,11 @@ use crate::infra::json::{self, Jv};
 use crate::formats::npy::header::Lit;
 use crate::rules::Rules;
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{json, Value as J};
+use description::{Description, Document, Kind, Node, Profile, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
+
+pub mod description;
 
 pub static ZARR2_SCHEMA: &str = include_str!("schema.json");
 
@@ -77,6 +79,8 @@ pub struct Zarr2 {
     ome: Option<bool>,
     /// the documents the test of OME-NGFF 0.4 read, parsed
     tested: HashMap<usize, Res<Jv>>,
+    /// the recorded ignored keys (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 impl Zarr2 {
@@ -155,7 +159,7 @@ impl Zarr2 {
             }
         }
         Ok(Zarr2 { ir, objects, keys: keys.to_vec(), index, nodes, implicit, docs, asked: false, got: HashMap::new(),
-                   ome: None, tested: HashMap::new() })
+                   ome: None, tested: HashMap::new(), ignored: Vec::new() })
     }
 
     /// Whether the root declares OME-NGFF 0.4 (spec/zarrify.md §1.4
@@ -186,16 +190,17 @@ impl Zarr2 {
     /// its key and its JSON as parsed, or why it does not parse, or why it was not read; and,
     /// for one read, the extents of its top-level members, which the IR holds (none for one that
     /// is not a JSON object, a whole gap).
-    fn document(&self, key: &str) -> Option<(J, Option<(usize, Members)>)> {
+    fn document(&self, key: &str) -> Option<(Document, Option<(usize, Members)>)> {
         let &k = self.index.get(key)?;
+        let document = |read| Document { key: key.to_string(), read };
         let Some(b) = self.got.get(&k) else {
             let n = self.keys[k].1;
             let why = if n == 0 { format!("{key}: invalid JSON: an empty document") } else { format!("{key}: JSON document of {n} bytes exceeds {}", json::MAX_DOCUMENT) };
-            return Some((json!({"key": key, "unread": why}), None));
+            return Some((document(Read::Unread(why)), None));
         };
         Some(match json::parse(b) {
-            Ok(d) => (json!({"key": key, "json": d.value.text()}), Some((k, d.members))),
-            Err(e) => (json!({"key": key, "error": format!("{key}: {e}")}), Some((k, Vec::new()))),
+            Ok(d) => (document(Read::Json(d.value.text())), Some((k, d.members))),
+            Err(e) => (document(Read::Error(format!("{key}: {e}"))), Some((k, Vec::new()))),
         })
     }
 }
@@ -277,6 +282,10 @@ impl StoreParser for Zarr2 {
         self.got.insert(object, data.to_vec());
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     /// The IR and the store's description (spec/zarrify/zarr2.md
     /// §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#73-the-description>):
     /// each node's documents as parsed, with none of the output's decisions, which the projection
@@ -289,17 +298,17 @@ impl StoreParser for Zarr2 {
         let mut parsed: Vec<(usize, Members)> = Vec::new();
         for (path, &is_array) in &self.nodes {
             let key = join(path, if is_array { ".zarray" } else { ".zgroup" });
-            let mut node = json!({"path": path, "kind": if is_array { "array" } else { "group" }});
-            for (member, k) in [("document", key), ("attributes", join(path, ".zattrs"))] {
+            let mut node = Node { path: path.clone(), kind: if is_array { Kind::Array } else { Kind::Group }, document: None, attributes: None };
+            for (attributes, k) in [(false, key), (true, join(path, ".zattrs"))] {
                 if let Some((d, held)) = self.document(&k) {
-                    node[member] = d;
+                    *if attributes { &mut node.attributes } else { &mut node.document } = Some(d);
                     parsed.extend(held);
                 }
             }
             nodes.push(node);
         }
         for p in &self.implicit {
-            nodes.push(json!({"path": p, "kind": "implicit"}));
+            nodes.push(Node { path: p.clone(), kind: Kind::Implicit, document: None, attributes: None });
         }
         // the stored arrays: every array node whose `.zarray` reads with a shape, presented or
         // not (spec/stored-array.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>)
@@ -309,7 +318,7 @@ impl StoreParser for Zarr2 {
             let d = json::parse(self.got.get(&k)?).ok()?;
             Some((path.clone(), k, crate::zarr_stored::zarr2(&d.value)?))
         }).collect();
-        let Zarr2 { mut ir, objects, keys, .. } = *self;
+        let Zarr2 { mut ir, objects, keys, ignored, .. } = *self;
         // each document read is a held object: a value per top-level member, the rest gaps (a
         // document of no member is a gap, one of more than MAX_MEMBERS one value, `json`)
         for (k, members) in &parsed {
@@ -317,8 +326,9 @@ impl StoreParser for Zarr2 {
         }
         crate::ir::check::finish(&mut ir)?;
         describe(&mut ir, &objects, &keys, &layouts)?;
-        let documents: Vec<&str> = parsed.iter().map(|(k, _)| keys[*k].0.as_str()).collect();
-        Ok((ir, Box::new(json!({"profile": if ome { "ome-zarr" } else { "zarr2" }, "nodes": nodes, "documents": documents}))))
+        let documents = parsed.iter().map(|(k, _)| keys[*k].0.clone()).collect();
+        let profile = if ome { Profile::OmeZarr } else { Profile::Zarr2 };
+        Ok((ir, Box::new(Description { profile, nodes, documents, ignored })))
     }
 }
 
@@ -363,17 +373,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = crate::project::zarr2_nodes::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::zarr2_nodes::hierarchy(ir, description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::zarr2::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::zarr2::project(ir, &plan, url)
     }
 }

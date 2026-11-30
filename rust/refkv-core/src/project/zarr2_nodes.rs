@@ -18,6 +18,7 @@ use crate::formats::npy::header::{self, Dtype, Lit};
 use crate::rules::{self, Vars};
 use crate::expr::V;
 use crate::formats::zarr2::{base64, descr, schema};
+use crate::formats::zarr2::description::{Description, Document, Kind, Node, Profile, Read};
 use serde_json::{json, Value as J};
 use std::collections::BTreeMap;
 
@@ -25,20 +26,25 @@ const MAX_SAFE: f64 = 9007199254740991.0;
 
 /// A document of the description, parsed again: Ok(None) where the store has none, the reason
 /// where it is not read or does not parse.
-fn doc_of(d: &J) -> Res<Option<Jv>> {
-    if d.is_null() {
-        return Ok(None);
+fn doc_of(d: Option<&Document>) -> Res<Option<Jv>> {
+    match d.map(|d| &d.read) {
+        None => Ok(None),
+        Some(Read::Unread(why) | Read::Error(why)) => Err(Error::rejected(why)),
+        Some(Read::Json(text)) => Ok(Some(json::parse(text.as_bytes())?.value)),
     }
-    if let Some(why) = d["unread"].as_str().or(d["error"].as_str()) {
-        return Err(Error::rejected(why));
-    }
-    let text = d["json"].as_str().ok_or_else(|| Error::internal("a document of the description has no JSON"))?;
-    Ok(Some(json::parse(text.as_bytes())?.value))
 }
 
 /// Why a document is not read, of the description (a document that is empty or too large).
-fn unread_of(d: &J) -> Option<String> {
-    d["unread"].as_str().map(str::to_string)
+fn unread_of(d: Option<&Document>) -> Option<String> {
+    match d.map(|d| &d.read) {
+        Some(Read::Unread(why)) => Some(why.clone()),
+        _ => None,
+    }
+}
+
+/// A document's key, of the description (empty where the store has none).
+fn key_of(d: Option<&Document>) -> &str {
+    d.map_or("", |d| d.key.as_str())
 }
 
 /// The `.zattrs` check: an object.
@@ -52,27 +58,73 @@ fn check_zattrs(key: &str, a: &Jv) -> Res<()> {
 /// An array node and its attributes, or the reason it is not presented (§3.4
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>):
 /// a document not read first, then one that does not parse, then the checks.
-fn presented(shown: &str, node: &J) -> Res<(Array, Option<Jv>)> {
-    let (d, a) = (&node["document"], &node["attributes"]);
+fn presented(shown: &str, node: &Node) -> Res<(Array, Option<Jv>)> {
+    let (d, a) = (node.document.as_ref(), node.attributes.as_ref());
     if let Some(why) = unread_of(d).or_else(|| unread_of(a)) {
         return Err(Error::Rejected(why));
     }
     let doc = doc_of(d)?.ok_or_else(|| Error::internal("a node without its document"))?;
     let attrs = doc_of(a)?;
     if let Some(v) = &attrs {
-        check_zattrs(a["key"].as_str().unwrap_or(""), v)?;
+        check_zattrs(key_of(a), v)?;
     }
     Ok((array(shown, &doc)?, attrs))
+}
+
+/// refkv's plan of a Zarr v2 store, which the hierarchy is written from
+/// (`formats/zarr2/project.rs`): each node presented, with its `zarr.json` and its source
+/// metadata, the arrays not presented and why, and the OME layer's, of a store whose root
+/// declares OME-NGFF 0.4. A document the hierarchy writes is held as its JSON text, which the
+/// projection reads back within the bounds of a document (spec/zarrify.md §1.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>).
+pub struct Plan {
+    /// the profile the store is decided to be, whose convention the hierarchy declares
+    pub profile: Profile,
+    /// each node presented, in path order, then each implicit group
+    pub nodes: Vec<PlannedNode>,
+    /// the documents the IR holds, which are no other objects
+    pub documents: Vec<String>,
+    /// the number of arrays not presented, if any
+    pub not_presented: Option<usize>,
+    /// the number of groups that are not OME's, if any
+    pub not_ome: Option<usize>,
+    /// the OME-XML objects of the collections, at their own keys
+    pub xml: Vec<String>,
+    /// the OME layer's counts, which the summary holds (an object)
+    pub ome: Option<J>,
+}
+
+/// A node the plan presents: its path, its kind, and the source metadata `S` of its
+/// `zarr.json` as JSON text, if it has any; an OME group's `ome` and a level's
+/// `dimension_names` as JSON text.
+pub struct PlannedNode {
+    pub path: String,
+    pub kind: PlannedKind,
+    pub s: Option<String>,
+    pub ome: Option<String>,
+    pub dims: Option<String>,
+}
+
+/// What the plan writes of a node.
+pub enum PlannedKind {
+    /// an array: its `zarr.json` without its attributes, as JSON text, its dimension
+    /// separator, its chunks along each of the dimensions of its `.zarray`, and whether a
+    /// `|S<n>` or `|V<n>` element's bytes are its last axis
+    Array { zarr: String, sep: String, grid: Vec<u64>, trailing: bool },
+    /// an explicit group
+    Group,
+    /// an implicit group
+    Implicit,
 }
 
 /// The plan the hierarchy is written from (`formats/zarr2/project.rs`), of the store's description:
 /// each node presented, with its `zarr.json` and source metadata, the arrays not presented and
 /// why, and the OME layer's, of a store whose root declares OME-NGFF 0.4.
-pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
+pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
     let s = schema();
-    let ome = description["profile"] == "ome-zarr";
+    let ome = description.profile == Profile::OmeZarr;
     // each node: its plan, its attributes (an explicit group's, for the OME layer) and M
-    let mut found: Vec<(J, Option<Jv>, Jv)> = Vec::new();
+    let mut found: Vec<(PlannedNode, Option<Jv>, Jv)> = Vec::new();
     let mut arrays: BTreeMap<String, crate::formats::ome_zarr::ArrayInfo> = BTreeMap::new();
     // the arrays left out, and why
     let mut left_out: BTreeMap<String, String> = BTreeMap::new();
@@ -80,11 +132,11 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
     // §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#2-hierarchy>)
     let mut no_level: BTreeMap<String, String> = BTreeMap::new();
     let mut implicit = Vec::new();
-    for n in description["nodes"].as_array().into_iter().flatten() {
-        let path = n["path"].as_str().unwrap_or("").to_string();
+    for n in &description.nodes {
+        let path = n.path.clone();
         let shown = if path.is_empty() { "/" } else { path.as_str() };
-        match n["kind"].as_str() {
-            Some("array") => match presented(shown, n) {
+        match n.kind {
+            Kind::Array => match presented(shown, n) {
                 Ok((a, attrs)) => {
                     let dims = a.grid.len();
                     let data_type = a.doc.get("data_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -92,21 +144,18 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
                     if a.trailing {
                         no_level.insert(path.clone(), "it has a trailing axis of bytes".into());
                     }
-                    let mut node = json!({"path": path, "kind": "array", "zarr": a.doc.text(), "sep": a.sep, "grid": a.grid});
-                    if a.trailing {
-                        node["trailing"] = json!(true);
-                    }
-                    found.push((node, attrs, a.meta));
+                    let kind = PlannedKind::Array { zarr: a.doc.text(), sep: a.sep, grid: a.grid, trailing: a.trailing };
+                    found.push((PlannedNode { path, kind, s: None, ome: None, dims: None }, attrs, a.meta));
                 }
                 Err(reason) if path.is_empty() => return Err(reason),
                 Err(reason) => {
                     left_out.insert(path, reason.to_string());
                 }
             },
-            Some("group") => {
-                let key = n["document"]["key"].as_str().unwrap_or("");
-                let doc = doc_of(&n["document"])?.ok_or_else(|| Error::internal("a node without its document"))?;
-                let attrs = doc_of(&n["attributes"])?;
+            Kind::Group => {
+                let key = key_of(n.document.as_ref());
+                let doc = doc_of(n.document.as_ref())?.ok_or_else(|| Error::internal("a node without its document"))?;
+                let attrs = doc_of(n.attributes.as_ref())?;
                 let mut env = Vars::default();
                 env.insert("key", rules::text(key));
                 env.insert("object", rules::flag(matches!(doc, Jv::Obj(_))));
@@ -114,11 +163,11 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
                 s.check("zgroup", &mut env)?;
                 let meta = Jv::Obj(doc.members().iter().filter(|(k, _)| k.text != "zarr_format").cloned().collect());
                 if let Some(a) = &attrs {
-                    check_zattrs(n["attributes"]["key"].as_str().unwrap_or(""), a)?;
+                    check_zattrs(key_of(n.attributes.as_ref()), a)?;
                 }
-                found.push((json!({"path": path, "kind": "group"}), attrs, meta));
+                found.push((PlannedNode { path, kind: PlannedKind::Group, s: None, ome: None, dims: None }, attrs, meta));
             }
-            _ => implicit.push(path),
+            Kind::Implicit => implicit.push(path),
         }
     }
     // the OME layer (spec/zarrify/ome-zarr.md
@@ -126,8 +175,8 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
     // it writes in place of the Zarr v2 convention's
     let mut not_ome: BTreeMap<String, String> = BTreeMap::new();
     let layer = if ome {
-        let mut groups: BTreeMap<String, Jv> = found.iter().filter(|(n, _, _)| n["kind"] == "group")
-            .map(|(n, a, _)| (n["path"].as_str().unwrap_or("").to_string(), a.clone().unwrap_or(Jv::Obj(Vec::new())))).collect();
+        let mut groups: BTreeMap<String, Jv> = found.iter().filter(|(n, _, _)| matches!(n.kind, PlannedKind::Group))
+            .map(|(n, a, _)| (n.path.clone(), a.clone().unwrap_or(Jv::Obj(Vec::new())))).collect();
         no_level.extend(left_out.iter().map(|(p, r)| (p.clone(), format!("it is not presented: {r}"))));
         not_ome = crate::formats::ome_zarr::not_ome(&mut groups, &no_level);
         let keys: Vec<(String, u64)> = ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
@@ -137,7 +186,7 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
     };
     let mut nodes = Vec::new();
     for (mut node, a, meta) in found {
-        let path = node["path"].as_str().unwrap_or("").to_string();
+        let path = node.path.clone();
         let mut own = Jv::obj(vec![]);
         // a group that is not OME keeps its whole `.zattrs`, which the layer read without its
         // OME members
@@ -166,32 +215,33 @@ pub fn hierarchy(ir: &Ir, description: &J) -> Res<J> {
                 own.set("unversioned", Jv::Arr(g.unversioned.iter().map(|u| Jv::str(u)).collect()));
             }
             if let Some(o) = &g.ome {
-                node["ome"] = json!(o.text());
+                node.ome = Some(o.text());
             }
         }
         if let Some(d) = layer.as_ref().and_then(|l| l.dims.get(&path)) {
-            node["dims"] = json!(d.text());
+            node.dims = Some(d.text());
         }
         if !own.is_empty_object() {
-            node["s"] = json!(own.text());
+            node.s = Some(own.text());
         }
         nodes.push(node);
     }
     for p in implicit {
-        nodes.push(json!({"path": p, "kind": "implicit"}));
+        nodes.push(PlannedNode { path: p, kind: PlannedKind::Implicit, s: None, ome: None, dims: None });
     }
-    let mut planned = json!({"nodes": nodes, "documents": description["documents"], "profile": description["profile"]});
-    if !left_out.is_empty() {
-        planned["notPresented"] = json!(left_out.len());
-    }
-    if !not_ome.is_empty() {
-        planned["notOme"] = json!(not_ome.len());
-    }
-    if let Some(l) = layer {
-        planned["xml"] = json!(l.xml);
-        planned["ome"] = l.summary;
-    }
-    Ok(planned)
+    let (xml, ome) = match layer {
+        Some(l) => (l.xml, Some(l.summary)),
+        None => (Vec::new(), None),
+    };
+    Ok(Plan {
+        profile: description.profile,
+        nodes,
+        documents: description.documents.clone(),
+        not_presented: (!left_out.is_empty()).then_some(left_out.len()),
+        not_ome: (!not_ome.is_empty()).then_some(not_ome.len()),
+        xml,
+        ome,
+    })
 }
 
 /// The given value of a member (absent when absent or null).
