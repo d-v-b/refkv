@@ -1,36 +1,20 @@
 """refkv's intermediate representation (design/ARCHITECTURE.md §3
 <https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#3-proposal-an-intermediate-representation>),
-the path `refkv.zarrify`
-takes for every format (a file here, a `.SAFE.zip` included; a store, a `.SAFE` directory
-included, through `store.py`): the Rust core (rust/refkv-core, the `refkv._core` module)
-parses, checking each format's source model schema, plans the reads, projects the
-convention's hierarchy and references the source's bytes under `refkv_source`; this package is
-the host: the I/O (`planner.py`), the archive writer (`output.py` into `Output`), and the reader
-of the IR's stored-array descriptions (`stored.py`; spec/stored-array.md
-<https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>)."""
+as the Rust core (rust/refkv-core, the `refkv._core` module) gives it: the IR a run parses (`Ir`,
+its elements' kinds `Kind` and its stored arrays' units `Unit`), the core's sniffing of a file's
+format (`sniff`), the built-in outputs it projects (`output.py` into `Output`; `store.py` into
+`StoreIrOutput`), and the reader of the IR's stored-array descriptions (`stored.py`;
+spec/stored-array.md <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>). The host
+that reads the input and drives the runs is `refkv.host` (`refkv.host.planner`, `refkv.host.runs`)."""
 
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import enum
-import json
-from typing import Any
 
-from refkv import _core, _sync
-from refkv.errors import Rejected
-from refkv.ir.output import Output, from_rust
-from refkv.ir.planner import Transport, drive, drive_async, new_run, open_transport
+from refkv import _core
 from refkv.ir.stored import Stored
 from refkv.ir.stored import read as _read_stored
-from refkv.policy import Policy
-from refkv.profiles import REGISTRY
-from refkv.uri import path_reference
-
-# the TIFF variants, by name and title: the profiles the TIFF profile's reading chooses (their
-# registry entries' `chosen_by`; spec/zarrify.md §1.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)
-TIFF_VARIANTS = {e["name"]: e["title"] for e in REGISTRY if e["chosen_by"] == "tiff"}
 
 
 class Kind(enum.IntEnum):
@@ -165,39 +149,6 @@ def sniff(head: bytes) -> str | None:
     return _core.sniff(head)
 
 
-async def sniffed(transport: Transport) -> str | None:
-    """The IR format of the file `transport` opened, by its first bytes: 552 of them and, only
-    when those give none, 65,600 (`sniff`)."""
-    async def head(want: int) -> bytes:
-        held = transport.head[1] or b""
-        return held[:want] if len(held) >= want else await asyncio.to_thread(transport.get, 0, want)
-
-    want = min(552, transport.size)
-    fmt = sniff(await head(want))
-    if fmt is None and want < transport.size:
-        fmt = sniff(await head(min(65600, transport.size)))
-    return fmt
-
-
-def parse(fmt: str, transport: Transport, conc: int | None = None,
-          chunking: _core.Chunking | None = None) -> tuple[_core.Ir, dict[str, object], dict[str, object]]:
-    """(IR, the parser's description, planner counts) of the source the transport reads, or
-    Rejected; `chunking` is `parse_async`'s."""
-    run = new_run(fmt, transport, conc, chunking=chunking)
-    drive(run, transport, conc)
-    try:
-        ir, description, stats = run.finish()
-    except _core.Rejected as e:
-        raise Rejected(str(e)) from None
-    return ir, json.loads(description), json.loads(stats)
-
-
-class NamesSiblingsError(Exception):
-    """A file that names siblings (spec/zarrify.md §1.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>): the
-    caller starts over with a store run of the format, `args[0]`."""
-
-
 @dataclasses.dataclass(frozen=True)
 class Unit:
     """A unit of a stored array, a row of the chunk map (spec/stored-array.md §4.2
@@ -217,131 +168,3 @@ class Unit:
     ranges: tuple[tuple[str | None, int, int], ...] | None
     chain: int | None
     skips: int | None
-
-
-class FileParse:
-    """A file parsed, and its run kept: its format, its IR, and its built-in output when asked for
-    (`output_async`), as often as asked. The parse read what the IR holds and nothing for an
-    output; the output's own reads (the ranges a projection copies or samples) are made the first
-    time one is asked for, through the transport the file was opened with. One output is made
-    at a time: a caller that may ask twice at once waits for the first (`refkv.build.project`
-    does)."""
-
-    def __init__(self, run: _core.Run, transport: Transport, fmt: str, url: str, pinned: bool,
-                 connections: int | None) -> None:
-        self._run = run
-        self._transport = transport
-        self._connections = connections
-        self._pinned = pinned
-        self.fmt = fmt
-        self.ir: _core.Ir = run.ir()
-        # what makes the references to the source's bytes: the IR and the description, shared with
-        # the run and usable while the run makes an output, or after it
-        self.source: _core.SourceEntries = run.source()
-        # the input as its format's own class gives it, for that format's routines
-        # (`refkv.build.routines`); None for a format that has none
-        self.view: object | None = run.view()
-        # the profile's description of the source
-        self.description: dict[str, Any] = json.loads(run.description())
-        self.url = url
-        self.size = transport.size
-        # how the run's projection cuts the source, given at its start
-        self.chunking: _core.Chunking = run.chunking
-
-    @property
-    def etag(self) -> str | None:
-        """The source's ETag pin, as of now: the strong ETag every response so far gave, when
-        the output names the URL that was read (`pinned`); else None. An output's own reads
-        count: one of them answered with no ETag, or a weak one, leaves no pin."""
-        return self._transport.etag() if self._pinned else None
-
-    async def output_async(self, layouts: list[str] | None = None, checksums: bool = False,
-                           written: bool = True) -> Output:
-        """The built-in output: the IR projected by the Rust core, with the references to the
-        source's bytes under refkv_source, pinning source 0's size, and its ETag when every response gave the same
-        strong one. `layouts`, `checksums` and `written` are `zarrify_async`'s."""
-        try:
-            self._run.begin_projection()
-        except _core.Rejected as e:
-            raise Rejected(str(e)) from None
-        await drive_async(self._run, self._transport, self._connections)
-
-        def output() -> Output:
-            try:
-                return from_rust(self._run.project(self.url, layouts, bool(checksums), written))
-            except _core.Rejected as e:
-                raise Rejected(str(e)) from None
-
-        # the projection, and its output's conversion, on a thread: both grow with the chunks
-        out = await asyncio.to_thread(output)
-        out.ir = self.ir
-        out.size = self.size
-        out.etag = self.etag  # after the projection's reads
-        return out
-
-    def close(self) -> None:
-        """Closes the transport the file was read through (`Transport.close`): no output is made
-        after, unless one was and it read all it needs."""
-        self._transport.close()
-
-
-async def parse_async(location: str, url: str | None = None, policy: Policy | None = None,
-                      transport: Transport | None = None, connections: int | None = None,
-                      byte_cost: float | None = None, fmt: str | None = None,
-                      chunking: _core.Chunking | None = None) -> FileParse:
-    """The source read through the read planner and parsed by the Rust parser of its format
-    (`fmt`, else the one its first bytes give; a TIFF variant's file, rejected unless the TIFF
-    parser finds that variant), with no output made of it: a `FileParse`. Raises
-    `NamesSiblingsError` for a file that names siblings. `connections` and `byte_cost` are
-    `zarrify_async`'s; `chunking` is how its projection cuts the source (default: the
-    convention's; `refkv._core.Chunking`)."""
-    transport = transport or await asyncio.to_thread(open_transport, location, policy)
-    if fmt is None:
-        fmt = await sniffed(transport)
-        if fmt is None:
-            raise Rejected("not a file of any supported format")
-    named = fmt
-    run = new_run("tiff" if fmt in TIFF_VARIANTS else fmt, transport, connections, byte_cost, chunking)
-    run.defer_projection()
-    await drive_async(run, transport, connections)
-    fmt = run.format  # a TIFF the core found to be NDPI is "ndpi"
-    if run.beside:
-        raise NamesSiblingsError(fmt)
-    if named in TIFF_VARIANTS and fmt != named:  # before the projection reads more
-        raise Rejected(f"not {TIFF_VARIANTS[named]}: the TIFF parser read it as {fmt}")
-    return FileParse(run, transport, fmt, url or (location if transport.remote else path_reference(location)),
-                     url in (None, location), connections)
-
-
-async def zarrify_async(location: str, url: str | None = None, policy: Policy | None = None,
-                        transport: Transport | None = None, connections: int | None = None,
-                        byte_cost: float | None = None, fmt: str | None = None,
-                        layouts: list[str] | None = None, checksums: bool = False,
-                        written: bool = True, chunking: _core.Chunking | None = None) -> tuple[str, Output, _core.Ir]:
-    """(format, output, IR): the source read through the read planner, parsed by the
-    Rust parser of its format (`fmt`, else the one its first bytes give; a TIFF variant's
-    file, rejected unless the TIFF parser finds that variant) and projected by the Rust core
-    (`parse_async`, then `FileParse.output_async`).
-    The output pins source 0's size, and its
-    ETag when every response gave the same strong one. `connections`: requests at a time to
-    a remote source (default 8); `byte_cost`: seconds of wall time the planner charges a
-    byte fetched (default 0.1 s per MB); `layouts`: the layouts the projection writes beside
-    the image ("dataset"; default: every one the format has); `checksums`: the host will record
-    the ranges' checksums, so that a sharded array's ranges are not joined across inner chunks
-    (spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>),
-    and, when `written` (the output is written as it is, not only built from), a payload over the
-    limit only with them is `refkv._core.Failed`, as a bug of refkv's or a response that does not
-    match its request is. `chunking` is `parse_async`'s."""
-    parsed = await parse_async(location, url, policy, transport, connections, byte_cost, fmt, chunking)
-    out = await parsed.output_async(layouts, checksums, written)
-    return parsed.fmt, out, parsed.ir
-
-
-def zarrify(location: str, url: str | None = None, policy: Policy | None = None,
-            transport: Transport | None = None, connections: int | None = None,
-            byte_cost: float | None = None, fmt: str | None = None,
-            layouts: list[str] | None = None, checksums: bool = False,
-            chunking: _core.Chunking | None = None) -> tuple[str, Output, _core.Ir]:
-    """`zarrify_async`, the caller's thread waiting for it (`refkv._sync.run`)."""
-    return _sync.run(zarrify_async(location, url, policy, transport, connections, byte_cost, fmt,
-                                   layouts, checksums, chunking=chunking))

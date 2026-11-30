@@ -27,6 +27,7 @@ from refkv.errors import Rejected
 from refkv.host.documents import MAX_DOCUMENT, parse_json
 from refkv.host.http import _retry, _ThreadConnections, follow
 from refkv.host.listing import next_link, parse_hub_revision, parse_hub_tree, parse_listing
+from refkv.host.planner import UA, Objects, registered
 from refkv.host.urls import (
     HubRepo,
     check_directory_url,
@@ -38,7 +39,6 @@ from refkv.host.urls import (
     listing_url,
     object_url,
 )
-from refkv.ir.planner import UA, Objects, registered
 from refkv.policy import Policy
 from refkv.reader import Resolver, _send
 
@@ -183,7 +183,7 @@ class Store:
 
     def probe(self, key: str) -> int | None:
         """The size of the object `key` when the store has it, else None: the answer to a run's
-        probe (`refkv.ir.store.drive_store`). A listed store has the objects it listed."""
+        probe (`refkv.host.runs.drive_store`). A listed store has the objects it listed."""
         return self.objects.get(key)
 
     def found_key(self, key: str) -> str:

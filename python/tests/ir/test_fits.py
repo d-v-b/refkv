@@ -15,9 +15,9 @@ import zarr
 from astropy.io import fits
 from ir_helpers import zarrified as shared_zarrified
 from numpy.lib.recfunctions import structured_to_unstructured
+from outputs import built_in
 
 from refkv._narrow import at, integer, mapping, ndarray, sequence
-from refkv.ir import zarrify as via_ir
 from refkv.zarrify import Rejected
 from refkv.zarrify.common import Output
 
@@ -336,4 +336,4 @@ def test_summary(tmp_path):
 @pytest.mark.parametrize("path", REJECTED, ids=lambda p: p.name)
 def test_rejected(path):
     with pytest.raises(Rejected):
-        via_ir(str(path))
+        built_in(str(path))

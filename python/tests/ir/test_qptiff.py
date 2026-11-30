@@ -18,9 +18,9 @@ import pytest
 import tifffile
 import zarr
 from ir_helpers import assert_references_the_file, omero_and_expected_windows
+from outputs import built_in, ir_of
 
 from refkv._narrow import at, mapping, ndarray, sequence
-from refkv.ir import zarrify as via_ir
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected, zarrify
 
@@ -75,7 +75,8 @@ def tifffile_levels(path) -> list[np.ndarray]:
 @pytest.mark.parametrize("path", QPTIFFS, ids=lambda p: p.name)
 def test_accepted_fixtures_are_valid_irs_that_cover_the_file(path, tmp_path):
     data = path.read_bytes()
-    fmt, out, ir = via_ir(str(path), f"https://data.test/{path.name}")
+    fmt, out = built_in(str(path), f"https://data.test/{path.name}")
+    ir = ir_of(out)
     assert fmt == "qptiff"
     ir.check()
     root = docs(out)["zarr.json"]["attributes"]["refkv_zarrified"]
@@ -110,7 +111,7 @@ def test_layout_of_the_fluorescence_scan():
     from XPosition and YPosition, two tiled levels and one in strips of 16 rows whose last strip
     is 8 rows, padded to the chunk with a literal tail spliced into its LZW stream; the
     thumbnail, overview and label are not levels."""
-    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_fl_uint8_lzw.qptiff"), "u")
+    _, out = built_in(str(paths.of("qptiff").fixtures / "qptiff_fl_uint8_lzw.qptiff"), "u")
     d = docs(out)
     ome = d["zarr.json"]["attributes"]["ome"]
     ms = ome["multiscales"][0]
@@ -150,7 +151,7 @@ def test_layout_of_an_rgb_scan_and_of_component_data():
     omero per sample with a shared JPEG prefix), and its JPEG level in strips whose last strip
     is short is not a level; a short last strip of an uncompressed level is padded with a zero
     data source; inForm's float32 component data in LZW strips has no pyramid."""
-    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_jpeg.qptiff"), "u")
+    _, out = built_in(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_jpeg.qptiff"), "u")
     d = docs(out)
     assert d["0/zarr.json"]["codecs"] == [{"name": "transpose", "configuration": {"order": [1, 2, 0]}},
                                           {"name": "imagecodecs_jpeg"}]
@@ -164,7 +165,7 @@ def test_layout_of_an_rgb_scan_and_of_component_data():
     assert not any(k.startswith("2/") for k in out.refs)  # 24 rows in JPEG strips of 16
     assert out.summary["levels"] == [[3, 96, 128], [3, 48, 64]]
 
-    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
+    _, out = built_in(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
     d = docs(out)
     assert d["1/zarr.json"]["chunk_grid"] == {"name": "regular", "configuration": {"chunk_shape": [3, 24, 32]}}
     assert sorted(k for k in out.refs if k.startswith("1/")) == ["1/c/0/0/0", "1/c/0/1/0"]
@@ -175,7 +176,7 @@ def test_layout_of_an_rgb_scan_and_of_component_data():
     assert last[1] == (1, 0, 16 * 32 * 3)
     assert list(out.data) == [bytes(16 * 32 * 3)]  # the zeros, one data source
 
-    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_component_float32_strips.qptiff"), "u")
+    _, out = built_in(str(paths.of("qptiff").fixtures / "qptiff_component_float32_strips.qptiff"), "u")
     d = docs(out)
     assert d["0/zarr.json"]["data_type"] == "float32"
     assert "1/zarr.json" not in d
@@ -201,7 +202,7 @@ def test_omero_windows_sample_the_coarsest_level(path):
 def test_windows_of_rgb_samples_are_the_type_range():
     """The uncompressed RGB scan's samples, which the core decodes, keep the type's range: a
     window per sample would tint them."""
-    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
+    _, out = built_in(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
     full = {"min": 0, "max": 255, "start": 0, "end": 255}
     assert [c["window"] for c in docs(out)["zarr.json"]["attributes"]["ome"]["omero"]["channels"]] == [full] * 3
 
@@ -227,7 +228,7 @@ def test_tiles_listed_in_the_strips_tables_are_the_same_levels(tmp_path):
     original = paths.of("qptiff").fixtures / name
     for want, got in zip(tifffile_levels(original), tifffile_levels(tmp_path / name), strict=True):
         assert np.array_equal(want, got)
-    (_, want, _), (_, got, _) = (via_ir(str(p / name), "https://data.test/scan.qptiff")
+    (_, want), (_, got) = (built_in(str(p / name), "https://data.test/scan.qptiff")
                                  for p in (paths.of("qptiff").fixtures, tmp_path))
     assert docs(got) == docs(want)
     assert got.refs == want.refs
@@ -239,7 +240,7 @@ def broken(tmp_path, name: str, key: str):
     last strip) is overwritten with 0xFF bytes, which no LZW stream starts with: the IR
     output of the copy."""
     path = paths.of("qptiff").fixtures / name
-    _, out, _ = via_ir(str(path), "u")
+    _, out = built_in(str(path), "u")
     part, = out.refs[key]
     assert isinstance(part, tuple)
     assert len(part) == 2
@@ -247,7 +248,7 @@ def broken(tmp_path, name: str, key: str):
     b = bytearray(path.read_bytes())
     b[offset:offset + length] = b"\xff" * length
     (tmp_path / name).write_bytes(b)
-    _, out, _ = via_ir(str(tmp_path / name), "u")
+    _, out = built_in(str(tmp_path / name), "u")
     return [c.get("window") for c in docs(out)["zarr.json"]["attributes"]["ome"]["omero"]["channels"]]
 
 
@@ -271,7 +272,8 @@ def test_a_float_chunk_that_does_not_decode_gives_no_window(tmp_path):
 def test_unknown_and_undescribed_images_are_ignored_and_96_dpi_is_no_pixel_size():
     """qptiff_fl_uint16_lzw_bigtiff.qptiff: an IFD of ImageType `Macro` and one without a
     description are left out of the hierarchy; 96 dots per inch gives no unit and no translation."""
-    _, out, ir = via_ir(str(paths.of("qptiff").fixtures / "qptiff_fl_uint16_lzw_bigtiff.qptiff"), "u")
+    _, out = built_in(str(paths.of("qptiff").fixtures / "qptiff_fl_uint16_lzw_bigtiff.qptiff"), "u")
+    ir = ir_of(out)
     d = docs(out)
     ms = d["zarr.json"]["attributes"]["ome"]["multiscales"][0]
     assert "name" not in ms
@@ -289,7 +291,7 @@ def test_a_stream_past_its_tile_decodes_to_the_tile():
     as some Vectra scanners write (code 514 to a reader), so a whole-stream decode gives 1026
     bytes for a 1024-byte tile; the codec decodes into the chunk's size and gives the tile."""
     path = paths.of("qptiff").fixtures / "qptiff_fl_lzw_narrow_eoi.qptiff"
-    _, out, _ = via_ir(str(path), "u")
+    _, out = built_in(str(path), "u")
     part, = out.refs["0/c/0/0"]
     assert isinstance(part, tuple)
     assert len(part) == 2
@@ -305,13 +307,13 @@ def test_a_stream_past_its_tile_decodes_to_the_tile():
 def test_rejects(name):
     path = paths.of("qptiff").fixtures / f"edge_reject_qptiff_{name}.qptiff"
     with pytest.raises(Rejected) as e:
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
     assert str(e.value).startswith(REJECTED[name])
 
 
 def test_a_tiff_and_an_ndpi_are_not_qptiff():
     for file in ("tiff/jpeg_gray.tif", "ndpi/ndpi_levels.ndpi"):
-        fmt, _, _ = via_ir(str(paths.fixture(file)), "u")
+        fmt, _ = built_in(str(paths.fixture(file)), "u")
         assert fmt != "qptiff"
 
 
@@ -323,7 +325,7 @@ def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
     tifffile.imwrite(path, np.zeros((1101, 4096), np.uint8), rowsperstrip=1100, compression="lzw", metadata=None,
                      software="PerkinElmer-QPI", description=desc)
     with pytest.raises(Rejected, match="level 0 pads its last strip with 4501504 zero bytes, more than 4194304"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_a_level_that_cannot_be_padded_is_left_out_whatever_it_lacks(tmp_path):
@@ -340,7 +342,7 @@ def test_a_level_that_cannot_be_padded_is_left_out_whatever_it_lacks(tmp_path):
                   software="PerkinElmer-QPI", description=desc("FullResolution"))
         tif.write(np.zeros((1101, 4096), np.uint8), rowsperstrip=1100, compression="zlib", metadata=None,
                   software="PerkinElmer-QPI", description=desc("ReducedResolution"))
-    _, out, _ = via_ir(str(path), "u")
+    _, out = built_in(str(path), "u")
     assert json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]["multiscales"][0]["datasets"] == [
         {"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [1.0, 1.0]}]}]
 
@@ -364,4 +366,4 @@ def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
     b[at_last:at_last + size] = (last_count + 2**24).to_bytes(size, "little")
     path.write_bytes(b)
     with pytest.raises(Rejected, match=f"level 0's last LZW strip would be read up to {last_count + 2**24} bytes"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")

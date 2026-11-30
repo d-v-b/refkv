@@ -7,8 +7,8 @@ from __future__ import annotations
 from refkv.entries import MAX_PAYLOAD
 from refkv.errors import Rejected
 from refkv.host.http import REDIRECTS, follow
+from refkv.host.planner import STRONG_ETAG, UA, EtagLog
 from refkv.ir.output import PAGE_SIZE, Output, Part, reading_own_files, reference_store
-from refkv.ir.planner import STRONG_ETAG, UA, EtagLog
 from refkv.profiles import CONVENTION_KEY, PROFILES, SOURCE_NODE, UUIDS, convention
 
 # Re-exported where they were defined before they moved below `refkv.zarrify` (d-v-b/refkv#459),

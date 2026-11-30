@@ -183,13 +183,14 @@ def test_each_side_of_the_zarrify_and_build_cycle_imports_first(first):
 
 
 @pytest.mark.parametrize("module", ["refkv.errors", "refkv.profiles", "refkv.entries", "refkv.ir", "refkv.ir.output",
-                                    "refkv.ir.planner", "refkv.ir.stored", "refkv.ir.store",
-                                    "refkv.host", "refkv.host.beside"])
+                                    "refkv.ir.stored", "refkv.ir.store", "refkv.host", "refkv.host.planner",
+                                    "refkv.host.beside", "refkv.host.inputs", "refkv.host.runs"])
 def test_the_layers_below_zarrify_import_without_it(module):
-    """The errors, the profile registry, the rules of an output's entries, the host of the Rust
-    core (refkv.ir) and the store readers (refkv.host) import nothing of refkv.zarrify, which builds
-    on them: no cycle runs through them."""
-    code = f"import sys, {module}; print(sorted(n for n in sys.modules if n.startswith('refkv.zarrify')))"
+    """The errors, the profile registry, the rules of an output's entries, the IR (refkv.ir) and
+    the host of the Rust core (refkv.host: its store readers, read planner and runs) import nothing
+    of refkv.zarrify or refkv.build, which build on them: no cycle runs through them."""
+    code = (f"import sys, {module}; "
+            "print(sorted(n for n in sys.modules if n.startswith(('refkv.zarrify', 'refkv.build'))))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]", out.stdout
 
@@ -211,7 +212,7 @@ def test_moved_names_import_from_their_old_modules():
     common, layouts = (importlib.import_module(f"refkv.zarrify.{m}") for m in ("common", "layouts"))
     moved = {"Rejected": "errors", "Output": "ir.output", "Part": "ir.output", "PAGE_SIZE": "ir.output",
              "reference_store": "ir.output", "reading_own_files": "ir.output", "MAX_PAYLOAD": "entries",
-             "UA": "ir.planner", "EtagLog": "ir.planner", "STRONG_ETAG": "ir.planner"}
+             "UA": "host.planner", "EtagLog": "host.planner", "STRONG_ETAG": "host.planner"}
     for name, home in moved.items():
         assert getattr(common, name) is getattr(importlib.import_module(f"refkv.{home}"), name), name
     entries = importlib.import_module("refkv.entries")

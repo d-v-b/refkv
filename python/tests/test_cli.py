@@ -13,7 +13,7 @@ import pytest
 import refkv
 
 FILES = refkv.Policy(schemes=frozenset({"file"}))
-MODULES = ["refkv", "refkv.zarrify", "refkv.ir"]
+MODULES = ["refkv", "refkv.zarrify"]
 
 
 def _run(module: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -22,8 +22,7 @@ def _run(module: str, *args: str) -> subprocess.CompletedProcess[str]:
 
 def test_help():
     for module, args in [("refkv", ["--help"]), ("refkv", ["-h"]), ("refkv", ["zarrify", "--help"]),
-                         ("refkv.zarrify", ["--help"]), ("refkv.zarrify", ["in.tif", "-h"]),
-                         ("refkv.ir", ["--help"]), ("refkv.ir", ["in.tif", "out.vzip", "-h"])]:
+                         ("refkv.zarrify", ["--help"]), ("refkv.zarrify", ["in.tif", "-h"])]:
         p = _run(module, *args)
         assert p.returncode == 0, (module, args, p.stderr)
         assert p.stdout.startswith("usage: "), (module, args, p.stdout)
@@ -125,7 +124,7 @@ def test_convert_help():
     assert p.stdout.startswith("usage: refkv convert")
 
 
-@pytest.mark.parametrize("module", ["refkv.zarrify", "refkv.ir"])
+@pytest.mark.parametrize("module", ["refkv.zarrify"])
 def test_format_phkv_writes_a_phkv_store(module, tmp_path):
     """`--format phkv` writes a phkv store, which `refkv.open` reads by its name; the default is vzip."""
     import refkv  # noqa: PLC0415
@@ -142,7 +141,7 @@ def test_format_phkv_writes_a_phkv_store(module, tmp_path):
     assert asyncio.run(outs["phkv"].get_async("zarr.json")) == asyncio.run(outs["vzip"].get_async("zarr.json"))
 
 
-@pytest.mark.parametrize("module", ["refkv.zarrify", "refkv.ir"])
+@pytest.mark.parametrize("module", ["refkv.zarrify"])
 def test_unknown_format_is_a_usage_error(module):
     p = _run(module, "in.tif", "out", "--format", "hybrid")
     assert p.returncode == 2

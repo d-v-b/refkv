@@ -11,11 +11,11 @@ import paths
 import pytest
 import zarr
 from ir_helpers import as_the_reference, zarrified
+from outputs import built_in, ir_of
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 from refkv_reference.legacy import Output
 
 from refkv._narrow import string
-from refkv.ir import zarrify as via_ir
 
 IMS = sorted(paths.of("ims").fixtures.rglob("*.ims"))
 # the pipelines the frozen reference rejects, which the profile has presented since
@@ -95,16 +95,16 @@ def reference_objects(path) -> int:
 def test_the_walk_stops_at_its_depth_and_reads_a_shared_group_once(ims_probes):
     # 80 nested groups under Deep (level 1): levels 0 to 64 are read, so d0 to d62
     path = ims_probes / "ims_deep_groups.ims"
-    _, _, ir = via_ir(str(path), "https://data.test/x")
+    ir = ir_of(built_in(str(path), "https://data.test/x")[1])
     assert reference_objects(path) - len(objects(ir)) == 80 - 63
     # 2000 hard links to DataSet: one object, as the reference's table has it
     path = ims_probes / "ims_wide_group.ims"
-    _, _, ir = via_ir(str(path), "https://data.test/x")
+    ir = ir_of(built_in(str(path), "https://data.test/x")[1])
     assert len(objects(ir)) == reference_objects(path)
 
 
 def test_an_implicit_index_outside_the_image_is_one_range(ims_probes):
-    _, _, ir = via_ir(str(ims_probes / "ims_implicit_extra.ims"), "https://data.test/x")
+    ir = ir_of(built_in(str(ims_probes / "ims_implicit_extra.ims"), "https://data.test/x")[1])
     data = [i for i in range(len(ir)) if ir.path(i).endswith("/data") and ir.kind(i) == 2]
     forms = [json.loads(string(ir.form(i))) for i in data]
     implicit = [(i, f) for i, f in zip(data, forms, strict=True) if "grid" in f["geometry"]]

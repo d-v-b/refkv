@@ -10,7 +10,7 @@ import paths
 import pytest
 
 from refkv import _sync
-from refkv.ir import planner
+from refkv.host import planner
 from refkv.policy import Policy
 from refkv.zarrify import NOT_SUPPORTED, Rejected, zarrify, zarrify_async, zarrify_store, zarrify_store_async
 

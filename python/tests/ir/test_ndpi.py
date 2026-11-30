@@ -12,10 +12,10 @@ import pytest
 import tifffile
 import zarr
 from ir_helpers import REVISED, as_the_reference, assert_references_the_file, same_hierarchy
+from outputs import built_in, ir_of
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 
 from refkv._narrow import ndarray
-from refkv.ir import zarrify as via_ir
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected
 from refkv.zarrify import zarrify as shipped
@@ -31,7 +31,7 @@ def test_projects_as_today(path, tmp_path):
 def test_omero_is_rgb():
     """§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>: the
     JPEG strips decode to RGB, so `omero` has R, G and B, each with uint8's range as its window."""
-    _, out, _ = via_ir(str(paths.of("ndpi").fixtures / "ndpi_levels.ndpi"), "u")
+    _, out = built_in(str(paths.of("ndpi").fixtures / "ndpi_levels.ndpi"), "u")
     ome = json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]
     window = {"min": 0, "max": 255, "start": 0, "end": 255}
     assert ome["omero"] == {"channels": [{"label": label, "color": c, "active": True, "window": window}
@@ -44,7 +44,7 @@ def test_header_pieces_are_data_sources():
     first use, shared by every chunk and level; the strip's own SOF0, which each chunk
     replaces, is in the file the output references whole (the strip is an element of the IR)."""
     path = paths.of("ndpi").fixtures / "ndpi_levels.ndpi"
-    _, out, _ = via_ir(str(path), "https://data.test/x.ndpi")
+    _, out = built_in(str(path), "https://data.test/x.ndpi")
     data = list(out.data)
     assert [out.data[d] for d in data] == list(range(1, len(data) + 1))
     file = path.read_bytes()
@@ -70,7 +70,7 @@ def test_every_ifd_and_high_word_is_an_element():
     <https://github.com/d-v-b/refkv/blob/main/design/source-models/ndpi.md#elements>: the 12-byte
     header, each IFD's entries and their high words, the pointer tags' IFDs read in
     NDPI's layout, a duplicate tag, and the strips."""
-    _, _, ir = via_ir(str(paths.of("ndpi").fixtures / "ndpi_pointers.ndpi"), "u")
+    ir = ir_of(built_in(str(paths.of("ndpi").fixtures / "ndpi_pointers.ndpi"), "u")[1])
     elements = {ir.path(i): i for i in range(len(ir))}
     assert ir.extent(elements["header"]) == (0, 12)
     assert ir.type(elements["header/first_ifd"]) == "<u8"
@@ -85,7 +85,7 @@ def test_reads_only_the_values_it_uses():
     """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: the
     values of an IFD that is not a level are not checked, so the macro image's McuStarts
     (LONG8, above 2^53 - 1) does not reject."""
-    _, out, _ = via_ir(str(paths.of("ndpi").fixtures / "ndpi_unused_values.ndpi"), "u")
+    _, out = built_in(str(paths.of("ndpi").fixtures / "ndpi_unused_values.ndpi"), "u")
     assert out.summary["levels"] == [[3, 48, 64]]
 
 
@@ -99,7 +99,7 @@ def test_a_frame_not_the_level_size_gets_the_level_size(tmp_path):
     file."""
     path = paths.of("ndpi").fixtures / "edge_ndpi_frames.ndpi"
     data = path.read_bytes()
-    _, out, _ = via_ir(str(path), "u")
+    _, out = built_in(str(path), "u")
     assert out.summary["levels"] == [[3, 48, 64], [3, 23, 40], [3, 12, 18]]
     g = zarr.open_group(ZarrStore(shipped(str(path))), mode="r", zarr_format=3)
     for level, (h, w) in enumerate([(48, 64), (23, 40), (12, 18)]):
@@ -134,7 +134,7 @@ def test_a_level_0_frame_with_other_mcu_rows_is_rejected():
     """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: a
     level 0 whose frame needs other MCU rows than its size is rejected."""
     with pytest.raises(Rejected, match="NDPI level 0's JPEG frame of 64 × 16 pixels has other MCU rows"):
-        via_ir(str(paths.of("ndpi").fixtures / "edge_reject_ndpi_frame.ndpi"), "u")
+        built_in(str(paths.of("ndpi").fixtures / "edge_reject_ndpi_frame.ndpi"), "u")
 
 
 JPEGXR_SLIDES = {
@@ -168,7 +168,7 @@ def test_jpegxr_levels_are_their_streams_pixels(tmp_path):
     for name, (data_type, samples, levels, label, own, absent) in JPEGXR_SLIDES.items():
         path = paths.of("ndpi").fixtures / name
         data = path.read_bytes()
-        _, out, _ = via_ir(str(path), "u")
+        _, out = built_in(str(path), "u")
         root = json.loads(out.bytes_entries["zarr.json"])["attributes"]
         assert root["refkv_zarrified"].get("ndpi") == own, name
         top = 255 if data_type == "uint8" else 65535
@@ -236,7 +236,7 @@ def test_focal_planes_are_the_z_axis(tmp_path):
     for name, (axes, levels, offsets, left_out, scale, start, unit) in FOCAL.items():
         path = paths.of("ndpi").fixtures / name
         data = path.read_bytes()
-        fmt, out, _ = via_ir(str(path), "u")
+        fmt, out = built_in(str(path), "u")
         assert fmt == "ndpi", name
         attrs = json.loads(out.bytes_entries["zarr.json"])["attributes"]
         own = attrs["refkv_zarrified"].get("ndpi", {})
@@ -275,7 +275,7 @@ def test_focal_planes_are_the_z_axis(tmp_path):
 def test_focal_planes_share_the_data_sources_of_their_headers():
     """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: chunks are
     keyed by plane, and a level left out adds no data source: the planes of a level have one header."""
-    _, out, _ = via_ir(str(paths.of("ndpi").fixtures / "ndpi_focal_planes.ndpi"), "u")
+    _, out = built_in(str(paths.of("ndpi").fixtures / "ndpi_focal_planes.ndpi"), "u")
     keys = {k for k in out.refs if k[0].isdigit()}
     assert keys == {f"0/c/0/{z}/{u}/{v}" for z in range(3) for u in range(2) for v in range(2)} | {
         f"1/c/0/{z}/0/0" for z in range(3)}
@@ -283,7 +283,7 @@ def test_focal_planes_share_the_data_sources_of_their_headers():
 
 
 def test_a_tiff_is_not_ndpi():
-    fmt, _, _ = via_ir(str(paths.of("tiff").fixtures / "jpeg_gray.tif"), "u")
+    fmt, _ = built_in(str(paths.of("tiff").fixtures / "jpeg_gray.tif"), "u")
     assert fmt == "tiff"
 
 
@@ -304,10 +304,11 @@ def test_probes_decide_as_today(probes):
             with pytest.raises(Rejected):
                 virtualize(str(path), url)
             with pytest.raises(Rejected):
-                via_ir(str(path), url)
+                built_in(str(path), url)
             continue
         _, today = virtualize(str(path), url)
-        fmt, out, ir = via_ir(str(path), url)
+        fmt, out = built_in(str(path), url)
+        ir = ir_of(out)
         assert fmt == "ndpi", path.name
         ir.check()
         same_hierarchy(today, out)

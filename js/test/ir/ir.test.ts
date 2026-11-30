@@ -1,6 +1,6 @@
 // The browser's host of the Rust core (src/zarrify/ir): its output against the
 // frozen TypeScript zarrifiers (conformance/reference), and its http source,
-// the twin of HttpTransport in python/src/refkv/ir/planner.py.
+// the twin of HttpTransport in python/src/refkv/host/planner.py.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";

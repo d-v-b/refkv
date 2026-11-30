@@ -265,7 +265,7 @@ pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
 - Rust core: [rust/refkv-core/src/formats/dicom/](../../../rust/refkv-core/src/formats/dicom/)
   (the parser) and [rust/refkv-core/src/formats/dicom/project.rs](../../../rust/refkv-core/src/formats/dicom/project.rs)
   (the projection)
-- Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
+- Python host: [python/src/refkv/host/](../../../python/src/refkv/host/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/dicom/](../../../conformance/zarrify/reference/refkv_reference/dicom/)
   and [conformance/zarrify/reference/ts/dicom/](../../../conformance/zarrify/reference/ts/dicom/)

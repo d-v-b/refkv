@@ -11,12 +11,12 @@ import safetensors
 import zarr
 from ir_helpers import unreferenced
 from obstore.store import LocalStore
+from outputs import store_run
 from test_safetensors import expected, same_bits
 
 import refkv
 import refkv.zarr
 from refkv._narrow import mapping, ndarray, sequence, string
-from refkv.ir.store import zarrify_store
 
 STORES = paths.of("safetensors").fixtures
 
@@ -24,7 +24,7 @@ STORES = paths.of("safetensors").fixtures
 def zarrified(name: str, tmp_path):
     """(the output, its root group) of the store fixture `name`, a local directory served at
     https://data.test/<name>/: the archive written, and read with the fixtures as that host."""
-    out, _ir, stats = zarrify_store(str(STORES / name), f"https://data.test/{name}/", fmt="safetensors")
+    out, _ir, stats = store_run(str(STORES / name), f"https://data.test/{name}/", fmt="safetensors")
     out.summary["reads"] = stats
     out.write(str(tmp_path / f"{name}.vzip"))
     reader = refkv.open(str(tmp_path / f"{name}.vzip"), registry={"https://data.test": LocalStore(STORES)})

@@ -10,11 +10,11 @@ import paths
 import pytest
 import tifffile
 import zarr
+from outputs import built_in, ir_of
 
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
-from refkv.ir import zarrify as via_ir
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected, zarrify
 
@@ -73,7 +73,8 @@ def zarrified(path, tmp_path, fmt: str, url: str | None = None, chunking: _core.
     """(the output, the hierarchy's root group, read in memory from the output, the IR) of the
     file at `path`, which the IR reads as `fmt`, cut as `chunking` says (default: the
     convention's); the IR is valid and covers the file, and the output references it whole."""
-    fmt_read, out, ir = via_ir(str(path), url, chunking=chunking)
+    fmt_read, out = built_in(str(path), url, chunking=chunking)
+    ir = ir_of(out)
     assert fmt_read == fmt
     data = path.read_bytes()
     assert_covers(ir, len(data))
@@ -91,7 +92,7 @@ def as_the_reference(path, tmp_path, fmt: str, *, same_message: bool = False, na
         _, ref = reference(str(path), url)
     except Rejected as e:
         with pytest.raises(Rejected) as got:
-            via_ir(str(path), url, fmt=fmt if named else None)
+            built_in(str(path), url, fmt=fmt if named else None)
         if same_message:
             assert str(got.value) == str(e)  # noqa: PT017 (the reference's message, not the one raised here)
         return None

@@ -41,11 +41,12 @@ import paths
 import pytest
 import safetensors
 from described import SCHEMA, Described, described, object_keys
+from outputs import file_run, store_run
 from test_safetensors import TYPES, expected
 
-from refkv.ir import Ir, parse
-from refkv.ir.planner import open_transport
-from refkv.ir.store import StoreIrOutput, zarrify_store
+from refkv.host.planner import open_transport
+from refkv.ir import Ir
+from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Listed, Stored, Value
 
 pa = pytest.importorskip("pyarrow")
@@ -59,7 +60,7 @@ SPACE = " \t\n\r"
 def described_store(root: Path) -> Described:
     """The IR of the store at the directory `root`, zarrified in the profile's store form, its
     descriptions' document checked against the schema."""
-    out, core, _ = zarrify_store(str(root), f"https://data.test/{root.name}/", fmt="safetensors")
+    out, core, _ = store_run(str(root), f"https://data.test/{root.name}/", fmt="safetensors")
     jsonschema.validate(json.loads(core.stored_arrays()), SCHEMA)
     ir = Ir(core)
     rows: dict[int, list[dict]] = {}
@@ -386,7 +387,7 @@ def parsed(path: Path) -> tuple[Stored, list[dict]]:
     """The stored arrays and the chunk map's rows of the file at `path`, which the parser reads
     and its profile does not project. (The document, of a shape of millions of axes, is not checked
     against the schema here: the fixtures' are.)"""
-    core, _, _ = parse("safetensors", open_transport(str(path)))
+    core, _, _ = file_run("safetensors", open_transport(str(path)))
     return Ir(core).stored_arrays(), pa.record_batch(core.chunk_map()).to_pylist()
 
 

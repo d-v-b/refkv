@@ -2,7 +2,7 @@
 
 Every format (the profiles of formats/*/profile.json; docs/zarrify/README.md lists
 them) goes through the IR (`refkv.ir`): the Rust core's sans-IO parser of the format, driven by
-its read planner (a file) or by the store's reads (`refkv.ir.store`; a Sentinel-2 SAFE product
+its read planner (a file) or by the store's reads (`refkv.host.runs`; a Sentinel-2 SAFE product
 is either, a `.SAFE.zip` file or a `.SAFE` directory), projected to the convention's hierarchy
 by the Rust core, which references the source's bytes under `refkv_source`. A run may decide the profile itself: the
 core's TIFF parser finds NDPI (spec/zarrify/ndpi.md §7
@@ -66,14 +66,12 @@ import asyncio
 import contextlib
 import dataclasses
 import functools
-import os
 import threading
 from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 
-from refkv import _sync, ir
+from refkv import _sync
 from refkv._core import Chunking
-from refkv._rules import rule as _host_rule
 from refkv.errors import Failed, Rejected
 from refkv.host import (
     WORKERS,
@@ -88,15 +86,16 @@ from refkv.host import (
 )
 from refkv.host import Store as Listed
 from refkv.host.beside import Scope, VsiFiles, scope_keys
+from refkv.host.inputs import is_store, local_path
+from refkv.host.planner import Transport, open_transport
+from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, parse_async, parse_store_async, sniffed
 from refkv.host.stores import DirStore
 from refkv.ir.output import Output
-from refkv.ir.planner import Transport, open_transport
-from refkv.ir.store import StoreIrOutput, StoreParse, parse_store_async
+from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy, range_crc32c
 from refkv.profiles import BESIDE, CASE, ON_DEMAND, STORE_RUN
 from refkv.reader import Registry, Resolver
 from refkv.refstore import ReferenceStore
-from refkv.uri import file_path
 from refkv.zarrify import profile_classes
 from refkv.zarrify.dicom_series import SeriesOutput, zarrify_series_async
 from refkv.zarrify.layouts import (
@@ -142,7 +141,7 @@ class _Parse:
     the built-in output alone reads is read when one is asked for."""
 
     fmt: str
-    parse: ir.FileParse | StoreParse
+    parse: FileParse | StoreParse
     _output: Callable[[bool], Awaitable[Output | StoreIrOutput]]
     _close: Callable[[], None]
 
@@ -333,40 +332,6 @@ async def _parse_beside_async(fmt: str, location: str, url: str | None, transpor
     return _Parse(fmt, parsed, _store_output(parsed, store, checksums), store.close_files)
 
 
-def local_path(location: str, policy: Policy | None = None) -> str:
-    """The local path a `file:` URL `location` names, which zarrify reads as it reads that path,
-    whether or not a store is registered for `file:` URLs (§1.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>); any other `location` as
-    it is. Raises `refkv.errors.ResolutionError` for a `file:` URL with a host (a UNC path) that
-    `policy` (default `Policy()`) does not allow, and ValueError for one that names no local path."""
-    if location[:5].lower() != "file:":  # `file:///x`, or RFC 8089's minimal form `file:/x`
-        return location
-    policy = policy or Policy()
-    policy.check_file_host(location)
-    try:
-        return file_path(location, allow_host=policy.allow_file_hosts)
-    except ValueError as e:
-        raise ValueError(f"{location}: {e}") from None
-
-
-def is_store(location: str) -> bool:
-    """Whether `location` is a store input (§1.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): a URL (not a `file:` one)
-    whose path ends in `/`, or a local directory, by its path or its `file:` URL (the core's
-    `refkv_core::host::input`, under the default policy's `file:` rules)."""
-    try:
-        location.encode("utf-8")
-    except UnicodeEncodeError:  # a local path not in UTF-8 (surrogate-escaped), which no URL is
-        return Path(location).is_dir()
-    try:
-        r = _host_rule("input", location=location, windows=os.name == "nt", allow_file_hosts=False)
-    except ValueError:  # a `file:` URL that names no local path: read as a file, which fails there
-        return False
-    if r["kind"] != "local":
-        return r["kind"] == "store"
-    return Path(r["path"]).is_dir()
-
-
 async def _zarrify_async(location: str, url: str | None = None, *, checksums: bool = False,
                          policy: Policy | None = None, connections: int | None = None,
                          byte_cost: float | None = None, workers: int = WORKERS, fmt: str | None = None,
@@ -429,7 +394,7 @@ async def _parse_async(location: str, url: str | None = None, *, checksums: bool
     names = layout_names(layouts, fmt) if fmt is not None else None
     transport = await asyncio.to_thread(open_transport, location, policy, registry)
     if fmt is None:
-        fmt = await ir.sniffed(transport)
+        fmt = await sniffed(transport)
         if fmt is None:
             raise Rejected(NOT_SUPPORTED)
         names = layout_names(layouts, fmt)
@@ -437,9 +402,9 @@ async def _parse_async(location: str, url: str | None = None, *, checksums: bool
         return await _parse_beside_async(fmt, location, url, transport, checksums=checksums, policy=policy,
                                          connections=connections, scope=within, registry=registry, chunking=chunking)
     try:
-        parsed = await ir.parse_async(location, url, transport=transport, connections=connections,
+        parsed = await parse_async(location, url, transport=transport, connections=connections,
                                       byte_cost=byte_cost, fmt=fmt, chunking=chunking)
-    except ir.NamesSiblingsError as e:
+    except NamesSiblingsError as e:
         return await _parse_beside_async(e.args[0], location, url, transport, checksums=checksums, policy=policy,
                                          connections=connections, scope=within, registry=registry, chunking=chunking)
 

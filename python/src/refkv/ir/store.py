@@ -1,54 +1,23 @@
-"""The host's side of a store run (rust/refkv-core/src/run/store.rs; design/IR.md §4
-<https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the I/O of a store
-input that the Rust core parses and projects.
-
-The core is sans-IO. The host lists the store and reads its objects through the store readers
-of `refkv.host` (`HttpStore`: S3 `ListObjectsV2` and range requests, every request
-under the reader policy of spec/refkv.md §6.7
-<https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>; `DirStore`: a local
-directory), and drives the run:
-
-- `listing(store)`: the store's objects as (key, size), keys in byte order: what
-  `refkv._core.StoreRun` builds the IR's directories and objects from.
-- `drive_store_async(run, store)`: the loop, as a coroutine (`drive_store` waits for it). Each
-  `poll()` is a batch of requests, each for at most 16 spans of one object (a whole object being
-  one span), made at most `store.workers` at a time (the concurrency of #37's prefetch of
-  documents), then `complete()`.
-- `run_store_async(store, fmt)` (`run_store` waits for it): a listed store run (its ignored
-  keys given to the core), and its output; `zarrify_store(location, url, fmt)`: the store
-  listed under the policy, then run. The output (`StoreIrOutput`) references objects through one url source per object
-  some reference uses, its size pinned, in order of first use, and its data sources follow
-  (spec/zarrify.md §1.4
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>).
-
-The core's store formats: `zarr2` (rust/refkv-core/src/formats/zarr2/mod.rs, spec/zarrify/zarr2.md), which
-`refkv.zarrify` sends Zarr v2 stores to (deciding which are OME-Zarr 0.4's,
-spec/zarrify/ome-zarr.md), `safe` (rust/refkv-core/src/formats/safe/,
-spec/zarrify/safe.md), a SAFE product's directory form, `n5`, and `vsi`
-(rust/refkv-core/src/formats/vsi/, spec/zarrify/vsi.md), whose run starts from the `.vsi` file alone
-and **probes** for its tile files: a `poll()` that gives an empty list is a batch of probes,
-each key of `run.probes()` answered by `run.found(size)` with the key's size, or None when it
-does not exist (`Store.probe`; `refkv.host.beside.VsiFiles` opens the files beside the
-`.vsi`).
-"""
+"""The output of a store run of the Rust core (rust/refkv-core/src/run/store.rs; design/IR.md §4
+<https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): `StoreIrOutput`, which
+`refkv.host.runs.StoreParse.output` gives (`from_rust`). It references the store's objects through
+one url source per object some reference uses, its size pinned, in order of first use, and its data
+sources follow (spec/zarrify.md §1.4
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>). The run itself, the
+listing and the reads, is the host's (`refkv.host.runs`)."""
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import itertools
 import json
-import threading
-from collections.abc import Callable, Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Literal
 
-from refkv import _core, _sync
+from refkv import _core
 from refkv._files import replacing
 from refkv._rules import PAGE_SIZE, late
-from refkv.errors import Rejected
-from refkv.host import WORKERS, Opener, Store, object_urls, open_store
+from refkv.host import object_urls
 from refkv.ir.output import reference_store
 from refkv.pb import Range, Source
 from refkv.policy import Policy
@@ -62,89 +31,6 @@ type StorePart = tuple[Literal["object"], str, int, int] | tuple[int, int, int] 
 
 type Ref = tuple[int, int, int] | bytes
 """A part of a reference numbered by the source table: (source, offset, length) or bytes."""
-
-
-def listing(store: Store) -> list[tuple[str, int]]:
-    """The store's objects as (key, size), keys in the order of their UTF-8 bytes."""
-    return sorted(store.objects.items(), key=lambda kv: kv[0].encode("utf-8", "surrogatepass"))
-
-
-def _fetch(store: Store, key: str, spans: list[tuple[int, int]]) -> list[bytes]:
-    size = store.objects[key]
-    if len(spans) == 1 and spans[0] == (0, size):
-        return [_whole(store, key)]
-    return [store.read_range(key, a, b - a) for a, b in spans]
-
-
-def _whole(store: Store, key: str) -> bytes:
-    """The object `key`, from what the store read already when it has it (a document kept, or
-    read ahead by `Store.prefetch`, as choosing the profile does), else read now: so no
-    document is read twice."""
-    r = store._kept.pop(key, None) if store._kept is not None else None  # noqa: SLF001 (the store's reads)
-    if r is None and store._prefetch is not None:  # noqa: SLF001 (the store's reads)
-        r = store._prefetch.take(key)  # noqa: SLF001 (the store's reads)
-    if r is None:
-        return store.read(key)
-    if r[0] is False:
-        raise r[1]
-    return r[1]
-
-
-async def drive_store_async(run: _core.StoreRun, store: Store, workers: int | None = None,
-                            fmt: str | None = None) -> None:
-    """Performs the object reads a store run asks for until it is done, at most `workers`
-    (default `store.workers`) at a time, without blocking the event loop: the reads and probes,
-    which block, and the run's calls into the Rust core run on threads of the run's own, each of
-    which closes its kept-alive connections at the end. `fmt` is the run's store format, which a
-    rejection names (`Rejected.format`); pass it whenever it is known."""
-    workers = max(1, workers or store.workers)
-    loop = asyncio.get_running_loop()
-    pool = ThreadPoolExecutor(workers, thread_name_prefix="refkv-read")
-
-    def complete(results: list[list[bytes]]) -> list[tuple[int, str, list[tuple[int, int]]]] | None:
-        """The batch's results given to the run, then the next batch."""
-        for k, parts in enumerate(results):
-            run.complete(k, parts)
-        while (reqs := run.poll()) == []:
-            # a batch of probes (a VSI input's tile files, spec/zarrify/vsi.md §9.2
-            # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>):
-            # each key answered with its size, or None when it does not exist
-            for key in run.probes():
-                size = store.probe(key)
-                at = store.found_key(key)
-                if size is not None and at != key:
-                    run.found_as(size, at)
-                else:
-                    run.found(size)
-        return reqs
-
-    try:
-        results: list[list[bytes]] = []
-        while True:
-            try:
-                reqs = await loop.run_in_executor(pool, complete, results)
-            except _core.Rejected as e:
-                raise Rejected(str(e), format=fmt) from None
-            if reqs is None:
-                return
-            results = list(await asyncio.gather(*(loop.run_in_executor(pool, _fetch, store, key, spans)
-                                                  for _, key, spans in reqs)))
-    finally:
-        # one release per thread: each task waits until every thread holds one
-        barrier = threading.Barrier(workers)
-
-        def release() -> None:
-            with contextlib.suppress(threading.BrokenBarrierError):
-                barrier.wait(timeout=10)
-            store._release()  # noqa: SLF001 (this thread's connections)
-
-        await asyncio.gather(*(loop.run_in_executor(pool, release) for _ in range(workers)))
-        pool.shutdown(wait=False)
-
-
-def drive_store(run: _core.StoreRun, store: Store, workers: int | None = None, fmt: str | None = None) -> None:
-    """`drive_store_async`, the caller's thread waiting for it (`refkv._sync.run`)."""
-    _sync.run(drive_store_async(run, store, workers, fmt))
 
 
 @dataclass
@@ -164,7 +50,7 @@ class StoreIrOutput:
     sizes: dict[str, int] = field(default_factory=dict)
     # The CRC-32C of a url source's bytes, when the ranges are to carry checksums
     # (spec/refkv.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>);
-    # set by refkv.zarrify._zarrify_store.
+    # set by refkv.zarrify._store_output.
     checksum: Callable[[str, int, int], int] | None = None
     # The IR the output was projected from, for the layouts plugins write (spec/layout.md
     # <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>).
@@ -305,117 +191,3 @@ def from_rust(t: tuple[str, list[tuple[str, bytes]], list[tuple[str, list[StoreP
     for k, parts in refs:
         out.refs[k] = list(parts)
     return out
-
-
-class StoreParse:
-    """A store parsed, and its run kept: the core's store format it was read as (`fmt`), the
-    profile the run decided (`profile`: `ome-zarr` once the 0.4 test passed), its IR, the run's
-    counts, and its built-in output when asked for (`output`), as often as asked. The output
-    reads nothing: the IR holds what its projection needs."""
-
-    def __init__(self, run: _core.StoreRun, fmt: str, url: str, listing_requests: int) -> None:
-        self._run = run
-        self.fmt = fmt
-        self.url = url
-        self.stats: dict[str, object] = json.loads(run.stats())
-        self.profile = run.profile()  # the output's checks are the decided profile's (OME-Zarr's, say)
-        self._listing_requests = listing_requests
-        try:
-            self.ir: _core.Ir = run.parse()
-        except _core.Rejected as e:
-            raise Rejected(str(e), format=self.profile) from None
-        # what makes the references to the store's objects, with the keys no reference names
-        self.source: _core.SourceEntries = run.source()
-        # the input as its format's own class gives it, for that format's routines
-        # (`refkv.build.routines`); None for a format that has none
-        self.view: object | None = run.view()
-        # the profile's description of the input
-        self.description: dict[str, Any] = json.loads(run.description())
-        # the objects' sizes, from the IR: the listing's, and a VSI input's files probed into it
-        self.sizes: dict[str, int] = {k: n for k, _, n in self.ir.object_bases()}
-        # how the run's parser and projection cut the store's arrays, given at its start
-        self.chunking: _core.Chunking = run.chunking
-
-    def output(self, checksums: bool = False, written: bool = True) -> StoreIrOutput:
-        """The built-in output: the format's projection and the references to the store's
-        objects under refkv_source, sealed as
-        `run_store_async` says. It blocks, on a listing of millions of objects for long: call it
-        on a thread."""
-        try:
-            t = self._run.project(self.url, bool(checksums) and written)
-        except _core.Rejected as e:
-            raise Rejected(str(e), format=self.profile) from None
-        out = from_rust(t, self.sizes)
-        out.summary["listingRequests"] = self._listing_requests
-        return out
-
-
-async def parse_store_async(store: Store, fmt: str = "zarr2", *, scope: Sequence[str] | None = None,
-                            chunking: _core.Chunking | None = None) -> StoreParse:
-    """The listed `store` parsed by the core's store format `fmt`, with no output made of it: a
-    `StoreParse`. The keys its listing ignores are given to the run (the recorded ignored keys,
-    which the projection records, and the empty `d/` keys, a SAFE directory's directories), and
-    its objects are read at most `store.workers` at a time. A rejection names `fmt`
-    (`Rejected.format`), or the profile the run decided. `scope`, when given, is the input's
-    scope (`StoreRun.scope`): `store` is asked to probe no key outside it. `chunking` is how the
-    run's parser and projection cut the store's arrays (default: the convention's). The calls that
-    block (the core's, on a listing of millions of objects) run on a thread."""
-
-    def start() -> _core.StoreRun:
-        if store._prefetch is not None:  # noqa: SLF001 (the store's reads)
-            # documents read ahead (choosing the profile does): the run takes those read, and reads
-            # the rest itself, so that at most `store.workers` reads are in flight
-            store._prefetch.drain()  # noqa: SLF001 (the store's reads)
-        try:
-            run = _core.StoreRun(fmt, listing(store), max(1, store.workers), chunking)
-            run.ignore(list(getattr(store, "ignored", [])), list(getattr(store, "folders", [])))
-            if scope is not None:
-                run.scope(list(scope))
-        except _core.Rejected as e:
-            raise Rejected(str(e), format=fmt) from None
-        return run
-
-    run = await asyncio.to_thread(start)
-    await drive_store_async(run, store, fmt=fmt)
-    return await asyncio.to_thread(StoreParse, run, fmt, store.url, getattr(store, "requests", 0))
-
-
-async def run_store_async(store: Store, fmt: str = "zarr2", checksums: bool = False,
-                          written: bool = True, *, scope: Sequence[str] | None = None,
-                          chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
-    """(output, IR, run counts) of the listed `store`, parsed by the core's store format `fmt`:
-    the keys its listing ignores given to the run (the recorded ignored keys, which the
-    projection records, and the empty `d/` keys, a SAFE directory's directories), its objects
-    read at most `store.workers` at a time, and the summary's `listingRequests` the store's
-    requests. A rejection names `fmt` (`Rejected.format`), or, for one of the
-    output's checks, the profile the run decided (`ome-zarr` once the 0.4 test passed). The output
-    is sealed for ranges that carry checksums when `checksums` and `written` (the output is written
-    as it is, not only built from: `refkv._core.Failed` for a payload over the limit only with
-    them, as for a bug of refkv's or a response that does not match its request). `scope`,
-    when given, is the input's scope (`StoreRun.scope`): `store` is asked to probe no key outside
-    it. The calls that block (the core's, on a listing of millions of objects) run on a thread.
-    This is `parse_store_async` (with `chunking`), then `StoreParse.output`."""
-    parsed = await parse_store_async(store, fmt, scope=scope, chunking=chunking)
-    out = await asyncio.to_thread(parsed.output, checksums, written)
-    return out, parsed.ir, parsed.stats
-
-
-def run_store(store: Store, fmt: str = "zarr2", checksums: bool = False,
-              written: bool = True, *, chunking: _core.Chunking | None = None,
-              ) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
-    """`run_store_async`, the caller's thread waiting for it (`refkv._sync.run`)."""
-    return _sync.run(run_store_async(store, fmt, checksums, written, chunking=chunking))
-
-
-def zarrify_store(location: str, url: str | None = None, fmt: str = "zarr2",
-                  policy: Policy | None = None, workers: int | None = None,
-                  opener: Opener | None = None,
-                  chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, _core.Ir, dict[str, object]]:
-    """(output, IR, run counts) of the store at `location` (an http(s) store URL, listed and
-    read under `policy`, or a local directory served at `url`), parsed by the core's store
-    format `fmt`, as `run_store` (`chunking` is `parse_store_async`'s)."""
-    store = open_store(location, url, policy=policy, opener=opener, workers=WORKERS if workers is None else workers)
-    try:
-        return run_store(store, fmt, chunking=chunking)
-    finally:
-        store.close()

@@ -180,7 +180,7 @@ def test_reference_store_rejects_a_duplicate_key(entries):
         reference_store([ref] + ([] if entries else [ref]), entries, [Source(url="https://data.test/a")])
 
 
-@pytest.mark.parametrize("module", ["refkv.zarrify", "refkv.ir"])
+@pytest.mark.parametrize("module", ["refkv.zarrify"])
 def test_cli_refuses_to_save_sources_its_policy_refuses(tmp_path, module):
     out = tmp_path / "out.vzip"
     p = subprocess.run([sys.executable, "-m", module, str(paths.fixture("nifti/nifti_block_x_split.nii")),
@@ -190,7 +190,7 @@ def test_cli_refuses_to_save_sources_its_policy_refuses(tmp_path, module):
     assert not out.exists(), p.stderr
 
 
-@pytest.mark.parametrize("module", ["refkv.zarrify", "refkv.ir"])
+@pytest.mark.parametrize("module", ["refkv.zarrify"])
 def test_cli_refuses_to_read_an_input_its_policy_refuses(tmp_path, module):
     out = tmp_path / "out.vzip"
     p = subprocess.run([sys.executable, "-m", module, "http://127.0.0.1:9/x.nii", str(out)],

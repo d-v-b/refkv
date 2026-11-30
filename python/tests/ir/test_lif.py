@@ -16,11 +16,11 @@ import zarr
 from ir_helpers import unreferenced, zarrified
 
 import refkv.zarr
+from refkv import _sync
 from refkv._narrow import at, integer, mapping, ndarray, number, sequence, string
 from refkv.host import object_url
 from refkv.host.beside import VsiFiles, folded, found_key
-from refkv.ir import NamesSiblingsError
-from refkv.ir import zarrify as via_ir
+from refkv.host.runs import NamesSiblingsError, parse_async
 from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
@@ -298,7 +298,7 @@ def test_a_file_run_of_a_document_starts_over_as_a_store_run():
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#71-detection>): a file run finds
     that it is one, and says so to the host."""
     with pytest.raises(NamesSiblingsError):
-        via_ir(str(LIF / "lif_xlcf.xlcf"))
+        _sync.run(parse_async(str(LIF / "lif_xlcf.xlcf")))
 
 
 def test_bands_bound_a_chunk(tmp_path):

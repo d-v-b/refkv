@@ -20,13 +20,13 @@ from ir_helpers import (
     same_hierarchy,
     zarrified,
 )
+from outputs import built_in, ir_of
 from PIL import Image
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 
 import refkv
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
-from refkv.ir import zarrify as via_ir
 from refkv.policy import crc32c
 from refkv.zarrify import Rejected
 
@@ -46,7 +46,7 @@ RGB = channels(("R", "FF0000"), ("G", "00FF00"), ("B", "0000FF"))
 
 
 def root_ome(path) -> dict:
-    _, out, _ = via_ir(str(path), "u")
+    _, out = built_in(str(path), "u")
     return json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]
 
 
@@ -167,9 +167,10 @@ def test_probes_decide_as_today(probes):
             _, today = virtualize(str(path), url)
         except Rejected:
             with pytest.raises(Rejected):
-                via_ir(str(path), url)
+                built_in(str(path), url)
             continue
-        _, out, ir = via_ir(str(path), url)
+        _, out = built_in(str(path), url)
+        ir = ir_of(out)
         ir.check()
         same_hierarchy(today, out)
 
@@ -179,7 +180,8 @@ def kinds(ir, prefix):
 
 
 def test_planes_and_tiles_that_share_bytes_are_aliases(probes):
-    _, out, ir = via_ir(str(probes / "tiff_amp_100_100.tif"), "u")
+    _, out = built_in(str(probes / "tiff_amp_100_100.tif"), "u")
+    ir = ir_of(out)
     # which IFD holds which plane is refkv's plan's, not the IR's
     assert not [i for i in range(len(ir)) if ir.path(i).startswith("ome/planes")]
     tiles = integer(ir.child(integer(ir.child(0, "ifds/0")), "tiles"))
@@ -190,7 +192,7 @@ def test_planes_and_tiles_that_share_bytes_are_aliases(probes):
 
 
 def test_ifds_that_share_a_tile_table_name_it_by_alias(probes):
-    _, _out, ir = via_ir(str(probes / "tiff_shared_1000_1024.tif"), "u")
+    ir = ir_of(built_in(str(probes / "tiff_shared_1000_1024.tif"), "u")[1])
     tiles = [integer(ir.child(integer(ir.child(0, f"ifds/{k}")), "tiles")) for k in range(1000)]
     assert ir.kind(tiles[0]) == 0
     assert all(ir.kind(t) == 4 and ir.target(t) == tiles[0] for t in tiles[1:])
@@ -536,7 +538,7 @@ def test_a_read_through_a_shard_reads_its_strips_alone(region, requests, strips,
         assert isinstance(page, tifffile.TiffPage)
         counts = page.databytecounts
     archive = tmp_path / "s.vzip"
-    _, out, _ = via_ir(str(path), None)
+    _, out = built_in(str(path), None)
     out.to_store().save_vzip(archive)
     stats = refkv.Stats()
     policy = refkv.Policy(allow_file_hosts=True, prefixes=(tmp_path.as_uri() + "/",))
@@ -744,7 +746,7 @@ def test_predictor_3_of_an_integer_type_is_rejected():
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
     the floating-point predictor is for float types, which is all libtiff writes it with."""
     with pytest.raises(Rejected, match="predictor 3 with SampleFormat 1"):
-        via_ir(str(paths.of("tiff").fixtures / "edge_reject_predictor3_integer.tif"), "u")
+        built_in(str(paths.of("tiff").fixtures / "edge_reject_predictor3_integer.tif"), "u")
 
 
 def test_predictor_3_without_compression_is_rejected():
@@ -752,13 +754,13 @@ def test_predictor_3_without_compression_is_rejected():
     libtiff applies a predictor only inside a compression's coder, so that readers disagree on what
     uncompressed bytes hold."""
     with pytest.raises(Rejected, match="predictor 3 with compression 1"):
-        via_ir(str(paths.of("tiff").fixtures / "edge_reject_predictor3_uncompressed.tif"), "u")
+        built_in(str(paths.of("tiff").fixtures / "edge_reject_predictor3_uncompressed.tif"), "u")
 
 
 def test_a_predictor_tiff_does_not_define_is_rejected():
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>."""
     with pytest.raises(Rejected, match="unsupported predictor 4"):
-        via_ir(str(paths.of("tiff").fixtures / "edge_reject_predictor_unknown.tif"), "u")
+        built_in(str(paths.of("tiff").fixtures / "edge_reject_predictor_unknown.tif"), "u")
 
 
 LERC = {"name": "imagecodecs_lerc"}
@@ -823,7 +825,7 @@ def test_lerc_webp_jpeg_xl_and_lzma_read_as_tifffile_reads_them(tmp_path):
 def test_what_the_new_decoders_do_not_hold_is_rejected(name, message):
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>."""
     with pytest.raises(Rejected, match=message):
-        via_ir(str(paths.of("tiff").fixtures / name), "u")
+        built_in(str(paths.of("tiff").fixtures / name), "u")
 
 
 def packints(bits, runlen):
@@ -928,14 +930,14 @@ def test_what_packed_samples_and_their_codecs_do_not_hold_is_rejected(name, mess
     stack of bilevel pages, without tag 258, §4.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>."""
     with pytest.raises(Rejected, match=message):
-        via_ir(str(paths.of("tiff").fixtures / name), "u")
+        built_in(str(paths.of("tiff").fixtures / name), "u")
 
 
 def test_predictor_2_of_a_float_type_is_rejected():
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
     a float's differences are taken on its bits, which imagecodecs_delta does not sum back."""
     with pytest.raises(Rejected, match="predictor 2 with SampleFormat 3"):
-        via_ir(str(paths.of("tiff").fixtures / "unsupported_predictor_2_float.tif"), "u")
+        built_in(str(paths.of("tiff").fixtures / "unsupported_predictor_2_float.tif"), "u")
 
 
 @pytest.mark.parametrize(("name", "compression"), [("edge_reject_predictor_uncompressed.tif", 1),
@@ -945,25 +947,25 @@ def test_predictor_2_without_lzw_deflate_or_zstd_is_rejected(name, compression):
     readers disagree on whether uncompressed bytes hold differences, and a JPEG stream does not
     use them."""
     with pytest.raises(Rejected, match=f"predictor 2 with compression {compression}"):
-        via_ir(str(paths.of("tiff").fixtures / name), "u")
+        built_in(str(paths.of("tiff").fixtures / name), "u")
 
 
 def test_rows_per_strip_0_is_rejected(tmp_path):
     path = patch_tag(strips_tiff(tmp_path / "r.tif", ramp("uint8", (40, 16))), "RowsPerStrip", value=0)
     with pytest.raises(Rejected, match="has RowsPerStrip 0"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_strips_without_byte_counts_are_rejected(tmp_path):
     path = patch_tag(strips_tiff(tmp_path / "c.tif", ramp("uint8", (40, 16))), "StripByteCounts", code=65000)
     with pytest.raises(Rejected, match="has no tag 279"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_an_image_with_neither_tiles_nor_strips_is_rejected(tmp_path):
     path = patch_tag(strips_tiff(tmp_path / "o.tif", ramp("uint8", (40, 16))), "StripOffsets", code=65000)
     with pytest.raises(Rejected, match="has neither tiles nor strips"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def units_tiff(path, data: np.ndarray, tags: dict[int, int | str]):
@@ -1028,7 +1030,7 @@ def test_an_ifd_with_a_tile_size_is_tiled_and_read_by_its_tile_tables(tmp_path):
         the pixels of its array, read through zarr; its IR is valid and covers the file, which the
         output references whole (left out of the references given, with the root's record of its
         size: the files differ in size)."""
-        _, out, _ = via_ir(str(path), "https://data.test/image.tif")
+        _, out = built_in(str(path), "https://data.test/image.tif")
         _, g, _ = zarrified(path, tmp_path, "tiff")
         refs = {k: v for k, v in out.refs.items() if k != SOURCE_FILE}
         documents = {k: json.loads(v) for k, v in out.bytes_entries.items()}
@@ -1061,7 +1063,7 @@ def test_an_ifd_with_a_tile_size_is_tiled_and_read_by_its_tile_tables(tmp_path):
 def test_a_tiled_image_without_tables_is_rejected(tmp_path):
     path = units_tiff(tmp_path / "n.tif", ramp("uint8"), TILE_SIZE)
     with pytest.raises(Rejected, match="the tiled image at 3144 has neither tile tables nor strip tables"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 @pytest.mark.parametrize(("tables", "missing"), [
@@ -1077,7 +1079,7 @@ def test_a_tiled_image_with_half_of_its_tile_tables_is_rejected(tables, missing,
     description takes the strips' two: the profile presents neither reading.)"""
     path = units_tiff(tmp_path / "h.tif", ramp("uint8"), {**TILE_SIZE, **tables})
     with pytest.raises(Rejected, match=f"IFD at 3144 has no tag {missing}"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 @pytest.mark.parametrize("size", [{}, {322: 16}, {323: 16}])
@@ -1088,7 +1090,7 @@ def test_tile_tables_without_a_tile_size_are_not_an_images_strips(size, tmp_path
     such an IFD from TileOffsets and TileByteCounts where it has them.)"""
     path = units_tiff(tmp_path / "s.tif", ramp("uint8"), {**size, 278: 8, 324: "strips", 325: "counts"})
     with pytest.raises(Rejected, match="the image at 3144 has neither tiles nor strips"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_an_lzw_last_strip_that_does_not_reach_its_size_is_rejected(tmp_path):
@@ -1103,7 +1105,7 @@ def test_an_lzw_last_strip_that_does_not_reach_its_size_is_rejected(tmp_path):
     b[at_last:at_last + size] = (2).to_bytes(size, "little")
     path.write_bytes(b)
     with pytest.raises(Rejected, match=r"strip 2 of the IFD at \d+ does not decode to its size"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_planes_in_strips_of_other_rows_are_rejected(tmp_path):
@@ -1113,7 +1115,7 @@ def test_planes_in_strips_of_other_rows_are_rejected(tmp_path):
     tifffile.imwrite(path, np.stack([ramp("uint8", (40, 16))] * 2), rowsperstrip=16, ome=True, metadata={"axes": "ZYX"})
     patch_tag(path, "RowsPerStrip", value=8, page=1)
     with pytest.raises(Rejected, match="planes of one pyramid level differ in size, tiling or format"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_an_uncompressed_last_strip_written_whole_is_not_padded(tmp_path):
@@ -1144,7 +1146,7 @@ def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
     path = tmp_path / "big.tif"
     tifffile.imwrite(path, np.zeros((1101, 4096), np.uint8), rowsperstrip=1100, compression="lzw", metadata=None)
     with pytest.raises(Rejected, match="level 0 pads its last strip with 4501504 zero bytes, more than 4194304"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_an_uncompressed_strip_that_lacks_more_than_2_22_bytes_is_rejected(tmp_path):
@@ -1161,7 +1163,7 @@ def test_an_uncompressed_strip_that_lacks_more_than_2_22_bytes_is_rejected(tmp_p
     b[at_last:at_last + size] = (1).to_bytes(size, "little")
     path.write_bytes(b)
     with pytest.raises(Rejected, match="level 0 pads its last strip with 4505599 zero bytes, more than 4194304"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_a_stack_of_pages_in_strips_without_ome_xml_is_rejected(tmp_path):
@@ -1172,7 +1174,7 @@ def test_a_stack_of_pages_in_strips_without_ome_xml_is_rejected(tmp_path):
     tifffile.imwrite(path, np.stack([ramp("uint8", (40, 16))] * 3), rowsperstrip=16, metadata=None,
                      photometric="minisblack")
     with pytest.raises(Rejected, match="is another page of IFD 0's size and format"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_later_pages_of_another_size_or_format_are_left_out(tmp_path):
@@ -1197,7 +1199,7 @@ def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
     padding's limit; one of a few bytes is."""
     path = tmp_path / "long.tif"
     tifffile.imwrite(path, np.zeros((1900, 8192), np.uint8), rowsperstrip=1200, compression="lzw", metadata=None)
-    via_ir(str(path), "u")  # the zeros' last strip is a few bytes: read whole
+    built_in(str(path), "u")  # the zeros' last strip is a few bytes: read whole
     with tifffile.TiffFile(path) as tf:
         counts = tf.pages.first.tags["StripByteCounts"]
         size = counts.valuebytecount // counts.count
@@ -1209,7 +1211,7 @@ def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
     b[at_last:at_last + size] = (last_count + 2**24).to_bytes(size, "little")
     path.write_bytes(b)
     with pytest.raises(Rejected, match=f"level 0's last LZW strip would be read up to {last_count + 2**24} bytes"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_a_later_page_whose_values_do_not_load_is_not_a_page(tmp_path):
@@ -1253,7 +1255,7 @@ def test_lzw_tails_that_would_read_more_than_the_file_are_rejected(tmp_path):
         b[at_count:at_count + c_size] = (len(b) - start).to_bytes(c_size, "little")
     path.write_bytes(b)
     with pytest.raises(Rejected, match=f"would be read for their tails {2 * len(b) - 17} bytes, more than the file's"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 @pytest.mark.parametrize("name", ["imagej_pages_zyx.tif", "imagej_pages_tzcyx_uint16.tif", "imagej_contiguous_zyx.tif",
@@ -1296,7 +1298,7 @@ def test_what_an_imagej_description_does_not_hold_is_rejected(name, message):
     past the file's end, sizes that do not make the images, pages that are not the images, and channels
     of several samples each."""
     with pytest.raises(Rejected, match=message):
-        via_ir(str(paths.of("tiff").fixtures / name), "u")
+        built_in(str(paths.of("tiff").fixtures / name), "u")
 
 
 def test_an_imagej_stack_in_one_ifd_of_no_rows_is_rejected(tmp_path):
@@ -1310,7 +1312,7 @@ def test_an_imagej_stack_in_one_ifd_of_no_rows_is_rejected(tmp_path):
     path = tmp_path / "rows.tif"
     path.write_bytes(b)
     with pytest.raises(Rejected, match="an ImageJ stack in one IFD whose strips are not contiguous"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_imagej_sizes_whose_product_passes_u128_are_rejected(tmp_path):
@@ -1323,7 +1325,7 @@ def test_imagej_sizes_whose_product_passes_u128_are_rejected(tmp_path):
     path = tmp_path / "wrapped.tif"
     tifffile.imwrite(path, np.zeros((4, 4, 4), np.uint8), description=description, metadata=None)
     with pytest.raises(Rejected, match="an ImageJ description of 4 images whose frames, channels and slices make"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def imagej_page(path, description: str, **how) -> str:
@@ -1338,7 +1340,7 @@ def test_an_imagej_description_of_more_than_100000_planes_is_rejected(tmp_path):
     100000."""
     path = imagej_page(tmp_path / "many.tif", "ImageJ=1.11a\nimages=100001\n")
     with pytest.raises(Rejected, match="100001 planes is more than 100000"):
-        via_ir(path, "u")
+        built_in(path, "u")
 
 
 def test_an_imagej_stack_in_one_ifd_with_subifds_is_rejected(tmp_path):
@@ -1349,7 +1351,7 @@ def test_an_imagej_stack_in_one_ifd_with_subifds_is_rejected(tmp_path):
         tw.write(np.zeros((16, 16), np.uint8), subifds=1, description="ImageJ=1.11a\nimages=2\n", metadata=None)
         tw.write(np.zeros((8, 8), np.uint8), subfiletype=1, metadata=None)
     with pytest.raises(Rejected, match="an ImageJ stack in one IFD with SubIFDs is not supported"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")
 
 
 def test_an_imagej_stack_in_one_ifd_that_is_tiled_is_rejected(tmp_path):
@@ -1357,7 +1359,7 @@ def test_an_imagej_stack_in_one_ifd_that_is_tiled_is_rejected(tmp_path):
     in one IFD is in strips."""
     path = imagej_page(tmp_path / "tiled.tif", "ImageJ=1.11a\nimages=2\n", tile=(16, 16))
     with pytest.raises(Rejected, match="an ImageJ stack in one IFD that is tiled is not supported"):
-        via_ir(path, "u")
+        built_in(path, "u")
 
 
 def test_an_imagej_stack_in_one_ifd_that_is_compressed_is_rejected(tmp_path):
@@ -1365,7 +1367,7 @@ def test_an_imagej_stack_in_one_ifd_that_is_compressed_is_rejected(tmp_path):
     in one IFD has Compression 1."""
     path = imagej_page(tmp_path / "deflate.tif", "ImageJ=1.11a\nimages=2\n", compression="zlib")
     with pytest.raises(Rejected, match="an ImageJ stack in one IFD with compression 8 is not supported"):
-        via_ir(path, "u")
+        built_in(path, "u")
 
 
 def test_an_imagej_stack_in_one_ifd_whose_strips_are_apart_is_rejected(tmp_path):
@@ -1384,4 +1386,4 @@ def test_an_imagej_stack_in_one_ifd_whose_strips_are_apart_is_rejected(tmp_path)
     path = tmp_path / "apart.tif"
     path.write_bytes(b)
     with pytest.raises(Rejected, match="an ImageJ stack in one IFD whose strips are not contiguous"):
-        via_ir(str(path), "u")
+        built_in(str(path), "u")

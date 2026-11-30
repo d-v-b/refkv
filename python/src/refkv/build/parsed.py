@@ -26,10 +26,12 @@ from refkv import Range, ReferenceStore, Source, _core, _sync
 from refkv import open as open_archive
 from refkv.entries import MERGE_GAP, SOURCE_FILE
 from refkv.errors import NoIrError, RefkvError, ResolutionError
+from refkv.host.inputs import is_store, local_path
+from refkv.host.runs import StoreParse
 from refkv.host.urls import object_url, object_urls
 from refkv.ir import Ir, Kind
 from refkv.ir.output import Output, reading_own_files
-from refkv.ir.store import StoreIrOutput, StoreParse
+from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.profiles import CONVENTION_KEY, PROFILES
 from refkv.reader import Registry, Resolver
@@ -593,7 +595,7 @@ async def read_async(location: str | os.PathLike[str], url: str | None = None, *
     if not isinstance(parse, _zarrify._Parse):  # noqa: SLF001
         raise NoIrError(f"{location}: its run keeps no IR, so refkv.build cannot read it")
     # a `file:` URL, read as its path
-    return await parsed_async(parse, _zarrify.local_path(location, policy), url, policy=policy, registry=registry,
+    return await parsed_async(parse, local_path(location, policy), url, policy=policy, registry=registry,
                               resolver=resolver, checksums=checksums, max_bytes=max_bytes, scope=scope)
 
 
@@ -606,7 +608,7 @@ async def parsed_async(parse: _Parse, location: str, url: str | None, *, policy:
     run = parse.parse
     read_base = None
     try:
-        if isinstance(run, StoreParse) and url is not None and _zarrify.is_store(location):
+        if isinstance(run, StoreParse) and url is not None and is_store(location):
             # a store's objects lie under it, where `read` opened them; the output names them under `url`
             read_base = location if "://" in location else path_reference(os.path.abspath(location))  # noqa: PTH100, ASYNC240 (no I/O: the path made absolute)
             read_base = read_base if read_base.endswith("/") else read_base + "/"

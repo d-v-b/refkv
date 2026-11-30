@@ -20,10 +20,11 @@ from xml.sax.saxutils import escape
 import paths
 import pytest
 from ir_helpers import unreferenced
+from outputs import store_run
 
 from refkv import _core
 from refkv.host import object_url
-from refkv.ir.store import StoreIrOutput, zarrify_store
+from refkv.ir.store import StoreIrOutput
 from refkv.pb import decode_source_table
 from refkv.zarrify.common import Rejected
 
@@ -93,10 +94,10 @@ def test_a_store_run_reads_each_document_once_and_references_every_object(root, 
         # listing, or after reading documents only (an OME-Zarr store is a Zarr v2 store to the
         # core's format, which decides it is OME-Zarr's from its documents)
         with pytest.raises(Rejected):
-            zarrify_store(URL, opener=s3, workers=4)
+            store_run(URL, opener=s3, workers=4)
         assert all(is_doc(k, objects[k]) and n == 1 for k, n in s3.reads.items()), s3.reads
         return
-    out, _ir, stats = zarrify_store(URL, opener=s3, workers=4)
+    out, _ir, stats = store_run(URL, opener=s3, workers=4)
     # each document read once, in one batch, at most 4 at a time; no chunk object read
     docs = set(s3.reads)
     assert s3.reads == dict.fromkeys(docs, 1)
@@ -111,20 +112,20 @@ def test_a_store_run_reads_each_document_once_and_references_every_object(root, 
     assert len(out.sources) == len(set(out.sources))
     out.write(str(tmp_path / "s.vzip"))
     # a local directory gives the same output
-    local, _, _ = zarrify_store(str(root), URL)
+    local, _, _ = store_run(str(root), URL)
     assert (local.entries, local.refs) == (out.entries, out.refs)
 
 
 def test_a_document_the_store_refuses_fails_the_run():
     s3 = FakeS3({".zgroup": 404, "a/0": b"x"})
     with pytest.raises(urllib.error.HTTPError):
-        zarrify_store(URL, opener=s3, workers=2)
+        store_run(URL, opener=s3, workers=2)
 
 
 def test_a_document_shorter_than_listed_fails_the_run():
     s3 = FakeS3({".zgroup": b'{"zarr_format": 2}', "a/.zarray": b"{}"}, short=frozenset({".zgroup"}))
     with pytest.raises(OSError, match="the listing says"):
-        zarrify_store(URL, opener=s3, workers=2)
+        store_run(URL, opener=s3, workers=2)
 
 
 def test_an_unknown_store_format_is_refused():
@@ -138,7 +139,7 @@ def test_the_ignored_keys_are_refkv_source_s_member_ignored():
     `ignored` of refkv_source's source metadata, beside `ir`, in the order of their UTF-8 bytes."""
     root = paths.of("zarr2").fixtures / "zarr2_hierarchy"
     s3 = FakeS3({**directory(root), "z//y": b"1", "./x": b"2", "é/../w": b"3"})
-    out, _, _ = zarrify_store(URL, opener=s3, workers=2)
+    out, _, _ = store_run(URL, opener=s3, workers=2)
     own = json.loads(out.entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["zarr2"]
     assert set(own) == {"ignored"}
     assert own["ignored"] == sorted(["z//y", "./x", "é/../w"], key=str.encode)
@@ -147,7 +148,7 @@ def test_the_ignored_keys_are_refkv_source_s_member_ignored():
 def test_a_rejection_names_the_store_format():
     s3 = FakeS3({".zgroup": b'{"zarr_format": 2}', "a/.zgroup": b'{"zarr_format": 3}'})
     with pytest.raises(Rejected, match="zarr_format is not 2") as e:
-        zarrify_store(URL, opener=s3, workers=2)
+        store_run(URL, opener=s3, workers=2)
     assert e.value.format == "zarr2"
 
 

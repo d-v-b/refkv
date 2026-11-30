@@ -7,7 +7,7 @@
 // writer's archive description: one url source per object some reference uses, its listed
 // size pinned, in order of first use, then the data sources (spec/zarrify.md §1.4
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>). The twin of
-// `run_store` and `StoreIrOutput` in python/src/refkv/ir/store.py.
+// `parse_store_async` in python/src/refkv/host/runs.py and `StoreIrOutput` in python/src/refkv/ir/store.py.
 
 import type { Range, Source } from "../../protobuf.ts";
 import type { ArchiveDesc, EntryDesc } from "../../writer.ts";

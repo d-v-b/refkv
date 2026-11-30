@@ -11,14 +11,13 @@ import numpy as np
 import paths
 import pytest
 from ir_helpers import REVISED, as_the_reference, same_hierarchy, zarrified
+from outputs import built_in, file_run, ir_of
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 from refkv_reference.czi.xml import read_xml_values
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, number, sequence, string
-from refkv.ir import parse
-from refkv.ir import zarrify as via_ir
-from refkv.ir.planner import HttpTransport
+from refkv.host.planner import HttpTransport
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
@@ -174,7 +173,8 @@ def test_bands_have_a_floor():
 
 
 def test_entries_that_share_a_subblock_are_aliases_and_place_it_once(probes):
-    _, out, ir = via_ir(str(probes / "czi_dup.czi"), "u")
+    _, out = built_in(str(probes / "czi_dup.czi"), "u")
+    ir = ir_of(out)
     subs = [integer(ir.child(0, f"subblocks/{i}")) for i in range(1000)]
     assert ir.kind(subs[0]) == 0
     assert all(ir.kind(s) == 4 and ir.target(s) == subs[0] for s in subs[1:])
@@ -184,18 +184,18 @@ def test_entries_that_share_a_subblock_are_aliases_and_place_it_once(probes):
 
 def test_rejects_a_tile_array_past_2_to_the_31(probes):
     with pytest.raises(Rejected, match="more than 2\\^31"):
-        via_ir(str(probes / "czi_jxrbig.czi"), "u")
+        built_in(str(probes / "czi_jxrbig.czi"), "u")
 
 
 def test_unmatched_end_tags_and_flat_xml_stream(probes):
     for name in ("czi_deep2000.czi", "czi_flat.czi"):
         _, today = virtualize(str(probes / name), "u")
-        _, out, _ = via_ir(str(probes / name), "u")
+        _, out = built_in(str(probes / name), "u")
         same_hierarchy(today, out)
 
 
 def test_attachment_names_keep_their_bytes_after_the_nul(probes):
-    _, _, ir = via_ir(str(probes / "czi_attname.czi"), "u")
+    ir = ir_of(built_in(str(probes / "czi_attname.czi"), "u")[1])
     d = integer(ir.child(0, "attachment_directory"))
     e = mapping(ir.value(integer(ir.child(d, "entries/0"))))
     assert e["name"] == {"text": "Label", "after": b"\0hidden name" + bytes(80 - 17)}
@@ -207,7 +207,7 @@ def test_attachment_names_keep_their_bytes_after_the_nul(probes):
 
 
 def test_empty_segments_fold_into_one_run(probes):
-    _, _, ir = via_ir(str(probes / "czi_walk0.czi"), "u")
+    ir = ir_of(built_in(str(probes / "czi_walk0.czi"), "u")[1])
     segs = [i for i in ir.children(0) if ir.name(i).startswith("segments/")]
     assert len(segs) == 1
     run = ir.run(segs[0])
@@ -264,7 +264,7 @@ def test_the_planner_reads_headers_not_the_whole_file(probes):
     path = probes / "czi_xt.czi"
     server = _Ranges(path)
     try:
-        _ir, facts, st = parse("czi", HttpTransport(server.url, Policy(allow_private_hosts=True)), 4)
+        _ir, facts, st = file_run("czi", HttpTransport(server.url, Policy(allow_private_hosts=True)), 4)
         # requests cost the batch less than half a second here, so the cap is 4; on a
         # loaded machine they may cost more, and the ceiling of 16 applies
         assert st["packs"] is False
