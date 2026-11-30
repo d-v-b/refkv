@@ -213,7 +213,10 @@ def main() -> int:
     os.chdir(ROOT)  # a file's source URL is its path as given: relative to the repository's root
 
     if args.keys:
-        name = args.keys.removeprefix(f"{paths.rel(paths.FIXTURES)}/")
+        try:  # a fixture's path, relative to the root, or its key
+            name = paths.fixture_key(Path(args.keys).absolute()) + ("/" if args.keys.endswith("/") else "")
+        except ValueError:
+            name = args.keys
         for mode in MODES:
             store = output(name, mode == "checksums")
             print("\n".join(f"{mode}\t{x}" for x in sources(store) + entries(store)))

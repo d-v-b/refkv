@@ -25,7 +25,7 @@ LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the stores on 12
 
 @pytest.fixture(scope="module")
 def proxy(tmp_path_factory):
-    return Proxy(paths.FIXTURES, tmp_path_factory.mktemp("cache"))
+    return Proxy(paths.fixture_tree(), tmp_path_factory.mktemp("cache"))
 
 
 # (fixture, a store, checksums, format): a TIFF through the Rust core, NIfTI, MRC, an MP3, a FLAC file

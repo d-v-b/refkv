@@ -6,13 +6,13 @@ check of the references to the source's bytes every archive holds under `refkv_s
 
 A script imports it once `js/test` is on `sys.path`:
 
-    sys.path.insert(0, str(HERE.parent))
+    sys.path.insert(0, str(paths.JS_TESTS))
     from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
 
 and its `main` is the inputs, the check of an accepted one, and how to read them:
 
-    paths = sorted(fixtures.glob("*.mrc"))
-    return run(paths, lambda path, out, _: problems_of(path, out), url=serve(paths), width=40)
+    files = sorted(fixtures.glob("*.mrc"))
+    return run(files, lambda path, out, _: problems_of(path, out), url=serve(files), width=40)
 """
 
 from __future__ import annotations

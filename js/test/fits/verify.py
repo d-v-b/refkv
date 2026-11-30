@@ -28,16 +28,13 @@ from astropy.io import fits
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-HERE = Path(__file__).parent
 sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store, with the refkv.fits_tiles codec)
-from refkv._narrow import at, mapping, ndarray, sequence  # noqa: E402
-
-sys.path.insert(0, str(HERE.parent))
+import refkv.zarr  # a vzip archive as a zarr store, with the refkv.fits_tiles codec
+from refkv._narrow import at, mapping, ndarray, sequence
 
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 # a nameless column is valid FITS, which astropy cannot open (python/tests/ir/test_fits.py reads it)
 NOT_READ_BY_ASTROPY = {"fits_bintable_unnamed.fits"}

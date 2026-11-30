@@ -56,9 +56,13 @@ def test_an_input_under_a_registered_prefix_is_read_with_its_store(bucket, rel, 
         got = zarrify(Zarr2Store(url, registry=registry) if store else CLASSES[fmt](url, registry=registry))
     else:
         got = zarrify(url, registry=registry)
-    local = zarrify(str(paths.fixture(rel)), f"https://h/{rel}", registry={"https://h": LocalStore(paths.FIXTURES)})
+    # the local run's URLs: a host per fixture directory, `https://<directory>.h/<path>`, whose store
+    # is that directory
+    directory, _, path = rel.partition("/")
+    host = f"https://{directory}.h"
+    local = zarrify(str(paths.fixture(rel)), f"{host}/{path}", registry={host: LocalStore(paths.fixture(directory))})
     want = _values(local)
-    want["zarr.json"] = want["zarr.json"].replace(b"https://h/", f"{BUCKET}/".encode())
+    want["zarr.json"] = want["zarr.json"].replace(f"{host}/".encode(), f"{BUCKET}/{directory}/".encode())
     assert _values(got) == want
     urls = [s.url for s in got.sources if s.url is not None]
     assert urls

@@ -22,7 +22,7 @@ LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the fixtures on 
 
 @pytest.fixture(scope="module")
 def proxy(tmp_path_factory):
-    return Proxy(paths.FIXTURES, tmp_path_factory.mktemp("cache"))
+    return Proxy(paths.fixture_tree(), tmp_path_factory.mktemp("cache"))
 
 
 # (fixture, how it is read): files through the Rust core's read planner (a TIFF, NIfTI, ND2, an

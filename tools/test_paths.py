@@ -1,4 +1,6 @@
 import dataclasses
+import json
+from pathlib import Path
 
 import paths
 import pytest
@@ -37,6 +39,38 @@ def test_paths():
     assert paths.PATHS_JSON.read_text(encoding="utf-8") == paths.as_json()
 
 
+def test_fixture_tree(tmp_path: Path):
+    # the repository's: every fixture file by its key, as one walk of the fixtures gives them
+    tree = paths.fixture_tree()
+    keys = [key for key, _ in tree.files()]
+    assert keys == sorted(paths.fixture_key(p) for d in paths.fixture_dirs()
+                          for p in paths.of(d).fixtures.rglob("*") if p.is_file() and not p.is_symlink())
+    assert tree.path("tiff/bilevel.tif") == paths.fixture("tiff/bilevel.tif")
+    assert tree.key(paths.fixture("zarr2/zarr2_hierarchy")) == "zarr2/zarr2_hierarchy"
+    # a tree laid out as <root>/<directory>/, and what it refuses
+    (tmp_path / "a" / "s").mkdir(parents=True)
+    (tmp_path / "a" / "s" / "x").write_bytes(b"1")
+    (tmp_path / "a" / "y").write_bytes(b"22")
+    (tmp_path / "b").mkdir()
+    (tmp_path / "loose").write_bytes(b"")
+    (tmp_path / "a" / "link").symlink_to(tmp_path / "loose")
+    under = paths.FixtureTree.under(tmp_path)
+    assert list(under.dirs) == ["a", "b", "loose"]  # a file at the top is keyed by its name
+    assert [(k, d) for k, _, d in under.walk()] == [("a", True), ("a/s", True), ("a/s/x", False),
+                                                    ("a/y", False), ("b", True), ("loose", False)]
+    assert [k for k, _ in under.files("a/s")] == ["a/s/x"]
+    assert under.path("a/s/x") == tmp_path / "a" / "s" / "x"
+    assert under.path("a/../loose") is None
+    assert under.path("loose") == tmp_path / "loose"
+    assert under.path("c") is None
+    assert under.walk("c") == []
+
+
+def test_fixture_tree_key_outside_its_directories(tmp_path: Path):
+    with pytest.raises(ValueError, match="not in a fixture directory"):
+        paths.FixtureTree.under(tmp_path).key(tmp_path / "x")
+
+
 def test_fixture_key_outside_the_fixtures():
     with pytest.raises(ValueError, match="not under a fixture directory"):
         paths.fixture_key(paths.ROOT / "spec" / "zarrify.md")
@@ -51,6 +85,10 @@ def test_main(capsys: pytest.CaptureFixture[str]):
     assert paths.main(["paths.py", "corpus", "ome-zarr"]) == 0
     assert paths.main(["paths.py", "manifests"]) == 0
     assert capsys.readouterr().out == "conformance/zarrify/corpus_ome_zarr.txt\nconformance/outputs/manifests\n"
+    assert paths.main(["paths.py", "each"]) == 0
+    each = json.loads(capsys.readouterr().out)
+    assert list(each) == list(paths.TEMPLATES)
+    assert each["corpus"][0] == ["czi", "conformance/zarrify/corpus_czi.txt"]
 
 
 def test_main_usage(capsys: pytest.CaptureFixture[str]):

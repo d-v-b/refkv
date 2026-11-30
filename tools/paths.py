@@ -24,7 +24,9 @@ can also ask: `python tools/paths.py <kind> <p>` prints one path, relative to th
 
 from __future__ import annotations
 
+import functools
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -199,11 +201,83 @@ def fixture_dirs() -> list[str]:
     return sorted(d.name for d in FIXTURES.iterdir() if d.is_dir() and d != GENERATORS)
 
 
+@dataclass(frozen=True)
+class FixtureTree:
+    """Fixtures by key, `<directory>/<path>`, as the manifests, the corpus and the proxy's `f/` URLs
+    name them: each fixture directory by its name, wherever it is. The repository's is
+    `fixture_tree()`; `FixtureTree.under(root)` is one laid out as `<root>/<directory>/`, with
+    files of its own at `<root>/<name>`, keyed by their names (as mutate.py writes). Serving and
+    listing fixtures through it, never through one root directory, keeps a move of the fixtures (a
+    change of `TEMPLATES["fixtures"]`) to this module."""
+
+    dirs: dict[str, Path]  # each fixture directory, or a file at the top, by its name
+
+    @classmethod
+    def under(cls, root: Path) -> FixtureTree:
+        return cls({e.name: e for e in sorted(root.iterdir())
+                    if not e.is_symlink() and (e.is_dir() or e.is_file())})
+
+    def path(self, key: str) -> Path | None:
+        """The file or directory of `key`; None for one outside its directory, or of no directory."""
+        directory, _, rest = key.strip("/").partition("/")
+        top = self.dirs.get(directory)
+        if top is None:
+            return None
+        path = top / rest if rest else top
+        return path if path.resolve().is_relative_to(top.resolve()) else None
+
+    def key(self, path: Path) -> str:
+        """The key of the file or directory at `path` (a directory's without a trailing `/`)."""
+        for name, top in self.dirs.items():
+            if path == top or top in path.parents:
+                return f"{name}/{path.relative_to(top).as_posix()}".removesuffix("/.")
+        raise ValueError(f"{path}: not in a fixture directory")
+
+    def walk(self, under: str = "") -> list[tuple[str, Path, bool]]:
+        """(key, path, whether a directory) of everything below the key `under`, or of every
+        directory and everything below it when `under` is empty, with no symbolic link nor what one
+        leads to, sorted by key."""
+        out: list[tuple[str, Path, bool]] = []
+        if under.strip("/"):
+            top = self.path(under)
+            tops = [(under.strip("/"), top)] if top is not None and top.is_dir() else []
+        else:
+            tops = [(name, top) for name, top in self.dirs.items() if top.is_dir()]
+            out += [(name, top, top.is_dir()) for name, top in self.dirs.items()
+                    if top.is_dir() or top.is_file()]
+        for key, top in tops:
+            for dirpath, dirnames, filenames in os.walk(top):
+                here = Path(dirpath)
+                dirnames[:] = [d for d in dirnames if not (here / d).is_symlink()]
+                rel = here.relative_to(top).as_posix()
+                base = key if rel == "." else f"{key}/{rel}"
+                out += [(f"{base}/{d}", here / d, True) for d in dirnames]
+                out += [(f"{base}/{f}", here / f, False) for f in filenames
+                        if not (here / f).is_symlink() and (here / f).is_file()]
+        return sorted(out)
+
+    def files(self, under: str = "") -> list[tuple[str, Path]]:
+        """(key, path) of every regular file below the key `under`, sorted by key."""
+        return [(key, path) for key, path, is_dir in self.walk(under) if not is_dir]
+
+
+def fixture_tree() -> FixtureTree:
+    """The repository's fixtures, by key."""
+    return FixtureTree({d: of(d).fixtures for d in fixture_dirs()})
+
+
+@functools.cache
+def _known() -> frozenset[str]:
+    """Every format's and fixture directory's name, once per process: `owner` is called for each
+    changed file of a branch."""
+    return frozenset(names()) | frozenset(fixture_dirs())
+
+
 def owner(rel: str, kinds: tuple[str, ...] = tuple(TEMPLATES)) -> tuple[str, str] | None:
     """The (kind, name) of a format's file that the root-relative path `rel` is, or is inside,
     among `kinds`, the most specific kind first; None for a file of no format or fixture
     directory."""
-    known = set(names()) | set(fixture_dirs())
+    known = _known()
     for kind in sorted(kinds, key=lambda k: len(TEMPLATES[k]), reverse=True):
         m = re.fullmatch(_pattern(kind, "[a-z0-9_-]+") + "(?:/.*)?", rel)
         if m and (found := _name(m)) in known:
@@ -224,13 +298,16 @@ def as_json() -> str:
 
 
 def main(argv: list[str]) -> int:
+    if argv[1:] == ["each"]:  # every kind's files, as JS's `each` must give them (js/test/paths.test.ts)
+        print(json.dumps({kind: [[name, rel(path)] for name, path in each(kind).items()] for kind in TEMPLATES}))
+        return 0
     if len(argv) == 3 and argv[1] in TEMPLATES:
         print(template(argv[1], argv[2]))
         return 0
     if len(argv) == 2 and argv[1].upper() in globals() and isinstance(globals()[argv[1].upper()], Path):
         print(rel(globals()[argv[1].upper()]))
         return 0
-    print(f"usage: {argv[0]} <kind> <format> | <shared location>; kinds: {', '.join(TEMPLATES)}",
+    print(f"usage: {argv[0]} <kind> <format> | <shared location> | each; kinds: {', '.join(TEMPLATES)}",
           file=sys.stderr)
     return 2
 

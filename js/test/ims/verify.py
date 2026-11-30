@@ -734,8 +734,8 @@ def check(path: Path, out: Path, url: str) -> list[str]:
     return problems
 
 
-def main(paths: list[str]) -> int:
-    files = [Path(p) for p in paths] or sorted(FIXTURES.rglob("ims_*.ims"))
+def main(argv: list[str]) -> int:
+    files = [Path(p) for p in argv] or sorted(FIXTURES.rglob("ims_*.ims"))
     url = serve(files)
     # VERIFY_PY=1 runs the reference implementation instead of the browser code.
     command = [sys.executable, "-m", "refkv.zarrify", "--allow-private-hosts"] if os.environ.get("VERIFY_PY") else None

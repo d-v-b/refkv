@@ -31,16 +31,13 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-HERE = Path(__file__).parent
 sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import at, mapping, ndarray  # noqa: E402
-
-sys.path.insert(0, str(HERE.parent))
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import at, mapping, ndarray
 
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 CANONICAL_NAN = 0x7FC00000
 

@@ -86,8 +86,7 @@ def one_input_per_profile() -> list[str]:
     """The first input of the outputs corpus (conformance/outputs/manifests) whose output each
     profile gives, by the profile its record names: an input of every profile, named by no list."""
     first: dict[str, str] = {}
-    manifests = [paths.of(d).manifest for d in paths.fixture_dirs()]
-    for m in (m for m in manifests if m.exists()):
+    for m in paths.each("manifest").values():
         for line in m.read_text().splitlines():
             record = json.loads(line)
             if "error" not in record["plain"]:

@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from zarr.abc.store import ByteGetter
 
 FIXTURES = paths.of("precomputed").fixtures
-URL = "https://example.test/precomputed/"
+URL = "https://example.test/"
 
 
 def value(x, y, z, c=0):
@@ -66,7 +66,7 @@ def codec_of(array) -> PrecomputedCodec:
 def opened(name, tmp_path):
     """The fixture zarrified, its objects read from the fixtures through a registry."""
     zarrify_store(str(FIXTURES / name), f"{URL}{name}/").save(str(tmp_path / f"{name}.vzip"))
-    reader = refkv.open(str(tmp_path / f"{name}.vzip"), registry={"https://example.test": LocalStore(paths.FIXTURES)})
+    reader = refkv.open(str(tmp_path / f"{name}.vzip"), registry={URL: LocalStore(FIXTURES)})
     return reader, zarr.open_group(zarr_store(reader), mode="r")
 
 

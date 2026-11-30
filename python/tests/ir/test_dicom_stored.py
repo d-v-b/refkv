@@ -494,9 +494,9 @@ def check_palette(d: Described, ks: list[int], ds: Dataset, places: list[Held], 
         if (a.shape, a.item_bits, a.index) != ((entries,), 8 * size, None):
             said.append(f"table {c}: shape {a.shape} of {a.item_bits} bits, pydicom {entries} entries of {size} bytes")
             continue
-        paths = [d.ir.path(p.element) for p in a.declarations if isinstance(p, ElementPlace)]
-        if paths != ["meta/00020010", f"dataset/{0x00281101 + c:08X}"] or a.fill is not None or a.axes is not None:
-            said.append(f"table {c}: declarations {paths}, a fill value or axes")
+        declared = [d.ir.path(p.element) for p in a.declarations if isinstance(p, ElementPlace)]
+        if declared != ["meta/00020010", f"dataset/{0x00281101 + c:08X}"] or a.fill is not None or a.axes is not None:
+            said.append(f"table {c}: declarations {declared}, a fill value or axes")
         rows = d.rows.get(k, [])
         if big and size == 1 and ds[0x00281201 + c].VR == "OW":
             # 16-bit words, which Explicit VR Big Endian swaps: the entries are not in order
@@ -734,11 +734,11 @@ def with_icons(path: Path, *icons: Dataset, syntax: str = ExplicitVRLittleEndian
     return saved(path, ds, syntax)
 
 
-def saw(paths: list[Path]) -> dict[str, int]:
-    """What the comparison saw of the files at `paths`, none of which differs from pydicom's
+def saw(files: list[Path]) -> dict[str, int]:
+    """What the comparison saw of the files at `files`, none of which differs from pydicom's
     reading."""
     seen: Counter = Counter()
-    for path in paths:
+    for path in files:
         said, counts = compared(path)
         assert said == (), path.name
         seen += counts
@@ -896,12 +896,12 @@ def test_an_item_whose_attributes_do_not_give_its_frames_has_no_grid(tmp_path):
 
     icons = [without("Rows"), without("Columns"), without("SamplesPerPixel"), without("PlanarConfiguration"),
              without("BitsAllocated"), given("Rows", 0), given("NumberOfFrames", "0"), given("NumberOfFrames", "-2")]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths) == {"pixel data": 8, "chain empty": 8, "units": 8, "units decoded to pydicom's values": 8,
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files) == {"pixel data": 8, "chain empty": 8, "units": 8, "units decoded to pydicom's values": 8,
                           "pixel data of items": 8, "no grid: an item's attributes do not give the frames": 8}
-    shapes = [described(p).stored.arrays[0].shape for p in paths]
+    shapes = [described(p).stored.arrays[0].shape for p in files]
     assert shapes == [None, None, None, None, (2, 2, 3), None, None, None]
-    assert [described(p).stored.arrays[0].item_bits for p in paths] == [8, 8, 8, 8, None, 8, 8, 8]
+    assert [described(p).stored.arrays[0].item_bits for p in files] == [8, 8, 8, 8, None, 8, 8, 8]
 
 
 def test_an_items_fragments_have_no_grid(tmp_path):
@@ -923,9 +923,9 @@ def test_an_item_of_a_sample_size_the_profile_does_not_read_has_no_grid(tmp_path
     """An item's native Pixel Data has a grid for Bits Allocated 8, 16 and 32, and 1 with one
     sample: none for 12 or 64, or for three samples of 1 bit."""
     icons = [filled(image(2, 2, bits=12)), filled(image(2, 2, bits=64)), filled(image(2, 4, samples=3, bits=1))]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's samples of a size the profile does not read"] == 3
-    assert [described(p).stored.arrays[0].item_bits for p in paths] == [12, 64, 1]
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's samples of a size the profile does not read"] == 3
+    assert [described(p).stored.arrays[0].item_bits for p in files] == [12, 64, 1]
 
 
 def test_an_item_of_colors_the_profile_does_not_read_has_no_grid(tmp_path):
@@ -936,25 +936,25 @@ def test_an_item_of_colors_the_profile_does_not_read_has_no_grid(tmp_path):
     del bare.PhotometricInterpretation
     icons = [filled(image(2, 2, samples=3, photometric="YBR_FULL_422")),
              filled(image(2, 2, samples=4, photometric="ARGB")), bare]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's samples of colors the profile does not read"] == 3
-    assert [described(p).stored.arrays[0].shape for p in paths] == [(2, 2, 3), (2, 2, 4), (2, 2, 3)]
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's samples of colors the profile does not read"] == 3
+    assert [described(p).stored.arrays[0].shape for p in files] == [(2, 2, 3), (2, 2, 4), (2, 2, 3)]
 
 
 def test_an_item_shorter_than_its_frames_has_no_grid(tmp_path):
     """An item's native Pixel Data whose value does not hold its frames has no grid, of whole
     frames and of 1-bit frames that are one unit together."""
     icons = [filled(image(2, 2, frames=3), less=1), filled(image(5, 3, bits=1, frames=4), less=2)]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's value shorter than its frames"] == 2
+    files = [with_icons(tmp_path / f"{k}.dcm", icon) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's value shorter than its frames"] == 2
 
 
 def test_an_items_bytes_under_big_endian_have_no_grid(tmp_path):
     """Under Explicit VR Big Endian a VR of OW swaps the bytes of samples of 8 bits or 1, and the
     parser does not read an item's Pixel Data's VR: such an item has no grid, of either VR."""
     icons = [filled(image(2, 2)), filled(image(2, 2), "OW"), filled(image(4, 4, bits=1))]
-    paths = [with_icons(tmp_path / f"{k}.dcm", icon, syntax=ExplicitVRBigEndian) for k, icon in enumerate(icons)]
-    assert saw(paths)["no grid: an item's bytes under Explicit VR Big Endian"] == 3
+    files = [with_icons(tmp_path / f"{k}.dcm", icon, syntax=ExplicitVRBigEndian) for k, icon in enumerate(icons)]
+    assert saw(files)["no grid: an item's bytes under Explicit VR Big Endian"] == 3
 
 
 def test_lookup_tables_of_bytes_in_big_endian_words_have_no_grid(tmp_path):

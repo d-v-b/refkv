@@ -40,7 +40,7 @@ ZARR2 = str(paths.fixture("zarr2/zarr2_hierarchy"))
 
 @pytest.fixture(scope="module")
 def proxy(tmp_path_factory):
-    return Proxy(paths.FIXTURES, tmp_path_factory.mktemp("cache"))
+    return Proxy(paths.fixture_tree(), tmp_path_factory.mktemp("cache"))
 
 
 def store_url(proxy, name: str) -> str:

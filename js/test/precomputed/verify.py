@@ -28,16 +28,15 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-FIXTURES = paths.FIXTURES
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy  # noqa: E402
+from proxy import Proxy
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers the codec)
-from refkv._narrow import at, integer, ndarray  # noqa: E402
-from refkv.zarrify import zarrify  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store; registers the codec
+from refkv._narrow import at, integer, ndarray
+from refkv.zarrify import zarrify
 
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
-from verify_common import LOOPBACK_SOURCES, run, store_objects, store_source_problems  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run, store_objects, store_source_problems
 
 # a chunk's coding is the HTTP response's for tensorstore, so these read only here
 CODED = {"precomputed_codings", "precomputed_codings_bare"}
@@ -89,9 +88,9 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return check_remote(*argv[1:4])
     stores = [Path(a) for a in argv] or sorted(d for d in paths.of("precomputed").fixtures.iterdir() if d.is_dir())
-    proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
+    proxy = Proxy(paths.fixture_tree(), Path(tempfile.mkdtemp()))
     return run(stores, lambda store, out, _: problems_of(store, out)[:3],
-               url=lambda d: proxy.local_store(d.resolve().relative_to(FIXTURES.resolve()).as_posix()), width=44)
+               url=lambda d: proxy.local_store(paths.fixture_key(d.resolve())), width=44)
 
 
 if __name__ == "__main__":

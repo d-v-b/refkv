@@ -50,15 +50,14 @@ from zarr.storage import LocalStore
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-FIXTURES = paths.FIXTURES
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy  # noqa: E402
+from proxy import Proxy
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers n5_default and zlib)
-from refkv._narrow import ndarray  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store; registers n5_default and zlib
+from refkv._narrow import ndarray
 
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
-from verify_common import LOOPBACK_SOURCES, run  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, run
 
 # The other objects' check is the Zarr v2 verifier's (spec/zarrify/n5.md §6
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects> is
@@ -203,13 +202,13 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return remote(argv[1], argv[2])
     stores = [Path(a) for a in argv] or sorted(d for d in paths.of("n5").fixtures.iterdir() if d.is_dir())
-    proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
+    proxy = Proxy(paths.fixture_tree(), Path(tempfile.mkdtemp()))
 
     def check(store_dir: Path, out: Path, _) -> tuple[list, str]:
         problems = check_store(store_dir, out) + zarr2_verify.objects_problems(store_dir, out)
         return problems[:3], f"({len(arrays_of(out))} arrays)"
 
-    return run(stores, check, url=lambda d: proxy.local_store(d.resolve().relative_to(FIXTURES.resolve()).as_posix()),
+    return run(stores, check, url=lambda d: proxy.local_store(paths.fixture_key(d.resolve())),
                width=40)
 
 

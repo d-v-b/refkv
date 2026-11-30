@@ -45,15 +45,14 @@ from zarr.storage import FsspecStore, LocalStore
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-FIXTURES = paths.FIXTURES
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy  # noqa: E402
+from proxy import Proxy
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers zlib)
-from refkv._narrow import ndarray  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store; registers zlib
+from refkv._narrow import ndarray
 
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
-from verify_common import LOOPBACK_SOURCES, OBJECTS, run, store_objects, store_source_problems  # noqa: E402
+from verify_common import LOOPBACK_SOURCES, OBJECTS, run, store_objects, store_source_problems
 
 NUMCODECS = {"blosc": {"id", "cname", "clevel", "shuffle", "blocksize"}, "zlib": {"id", "level"},
              "gzip": {"id", "level"}, "zstd": {"id", "level", "checksum"}, "lz4": {"id", "acceleration"},
@@ -173,12 +172,12 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return remote(argv[1], argv[2])
     stores = [Path(a) for a in argv] or sorted(d for d in paths.of("zarr2").fixtures.iterdir() if d.is_dir())
-    proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
+    proxy = Proxy(paths.fixture_tree(), Path(tempfile.mkdtemp()))
 
     def check(store_dir: Path, out: Path, _) -> tuple[list, str]:
         return check_store(store_dir, out, str(out.parent))[:3], f"({len(arrays_of(out))} arrays)"
 
-    return run(stores, check, url=lambda d: proxy.local_store(d.resolve().relative_to(FIXTURES.resolve()).as_posix()),
+    return run(stores, check, url=lambda d: proxy.local_store(paths.fixture_key(d.resolve())),
                width=40)
 
 

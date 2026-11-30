@@ -58,7 +58,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
 ROOT = paths.ROOT
-FIXTURES = paths.FIXTURES
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 # the frozen SAFE twin's zip reader and http reader, for reading remote zip files' entries
 sys.path.insert(0, str(paths.REFERENCE))
@@ -233,11 +232,11 @@ def check_rebuild(item: Path, product: dict[str, bytes], out: Path, docs: dict, 
 
 def fixtures(argv: list[str], impls: list[str]) -> int:
     items = [Path(a) for a in argv] or sorted(p for p in paths.of("safe").fixtures.iterdir())
-    proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
+    proxy = Proxy(paths.fixture_tree(), Path(tempfile.mkdtemp()))
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         for item in items:
-            rel = item.resolve().relative_to(FIXTURES.resolve()).as_posix()
+            rel = paths.fixture_key(item.resolve())
             url = proxy.local_store(rel) if item.is_dir() else proxy.local(rel)
             for impl in impls:
                 out = Path(tmp) / f"{item.name}.{impl}.vzip"
@@ -307,7 +306,7 @@ def remote(url: str, only: list[str], impls: list[str]) -> int:
     if not url.endswith("/"):
         # A zip file is read through the harness proxy, which retries and caches its blocks: the
         # many range requests of the reads below otherwise meet dropped connections at some hosts.
-        url = Proxy(FIXTURES, Path("/tmp/vzip-proxy-cache")).remote(url)  # noqa: S108 (the proxy cache, kept between runs)
+        url = Proxy(paths.fixture_tree(), Path("/tmp/vzip-proxy-cache")).remote(url)  # noqa: S108 (the proxy cache, kept between runs)
     with tempfile.TemporaryDirectory() as tmp:
         for impl in impls:
             out = Path(tmp) / f"remote.{impl}.vzip"

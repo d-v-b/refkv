@@ -75,7 +75,8 @@ def server(cache: Path):
     """A server of the fixtures on 127.0.0.1: proxy.py's (files by single ranges, stores by S3
     listings), and besides: a strong ETag on every file, several ranges in one multipart/byteranges
     answer, and `/r/<path>`, a redirect to `/<path>`."""
-    base = make_handler(paths.FIXTURES, Upstream(cache), page_size=PAGE)
+    tree = paths.fixture_tree()
+    base = make_handler(tree, Upstream(cache), page_size=PAGE)
 
     class Handler(base):
         @override
@@ -106,8 +107,8 @@ def server(cache: Path):
         def _send(self, status, headers, body=b""):
             parts = self.path.split("?")[0].split("/")
             if status in (200, 206) and len(parts) >= 3 and parts[1] == "f" and not self.path.endswith("/"):
-                path = paths.fixture(urllib.parse.unquote("/".join(parts[2:])))
-                if path.is_file():
+                path = tree.path(urllib.parse.unquote("/".join(parts[2:])))
+                if path is not None and path.is_file():
                     etag = hashlib.sha1(path.read_bytes(), usedforsecurity=False).hexdigest()[:16]
                     headers = {**headers, "ETag": f'"{etag}"'}
             super()._send(status, headers, body)
@@ -190,7 +191,7 @@ def cases(files: list[str], stores: list[str], base: str, modes: set[str],
             ("a private store", [base + "f/" + urllib.parse.quote(stores[0]) + "/"]),
             ("a private source", [f, "--url", "http://127.0.0.1/x.tif"]),
             ("a source that is no URI reference", [f, "--url", "a b.tif"]),
-            ("a missing file", [f"{paths.rel(paths.FIXTURES)}/no such file.tif"]),
+            ("a missing file", [paths.rel(paths.fixture(files[0]).with_name("no such file.tif"))]),
             ("a URL of another scheme", ["s3://bucket/x.tif"]),
             ("a missing object", [base + "f/tiff/none.tif", "--allow-private-hosts"]),
             ("a store with nothing", [base + "f/none/", "--allow-private-hosts"]),
