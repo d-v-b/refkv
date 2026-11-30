@@ -190,7 +190,8 @@ the profile".
   among the file profiles. A late signature, on `min(65600, size)` bytes, is
   tested only when no other matches, as for an HDF5 file after a user block.
 - Or no signature, with `chosen_by` naming the profile whose reading chooses
-  it, as TIFF chooses NDPI and QPTIFF.
+  it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
+  one the same way, as Zarr v2 chooses OME-Zarr ([zarrify §1.4](../spec/zarrify.md#14-store-inputs)).
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
@@ -389,7 +390,8 @@ yet, or that the parser describes nothing yet.
 Copy an existing entry, such as
 [profiles/nrrd.json](../spec/zarrify/profiles/nrrd.json), to
 `spec/zarrify/profiles/<p>.json`:
-- Keep its thirteen members in `FIELDS` order (`spec/tools/profiles.py`).
+- Keep its fourteen members in `FIELDS` order (`spec/tools/profiles.py`, whose docstring says
+  what each holds).
 - Give it a fresh UUID and version 0.
 - Set `reference` to `null`, since there is no frozen twin.
 
@@ -475,7 +477,8 @@ profile whose file may name no sibling reads it **on demand**: its file parser r
 file that names none keeps its file run's output.
 
 Either form, and a store input ([§5.6](#56-a-store-input)), is a member of the registry entry,
-`store_run`, which the hosts read: `{"form": "listed"}` for a store a listing finds, and for a file read as a
+`store_run`, which the hosts read: `{"form": "listed", "root_keys": ...}` for a store a listing finds
+([§5.6](#56-a-store-input)), and for a file read as a
 store `{"form": "always" or "on_demand", "named": ..., "section": ...}`, where `named` is the named file as a
 rejection names it and `section` is the anchor of the section of the profile's document that specifies it.
 The documentation site lists it in the table of [zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores). Then
@@ -595,8 +598,11 @@ In the core, and in place of
 
 - a type implementing `StoreParser` (`rust/refkv-ir/src/store.rs`: `step`, `feed`,
   `finish`), built from the IR and the listing's objects and keys;
-- `{"form": "listed"}` as the entry's `store_run`, which adds it to the `StoreFormat` that `build.rs`
-  generates, and `store_parser` in `src/<m>.rs` ([§5.3](#53-the-hosts));
+- `{"form": "listed", "root_keys": …}` as the entry's `store_run`, which adds it to the
+  `StoreFormat` that `build.rs` generates, and `store_parser` in `src/<m>.rs`
+  ([§5.3](#53-the-hosts)). `root_keys` says which stores are its: its `precedence` among the
+  store profiles' (lower first), and `names`, keys at the root any one of which chooses it, or
+  `suffix`, which a key at any depth that ends in it chooses it by;
 - the projection in `src/project/<m>.rs`, with `store_project`.
 
 Decide what each object is in the IR

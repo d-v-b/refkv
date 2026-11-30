@@ -691,7 +691,8 @@ the profile”.</p>
 among the file profiles. A late signature, on <code class="docutils literal notranslate"><span class="pre">min(65600,</span> <span class="pre">size)</span></code> bytes, is
 tested only when no other matches, as for an HDF5 file after a user block.</p></li>
 <li><p>Or no signature, with <code class="docutils literal notranslate"><span class="pre">chosen_by</span></code> naming the profile whose reading chooses
-it, as TIFF chooses NDPI and QPTIFF.</p></li>
+it, as TIFF chooses NDPI and QPTIFF. A store profile that no root keys choose names
+one the same way, as Zarr v2 chooses OME-Zarr (<a class="reference internal" href="../spec/zarrify.html#store-inputs"><span class="std std-ref">zarrify §1.4</span></a>).</p></li>
 <li><p>A new parent profile can change a child’s outputs: HDF5 had to revise IMS.</p></li>
 </ul>
 <p><strong>Chunks: the source’s own units.</strong> See
@@ -902,7 +903,8 @@ yet, or that the parser describes nothing yet.
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/spec/zarrify/profiles/nrrd.json">profiles/nrrd.json</a>, to
 <code class="docutils literal notranslate"><span class="pre">spec/zarrify/profiles/&lt;p&gt;.json</span></code>:</p>
 <ul class="simple">
-<li><p>Keep its thirteen members in <code class="docutils literal notranslate"><span class="pre">FIELDS</span></code> order (<code class="docutils literal notranslate"><span class="pre">spec/tools/profiles.py</span></code>).</p></li>
+<li><p>Keep its fourteen members in <code class="docutils literal notranslate"><span class="pre">FIELDS</span></code> order (<code class="docutils literal notranslate"><span class="pre">spec/tools/profiles.py</span></code>, whose docstring says
+what each holds).</p></li>
 <li><p>Give it a fresh UUID and version 0.</p></li>
 <li><p>Set <code class="docutils literal notranslate"><span class="pre">reference</span></code> to <code class="docutils literal notranslate"><span class="pre">null</span></code>, since there is no frozen twin.</p></li>
 </ul>
@@ -993,7 +995,8 @@ profile whose file may name no sibling reads it <strong>on demand</strong>: its 
 <code class="docutils literal notranslate"><span class="pre">Step::Beside</span></code> on finding one, each host then starts over with a store run of the format, and a
 file that names none keeps its file run’s output.</p>
 <p>Either form, and a store input (<a class="reference internal" href="#a-store-input">§5.6</a>), is a member of the registry entry,
-<code class="docutils literal notranslate"><span class="pre">store_run</span></code>, which the hosts read: <code class="docutils literal notranslate"><span class="pre">{&quot;form&quot;:</span> <span class="pre">&quot;listed&quot;}</span></code> for a store a listing finds, and for a file read as a
+<code class="docutils literal notranslate"><span class="pre">store_run</span></code>, which the hosts read: <code class="docutils literal notranslate"><span class="pre">{&quot;form&quot;:</span> <span class="pre">&quot;listed&quot;,</span> <span class="pre">&quot;root_keys&quot;:</span> <span class="pre">...}</span></code> for a store a listing finds
+(<a class="reference internal" href="#a-store-input">§5.6</a>), and for a file read as a
 store <code class="docutils literal notranslate"><span class="pre">{&quot;form&quot;:</span> <span class="pre">&quot;always&quot;</span> <span class="pre">or</span> <span class="pre">&quot;on_demand&quot;,</span> <span class="pre">&quot;named&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;section&quot;:</span> <span class="pre">...}</span></code>, where <code class="docutils literal notranslate"><span class="pre">named</span></code> is the named file as a
 rejection names it and <code class="docutils literal notranslate"><span class="pre">section</span></code> is the anchor of the section of the profile’s document that specifies it.
 The documentation site lists it in the table of <a class="reference internal" href="../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">zarrify §1.8</span></a>. Then
@@ -1105,8 +1108,11 @@ fork lacks has no view there until the fork has it.</p>
 <ul class="simple">
 <li><p>a type implementing <code class="docutils literal notranslate"><span class="pre">StoreParser</span></code> (<code class="docutils literal notranslate"><span class="pre">rust/refkv-ir/src/store.rs</span></code>: <code class="docutils literal notranslate"><span class="pre">step</span></code>, <code class="docutils literal notranslate"><span class="pre">feed</span></code>,
 <code class="docutils literal notranslate"><span class="pre">finish</span></code>), built from the IR and the listing’s objects and keys;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">{&quot;form&quot;:</span> <span class="pre">&quot;listed&quot;}</span></code> as the entry’s <code class="docutils literal notranslate"><span class="pre">store_run</span></code>, which adds it to the <code class="docutils literal notranslate"><span class="pre">StoreFormat</span></code> that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code>
-generates, and <code class="docutils literal notranslate"><span class="pre">store_parser</span></code> in <code class="docutils literal notranslate"><span class="pre">src/&lt;m&gt;.rs</span></code> (<a class="reference internal" href="#the-hosts">§5.3</a>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">{&quot;form&quot;:</span> <span class="pre">&quot;listed&quot;,</span> <span class="pre">&quot;root_keys&quot;:</span> <span class="pre">…}</span></code> as the entry’s <code class="docutils literal notranslate"><span class="pre">store_run</span></code>, which adds it to the
+<code class="docutils literal notranslate"><span class="pre">StoreFormat</span></code> that <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> generates, and <code class="docutils literal notranslate"><span class="pre">store_parser</span></code> in <code class="docutils literal notranslate"><span class="pre">src/&lt;m&gt;.rs</span></code>
+(<a class="reference internal" href="#the-hosts">§5.3</a>). <code class="docutils literal notranslate"><span class="pre">root_keys</span></code> says which stores are its: its <code class="docutils literal notranslate"><span class="pre">precedence</span></code> among the
+store profiles’ (lower first), and <code class="docutils literal notranslate"><span class="pre">names</span></code>, keys at the root any one of which chooses it, or
+<code class="docutils literal notranslate"><span class="pre">suffix</span></code>, which a key at any depth that ends in it chooses it by;</p></li>
 <li><p>the projection in <code class="docutils literal notranslate"><span class="pre">src/project/&lt;m&gt;.rs</span></code>, with <code class="docutils literal notranslate"><span class="pre">store_project</span></code>.</p></li>
 </ul>
 <p>Decide what each object is in the IR
