@@ -22,6 +22,7 @@
 
 use crate::error::Error;
 
+pub mod description;
 pub(crate) mod stored;
 pub mod pair;
 
@@ -32,7 +33,8 @@ use crate::run::step::Step;
 use crate::infra::record::{Field, Header, Num};
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::sans;
-use serde_json::{Value as J, json};
+use description::{Description, Elements, Extension, Gzip, Voxels};
+use serde_json::json;
 
 /// The bytes a run reads first, of the file or of a gzipped file's stream.
 const HEAD: u64 = 552;
@@ -223,7 +225,7 @@ pub struct Nifti {
     /// a gzipped file's reads, and how much of its stream a read asks for
     gzip: Option<gz::Reader>,
     want: u64,
-    facts: J,
+    facts: Option<Description>,
     /// what the voxels' description needs, kept until the IR is finished
     stored: Option<stored::Voxels>,
 }
@@ -243,7 +245,7 @@ impl Nifti {
             k: 0,
             gzip: None,
             want: HEAD,
-            facts: J::Null,
+            facts: None,
             stored: None,
         }
     }
@@ -348,8 +350,8 @@ impl Nifti {
             let extensions = if extender[0] != 0 { extensions_in(got, length as usize + 4, vox, h.little) } else { Vec::new() };
             // `declared_by`, the key of the voxels' description: the stream, which holds the header
             self.stored = Some(stored::Voxels { key: voxels, header: None, data: voxels, dims, bits, skip: Some(vox) });
-            let stream = json!({"skip": vox, "head": gz::head(&got[..length as usize]), "extensions": extensions});
-            self.facts = describe(&h, version, Some(&extender), (vox, total as u64), json!({"voxels": voxels}), Some(&stream));
+            let stream = Gzip { skip: vox, head: got[..length as usize].to_vec(), extensions };
+            self.facts = Some(describe(&h, version, Some(&extender), (vox, total as u64), Elements::Gzip { voxels }, Some(stream)));
             return Ok(());
         }
         // the extender lies within the file, before the voxel data (vox >= L + 4)
@@ -363,14 +365,16 @@ impl Nifti {
         let form = json!({"geometry": {"datatype": h.get("datatype").i(), "samples": samples}, "codec": {"endian": endian},
                           "recipe": [["src", 0, null]]});
         let voxels = self.ir.data(0, "voxels", NO_INDEX, 0, (vox, total as u64), &form.to_string())?;
-        let description = describe(&h, version, Some(&ext), (vox, total as u64), json!({"header": header, "extender": extender, "voxels": voxels}), None);
+        // the extensions are found once the chain is read (`finish`)
+        let elements = Elements::File { header, extender, voxels, extensions: Vec::new() };
+        let description = describe(&h, version, Some(&ext), (vox, total as u64), elements, None);
         self.little = h.little;
         self.vox = vox;
         self.q = length + 4;
         self.chaining = ext[0] != 0;
         // `declared_by`, the key of the voxels' description: the header
         self.stored = Some(stored::Voxels { key: header, header: Some(header), data: voxels, dims, bits, skip: None });
-        self.facts = description;
+        self.facts = Some(description);
         Ok(())
     }
 
@@ -384,10 +388,11 @@ impl Nifti {
 
     /// The finished IR, with its voxels described (`stored.rs`), and the description of the file
     /// (§7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>).
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
-        let crate::parsed::Parsed { mut ir, description: mut facts, stats } = sans::finish(self.phase == Phase::Done, self.ir, self.facts, Default::default())?;
-        if facts["elements"].get("header").is_some() {
-            facts["elements"]["extensions"] = json!(extensions(&ir, 0));
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
+        let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let crate::parsed::Parsed { mut ir, description: mut facts, stats } = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
+        if let Elements::File { extensions: found, .. } = &mut facts.elements {
+            *found = extensions(&ir, 0);
         }
         if let Some(voxels) = &self.stored {
             let (arrays, chains, map) = stored::described(voxels)?;
@@ -417,7 +422,7 @@ fn stream_wanted(got: &[u8]) -> u64 {
 /// The extensions of a gzipped file's chain that `got` holds, from `start`, for the root's source
 /// metadata: each one's `esize` and `ecode`, and its text when a text code's of at most `SHOWN`
 /// bytes. The chain stops as `Nifti::chain` says, and where `got` does.
-fn extensions_in(got: &[u8], start: usize, vox: u64, little: bool) -> Vec<J> {
+fn extensions_in(got: &[u8], start: usize, vox: u64, little: bool) -> Vec<Extension> {
     let mut found = Vec::new();
     let mut p = start;
     while p + 8 <= got.len() {
@@ -426,11 +431,8 @@ fn extensions_in(got: &[u8], start: usize, vox: u64, little: bool) -> Vec<J> {
             break;
         }
         let end = p + esize as usize;
-        let mut extension = json!({"esize": esize, "ecode": ecode});
-        if TEXT_CODES.contains(&ecode) && esize as u64 <= SHOWN && end <= got.len() {
-            extension["data"] = crate::project::json_text(&got[p + 8..end]);
-        }
-        found.push(extension);
+        let text = TEXT_CODES.contains(&ecode) && esize as u64 <= SHOWN && end <= got.len();
+        found.push(Extension { esize, ecode, data: text.then(|| crate::project::json_text(&got[p + 8..end])) });
         p = end;
     }
     found
@@ -447,7 +449,7 @@ fn py_float(v: f64) -> String {
     }
 }
 
-crate::parser!(Nifti);
+crate::parser!(Nifti, Description);
 
 /// The description of a file or a pair (spec/zarrify/nifti.md §7.6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>): its
@@ -456,19 +458,19 @@ crate::parser!(Nifti);
 /// range (in what a gzipped file's stream inflates to), a gzipped file's stream, and the ids of
 /// its IR elements. It holds none of the output's decisions: no data type, axes, scales, affine or
 /// chunks.
-pub(crate) fn describe(h: &Header, version: u8, extender: Option<&[u8]>, (vox, total): (u64, u64), elements: J, gzip: Option<&J>) -> J {
-    let mut d = json!({
-        "version": version,
-        "byte_order": if h.little { "little" } else { "big" },
-        "header": crate::project::header_json(h),
-        "extender": extender,
-        "voxels": {"offset": vox, "bytes": total},
-        "elements": elements,
-    });
-    if let Some(g) = gzip {
-        d["gzip"] = g.clone();
+pub(crate) fn describe(h: &Header, version: u8, extender: Option<&[u8]>, (vox, total): (u64, u64), elements: Elements, gzip: Option<Gzip>) -> Description {
+    Description {
+        version,
+        byte_order: if h.little { "little" } else { "big" },
+        header: crate::project::header_json(h),
+        extender: extender.map(<[u8]>::to_vec),
+        voxels: Voxels { offset: vox, bytes: total },
+        elements,
+        gzip,
+        header_key: None,
+        data_key: None,
+        ignored: Vec::new(),
     }
-    d
 }
 
 /// The ids of the extensions of the chain under `parent` (`extensions/<k>`), in the chain's order.
@@ -483,10 +485,10 @@ pub(crate) fn extensions(ir: &Ir, parent: u32) -> Vec<u32> {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = crate::project::nifti::Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::nifti::plan(ir, description, chunking)
     }
     /// A NIfTI-1 or NIfTI-2 single-file header (`detect`), or a pair's (`detect_pair`).
     fn detect(&self, head: &[u8]) -> bool {
@@ -500,11 +502,12 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Nifti>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::nifti::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::nifti::project(ir, description, plan, url, copied)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::nifti::reads(ir, description, chunking)
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(crate::project::nifti::reads(&crate::run::FileProfile::plan(self, ir, description, chunking)?))
     }
 }
 
@@ -517,17 +520,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = crate::project::nifti::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::nifti::plan(ir, description, chunking)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::nifti::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::nifti::store_project(ir, description, plan, url, copied)
     }
 }
