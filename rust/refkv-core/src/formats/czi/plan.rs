@@ -36,8 +36,8 @@ pub struct Plan {
     pub named_key: Option<String>,
 }
 
-/// The root's source metadata (spec/zarrify/czi.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#41-the-root>): the file header's
+/// The root's source metadata (spec/zarrify/czi.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#51-the-root>): the file header's
 /// version, GUIDs, part and update flag, and of an image across files its parts' keys.
 #[derive(Clone, Debug, Serialize)]
 pub struct Root {
