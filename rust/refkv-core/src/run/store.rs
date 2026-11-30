@@ -63,10 +63,9 @@ pub trait StoreParser: Send + Sync {
     fn folders(&mut self, _folders: &[String]) {}
     /// The keys the listing ignored and the store reader recorded (in the order of their UTF-8
     /// bytes), told before the first step ([`StoreRun::ignore`]), for a projection that reads
-    /// them, and for the description a host sees: a typed description must give them back from
-    /// [`crate::parsed::Description::unlisted`], or the run fails. `refkv_source` records them
-    /// whatever the description carries ([`unlisted`]). A description that is still JSON takes
-    /// them as its `ignored` when the run finishes.
+    /// them. A parser that has none needs nothing of them: the run gives the description a host
+    /// sees its `ignored`, and `refkv_source` records them ([`unlisted`]), whatever the parser
+    /// kept.
     fn ignored(&mut self, _keys: &[String]) {}
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
@@ -609,17 +608,14 @@ impl StoreRun {
         let read = Read { copied: p.copied(), counts: p.counts(), chunking: self.chunking };
         let profile = p.profile().unwrap_or(self.format.profile());
         let (mut ir, mut description) = p.finish()?;
-        // a description that is still JSON takes the ignored keys as its `ignored`
-        // (`StoreParser::ignored`)
+        // the keys the listing ignored are the description's `ignored`, as a host sees it, and
+        // `unlisted` gives them: a description that is still JSON takes them as a member, which its
+        // projection reads; a typed one is held as `Listed`, whatever its parser kept of them
         if !self.ignored.is_empty() {
-            if let Some(j) = description.as_any_mut().downcast_mut::<J>() {
-                if let Some(m) = j.as_object_mut() {
-                    m.insert("ignored".into(), json!(self.ignored));
-                }
-            } else if description.unlisted().ignored != self.ignored {
-                // a typed description carries them itself, as `unlisted` gives them: one that does
-                // not would hide them from the hosts and the projection
-                return Err(Error::internal("the store's description does not carry the keys its listing ignored"));
+            if let Some(m) = description.as_any_mut().downcast_mut::<J>().and_then(J::as_object_mut) {
+                m.insert("ignored".into(), json!(self.ignored));
+            } else if description.as_any().downcast_ref::<J>().is_none() {
+                description = Box::new(Listed { description, ignored: self.ignored.clone() });
             }
         }
         ir.sort_values();
@@ -655,6 +651,42 @@ impl StoreRun {
     /// checksums when `checksums`.
     pub fn into_output(self, url: &str, checksums: bool) -> Res<crate::out::Out> {
         self.finish()?.output(url, checksums)
+    }
+}
+
+/// A typed store description with the keys the listing ignored ([`StoreRun::ignore`]), which the
+/// run holds in its place: its JSON is the description's with those keys as its last member
+/// `ignored` (in place, where it has one), as the run added them to a JSON description; its
+/// [`crate::parsed::Description::unlisted`] gives them; and it is taken as the description's own
+/// type ([`AnyDescription::get`]). So a store parser keeps the keys (`StoreParser::ignored`) only
+/// for a projection that reads them.
+struct Listed {
+    description: Box<dyn AnyDescription>,
+    ignored: Vec<String>,
+}
+
+impl AnyDescription for Listed {
+    fn to_json(&self) -> Res<J> {
+        let mut d = self.description.to_json()?;
+        if let Some(m) = d.as_object_mut() {
+            m.insert("ignored".into(), json!(self.ignored));
+        }
+        Ok(d)
+    }
+    fn to_text(&self) -> Res<String> {
+        Ok(self.to_json()?.to_string())
+    }
+    fn unlisted(&self) -> crate::parsed::Unlisted {
+        crate::parsed::Unlisted { ignored: self.ignored.clone(), ..self.description.unlisted() }
+    }
+    fn named_key(&self) -> Option<&str> {
+        self.description.named_key()
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self.description.as_any()
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self.description.as_any_mut()
     }
 }
 
@@ -762,7 +794,7 @@ mod tests {
     /// A description that carries no listing keys of its own (a typed one whose parser ignores
     /// `StoreParser::ignored`).
     #[derive(serde::Serialize)]
-    struct Bare;
+    struct Bare {}
     impl crate::parsed::Description for Bare {}
 
     /// A parser done at once whose typed description carries none of the keys the listing
@@ -777,16 +809,21 @@ mod tests {
         fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
             let mut ir = self.0.take().unwrap();
             crate::ir::check::finish(&mut ir)?;
-            Ok((ir, Box::new(Bare)))
+            Ok((ir, Box::new(Bare {})))
         }
     }
 
     #[test]
-    fn a_typed_description_that_drops_the_ignored_keys_fails_the_run() {
+    fn a_typed_description_a_parser_kept_no_ignored_keys_of_has_them_all_the_same() {
         let mut run = StoreRun::with(StoreFormat::Zarr2, vec![("a".into(), 1)], 1, &|ir, _, _| Ok(Box::new(Forgets(Some(ir))))).unwrap();
-        run.ignore(vec!["z".into()], Vec::new()).unwrap();
+        run.ignore(vec!["z".into(), "b".into()], Vec::new()).unwrap();
         assert!(run.poll().unwrap().is_none());
-        assert_eq!(run.finish().err(), Some(Error::internal("the store's description does not carry the keys its listing ignored")));
+        let p = run.finish().unwrap();
+        assert_eq!(p.description.to_json().unwrap(), json!({"ignored": ["b", "z"]}));
+        assert_eq!(p.description.to_text().unwrap(), r#"{"ignored":["b","z"]}"#);
+        assert_eq!(p.description.unlisted().ignored, vec!["b".to_string(), "z".to_string()]);
+        // the projection takes it as the parser's own type
+        assert!(p.description.get::<Bare>().is_ok());
     }
 
     #[test]
@@ -797,8 +834,8 @@ mod tests {
         let cases: [(&dyn AnyDescription, &[&str], Unlisted); 4] = [
             (&described, &[], Unlisted { ignored: strings(&["p"]), empty_dirs: strings(&["d/"]) }),
             (&described, &["z"], Unlisted { ignored: strings(&["z"]), empty_dirs: strings(&["d/"]) }),
-            (&Bare, &["z"], Unlisted { ignored: strings(&["z"]), empty_dirs: Vec::new() }),
-            (&Bare, &[], Unlisted::default()),
+            (&Bare {}, &["z"], Unlisted { ignored: strings(&["z"]), empty_dirs: Vec::new() }),
+            (&Bare {}, &[], Unlisted::default()),
         ];
         for (d, ignored, want) in cases {
             assert_eq!(unlisted(d, &strings(ignored)), want, "{ignored:?}");
