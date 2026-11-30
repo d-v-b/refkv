@@ -103,6 +103,9 @@ def test_a_suffix_never_hides_a_later_profiles_keys():
         n5["store_run"]["root_keys"] = {"precedence": 20, "suffix": suffix}
         with pytest.raises(ValueError, match="later store profile's key"):
             profiles.validate(entries)
+    # after the keys it would take, it takes none
+    n5["store_run"]["root_keys"] = {"precedence": 70, "suffix": ".json"}
+    profiles.validate(entries)
 
 
 def test_two_store_profiles_never_share_a_precedence():

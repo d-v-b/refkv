@@ -120,8 +120,8 @@ def validate(entries: list[dict]) -> list[dict]:
     named = [k for _, keys in root_keys(entries) for k in keys.get("names", [])]
     if len(set(named)) != len(named):
         raise ValueError("two store profiles' root_keys name one key")
-    # a suffix chooses its profile over every key that ends in it, so one ahead of another profile's
-    # keys would leave that profile unreachable
+    # a suffix chooses its profile for every key that ends in it, so one ahead of another profile's
+    # keys would take those keys from that profile
     for i, (e, keys) in enumerate(root_keys(entries)):
         later = [k for _, other in root_keys(entries)[i + 1:]
                  for k in [*other.get("names", []), other.get("suffix")] if k]
