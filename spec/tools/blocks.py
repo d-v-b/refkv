@@ -11,7 +11,7 @@ A document marks a block where the site renders one, by a pair of marker comment
     <!-- /profiles -->
 
 What the site writes in its place is made, at build time, from the profile registry
-(spec/zarrify/profiles/<name>.json) and each format's own files: its document
+(rust/refkv-ir/profiles/<name>.json) and each format's own files: its document
 (spec/zarrify/<name>.md), its stored arrays (spec/zarrify/<name>/stored-arrays.md) and its
 user's README (docs/zarrify/<name>/README.md). No list of formats is committed, so adding or
 changing a format edits only that format's files. `check` (and spec/tools/test_blocks.py) renders

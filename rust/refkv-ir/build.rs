@@ -1,5 +1,5 @@
-//! What each profile adds to the crate, generated from the profile registry's copies in
-//! profiles/ (one file per profile: spec/tools/profiles.py copies spec/zarrify/profiles/),
+//! What each profile adds to the crate, generated from the profile registry, profiles/ (one file
+//! per profile, which spec/tools/profiles.py validates),
 //! so that adding a format adds its own files and edits no shared list:
 //!
 //! - `modules.rs`, included by lib.rs: `pub mod <m>` for every profile but a dataset layout,
@@ -171,7 +171,7 @@ fn entries(dir: &Path) -> Vec<Entry> {
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // the registry's copies, and the modules a profile adds or removes
+    // the registry, and the modules a profile adds or removes
     for p in ["profiles", "schema", "src"] {
         println!("cargo::rerun-if-changed={p}");
     }

@@ -260,7 +260,7 @@ document. What every profile's Part 2 shares is in
 ## 7. netCDF3 profile
 
 **Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/netcdf3.json](profiles/netcdf3.json)): bytes 0–3 of `H` are `C`, `D`, `F` and the version
+[profiles/netcdf3.json](../../rust/refkv-ir/profiles/netcdf3.json)): bytes 0–3 of `H` are `C`, `D`, `F` and the version
 byte 1, 2 or 5.
 
 ### 7.1 Choosing the profile

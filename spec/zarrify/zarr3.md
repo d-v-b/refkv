@@ -463,7 +463,7 @@ is left to the version its existing profile reads. Every host chooses by one rul
 (`refkv_ir::host::choose_profile`), from the registry's `store_run.root_keys`.
 
 **Zipped form.** The **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the
-precedence of [profiles/zarr3.json](profiles/zarr3.json), after NumPy's `.npz` and before SAFE's
+precedence of [profiles/zarr3.json](../../rust/refkv-ir/profiles/zarr3.json), after NumPy's `.npz` and before SAFE's
 zip form): bytes 0–3 of `H` are `50 4B 03 04`, a ZIP local file header, and its name (bytes from
 30, of the length in bytes 26–27, as far as `H` holds them) does not start with a segment ending
 in `.SAFE` followed by `/`. So a zip file is a SAFE product's when its first entry is under a

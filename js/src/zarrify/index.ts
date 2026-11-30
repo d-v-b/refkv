@@ -2,7 +2,7 @@
 // (spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>),
 // or a store by the profile its root keys select (§1.4
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>); the formats are
-// those of docs/zarrify/README.md (the registry, spec/zarrify/profiles/). Every one is
+// those of docs/zarrify/README.md (the registry, rust/refkv-ir/profiles/). Every one is
 // zarrified by the Rust core (ir/, rust/refkv-ir), which may decide the profile itself (its
 // TIFF parser finds NDPI; its Zarr v2 store format finds OME-Zarr 0.4); store.ts holds the store
 // machinery.

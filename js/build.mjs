@@ -44,9 +44,9 @@ const decoders = [
   path.join(neuroglancer, "src/sliceview/hevc/libde265.wasm"),
 ];
 fs.rmSync(dist, { recursive: true, force: true });
-// The profile registry, spec/zarrify/profiles/<name>.json, inlined as `#profiles`
+// The profile registry, rust/refkv-ir/profiles/<name>.json, inlined as `#profiles`
 // (src/zarrify/profiles_bundled.ts)
-const registryDir = path.join(here, "../spec/zarrify/profiles");
+const registryDir = path.join(here, "../rust/refkv-ir/profiles");
 const registry = fs.readdirSync(registryDir).filter((f) => f.endsWith(".json"))
   .map((f) => JSON.parse(fs.readFileSync(path.join(registryDir, f), "utf8")))
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));

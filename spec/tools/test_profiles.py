@@ -1,4 +1,4 @@
-"""The profile registry (spec/zarrify/profiles/<name>.json) and what derives from it (profiles.py)."""
+"""The profile registry (rust/refkv-ir/profiles/<name>.json) and what derives from it (profiles.py)."""
 
 import json
 import re

@@ -122,7 +122,7 @@ BUILTIN = {
     "web": ("vzip", ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"]),
 }
 # The profiles whose shipped implementations reference the source's bytes under refkv_source, which
-# the frozen reference does not: every profile of the registry (spec/zarrify/profiles/; a dataset
+# the frozen reference does not: every profile of the registry (rust/refkv-ir/profiles/; a dataset
 # layout is no profile).
 IR_PROFILES = tuple(e["name"] for e in REGISTRY if e["kind"] != "layout")
 SOURCE = SOURCE_NODE + "/"

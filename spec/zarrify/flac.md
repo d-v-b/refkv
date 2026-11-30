@@ -519,7 +519,7 @@ The FLAC profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-flac-profile) o
 ### 8.1 The stream
 
 The input is a FLAC file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/flac.json](profiles/flac.json)) chose: `H` holds the bytes `66 4C 61 43`
+[profiles/flac.json](../../rust/refkv-ir/profiles/flac.json)) chose: `H` holds the bytes `66 4C 61 43`
 (`fLaC`) at the offset `A` after the ID3v2 tags at its start (0 without one),
 each tag `ID3`, its size bytes each below `80`, measured as
 [the convention §3](#3-tags) says. Its precedence, 95, is before MP3's, whose

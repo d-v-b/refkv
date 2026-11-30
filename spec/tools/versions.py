@@ -26,7 +26,7 @@ with its members in another order, or other whitespace, is equivalent under §1.
 `layout` digest. The core writes JSON one way, so only a change to that writer does this; such a
 change to a tagged convention needs the digest made canonical first, not a version raised.
 
-`tag` makes `zarrify-<p>-v<N>` for each profile of the registry (spec/zarrify/profiles/) at a
+`tag` makes `zarrify-<p>-v<N>` for each profile of the registry (rust/refkv-ir/profiles/) at a
 version of 1 or more that has no tag yet, from the registry's JSON alone, so that a workflow tags a
 merge without building the package (.github/workflows/tag-conventions.yml). A tag is made at the
 commit that set the version: in HEAD's first-parent history of the profile's registry file, the
@@ -46,8 +46,9 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from profiles import REGISTRY_DIR as PROFILES
+
 ROOT = Path(__file__).resolve().parents[2]
-PROFILES = ROOT / "spec" / "zarrify" / "profiles"
 MANIFESTS = "conformance/outputs/manifests"
 # the members of a manifest's result that are the output (spec/zarrify.md §1.1); the others are
 # the writer's
@@ -58,9 +59,13 @@ type Record = dict[str, Any]
 
 
 def registry() -> dict[str, int]:
-    """Each profile's version, from the registry's JSON."""
-    return {str(e["name"]): int(e["version"])
-            for e in (json.loads(p.read_text(encoding="utf-8")) for p in sorted(PROFILES.glob("*.json")))}
+    """Each profile's version, from the registry's JSON; an error when it has none, so that a moved
+    registry is not read as an empty one."""
+    out = {str(e["name"]): int(e["version"])
+           for e in (json.loads(p.read_text(encoding="utf-8")) for p in sorted(PROFILES.glob("*.json")))}
+    if not out:
+        raise SystemExit(f"no registry entry in {PROFILES}")
+    return out
 
 
 def tag(profile: str, version: int) -> str:
@@ -142,7 +147,7 @@ def problems(versions: Mapping[str, int], tagged: Callable[[str], bool],
         if names:
             shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
             out.append(f"{p}: its output changed since {t} ({shown}), and its version is still {version}: "
-                       f"raise it in spec/zarrify/profiles/{p}.json and record the change in "
+                       f"raise it in rust/refkv-ir/profiles/{p}.json and record the change in "
                        f"spec/zarrify/changes/{p}/")
     return out
 

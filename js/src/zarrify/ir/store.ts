@@ -16,7 +16,7 @@ import { compareKeys, objectUrls, type Store, StoreError } from "../store.ts";
 import { bytesEntries, decodeRaw, type RawOutput } from "./run.ts";
 import { ir, type IrExports, out, put } from "./wasm.ts";
 
-/** A store format of the core: a profile with a `store_run` in the registry (spec/zarrify/profiles/). */
+/** A store format of the core: a profile with a `store_run` in the registry (rust/refkv-ir/profiles/). */
 export type StoreFormat = Profile;
 /** The profiles a store format's run decides between (its rejections name them): a Zarr v2
  * store is OME-Zarr's when its root declares OME-NGFF 0.4. */

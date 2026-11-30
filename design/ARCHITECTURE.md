@@ -47,7 +47,7 @@ from the proposal. [IR_NOTES.md](IR_NOTES.md) is the log of how it got there.
 ## 1. Verdict
 
 vzip worked: eleven formats zarrified into Zarr v3 (the
-[registry](../spec/zarrify/profiles/) now has 26 profiles and one dataset layout),
+[registry](../rust/refkv-ir/profiles/) now has 26 profiles and one dataset layout),
 two implementations agreed on 667 fixtures and the public corpora, and independent
 readers confirmed the pixels. Four rounds of per-format review made every format lossless and
 bounded on the inputs reviewers could think of.

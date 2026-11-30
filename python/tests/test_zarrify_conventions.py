@@ -9,7 +9,7 @@ node that declares the profile's convention validates against its JSON Schema
 provenance members, and another node only when it has source metadata, with
 only that member. No node has any other attribute besides `ome` (but an HDF5 node, which holds the
 source's own). The inputs are every fixture of every profile of the registry
-(spec/zarrify/profiles/): the files of its suffixes, and a store profile's directories."""
+(rust/refkv-ir/profiles/): the files of its suffixes, and a store profile's directories."""
 
 import importlib.util
 import json

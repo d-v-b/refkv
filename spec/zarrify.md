@@ -27,11 +27,11 @@ output from the same input.
 This document holds what every profile shares: the input, the output and how
 outputs compare ([§1](#1-introduction)), and the common parts of the output ([§2](#2-the-zarr-layout)). Each profile
 is a document of its own, `zarrify/<name>.md`, numbered on its own and cited by its name
-([Profiles](#profiles)); its registry entry, `zarrify/profiles/<name>.json`, holds its identity.
+([Profiles](#profiles)); its registry entry, `rust/refkv-ir/profiles/<name>.json`, holds its identity.
 The table, rendered from the registry, lists them:
 
 <!-- profiles:spec-table -->
-The table is rendered from the registry, [zarrify/profiles/](zarrify/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#1-introduction).
+The table is rendered from the registry, [rust/refkv-ir/profiles/](../rust/refkv-ir/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#1-introduction).
 <!-- /profiles -->
 
 The table says which profiles read a single file (a **file input**), which a store of many
@@ -194,7 +194,7 @@ for a profile that defines none, the table is source 0 alone.
 **Choosing the profile.** The file's first bytes decide. `H` is the file's first
 `min(552, size)` bytes; a test that needs a byte beyond `H` does not match. Each file profile's
 document states its **signature**, a test on `H`, and its registry entry
-(`zarrify/profiles/<name>.json`) the signature's precedence, `sniff`. The signatures are
+(`rust/refkv-ir/profiles/<name>.json`) the signature's precedence, `sniff`. The signatures are
 tested in ascending precedence, those of equal precedence in order of the profiles' names,
 and the first that matches chooses the profile. When none matches, the same is done with the
 late signatures of those documents that state one, tests on `L`, the file's first
@@ -210,7 +210,7 @@ profile's run chooses OME-Zarr ([§1.4](#14-store-inputs)). The precedences, ren
 profile name:
 
 <!-- profiles:sniff-table -->
-The precedences are rendered from the registry, [zarrify/profiles/](zarrify/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#12-input).
+The precedences are rendered from the registry, [rust/refkv-ir/profiles/](../rust/refkv-ir/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#12-input).
 <!-- /profiles -->
 
 **Rejection.** A zarrifier MUST reject an input the profile does not
@@ -724,7 +724,7 @@ file and the files beside it (a slide's tile files, a detached header's data fil
 files, a project's documents and LOFs) as a store ([§1.4](#14-store-inputs)).
 
 <!-- profiles:beside-table -->
-The table is rendered from the registry, [zarrify/profiles/](zarrify/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#18-files-read-as-stores).
+The table is rendered from the registry, [rust/refkv-ir/profiles/](../rust/refkv-ir/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#18-files-read-as-stores).
 <!-- /profiles -->
 
 Such a **file read as a store** is read as follows; the profile's
@@ -1031,13 +1031,13 @@ hardly on the shards.
 
 Each profile is Part 2 of its format's document in [zarrify/](zarrify/), whose Part 1
 is the format's Zarr convention, and its registry entry is that document's name in
-[zarrify/profiles/](zarrify/profiles/). A format's document is numbered on its own (its
+[rust/refkv-ir/profiles/](../rust/refkv-ir/profiles/). A format's document is numbered on its own (its
 Part 2 after its Part 1, its Part 3 after its Part 2), and other documents cite its sections by its name
 (`spec/zarrify/<name>.md §n`), so adding a profile adds its own files and renumbers nothing
 else. The profiles, rendered from the registry:
 
 <!-- profiles:spec-list -->
-The list is rendered from the registry, [zarrify/profiles/](zarrify/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#profiles).
+The list is rendered from the registry, [rust/refkv-ir/profiles/](../rust/refkv-ir/profiles/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#profiles).
 <!-- /profiles -->
 
 A profile's Part 2 starts by naming its section and the profiles it builds on.
@@ -1138,7 +1138,7 @@ compares their outputs by [§1.1](#11-output-and-equivalence) (`conformance/zarr
 describes the command an implementation provides). The corpus has:
 - the synthetic files and stores in `fixtures/<profile>/`, including inputs
   each profile rejects (the files of the suffixes the registry,
-  [zarrify/profiles/](zarrify/profiles/), gives the profile;
+  [rust/refkv-ir/profiles/](../rust/refkv-ir/profiles/), gives the profile;
   a store profile's one directory per store);
 - the 205 OME-TIFFs of IDR idr0096;
 - public files and stores of every profile, listed in

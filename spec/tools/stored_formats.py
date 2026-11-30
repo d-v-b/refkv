@@ -2,7 +2,7 @@
 
     uv run python spec/tools/stored_formats.py check
 
-Each profile of the registry (spec/zarrify/profiles), but a layout, which presents another
+Each profile of the registry (rust/refkv-ir/profiles), but a layout, which presents another
 profile's arrays, has a file of its own, `spec/zarrify/<profile>/stored-arrays.md`
 (spec/stored-array.md §7), which says what its parser describes as stored arrays, or that it
 describes none yet. So a profile cannot land without saying, and adding or changing one format's

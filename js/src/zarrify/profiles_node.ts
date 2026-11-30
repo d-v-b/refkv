@@ -1,10 +1,10 @@
 // `#profiles` in Node (package.json "imports"): the registry's entries read from the spec,
-// spec/zarrify/profiles/<name>.json, by name.
+// rust/refkv-ir/profiles/<name>.json, by name.
 
 import { readdirSync, readFileSync } from "node:fs";
 import type { ProfileEntry } from "./profiles.ts";
 
-const dir = new URL("../../../spec/zarrify/profiles/", import.meta.url);
+const dir = new URL("../../../rust/refkv-ir/profiles/", import.meta.url);
 
 export const REGISTRY: ProfileEntry[] = readdirSync(dir)
   .filter((f) => f.endsWith(".json"))

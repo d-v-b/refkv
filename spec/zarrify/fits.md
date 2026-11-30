@@ -650,7 +650,7 @@ gives some of it no Zarr expression:
 ### 9.1 Choosing the profile
 
 The input is a FITS file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the
-precedence of [profiles/fits.json](profiles/fits.json)) chose, one of:
+precedence of [profiles/fits.json](../../rust/refkv-ir/profiles/fits.json)) chose, one of:
 
 - bytes 0–8 of `H` are `SIMPLE  =` and byte 29 is `T` (the fixed-format logical of the standard's
   first card);
