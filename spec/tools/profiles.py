@@ -275,8 +275,9 @@ def _class_constants(cls: ast.ClassDef, member: str) -> list[str]:
     for s in cls.body:
         target, value = ((s.targets[0], s.value) if isinstance(s, ast.Assign) and len(s.targets) == 1
                          else (s.target, s.value) if isinstance(s, ast.AnnAssign) else (None, None))
-        if isinstance(target, ast.Name) and target.id == member and value is not None and _constant(value):
-            out.append(_constant(value))
+        if (isinstance(target, ast.Name) and target.id == member and value is not None
+                and (text := _constant(value)) is not None):
+            out.append(text)
     return out
 
 
@@ -288,8 +289,9 @@ def codec_entry_points() -> list[tuple[str, str]]:
         for node in ast.parse(path.read_text(encoding="utf-8")).body:
             call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
             if (call is not None and isinstance(call.func, ast.Name) and call.func.id == "register_codec"
-                    and len(call.args) == 2 and _constant(call.args[0]) and isinstance(call.args[1], ast.Name)):
-                out.append((_constant(call.args[0]), f"{_module(path)}:{call.args[1].id}"))
+                    and len(call.args) == 2 and (name := _constant(call.args[0])) is not None
+                    and isinstance(call.args[1], ast.Name)):
+                out.append((name, f"{_module(path)}:{call.args[1].id}"))
     return out
 
 

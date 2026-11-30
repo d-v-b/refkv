@@ -459,8 +459,8 @@ chooses it by a root key `zarr.json`, after the rows of the other profiles' root
 whose root has `.zarray` or `.zgroup` as well is read as Zarr v2, whose convention keeps the
 `zarr.json` as an other object ([zarr2.md §5](zarr2.md#5-other-objects)), as it did before this
 profile; zarr-python 3 would open such a store as Zarr v3, and a store that holds both versions
-is left to the version its existing profile reads. In each host the choosers test the keys as
-`choose_profile` in `python/src/refkv/host/stores.py` does.
+is left to the version its existing profile reads. Every host chooses by one rule of the Rust core
+(`refkv_ir::host::choose_profile`), from the registry's `store_run.root_keys`.
 
 **Zipped form.** The **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the
 precedence of [profiles/zarr3.json](profiles/zarr3.json), after NumPy's `.npz` and before SAFE's
