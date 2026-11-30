@@ -10,6 +10,7 @@
 
 use crate::error::Error;
 
+use super::description::{Descriptor, Hdu, Kind, Table};
 use super::{card, field_of, parse_card, parse_cards, str_of, tile_at, Card, Value, CARD};
 use crate::array::{AxisUnits, Chain, ChunkMap, Codec, Edge, Grid, Param, Place, Row, StoredArray};
 use crate::infra::fed::Word;
@@ -34,27 +35,19 @@ fn codec<const N: usize>(name: &str, parameters: [(&str, Option<Param>); N]) -> 
     Codec { name: name.into(), parameters: parameters.into_iter().filter_map(|(k, v)| Some((k.to_string(), v?))).collect() }
 }
 
-fn size(v: &J) -> u64 {
-    v.as_u64().unwrap_or(0)
-}
-
-fn element(h: &J, name: &str) -> Option<u32> {
-    h["elements"][name].as_u64().map(|v| v as u32)
-}
-
 /// Whether a row of the binary table whose description is `t` is its columns' fields: every TFORMn one
 /// the parser reads, and their bytes NAXIS1 in all. Of any other table, readers do not agree on
 /// where a row is: the standard's rows are NAXIS1 bytes each, and astropy's the fields' bytes.
-fn fields_fill_rows(t: &J) -> bool {
+fn fields_fill_rows(t: &Table) -> bool {
     let mut bytes = 0u64;
-    for form in t["tform"].as_array().into_iter().flatten() {
-        match field_of(form.as_str().unwrap_or("")) {
+    for form in &t.tform {
+        match field_of(form) {
             Ok(Some(f)) => bytes = bytes.saturating_add(f.bytes.saturating_mul(f.count)),
             Ok(None) => {}
             Err(_) => return false,
         }
     }
-    bytes == size(&t["row_bytes"])
+    bytes == t.row_bytes
 }
 
 /// The place of the first card of `keyword` in the header `header`, whose bytes are `raw` and
@@ -114,8 +107,8 @@ impl Built {
 
     /// A table's rows, array `index` of the header `key`: a record a row, in the element `rows`;
     /// `fields`, whether a row's bytes are its columns' fields.
-    fn rows(&mut self, key: u32, index: u64, t: &J, rows: Option<u32>, fields: bool) -> Res<()> {
-        let (n1, n2) = (size(&t["row_bytes"]), size(&t["rows"]));
+    fn rows(&mut self, key: u32, index: u64, t: &Table, rows: Option<u32>, fields: bool) -> Res<()> {
+        let (n1, n2) = (t.row_bytes, t.rows);
         let unit = rows.filter(|_| n1 > 0 && n2 > 0).map(|e| (e, None));
         self.whole(key, index, vec![n2], (n1 > 0 && fields).then_some(8 * n1), unit)
     }
@@ -124,28 +117,27 @@ impl Built {
     /// bytes are `raw`: `records` cards before END, which are `cards` with CONTINUE cards joined;
     /// `fields`, whether a row of its table is its columns' fields. A quantized image's pixels are
     /// the 4-byte integers its tiles store.
-    fn tiled(&mut self, ir: &Ir, h: &J, key: u32, (cards, raw, records): (&[Card], &[u8], usize), fields: bool) -> Res<()> {
-        let c = &h["compression"];
-        let cols = &c["columns"];
-        let list = |v: &J| -> Vec<u64> { v.as_array().into_iter().flatten().map(size).collect() };
-        let (shape, tile) = (list(&c["shape"]), list(&c["tile"]));
+    fn tiled(&mut self, ir: &Ir, h: &Hdu, key: u32, (cards, raw, records): (&[Card], &[u8], usize), fields: bool) -> Res<()> {
+        let c = h.compression.as_ref().ok_or_else(|| Error::internal(format!("HDU {}'s tile table was not read", h.index)))?;
+        let cols = &c.columns;
+        let (shape, tile) = (&c.shape, &c.tile);
         let rank = shape.len();
-        let zbitpix = c["zbitpix"].as_i64().unwrap_or(8);
+        let zbitpix = c.zbitpix;
         let (float, item) = (zbitpix < 0, zbitpix.unsigned_abs() / 8);
-        let scaled = cols["ZSCALE"].is_u64() && cols["ZZERO"].is_u64();
+        let scaled = cols.zscale.is_some() && cols.zzero.is_some();
         let quantized = float && scaled;
-        let blank_column = cols["ZBLANK"].as_u64();
+        let blank_column = cols.zblank;
         let has = |k: &str| card(cards, k).is_some();
         // a BLANK that is no integer is one readers take each their own way, as the blank value
         // of a quantized tile's integers where neither its row nor a ZBLANK card gives one
         let blank_agreed = blank_column.is_some() || has("ZBLANK") || card(cards, "BLANK").is_none_or(|c| matches!(c.value, Value::Int(_)));
         // the tables of the descriptors, read where the image is modeled
-        let (rows, row_bytes) = (size(&c["rows"]), size(&c["row_bytes"]));
-        let table = || element(h, "table").and_then(|t| ir.value_bytes(t)).filter(|t| t.len() as u64 >= rows * row_bytes);
-        let descriptor = |table: &[u8], col: &J, r: u64| -> (i64, i64) {
-            let Some(at) = col["offset"].as_u64() else { return (0, 0) };
+        let (rows, row_bytes) = (c.rows, c.row_bytes);
+        let table = || h.elements.table.and_then(|t| ir.value_bytes(t)).filter(|t| t.len() as u64 >= rows * row_bytes);
+        let descriptor = |table: &[u8], col: Option<Descriptor>, r: u64| -> (i64, i64) {
+            let Some(Descriptor { offset: at, q }) = col else { return (0, 0) };
             let o = (r * row_bytes + at) as usize;
-            if col["q"].as_bool().unwrap_or(false) {
+            if q {
                 (i64::be_at(table, o), i64::be_at(table, o + 8))
             } else {
                 (i32::be_at(table, o) as i64, i32::be_at(table, o + 4) as i64)
@@ -153,7 +145,7 @@ impl Built {
         };
         // a tile of a quantized image in GZIP_COMPRESSED_DATA holds the image's floats, not the
         // integers the others hold: one array's units would hold two kinds of elements
-        let gzip_tile = |table: &[u8]| (0..rows).any(|r| descriptor(table, &cols["COMPRESSED_DATA"], r).0 == 0 && descriptor(table, &cols["GZIP_COMPRESSED_DATA"], r).0 != 0);
+        let gzip_tile = |table: &[u8]| (0..rows).any(|r| descriptor(table, cols.compressed, r).0 == 0 && descriptor(table, cols.gzip, r).0 != 0);
         // what readers do not agree on, and the IR does not model: quantization that an integer
         // image's columns or a float image's cards alone give; a blank value of pixels that are
         // not quantized; rows that are not their columns' bytes; and the floats of a quantized
@@ -167,8 +159,8 @@ impl Built {
         let array = self.arrays.len() as u32;
         // the header, and the table's rows where they give each tile's scale, zero or blank value
         let mut declarations = vec![whole_place(key)];
-        let per_tile = ["ZSCALE", "ZZERO", "ZBLANK"].iter().any(|k| cols[*k].is_u64());
-        declarations.extend(element(h, "table").filter(|_| per_tile).map(whole_place));
+        let per_tile = cols.zscale.is_some() || cols.zzero.is_some() || cols.zblank.is_some();
+        declarations.extend(h.elements.table.filter(|_| per_tile).map(whole_place));
         let mut described = StoredArray {
             element: key,
             index: Some(0),
@@ -195,22 +187,22 @@ impl Built {
                 _ => {}
             }
         }
-        let bytepix = size(&c["parameters"]["BYTEPIX"]);
+        let bytepix = u64::try_from(c.parameters.bytepix).unwrap_or(0);
         let gzip = || codec("gzip", []);
         // the steps that store the elements (a quantized image's integers); None where the list's
         // entry cannot state what the stream decodes to for this image: Rice of integers of
         // another width than the elements'
-        let compressor: Option<Chain> = match c["type"].as_str() {
-            Some("RICE_1") => {
+        let compressor: Option<Chain> = match c.codec.as_str() {
+            "RICE_1" => {
                 let fits = if quantized { bytepix == 4 } else { !float && bytepix == item };
                 fits.then(|| vec![codec("fits_rice", [("block_size", block), ("byte_pix", bytes)])])
             }
-            Some("GZIP_1") => Some(vec![gzip()]),
-            Some("GZIP_2") => {
+            "GZIP_1" => Some(vec![gzip()]),
+            "GZIP_2" => {
                 let width = if quantized { 4 } else { item };
                 Some(vec![codec("shuffle", [("element_size", Some(Param::Value(json!(width))))]), gzip()])
             }
-            Some("NOCOMPRESS") => Some(Vec::new()),
+            "NOCOMPRESS" => Some(Vec::new()),
             _ => None,
         };
         let first = compressor.unwrap_or_else(|| {
@@ -220,7 +212,7 @@ impl Built {
         // a tile in GZIP_COMPRESSED_DATA is a gzip stream of its elements, whatever the image's
         // compression; a quantized image has none (above)
         let fallback = vec![gzip()];
-        let second = cols["GZIP_COMPRESSED_DATA"].is_object() && first != fallback && !quantized;
+        let second = cols.gzip.is_some() && first != fallback && !quantized;
         described.chains = vec![self.chain(first)];
         if second {
             described.chains.push(self.chain(fallback));
@@ -230,82 +222,80 @@ impl Built {
         self.arrays.push(described);
         // the tiles, from the table's rows, each in its chunk of the heap
         let Some(table) = table() else {
-            return if rows == 0 { Ok(()) } else { Err(Error::internal(format!("HDU {}'s tile table is not held", h["index"]))) };
+            return if rows == 0 { Ok(()) } else { Err(Error::internal(format!("HDU {}'s tile table is not held", h.index))) };
         };
         let mut chunks: Vec<(u64, u64, u32)> = Vec::new();
-        for ch in c["chunks"].as_array().into_iter().flatten() {
-            if let Some(e) = ch["element"].as_u64() {
-                chunks.push((size(&ch["first"]), size(&ch["count"]), e as u32));
+        for ch in &c.chunks {
+            if let Some(e) = ch.element {
+                chunks.push((ch.first, ch.count, e));
             }
         }
         chunks.sort_unstable();
-        let t = &h["table"];
-        let heap = size(&h["data_offset"]) + size(&t["row_bytes"]) * size(&t["rows"]) + size(&t["gap"]);
+        let heap = h.data_offset + h.table.as_ref().map_or(0, |t| t.bytes() + t.gap);
         for r in 0..rows {
-            let (n, o) = descriptor(table, &cols["COMPRESSED_DATA"], r);
-            let (gn, go) = descriptor(table, &cols["GZIP_COMPRESSED_DATA"], r);
+            let (n, o) = descriptor(table, cols.compressed, r);
+            let (gn, go) = descriptor(table, cols.gzip, r);
             let (n, o, gzipped) = if n != 0 { (n as u64, o as u64, false) } else if gn != 0 { (gn as u64, go as u64, true) } else { continue };
             // the chunk whose element holds the tile
             let k = chunks.partition_point(|&(first, _, _)| first <= r);
             let Some(&(_, _, e)) = k.checked_sub(1).and_then(|k| chunks.get(k)).filter(|&&(first, count, _)| r < first + count) else {
-                return Err(Error::internal(format!("HDU {}'s tile {r} is in no chunk of its heap", h["index"])));
+                return Err(Error::internal(format!("HDU {}'s tile {r} is in no chunk of its heap", h.index)));
             };
             let (start, length) = (ir.start[e as usize], ir.len[e as usize]);
             let at = (heap + o).checked_sub(start).filter(|at| at + n <= length);
             let Some(at) = at else {
-                return Err(Error::internal(format!("HDU {}'s tile {r} is outside its chunk of the heap", h["index"])));
+                return Err(Error::internal(format!("HDU {}'s tile {r} is outside its chunk of the heap", h.index)));
             };
             // a tile that is all of its element is the element (spec/stored-array.md §4.2
             // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#42-rows>): the
             // recipe of an element of one tile is the identity
             let range = (n != length).then_some((at, n));
             let chain = (gzipped && second).then_some(1);
-            self.map.push(Row { array, coords: tile_at(&shape, &tile, r).0, element: Some(e), range, chain, ..Row::default() })?;
+            self.map.push(Row { array, coords: tile_at(shape, tile, r).0, element: Some(e), range, chain, ..Row::default() })?;
         }
         Ok(())
     }
 }
 
 /// The descriptions of the arrays of the HDUs whose descriptions are `hdus`, their chains and their rows.
-pub(super) fn described(ir: &Ir, hdus: &[J]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
+pub(super) fn described(ir: &Ir, hdus: &[Hdu]) -> Res<(Vec<StoredArray>, Vec<Chain>, ChunkMap)> {
     let mut b = Built::default();
     for h in hdus {
         // an HDU of no axes holds no array; the others' are keyed by their header
-        if h["kind"] == "empty" {
+        if h.kind == Kind::Empty {
             continue;
         }
-        let Some(key) = element(h, "header") else { continue };
-        let t = &h["table"];
-        if t.is_null() {
+        let key = h.elements.header;
+        let Some(t) = &h.table else {
             // an image: its values, NAXIS1 fastest; where the HDU's data is longer than they
             // are (PCOUNT or GCOUNT say so), they are its first bytes
-            let shape: Vec<u64> = h["naxis"].as_array().into_iter().flatten().rev().map(size).collect();
-            let bits = h["bitpix"].as_i64().unwrap_or(8).unsigned_abs();
+            let shape: Vec<u64> = h.naxis.iter().rev().copied().collect();
+            let bits = h.bitpix.unsigned_abs();
             let bytes = shape.iter().fold((bits / 8) as u128, |a, &n| a.saturating_mul(n as u128));
-            let unit = element(h, "data").filter(|&e| bytes > 0 && bytes <= ir.len[e as usize] as u128).map(|e| (e, (bytes as u64 != ir.len[e as usize]).then_some((0, bytes as u64))));
+            let unit = h.elements.data.filter(|&e| bytes > 0 && bytes <= ir.len[e as usize] as u128).map(|e| (e, (bytes as u64 != ir.len[e as usize]).then_some((0, bytes as u64))));
             b.whole(key, 0, shape, Some(bits), unit)?;
             continue;
-        }
-        let heap = size(&t["heap"]);
-        if h["compression"].is_null() {
-            if h["kind"] == "image" {
-                return Err(Error::internal(format!("HDU {}'s tile table was not read", h["index"])));
+        };
+        let heap = t.heap;
+        if h.compression.is_none() {
+            if h.kind == Kind::Image {
+                return Err(Error::internal(format!("HDU {}'s tile table was not read", h.index)));
             }
             // a table: its rows, then its heap. An ASCII table's row is NAXIS1 characters, which
             // its fields need not fill
-            b.rows(key, 0, t, element(h, "rows"), h["type"] == "table" || fields_fill_rows(t))?;
-            b.whole(key, 1, vec![heap], Some(8), element(h, "heap").filter(|_| heap > 0).map(|e| (e, None)))?;
+            b.rows(key, 0, t, h.elements.rows, h.hdu_type == "table" || fields_fill_rows(t))?;
+            b.whole(key, 1, vec![heap], Some(8), h.elements.heap.filter(|_| heap > 0).map(|e| (e, None)))?;
             continue;
         }
         // a tile-compressed image: its pixels, then its table's rows and heap. The heap is in
         // elements of tiles, so it is a range of its HDU
         let raw = ir.value_bytes(key).ok_or_else(|| Error::internal("a header is not held"))?;
-        let records = (size(&h["cards"]) as usize).min(raw.len() / CARD);
+        let records = h.cards.min(raw.len() / CARD);
         let fields = fields_fill_rows(t);
         b.tiled(ir, h, key, (&parse_cards(raw, records), raw, records), fields)?;
-        b.rows(key, 1, t, element(h, "table"), fields)?;
+        b.rows(key, 1, t, h.elements.table, fields)?;
         let node = ir.parent[key as usize];
-        let at = size(&h["data_offset"]) + size(&t["row_bytes"]) * size(&t["rows"]) + size(&t["gap"]);
+        let at = h.data_offset + t.bytes() + t.gap;
         let within = at.checked_sub(ir.start[node as usize]).filter(|_| heap > 0).map(|o| (node, Some((o, heap))));
         b.whole(key, 2, vec![heap], Some(8), within)?;
     }
