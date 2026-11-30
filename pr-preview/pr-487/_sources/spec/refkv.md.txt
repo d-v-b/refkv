@@ -590,7 +590,8 @@ The **source value** of each kind:
       already removed dot segments, encoded ones too, so this only rejects
       one in a base URI given as it is (a store opened from
       `file:///d/%2E%2E/x.vzip`), which would otherwise escape the directory
-      after decoding.
+      after decoding, and the `/.` that resolution writes before a path
+      starting with `//` (`file:/a/..//x` resolves to `file:/.//x`).
 
     This mapping is for POSIX paths. On Windows, where a path has a drive
     letter or a UNC server and share and `\` separates its segments, the

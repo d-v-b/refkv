@@ -1112,7 +1112,8 @@ as they are; they need not be UTF-8;</p></li>
 already removed dot segments, encoded ones too, so this only rejects
 one in a base URI given as it is (a store opened from
 <code class="docutils literal notranslate"><span class="pre">file:///d/%2E%2E/x.vzip</span></code>), which would otherwise escape the directory
-after decoding.</p></li>
+after decoding, and the <code class="docutils literal notranslate"><span class="pre">/.</span></code> that resolution writes before a path
+starting with <code class="docutils literal notranslate"><span class="pre">//</span></code> (<code class="docutils literal notranslate"><span class="pre">file:/a/..//x</span></code> resolves to <code class="docutils literal notranslate"><span class="pre">file:/.//x</span></code>).</p></li>
 </ul>
 <p>This mapping is for POSIX paths. On Windows, where a path has a drive
 letter or a UNC server and share and <code class="docutils literal notranslate"><span class="pre">\</span></code> separates its segments, the
