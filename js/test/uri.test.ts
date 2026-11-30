@@ -1,6 +1,6 @@
-// Strict RFC 3986 references (uri.ts): what the Python host (python/src/refkv/uri.py) and the
-// Rust core (rust/refkv-uri) give for the same input, which python/tests/test_uri_core.py
-// compares over a generated corpus.
+// Strict RFC 3986 references (uri.ts), which the Rust core (rust/refkv-uri) gives from its own
+// small wasm32 module (rust/refkv-uri-wasm), as it gives them to the Python host
+// (python/src/refkv/uri.py).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

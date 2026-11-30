@@ -6,7 +6,8 @@
 # the same, with the test-only hooks (feature `test-hooks`), in its own target
 # directory, into rust/target/web-test/refkv_ir.wasm; the shipped module never
 # has them. `-p refkv-ir` builds the core alone, so that no other member's features
-# (refkv-vzip's zlib) are unified into it.
+# (refkv-vzip's zlib) are unified into it. Either way it also builds refkv-uri's module
+# (rust/refkv-uri-wasm) into rust/target/web/refkv_uri.wasm, which js/src/uri.ts inlines.
 set -euo pipefail
 rust="$(cd "$(dirname "$0")/../.." && pwd)"
 target="$rust/target"
@@ -20,11 +21,17 @@ else
   raw="$target/wasm32-unknown-unknown/wasm/refkv_ir.wasm"
   out="$target/web/refkv_ir.wasm"
 fi
-mkdir -p "$(dirname "$out")"
-if command -v wasm-opt > /dev/null; then
-  wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
-    "$raw" -o "$out"
-else
-  echo "wasm/build.sh: wasm-opt (binaryen) not found: the module is not optimized further" >&2
-  cp "$raw" "$out"
-fi
+# optimize: wasm-opt -O3 of $1 into $2, or a copy without wasm-opt
+optimize() {
+  mkdir -p "$(dirname "$2")"
+  if command -v wasm-opt > /dev/null; then
+    wasm-opt -O3 --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
+      "$1" -o "$2"
+  else
+    echo "wasm/build.sh: wasm-opt (binaryen) not found: the module is not optimized further" >&2
+    cp "$1" "$2"
+  fi
+}
+optimize "$raw" "$out"
+cargo build --profile wasm --target wasm32-unknown-unknown --manifest-path "$rust/Cargo.toml" -p refkv-uri-wasm
+optimize "$target/wasm32-unknown-unknown/wasm/refkv_uri_wasm.wasm" "$target/web/refkv_uri.wasm"

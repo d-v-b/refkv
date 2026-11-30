@@ -1,10 +1,12 @@
 //! RFC 3986 URI references, strict resolution, and the `file:` base URI of a local path (spec/refkv.md
-//! §5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>), as
-//! python/src/refkv/uri.py has them.
+//! §5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>). Every host
+//! validates and resolves references with `is_uri_reference` and `resolve`: the CLI directly, the
+//! Python host through the core's host rules (`refkv._core.coding`), and the browser code
+//! through their own wasm32 module (rust/refkv-uri-wasm). The `file:` rules are also
+//! python/src/refkv/uri.py's.
 //!
 //! The RFC 3986 parts (`split`, `is_uri_reference`, `remove_dot_segments`, `resolve`) are written
-//! here, not taken from a crate, because the spec forbids normalizing a reference and every host
-//! must accept the same ones; python/tests/test_uri_core.py compares them with uri.py's. The
+//! here, not taken from a crate, because the spec forbids normalizing a reference. The
 //! strict crates differ: `iri-string` and `fluent-uri` refuse a lax IP literal (`//[v.x]`) these
 //! accept, remove a percent-encoded dot segment (`%2E%2E`) while resolving, write `/.//` for a
 //! path that would start with `//` with no authority, and refuse a base that is not a URI;

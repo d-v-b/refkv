@@ -784,6 +784,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "refkv-uri-wasm"
+version = "0.1.0"
+dependencies = [
+ "refkv-uri",
+]
+
+[[package]]
 name = "refkv-vzip"
 version = "0.1.0"
 dependencies = [
