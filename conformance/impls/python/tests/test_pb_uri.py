@@ -109,6 +109,36 @@ class TestURI(unittest.TestCase):
         for r, t in ex.items():
             self.assertEqual(str(uri.resolve(base, r)), t, r)
 
+    def test_resolve_revision_12(self):
+        """Spec §5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>: a dot
+        segment written with %2E is removed, and a path that would start with // with no
+        authority gets /. before it."""
+        ex = [
+            ("http://a/b/c/d", "%2E%2E/g", "http://a/b/g"),
+            ("http://a/b/c/d", "%2e/g", "http://a/b/c/g"),
+            ("http://a/b/c/d", ".%2E/g", "http://a/b/g"),
+            ("http://a/b/c/d", "%2E./g/%2e", "http://a/b/g/"),
+            ("http://a/b/c/d", "a%2Eb/%2E%2Ex/g", "http://a/b/c/a%2Eb/%2E%2Ex/g"),
+            ("http://a/b/c/d", "http://x/%2E%2E/y", "http://x/y"),
+            ("http://a/b/c/d", "//x/p/%2e%2E/q", "http://x/q"),
+            ("http://a/b/c/d", "g?%2E%2E#%2E", "http://a/b/c/g?%2E%2E#%2E"),
+            ("foo:/", ".//b", "foo:/.//b"),
+            ("foo:/a/b", "..//c", "foo:/.//c"),
+            ("http://a/b", "foo:/.//b", "foo:/.//b"),
+            ("http://a/b", "foo:a/..//b", "foo:/.//b"),
+            ("foo://h/a", ".//b", "foo://h//b"),
+            ("HTTP://A/b%41/c", "d?Q#F", "HTTP://A/b%41/d?Q#F"),
+            ("http://a/b#f", "c", "http://a/c"),
+            ("http://a/b/c", "%2E%2E%2E/%252E/x", "http://a/b/%2E%2E%2E/%252E/x"),
+        ]
+        for base, r, t in ex:
+            self.assertEqual(str(uri.resolve(base, r)), t, (base, r))
+
+    def test_file_slash_dot_before_double_slash(self):
+        """A file: path that resolution writes with `/.` before `//` has a `.` segment, which
+        the file: mapping refuses."""
+        self._badfile(str(uri.resolve("file:///d/arch.vzip", "file:/a/..//x")))
+
     def test_base_uri(self):
         self.assertEqual(uri.path_to_file_uri("/data/my file.vzip"), "file:///data/my%20file.vzip")
         self.assertEqual(uri.path_to_file_uri("/a//b/./c/../d é#?.v"), "file:///a/b/d%20%C3%A9%23%3F.v")

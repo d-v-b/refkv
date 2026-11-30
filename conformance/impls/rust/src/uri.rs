@@ -225,8 +225,20 @@ pub fn parse_reference(s: &str) -> Result<Uri, String> {
     Ok(u)
 }
 
+/// `path` with each segment that is `.` or `..` once `%2E` is read as `.` written plainly
+/// (spec revision 12, spec/refkv.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>).
+fn plain_dots(path: &str) -> String {
+    let seg = |s: &str| {
+        let d = s.replace("%2E", ".").replace("%2e", ".");
+        if d == "." || d == ".." { d } else { s.to_string() }
+    };
+    path.split('/').map(seg).collect::<Vec<_>>().join("/")
+}
+
+/// RFC 3986 §5.2.4, a dot segment written with `%2E` removed too (revision 12).
 pub fn remove_dot_segments(input: &str) -> String {
-    let mut inp = input.to_string();
+    let mut inp = plain_dots(input);
     let mut out = String::new();
     while !inp.is_empty() {
         if let Some(r) = inp.strip_prefix("../") {
@@ -266,8 +278,17 @@ fn merge(base: &Uri, rel_path: &str) -> String {
     }
 }
 
-/// Strict resolution (RFC 3986 §5.2.2). `base` must have a scheme.
+/// Strict resolution (RFC 3986 §5.2.2), with `/.` before a path that would start with `//` and
+/// has no authority (revision 12). `base` must have a scheme.
 pub fn resolve(base: &Uri, r: &Uri) -> Uri {
+    let mut u = resolve_rfc(base, r);
+    if u.authority.is_none() && u.path.starts_with("//") {
+        u.path = format!("/.{}", u.path);
+    }
+    u
+}
+
+fn resolve_rfc(base: &Uri, r: &Uri) -> Uri {
     if r.scheme.is_some() {
         return Uri {
             scheme: r.scheme.clone(),
@@ -456,7 +477,7 @@ mod tests {
         let t = resolve(&base, &parse_reference("x/%C3%A9.bin").unwrap());
         assert_eq!(file_uri_to_path(&t).unwrap(), std::path::PathBuf::from("/data/x/é.bin"));
         let t = resolve(&base, &parse_reference("%2E%2E/x").unwrap());
-        assert!(file_uri_to_path(&t).is_err());
+        assert_eq!(file_uri_to_path(&t).unwrap(), std::path::PathBuf::from("/x"));
         let t = resolve(&base, &parse_reference("a%2Fb").unwrap());
         assert!(file_uri_to_path(&t).is_err());
         let t = resolve(&base, &parse_reference("file://LocalHost/x").unwrap());
