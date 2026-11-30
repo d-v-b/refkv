@@ -355,8 +355,9 @@ def pyproject(text: str) -> str:
     # whatever the file's layout around the tables, what it now declares is what was found
     try:
         written = tomllib.loads(out).get("project", {}).get("entry-points", {})
-    except tomllib.TOMLDecodeError:
-        written = {}
+    except tomllib.TOMLDecodeError as e:
+        raise ValueError(f"{PYPROJECT}: not TOML once its entry points are written ({e}); keep each table's "
+                         "lines together, after its header, up to a blank line") from None
     for group, entries in want.items():
         if written.get(group) != entries:
             raise ValueError(f"{PYPROJECT}: its table {group} is not what was found once written; keep each "

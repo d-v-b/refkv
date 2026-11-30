@@ -180,7 +180,7 @@ def test_the_entry_points_end_where_the_table_does():
 def test_an_entry_point_table_with_a_comment_inside_is_an_error():
     text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
     inside = text.replace('"refkv.grib" = ', '# a note\n"refkv.grib" = ')
-    with pytest.raises(ValueError, match="not what was found"):
+    with pytest.raises(ValueError, match="not TOML once its entry points are written"):
         profiles.pyproject(inside)
 
 
