@@ -60,6 +60,7 @@ def test_fixture_tree(tmp_path: Path):
                                                     ("a/y", False), ("b", True), ("loose", False)]
     assert [k for k, _ in under.files("a/s")] == ["a/s/x"]
     assert under.path("a/s/x") == tmp_path / "a" / "s" / "x"
+    assert under.path("a//s/x") == tmp_path / "a" / "s" / "x"  # as a path reads it
     assert under.path("a/../loose") is None
     assert under.path("loose") == tmp_path / "loose"
     assert under.path("c") is None

@@ -198,7 +198,8 @@ def fixture_key(path: Path) -> str:
 
 def fixture_dirs() -> list[str]:
     """Every fixture directory's name (a format's, or a group of its inputs'), sorted."""
-    return sorted(d.name for d in FIXTURES.iterdir() if d.is_dir() and d != GENERATORS)
+    return [name for name, d in each("fixtures").items()
+            if d.is_dir() and not d.is_symlink() and d != GENERATORS]
 
 
 @dataclass(frozen=True)
@@ -220,6 +221,7 @@ class FixtureTree:
     def path(self, key: str) -> Path | None:
         """The file or directory of `key`; None for one outside its directory, or of no directory."""
         directory, _, rest = key.strip("/").partition("/")
+        rest = "/".join(s for s in rest.split("/") if s)  # as a path reads `a//b`: `a/b`
         top = self.dirs.get(directory)
         if top is None:
             return None
