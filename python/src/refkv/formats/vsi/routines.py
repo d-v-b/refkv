@@ -1,5 +1,5 @@
 """The VSI convention's coding routine (`refkv.routines.coding`): `vsi_codecs`, the codec the VSI
-profile writes of a tile file"s tiles."""
+profile writes of a tile file's tiles."""
 
 from __future__ import annotations
 

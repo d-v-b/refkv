@@ -54,6 +54,17 @@ def test_each_routine_module_imports_first() -> None:
         subprocess.run([sys.executable, "-c", code], check=True)
 
 
+def test_the_package_s_modules_are_its_attributes_at_first_access() -> None:
+    """Each module of `refkv.routines` is its attribute, and in its `dir()`, the first time either
+    is asked for in a fresh interpreter, as when the package imported them on its own import."""
+    names = [info.name for info in pkgutil.iter_modules(routines.__path__)]
+    for name in names:
+        code = f"import refkv.routines as r; assert r.{name}.__name__ == 'refkv.routines.{name}'"
+        subprocess.run([sys.executable, "-c", code], check=True)
+    code = f"import refkv.routines as r; assert set({names!r}) <= set(dir(r))"
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
 def test_unknown_name() -> None:
     """`refkv.build` and `refkv.routines` have no name that neither they nor a routine module
     export."""

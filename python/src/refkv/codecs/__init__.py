@@ -10,7 +10,8 @@ without `refkv.zarr` being imported first, through the `zarr.codecs` entry point
 python/pyproject.toml, which spec/tools/profiles.py writes from each module's `register_codec` call,
 wherever it is (`just profiles`; `just sections` fails until they are written). Each codec's module
 imports `refkv.zarr`, so that loading one registers refkv's data types and the other codecs, and
-turns on zarr's `array.rectilinear_chunks`; zarr checks an array's chunk grid before it loads its
+turns on zarr's `array.rectilinear_chunks` (so loading a format's codec loads every format's: a codec
+module does nothing on import but define and register its codec); zarr checks an array's chunk grid before it loads its
 codecs, so a reader of a rectilinear array sets that flag before opening it
 (docs/zarrify/README.md).
 """

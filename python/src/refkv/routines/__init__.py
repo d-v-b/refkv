@@ -4,8 +4,9 @@ binding of the function that projection calls (the design of d-v-b/refkv#278, "T
 A format's routines are its package's `routines` module (`refkv.formats.<m>.routines`, `<m>` its
 name with `-` as `_`), and those of a convention several formats share a module of this package
 named for it; each lists them in its `__all__`, and its docstring says what they make. A module of
-this package whose name starts with `_` holds what the others share, and exports nothing; a format's
-routines import what they share from that module, never from this package's names.
+this package whose name starts with `_` holds what the others share, and exports nothing; `coding`
+holds the coding routines formats share, and `call`, the core's coding routine each format's call. A
+format's routines import what they share from those modules, never from this package's names.
 
 The package exports every such module's names, found by discovery the first time one of its names
 (or its `__all__`) is asked for, not when it is imported: a format's routines import the modules
@@ -43,13 +44,16 @@ def _exported() -> dict[str, Any]:
 
 def __getattr__(name: str) -> Any:  # noqa: ANN401 (a routine or its class, of any format)
     """A routine, or its class, by name; `__all__`, the names of them all, sorted."""
+    exported = _exported()
     if name == "__all__":
-        return sorted(_exported())
-    try:
-        return _exported()[name]
-    except KeyError:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from None
+        return sorted(exported)
+    if name in exported:
+        return exported[name]
+    if name in globals():  # a module of this package, which finding the routines imported
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def __dir__() -> list[str]:
-    return sorted({*globals(), *_exported()})
+    exported = _exported()  # first, as it imports this package's modules
+    return sorted({*globals(), *exported})
