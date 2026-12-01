@@ -18,9 +18,10 @@ import numpy as np
 import paths
 import pytest
 import tifffile
+from helpers import accepted_fixtures
 
 import refkv
-from refkv import _sync
+from refkv import ReferenceStore, _sync
 from refkv.build import (
     MAX_PAYLOAD,
     Array,
@@ -45,7 +46,7 @@ from refkv.build import (
     value,
 )
 from refkv.entries import _Counting
-from refkv.errors import RequestError, ResolutionError
+from refkv.errors import Rejected, RequestError, ResolutionError
 from refkv.pb import Range
 from refkv.pb import parts as reference_parts
 from refkv.policy import Policy, crc32c, range_crc32c
@@ -86,21 +87,51 @@ CASES = [
 ]
 
 
+def _resealed_differs(path: str, url: str | None, checksums: bool) -> list[str]:
+    """What differs between `seal` of `project`'s output of the input at `path` and the store
+    `zarrify` writes of it (none: the same), or the two outcomes, when either refuses it."""
+    try:
+        with read(path, url, checksums=checksums) as p:
+            pr = project(p)
+            store = seal(pr.written, [p])
+            assert pr.checksums is checksums
+    except Rejected as e:
+        resealed: ReferenceStore | str = f"Rejected: {e}"
+    else:
+        resealed = store
+    try:
+        built: ReferenceStore | str = zarrify(path, url, checksums=checksums)
+    except Rejected as e:
+        built = f"Rejected: {e}"
+    if isinstance(resealed, str) or isinstance(built, str):
+        return [] if resealed == built else [str(resealed), str(built)]
+    return [what for what, a, b in [
+        ("sources", resealed.sources, built.sources),
+        ("mapping", resealed.mapping, built.mapping),
+        ("read_at_open", sorted(resealed.read_at_open), sorted(built.read_at_open)),
+        ("compressed", sorted(resealed.compressed), sorted(built.compressed)),
+    ] if a != b]
+
+
 @pytest.mark.parametrize(("name", "checksums"), CASES, ids=[n for n, _ in CASES])
 def test_seal_of_the_built_in_output_reads_what_zarrify_writes(name, checksums):
     """`seal` of `project`'s output is the store `zarrify` writes: the same source table, numbered
     by the core's one rule for both, and the same entries, the values the built-in projection made
-    as values of the input's sources."""
+    as values of the input's sources, read at open and compressed alike."""
     path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
     url = f"https://example.invalid/{name}" if name.endswith("/") else None  # a local store needs one
-    with read(path, url, checksums=checksums) as p:
-        pr = project(p)
-        store = seal(pr.written, [p])
-        built = zarrify(path, url, checksums=checksums)
-        assert pr.checksums is checksums
-        assert store.sources == built.sources
-        assert store.mapping == built.mapping
-        assert sorted(store.read_at_open) == sorted(built.read_at_open)
+    assert _resealed_differs(path, url, checksums) == []
+
+
+def test_seal_of_the_built_in_output_reads_what_zarrify_writes_for_every_fixture():
+    """As above, for every fixture its profile accepts (`helpers.accepted_fixtures`; a store by its
+    own `file:` URL), without checksums: the whole corpus, so that the built-in output and the
+    re-sealed one cannot drift apart for an input no case above names. A fixture whose projection
+    refuses it (a TIFF predictor the convention does not read) is refused alike by both."""
+    differ = {paths.fixture_key(path): d for path, _ in accepted_fixtures()
+              if (d := _resealed_differs(str(path), None, False))}
+    assert len(accepted_fixtures()) > 1000
+    assert differ == {}
 
 
 def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):
