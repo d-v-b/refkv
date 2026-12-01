@@ -467,7 +467,8 @@ def cmo(e: dict) -> dict:
         schema_url, spec_url = f"{SITE}/conventions/{p}/schema.json", f"{SITE}/conventions/{p}/"
     else:
         # a tag's files where they were at the tag, so not from tools/paths.py, which names where
-        # they are now; a move that changes these paths keeps the URLs of the tags before it
+        # they are now; a move that changes these paths keeps the URLs of the tags before it. Until
+        # then they are the templates', which this module's test, the core's and JS's check
         t = f"zarrify-{p}-v{n}"
         schema_url = f"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/formats/{p}/schema.json"
         spec_url = f"https://github.com/d-v-b/refkv/blob/{t}/formats/{p}/spec.md"

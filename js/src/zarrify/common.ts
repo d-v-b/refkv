@@ -197,9 +197,11 @@ export const UUIDS = new Set(Object.values(PROFILES).map(([uuid]) => uuid));
 
 /** The Convention Metadata Object of a profile's convention, as the Rust core writes it
  * (rust/refkv-core/src/out.rs `convention`): at version 0, which has no tag, its URLs are the
- * documentation site's; at version N, the files at the tag `zarrify-<p>-v<N>`. */
-export function convention(profile: Profile): { [k: string]: string } {
-  const [uuid, version, title] = PROFILES[profile];
+ * documentation site's; at version N, the files at the tag `zarrify-<p>-v<N>`, where
+ * tools/paths.json's templates `schema` and `spec` put them (js/test/conventions.test.ts). At the
+ * registry's version, or at `version`. */
+export function convention(profile: Profile, version: number = PROFILES[profile][1]): { [k: string]: string } {
+  const [uuid, , title] = PROFILES[profile];
   const site = "https://d-v-b.github.io/refkv";
   const tag = `zarrify-${profile}-v${version}`;
   return {
