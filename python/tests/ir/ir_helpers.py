@@ -126,9 +126,11 @@ def store_source_problems(out, root: Path, tmp_path: Path, *, empty_dirs: Iterab
                 whole.add((key_of(store.sources[r.source].url), r.length))
     problems += [f"{k}: no entry references the whole object" for k, n in sorted(sizes.items())
                  if n and (k, n) not in whole]
+    # each url source of an object pins its size (spec/zarrify.md §1.4
+    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)
     for s in store.sources:
         k = key_of(s.url)
-        if k is not None and s.size is not None and sizes.get(k) != s.size:
+        if k is not None and sizes.get(k) != s.size:
             problems.append(f"{k}: its url source pins {s.size} bytes, not {sizes.get(k)}")
     kept = store.list(OBJECTS)
     for key in kept:

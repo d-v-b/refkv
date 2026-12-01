@@ -186,18 +186,24 @@ and checks:
 1. **Pixels, per subblock**, against **czifile** (independent, pure Python,
    BSD-3): for every subblock, `CziSubBlockSegmentData.data()` (stored
    resolution) equals the subblock's region of its level array, or its tile
-   array, with the sample order reversed for uncompressed and zstd data
+   array, with the sample order reversed for uncompressed, LZW and zstd data
    (czifile always returns RGB) and Bgra32's alpha compared as stored
    (czifile forces 255; compare `data(raw=True)` for that type); the region
-   also equals its chunks decoded by hand.
+   also equals its chunks decoded by hand. The codec fixtures the frozen
+   reference reads otherwise (`czi_codec_unplaced`, `czi_jpeg_12bit`,
+   `czi_ljpeg`, `czi_lzw`) are checked too; czifile has no lossless JPEG
+   (Compression 3) decoder, so those pixels are compared by hand alone.
    **Place, per subblock**, against its directory entry: in a level, the
-   image's series `dimensions`, its plane its chunk index plus a constant
-   per image, and (where ElementTree reads the pixel size) its X and Y Start
-   recomputed from the level's OME scale and translation, of equal x and y
-   factors; in a tile array, the array's `x`, `y`, `size`, `stored_size`,
-   `planes` plus its index, and `dimensions`. Every chunk is a subblock's,
-   and every subblock no chunk holds is unplaced by the file's bytes and
-   czifile's reading (its data then in the file's bytes alone).
+   image's series `dimensions`, its plane its chunk index plus the least
+   plane over the image's levels' subblocks, and (where ElementTree reads
+   the pixel size) x and y scales of the level's factor (its largest
+   logical size over its largest stored size) and its X and Y Start
+   recomputed from the level's translation; in a tile array, the array's
+   `x`, `y`, `size`, `stored_size`, `planes` plus its index, and
+   `dimensions`. Every chunk is a subblock's; every subblock a chunk holds
+   is placed, and every one no chunk holds unplaced, by its copy of its
+   entry and its stream's codec header (spec §3.2, §7.4), its data then in
+   the file's bytes alone.
 2. **Stitching**, against **pylibCZIrw** (libCZI) `read(roi, plane)` for
    layer 0 where installed.
 3. **Reconstruction** (criterion 1): every output references the whole file

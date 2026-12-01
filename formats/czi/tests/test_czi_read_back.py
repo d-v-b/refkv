@@ -16,10 +16,12 @@ from typing import Any
 import czifile
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 import zarr
 from ir_helpers import zarrified
 from test_czi import CZIS
+from test_czi_stored import HEAD, JPEG, LJPEG, UNCOMPRESSED, ZSTD0, ZSTD1, chain_of, jpeg_frame, zstd1_header
 from zarr.core.buffer import default_buffer_prototype
 from zarr.core.sync import sync
 
@@ -30,23 +32,23 @@ try:
 except ImportError:  # the free-threaded CI job installs no pylibCZIrw (.github/workflows/ci.yml)
     pyczi = None
 
+# the fixtures the frozen reference reads; and the codec fixtures it reads otherwise
+# (formats/czi/conformance/revised.txt), whose subblocks the subblock test reads alike
 FILES = [p for p in CZIS if "reject" not in p.name]
+CODECS = [paths.of("czi").fixtures / f"czi_{n}.czi" for n in ("codec_unplaced", "jpeg_12bit", "ljpeg", "lzw")]
 # each pixel type's data type and samples
 TYPES = {0: ("u1", 1), 1: ("<u2", 1), 2: ("<f4", 1), 3: ("u1", 3), 4: ("<u2", 3), 8: ("<f4", 3), 9: ("u1", 4),
          10: ("<c8", 1), 11: ("<c8", 3), 12: ("<i4", 1), 13: ("<f8", 1)}
 # the compressions whose samples of three or four the file stores as B, G, R(, A), which czifile gives as R, G, B
-BGR = (0, 5, 6)
+BGR = (0, 2, 5, 6)
 # the pixel types libCZI composites, by the level's data type and samples
 LIBCZI = {("uint8", 1): "Gray8", ("uint16", 1): "Gray16", ("float32", 1): "Gray32Float", ("uint8", 3): "Bgr24",
           ("uint16", 3): "Bgr48"}
 CHUNK = re.compile(r"((?:[0-9]+/[0-9]+)|(?:tiles/[0-9]+))/c/([0-9/]+)")
 # the dimensions that select a series, in the order of its key
 SERIES = "SBHIRV"
-# the pixel types of 2-byte samples, the only ones hi-lo packing is on
-HILO = (1, 4)
-# the compressions whose coded size is their frame header's, not the stored size: JpgFile,
-# lossless JPEG and JpgXr
-FRAMED = (1, 3, 4)
+# the pixel types a lossless JPEG stream may code: Gray8 and Gray16
+LOSSLESS = (0, 1)
 
 
 def chunk_place(doc: dict, index: list[int]) -> tuple[list[int], list[int]]:
@@ -115,14 +117,13 @@ def dimension_entries(file: bytes, e: czifile.CziDirectoryEntryDV) -> dict[str, 
 
 
 def is_unplaced(file: bytes, c: czifile.CziFile, e: czifile.CziDirectoryEntryDV) -> bool:
-    """Whether the subblock is unplaced, by the file's bytes and czifile's reading
-    (formats/czi/spec.md §3.2
+    """Whether the subblock is unplaced, by the file's bytes (formats/czi/spec.md §3.2
     <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>):
-    its copy of its entry is not the directory's; or it is uncompressed and its data is shorter than
-    its pixels; or, compressed, czifile cannot read its data as pixels of its pixel type, or of its
-    stored size where the size is not the JPEG or JPEG XR frame's (a frame of another size is a
-    tile that does not conform), or its Zstd1 header asks for hi-lo packing of samples of other
-    than 2 bytes (which czifile ignores)."""
+    its copy of its entry is not the directory's, or its data has no coded size by its stream's
+    header (§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>).
+    The headers are read by test_czi_stored's `chain_of`, whose rules are the profile's but for two
+    it allows and §3.2 does not: a Zstandard frame that declares no content size, and a lossless
+    JPEG stream of a pixel type other than Gray8 and Gray16."""
     sb = e.read_segment_data(c)
     n = 32 + 20 * e.dimensions_count
     if file[e.file_position + 48:e.file_position + 48 + n] != file[e.offset:e.offset + n]:
@@ -130,30 +131,58 @@ def is_unplaced(file: bytes, c: czifile.CziFile, e: czifile.CziDirectoryEntryDV)
     pixel_type, compression = int(e.pixel_type), int(e.compression)
     dtype, samples = TYPES[pixel_type]
     dims = dimension_entries(file, e)
-    hw = (dims["Y"][2], dims["X"][2])
-    if compression == 0:
-        return sb.data_size < hw[0] * hw[1] * samples * np.dtype(dtype).itemsize
-    raw = sb.data(raw=True)
-    if compression == 6 and raw[:2] == b"\x03\x01" and raw[2:3] and raw[2] & 1 and pixel_type not in HILO:
+    item = np.dtype(dtype).itemsize
+    data = file[sb.data_offset:sb.data_offset + sb.data_size]
+    if chain_of(pixel_type, compression, dims["Y"][2] * dims["X"][2] * samples * item, samples, item, data) is None:
         return True
-    try:
-        a = np.asarray(sb.data())
-    except (ValueError, RuntimeError):
-        return True
-    return a.dtype != np.dtype(dtype) or a.shape[-1] != samples or (
-        compression not in FRAMED and a.shape[-3:-1] != hw)
+    if compression in (ZSTD0, ZSTD1):
+        header = zstd1_header(data) if compression == ZSTD1 else (0, False)
+        assert header is not None
+        h = data[header[0] + 4]  # the frame header descriptor, after the magic
+        return h >> 6 == 0 and not h & 0x20  # no content size field
+    if compression in (JPEG, LJPEG):
+        frame = jpeg_frame(data[:HEAD])
+        assert frame is not None
+        return frame.marker == 0xC3 and pixel_type not in LOSSLESS
+    return False
+
+
+def lattices(file: bytes, held: list[Placed]) -> tuple[dict[str, dict[str, int]], dict[str, int]]:
+    """Of each image, the least `t`, `c` and `z` of the planes of its levels' subblocks
+    (formats/czi/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>);
+    and of each level, its factor `F`, the largest logical width of its subblocks over their largest
+    stored width, which is also their heights' (§3.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#35-regular-levels>), all read
+    from the directory entries."""
+    least: dict[str, dict[str, int]] = {}
+    largest: dict[str, list[int]] = {}
+    for p in held:
+        if p.array.startswith("tiles/"):
+            continue
+        dims = dimension_entries(file, p.entry)
+        lo = least.setdefault(p.array.split("/")[0], {})
+        for a in "tcz":
+            lo[a] = min(lo.get(a, dims.get(a.upper(), (0,))[0]), dims.get(a.upper(), (0,))[0])
+        sizes = (dims["X"][1], dims["X"][2], dims["Y"][1], dims["Y"][2])
+        largest[p.array] = [max(x, y) for x, y in zip(largest.get(p.array, sizes), sizes, strict=True)]
+    factors = {}
+    for array, (wl, w, hl, h) in largest.items():
+        assert wl % w == 0, (array, wl, w)
+        assert hl == wl // w * h, (array, wl, w, hl, h)
+        factors[array] = wl // w
+    return least, factors
 
 
 def assert_placed(file: bytes, out, p: Placed, scale: tuple[float, float] | None,
-                  least: dict[str, dict[str, int]]) -> None:
+                  least: dict[str, dict[str, int]], factors: dict[str, int]) -> None:
     """The subblock is where its directory entry puts it: in a tile array, at the array's `x`, `y`,
     `size` and `stored_size`, its plane the array's `planes` plus its index, of the array's series
     `dimensions` (formats/czi/spec.md §4.4
     <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>); in an image's level,
-    of the image's `dimensions`, its plane its index plus the image's least plane, the same over all
-    the image's levels (`least`, of each image), and, where ElementTree reads the pixel size
-    (`scale`), at the X and Y Start the level's scale and translation give, of equal x and y factors
-    (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images> and §4.3
+    of the image's `dimensions`, its plane its index plus the image's least plane (`least`), and,
+    where ElementTree reads the pixel size (`scale`), of x and y scales of the level's factor
+    (`factors`), at the X and Y Start the level's translation gives (§4.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images> and §4.3
     <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>)."""
     dims = dimension_entries(file, p.entry)
     plane = {a: dims.get(a.upper(), (0, 1, 1))[0] for a in "tcz"}
@@ -173,14 +202,14 @@ def assert_placed(file: bytes, out, p: Placed, scale: tuple[float, float] | None
     k, level = p.array.split("/")
     group = json.loads(out.bytes_entries[f"{k}/zarr.json"])["attributes"]
     assert group.get("refkv_zarrified", {}).get("czi", {}).get("dimensions", {}) == series, p.array
-    lo = {a: plane[a] - index[a] for a in "tcz"}
-    assert least.setdefault(k, lo) == lo, (p.array, p.keys)
+    assert {a: plane[a] - index[a] for a in "tcz"} == least[k], (p.array, p.keys)
     if scale is None:
         return
     px, py = scale
     sc, tr = group["ome"]["multiscales"][0]["datasets"][int(level)]["coordinateTransformations"]
-    factor = sc["scale"][axes.index("x")] / px
-    assert sc["scale"][axes.index("y")] / py == pytest.approx(factor, rel=1e-9), p.array
+    factor = factors[p.array]
+    assert [sc["scale"][axes.index("x")] / px, sc["scale"][axes.index("y")] / py] == [
+        pytest.approx(factor, rel=1e-9)] * 2, p.array
     # the translation is (origin + (factor - 1) / 2) × pixel size, and a chunk at index i of the
     # level's pixels lies at origin + i × factor of the full-resolution frame
     at_ = [tr["translation"][axes.index(a)] / size - (factor - 1) / 2 + start[a] * factor
@@ -196,10 +225,13 @@ def by_hand(raw: bytes, doc: dict, shape: list[int]) -> np.ndarray:
     order = next((c["configuration"]["order"] for c in doc["codecs"] if c["name"] == "transpose"), None)
     if "imagecodecs_jpeg" in names:
         a = imagecodecs.jpeg8_decode(raw)
+    elif "imagecodecs_ljpeg" in names:
+        a = imagecodecs.ljpeg_decode(raw)
     elif "imagecodecs_jpegxr" in names:
         a = imagecodecs.jpegxr_decode(raw)
     else:
         b = imagecodecs.zstd_decode(raw) if "zstd" in names else raw
+        b = imagecodecs.lzw_decode(b) if "imagecodecs_lzw" in names else b
         if "numcodecs.shuffle" in names:
             b = np.frombuffer(b, "u1").reshape(2, -1).T.tobytes()
         a = np.frombuffer(b, np.dtype(doc["data_type"]).newbyteorder("<"))
@@ -228,26 +260,28 @@ def czifile_pixels(p: Placed, hw: tuple[int, int]) -> np.ndarray:
     return a[..., 0] if samples == 1 and a.ndim == 3 else a
 
 
-@pytest.mark.parametrize("path", FILES, ids=lambda p: p.name)
+@pytest.mark.parametrize("path", FILES + CODECS, ids=lambda p: p.name)
 def test_every_subblock_reads_as_czifile_reads_it(path, tmp_path):
-    """Each subblock an array holds, read through zarr-python over its chunks, is its chunks
-    decoded by hand and is czifile's pixels of it, its samples in the order the file stores them
-    (czifile gives an uncompressed or Zstd subblock's B, G, R as R, G, B, and its alpha as 255: the
-    alpha is the file's bytes), and lies where its directory entry puts it (`assert_placed`); every
-    chunk of an image's level or a tile array is a subblock's; and every subblock no array holds is
-    unplaced (`is_unplaced`), its data in the file's bytes alone, which `zarrified` checks the
-    output references whole (formats/czi/spec.md §3.2
+    """Each subblock an array holds is placed (`is_unplaced`), lies where its directory entry puts
+    it (`assert_placed`), and, read through zarr-python over its chunks, is its chunks decoded by
+    hand and is czifile's pixels of it, its samples in the order the file stores them (czifile
+    gives an uncompressed, LZW or Zstd subblock's B, G, R as R, G, B, and its alpha as 255: the
+    alpha is the file's bytes; it has no decoder of lossless JPEG, Compression 3, whose pixels are
+    not compared with it); every chunk of an image's level or a tile array is a subblock's; and
+    every subblock no array holds is unplaced, its data in the file's bytes alone, which
+    `zarrified` checks the output references whole (formats/czi/spec.md §3.2
     <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>)."""
     out, root, _ = zarrified(path, tmp_path, "czi")
     file = path.read_bytes()
-    least: dict[str, dict[str, int]] = {}
     with czifile.CziFile(path) as c:
         held, unplaced, unheld = placed(out, c)
         assert not unheld
         assert [e.file_position for e in unplaced if not is_unplaced(file, c, e)] == []
+        assert [p.array for p in held if is_unplaced(file, c, p.entry)] == []
         scale = xml_scale(metadata_xml(path, c))
+        least, factors = lattices(file, held)
         for p in held:
-            assert_placed(file, out, p, scale, least)
+            assert_placed(file, out, p, scale, least, factors)
             doc = json.loads(out.bytes_entries[f"{p.array}/zarr.json"])
             axes = doc["dimension_names"]
             start, size = chunk_place(doc, p.keys[0])
@@ -264,11 +298,13 @@ def test_every_subblock_reads_as_czifile_reads_it(path, tmp_path):
             samples = TYPES[pixel_type][1]
             if "c" in axes and samples == 1:
                 got = got[..., 0]
+            if compression == LJPEG:
+                continue
             want = czifile_pixels(p, got.shape[:2])
             if compression in BGR and samples > 1:
                 got = got[..., [2, 1, 0, 3][:samples]]
                 if pixel_type == 9:
-                    if compression == 0:
+                    if compression == UNCOMPRESSED:
                         raw = np.frombuffer(p.segment.data(raw=True), "u1")[3::4][:got[..., 3].size]
                         np.testing.assert_array_equal(got[..., 3], raw.reshape(got.shape[:2]))
                     got, want = got[..., :3], want[..., :3]
