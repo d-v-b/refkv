@@ -176,22 +176,28 @@ conformance out="conformance/results/latest": impls::build
 # Known gaps are in conformance/phkv/known_gaps.json and known_gaps_zstd.json.
 # The JavaScript one reads the URI code's wasm, which `js::wasm` builds.
 # (On Windows, add --no-files to each run: the oracle's file: URLs are POSIX's.)
+# Each run starts even if one before it failed, so that a failing night still reports all three;
+# the recipe fails if any did.
 conformance-phkv out="conformance/results/phkv": js::wasm
+    #!/usr/bin/env bash
+    set -uo pipefail
+    status=0
     uv run python conformance/phkv/run.py --out {{out}}/stored --known-gaps conformance/phkv/known_gaps.json \
         --ref "uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec none" \
         --impl ref="uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec none" \
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
-        --no-file-sources js
+        --no-file-sources js || status=1
     uv run python conformance/phkv/run.py --out {{out}}/deflate --known-gaps conformance/phkv/known_gaps.json \
         --ref "uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec deflate" \
         --impl ref="uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec deflate" \
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
-        --no-file-sources js
+        --no-file-sources js || status=1
     uv run python conformance/phkv/run.py --out {{out}}/zstd --known-gaps conformance/phkv/known_gaps_zstd.json \
         --ref "uv run python -m refkv.phkv.cli --allow-private-hosts" \
         --impl ref="uv run python -m refkv.phkv.cli --allow-private-hosts" \
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
-        --no-file-sources js
+        --no-file-sources js || status=1
+    exit $status
 
 # Regenerate the synthetic files and stores in formats/<format>/fixtures: every generator
 # formats/<format>/generators/write_*.py but those with a line `# fixtures: on demand`, which need
