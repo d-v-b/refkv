@@ -15,7 +15,7 @@ later also read and write. They are cited here as "the format specification". Th
 specification leaves open.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b708fd91-025a-4c2e-91e2-543503ea163a` ·
-Schema: [schema.json](../../spec/zarrify/netcdf3/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/netcdf3/](../../spec/zarrify/changes/netcdf3/), one file per change.
 
@@ -75,7 +75,7 @@ The root and every variable's array declare the convention
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"b708fd91-025a-4c2e-91e2-543503ea163a"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/netcdf3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-netcdf3-v<N>/spec/zarrify/netcdf3/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/netcdf3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-netcdf3-v<N>/formats/netcdf3/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/netcdf3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-netcdf3-v<N>/formats/netcdf3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a netCDF3 source zarrified by refkv, and the source's metadata"` |

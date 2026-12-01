@@ -8,7 +8,7 @@ How refkv produces this layout as a reference store, and which files it
 accepts, is the FLAC profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `e9108d07-b24b-432f-a8ce-09d80c8073b4` ·
-Schema: [schema.json](../../spec/zarrify/flac/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/flac/](../../spec/zarrify/changes/flac/), one file per change.
 
@@ -80,7 +80,7 @@ metadata of [§5.1](#51-the-root) as the member `"flac"`. Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"e9108d07-b24b-432f-a8ce-09d80c8073b4"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-flac-v<N>/spec/zarrify/flac/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-flac-v<N>/formats/flac/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-flac-v<N>/formats/flac/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a FLAC source zarrified by refkv, and the source's metadata"` |
@@ -691,7 +691,7 @@ projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: the frames of a shard ([§8.2](#82-shards)), and the array's data type, shape, chunks
 and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
-[`flac/description.json`](../../spec/zarrify/flac/description.json). It is a JSON object with these members:
+[`flac/description.json`](description.json). It is a JSON object with these members:
 
 | member | value |
 |---|---|

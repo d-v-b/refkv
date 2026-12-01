@@ -8,7 +8,7 @@ from a listed store is the Zarr v2 profile,
 [OME-Zarr convention](../ome-zarr/spec.md) builds on this one.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `8e792619-d671-4687-ab51-752885dd3ee6` ·
-Schema: [schema.json](../../spec/zarrify/zarr2/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/zarr2/](../../spec/zarrify/changes/zarr2/), one file per change.
 
@@ -106,7 +106,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"8e792619-d671-4687-ab51-752885dd3ee6"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-zarr2-v<N>/spec/zarrify/zarr2/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-zarr2-v<N>/formats/zarr2/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr2-v<N>/formats/zarr2/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Zarr v2 source zarrified by refkv, and the source's metadata"` |

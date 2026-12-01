@@ -467,7 +467,7 @@ only when its layout changes for some source
 ([conventions §1](../../spec/conventions.md#1-conventions)).
 The record names the source by its URL only; the archive's source table
 pins the sources (above). Each convention has a JSON Schema next to it,
-`spec/zarrify/<format>/schema.json`.
+`formats/<format>/schema.json`.
 
 ## The implementations agree
 

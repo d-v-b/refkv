@@ -8,7 +8,7 @@ is the CZI profile, [Part 2](#part-2-the-profile) below, cited as
 "the profile §n".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `7a0733c7-d4be-4482-a64f-6904d9354ea5` ·
-Schema: [schema.json](../../spec/zarrify/czi/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/czi/](../../spec/zarrify/changes/czi/), one file per change.
 
@@ -109,7 +109,7 @@ source metadata, of an input read as a store ([§13](#13-the-sources-bytes)). It
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"7a0733c7-d4be-4482-a64f-6904d9354ea5"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-czi-v<N>/spec/zarrify/czi/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-czi-v<N>/formats/czi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-czi-v<N>/formats/czi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a CZI source zarrified by refkv, and the source's metadata"` |
@@ -1205,7 +1205,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in CZI's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[czi/description.json](../../spec/zarrify/czi/description.json). It holds none of an output's decisions: which subblocks
+[czi/description.json](description.json). It holds none of an output's decisions: which subblocks
 are placed ([§3.2](#32-conforming-and-unplaced-subblocks)), the series, layers and levels
 ([§3.3](#33-series)–[§3.5](#35-regular-levels)), the images and tile arrays with their axes, data
 types, codecs, chunks and row bands ([§4](#4-output)), the scales, units and position, the `omero`

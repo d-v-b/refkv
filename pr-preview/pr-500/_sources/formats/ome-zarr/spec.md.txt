@@ -8,7 +8,7 @@ refkv produces this layout as a reference store from a listed store is the
 OME-Zarr profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b74ea302-65bb-49ae-b81f-f9bb52cd4eed` ·
-Schema: [schema.json](../../spec/zarrify/ome-zarr/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/ome-zarr/](../../spec/zarrify/changes/ome-zarr/), one file per change.
 
@@ -122,7 +122,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"b74ea302-65bb-49ae-b81f-f9bb52cd4eed"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ome-zarr/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ome-zarr-v<N>/spec/zarrify/ome-zarr/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ome-zarr/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ome-zarr-v<N>/formats/ome-zarr/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ome-zarr/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ome-zarr-v<N>/formats/ome-zarr/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a OME-Zarr source zarrified by refkv, and the source's metadata"` |

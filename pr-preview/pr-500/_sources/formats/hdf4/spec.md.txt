@@ -12,7 +12,7 @@ interfaces, `mfhdf/src` for the SD interface), cited here by its source files. T
 design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326)).
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `af66c29e-fc1a-44a4-bb71-1055ad5fdb0a` ·
-Schema: [schema.json](../../spec/zarrify/hdf4/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/hdf4/](../../spec/zarrify/changes/hdf4/), one file per change.
 
@@ -80,7 +80,7 @@ The root, every dataset's array and every group declare the convention
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"af66c29e-fc1a-44a4-bb71-1055ad5fdb0a"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-hdf4-v<N>/spec/zarrify/hdf4/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-hdf4-v<N>/formats/hdf4/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/hdf4/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-hdf4-v<N>/formats/hdf4/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a HDF4 source zarrified by refkv, and the source's metadata"` |
@@ -545,7 +545,7 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in HDF4's own terms, for a projection to read with the IR and its stored arrays
 ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[hdf4/description.json](../../spec/zarrify/hdf4/description.json). It holds none of an output's decisions: which
+[hdf4/description.json](description.json). It holds none of an output's decisions: which
 Vgroups are groups and which datasets and tables are arrays ([§2](#2-the-hierarchy),
 [§3](#3-datasets), [§4](#4-tables)), their paths ([§2.2](#22-paths)), data types, fill values,
 codecs and chunks ([§3.1](#31-data-types), [§3.2](#32-chunks), [§3.3](#33-text)), the attributes

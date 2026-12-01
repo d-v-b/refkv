@@ -9,7 +9,7 @@ profile, [Part 2](#part-2-the-profile) below. It covers the native Zarr inputs o
 `ZarrParser` and `ZippedZarrParser`.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `95203d0a-6586-426a-b920-3db2f4f1e97e` ·
-Schema: [schema.json](../../spec/zarrify/zarr3/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/zarr3/](../../spec/zarrify/changes/zarr3/), one file per change.
 
@@ -104,7 +104,7 @@ this and the other type tables), with no other members:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"95203d0a-6586-426a-b920-3db2f4f1e97e"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-zarr3-v<N>/spec/zarrify/zarr3/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-zarr3-v<N>/formats/zarr3/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr3-v<N>/formats/zarr3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Zarr v3 source zarrified by refkv, and the source's metadata"` |

@@ -6,7 +6,7 @@ this one follows are stated for it in [Part 3](#part-3-the-conventions-general-r
 produces this layout as a reference store is the ND2 profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `59612f14-e314-4207-ba00-8f422ba71490` ·
-Schema: [schema.json](../../spec/zarrify/nd2/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/nd2/](../../spec/zarrify/changes/nd2/), one file per change.
 
@@ -83,7 +83,7 @@ metadata of [§5](#5-source-metadata) as the member `"nd2"`; `refkv_source` has 
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"59612f14-e314-4207-ba00-8f422ba71490"`, the same at every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nd2-v<N>/spec/zarrify/nd2/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nd2-v<N>/formats/nd2/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nd2-v<N>/formats/nd2/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a ND2 source zarrified by refkv, and the source's metadata"` |
@@ -774,7 +774,7 @@ blocks, block `j` is the entry with coords ..., `j`, 0.
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file, for a projection to read with the IR and its
 stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
-[nd2/description.json](../../spec/zarrify/nd2/description.json). It holds none of an output's decisions: the number of
+[nd2/description.json](description.json). It holds none of an output's decisions: the number of
 positions and frames, the axes, the data type and codecs, the row blocks, the calibration, scales,
 units and stage translations, the channels and their window ([§4](#4-the-image)), and which decoded
 chunks the root's source metadata holds ([§5.1](#51-decoded-chunks)) are the projection's. Of those,

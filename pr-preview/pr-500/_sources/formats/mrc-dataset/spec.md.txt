@@ -10,7 +10,7 @@ for it in [Part 2](#part-2-the-conventions-general-rules); "the MRC convention �
 [mrc.md](../mrc/spec.md).
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `f139bf4e-7bab-4c3c-9b2d-66ba747f9b93` ·
-Schema: [schema.json](../../spec/zarrify/mrc-dataset/schema.json)
+Schema: [schema.json](schema.json)
 
 Changes: [changes/mrc-dataset/](../../spec/zarrify/changes/mrc-dataset/), one file per change.
 
@@ -82,7 +82,7 @@ as the member `"mrc-dataset"`. Its CMO is:
 | member | type | presence | value |
 |---|---|---|---|
 | `uuid` | string | required | `"f139bf4e-7bab-4c3c-9b2d-66ba747f9b93"`, the same for every version |
-| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc-dataset/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-dataset-v<N>/spec/zarrify/mrc-dataset/schema.json"` |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc-dataset/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-dataset-v<N>/formats/mrc-dataset/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc-dataset/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mrc-dataset-v<N>/formats/mrc-dataset/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MRC dataset source zarrified by refkv, and the source's metadata"` |
