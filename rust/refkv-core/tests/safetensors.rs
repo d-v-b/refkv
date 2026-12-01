@@ -1,4 +1,4 @@
-//! The safetensors parser (src/safetensors.rs; spec/zarrify/safetensors.md): every accepted fixture's IR rebuilds it and
+//! The safetensors parser (src/safetensors.rs; formats/safetensors/spec.md): every accepted fixture's IR rebuilds it and
 //! presents its tensors, and one test per rejected fixture.
 
 mod common;

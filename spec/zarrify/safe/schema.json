@@ -169,7 +169,7 @@
           "oneOf": [
             {
               "type": "object",
-              "description": "The root's: the product's identity, from the product and tile metadata (§6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)",
+              "description": "The root's: the product's identity, from the product and tile metadata (§6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)",
               "properties": {
                 "PRODUCT_URI": {
                   "type": "string"
@@ -222,7 +222,7 @@
             },
             {
               "type": "object",
-              "description": "A band array's: a derived convenience copied from the product metadata (§6.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#62-band-arrays>), and the band file's SIZ segment",
+              "description": "A band array's: a derived convenience copied from the product metadata (§6.2 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#62-band-arrays>), and the band file's SIZ segment",
               "properties": {
                 "IMAGE_FILE": {
                   "type": "string"
@@ -583,7 +583,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

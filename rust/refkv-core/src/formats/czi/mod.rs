@@ -1,6 +1,6 @@
-//! A sans-IO parser of Zeiss CZI files into the IR (spec/zarrify/czi.md §7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#7-czi-profile>,
-//! spec/zarrify/czi.md): it never reads; it asks for batches of ranges (`step`), is
+//! A sans-IO parser of Zeiss CZI files into the IR (formats/czi/spec.md §7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#7-czi-profile>,
+//! formats/czi/spec.md): it never reads; it asks for batches of ranges (`step`), is
 //! given their bytes (`feed`), and holds them only until the step that uses them.
 //!
 //! Rounds: (1) the file header; (2) the headers of the directory, the metadata
@@ -18,8 +18,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>), once its IR is
 //! finished.
 //!
-//! An image across numbered files (spec/zarrify/czi.md §7.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>) has a parser
+//! An image across numbered files (formats/czi/spec.md §7.9
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>) has a parser
 //! of this kind per file, driven by the store run of `set.rs`. A file run's parser finds out
 //! after round 3 that its file has siblings, and ends the run (`Step::Beside`).
 
@@ -177,8 +177,8 @@ pub(crate) struct Master {
 }
 
 /// The planes and tiles an image's XML says it has, and those its directories have
-/// (spec/zarrify/czi.md §7.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>).
+/// (formats/czi/spec.md §7.9
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>).
 pub(crate) struct Planes {
     letters: Vec<u8>,
     expected: u128,
@@ -208,8 +208,8 @@ impl Planes {
 }
 
 /// The rejection of the file `key`, which names this image as its own but is not one of its parts
-/// (the sibling table of spec/zarrify/czi.md §7.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>): it names its
+/// (the sibling table of formats/czi/spec.md §7.9
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>): it names its
 /// file, so an image across files gives it as it is (`czi_set`).
 pub(crate) fn not_part(key: &str) -> Error {
     Error::Rejected(format!("the file \"{key}\" is not part of this image"))
@@ -277,8 +277,8 @@ pub struct Czi {
 }
 
 /// A segment's id as text: its bytes up to the first NUL when the rest are all NUL
-/// (then it can equal an id of spec/zarrify/czi.md §2.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#21-segments>), else all 16
+/// (then it can equal an id of formats/czi/spec.md §2.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#21-segments>), else all 16
 /// bytes, escaped.
 fn seg_id(h: &[u8]) -> String {
     let n = h.iter().position(|&c| c == 0).unwrap_or(16);
@@ -424,8 +424,8 @@ impl Czi {
     }
 
     /// The identity of a part, as far as its file header gives it (the sibling table of
-    /// spec/zarrify/czi.md §7.9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>).
+    /// formats/czi/spec.md §7.9
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>).
     fn check_part_header(&self, primary: &[u8], file: &[u8], file_part: i32) -> Res<()> {
         let Role::Part { key, part, of } = &self.role else { return Ok(()) };
         let names_master = primary == of.guid && file_part == *part;
@@ -857,8 +857,8 @@ impl Czi {
         Ok(dims)
     }
 
-    // ---- a part with no directory (spec/zarrify/czi.md §7.9
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>)
+    // ---- a part with no directory (formats/czi/spec.md §7.9
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>)
 
     /// The subblocks of a part with no directory, from the segment headers in file order, one read
     /// each: each subblock's copy of its entry is its entry. None when the segments end.
@@ -1373,8 +1373,8 @@ impl Czi {
         Ok(true)
     }
 
-    // ---- the walk (spec/zarrify/czi.md §7.2
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#72-structures-and-the-walk>
+    // ---- the walk (formats/czi/spec.md §7.2
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#72-structures-and-the-walk>
     // step 6)
 
     /// The segments nothing references, in file order, from windows read ahead;
@@ -1502,8 +1502,8 @@ impl Czi {
     }
 
     /// The IR, finished (aliases and gaps) with its subblocks described (`czi/stored.rs`), and the
-    /// description of the file (spec/zarrify/czi.md §7.10
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>), with the
+    /// description of the file (formats/czi/spec.md §7.10
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>), with the
     /// run's counts; none of a run that ended for its file's siblings.
     pub fn finish(mut self) -> crate::error::Res<(Ir, J)> {
         let mut facts = if self.walked { self.description() } else { J::Null };
@@ -1517,7 +1517,7 @@ impl Czi {
 
 crate::parser!(Czi);
 
-/// The CZI profile's file run (spec/zarrify/czi.md).
+/// The CZI profile's file run (formats/czi/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

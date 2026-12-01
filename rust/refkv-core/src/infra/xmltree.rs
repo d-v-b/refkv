@@ -1,8 +1,8 @@
 //! The XML subset of spec/zarrify.md §1.5
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store> as a tree: the
 //! reading of an S3 listing (`host::listing`) and of a SAFE product's metadata documents
-//! (spec/zarrify/safe.md §2.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#21-objects>). Elements,
+//! (formats/safe/spec.md §2.1
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#21-objects>). Elements,
 //! attributes, character data, the five entities and character references, and comments;
 //! anything else (CDATA, processing instructions, a DOCTYPE) is not in the subset, nor is
 //! nesting deeper than 256.
@@ -265,8 +265,8 @@ pub fn parse(s: &str, what: &str) -> crate::error::Res<Element> {
 }
 
 impl Element {
-    /// The element as a description gives it (spec/zarrify/safe.md §8.11
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#811-the-description>): its
+    /// The element as a description gives it (formats/safe/spec.md §8.11
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>): its
     /// `name` as written, `attributes` as `[name, value]` pairs in document order, `text`, its
     /// character data in pieces, and `children`.
     pub fn to_json(&self) -> serde_json::Value {

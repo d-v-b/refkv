@@ -3,7 +3,7 @@
     uv run python spec/generate_schemas.py
 
 Each schema validates the zarr.json of one node of a zarrified hierarchy that
-declares the convention (spec/zarrify/<profile>.md): the convention's
+declares the convention (formats/<profile>/spec.md): the convention's
 metadata object in `zarr_conventions`, the property `refkv_zarrified`, and `ome`; other
 attributes are accepted and not checked. The root carries the property's provenance
 members; any other node (store profiles only) carries only the profile's
@@ -83,7 +83,7 @@ STORE_SOURCE_DEFS = {
                        "file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
         "properties": {
             "empty_dirs": {"type": "array", "items": {"type": "string"}, "minItems": 1,
-                           "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"},
+                           "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"},
             "empty": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                       "description": "The keys of the objects of size 0, in the order of their UTF-8 bytes"},
             "ignored": {"type": "array", "items": {"type": "string"}, "minItems": 1,

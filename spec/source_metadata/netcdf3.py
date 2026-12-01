@@ -1,10 +1,10 @@
-"""The netCDF3 convention's source metadata (spec/zarrify/netcdf3.md), for spec/generate_schemas.py.
+"""The netCDF3 convention's source metadata (formats/netcdf3/spec.md), for spec/generate_schemas.py.
 
 A node of the netCDF3 convention holds the source's own attributes beside the convention's
-(spec/zarrify/netcdf3.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>),
+(formats/netcdf3/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>),
 which every schema accepts."""
 
-_NETCDF3 = "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md"
+_NETCDF3 = "https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md"
 _TYPE_NAMES = ["NC_BYTE", "NC_CHAR", "NC_SHORT", "NC_INT", "NC_FLOAT", "NC_DOUBLE", "NC_UBYTE", "NC_USHORT",
                "NC_UINT", "NC_INT64", "NC_UINT64"]
 _COUNT = {"type": "integer", "minimum": 0}

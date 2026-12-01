@@ -1,4 +1,4 @@
-//! The HDF5 parser (src/formats/hdf5/file.rs; spec/zarrify/hdf5.md): one test per rejected fixture, an
+//! The HDF5 parser (src/formats/hdf5/file.rs; formats/hdf5/spec.md): one test per rejected fixture, an
 //! Imaris file handed to the IMS parser, the rebuild of each accepted fixture from its IR's
 //! leaves, and the description's datasets and their stored arrays.
 

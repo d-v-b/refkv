@@ -1,7 +1,7 @@
 """The HDF5 profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of a dataset's storage, read off the dataset's description by the profile's rules
-(spec/zarrify/hdf5.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#32-chunks>),
+(formats/hdf5/spec.md §3.2 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>),
 is what the profile wrote. Every array the profile writes has a description, found by its object
 header's address, of its shape, its HDF5 chunk shape, its filters and its fill value; and each of its
 chunks holds the ranges of the source the description's rows give.
@@ -36,8 +36,8 @@ FILES = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".
 # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>)
 FILTER = {"zlib": 1, "shuffle": 2, "h5_fletcher32": 3, "h5_szip": 4, "h5_nbit": 5, "h5_scaleoffset": 6,
           "bzip2": 307, "lzf": 32000, "blosc": 32001, "h5_lz4": 32004, "h5_bitshuffle": 32008, "zstd": 32015}
-# the Zarr codec the profile writes for each (spec/zarrify/hdf5.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>); a checksum has none
+# the Zarr codec the profile writes for each (formats/hdf5/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>); a checksum has none
 CODEC = {"zlib": "numcodecs.zlib", "shuffle": "numcodecs.shuffle", "lzf": "imagecodecs_lzf", "blosc": "blosc",
          "h5_lz4": "imagecodecs_lz4h5", "h5_bitshuffle": "refkv.h5_bitshuffle", "zstd": "zstd"}
 CHECKSUM = 4
@@ -128,8 +128,8 @@ def presented(path: Path, chunking: _core.Chunking | None = None) -> tuple[Prese
         if doc["node_type"] != "array":
             continue
         own = dict(mapping(at(doc, "attributes", "refkv_zarrified", "hdf5"), prefix))
-        # the file a node is in: the one the nearest external link above it names (spec/zarrify/hdf5.md
-        # §8.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#86-external-files>)
+        # the file a node is in: the one the nearest external link above it names (formats/hdf5/spec.md
+        # §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>)
         key, above = named, prefix
         while above:
             declared = mapping(mapping(docs[above].get("attributes", {}), above).get("refkv_zarrified", {}), above)
@@ -305,8 +305,8 @@ def compared(path: Path, chunking: _core.Chunking | None = None) -> tuple[tuple[
             continue
         matched.add(k)
         said += [f"/{p.path}: {s}" for s in check_array(d, k, p, seen)]
-    # a dataset the profile does not present (spec/zarrify/hdf5.md §7.4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#74-what-is-not-presented>) is
+    # a dataset the profile does not present (formats/hdf5/spec.md §7.4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#74-what-is-not-presented>) is
     # described all the same
     seen["descriptions the profile writes no array of"] = len(d.stored.arrays) - len(matched)
     return tuple(said), seen

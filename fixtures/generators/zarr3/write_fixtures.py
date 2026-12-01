@@ -1,6 +1,6 @@
 """Writes synthetic Zarr v3 hierarchies to fixtures/zarr3/<name>/, and zipped ones to
-fixtures/zarr3/<name>.zip, covering the rules of the Zarr v3 profile (spec/zarrify/zarr3.md §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#7-zarr-v3-profile>): both chunk
+fixtures/zarr3/<name>.zip, covering the rules of the Zarr v3 profile (formats/zarr3/spec.md §7
+<https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#7-zarr-v3-profile>): both chunk
 key encodings and separators, 0-d and empty arrays, missing, empty and out-of-grid chunks, a
 sharded array, the rectilinear grid, codecs and data types passed through, implicit groups, a
 node inside an array, consolidated metadata, attributes kept in place and moved, nodes left

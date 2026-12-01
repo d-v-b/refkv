@@ -1,5 +1,5 @@
-"""The safetensors profile's store form (spec/zarrify/safetensors.md §9
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#9-the-store-form>): a store of
+"""The safetensors profile's store form (formats/safetensors/spec.md §9
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#9-the-store-form>): a store of
 safetensors files zarrified as one group, each presented shard a group of its tensors compared with
 the safetensors library's reading of that file; the store's source metadata (shards not presented,
 indexes and configurations); the reads; and the references to every object of the store."""
@@ -55,8 +55,8 @@ def test_matches_the_library_and_references_every_object(tmp_path):
 
 
 def test_writes_the_model_store(tmp_path):
-    """A model's shards, its index and its configuration (spec/zarrify/safetensors.md §9.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#92-source-metadata>): a
+    """A model's shards, its index and its configuration (formats/safetensors/spec.md §9.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#92-source-metadata>): a
     group per shard at its key, declaring the shard's own source metadata, the index's agreement,
     the configuration as written, and every other object referenced whole."""
     out, _ = zarrified("st_store_model", tmp_path)
@@ -83,8 +83,8 @@ def test_writes_the_model_store(tmp_path):
 def test_records_what_it_does_not_present(tmp_path):
     """A shard whose header fails a check, one whose key is not a Zarr path, an index that
     disagrees with its shards and a configuration that is not JSON are recorded, each with its
-    reason, and the store is zarrified (spec/zarrify/safetensors.md §9.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#93-reading-and-checks>);
+    reason, and the store is zarrified (formats/safetensors/spec.md §9.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#93-reading-and-checks>);
     a header past the first read is read in a second batch."""
     out, _ = zarrified("st_store_mixed", tmp_path)
     meta = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]

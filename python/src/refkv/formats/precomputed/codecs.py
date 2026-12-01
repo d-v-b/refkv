@@ -1,6 +1,6 @@
 """`refkv.precomputed`: a chunk or a whole shard of a Neuroglancer precomputed volume, after a
-header that says where it lies (spec/zarrify/precomputed.md §6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#6-the-codec-refkvprecomputed>).
+header that says where it lies (formats/precomputed/spec.md §6
+<https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#6-the-codec-refkvprecomputed>).
 
 A shard is one Zarr chunk, read as Neuroglancer reads it: the shard index, then the minishard
 indexes of the chunks asked for, then those chunks, so a reader of one chunk of a shard of
@@ -122,8 +122,8 @@ def _decode_gzip(data: bytes, what: str) -> bytes:
 
 def uncode(data: bytes, encoding: str, raw_lengths: tuple[int, ...], channels: int) -> bytes:
     """A chunk object's bytes without the content coding its object may have
-    (spec/zarrify/precomputed.md §6.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#63-content-codings>),
+    (formats/precomputed/spec.md §6.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#63-content-codings>),
     which the listing does not say and the bytes do: a raw chunk has one of its lengths, the
     other encodings begin as they do, gzip and zstd have their magic numbers, and what is left can
     only be brotli, which has none."""

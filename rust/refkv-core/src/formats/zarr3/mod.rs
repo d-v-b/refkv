@@ -1,15 +1,15 @@
-//! The Zarr v3 store format on the IR (spec/zarrify/zarr3.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>–§4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>, the
-//! profile's §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#7-zarr-v3-profile>),
+//! The Zarr v3 store format on the IR (formats/zarr3/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>–§4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>, the
+//! profile's §7 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#7-zarr-v3-profile>),
 //! sans-IO, in both forms:
 //!
 //! - **the store form** ([`Zarr3Store`], a [`StoreParser`]): a store IR whose objects are the
 //!   listing's. Each node's `zarr.json` read is a held object, a value per top-level member as
 //!   Zarr v2's documents are; every other object stays referenced.
 //! - **the zip form** ([`Zarr3Zip`], a [`crate::Parser`]): a file IR of a zip file whose entries
-//!   are the store's objects (spec/zarrify/zarr3.md §7.4
-//!   <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#74-the-zip-form>): its end
+//!   are the store's objects (formats/zarr3/spec.md §7.4
+//!   <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#74-the-zip-form>): its end
 //!   records, central directory and the local header and data of each object that is not empty.
 //!
 //! Both find the candidates (the directories with a `zarr.json`), read every candidate's
@@ -36,8 +36,8 @@ use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub const PROFILE: &str = "zarr3";
-/// The group the mirror and the other objects go in (spec/zarrify/zarr3.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#5-other-objects>).
+/// The group the mirror and the other objects go in (formats/zarr3/spec.md
+/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#5-other-objects>).
 pub const SOURCE_GROUP: &str = "refkv_source";
 /// The rejection of a store, listed or zipped, whose root has no node.
 const NOT_ZARR: &str = "not a Zarr v3 store: the root has no zarr.json";
@@ -69,8 +69,8 @@ pub fn doc_key(path: &str) -> String {
     join(path, "zarr.json")
 }
 
-/// The candidates of a store's keys (spec/zarrify/zarr3.md
-/// §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>): the directories
+/// The candidates of a store's keys (formats/zarr3/spec.md
+/// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>): the directories
 /// with an object `zarr.json`, the root among them, or the store is rejected.
 fn candidates<'a>(keys: impl Iterator<Item = &'a str>) -> Res<Vec<String>> {
     let mut c = BTreeSet::new();
@@ -105,8 +105,8 @@ fn unread(key: &str, n: u64) -> Option<String> {
     }
 }
 
-/// Each candidate's document as the description gives it (spec/zarrify/zarr3.md
-/// §7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#76-the-description>): its
+/// Each candidate's document as the description gives it (formats/zarr3/spec.md
+/// §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>): its
 /// JSON as parsed, or why it does not parse, or why it was not read.
 fn candidates_described(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Vec<J>> {
     cands.iter().map(|p| match docs.get(p) {
@@ -183,8 +183,8 @@ fn describe(ir: &mut Ir, layouts: &BTreeMap<String, Layout>, element: &HashMap<S
 
 // ---- the store form
 
-/// A listed Zarr v3 store (spec/zarrify/zarr3.md
-/// §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#72-reading>).
+/// A listed Zarr v3 store (formats/zarr3/spec.md
+/// §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#72-reading>).
 pub struct Zarr3Store {
     ir: Ir,
     objects: Vec<u32>,
@@ -283,8 +283,8 @@ enum Phase {
     Done,
 }
 
-/// A zipped Zarr v3 store (spec/zarrify/zarr3.md
-/// §7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#74-the-zip-form>).
+/// A zipped Zarr v3 store (formats/zarr3/spec.md
+/// §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#74-the-zip-form>).
 pub struct Zarr3Zip {
     size: u64,
     phase: Phase,
@@ -610,8 +610,8 @@ impl Zarr3Zip {
 
 crate::parser!(Zarr3Zip);
 
-/// Whether a file's first bytes are the zip form's signature (spec/zarrify/zarr3.md
-/// §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#71-choosing-the-profile>):
+/// Whether a file's first bytes are the zip form's signature (formats/zarr3/spec.md
+/// §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#71-choosing-the-profile>):
 /// a ZIP local file header whose name, as far as they hold it, does not start with a segment
 /// ending in `.SAFE` (a SAFE product's zip form).
 pub fn is_zipped(head: &[u8]) -> bool {

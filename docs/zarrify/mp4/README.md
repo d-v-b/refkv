@@ -68,7 +68,7 @@ sideways) and an HDR video's transfer function (an iPhone's is HLG, with
 Dolby Vision metadata the planes do not apply). AV1, 10-bit H.264 and other
 codecs' tracks are listed with the reason and left in the file, as are
 `udta` and `meta` boxes (titles, tags, an iPhone's location).
-[spec/zarrify/mp4.md §7](../../../spec/zarrify/mp4.md#7-what-the-layout-does-not-express)
+[formats/mp4/spec.md §7](../../../formats/mp4/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
 ## Try it
@@ -210,7 +210,7 @@ has several chunks and lead-ins. AAC coded with noise substitution is
 compared by its level, since a chunk decodes its noise bands from a
 generator of its own.
 
-- Profile: [spec/zarrify/mp4.md](../../../spec/zarrify/mp4.md#part-2-the-profile)
+- Profile: [formats/mp4/spec.md](../../../formats/mp4/spec.md#part-2-the-profile)
 - Codec: [conventions §10](../../../spec/conventions.md#10-coded-streams),
   [python/src/refkv/codecs/stream.py](../../../python/src/refkv/codecs/stream.py)
 - Rust core: [rust/refkv-core/src/formats/mp4/mod.rs](../../../rust/refkv-core/src/formats/mp4/mod.rs)

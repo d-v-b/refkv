@@ -13,9 +13,9 @@ take that directory as `{p}`.
 
 From Python, put this directory on `sys.path` and `import paths`:
 
-    paths.of("tiff").spec             # Path: <root>/spec/zarrify/tiff.md
+    paths.of("tiff").spec             # Path: <root>/formats/tiff/spec.md
     paths.fixture("tiff/bilevel.tif") # a fixture by its key, as manifests and tables name it
-    paths.rel(path)                   # "spec/zarrify/tiff.md", relative to the root
+    paths.rel(path)                   # "formats/tiff/spec.md", relative to the root
 
 JS, the justfile and the workflows read the same templates from `paths.json` beside this file,
 which `just profiles` writes from `TEMPLATES` and `just sections` checks is current. A shell
@@ -40,7 +40,7 @@ FORMATS = ROOT / "formats"  # one directory per format: formats/<p>/
 SPEC = ROOT / "spec"
 SPEC_TOOLS = SPEC / "tools"
 SPEC_HISTORY = SPEC / "history"  # records of past states
-ZARRIFY = SPEC / "zarrify"  # the format documents
+ZARRIFY = SPEC / "zarrify"  # the format documents' other files (stored arrays, schemas, changes)
 ZARRIFY_HUB = SPEC / "zarrify.md"  # the document that indexes them
 CONVENTIONS_HUB = SPEC / "conventions.md"
 CHANGES = ZARRIFY / "changes"  # changes/<p>/, and the hubs' changes/zarrify/ and changes/conventions/
@@ -82,7 +82,7 @@ PATHS_JSON = TOOLS / "paths.json"
 
 TEMPLATES: dict[str, str] = {
     "profile": "formats/{p}/profile.json",  # its registry entry
-    "spec": "spec/zarrify/{p}.md",  # its format document
+    "spec": "formats/{p}/spec.md",  # its format document
     "spec_dir": "spec/zarrify/{p}",  # the document's files, and the format's data tables
     "stored_arrays": "spec/zarrify/{p}/stored-arrays.md",
     "description": "spec/zarrify/{p}/description.json",

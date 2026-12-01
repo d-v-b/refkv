@@ -8,19 +8,19 @@ is the CZI profile, [Part 2](#part-2-the-profile) below, cited as
 "the profile §n".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `7a0733c7-d4be-4482-a64f-6904d9354ea5` ·
-Schema: [schema.json](czi/schema.json)
+Schema: [schema.json](../../spec/zarrify/czi/schema.json)
 
-Changes: [changes/czi/](changes/czi/), one file per change.
+Changes: [changes/czi/](../../spec/zarrify/changes/czi/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -110,12 +110,12 @@ source metadata, of an input read as a store ([§13](#13-the-sources-bytes)). It
 |---|---|---|---|
 | `uuid` | string | required | `"7a0733c7-d4be-4482-a64f-6904d9354ea5"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-czi-v<N>/spec/zarrify/czi/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-czi-v<N>/spec/zarrify/czi.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/czi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-czi-v<N>/formats/czi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a CZI source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 These other nodes declare it, each with `{"czi": S}`:
 
@@ -325,7 +325,7 @@ Writers use these ContentFileTypes:
 The layout reads a few values of the metadata XML ([§4](#4-output)); all of it is in
 the file's bytes ([§13](#13-the-sources-bytes)). When the XML's bytes (after a leading `EF BB BF`, which is
 skipped) are valid UTF-8 and at most 2^26 bytes, its text `X` is read by the
-tag scan of [the TIFF convention §3](tiff.md#3-ome-xml) (skipped
+tag scan of [the TIFF convention §3](../tiff/spec.md#3-ome-xml) (skipped
 sections, tags, attribute values with references decoded). Otherwise no
 value is read from it.
 
@@ -400,7 +400,7 @@ have no such value, so no reader checks what the profile does with it. So what t
 is decided from their streams
 ([§3.2](#32-conforming-and-unplaced-subblocks)):
 
-- **LZW** is TIFF's ([tiff §4.3](tiff.md#43-data-types-and-codecs)), as both readers decode it: codes
+- **LZW** is TIFF's ([tiff §4.3](../tiff/spec.md#43-data-types-and-codecs)), as both readers decode it: codes
   packed most significant bit first, a property of the stream and not of any byte order. It decodes
   to the bytes an uncompressed subblock holds, little-endian and in stored sample order, as
   Bio-Formats' own decoder reads them. No CZI writer is known to run on past a subblock, so the stock
@@ -905,14 +905,14 @@ is a position of its own, the array `tiles/<n>` of shape `[2048, 1504]`. (The di
 
 # Part 2. The profile
 
-The CZI profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-czi-profile) of this document. (Conformance is spec/zarrify.md's [Appendix A](../zarrify.md#appendix-a-conformance).) What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The CZI profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-czi-profile) of this document. (Conformance is spec/zarrify.md's [Appendix A](../../spec/zarrify.md#appendix-a-conformance).) What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. CZI profile
 
 ### 7.1 Detection
 
-**Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**Signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/czi/profile.json](../../formats/czi/profile.json)): bytes 0–15 of `H` are
 `5A 49 53 52 41 57 46 49 4C 45` (`ZISRAWFILE`) followed by six `00` bytes. No other profile's
 signature matches these bytes.
@@ -925,7 +925,7 @@ be the one expected, and its AllocatedSize and UsedSize MUST be from 0 to
 2^53 − 1. Reading a structure means reading its bytes, which MUST lie
 within the file; every offset and length read MUST be from 0 to
 2^53 − 1 and every size field the convention says is at least 0 MUST be.
-The zarrifier reads, in any order ([spec/zarrify.md §1.2](../zarrify.md#12-input), evaluation order):
+The zarrifier reads, in any order ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), evaluation order):
 
 1. the file header: the segment header at 0 and its 80 bytes of data (the
    convention [§2.2](#22-the-file-header));
@@ -996,7 +996,7 @@ convention [§4.4](#44-tiles)), whatever its number of planes. The tile arrays n
 Each is read from the start of the subblock's data `D` (its `n` bytes); a
 read past `n` bytes, or past 2^16 bytes into `D`, means the subblock has no
 coded size ([the convention §3.2](#32-conforming-and-unplaced-subblocks)). They are coding parameters, which the
-output may depend on ([spec/zarrify.md §1.2](../zarrify.md#12-input), structure only).
+output may depend on ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), structure only).
 
 - **Zstd1 header:** `D[0]` is 1 (length 1, no packing), or `D[0]` is 3,
   `D[1]` is 1, and `D[2]` gives the hi-lo flag in bit 0 (length 3). Any
@@ -1129,7 +1129,7 @@ to 1.7 MB; no document exceeds 1.9 KB. Details per file are in
 An image may lie in several files, `name.czi` (the **master**) and `name(1).czi`, `name(2).czi`, ...
 (its **parts**). The format records neither the files' names nor how many there are, and a writer
 may say which part a file is in more than one way. The rules are those of
-[spec/zarrify.md §1.9](../zarrify.md#19-sources-beside-the-input), and this is the profile's sibling
+[spec/zarrify.md §1.9](../../spec/zarrify.md#19-sources-beside-the-input), and this is the profile's sibling
 table:
 
 | what | it says |
@@ -1204,8 +1204,8 @@ input names more than 65536 files`. A part with no directory stops being walked 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in CZI's own terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[czi/description.json](czi/description.json). It holds none of an output's decisions: which subblocks
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[czi/description.json](../../spec/zarrify/czi/description.json). It holds none of an output's decisions: which subblocks
 are placed ([§3.2](#32-conforming-and-unplaced-subblocks)), the series, layers and levels
 ([§3.3](#33-series)–[§3.5](#35-regular-levels)), the images and tile arrays with their axes, data
 types, codecs, chunks and row bands ([§4](#4-output)), the scales, units and position, the `omero`
@@ -1278,7 +1278,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's CZI profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, the image groups whose series key has a dimension, every tile array, and
@@ -1322,11 +1322,11 @@ and on any other node `{"czi": S}`. `N` is the convention's version, and `S` is 
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the file for a file input, and of the named file for a file read as a store ([§7.9](#79-several-files)) |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no file read as a store ([§13](#13-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and for no file read as a store ([§13](#13-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1590,7 +1590,7 @@ source's fields and how each becomes a member of `S`. Unless they say otherwise:
 - **Names.** A field's member is named as the section names it, and members appear in the order the
   section lists them. A field the source does not have is absent (not `null`). The order of an
   object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -1614,7 +1614,7 @@ source's fields and how each becomes a member of `S`. Unless they say otherwise:
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -1637,12 +1637,12 @@ The hierarchy references the bytes it was made from, under `refkv_source`, and r
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by CZI's own
 specification. Which entries hold them depends on the input
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.8](../zarrify.md#18-files-read-as-stores)):
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.8](../../spec/zarrify.md#18-files-read-as-stores)):
 
 - **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the
   whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`, `Z`.
   There is no such entry when `Z` is 0.
-- **A file read as a store** ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores),
+- **A file read as a store** ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores),
   [§7.9](#79-several-files)), whose objects are then the files it found, the named one and those
   the profile probed for, read or not. Every object whose size `s` is not 0, and that no other entry
   of the hierarchy references whole (by a range of that object from 0, of `s` bytes), is the entry
@@ -1671,14 +1671,14 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name, a part replaced. The source table pins each of these references'
-sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong
-ETag when every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file
+sources ([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size, and its strong
+ETag when every response gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)); a file
 read as a store's objects with their sizes alone ([spec/zarrify.md
-§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+§1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
 chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
 but a size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

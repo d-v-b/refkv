@@ -1,12 +1,12 @@
 # DICOM's lossless JPEG files (transfer syntaxes 1.2.840.10008.1.2.4.57 and
 # 1.2.840.10008.1.2.4.70), whose frames the profile reads since the freeze, and those it rejects
-# for their headers (spec/zarrify/dicom.md §7.5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>), which the frozen
-# reference rejects as an unsupported transfer syntax. DICOM's 1-bit images (spec/zarrify/dicom.md
-# §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>), which the
+# for their headers (formats/dicom/spec.md §7.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>), which the frozen
+# reference rejects as an unsupported transfer syntax. DICOM's 1-bit images (formats/dicom/spec.md
+# §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>), which the
 # frozen reference rejects for their Bits Allocated. DICOM's RLE, JPEG-LS and HTJ2K files, its
-# palette images and native YBR_FULL ones (spec/zarrify/dicom.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>), and JPEG 2000
+# palette images and native YBR_FULL ones (formats/dicom/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>), and JPEG 2000
 # frames of YBR_FULL_422, which the frozen reference rejects, and those the profile rejects for
 # what they hold.
 dicom_bits1_big_endian_ob.dcm

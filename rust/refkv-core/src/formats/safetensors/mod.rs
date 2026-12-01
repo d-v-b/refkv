@@ -1,5 +1,5 @@
-//! A sans-IO parser of safetensors files into the IR (spec/zarrify/safetensors.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#8-safetensors-profile>,
+//! A sans-IO parser of safetensors files into the IR (formats/safetensors/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#8-safetensors-profile>,
 //! and the source model
 //! (design/source-models/safetensors.md
 //! <https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-file-ir>): an 8-byte
@@ -31,8 +31,8 @@ use serde_json::{Map, Value as J, json};
 /// The header's member that is not a tensor.
 const METADATA: &str = "__metadata__";
 
-/// Whether a file's first bytes are a safetensors file's (spec/zarrify/safetensors.md §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#81-signature>): a
+/// Whether a file's first bytes are a safetensors file's (formats/safetensors/spec.md §8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#81-signature>): a
 /// header length from 2 to the library's limit, then `{` and a JSON string, `}` or whitespace.
 pub fn detect(head: &[u8]) -> bool {
     if head.len() < 10 {
@@ -152,8 +152,8 @@ pub fn first_read(rules: &Rules) -> u64 {
 }
 
 /// The header's length `N`, from the first 8 bytes `first` of a file of `size` bytes, checked
-/// against the library's limit and the file (spec/zarrify/safetensors.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#82-checks>).
+/// against the library's limit and the file (formats/safetensors/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#82-checks>).
 pub fn header_length(rules: &Rules, size: u64, first: &[u8]) -> crate::error::Res<u64> {
     rules.check("length", rules::env([("size", num(size as f64))]))?;
     let n = uint(first, 0, 8, true);
@@ -172,8 +172,8 @@ pub struct Header {
 }
 
 /// The header `raw`, of `n` bytes, of a file of `size` bytes, read by the profile's checks in
-/// their order (spec/zarrify/safetensors.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#82-checks>).
+/// their order (formats/safetensors/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#82-checks>).
 pub fn check(r: &Rules, size: u64, n: u64, raw: Vec<u8>) -> crate::error::Res<Header> {
     let header = std::str::from_utf8(&raw).ok();
     r.check("text", rules::env([("utf8", flag(header.is_some())), ("brace", flag(raw.first() == Some(&b'{')))]))?;
@@ -241,8 +241,8 @@ impl Header {
 
     /// Its elements under `parent` (the IR's root, or a store's object described in place),
     /// at offsets from the file's start: the length, the header, and every tensor's data, in the
-    /// buffer's order; the description of the header with them (spec/zarrify/safetensors.md §8.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>);
+    /// buffer's order; the description of the header with them (formats/safetensors/spec.md §8.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>);
     /// and what the tensors' descriptions are built from, keyed by the `header` element, a
     /// tensor's index its position in the header (spec/stored-array.md §2.1
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#21-keys>).
@@ -271,8 +271,8 @@ impl Header {
         Ok((description, stored::Tensors { key: header, tensors: reached }))
     }
 
-    /// The description of the header (spec/zarrify/safetensors.md §8.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>):
+    /// The description of the header (formats/safetensors/spec.md §8.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>):
     /// its length, its `__metadata__`, and each tensor in the header's order as its entry gives it,
     /// with none of an output's decisions; with `elements`, the IR's elements of the length, the
     /// header and each tensor's data, where the parser emitted them.
@@ -354,8 +354,8 @@ impl Safetensors {
     }
 
     /// The finished IR, with the tensors it reaches described, and the description of the file
-    /// (spec/zarrify/safetensors.md §8.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>),
+    /// (formats/safetensors/spec.md §8.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>),
     /// from which the projection makes refkv's plan (`plan.rs`).
     pub fn finish(self) -> crate::error::Res<(Ir, J)> {
         let (mut ir, description) = sans::finish(self.phase == Phase::Done, self.ir, self.description)?;
@@ -367,7 +367,7 @@ impl Safetensors {
 
 crate::parser!(Safetensors);
 
-/// The safetensors profile's file run (spec/zarrify/safetensors.md).
+/// The safetensors profile's file run (formats/safetensors/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

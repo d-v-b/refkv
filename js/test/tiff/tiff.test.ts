@@ -1,5 +1,5 @@
-// The source metadata of the browser TIFF zarrifier (spec/zarrify/tiff.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#5-source-metadata>):
+// The source metadata of the browser TIFF zarrifier (formats/tiff/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#5-source-metadata>):
 // one group per IFD, pointer tags and the IFDs they lead to. Equivalence with the
 // Python zarrifier is checked by conformance/zarrify/compare.py.
 

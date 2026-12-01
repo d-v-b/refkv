@@ -1,10 +1,10 @@
 """The TIFF and QPTIFF profiles' arrays against the stored arrays' descriptions (spec/stored-array.md
 §7 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of an image's storage, read off the image's description by the profile's rules
-(spec/zarrify/tiff.md §4.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs> to §4.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips> and §7.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>), is what the profile wrote.
+(formats/tiff/spec.md §4.3
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs> to §4.5
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips> and §7.3
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>), is what the profile wrote.
 
 A level's array has no address of an IFD, so a plane's description is found by its chunks' bytes:
 the one whose chunk map's rows hold every range of the source the plane's chunks name. Of that
@@ -43,8 +43,8 @@ FILES = sorted(
     p for d in ("tiff", "qptiff") for p in paths.of(d).fixtures.iterdir()
     if p.is_file() and "reject" not in p.name and p.name not in REJECTED
 )
-# the Zarr codec the profile writes for each codec the IR names (spec/zarrify/tiff.md §4.3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>): those that
+# the Zarr codec the profile writes for each codec the IR names (formats/tiff/spec.md §4.3
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>): those that
 # restore the stored bytes, and those that make the elements, which stand in the place of `bytes`
 RESTORING: dict[str, JSON] = {
     "tiff_lzw": {"name": "refkv.tiff_lzw"},
@@ -230,8 +230,8 @@ def chain_of(d: Described, a: StoredArray) -> tuple[Codec, ...]:
 
 
 def codecs_of(d: Described, a: StoredArray, lv: Level, interleaved: bool) -> list[JSON]:
-    """The codecs spec/zarrify/tiff.md §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs> gives
+    """The codecs formats/tiff/spec.md §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs> gives
     an image, from its description: `transpose` for interleaved samples; what stores the elements
     (`bytes`, or `imagecodecs_packints` for samples that are not whole bytes), which a predictor
     precedes or replaces and a codec that makes the elements replaces; then the codecs that restore
@@ -290,8 +290,8 @@ def codecs_of(d: Described, a: StoredArray, lv: Level, interleaved: bool) -> lis
 
 
 def jpeg_prefix(d: Described, a: StoredArray, samples: int) -> bytes:
-    """The bytes the profile splices into a JPEG tile after its first 2 (spec/zarrify/tiff.md §7.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>): for 3 samples, the
+    """The bytes the profile splices into a JPEG tile after its first 2 (formats/tiff/spec.md §7.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): for 3 samples, the
     Adobe marker of the color transform PhotometricInterpretation says; then the image's
     JPEGTables without their first and last 2 bytes."""
     order = {b"II": "<", b"MM": ">"}[d.place(a.declarations[0])]

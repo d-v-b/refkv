@@ -1,8 +1,8 @@
 """The MP4 profile's video arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of a video track's storage, read off the track's descriptions by the profile's rules
-(spec/zarrify/mp4.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>
-and §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>), is what the
+(formats/mp4/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>
+and §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>), is what the
 profile wrote.
 
 A description holds a track's samples in decode order, each with whether a decoder may start at it.
@@ -37,7 +37,7 @@ from refkv.ir.stored import Source
 FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.suffix in (".mp4", ".mov") and "reject" not in p.name)
 VIDEO = ("h264", "hevc", "av1", "vp9")
 # the most pictures a chunk holds, and the most bytes of its luma plane
-# (spec/zarrify/mp4.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>)
+# (formats/mp4/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>)
 MOST, LUMA = 256, 2**25
 
 type Part = tuple[int, int] | bytes

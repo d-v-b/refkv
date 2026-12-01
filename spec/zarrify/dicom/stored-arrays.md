@@ -1,6 +1,6 @@
 # DICOM: stored arrays
 
-What the DICOM parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the DICOM profile](../dicom.md).
+What the DICOM parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the DICOM profile](../../../formats/dicom/spec.md).
 
 A DICOM file's stored arrays are its
 Pixel Data (7FE0,0010), each lookup table of a `PALETTE COLOR` image, and each Pixel Data in an
@@ -11,7 +11,7 @@ are arrays; and `nested` lists each element that keys the Pixel Data of its item
 (`declared_by`), with how many it keys (`count`). A series' store form is composed of its files'
 outputs, and has no descriptions of its own. Below, an attribute is the first element of its tag in
 the Pixel Data's own dataset, absent where its value is empty (and, of an item's, where its VR in
-explicit VR is not the one [dicom.md §2.2](../dicom.md#22-attributes) gives it, or
+explicit VR is not the one [dicom.md §2.2](../../../formats/dicom/spec.md#22-attributes) gives it, or
 the IR does not hold its value); N is Number of Frames (0028,0008), 1 without the attribute, and S
 is Samples per Pixel (0028,0002).
 
@@ -34,17 +34,17 @@ is Samples per Pixel (0028,0002).
 - **`item_bits`** is Bits Allocated.
 - **The grid** is a frame a unit: `Each(1)` on the frames' axis and `Each` of its length on every
   other, under `short`. Native frames of Bits Allocated 1 follow each other with no padding
-  ([dicom.md §7.5](../dicom.md#75-frames)): where N is above 1 and Rows × Columns is
+  ([dicom.md §7.5](../../../formats/dicom/spec.md#75-frames)): where N is above 1 and Rows × Columns is
   no multiple of 8 they are one unit together, `Each(N)` on the frames' axis.
 - **Rows.** A native frame is the `frames/<f>` element: a member of the run the frames fold into
   (`frames/0`, with `member` f), or `frames/0` alone where the file holds one unit. The bytes of
   the value past the frames are no unit's. An encapsulated frame is the data of those of its
-  fragments ([dicom.md §7.5](../dicom.md#75-frames)) that are not empty: the
+  fragments ([dicom.md §7.5](../../../formats/dicom/spec.md#75-frames)) that are not empty: the
   `fragments/<j>` element where one fragment holds it (with an Extended Offset Table, frame f's is
   `fragments/<f>`), and `ranges` of the source, a fragment's data each, in order, where several
   do.
 - **The chain** is one, by the transfer syntax
-  ([dicom.md §2.1](../dicom.md#21-transfer-syntax)): empty for native data, or
+  ([dicom.md §2.1](../../../formats/dicom/spec.md#21-transfer-syntax)): empty for native data, or
   `lsb_first` with `bits` 1 for Bits Allocated 1, in every byte order; `jpeg`, with no `tables`,
   for JPEG Baseline (1.2.840.10008.1.2.4.50), of Bits Allocated 8, and for lossless JPEG (.4.57
   and .4.70), whose Bits Allocated the parser takes as 8 or 16, every frame's precision, which it
@@ -53,7 +53,7 @@ is Samples per Pixel (0028,0002).
   and `id` the Transfer Syntax UID, for HTJ2K (.4.201 to .4.203), which the list has no entry
   for. The description follows the attributes: a stream's own frame header is compared with them
   only where the profile does
-  ([dicom.md §7.5](../dicom.md#75-frames)), and a stream decodes to its own. A JPEG
+  ([dicom.md §7.5](../../../formats/dicom/spec.md#75-frames)), and a stream decodes to its own. A JPEG
   stream of three samples is described as the file holds it, without the marker the profile
   writes before it.
 - **No grid** for JPEG 2000 frames of Photometric Interpretation `YBR_FULL_422`, which the parser
@@ -62,7 +62,7 @@ is Samples per Pixel (0028,0002).
   upsamples the chroma and converts to RGB). The parser refuses what the profile does not read
   (another transfer syntax, Float Pixel Data, a sparse tiling), and builds no IR of it.
 - **A lookup table** of a `PALETTE COLOR` image whose tables the profile reads
-  ([dicom.md §4.1](../dicom.md#41-the-palette): none segmented) is keyed by its own
+  ([dicom.md §4.1](../../../formats/dicom/spec.md#41-the-palette): none segmented) is keyed by its own
   element (`dataset/00281201`, `dataset/00281202`, `dataset/00281203`), with no index. Its
   declarations are the Transfer Syntax UID's element and its descriptor's (`dataset/00281101` to
   `dataset/00281103`); `shape` is its entries, the descriptor's first value (65536 for 0);
@@ -84,7 +84,7 @@ is Samples per Pixel (0028,0002).
   [A.4](https://dicom.nema.org/medical/dicom/current/output/chtml/part05/sect_A.4.html)), and has
   the grid and the chain of native frames, each unit a `range` of the Pixel Data's element, after
   its header (with `member` in a run), where the profile's rules for the top-level one hold of it
-  ([dicom.md §3](../dicom.md#3-the-image)): Bits Allocated 8, 16 or 32, or 1 with S
+  ([dicom.md §3](../../../formats/dicom/spec.md#3-the-image)): Bits Allocated 8, 16 or 32, or 1 with S
   1; S 1, or 3 with a Photometric Interpretation of `RGB` or `YBR_FULL`; and a value that holds
   the frames. It has no grid otherwise, nor where its item's byte order is not the transfer
   syntax's, nor, under Explicit VR Big Endian, for Bits Allocated 1 or 8, whose bytes a VR of OW

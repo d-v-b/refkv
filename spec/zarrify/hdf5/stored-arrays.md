@@ -1,12 +1,12 @@
 # HDF5: stored arrays
 
-What the HDF5 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the HDF5 profile](../hdf5.md).
+What the HDF5 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the HDF5 profile](../../../formats/hdf5/spec.md).
 
 Every object the parser reads whose header has
 a data layout message, and neither a symbol table nor a link info message, is a stored array,
 whether or not a path reaches it or the profile presents it: a dataset. It is keyed by its
 object's element (`objects/<i>`), with no index: `i` is the dataset's position among the
-description's `objects` ([hdf5.md §8.7](../hdf5.md#87-the-description)), whose `storage`
+description's `objects` ([hdf5.md §8.7](../../../formats/hdf5/spec.md#87-the-description)), whose `storage`
 gives its storage element, which the store's `placed()` renumbers ([stored-array.md §2.1](../../stored-array.md#21-keys)). An
 attribute's value is not described yet.
 

@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the header's length, metadata and tensors (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#51-the-root)",
+              "description": "The root's: the header's length, metadata and tensors (https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#51-the-root)",
               "properties": {
                 "header_length": {
                   "type": "integer",
@@ -174,7 +174,7 @@
             },
             {
               "type": "object",
-              "description": "A store's root: its shards, indexes and configurations (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#92-source-metadata)",
+              "description": "A store's root: its shards, indexes and configurations (https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#92-source-metadata)",
               "properties": {
                 "files": {
                   "type": "array",
@@ -340,7 +340,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
@@ -364,7 +364,7 @@
     },
     "safetensorsTensor": {
       "type": "object",
-      "description": "A tensor of the header (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#type-safetensorstensor)",
+      "description": "A tensor of the header (https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#type-safetensorstensor)",
       "properties": {
         "name": {
           "type": "string",

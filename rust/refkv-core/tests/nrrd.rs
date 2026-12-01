@@ -1,4 +1,4 @@
-//! The NRRD parser (src/formats/nrrd/mod.rs; spec/zarrify/nrrd.md): every input it accepts is a valid store
+//! The NRRD parser (src/formats/nrrd/mod.rs; formats/nrrd/spec.md): every input it accepts is a valid store
 //! IR whose objects (the header file and a detached header's data file, described in place)
 //! rebuild from their leaves, and whose output references the source's bytes; its arrays are laid out as the convention says (the values are checked against pynrrd by
 //! python/tests/ir/test_nrrd.py and js/test/nrrd/verify.py); and one test per rejected fixture
@@ -368,8 +368,8 @@ macro_rules! reject {
 // one test per case of conformance/zarrify/rejects/nrrd.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_nrrd.rs"));
 
-/// Each accepted fixture's description (spec/zarrify/nrrd.md §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>) names its
+/// Each accepted fixture's description (formats/nrrd/spec.md §8.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>) names its
 /// array's stored description by its key, the header file's object (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the IR's one
 /// stored description, with no index, whose one row is the `data` element of the data's file, the

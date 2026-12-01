@@ -1,8 +1,8 @@
-"""The description of every accepted IMS fixture (spec/zarrify/ims.md §7.10
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>), compared with
+"""The description of every accepted IMS fixture (formats/ims/spec.md §7.10
+<https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>), compared with
 h5py, the reference reader: each level's image size, chunk shape and filters; the datatype; the
 time points and channels; one entry per Data dataset; and the metadata's attributes, read as text
-by the rule of §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#21-attributes-as-text>.
+by the rule of §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#21-attributes-as-text>.
 Each description is valid by its JSON Schema, and holds none of the output's decisions."""
 
 import json
@@ -71,7 +71,7 @@ def decimals(t: str | None, n: int) -> list[float] | None:
 
 def integer(t: str | None) -> int | None:
     """An integer from 1 to 2^53 - 1, by the rule for attributes as text
-    (<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#21-attributes-as-text>), else None."""
+    (<https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#21-attributes-as-text>), else None."""
     if t is None or not t.strip(" \t\r\n").isdigit():
         return None
     n = int(t.strip(" \t\r\n"))

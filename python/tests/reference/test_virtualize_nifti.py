@@ -1,4 +1,4 @@
-"""The frozen Python NIfTI virtualizer (spec/zarrify/nifti.md, revision 25) on the synthetic fixtures.
+"""The frozen Python NIfTI virtualizer (formats/nifti/spec.md, revision 25) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
 conformance/zarrify/compare.py, and pixel correctness against nibabel by
@@ -131,14 +131,14 @@ def test_virtualizes_the_synthetic_files():
             assert transforms[0]["scale"][-len(scale):] == scale, name
         assert (transforms[1]["translation"] if len(transforms) > 1 else None) == translation, name
         assert set(attributes) == {"ome", "zarr_conventions", "vzip_virtualized"}, name
-        meta = attributes["vzip_virtualized"]["nifti"]  # spec/zarrify/nifti.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>
+        meta = attributes["vzip_virtualized"]["nifti"]  # formats/nifti/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>
         assert meta.get("scaling") == scaling, name
         assert meta["header"]["magic"] == f"n+{meta['nifti_version']}", name
         omero = attributes["ome"].get("omero")
         assert (omero["channels"][0]["window"] if omero else None) == window, name
         if chunk is not None:
             assert out.refs[chunk[0]] == chunk[1], name
-        assert out.data == {}, name  # no data sources (spec/zarrify/nifti.md §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>)
+        assert out.data == {}, name  # no data sources (formats/nifti/spec.md §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>)
     # The transpose codec puts the axes in the file's order: dimension 5 first, color samples last.
     for name, order in {"nifti_n2_be_float64_5d": [1, 0, 2, 3, 4], "nifti_n1_be_rgb24_4d": [0, 2, 3, 4, 1],
                         "nifti_n1_le_int16_3d_sform": None}.items():
@@ -179,8 +179,8 @@ def test_rejects(name, message):
 
 
 def test_extensions_and_trailing_bytes_are_kept():
-    """spec/zarrify/nifti.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>: text
+    """formats/nifti/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>: text
     extensions as text, binary ones as arrays,
     the bytes the chain does not hold and the bytes after the voxels as bytes."""
     _, out = virtualize(str(FIXTURES / "nifti_reconstruction.nii"), url="https://data.test/r.nii")
@@ -196,8 +196,8 @@ def test_extensions_and_trailing_bytes_are_kept():
 
 
 def test_the_bytes_between_the_header_and_the_voxels():
-    """spec/zarrify/nifti.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>:
+    """formats/nifti/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>:
     header_rest, extender, extensions (as a list, or over the
     root's budget as ecodes, texts and a family), extensions_truncated and unparsed, for each kind
     of region."""
@@ -297,8 +297,8 @@ def test_the_bytes_between_the_header_and_the_voxels():
 
 
 def test_float_header_fields_keep_their_bits():
-    """spec/zarrify/nifti.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>: a negative
+    """formats/nifti/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>: a negative
     zero, or a NaN other than the canonical one,
     is {"bits": hex}; the canonical NaN is "NaN", in either byte order and width."""
     cases = {

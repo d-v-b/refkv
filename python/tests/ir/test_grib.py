@@ -1,4 +1,4 @@
-"""The GRIB IR: the Rust parser and its schema, and the projection (spec/zarrify/grib.md) against
+"""The GRIB IR: the Rust parser and its schema, and the projection (formats/grib/spec.md) against
 ecCodes' reading of every accepted fixture: every field is a chunk at the coordinates ecCodes gives
 its message (its reference time, step, level and member), and holds ecCodes' values; every file
 read is referenced whole; an index beside the file changes the reads, not the output; and xarray opens a
@@ -37,8 +37,8 @@ INPUTS = sorted(p for p in GRIB.glob("*.grib2") if "reject" not in p.name)
 UNDECODED = {"grib_png_1bit", "grib_png_2bit", "grib_png_4bit"}
 needs_eccodes = pytest.mark.skipif(eccodes is None, reason="no ecCodes library")
 ROWLESS = -1  # `shape_and_scan`'s Ni and Nj of a reduced grid and 3.101's
-# the fixtures of each grid (spec/zarrify/grib.md §2.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#24-grids>), and the group's dimensions
+# the fixtures of each grid (formats/grib/spec.md §2.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#24-grids>), and the group's dimensions
 GRIDS = {
     "grib_simple": ("latitude", "longitude"),
     "grib_gaussian": ("latitude", "longitude"),
@@ -94,8 +94,8 @@ def chunk_bytes(parts: list, directory: Path) -> bytes:
 
 
 def ordered(values: np.ndarray, ni: int, nj: int, scan: int) -> np.ndarray:
-    """ecCodes' values, in the file's order, in the codec's (spec/zarrify/grib.md §3.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): a grid with
+    """ecCodes' values, in the file's order, in the codec's (formats/grib/spec.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>): a grid with
     no rows' as they are."""
     if ni == ROWLESS:
         return values
@@ -281,8 +281,8 @@ def test_projected_grids_are_eccodes(name):
 def test_a_south_polar_grid_holds_antarctica_and_its_sea_ice():
     """NCEP's sea ice analysis, through the CRS of its `proj:wkt2`: the pole is inside the grid, ice
     lies in the Weddell, Ross and Amundsen Seas in late spring, and none on the open ocean or on
-    land, which the analysis leaves at 0. It holds only with `x` and `y` run as spec/zarrify/grib.md
-    §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing> says."""
+    land, which the analysis leaves at 0. It holds only with `x` and `y` run as formats/grib/spec.md
+    §4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing> says."""
     pyproj = pytest.importorskip("pyproj")
     _, root = zarrified(GRIB / "grib_seaice_south.grib2")
     group = root["grid0"]
@@ -453,7 +453,7 @@ def holding(section: int, before: bytes, inner: bytes) -> tuple[bytes, int]:
 
 @pytest.mark.parametrize("case", INSIDE)
 def test_an_index_that_lists_an_offset_inside_a_message_changes_no_output(case, tmp_path):
-    """§8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#82-finding-the-messages>: a
+    """§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>: a
     message that holds bytes starting with GRIB, and an index that lists their offset too. The walk
     reads one message, and so does the run with the index: an offset inside a message is one where
     the file and the index disagree, so the index is set aside and the root names none."""

@@ -1,6 +1,6 @@
-"""Writes GRIB edition 2 files to fixtures/grib/ for the `refkv.grib` codec (spec/zarrify/grib.md
-§3.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>) and the GRIB
-profile (spec/zarrify/grib.md), with the values each field decodes to.
+"""Writes GRIB edition 2 files to fixtures/grib/ for the `refkv.grib` codec (formats/grib/spec.md
+§3.4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>) and the GRIB
+profile (formats/grib/spec.md), with the values each field decodes to.
 
 Synthetic messages, on a 16 × 12 grid (Ni = 16 points along a row, Nj = 12 rows), each changing
 one thing from `grib_simple` (template 5.0, 12 bits, grid template 3.0, scanning mode 0x00).

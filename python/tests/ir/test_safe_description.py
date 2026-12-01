@@ -1,5 +1,5 @@
-"""The description of every accepted SAFE fixture, of each form (spec/zarrify/safe.md §8.11
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#811-the-description>), compared with
+"""The description of every accepted SAFE fixture, of each form (formats/safe/spec.md §8.11
+<https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>), compared with
 the reference readers: ElementTree, which parses the product and tile metadata; the listing of the
 directory or the zip file's central directory (`zipfile`), which gives the objects; and, of each band
 file, the reader of a JP2 file's boxes and markers of test_safe_stored.py and rasterio (GDAL's
@@ -25,8 +25,8 @@ from refkv.build import read
 SCHEMA = json.loads(paths.of("safe").description.read_text())
 MARKER = "_$folder$"
 MAX_HELD_XML = 1 << 16
-# members a description never has: the output's decisions (spec/zarrify/safe.md §8.11
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#811-the-description>)
+# members a description never has: the output's decisions (formats/safe/spec.md §8.11
+# <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>)
 DECISIONS = {"meta", "root", "counts", "data_type", "codecs", "chunk_grid", "spatial:transform", "multiscales"}
 
 
@@ -73,7 +73,7 @@ def text(el: ET.Element, name: str) -> str:
 
 
 def band_name(basename: str, r: int) -> str:
-    """spec/zarrify/safe.md §2.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#25-band-files>."""
+    """formats/safe/spec.md §2.5 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>."""
     b = basename.removesuffix(f"_{r}m")
     return b.rsplit("_", 1)[-1]
 

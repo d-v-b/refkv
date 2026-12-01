@@ -27,10 +27,10 @@ Where `HDFParser`'s presentation is a defect rather than a contract, the layout 
   writes 1; a decoder ignores it, and the IR does not hold the filter's client data);
 - a one-element array of fixed-length strings on a dataset with dimension names is its string,
   where `HDFParser` keeps a list: refkv's own output writes such an attribute as its element
-  (hdf5.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>), and its
+  (hdf5.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>), and its
   source metadata does not say which it was;
-- the datasets refkv does not present (spec/zarrify/hdf5.md §7.4
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#74-what-is-not-presented>), such
+- the datasets refkv does not present (formats/hdf5/spec.md §7.4
+  <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#74-what-is-not-presented>), such
   as a fixed-length string dataset whose fill value is not one byte repeated;
 - an empty fixed-length string attribute is `""`, not `HDFParser`'s `" "`.
 

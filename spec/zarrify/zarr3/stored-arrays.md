@@ -1,21 +1,21 @@
 # Zarr v3: stored arrays
 
-What the Zarr v3 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the Zarr v3 profile](../zarr3.md).
+What the Zarr v3 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the Zarr v3 profile](../../../formats/zarr3/spec.md).
 
 Every candidate of the store
-([zarr3.md §2](../zarr3.md#2-nodes)) that is below no other described array, and
+([zarr3.md §2](../../../formats/zarr3/spec.md#2-nodes)) that is below no other described array, and
 whose `zarr.json` the parser reads, as a JSON object whose `node_type` is `array` and whose
 `shape` is a list of at most 32 nonnegative integers, is a stored array, whether or not the
-profile presents it ([zarr3.md §3.3](../zarr3.md#33-nodes-that-are-not-presented)).
+profile presents it ([zarr3.md §3.3](../../../formats/zarr3/spec.md#33-nodes-that-are-not-presented)).
 Listed, it is keyed by the object of its `zarr.json`; in the zip form
-([zarr3.md §7.4](../zarr3.md#74-the-zip-form)) by the entry of its `zarr.json`
+([zarr3.md §7.4](../../../formats/zarr3/spec.md#74-the-zip-form)) by the entry of its `zarr.json`
 (`entries/<i>`); with no index either way, which a profile finds by the document's key. A store
 parser describes its own arrays, each in that object ([stored-array.md §6](../../stored-array.md#6-in-the-ir)).
 
 - **Declarations.** The `zarr.json`: listed, its object, whole; zipped, its entry's `data` element,
   as the IR holds it: the document's text, or, deflated, the stream, a derived element; but a
   document the IR does not hold as a node's (one below a node the profile leaves out,
-  [zarr3.md §3.3](../zarr3.md#33-nodes-that-are-not-presented)) is its bytes as the
+  [zarr3.md §3.3](../../../formats/zarr3/spec.md#33-nodes-that-are-not-presented)) is its bytes as the
   zip file stores them, of a deflated one the stream as bytes. Its `data_type`, `fill_value` and
   `codecs` (the `bytes` codec's `endian`) say what the elements are.
 - **`shape`** is the document's `shape`, in the order its leading `transpose` codecs give, whose
@@ -28,7 +28,7 @@ parser describes its own arrays, each in that object ([stored-array.md §6](../.
   `chunk_shape`; `rectilinear` of the `inline` kind, an axis given as one size `Each` of it, and an
   axis given as a list the chunks it needs to cover the axis (each run cut there), `Each` where
   they are of one size and a `List` of them otherwise. A unit is a chunk object of the array that
-  is not empty, by the chunk key encoding ([zarr3.md §3.1](../zarr3.md#31-chunk-grids-and-chunk-keys)):
+  is not empty, by the chunk key encoding ([zarr3.md §3.1](../../../formats/zarr3/spec.md#31-chunk-grids-and-chunk-keys)):
   listed, its row `ranges`, the whole object by its key; zipped, its row the `data` element of its
   entry, which the zip file stores (method 0).
 - **The chain** is one: a codec for each of the document's codecs after the leading transposes,

@@ -1,4 +1,4 @@
-//! The LIF parser (src/formats/lif/mod.rs; spec/zarrify/lif.md): one test per rejected fixture.
+//! The LIF parser (src/formats/lif/mod.rs; formats/lif/spec.md): one test per rejected fixture.
 
 mod common;
 

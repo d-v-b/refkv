@@ -1,5 +1,5 @@
-"""The description of every accepted MP3 fixture (spec/zarrify/mp3.md §8.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#84-the-description>), compared with
+"""The description of every accepted MP3 fixture (formats/mp3/spec.md §8.4
+<https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#84-the-description>), compared with
 ffmpeg (through PyAV) and libsndfile (through soundfile), the reference readers: the stream's sample
 rate and channels; each audio frame ffmpeg demuxes, its offset, and its bitrate and main data as its
 header gives them; the LAME tag's encoder, and its delay and padding as libsndfile trims them; and
@@ -29,8 +29,8 @@ SCHEMA = json.loads(paths.of("mp3").description.read_text())
 BITRATES = {3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
             2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]}
 VERSIONS = {0: "MPEG-2.5", 2: "MPEG-2", 3: "MPEG-1"}
-# members a description never has: the output's decisions (spec/zarrify/mp3.md §8.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#84-the-description>)
+# members a description never has: the output's decisions (formats/mp3/spec.md §8.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#84-the-description>)
 DECISIONS = {"chunk_frames", "chunks", "lead", "data_type", "codecs", "shape", "samples", "duration", "bitrate_mode",
              "bitrate_kbps", "dimension_names"}
 

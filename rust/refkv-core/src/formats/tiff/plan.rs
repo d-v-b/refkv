@@ -1,14 +1,14 @@
-//! refkv's plan of a TIFF, QPTIFF or NDPI image (spec/zarrify/tiff.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>,
-//! spec/zarrify/qptiff.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>,
-//! spec/zarrify/ndpi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>):
+//! refkv's plan of a TIFF, QPTIFF or NDPI image (formats/tiff/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>,
+//! formats/qptiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>,
+//! formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>):
 //! the decisions of refkv's convention, made from the parser's description of the file
-//! (spec/zarrify/tiff.md §7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>)
+//! (formats/tiff/spec.md §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>)
 //! and nothing else: which IFDs are the levels and the planes, and how OME-XML's TiffData, an
 //! ImageJ hyperstack or a Micro-Manager index map maps the planes to them; the image's checks
-//! (spec/zarrify/tiff.md §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#72-rejection>);
+//! (formats/tiff/spec.md §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#72-rejection>);
 //! how strips are joined, padded and sharded (§4.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>); and the scales and
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>); and the scales and
 //! position, converted to the axes' units. The plan is public data, which the convention's
 //! projections (`formats/tiff/project.rs`, `formats/qptiff/project.rs`, `formats/ndpi/project.rs`) read; it belongs to
 //! refkv's convention, not to the IR.
@@ -41,8 +41,8 @@ pub fn plan(profile: &str, description: &J) -> crate::error::Res<J> {
 }
 
 /// Makes the LZW, Deflate and zstd strips of each level the inner chunks of shards of at most
-/// 2^10 strips and 2^30 decoded bytes, as even as whole strips allow (spec/zarrify/tiff.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): each strip stays a
+/// 2^10 strips and 2^30 decoded bytes, as even as whole strips allow (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): each strip stays a
 /// stream of its own, which the sharding codec finds through the shard's index. A level stays
 /// one strip a chunk when it has one strip, when two do not fit, or when its last strip is short
 /// and cannot be padded: the sharding codec refuses the `rectilinear` grid that then needs.
@@ -151,8 +151,8 @@ pub(super) struct Src<'a> {
     pub ifds: Vec<PIfd<'a>>,
     pub chain: Vec<usize>,
     pub d: &'a J,
-    /// of an image across files (spec/zarrify/tiff.md §7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>): the
+    /// of an image across files (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): the
     /// named file's key, and each other file's key and description
     pub named: Option<String>,
     pub siblings: Vec<(String, Src<'a>)>,
@@ -476,8 +476,8 @@ impl<'a> Src<'a> {
 }
 
 impl Src<'_> {
-    /// The tiles, or strips, of each plane of a level (spec/zarrify/tiff.md §4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>).
+    /// The tiles, or strips, of each plane of a level (formats/tiff/spec.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>).
     fn check_tiles(&self, lv: &Level, vals: &HashMap<usize, Vals>, f: Fmt, prefixes: &mut HashMap<usize, Vec<u8>>) -> Got<()> {
         let (_, spp, _, planar, compression, _, photometric) = f;
         let contig = spp > 1 && planar == 1;
@@ -603,8 +603,8 @@ impl Src<'_> {
         Ok(frames)
     }
 
-    /// An EER image's skip, horizontal and vertical bits (spec/zarrify/tiff.md §4.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>): from
+    /// An EER image's skip, horizontal and vertical bits (formats/tiff/spec.md §4.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>): from
     /// its compression, but for 65002's, from tags 65007 to 65009, each 7, 2 and 2 without its tag.
     /// A tag of another field type counts as absent: these are outside the table, and read only here.
     fn eer_bits(&self, k: usize, compression: u64) -> (u64, u64, u64) {
@@ -615,8 +615,8 @@ impl Src<'_> {
     }
 
     /// An IFD with a tile's size, TileWidth and TileLength, is tiled, as libtiff and tifffile read
-    /// it and as its description takes it (spec/zarrify/tiff.md §2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>,
+    /// it and as its description takes it (formats/tiff/spec.md §2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>,
     /// `tiff/stored.rs`).
     fn tiled(&self, k: usize) -> bool {
         self.ifds[k].has(322) && self.ifds[k].has(323)
@@ -701,8 +701,8 @@ impl Src<'_> {
             self.fmt(k, m)?;
             self.check_samples(k, m)?;
         }
-        // a plane in strips (spec/zarrify/tiff.md §4.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): its strips and RowsPerStrip
+        // a plane in strips (formats/tiff/spec.md §4.5
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): its strips and RowsPerStrip
         for &k in ks {
             if !self.tiled(k) {
                 self.check_strips(k, &vals[&k])?;
@@ -750,8 +750,8 @@ impl Src<'_> {
         let mut vals: HashMap<usize, Vals> = HashMap::new();
         let m0 = self.load(&[i0], false, true)?.pop().unwrap();
         vals.insert(i0, m0.clone());
-        // IFD 0's OME-XML (spec/zarrify/tiff.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#3-ome-xml>), as the parser read it
+        // IFD 0's OME-XML (formats/tiff/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#3-ome-xml>), as the parser read it
         let ome: Option<Ome> = self.ome();
         let f0 = self.fmt(i0, &m0)?;
         let (bits, spp, sample_format, planar, compression, predictor, photometric) = f0;
@@ -764,22 +764,22 @@ impl Src<'_> {
                 ("bits", num(bits as f64)),
             ]),
         )?;
-        // the planes (spec/zarrify/tiff.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#3-ome-xml>, §4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>), in (t, c,
+        // the planes (formats/tiff/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#3-ome-xml>, §4.1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>), in (t, c,
         // z) order, as main-chain IFD indices
         let empty = vec![];
         let px = ome.as_ref().map(|o| &o.pixels).unwrap_or(&empty);
-        // a Micro-Manager stack (spec/zarrify/tiff.md §7.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>):
+        // a Micro-Manager stack (formats/tiff/spec.md §7.5
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
         // its index maps give the sizes and the planes
         let mm = if ome.is_none() { self.micromanager() } else { None };
         let mm_stack = match &mm {
             Some(m) => Some(self.mm_stack(m)?),
             None => None,
         };
-        // an ImageJ hyperstack, without OME-XML (spec/zarrify/tiff.md §4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>): its description
+        // an ImageJ hyperstack, without OME-XML (formats/tiff/spec.md §4.1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>): its description
         // gives the sizes, and its planes are the main-chain IFDs or, in one IFD, IFD 0's strips shifted
         let imagej = if mm_stack.is_none() { self.imagej() } else { None };
         let size_z = match (&mm_stack, &imagej) {
@@ -788,7 +788,7 @@ impl Src<'_> {
             _ => int_attr(self.rules, px, "SizeZ", 1, 1)?,
         };
         // an EER file's frames, without OME-XML: the main-chain IFDs of IFD 0's size and format
-        // (spec/zarrify/tiff.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>)
+        // (formats/tiff/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>)
         let frames = if is_eer(compression) && ome.is_none() && mm_stack.is_none() && imagej.is_none() { Some(self.eer_frames(i0, &f0)?) } else { None };
         let size_t = match (&mm_stack, &frames, &imagej) {
             (Some(s), _, _) => s.sizes.0,
@@ -823,8 +823,8 @@ impl Src<'_> {
         let count = count as usize;
         let mut plane_ifd: Vec<i128> = vec![-1; count];
         let plane = |t: u64, c: u64, z: u64| ((t * plane_c + c) * size_z + z) as usize;
-        // the files the OME-XML names, by each TiffData (spec/zarrify/tiff.md §7.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>)
+        // the files the OME-XML names, by each TiffData (formats/tiff/spec.md §7.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>)
         let tiff_data_file = match &ome {
             Some(o) if files.unwrap() > 1 => Some(self.ome_files(o)?),
             _ => None,
@@ -927,8 +927,8 @@ impl Src<'_> {
             }
             None => plane_ifd.iter().map(|&i| self.chain[i as usize]).collect(),
         };
-        // the levels (spec/zarrify/tiff.md §4.2
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>)
+        // the levels (formats/tiff/spec.md §4.2
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>)
         let mut levels: Vec<Level> = Vec::new();
         let subs0 = self.ifds[i0].subs.clone();
         self.rules.check("set_layout", rules::env([("set", flag(plan.is_some())), ("flat", flag(subs0.is_empty())), ("whole", flag(true))]))?;
@@ -967,8 +967,8 @@ impl Src<'_> {
                     }
                 }
                 // a stack of pages in strips, as ImageJ and tifffile write them without OME-XML
-                // (spec/zarrify/tiff.md §4.2
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>):
+                // (formats/tiff/spec.md §4.2
+                // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>):
                 // a later page of IFD 0's size and format is a plane the layout cannot map
                 if levels[0].strips {
                     let used: HashSet<usize> = levels.iter().flat_map(|l| l.ifds.iter().copied()).collect();
@@ -1005,8 +1005,8 @@ impl Src<'_> {
                 self.rules.check("pyramid", rules::env([("same", flag(same))]))?;
             }
         }
-        // data type and codecs (spec/zarrify/tiff.md §4.3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>)
+        // data type and codecs (formats/tiff/spec.md §4.3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>)
         let mut env = rules::env([
             ("bits", num(bits as f64)),
             ("sample_format", num(sample_format as f64)),
@@ -1034,8 +1034,8 @@ impl Src<'_> {
         }
         // uncompressed strips joined into larger chunks, then each level's short last chunk padded,
         // but for an image whose planes may lie in several files, of one strip a chunk
-        // (spec/zarrify/tiff.md §7.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>)
+        // (formats/tiff/spec.md §7.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>)
         if plan.is_some() {
             let lv = &levels[0];
             let whole = !lv.strips || lv.h.is_multiple_of(lv.th);
@@ -1044,8 +1044,8 @@ impl Src<'_> {
             self.join_strips(&mut levels, &vals, bits, spp, planar, compression)?;
             shard_strips(&mut levels, bits, spp, planar, compression);
         }
-        // a level in strips whose last strip is short, padded to the chunk (spec/zarrify/tiff.md §4.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): one that
+        // a level in strips whose last strip is short, padded to the chunk (formats/tiff/spec.md §4.5
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): one that
         // cannot be padded has a `rectilinear` grid
         if plan.is_none() {
             let padded = self.pad_strips(&mut levels, &vals, bits, spp, planar, compression)?;
@@ -1053,8 +1053,8 @@ impl Src<'_> {
                 lv.rectilinear = !padded;
             }
         }
-        // pixel size and position (spec/zarrify/tiff.md §4.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>)
+        // pixel size and position (formats/tiff/spec.md §4.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>)
         let unit_of = |u: &str| self.rules.table("units").get(u).and_then(|x| x.as_str()).map(|x| x.to_string());
         let length = |u: &str| self.rules.table("lengths").get(u).and_then(|x| x.as_f64());
         let mut units: BTreeMap<char, String> = BTreeMap::new();
@@ -1202,8 +1202,8 @@ impl Src<'_> {
             "y_resolution": pair(m0, 283),
         });
         // the other files' planes, each of the image's size and format, their tiles or strips in
-        // them (spec/zarrify/tiff.md §7.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>)
+        // them (formats/tiff/spec.md §7.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>)
         if let Some(p) = &plan {
             let dims = (levels[0].w, levels[0].h, !levels[0].strips, levels[0].tw, levels[0].th);
             for (f, (_, sib)) in self.siblings.iter().enumerate() {
@@ -1272,8 +1272,8 @@ impl Src<'_> {
         Ok(facts)
     }
 
-    /// A Micro-Manager stack's planes across its files (spec/zarrify/tiff.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>):
+    /// A Micro-Manager stack's planes across its files (formats/tiff/spec.md §7.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
     /// each index map's entries, of this file and of each other file that has one. The parser
     /// found the files.
     fn mm_stack(&self, m: &Mm) -> Got<MmStack> {
@@ -1313,14 +1313,14 @@ impl Src<'_> {
             [322u16, 323].iter().all(|&t| Self::nint(m, t).is_some_and(|v| v >= 1)) && f.has(324) && f.has(325)
         };
         // focal offsets are read only when a Magnification has more than one image
-        // (spec/zarrify/ndpi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>)
+        // (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
         let mut seen = HashSet::new();
         let repeated = (0..self.chain.len())
             .filter(|&j| positive(j))
             .filter_map(|j| mags[j].get(&65421).and_then(|v| v.first()))
             .any(|m| !seen.insert(m.to_bits()));
-        // the levels (spec/zarrify/ndpi.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>)
+        // the levels (formats/ndpi/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
         let mut tags: Vec<(usize, NVals)> = Vec::new();
         let mut levels: Vec<(usize, f64, u64, u64, u64, bool)> = Vec::new(); // the images: (IFD, magnification, w, h, compression, tiled)
         let mut last_size: Option<(u64, u64)> = None; // of the last new Magnification's first image
@@ -1368,8 +1368,8 @@ impl Src<'_> {
         }
         self.rules.check("images", rules::env([("levels", num(levels.len() as f64))]))?;
         let vals = |k: usize| &tags.iter().find(|t| t.0 == k).unwrap().1;
-        // scale and position (spec/zarrify/ndpi.md §4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>)
+        // scale and position (formats/ndpi/spec.md §4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
         let (k0, _, bw, bh, _, _) = levels[0];
         let m0 = vals(k0);
         let per_unit = self
@@ -1400,8 +1400,8 @@ impl Src<'_> {
         let mut out: Vec<J> = Vec::new();
         let mut grids: Vec<Option<ndpi::Grid>> = Vec::new();
         let mut images: Vec<ndpi::Image> = Vec::new();
-        // the pixel format of level 0's first JPEG XR stream (spec/zarrify/ndpi.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>)
+        // the pixel format of level 0's first JPEG XR stream (formats/ndpi/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)
         let mut format0: Option<[u8; 16]> = None;
         for (li, &(k, mag, w, h, compression, tiled)) in levels.iter().enumerate() {
             let m = vals(k);
@@ -1476,8 +1476,8 @@ impl Src<'_> {
                 )?;
             }
             // a strip without McuStarts whose frame is not the level's size, but has its MCU rows
-            // and columns, is spliced the level's (spec/zarrify/ndpi.md §7
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>); with
+            // and columns, is spliced the level's (formats/ndpi/spec.md §7
+            // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>); with
             // others, the level is not a level
             let mut frame = J::Null;
             if head.is_none() {
@@ -1521,11 +1521,11 @@ impl Src<'_> {
             grids.push(grid);
             images.push(image(cut, true));
         }
-        // the levels and their planes (spec/zarrify/ndpi.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>); with images to
+        // the levels and their planes (formats/ndpi/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>); with images to
         // choose from, the data sources are numbered again by the first use of those kept, and a
         // level's planes get one chunk height (§7
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
         let chosen = ndpi::levels(&images);
         if repeated {
             let mut pieces: Vec<Vec<u8>> = Vec::new();
@@ -1548,7 +1548,7 @@ impl Src<'_> {
         let offsets = chosen.offsets.as_deref().unwrap_or(&[]);
         let stacked = offsets.len() > 1;
         // `z`'s scale and position, when its planes are evenly spaced (§4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
         let step = if stacked { ndpi::even_step(offsets) } else { None };
         if step.is_some() {
             units.insert("z".into(), json!("micrometer"));
@@ -1592,9 +1592,9 @@ impl Src<'_> {
             (true, None) if step.is_some() => json!([0, start_z, 0, 0]),
             _ => J::Null,
         };
-        // the pixels (spec/zarrify/ndpi.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>), and level 0's
-        // acquisition tags (§5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#5-source-metadata>)
+        // the pixels (formats/ndpi/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>), and level 0's
+        // acquisition tags (§5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)
         let (data_type, samples, codec) = match format0.as_ref().and_then(ndpi::pixel_format) {
             Some((t, s)) => (t, s, "imagecodecs_jpegxr"),
             None => ("uint8", 3, "imagecodecs_jpeg"),
@@ -1604,7 +1604,7 @@ impl Src<'_> {
             return Err(Stop::Need(need));
         }
         // what the source metadata keeps of the focal planes (§5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#5-source-metadata>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)
         if let Some(o) = &chosen.offsets {
             own.insert("FocalOffsets".into(), json!(o));
         }
@@ -1688,8 +1688,8 @@ impl Src<'_> {
     }
 
     /// Joins the strips of each uncompressed level into chunks of at most 2^20 bytes and 2^10
-    /// strips, as even as whole strips allow (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>). A level stays one strip a chunk
+    /// strips, as even as whole strips allow (formats/tiff/spec.md §4.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>). A level stays one strip a chunk
     /// when two strips do not fit, or when a strip does not hold exactly its rows' bytes, which
     /// a chunk could not then find by position.
     fn join_strips(&self, levels: &mut [Level], vals: &HashMap<usize, Vals>, bits: u64, spp: u64, planar: u64, compression: u64) -> Got<()> {
@@ -1715,10 +1715,10 @@ impl Src<'_> {
         Ok(())
     }
 
-    /// Pads each level in strips whose last strip is short to the chunk (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>,
-    /// spec/zarrify/qptiff.md §4.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#42-tiles-and-strips>): with
+    /// Pads each level in strips whose last strip is short to the chunk (formats/tiff/spec.md §4.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>,
+    /// formats/qptiff/spec.md §4.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>): with
     /// zeros when uncompressed, or with a literal tail spliced into the strip's LZW stream, which is
     /// read for that (asked for, when it was not yet); a level of another compression cannot be
     /// padded, which the profile's `padding` role decides. Returns whether each level is kept: padded,
@@ -1732,8 +1732,8 @@ impl Src<'_> {
         let row_bytes = |lv: &Level| row_size(lv.w, bits, if contig { spp } else { 1 });
         let bytes = |x: u128| u64::try_from(x).unwrap_or(u64::MAX);
         // the bytes of an LZW strip of `n` bytes the scan reads to find where its output reaches
-        // `target` bytes (spec/zarrify/tiff.md §7.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#71-reading>): at most
+        // `target` bytes (formats/tiff/spec.md §7.1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#71-reading>): at most
         // 3 × target + 64, as a stream that puts a Clear code (12 bits at most) before each
         // literal (9 bits) spends 21 bits on a byte it decodes
         let read = |n: u64, target: u64| n.min(bytes(3 * target as u128 + 64));
@@ -1922,8 +1922,8 @@ impl Src<'_> {
             let lv = self.qlevel(i + 1, g, &vals, &f0, levels.last())?;
             levels.push(lv);
         }
-        // data type and codecs (spec/zarrify/qptiff.md §4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#41-data-types-and-codecs>)
+        // data type and codecs (formats/qptiff/spec.md §4.1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#41-data-types-and-codecs>)
         let mut env = rules::env([
             ("bits", num(bits as f64)),
             ("sample_format", num(sample_format as f64)),
@@ -1995,8 +1995,8 @@ impl Src<'_> {
         }
         let keep = self.pad_strips(&mut levels, &vals, bits, spp, planar, compression)?;
         let levels: Vec<Level> = levels.into_iter().zip(keep).filter(|(_, k)| *k).map(|(l, _)| l).collect();
-        // pixel size (the TIFF convention's resolution tags) and position (spec/zarrify/qptiff.md §4.3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#43-arrays>)
+        // pixel size (the TIFF convention's resolution tags) and position (formats/qptiff/spec.md §4.3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#43-arrays>)
         let per_unit = self
             .rules
             .table("resolution_units")

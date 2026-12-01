@@ -9,19 +9,19 @@ refkv produces this layout as a reference store is the DICOM profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `acf17198-e5a5-48d3-8187-22ec4bb40ea5` ·
-Schema: [schema.json](dicom/schema.json)
+Schema: [schema.json](../../spec/zarrify/dicom/schema.json)
 
-Changes: [changes/dicom/](changes/dicom/), one file per change.
+Changes: [changes/dicom/](../../spec/zarrify/changes/dicom/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -86,12 +86,12 @@ metadata of [§5](#5-source-metadata) as the member `"dicom"`; `refkv_source` ha
 |---|---|---|---|
 | `uuid` | string | required | `"acf17198-e5a5-48d3-8187-22ec4bb40ea5"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-dicom-v<N>/spec/zarrify/dicom/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-dicom-v<N>/spec/zarrify/dicom.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/dicom/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-dicom-v<N>/formats/dicom/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a DICOM source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 The image's array has no attributes.
 
@@ -189,8 +189,8 @@ whether or not its value ends up in the output.
   | integer | `u16` (US) or `u32` (UL) values in the dataset's byte order; its length MUST be a multiple of 2 (4), and the first value is used |
   | 64-bit integers | `u64` values in the dataset's byte order; the length MUST be a multiple of 8, and every value MUST be at most 2^53 − 1 |
   | string | the value's bytes, split at each backslash (byte `5C`) into string values, each with its leading and trailing bytes `20` (space) and `00` removed. The first is used, as bytes (compared byte for byte with the ASCII text given here) |
-  | integer string | the first string value MUST be one or more digits ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), optionally preceded by `+` or `-`, and is read as a decimal integer, which for Number of Frames MUST be from 1 to 2^53 − 1. Otherwise the input is rejected |
-  | decimals | the string values. A value is **valid** if it matches `[+-]?([0-9]+(\.[0-9]*)?\|\.[0-9]+)([eE][+-]?[0-9]+)?` and its binary64 value ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)) is finite. Invalid values never reject the input; they make the attribute unusable where [§4](#4-output) says so |
+  | integer string | the first string value MUST be one or more digits ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), optionally preceded by `+` or `-`, and is read as a decimal integer, which for Number of Frames MUST be from 1 to 2^53 − 1. Otherwise the input is rejected |
+  | decimals | the string values. A value is **valid** if it matches `[+-]?([0-9]+(\.[0-9]*)?\|\.[0-9]+)([eE][+-]?[0-9]+)?` and its binary64 value ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)) is finite. Invalid values never reject the input; they make the attribute unusable where [§4](#4-output) says so |
 
 An **(FG)** attribute is taken from the Pixel Measures item if it is present
 there, else from the top-level dataset. (The choice is made by presence: an
@@ -492,7 +492,7 @@ The translation:
     other is its text, as a value that is no number is
     ([§13](#13-source-metadata-as-json)). A `DS` value that
     matches the pattern of [§2.2](#22-attributes) is a number when it is one exactly: its
-    binary64 value `v` ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic))
+    binary64 value `v` ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic))
     is finite, and the text's decimal value equals that of the shortest
     decimal string that rounds to `v` (which ECMAScript's
     `Number::toString` and Python's `repr` write). Both are compared as
@@ -519,7 +519,7 @@ The translation:
   endian, as its items are read in implicit VR little endian (below). The dictionary is
   [rust/refkv-core/src/formats/dicom/dictionary.json](../../rust/refkv-core/src/formats/dicom/dictionary.json)
   (PS3.6 as pydicom 3.0.2 ships it, written by
-  [generate_dictionary.py](dicom/generate_dictionary.py)); it is normative, and a
+  [generate_dictionary.py](../../spec/zarrify/dicom/generate_dictionary.py)); it is normative, and a
   new edition of it is a new version of this convention. A tag's VR is,
   by the first row that applies:
 
@@ -975,12 +975,12 @@ referenced image sequence and shared functional groups
 
 # Part 2. The profile
 
-The DICOM profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-dicom-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The DICOM profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-dicom-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. DICOM profile
 
-**Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**Signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/dicom/profile.json](../../formats/dicom/profile.json)): bytes 128–131 of `H` are `44 49 43 4D`
 (`DICM`). It is tested first, so a file whose 128-byte preamble holds a TIFF header, as
 dual-personality files and some writers' preambles do, is read by this profile.
@@ -1019,7 +1019,7 @@ defined length: a value that starts at `w` with defined length `n` ends at
 ### 7.2 File
 
 - **Preamble:** the file MUST be at least 132 bytes long and bytes 128–131
-  MUST be `DICM` (which is how [§1.2](../zarrify.md#12-input) selected this profile).
+  MUST be `DICM` (which is how [§1.2](../../spec/zarrify.md#12-input) selected this profile).
 - **File Meta Information** starts at offset 132, in explicit VR little
   endian. It is the run of elements, from there, whose group (the `u16`
   little-endian at the element's start) is `0002`; it ends at the first
@@ -1114,7 +1114,7 @@ padding, so a frame starts on a byte when `f × b` is a multiple of 8. When `b` 
 or `N` is 1, each frame is a chunk, as above. Otherwise the frames are one chunk, the range
 `(0, v, F')` with `F' = ⌈N × b / 8⌉`, and `n ≥ F'` replaces `n ≥ N × F`. This is the rule of the
 safetensors profile's packed tensors
-([safetensors.md §8.3](safetensors.md#83-chunks)): a reader decodes a chunk from its first bit, so
+([safetensors.md §8.3](../safetensors/spec.md#83-chunks)): a reader decodes a chunk from its first bit, so
 a chunk starts on a byte.
 
 **Encapsulated.** The Pixel Data length MUST be undefined. Its value is a
@@ -1160,7 +1160,7 @@ headers.
 
 **JPEG color.** For `jpeg` with `S` = 3, the frame's stream is made
 explicit about its color transform, as the TIFF profile does for JPEG tiles
-([tiff.md §7.3](tiff.md#73-chunks)): its ranges become `[P, (0, o + 2, m − 2), ...the rest]`, where
+([tiff.md §7.3](../tiff/spec.md#73-chunks)): its ranges become `[P, (0, o + 2, m − 2), ...the rest]`, where
 `(0, o, m)` is its first range, `m` MUST be more than 2 and the range's
 first 2 bytes MUST be `FF D8`, the SOI marker (they are dropped, and `P`
 starts with its own), and `P` is the literal range
@@ -1170,7 +1170,7 @@ APP14 marker with transform `T` = 0 for `RGB` and 1 for `YBR_FULL` and
 [§11](#11-arrays)'s conventions.)
 
 Every range MUST lie within the file, and every chunk's reference payload
-MUST be at most 65519 bytes ([§1.2](../zarrify.md#12-input)); otherwise the input is rejected.
+MUST be at most 65519 bytes ([§1.2](../../spec/zarrify.md#12-input)); otherwise the input is rejected.
 
 **Lossless JPEG.** For `ljpeg`, each frame's stream (its ranges, in order) is
 read from its start up to its first SOS marker, by ISO/IEC 10918-1's
@@ -1296,7 +1296,7 @@ These are deliberate, and follow from the rules above.
   only the omero window uses the VOI attributes. A palette's tables are their own array.
 
 A file whose preamble holds a TIFF header, as dual-personality files and
-some toolkits write it, is still read by this profile: [§1.2](../zarrify.md#12-input) tests for `DICM`
+some toolkits write it, is still read by this profile: [§1.2](../../spec/zarrify.md#12-input) tests for `DICM`
 first.
 
 ### 7.8 The description
@@ -1304,8 +1304,8 @@ first.
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file: what it found of its image, in DICOM's own
 terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[dicom/description.json](dicom/description.json). It holds none of an output's decisions: the axes,
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[dicom/description.json](../../spec/zarrify/dicom/description.json). It holds none of an output's decisions: the axes,
 shape, chunks and data type ([§3](#3-the-image), [§4](#4-output)), the frames' axis, the scales and
 units, the omero window, a whole-slide image's arrangement and the root's source metadata
 ([§5](#5-source-metadata)) are the projection's.
@@ -1322,7 +1322,7 @@ It is a JSON object with these members:
 | `pixel_data` | the top-level Pixel Data: `vr` (null in implicit VR), `offset` and `length`, its value's (4294967295 when undefined), `end`, where it ends, `encapsulated`, and its `structure` (below) |
 | `dicom_json` | the file in the DICOM JSON Model (PS3.18 §F.2), as [§5.1](#51-the-root) translates it: `preamble`, the preamble in base64 where it is not all zeros, else null; and `meta` and `dataset`, the File Meta Information's and the dataset's attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in `BulkDataURI`, as the root does ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**) |
 | `trailing` | the bytes after the last element that parses ([§5.1](#51-the-root)): `offset` and `bytes`; null for none |
-| `elements` | the ids of its IR elements ([design/source-models/dicom.md](../../design/source-models/dicom.md#elements)) that key its stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)): `pixel_data`, the top-level Pixel Data's; `palette_tables`, the red, green and blue tables' (empty without a palette); and `nested`, each element that keys the Pixel Data of its items, with `count`, how many |
+| `elements` | the ids of its IR elements ([design/source-models/dicom.md](../../design/source-models/dicom.md#elements)) that key its stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)): `pixel_data`, the top-level Pixel Data's; `palette_tables`, the red, green and blue tables' (empty without a palette); and `nested`, each element that keys the Pixel Data of its items, with `count`, how many |
 
 `attributes` has one member per attribute, named by its keyword in snake case: `sop_class_uid`,
 `dimension_organization_type` and `photometric_interpretation` as text; `samples_per_pixel`,
@@ -1357,7 +1357,7 @@ output: the elements of the frames that its IR names
 
 ## 9. The store form
 
-The store form zarrifies a store input ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) of
+The store form zarrifies a store input ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) of
 DICOM files, such as a series's prefix in `idc-open-data`. The store chooses it when its root has
 none of the other store profiles' keys and some key ends in `.dcm` ("Choosing the profile"). It
 is in the Python binding alone, whose `refkv.compose` does the joining: the Rust core reads one file
@@ -1417,7 +1417,7 @@ so every object of the store is referenced whole, by an instance's `refkv_source
 `refkv_source/objects/<k>`, or named in `empty`. A series whose path, its UID, has a segment
 `refkv_source` (which no valid UID has) rejects the store (`the series '<uid>' would put a node at a
 refkv_source path, which is where the store's other objects go`). A store of more than 2^24 objects is rejected,
-as every store is ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)).
+as every store is ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)).
 
 <a id="type-dicomstore"></a>**`DicomStore`**, the root's `S`:
 
@@ -1461,7 +1461,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's DICOM profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in the
 file form, none ([§1](#1-declaration)); in the store form, the nodes
@@ -1508,11 +1508,11 @@ by [§13](#13-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the file for a file's root (the file form's, and the store form's at `instances/<j>`), and of the store, ending in `/`, for the store form's root and series groups |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file's root, the file form's ([spec/zarrify.md §1.2](../zarrify.md#12-input)) and the store form's at `instances/<j>`, and absent for the store form's root and series groups, which name the store ([§14](#14-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file's root, the file form's ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)) and the store form's at `instances/<j>`, and absent for the store form's root and series groups, which name the store ([§14](#14-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1740,7 +1740,7 @@ This convention gives a channel one member of its own after these, `inverted`
 - **Names.** A field's member is named as DICOM's own specification names the field, and members
   appear in the order the section lists them. A field the source does not have is absent (not
   `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -1764,7 +1764,7 @@ This convention gives a channel one member of its own after these, `inverted`
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -1787,7 +1787,7 @@ The hierarchy references the bytes it was made from, under `refkv_source`, and r
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by DICOM's own
 specification. Which entries hold them depends on the input
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)):
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.4](../../spec/zarrify.md#14-store-inputs)):
 
 - **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the
   whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`, `Z`.
@@ -1798,7 +1798,7 @@ specification. Which entries hold them depends on the input
   `refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single range is the
   whole object. The keys of the objects of size 0 are the member `empty` of `refkv_source`'s source
   metadata ([§10](#10-attributes)), and the keys the listing ignores and records
-  ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in ascending
+  ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) its member `ignored`, each in ascending
   order of their UTF-8 bytes, and each present only when it is not empty. So every object of the
   store is referenced whole, in one range, by an entry, or named in `empty`, and the listing is
   recovered from the hierarchy.
@@ -1823,14 +1823,14 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name, an object of a store replaced. The source table pins each of
-these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
+these references' sources ([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size,
 and its strong ETag when every response gave the same one ([spec/zarrify.md
-§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
-§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+§1.2](../../spec/zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
 or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
 size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

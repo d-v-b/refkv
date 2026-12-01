@@ -1,5 +1,5 @@
-//! A sans-IO parser of NumPy files into the IR (spec/zarrify/npy.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#8-numpy-profile>, and the
+//! A sans-IO parser of NumPy files into the IR (formats/npy/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#8-numpy-profile>, and the
 //! source model of design/source-models/npy.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>):
 //! a `.npy` file, one NPY array, or a `.npz` archive, a ZIP file of them.
 //!
@@ -41,8 +41,8 @@ const WINDOW: u64 = 4096;
 /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>).
 const DATA_FORM: &str = r#"{"recipe":[["src",0,null]]}"#;
 
-/// Whether a file's first bytes are a `.npy` file's (spec/zarrify/npy.md §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#81-signature>).
+/// Whether a file's first bytes are a `.npy` file's (formats/npy/spec.md §8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#81-signature>).
 fn is_npy(head: &[u8]) -> bool {
     head.len() >= 6 && &head[..6] == MAGIC
 }
@@ -89,8 +89,8 @@ enum Read {
 }
 
 /// Reads the NPY array a deflated member `e` holds from the start of its stream, inflating its
-/// compressed bytes fed from `e.ds` (spec/zarrify/npy.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#83-the-archive>): the array,
+/// compressed bytes fed from `e.ds` (formats/npy/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>): the array,
 /// its offsets those of the inflated stream, whose data must end it; or the compressed bytes it
 /// needs next. A stream that ends or breaks before its header does, or whose header ends past
 /// `max_inflated_header`, is the reason `header`.
@@ -196,8 +196,8 @@ fn read(rules: &Rules, fed: &Fed, base: u64, limit: u64, strict: bool) -> crate:
 }
 
 impl Array {
-    /// Its NPY header as source metadata (spec/zarrify/npy.md §5.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#51-the-root>), once its
+    /// Its NPY header as source metadata (formats/npy/spec.md §5.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#51-the-root>), once its
     /// header is read.
     fn header_json(&self) -> Option<J> {
         let h = self.header.as_ref()?;
@@ -256,8 +256,8 @@ impl Array {
     }
 
     /// What the description says of it as an array the profile presents at `path`
-    /// (spec/zarrify/npy.md §4.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#43-the-arrays>): its header's
+    /// (formats/npy/spec.md §4.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#43-the-arrays>): its header's
     /// text, which declares its type, order and shape, and `stored`, the key of its stored
     /// array's description (its `header` element), which gives its shape and its data. A deflated
     /// member's `header` and data are elements of what its stream inflates to; its `deflate` is
@@ -341,7 +341,7 @@ fn described(reached: &[Reached]) -> crate::error::Res<(Vec<StoredArray>, Vec<Ch
 }
 
 /// A member of a `.npz` archive: its entry, its array's path when presented, else its reason
-/// (spec/zarrify/npy.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#42-an-npz-archive>).
+/// (formats/npy/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>).
 struct Member {
     path: Option<String>,
     reason: Option<&'static str>,
@@ -528,8 +528,8 @@ impl Npy {
         Ok(if self.end.cd_size > 0 { vec![(self.end.cd_offset, self.end.cd_size)] } else { Vec::new() })
     }
 
-    /// The members' checks and paths (spec/zarrify/npy.md §8.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#83-the-archive>), and the
+    /// The members' checks and paths (formats/npy/spec.md §8.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>), and the
     /// reads of their local headers, with a window for a member whose header is to be read.
     fn members(&mut self) -> crate::error::Res<Vec<(u64, u64)>> {
         let cd_offset = self.end.cd_offset;
@@ -652,7 +652,7 @@ impl Npy {
 
 crate::parser!(Npy);
 
-/// The NumPy profile's file run (spec/zarrify/npy.md).
+/// The NumPy profile's file run (formats/npy/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

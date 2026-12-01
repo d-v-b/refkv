@@ -1,7 +1,7 @@
 """The NDPI profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of an image's storage, read off the image's description by the profile's rules
-(spec/zarrify/ndpi.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>),
+(formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>),
 is what the profile wrote.
 
 A plane's description is found by its chunks' bytes: the one whose chunk map's rows hold the first
@@ -130,7 +130,7 @@ def unit_chunks(d: Described, k: int, chunk: tuple[int, int], name: str, seen: C
         parts: list[Piece] = [(offset, length)]
         if name == "jpeg":
             # a frame of another size than the image's is given the image's
-            # (spec/zarrify/ndpi.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>)
+            # (formats/ndpi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
             strip = d.objects[None][offset:offset + length]
             height = frame_at(strip)
             if struct.unpack_from(">HH", strip, height) != a.shape[:2]:

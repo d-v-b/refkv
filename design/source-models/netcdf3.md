@@ -8,7 +8,7 @@ convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
 |---|---|---|
 | `header` | value, `bytes[n]` | the header, from byte 0 to the end of its variable list |
 | `variables/<k>` | data | the values of the fixed-size variable at position `k` of the header, its form `{"recipe": [["src", 0, null]]}` |
-| `records` | data | the records, from the first record variable's `begin` to the end of the last record or the file's end, whichever is first, when the file has a record variable and a record ([netcdf3 §7.3](../../spec/zarrify/netcdf3.md#73-records)) |
+| `records` | data | the records, from the first record variable's `begin` to the end of the last record or the file's end, whichever is first, when the file has a record variable and a record ([netcdf3 §7.3](../../formats/netcdf3/spec.md#73-records)) |
 | `gaps/<offset>` | gap | bytes no element claims: the padding after the header and between variables |
 
 The IR's leaves rebuild the file.

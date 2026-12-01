@@ -11,7 +11,7 @@ profile read: the `.vsi` file, at its key, and each stack's tile file, at its ke
 directories `_<name>_` and `stack<N>`. Every object is **described in place**: its leaves partition
 it, and its bytes stay in the file. The elements are determined by the files. A tile file the
 profile did not probe (a `frame_t_0.ets` beside a `frame_t.ets`,
-[vsi §9.2](../../spec/zarrify/vsi.md#92-the-tile-files)) is not an object.
+[vsi §9.2](../../formats/vsi/spec.md#92-the-tile-files)) is not an object.
 
 ## Elements
 
@@ -36,7 +36,7 @@ In the `.vsi` file:
 
 A strip's form is `{"geometry": {"shape": [rows, cols], "samples": S, "bits": b}, "codec": {"compression": C}, "recipe": R}`,
 `R` `[["src", 0, null]]`, or, for a JPEG strip of over 2 bytes with a
-prefix ([vsi §4.3](../../spec/zarrify/vsi.md#43-the-macro-image)), `[["src", 0, 2], ["shared", x], ["src", 2, null]]`,
+prefix ([vsi §4.3](../../formats/vsi/spec.md#43-the-macro-image)), `[["src", 0, 2], ["shared", x], ["src", 2, null]]`,
 `x` the prefix as a shared data source.
 
 In a tile file:

@@ -23,9 +23,9 @@ A parser reads them all.
 
 ## The store IR
 
-The store form's IR ([spec/zarrify/safetensors.md §9](../../spec/zarrify/safetensors.md#9-the-store-form))
+The store form's IR ([formats/safetensors/spec.md §9](../../formats/safetensors/spec.md#9-the-store-form))
 is a store IR ([design/IR.md §4](../IR.md#4-store-irs)), which lists every object. A shard whose
-header passes [spec/zarrify/safetensors.md §8.2](../../spec/zarrify/safetensors.md#82-checks)'s
+header passes [formats/safetensors/spec.md §8.2](../../formats/safetensors/spec.md#82-checks)'s
 checks is **described in place**, whether or not it is presented: its elements are the file
 form's ([the file IR](#the-file-ir)), at its offsets, and its bytes stay at its URL. Which objects
 the IR describes does not depend on the hierarchy. An index or configuration that is a JSON

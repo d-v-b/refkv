@@ -1,6 +1,6 @@
 """Writes synthetic Olympus VSI slides to fixtures/vsi/, covering the rules of the VSI profile
-(spec/zarrify/vsi.md §9
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#9-vsi-profile>) and its
+(formats/vsi/spec.md §9
+<https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#9-vsi-profile>) and its
 convention: each `<name>.vsi` (a little-endian TIFF whose byte 8 starts the metadata tree, with
 the macro image and the thumbnails as IFDs inside the tree's regions) and its sidecar directory
 `_<name>_/stack<N>/frame_t.ets` (or `frame_t_0.ets`), the tile files: a 64-byte SIS header, a
@@ -8,7 +8,7 @@ the macro image and the thumbnails as IFDs inside the tree's regions) and its si
 
 The layout is the one read from Olympus's files (Image_V4.1_BF.vsi and the Zenodo
 metadataTest_01.vsi of the public samples): the tree's containers and fields are laid out as
-§2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#21-containers-and-fields>
+§2.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#21-containers-and-fields>
 describes them (a field with a second tag counts its data from the container's start plus 20),
 and the tags are those Bio-Formats' CellSensReader reads, so that Bio-Formats opens the
 accepting fixtures too (python/tests/ir/test_vsi.py checks them against it when a JVM is at
@@ -31,8 +31,8 @@ pixel type the tables name), `vsi_no_stacks` (the macro image alone), `vsi_metad
 an unknown stack type, a blob field with a second tag, an empty container, text that is not
 ASCII, both tile file names present).
 
-Fixtures that leave an IFD image out (`vsi_left_out_*`, spec/zarrify/vsi.md §4.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#44-ifd-images-that-are-not-presented>),
+Fixtures that leave an IFD image out (`vsi_left_out_*`, formats/vsi/spec.md §4.4
+<https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>),
 each a slide whose pyramid is presented and whose macro image or stack IFD breaks one rule.
 
 Rejecting fixtures (`vsi_reject_*`), each the smallest input that breaks one rule.
@@ -141,7 +141,7 @@ def f64s(*v) -> bytes:
 
 
 class Builder:
-    """Lays a container out at an absolute offset, as the real files do (§2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#21-containers-and-fields>)."""
+    """Lays a container out at an absolute offset, as the real files do (§2.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#21-containers-and-fields>)."""
 
     def __init__(self):
         self.ifds: list[tuple[int, int]] = []  # (chain index, absolute offset) of each IFD written
@@ -762,7 +762,7 @@ def accepting() -> None:
         Stack(10002, "20x lossless 16-bit", width=70, height=50, dtype="uint16", compression=LJPEG, tile=(32, 32),
               levels=1, scale=(0.345, 0.345), display=None, predictor=6, seed=41),
     ], macro=macro_image(seed=42)).write()
-    # PNG tiles (spec/zarrify/vsi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#3-the-tile-files>):
+    # PNG tiles (formats/vsi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#3-the-tile-files>):
     # an RGB pyramid, uint16 gray, and RGBA
     Slide("vsi_png", [
         Stack(10000, "Overview", width=150, height=100, samples=3, compression=PNG, tile=(64, 64), levels=2,
@@ -811,8 +811,8 @@ def accepting() -> None:
 
 
 def left_out() -> None:
-    """IFD images the layout cannot present (spec/zarrify/vsi.md §4.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#44-ifd-images-that-are-not-presented>):
+    """IFD images the layout cannot present (formats/vsi/spec.md §4.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>):
     each is left out and recorded, and the slide's pyramid is presented."""
     def pyramid() -> Stack:
         return Stack(10002, "s", width=24, height=16, tile=(8, 8), levels=2, seed=30)

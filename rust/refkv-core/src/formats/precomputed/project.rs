@@ -1,8 +1,8 @@
-//! The precomputed projection (spec/zarrify/precomputed.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#2-the-info-document>–§8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#8-other-objects>) from a
+//! The precomputed projection (formats/precomputed/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#2-the-info-document>–§8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#8-other-objects>) from a
 //! valid store IR and the parser's description of the store (§11.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#114-the-description>):
+//! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#114-the-description>):
 //! `info` as parsed, and the listing's keys. Each scale
 //! the parser's rules present becomes an array with the codec `refkv.precomputed`, and each of
 //! its chunk objects (or shards, the box of chunks each holds being known from its name) a
@@ -20,8 +20,8 @@ use serde_json::{json, Value as J};
 use std::collections::{BTreeSet, HashMap};
 
 const PROFILE: &str = "precomputed";
-/// The coding suffixes of a chunk object's name (spec/zarrify/precomputed.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#32-chunk-objects>).
+/// The coding suffixes of a chunk object's name (formats/precomputed/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#32-chunk-objects>).
 const SUFFIXES: [&str; 3] = [".gz", ".br", ".zstd"];
 
 /// One bound of a chunk's name, a decimal without leading zeros or `-0`.
@@ -90,8 +90,8 @@ fn box_of_name(name: &str, s: &Scale) -> Option<[u64; 3]> {
     (0..3).all(|a| b[a].checked_mul(sh.box_shape[a]).is_some_and(|o| o < grid[a])).then_some(b)
 }
 
-/// A presented scale's array document (spec/zarrify/precomputed.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#3-scales>).
+/// A presented scale's array document (formats/precomputed/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#3-scales>).
 fn array_doc(s: &Scale, data_type: &str, channels: u64, own: Jv) -> Jv {
     let ints = |v: &[u64]| Jv::Arr(v.iter().map(|&x| Jv::integer(x as i64)).collect());
     let [sx, sy, sz] = s.size;
@@ -136,8 +136,8 @@ fn array_doc(s: &Scale, data_type: &str, channels: u64, own: Jv) -> Jv {
     ])
 }
 
-/// The OME-NGFF object of the presented scales, full resolution first (spec/zarrify/precomputed.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#5-the-image>).
+/// The OME-NGFF object of the presented scales, full resolution first (formats/precomputed/spec.md
+/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#5-the-image>).
 /// A voxel `i` covers `[i, i + 1) × resolution`, and OME-NGFF places its center.
 fn ome(scales: &[Scale], data_type: &str, channels: u64, image: bool) -> J {
     let c = channels > 1;

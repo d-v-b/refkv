@@ -1,4 +1,4 @@
-// The CZI source metadata node (spec/zarrify/czi.md §5).
+// The CZI source metadata node (formats/czi/spec.md §5).
 
 import {
   base64, blobChunks, type ByteReader, declare, familyPlans, gridChunks, jsonText, type Part, type Plan, stringifyJson,
@@ -9,7 +9,7 @@ import {
   type Subblocks,
 } from "./segments.ts";
 
-const MAX_COPIED = 2 ** 16; // the chunk limit of copied columns (spec/zarrify/czi.md §5.3)
+const MAX_COPIED = 2 ** 16; // the chunk limit of copied columns (formats/czi/spec.md §5.3)
 const MAX_NODE = 2 ** 16; // vzip_source's S, past which the attachment list is an array (§5.6)
 const MAX_EVENTS = 2 ** 20; // an event list is decoded up to this many events
 const MAX_EVENT_BYTES = 2 ** 26; // and this many bytes
@@ -59,7 +59,7 @@ function copiedBytes(path: string, data: Uint8Array): Plan {
   return { path, dataType: "uint8", shape: [data.length], chunkShape: [size], dims: ["byte"], chunks };
 }
 
-/** The directory's columns (spec/zarrify/czi.md §5.3). */
+/** The directory's columns (formats/czi/spec.md §5.3). */
 export async function directoryPlans(d: Directory): Promise<Plan[]> {
   const n = d.count;
   if (n === 0) return [];
@@ -83,7 +83,7 @@ export async function directoryPlans(d: Directory): Promise<Plan[]> {
   return plans;
 }
 
-/** The subblock families (spec/zarrify/czi.md §5.4); `trailing` lists [i, offset, length]. */
+/** The subblock families (formats/czi/spec.md §5.4); `trailing` lists [i, offset, length]. */
 export async function subblockPlans(
   read: ByteReader, d: Directory, s: Subblocks, unplaced: number[], trailing: [number, number, number][],
 ): Promise<Plan[]> {
@@ -136,7 +136,7 @@ const own = (s: Record<string, unknown>) => declare({}, "czi", undefined, s);
 /** A group of the source metadata node with source metadata: [path, attributes]. */
 export type GroupPlan = [string, Record<string, unknown>];
 
-/** The attachment list and the attachments' arrays (spec/zarrify/czi.md §5.6). */
+/** The attachment list and the attachments' arrays (formats/czi/spec.md §5.6). */
 export async function attachmentPlans(
   read: ByteReader, atts: Attachment[],
 ): Promise<[unknown[], Plan[], GroupPlan[]]> {
@@ -197,7 +197,7 @@ export function nodeMetadata(listed: unknown[]): [Record<string, unknown>, Plan[
   return [{ attachments: INDEX_PATH }, [copiedBytes(INDEX_PATH, text)]];
 }
 
-/** The segments nothing references (spec/zarrify/czi.md §5.7). */
+/** The segments nothing references (formats/czi/spec.md §5.7). */
 export async function segmentPlans(read: ByteReader, segments: Segment[]): Promise<Plan[]> {
   if (segments.length === 0) return [];
   const count = segments.length;

@@ -1,5 +1,5 @@
 """Writes synthetic NRRD inputs to fixtures/nrrd/, covering the rules of the NRRD profile
-(spec/zarrify/nrrd.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#8-nrrd-profile>):
+(formats/nrrd/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>):
 raw data in both byte orders and of every type, the type names' alternate forms, byte skip
 (and -1) and line skip, gzip, detached headers (`.nhdr`) with their data file beside them or in a
 directory below, orientation (axis-aligned, oblique), kinds (color, a list axis, time), key/value

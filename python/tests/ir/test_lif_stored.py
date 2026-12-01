@@ -64,8 +64,8 @@ FILES = sorted(p for p in paths.of("lif").fixtures.iterdir()
                if p.is_file() and "reject" not in p.name and p.suffix in (".lif", ".lof", ".lifext", *DOCUMENTS))
 DIMENSIONS = "Image/ImageDescription/Dimensions/DimensionDescription"
 CHANNELS = "Image/ImageDescription/Channels/ChannelDescription"
-# DimIDs (spec/zarrify/lif.md §2.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#24-dimensions-and-channels>): X, Y,
+# DimIDs (formats/lif/spec.md §2.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#24-dimensions-and-channels>): X, Y,
 # Z, T and a mosaic's tiles
 X, Y, Z, T, M = 1, 2, 3, 4, 10
 # what liffile raises of an image it does not read
@@ -168,8 +168,8 @@ def read(im: liffile.LifImage, start: int = 0) -> Read:
 def laid_out(r: Read, held: bytes) -> tuple[np.ndarray, np.ndarray]:
     """Where the increments put each sample in the file whose bytes are `held`, and the samples
     there: the sample of channel c at the index i of each dimension lies `o_c + Σ i × s` bytes
-    into the image's bytes (spec/zarrify/lif.md §3.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#32-channels>). The axes are the
+    into the image's bytes (formats/lif/spec.md §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#32-channels>). The axes are the
     source's list: the dimensions in the XML's order, then the channels where there are several."""
     at = np.array(r.block[0] + r.start, dtype=np.int64)
     for n, s in r.listed:

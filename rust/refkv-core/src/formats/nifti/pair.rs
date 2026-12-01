@@ -1,5 +1,5 @@
-//! A NIfTI header-and-image pair, a `.hdr` file and the `.img` file beside it (spec/zarrify/nifti.md §7.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>), which a
+//! A NIfTI header-and-image pair, a `.hdr` file and the `.img` file beside it (formats/nifti/spec.md §7.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), which a
 //! file run finds by its magic and starts over as a store run (`Step::Beside`).
 //!
 //! Rounds: the header file's first 552 bytes; the rest of it, when it has more, as the mirror holds it; the probe
@@ -124,9 +124,9 @@ impl NiftiPair {
         Ok(())
     }
 
-    /// The IR (spec/zarrify/nifti.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>), and the
-    /// pair's description (§7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>);
+    /// The IR (formats/nifti/spec.md §7.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), and the
+    /// pair's description (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>);
     /// the edge chunks the run read go to the projection through `StoreParser::copied`.
     fn emit(&mut self) -> Res<J> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
@@ -245,8 +245,8 @@ impl StoreParser for NiftiPair {
         Ok(Some(e))
     }
 
-    /// The edge chunks the projection copies (spec/zarrify/nifti.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>),
+    /// The edge chunks the projection copies (formats/nifti/spec.md §7.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>),
     /// each by its (offset, length) in the image file.
     fn copied(&mut self) -> crate::project::Copied {
         std::mem::take(&mut self.copied).into_iter().map(|(o, n, b)| ((o, n), b)).collect()

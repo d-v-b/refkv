@@ -1,5 +1,5 @@
-//! A CZI image across numbered files (spec/zarrify/czi.md §7.9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>): the store run
+//! A CZI image across numbered files (formats/czi/spec.md §7.9
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>): the store run
 //! of the `czi` format, which a file run starts over as when its file has siblings
 //! (spec/zarrify.md §1.9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>). Each

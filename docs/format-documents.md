@@ -1,6 +1,6 @@
 # Format documents
 
-Each format's specification, `spec/zarrify/<p>.md`, follows the grammar of this page, which held
+Each format's specification, `formats/<p>/spec.md`, follows the grammar of this page, which held
 the shared rules of every document before `spec/conventions.md` was factored into the documents
 (d-v-b/refkv#459, step 2d). A document states every rule its format's output follows, and nothing
 it does not follow, so that it reads alone: a tagged version of it is read on GitHub as raw
@@ -128,7 +128,7 @@ with the columns `element`, `type` and `value`, one row per position.
 
 **Binary layouts.** Bytes whose structure a type gives (a chunk's header, a record of the
 source) are a table with the columns `part`, `encoding` and `value`, its rows in the order of
-the bytes, as a coded stream's `StreamChunk` ([mp3.md](../spec/zarrify/mp3.md)).
+the bytes, as a coded stream's `StreamChunk` ([mp3.md](../formats/mp3/spec.md)).
 
 **Placeholders and other lists.** A table of placeholders has the columns `placeholder` and
 `value`. A list whose items share the same parts (a code's meanings, the members of an

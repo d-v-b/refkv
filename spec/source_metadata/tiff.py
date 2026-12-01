@@ -1,4 +1,4 @@
-"""The TIFF convention's source metadata (spec/zarrify/tiff.md), for
+"""The TIFF convention's source metadata (formats/tiff/spec.md), for
 spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [

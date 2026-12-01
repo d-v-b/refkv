@@ -11,8 +11,8 @@ __all__ = ["npy_array_type"]
 
 
 def npy_array_type(header: str) -> dict[str, Any]:
-    """What an NPY header declares of its array, as the NumPy profile reads it (spec/zarrify/npy.md
-    §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>), `header` the
+    """What an NPY header declares of its array, as the NumPy profile reads it (formats/npy/spec.md
+    §3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>), `header` the
     header's text (a `refkv.build.Parsed`'s description gives each presented array's):
 
     - `data_type` and `fill_value`: the Zarr v3 data type its `descr` is presented as, and that

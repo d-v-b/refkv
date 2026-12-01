@@ -85,7 +85,7 @@ fn store_formats(all: &[Entry]) -> String {
          #[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum StoreFormat {\n",
     );
     for (e, _) in &runs {
-        writeln!(text, "    /// The {} profile's store run (spec/zarrify/{}.md).\n    {},", e.title, e.name, e.variant()).unwrap();
+        writeln!(text, "    /// The {} profile's store run (formats/{}/spec.md).\n    {},", e.title, e.name, e.variant()).unwrap();
     }
     text.push_str("}\n\nimpl StoreFormat {\n    pub fn from_name(s: &str) -> Option<StoreFormat> {\n        match s {\n");
     for (e, _) in &runs {
@@ -176,8 +176,8 @@ fn entries(formats: &Path) -> Vec<Entry> {
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // the registry (formats/, which holds only it, until each format's other files move there in
-    // #459's step 8), and the modules a profile adds or removes
+    // the registry (formats/<p>/profile.json, beside the other files of each format that #459's
+    // step 8 has moved there), and the modules a profile adds or removes
     let formats = root.join("../../formats");
     println!("cargo::rerun-if-changed={}", formats.display());
     println!("cargo::rerun-if-changed=src");
@@ -206,7 +206,7 @@ fn main() {
          #[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum Format {\n",
     );
     for e in &files {
-        writeln!(formats, "    /// The {} profile (spec/zarrify/{}.md).\n    {},", e.title, e.name, e.variant()).unwrap();
+        writeln!(formats, "    /// The {} profile (formats/{}/spec.md).\n    {},", e.title, e.name, e.variant()).unwrap();
     }
     formats.push_str("}\n\nimpl Format {\n    /// Every file profile's format, by name.\n    pub const ALL: &'static [Format] = &[");
     formats.push_str(&files.iter().map(|e| format!("Format::{}", e.variant())).collect::<Vec<_>>().join(", "));

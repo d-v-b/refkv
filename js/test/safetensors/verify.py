@@ -5,10 +5,10 @@ js/conformance/zarrify.ts (the browser code, run under Node). Every presented te
 through the reference reader and zarr-python (with refkv's ml_dtypes data types and `packbits`
 codec) and must equal the library's reading (`safetensors.deserialize`), in its shape, data type
 and bits (a packed type's elements unpacked here by shifts and masks,
-spec/zarrify/safetensors.md §3.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#32-packed-data-types>), and
+formats/safetensors/spec.md §3.2
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#32-packed-data-types>), and
 the root's source metadata must list every tensor the library reads (§5.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#51-the-root>). The archive must
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#51-the-root>). The archive must
 reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `*_reject_*` files must be rejected.
@@ -35,8 +35,8 @@ from refkv._narrow import at, mapping, ndarray, sequence, string
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
-# a dtype's NumPy type and bits (spec/zarrify/safetensors.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>)
+# a dtype's NumPy type and bits (formats/safetensors/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>)
 TYPES = {
     "BOOL": (np.bool_, 8), "U8": (np.uint8, 8), "I8": (np.int8, 8), "U16": (np.uint16, 16), "I16": (np.int16, 16),
     "U32": (np.uint32, 32), "I32": (np.int32, 32), "U64": (np.uint64, 64), "I64": (np.int64, 64),

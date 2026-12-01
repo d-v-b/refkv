@@ -7,19 +7,19 @@ every refkv convention may follow that this one follows are stated for it in
 accepts, is the NIfTI profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `06e5809d-4d54-4b72-afd0-6bf61a7b4c85` ·
-Schema: [schema.json](nifti/schema.json)
+Schema: [schema.json](../../spec/zarrify/nifti/schema.json)
 
-Changes: [changes/nifti/](changes/nifti/), one file per change.
+Changes: [changes/nifti/](../../spec/zarrify/changes/nifti/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -78,12 +78,12 @@ it has source metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 |---|---|---|---|
 | `uuid` | string | required | `"06e5809d-4d54-4b72-afd0-6bf61a7b4c85"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nifti-v<N>/spec/zarrify/nifti/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nifti-v<N>/spec/zarrify/nifti.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nifti/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nifti-v<N>/formats/nifti/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NIfTI source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 The array has no attributes.
 
@@ -478,22 +478,22 @@ bytes.
 
 # Part 2. The profile
 
-The NIfTI profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-nifti-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The NIfTI profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-nifti-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. NIfTI profile
 
 ### 7.1 Header
 
 The input is a NIfTI-1 or NIfTI-2 single file (`.nii`), which its **signature**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/nifti/profile.json](../../formats/nifti/profile.json)) chose: bytes 0–3 of `H` are the 32-bit integer 348 in either byte order
 and bytes 344–347 are `6E 2B 31 00` (`n+1`), NIfTI-1; or bytes 0–3 are the 32-bit integer 540
 in either byte order and bytes 4–11 are `6E 2B 32 00 0D 0A 1A 0A` (`n+2`), NIfTI-2. Its header is the first `L` bytes of the file
 ([the convention §2](#2-the-header)); a file
 shorter than `L` bytes is rejected. The file is **little-endian** if bytes
 0–3, read as a little-endian 32-bit integer, are `L`, and **big-endian**
-otherwise ([§1.2](../zarrify.md#12-input) has checked that one of the two holds). Every field is read
+otherwise ([§1.2](../../spec/zarrify.md#12-input) has checked that one of the two holds). Every field is read
 in that byte order, at the offset and with the type that [the convention §2](#2-the-header)
 gives it.
 
@@ -522,7 +522,7 @@ Every check applies whatever the other fields hold. No other field is
 checked: the values the layout uses ([the convention §4](#4-the-image)) only change the
 output as the convention says, and never reject the input. (A display
 window whose scaling overflows binary64 is left out, by the convention
-[§4.4](#44-channels), rather than rejected by [§1.3](../zarrify.md#13-arithmetic); no other number the layout computes can
+[§4.4](#44-channels), rather than rejected by [§1.3](../../spec/zarrify.md#13-arithmetic); no other number the layout computes can
 overflow.)
 
 **Extensions.** The 4 extender bytes at offset `L` and, when the first of them is not 0, the
@@ -552,7 +552,7 @@ references a chunk of contiguous values (with the chunk limit 2^17 bytes):
 one range of source 0, the chunk's bytes in the file, followed for an edge
 chunk by its zero padding. Where [§13](#13-source-values-as-arrays) makes that padding a literal
 range, it is instead the range `(1, 0, p)` of the output's **zero data
-source** ([§1.2](../zarrify.md#12-input)), `p` the padding's bytes: the
+source** ([§1.2](../../spec/zarrify.md#12-input)), `p` the padding's bytes: the
 source holds as many zero bytes as the most padding any reference of the
 output holds. Where [§13](#13-source-values-as-arrays) copies the chunk (when its reference, with
 the padding as a literal range, would not fit in a payload), the chunk is
@@ -602,12 +602,12 @@ summary, with these members:
 ### 7.4 Gzipped files
 
 A file gzipped whole is one gzip member (RFC 1952) that holds a NIfTI file, as `gzip` and dcm2niix
-write `.nii.gz`. This profile reads it ([spec/zarrify.md §1.2](../zarrify.md#12-input),
+write `.nii.gz`. This profile reads it ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input),
 **Choosing the profile**: the signature of [§7.1](#71-header) holds of what the file's first bytes
 inflate to). **`S`** is the stream, those bytes the member holds. Every check of [§7.1](#71-header)
 is made of `S` as of a file, but that nothing bounds `v + B` but the trailer's check below, and
 a file is too short when `S` is. A stream that holds a pair's header file ([§7.5](#75-header-and-image-pairs))
-matches no signature, and is rejected by [spec/zarrify.md §1.2](../zarrify.md#12-input).
+matches no signature, and is rejected by [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input).
 
 **Reads.** The file's first bytes, doubling from 64 KiB up to 16 MiB until they inflate to as much
 of `S` as is wanted, and the last 4 bytes of the file, its trailer's `ISIZE`. What is wanted is the
@@ -671,7 +671,7 @@ its name.
 the integer 540 and bytes 4–11 `6E 69 32 00 0D 0A 1A 0A` (`ni2`), NIfTI-2. A header without either
 magic, such as ANALYZE 7.5's, matches no signature and is rejected.
 
-**Siblings** ([spec/zarrify.md §1.9](../zarrify.md#19-sources-beside-the-input)):
+**Siblings** ([spec/zarrify.md §1.9](../../spec/zarrify.md#19-sources-beside-the-input)):
 
 | what | it says |
 |---|---|
@@ -689,15 +689,15 @@ when it has one, the chain ([§7.1](#71-header)) lies in the header file, whose 
 
 **The array and its chunks** are the single file's ([§4.1](#41-the-array), [`NiftiChunk`](#type-niftichunk)), source 0
 being the image file. The root's `source.url` is the header file's object URL
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)), and its `data_file` the image file's key.
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), and its `data_file` the image file's key.
 
 ### 7.6 The description
 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the input: what it found of the file's known structures,
 in NIfTI's own terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[nifti/description.json](nifti/description.json). It holds none of an output's decisions: the data
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[nifti/description.json](../../spec/zarrify/nifti/description.json). It holds none of an output's decisions: the data
 type of a datatype code ([§3](#3-data-types)), the axes and their order, the scaling, the scales,
 units, affine and position ([§4](#4-the-image)), the chunks ([§7.2](#72-chunks)) and the root's
 source metadata ([§5](#5-source-metadata)) are the projection's.
@@ -716,7 +716,7 @@ It is a JSON object with these members:
 | `header_key`, `data_key` | of a pair only: the header file's and the image file's keys |
 
 The voxels' stored description is keyed by `header`, or of a gzipped file by `voxels`, the stream
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). The projection reads the header
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). The projection reads the header
 from the IR's `header` value, or a gzipped file's from `gzip.head`, and makes every decision of
 [§3](#3-data-types), [§4](#4-the-image), [§5](#5-source-metadata) and [§7.2](#72-chunks) from it. A
 pair's store run also reads the edge chunks the projection copies ([§7.5](#75-header-and-image-pairs)),
@@ -735,7 +735,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's NIfTI profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, a pair's `refkv_source`, when it has source metadata ([§14](#14-the-sources-bytes)). A
@@ -777,11 +777,11 @@ header holds for that node, translated by [§12](#12-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the file for a file input, and of the header file for a pair, a file read as a store ([§7.5](#75-header-and-image-pairs)) |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no file read as a store ([§14](#14-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and for no file read as a store ([§14](#14-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -883,7 +883,7 @@ one row per codec, by name:
 |---|---|---|---|
 | `bytes` | zarr-python | zarr-python |  |
 | `gzip` | zarr-python | zarr-python |  |
-| `refkv.skip` | refkv | refkv | [npy §4.4](npy.md#44-the-refkvskip-codec) |
+| `refkv.skip` | refkv | refkv | [npy §4.4](../npy/spec.md#44-the-refkvskip-codec) |
 | `transpose` | zarr-python | zarr-python |  |
 
 refkv names a codec of its own only where none of the others decodes the chunks as the convention
@@ -1006,7 +1006,7 @@ and is 0 for every axis it does not name.
 - **Names.** A field's member is named as NIfTI's own specification (`nifti1.h`, `nifti2.h`) names
   the field, and members appear in the order the section lists them. A field the source does not
   have is absent (not `null`). The order of an object's members is not significant: producers
-  compare JSON values ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a
+  compare JSON values ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a
   JavaScript producer cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -1030,7 +1030,7 @@ and is 0 for every axis it does not name.
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -1070,9 +1070,9 @@ voxels `V` cut as contiguous values are ([§4.1](#41-the-array)), with the chunk
   `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
   `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
   when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
-  reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+  reference fits in a payload ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and otherwise the
   chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
-  data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is
+  data source instead, as [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input) allows: the chunk is
   copied all the same when the reference, with the literal, would not fit.) An array of rank 0 is
   one chunk; an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
 
@@ -1085,13 +1085,13 @@ The hierarchy references the bytes it was made from, under `refkv_source`, and r
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by NIfTI's own
 specification. Which entries hold them depends on the input
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.8](../zarrify.md#18-files-read-as-stores)):
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.8](../../spec/zarrify.md#18-files-read-as-stores)):
 
 - **A file**, a single file gzipped or not. The entry `refkv_source/file` is a reference whose
   single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
   [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z` is 0.
 - **A file read as a store**, a header-and-image pair
-  ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores),
+  ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores),
   [§7.5](#75-header-and-image-pairs)), whose objects are then the header file and the image file.
   Every object whose size `s` is not 0, and that no other entry of the hierarchy references whole
   (by a range of that object from 0, of `s` bytes, as a chunk of the whole image file does), is the
@@ -1121,14 +1121,14 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong ETag when
-every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file read as a
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size, and its strong ETag when
+every response gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)); a file read as a
 store's objects with their sizes alone ([spec/zarrify.md
-§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+§1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
 chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
 but a size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

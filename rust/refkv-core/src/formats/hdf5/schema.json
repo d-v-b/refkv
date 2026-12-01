@@ -1,7 +1,7 @@
 {
   "source_model": "hdf5",
   "version": 1,
-  "about": "The source model of an HDF5 file (spec/zarrify/hdf5.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#8-hdf5-profile>): the elements a parser emits, which are the IMS profile's (design/source-models/ims.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#elements>), and the budgets of the walk and of the data the profile reads. The rules of the HDF5 subset are the binary layer, checked by the HDF5 reader (`hdf5/mod.rs`) where the profile reads each structure; projections read a valid IR and check nothing.",
+  "about": "The source model of an HDF5 file (formats/hdf5/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#8-hdf5-profile>): the elements a parser emits, which are the IMS profile's (design/source-models/ims.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#elements>), and the budgets of the walk and of the data the profile reads. The rules of the HDF5 subset are the binary layer, checked by the HDF5 reader (`hdf5/mod.rs`) where the profile reads each structure; projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_objects": 131072,
@@ -40,7 +40,7 @@
   },
   "roles": {
     "objects": {
-      "about": "the walk (spec/zarrify/hdf5.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#83-checks>), after each level",
+      "about": "the walk (formats/hdf5/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>), after each level",
       "given": {"objects": "the objects reached so far", "depth": "the levels walked", "more": "the next level has objects"},
       "constraints": [
         {"require": "objects <= max_objects", "message": "more than {max_objects} objects", "kind": "budget"},

@@ -79,7 +79,7 @@ def shaped(dims: tuple, values: list):
 
 def plain(dt: np.dtype) -> bool:
     """Whether h5py reads a datatype as the numbers that §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata> writes as
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata> writes as
     JSON."""
     return dt.kind in "iuf" and dt.names is None and dt.subdtype is None and h5py.check_enum_dtype(dt) is None
 
@@ -103,13 +103,13 @@ CLASSES = {H5T.INTEGER: "integer", H5T.FLOAT: "float", H5T.TIME: "time", H5T.STR
            H5T.BITFIELD: "bitfield", H5T.OPAQUE: "opaque", H5T.COMPOUND: "compound", H5T.REFERENCE: "reference",
            H5T.ENUM: "enum", H5T.VLEN: "variable-length", H5T.ARRAY: "array"}
 IMARIS_TEXT = {"class": "string", "size": 1, "padding": "null-terminated", "charset": "ascii"}
-# The reasons of datasets over the limits of spec/zarrify/ims.md §5.4
+# The reasons of datasets over the limits of formats/ims/spec.md §5.4
 # <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#54-datasets>.
 LIMITS = ("a chunk of more than 2^24 bytes to decode", "over the budget of region selections")
 
 
 def type_ok(d: dict, tid) -> bool:
-    """Whether the description `d` (spec/zarrify/ims.md §5.2
+    """Whether the description `d` (formats/ims/spec.md §5.2
     <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#52-datatypes>) is the datatype
     `tid`."""
     cls = tid.get_class()
@@ -170,7 +170,7 @@ def supported_column(d: dict) -> bool:
 
 
 def same_selection(sel: dict, space) -> bool:
-    """A selection's description (spec/zarrify/ims.md §5.3
+    """A selection's description (formats/ims/spec.md §5.3
     <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#53-attributes>) against an h5py
     dataspace's."""
     kind = space.get_select_type()
@@ -222,8 +222,8 @@ def aid_value(aid):
 
 
 class Checker:
-    """Rebuilds every HDF5 object from the source metadata node (spec/zarrify/ims.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>)
+    """Rebuilds every HDF5 object from the source metadata node (formats/ims/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>)
     and compares it with h5py."""
 
     def __init__(self, f, source, key: str = "refkv_zarrified") -> None:
@@ -675,8 +675,8 @@ class Checker:
 
 
 def tree_problems(root, path: Path, node: str = "refkv_source", key: str = "refkv_zarrified") -> list[str]:
-    """Rebuilds every HDF5 object from the source metadata node (spec/zarrify/ims.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>)
+    """Rebuilds every HDF5 object from the source metadata node (formats/ims/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>)
     and compares it with h5py; `node` and `key` are the names the archive's writer used."""
     with h5py.File(path, "r") as f:
         return Checker(f, root[node], key).tree()

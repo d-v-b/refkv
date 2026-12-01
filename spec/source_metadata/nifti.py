@@ -1,10 +1,10 @@
-"""The NIfTI convention's source metadata (spec/zarrify/nifti.md), for
+"""The NIfTI convention's source metadata (formats/nifti/spec.md), for
 spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [{
     "type": "object",
     "description": "The root's: the version, the byte order, the header, and what the layout derives from it "
-                   "(spec/zarrify/nifti.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>)",
+                   "(formats/nifti/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>)",
     "properties": {
         "nifti_version": {"enum": [1, 2]},
         "byte_order": {"enum": ["little", "big"]},
@@ -42,13 +42,13 @@ SCHEMA = {"anyOf": [{
         "data_file": {
             "type": "string",
             "description": "A header-and-image pair's image file, its key "
-                           "(spec/zarrify/nifti.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>)",
+                           "(formats/nifti/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>)",
         },
         "gzip": {
             "type": "object",
             "description": "A file gzipped whole: where the voxels start in its stream, and what the stream's start "
                            "holds before them "
-                           "(spec/zarrify/nifti.md §7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>)",
+                           "(formats/nifti/spec.md §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>)",
             "properties": {
                 "skip": {"type": "integer", "minimum": 0},
                 "extender": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},

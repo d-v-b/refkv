@@ -1,12 +1,12 @@
 # HDF4: stored arrays
 
-What the HDF4 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the HDF4 profile](../hdf4.md).
+What the HDF4 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the HDF4 profile](../../../formats/hdf4/spec.md).
 
 Every dataset of the SD interface the parser
 reaches is a stored array, whether or not the profile presents it: each `Var0.0` Vgroup of the
-file's `CDF0.0` Vgroup ([hdf4.md §3](../hdf4.md#3-datasets)). It is keyed by that
+file's `CDF0.0` Vgroup ([hdf4.md §3](../../../formats/hdf4/spec.md#3-datasets)). It is keyed by that
 Vgroup's element (`elements/1965/<ref>`), with no index. The description gives the key: each
-dataset's `element` ([hdf4.md §9.6](../hdf4.md#96-the-description)) is that element's id, of every
+dataset's `element` ([hdf4.md §9.6](../../../formats/hdf4/spec.md#96-the-description)) is that element's id, of every
 dataset with a stored array, presented or not. The writer's Vdatas (tables) and the
 datasets' attributes are not described yet.
 

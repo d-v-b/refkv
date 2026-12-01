@@ -1,10 +1,10 @@
-# NIfTI's complex voxels, which the frozen reference rejects (spec/zarrify/nifti.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#3-data-types>). NIfTI files
-# gzipped whole (spec/zarrify/nifti.md §7.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>), which the
+# NIfTI's complex voxels, which the frozen reference rejects (formats/nifti/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#3-data-types>). NIfTI files
+# gzipped whole (formats/nifti/spec.md §7.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>), which the
 # frozen reference rejects as no file of any supported format. NIfTI's header-and-image pairs
-# (spec/zarrify/nifti.md §7.5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>),
+# (formats/nifti/spec.md §7.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>),
 # which the frozen reference rejects by their magic.
 nifti_gzip_n1_be_ext.nii.gz
 nifti_gzip_n1_le_complex64.nii.gz

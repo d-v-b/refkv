@@ -1,7 +1,7 @@
 {
   "source_model": "safetensors",
   "version": 1,
-  "about": "The source model of a safetensors file (design/source-models/safetensors.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-file-ir>): the elements a parser emits, the table of data types, and the roles the file, its length, its header and its tensors play, each with the constraints the input must meet (spec/zarrify/safetensors.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#82-checks>). The parser checks them in this order. Projections read a valid IR and check nothing.",
+  "about": "The source model of a safetensors file (design/source-models/safetensors.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-file-ir>): the elements a parser emits, the table of data types, and the roles the file, its length, its header and its tensors play, each with the constraints the input must meet (formats/safetensors/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#82-checks>). The parser checks them in this order. Projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_header": 100000000,
@@ -9,7 +9,7 @@
   },
   "tables": {
     "types": {
-      "about": "a dtype's bits and Zarr data type (spec/zarrify/safetensors.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>): every Dtype of the safetensors library",
+      "about": "a dtype's bits and Zarr data type (formats/safetensors/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>): every Dtype of the safetensors library",
       "BOOL": {"dtype": "bool", "bits": 8, "fill": false},
       "U8": {"dtype": "uint8", "bits": 8, "fill": 0},
       "I8": {"dtype": "int8", "bits": 8, "fill": 0},

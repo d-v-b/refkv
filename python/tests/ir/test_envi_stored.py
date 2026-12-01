@@ -14,8 +14,8 @@ reader, which reads the header beside the data file and the data. Of each accept
   storage order, are GDAL's values.
 
 A second test asserts which cases the fixtures reached, and a third compares the parser's
-description (spec/zarrify/envi.md §8.7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>) with GDAL's
+description (formats/envi/spec.md §8.7
+<https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>) with GDAL's
 reading."""
 
 import gzip
@@ -37,12 +37,12 @@ FILES = sorted(p for p in paths.of("envi").fixtures.iterdir()
                if p.suffix in (".hdr", ".HDR") and "reject" not in p.name)
 # the data's axes, outermost first, by interleave, as indexes into (bands, lines, samples)
 ORDER = {"bsq": (0, 1, 2), "bil": (1, 0, 2), "bip": (1, 2, 0)}
-# the `data type` field's codes (envi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#3-data-types>)
+# the `data type` field's codes (envi.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#3-data-types>)
 CODES = {1: "u1", 2: "i2", 3: "i4", 4: "f4", 5: "f8", 6: "c8", 9: "c16", 12: "u2", 13: "u4", 14: "i8", 15: "u8"}
 # the fields GDAL's ENVI driver reads into the georeferencing, not its `ENVI` metadata domain
 GEOREFERENCING = {"map_info", "projection_info", "coordinate_system_string"}
 # what the description leaves to the projection (envi.md §8.7
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>)
+# <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>)
 DECISIONS = {"own", "array", "codecs", "chunks", "chunk_shape", "dimension_names", "fill_value", "endian"}
 
 

@@ -55,8 +55,8 @@ def lzw_cases():
 
 
 def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
-    """spec/zarrify/czi.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>: every
+    """formats/czi/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>: every
     value, read through zarr-python and `refkv.zarr`, and the output references each file whole."""
     out, g, _ = zarrified(paths.of("czi").fixtures / "czi_lzw.czi", tmp_path, "czi")
     for k, want, codecs in lzw_cases():
@@ -98,8 +98,8 @@ def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
 
 
 def test_a_stream_that_does_not_fit_its_subblock_has_no_array(tmp_path):
-    """spec/zarrify/czi.md §3.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#32-conforming-and-unplaced-subblocks>:
+    """formats/czi/spec.md §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>:
     an 8-bit JPEG under Gray16 (it would read as 0 to 255), a lossless stream of the wrong
     precision or of 3 components, a stream of another kind, and LZW codes in the other bit order,
     are unplaced, their data kept as bytes; the rest of the file is read."""
@@ -154,8 +154,8 @@ def test_streaming_xml_values_are_the_tree_s():
 
 
 def test_bands_have_a_floor():
-    """Divisor bands (spec/zarrify/czi.md §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#43-image-arrays>) when they hold
+    """Divisor bands (formats/czi/spec.md §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>) when they hold
     at least 1 MiB; else bands of the
     most rows within 2^24 bytes, the last of each tile row shorter."""
     cases = [

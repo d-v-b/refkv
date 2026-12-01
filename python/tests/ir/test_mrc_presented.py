@@ -1,8 +1,8 @@
 """The MRC profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of a file's data, read off the file's description by the profile's rules
-(spec/zarrify/mrc.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>
-and §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#8-mrc-profile>), is what the
+(formats/mrc/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>
+and §8 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#8-mrc-profile>), is what the
 profile wrote. Of the file's one description the test derives the document of the image's array
 `0`, and of the dataset layout's `dataset/data`, which is the same array, and every chunk of
 each:
@@ -57,8 +57,8 @@ MACHST, MODE, NVERSION, IMOD_STAMP, IMOD_FLAGS = (212, 4), (12, 4), (108, 4), (1
 IMOD = 1146047817
 # the space group from which a file is a stack of volumes
 VOLUME_STACK = 401
-# the Zarr data type of each mode of whole bytes (spec/zarrify/mrc.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>), with its bytes
+# the Zarr data type of each mode of whole bytes (formats/mrc/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>), with its bytes
 PAIR: JSON = {"name": "struct", "configuration": {"fields": [{"name": "real", "data_type": "int16"},
                                                              {"name": "imag", "data_type": "int16"}]}}
 DATA_TYPE: dict[int, tuple[JSON, int]] = {0: ("int8", 1), 1: ("int16", 2), 2: ("float32", 4), 3: (PAIR, 4),
@@ -70,8 +70,8 @@ LIMIT, SMALL, MOST, MOST_IN_ALL = 2**20, 2**10, 2**16 - 2**10, 2**20
 # the most bytes of a reference's payload (spec/zarrify.md §1.2
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)
 PAYLOAD = 65519
-# the dataset layout's coordinate arrays (spec/zarrify/mrc-dataset.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc-dataset.md#3-coordinates>)
+# the dataset layout's coordinate arrays (formats/mrc-dataset/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/mrc-dataset/spec.md#3-coordinates>)
 COORDINATES = {"dataset/x/", "dataset/y/", "dataset/z/"}
 # what the last four axes of an array hold
 AXES = ("volumes", "sections", "rows", "columns")
@@ -130,7 +130,7 @@ def contiguous(shape: list[int], size: int) -> tuple[list[int], dict[tuple[int, 
 
 def packed(shape: list[int], bits: int) -> tuple[list[int], dict[tuple[int, ...], Cut], bool]:
     """Rows of values of `bits` bits, each row ending on a byte, cut into chunks
-    (spec/zarrify/mrc.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>):
+    (formats/mrc/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>):
     as values of one byte where the rows are one run of bits and every chunk starts on a byte,
     each chunk then the bytes of its values; else a row a chunk, which the third value says."""
     columns = shape[-1]
@@ -407,8 +407,8 @@ def test_arrays_no_fixture_holds_are_written_as_their_descriptions_give(tmp_path
 
 def test_an_edge_chunk_past_the_payload_is_a_copy_of_what_the_description_gives(tmp_path):
     """An edge chunk whose reference, with its padding, would pass the payload a run allows is
-    copied with its padding (spec/zarrify/mrc.md §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#82-chunks>): the bytes the
+    copied with its padding (formats/mrc/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#82-chunks>): the bytes the
     description's unit gives, and the zero bytes. No file reaches the limit, so the run is given
     one of 8 bytes."""
     path = tmp_path / "copied.mrc"

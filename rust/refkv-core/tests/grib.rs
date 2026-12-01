@@ -1,4 +1,4 @@
-//! The GRIB parser (src/formats/grib/; spec/zarrify/grib.md): every input it accepts is a valid store IR
+//! The GRIB parser (src/formats/grib/; formats/grib/spec.md): every input it accepts is a valid store IR
 //! whose objects (the GRIB file, described in place, and an index beside it, held) rebuild from
 //! their leaves, and whose output references the source's bytes; its index is a hint, so an input zarrifies the same with or without it; its fields are laid out as the
 //! convention says (the values are checked against ecCodes by python/tests/ir/test_grib.py); and
@@ -364,8 +364,8 @@ fn unstructured_of_no_points_is_not_presented() {
     assert_eq!(m, none_presented("grid_size"));
 }
 
-/// A section 3 too short for each new template (spec/zarrify/grib.md §8.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#84-checks-and-rejection>).
+/// A section 3 too short for each new template (formats/grib/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#84-checks-and-rejection>).
 #[test]
 fn reject_short_sections_of_each_template() {
     for (name, want) in [

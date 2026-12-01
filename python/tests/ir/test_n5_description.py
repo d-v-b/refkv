@@ -1,5 +1,5 @@
-"""The description of every accepted N5 fixture (spec/zarrify/n5.md §8.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#83-the-description>), compared with
+"""The description of every accepted N5 fixture (formats/n5/spec.md §8.3
+<https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#83-the-description>), compared with
 tensorstore's N5 driver, the reference reader, and with Python's `json`: each node's document as
 parsed is what `json` reads of its `attributes.json`; a node is a dataset where tensorstore opens it
 as one, with the dimensions, block size, data type and compression the document gives, and a group

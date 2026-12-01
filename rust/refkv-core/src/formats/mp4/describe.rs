@@ -1,5 +1,5 @@
-//! The description of an MP4 or QuickTime file (spec/zarrify/mp4.md §8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>): what the
+//! The description of an MP4 or QuickTime file (formats/mp4/spec.md §8.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>): what the
 //! parser found of each track, its sample entry and the codec configuration it holds as the
 //! codecs' own documents lay them out, its samples' presentation times and sync samples, with none
 //! of an output's decisions (which tracks are presented, and their arrays' data types and chunks).

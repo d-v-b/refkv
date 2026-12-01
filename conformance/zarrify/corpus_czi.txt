@@ -1,10 +1,10 @@
-# url|name of the public CZI files in the corpus (spec/zarrify/czi.md; design/plans/czi.md §6
+# url|name of the public CZI files in the corpus (formats/czi/spec.md; design/plans/czi.md §6
 # <https://github.com/d-v-b/refkv/blob/main/design/plans/czi.md#6-corpus>).
 # OME sample images (idr0011 subset, (c) Ledesma-Fernández et al.; zenodo-10577186, (c) Stephan
 # Wagner-Conrad; zenodo-14968770, (c) Jürgen Bohl), and Zenodo records 19047136, 7015307, 10708864,
 # 8321543, 10724935, 8358320 (CC-BY-4.0) and 5823010 (CC0). image1_parts is the master of a set of
-# four files (spec/zarrify/czi.md §7.9
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>), read with the others
+# four files (formats/czi/spec.md §7.9
+# <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>), read with the others
 # beside it, at a URL under which the proxy forwards them too: the frozen reference reads the master
 # alone, so it compares py with web alone.
 https://downloads.openmicroscopy.org/images/Zeiss-CZI/idr0011/Plate1-Blue-A_TS-Stinger/Plate1-Blue-A-02-Scene-1-P2-E1-01.czi|idr0011_A02_S1|ends-sha256=bd682f8eafd78737edccc11329d9f0a5d48fe1622deabbe55a6c4957f00ffcd2

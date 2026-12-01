@@ -19,10 +19,10 @@ __all__ = ["OmeImage", "ome_image"]
 
 class OmeImage(_Hierarchy):
     """The OME-Zarr 0.5 image refkv's convention writes at the root of a TIFF, QPTIFF, NDPI or IMS
-    input (spec/zarrify/tiff.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>,
-    spec/zarrify/qptiff.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>,
-    spec/zarrify/ndpi.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>,
-    spec/zarrify/ims.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>), as
+    input (formats/tiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>,
+    formats/qptiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>,
+    formats/ndpi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>,
+    formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>), as
     refkv's own output presents it but for its declarations and its `refkv_source`: the root group, with
     its `ome` attributes and source metadata, and each level's array (`"0"`, `"1"`, ...), its
     document and chunks as values of the input. `ome_image` makes it."""
@@ -40,7 +40,7 @@ class OmeImage(_Hierarchy):
         named = image.named_key()
         self.url: str = parsed.url if named is None else object_url(parsed.url, named)
         """The URL the root names the input by as its source: an image across files' named file's
-        (spec/zarrify/tiff.md §7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>),
+        (formats/tiff/spec.md §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>),
         else the input's (`Parsed.url`)."""
 
 
@@ -49,8 +49,8 @@ def ome_image(parsed: Parsed) -> OmeImage:
     input, a file or a TIFF's image across files (`OmeImage`). Of the TIFF family, the convention's
     decisions (which IFDs are the levels and planes, the axes, data type, codecs, chunks and their
     padding and shards, the scales, position and `omero`) are refkv's plan of the file, made from
-    the parser's description (spec/zarrify/tiff.md §7.6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>) by the
+    the parser's description (formats/tiff/spec.md §7.6
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>) by the
     function refkv's own projection calls; an IMS input's are its parser's still. It reads the
     chunks its `omero` windows sample (through `Parsed.bytes`), and asks for no output of refkv's.
     ValueError for an input of another profile; `refkv.zarrify.Rejected` where the convention

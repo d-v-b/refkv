@@ -55,8 +55,8 @@ test("zarrifies the synthetic Zarr v2 stores", async () => {
   assert.deepEqual(["nan", "inf", "neg_inf", "null_int", "null_bool"].map((p) => doc(f, `${p}/zarr.json`).fill_value),
     ["NaN", "Infinity", "-Infinity", 0, false]);
   // The empty chunk's key is listed with the empty objects (§3.2
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>, §5
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+  // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>, §5
+  // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
   assert.deepEqual(doc(f, "vzip_source/zarr.json").attributes.vzip_virtualized, { zarr2: { empty: ["nan/0.0"] } });
   const h = await zarrify("zarr2_hierarchy");
   assert.deepEqual(h.entries.filter((e) => "ranges" in e).map((e) => e.key), [
@@ -77,8 +77,8 @@ test("zarrifies the synthetic Zarr v2 stores", async () => {
     assert.deepEqual(doc(o, `${path}/zarr.json`).attributes, declare({}, "zarr2", undefined, { attributes: zattrs }), path);
   }
   assert.ok(!("dimension_names" in doc(o, "0/1/zarr.json")));
-  // Source metadata (spec/zarrify/zarr2.md §4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>), the
+  // Source metadata (formats/zarr2/spec.md §4
+  // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>), the
   // levels the codecs carry, and -0.0 fills.
   const s = await zarrify("zarr2_source_metadata");
   const bytes = (k: string) => new TextDecoder().decode((s.entries.find((e) => e.key === k) as { bytes: Uint8Array }).bytes);
@@ -93,8 +93,8 @@ test("zarrifies the synthetic Zarr v2 stores", async () => {
   assert.deepEqual(["zlib_9", "zlib_no_level", "gzip_default", "zstd_checksum"].map((p) => doc(s, `${p}/zarr.json`).codecs[1]), [
     { name: "zlib", configuration: { level: 9 } }, { name: "zlib", configuration: { level: 1 } },
     { name: "gzip", configuration: { level: 6 } }, { name: "zstd", configuration: { level: -3, checksum: true } }]);
-  // Other objects are kept whole under vzip_source/objects/ (spec/zarrify/zarr2.md §5
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+  // Other objects are kept whole under vzip_source/objects/ (formats/zarr2/spec.md §5
+  // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
   const ob = await zarrify("zarr2_objects");
   assert.deepEqual(ob.entries.filter((e) => "ranges" in e).map((e) => e.key), ["a/0", "a/1", "sub/b/0",
     "vzip_source/objects/.zmetadata", "vzip_source/objects/OME/METADATA.ome.xml", "vzip_source/objects/README.md", "vzip_source/objects/a/inner/.zgroup~",
@@ -113,7 +113,7 @@ test("zarrifies the synthetic Zarr v2 stores", async () => {
     ["vzip_source/objects/x/zarr.jsonx", "x/zarr.jsonx"], ["vzip_source/objects/zarr.json~", "zarr.json"],
     ["vzip_source/objects/zarr.json~~", "zarr.json~"]].map(([k, u]) => [k, base + u]));
   // A float fill written as an integer beyond 2^53 - 1 keeps its digits in M (§4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>).
+  // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>).
   const fi = await zarrify("zarr2_fill_float_int");
   const m = (p: string) => new TextDecoder().decode((fi.entries.find((e) => e.key === `${p}/zarr.json`) as { bytes: Uint8Array }).bytes);
   assert.ok(m("h").includes('"vzip_virtualized":{"zarr2":{"metadata":{"fill_value":9007199254740993}}}'));
@@ -150,10 +150,10 @@ for (const name of ["zarr2_reject_json_nan_literal", "zarr2_reject_no_root_metad
 }
 
 test("keeps a root array's other objects without a vzip_source group", async () => {
-  // An array has no children (spec/zarrify/zarr2.md §5
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>;
-  // spec/zarrify/n5.md §6
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
+  // An array has no children (formats/zarr2/spec.md §5
+  // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>;
+  // formats/n5/spec.md §6
+  // <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>).
   const at = (key: string) => fileURLToPath(fixture(key));
   for (const name of ["zarr2/zarr2_root_array_objects", "n5/n5_root_dataset_objects"]) {
     const v = await virtualizeStore(directoryStore(at(name), `https://data.test/${name}/`));
@@ -166,10 +166,10 @@ test("keeps a root array's other objects without a vzip_source group", async () 
   const e = v.entries.find((x) => x.key === "vzip_source/empty.json") as { bytes: Uint8Array };
   assert.equal(new TextDecoder().decode(e.bytes), '{"empty":["empty","\u00e9mpty"]}');
   assert.ok(!v.entries.some((x) => x.key === "vzip_source/zarr.json"));
-  // An empty chunk object of a root array is listed there too (spec/zarrify/zarr2.md §3.2
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>,
-  // spec/zarrify/n5.md §3.1
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>).
+  // An empty chunk object of a root array is listed there too (formats/zarr2/spec.md §3.2
+  // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>,
+  // formats/n5/spec.md §3.1
+  // <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#31-chunks>).
   for (const name of ["zarr2/zarr2_root_array_empty_chunk", "n5/n5_root_dataset_empty_block"]) {
     const w = await virtualizeStore(directoryStore(at(name), "https://data.test/e/"));
     assert.deepEqual(w.entries.filter((x) => "ranges" in x).map((x) => x.key), ["0"], name);

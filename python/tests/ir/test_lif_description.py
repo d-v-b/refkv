@@ -1,5 +1,5 @@
-"""The description of every LIF, LOF and LIFEXT fixture (spec/zarrify/lif.md §9
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#9-the-description>), compared with liffile,
+"""The description of every LIF, LOF and LIFEXT fixture (formats/lif/spec.md §9
+<https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#9-the-description>), compared with liffile,
 the reference reader: the file's type, version and `UniqueID`; its XML's root; its memory blocks by ID,
 with the offset and size of their data; and of each image, its name, path, `UniqueID`, the attributes of
 its element, `Memory`, dimensions and channels as liffile's XML element holds them, the memory block it
@@ -33,8 +33,8 @@ from refkv.build import read
 
 FILES = sorted(p for p in paths.of("lif").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
 SCHEMA = json.loads(paths.of("lif").description.read_text())
-# members a description never has: the output's decisions (spec/zarrify/lif.md §9
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#9-the-description>)
+# members a description never has: the output's decisions (formats/lif/spec.md §9
+# <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#9-the-description>)
 DECISIONS = {"data_type", "item", "interleaved", "axes", "shape", "chunk_shape", "offsets", "order", "colors",
              "resolution", "t", "z", "rows", "row", "y_stride", "band", "base", "end", "field_dims", "fields",
              "tiles", "scale", "units", "series", "omero", "held", "not_presented", "unused"}

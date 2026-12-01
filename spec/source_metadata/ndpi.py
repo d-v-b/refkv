@@ -1,4 +1,4 @@
-"""The NDPI convention's source metadata (spec/zarrify/ndpi.md), for
+"""The NDPI convention's source metadata (formats/ndpi/spec.md), for
 spec/generate_schemas.py."""
 
 # A float whose bits a JSON number or "NaN" does not keep: its IEEE 754 bits, most significant first
@@ -24,7 +24,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "The root's: the first image's acquisition tags and the focal planes "
-                       "(spec/zarrify/ndpi.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#5-source-metadata>)",
+                       "(formats/ndpi/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)",
         "properties": {
             "Fluorescence": {"$ref": "#/$defs/text", "description": "Tag 65434, the fluorescence filter set's name"},
             "Wavelength": {"anyOf": [{"type": "number"}, {"enum": ["NaN", "Infinity", "-Infinity"]}, _BITS],
@@ -36,7 +36,7 @@ SCHEMA = {"anyOf": [
                                             "nanometers: one for each index along z"},
             "LeftOut": {"type": "array", "items": _LEFT_OUT, "minItems": 1,
                         "description": "The images of positive Magnification in no level, in chain order "
-                                       "(spec/zarrify/ndpi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>)"},
+                                       "(formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)"},
         },
         "minProperties": 1,
         "additionalProperties": False,

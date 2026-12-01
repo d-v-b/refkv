@@ -194,8 +194,8 @@ and the HnE_3 component field, above) were zarrified over HTTP, and their
 smaller levels read back through zarr-python equal what tifffile decodes from
 the same pages; their structure is what the fixtures reproduce.
 
-- Convention and profile: [spec/zarrify/qptiff.md](../../../spec/zarrify/qptiff.md), which builds on
-  [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md#part-2-the-profile)
+- Convention and profile: [formats/qptiff/spec.md](../../../formats/qptiff/spec.md), which builds on
+  [formats/tiff/spec.md](../../../formats/tiff/spec.md#part-2-the-profile)
 - Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (its QPTIFF
   variant), [rust/refkv-core/src/formats/qptiff/project.rs](../../../rust/refkv-core/src/formats/qptiff/project.rs),
   [rust/refkv-core/src/formats/qptiff/schema.json](../../../rust/refkv-core/src/formats/qptiff/schema.json)

@@ -8,9 +8,9 @@ refkv produces this layout as a reference store, and which files it accepts,
 is the MP3 profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b6cb0047-9448-4fdc-b03e-10dd3d6aa829` ·
-Schema: [schema.json](mp3/schema.json)
+Schema: [schema.json](../../spec/zarrify/mp3/schema.json)
 
-Changes: [changes/mp3/](changes/mp3/), one file per change.
+Changes: [changes/mp3/](../../spec/zarrify/changes/mp3/), one file per change.
 
 Added 2026-10-21.
 
@@ -21,7 +21,7 @@ OME-NGFF metadata. The samples stay in the file as MPEG frames; the array's
 codec decodes them when a chunk is read.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -75,12 +75,12 @@ metadata of [§5.1](#51-the-root) as the member `"mp3"`; `refkv_source` has no s
 |---|---|---|---|
 | `uuid` | string | required | `"b6cb0047-9448-4fdc-b03e-10dd3d6aa829"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp3-v<N>/spec/zarrify/mp3/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp3-v<N>/spec/zarrify/mp3.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp3-v<N>/formats/mp3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MP3 source zarrified by refkv, and the source's metadata"` |
 
 There are no other members. The convention's version is in the URLs, and changes as
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and
 nothing else: there is no `ome` member, since the hierarchy is not an image.
@@ -268,7 +268,7 @@ reaches before the first audio frame) gives zeros. Two conforming decoders
 may differ in the last bits of a sample (the standards allow it); the
 convention does not say which decoder a reader uses, so long as it decodes
 `refkv.stream` ([§13](#13-coded-streams)), and
-[spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence) compares
+[spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence) compares
 references, not samples.
 
 The sample rate is `sample_rate` of [§5.1](#51-the-root); sample `i` is at
@@ -438,14 +438,14 @@ This section is informative.
 
 # Part 2. The profile
 
-The MP3 profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-mp3-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The MP3 profile of [spec/zarrify.md](../../spec/zarrify.md) is [§8](#8-mp3-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 8. MP3 profile
 
 ### 8.1 The stream
 
-The input is an MP3 file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+The input is an MP3 file, which its **signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/mp3/profile.json](../../formats/mp3/profile.json)) chose: bytes
 0–2 of `H` are `49 44 33` (`ID3`), or bytes 0–3 are an MPEG audio frame header: bits 31–21 all
 ones, bits 20–19 not `01`, bits 18–17 not `00`, bits 11–10 not `11` ([the convention
@@ -580,10 +580,10 @@ summary, with these members:
 This section is not part of the convention: nothing it specifies is written in an output. The
 parser returns, beside the IR, a **description** of the file: what it found of the source, for a
 projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). It holds none of an output's
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: the frames of a chunk and the lead-ins ([§8.2](#82-chunks)), and the array's data type,
 shape, chunks and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
-[`mp3/description.json`](mp3/description.json). It is a JSON object with these members:
+[`mp3/description.json`](../../spec/zarrify/mp3/description.json). It is a JSON object with these members:
 
 | member | value |
 |---|---|
@@ -621,7 +621,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, none does ([§1](#1-declaration)). A node that declares it has, in its attributes, the
@@ -656,11 +656,11 @@ content [§5](#5-source-metadata) specifies: what the file's frames and tags hol
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§12](#12-the-sources-bytes)) |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§12](#12-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -756,7 +756,7 @@ says otherwise:
 - **Names.** A field's member is named as the format's own specification names the field, and
   members appear in the order the section lists them. A field the source does not have is absent
   (not `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -775,7 +775,7 @@ says otherwise:
   `{"latin1": "é"}`), so the bytes can always be recovered.
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -790,7 +790,7 @@ exactly. An integer of the source's binary fields is within its field's width.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
-specification. An MP3 source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+specification. An MP3 source is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the entry
 `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its size,
 and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z`
 is 0.
@@ -804,11 +804,11 @@ is 0.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
@@ -878,4 +878,4 @@ one before it ends extending that one's range. The bytes between two frames of t
 range, so a decoder never sees them: one that looked for a run of frames to lock onto would drop the
 frames before them, and one that reset its state would decode the frame after them from nothing.
 The header holds the frames' sizes and positions, which are the source's structure, not its samples
-([spec/zarrify.md §1.2](../zarrify.md#12-input)).
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).

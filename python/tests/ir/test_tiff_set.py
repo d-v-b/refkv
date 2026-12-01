@@ -1,7 +1,7 @@
-"""A TIFF image across files (spec/zarrify/tiff.md §7.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>) and a Micro-Manager
-stack (spec/zarrify/tiff.md §7.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>): each input's
+"""A TIFF image across files (formats/tiff/spec.md §7.4
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>) and a Micro-Manager
+stack (formats/tiff/spec.md §7.5
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>): each input's
 array read back through zarr-python, its sources and the references to its files, from a local
 directory and over HTTP. The rejections are in conformance/zarrify/rejects/tiff.json."""
 

@@ -1,6 +1,6 @@
 """Writes synthetic DICOM files to fixtures/dicom/, covering the
-rules of the DICOM profile (spec/zarrify/dicom.md §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#7-dicom-profile>): the native
+rules of the DICOM profile (formats/dicom/spec.md §7
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#7-dicom-profile>): the native
 transfer syntaxes in both byte orders, signed and 8/16/32-bit data, RGB planar and
 interleaved, multi-frame images, JPEG, lossless JPEG and JPEG 2000 frames with
 and without offset tables and split into fragments, whole-slide images, sequences of
@@ -124,8 +124,8 @@ def jpeg(pixels: np.ndarray, photometric: str) -> bytes:
     if photometric == "RGB":
         # Stored as RGB, then made silent about it (no APP14, component ids
         # 1, 2, 3): a decoder that guesses would take it for YCbCr, so the
-        # profile's Adobe marker decides (spec/zarrify/dicom.md §7.5
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>).
+        # profile's Adobe marker decides (formats/dicom/spec.md §7.5
+        # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
         rgb = imagecodecs.jpeg8_encode(pixels, level=95, colorspace="RGB", outcolorspace="RGB")
         return _strip_adobe(cast("bytes", rgb))
     if photometric == "YBR_FULL_422":
@@ -449,8 +449,8 @@ def later() -> None:
     """Fixtures added after the others, last so that the seeded UIDs of the
     others do not change."""
     # Cine frames: the Frame Increment Pointer names Frame Time, so the frames
-    # are along t, 33.3 ms apart (spec/zarrify/dicom.md §4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>).
+    # are along t, 33.3 ms apart (formats/dicom/spec.md §4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>).
     ds = image(MULTIFRAME_GRAYSCALE, 4, 6, bits=8, frames=5)
     ds.FrameIncrementPointer = 0x00181063
     ds.FrameTime = "33.3"
@@ -466,8 +466,8 @@ def later() -> None:
 
 def reconstruction() -> None:
     """Values the source metadata keeps as arrays, on refkv_source, and elements
-    after Pixel Data (spec/zarrify/dicom.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>)."""
+    after Pixel Data (formats/dicom/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>)."""
     ds = image(MULTIFRAME_GRAYSCALE, 4, 4, bits=8, frames=2)
     ds.add_new(0x00091010, "OB", bytes(range(200)))  # a large private binary value: an array
     ds.add_new(0x00090010, "LO", "VZIP TEST")
@@ -502,8 +502,8 @@ def _patch(name: str, f) -> None:
 
 
 def review() -> None:
-    """What else the source metadata keeps (spec/zarrify/dicom.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>):
+    """What else the source metadata keeps (formats/dicom/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>):
     duplicate elements, values under a multibyte character set, large values,
     per-frame values, a preamble, and the pixel data that no frame holds."""
     def encode(ds: Dataset) -> bytes:
@@ -650,8 +650,8 @@ def review() -> None:
 
 
 def review2() -> None:
-    """More of what the source metadata keeps (spec/zarrify/dicom.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>):
+    """More of what the source metadata keeps (formats/dicom/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>):
     per-frame values whose paths nest, numbers too long to convert, a root
     kept small, and Extended Offset Table frames without their item headers;
     and a JPEG frame that is not a JPEG stream, which the profile rejects."""
@@ -751,10 +751,10 @@ def review2() -> None:
 
 
 def review3() -> None:
-    """Round three (spec/zarrify/dicom.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>,
-    spec/zarrify/dicom.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>):
+    """Round three (formats/dicom/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>,
+    formats/dicom/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>):
     native pixel data that runs past the file and overlapping Extended Offset
     Table frames, which the profile rejects; group lengths and offset tables
     that are not layout; explicit UN values in big endian; per-frame values
@@ -905,8 +905,8 @@ def review3() -> None:
 
 
 def review4() -> None:
-    """Round four (spec/zarrify/dicom.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>, Gathered
+    """Round four (formats/dicom/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>, Gathered
     sequences): any sequence of more than 64 items gathered, at any depth, of defined and
     undefined length; sparse columns; the bounds past which a sequence keeps
     its bytes; and explicit UN values gathered in explicit VR big endian."""
@@ -996,8 +996,8 @@ def review4() -> None:
 
 
 def series() -> None:
-    """Stores of DICOM files (spec/zarrify/dicom.md §9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#9-the-store-form>), under
+    """Stores of DICOM files (formats/dicom/spec.md §9
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#9-the-store-form>), under
     fixtures/dicom_series/: slices named against their order, a slide's levels, and the series that
     cannot be joined."""
     RNG.bit_generator.state = np.random.default_rng(7).bit_generator.state  # its own stream, whatever ran before
@@ -1105,8 +1105,8 @@ def htj2k(pixels: np.ndarray, rgb: bool | None = None, reversible: bool = True) 
 
 
 def codecs_and_photometrics() -> None:
-    """RLE, JPEG-LS and HTJ2K frames (spec/zarrify/dicom.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>), palette images,
+    """RLE, JPEG-LS and HTJ2K frames (formats/dicom/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>), palette images,
     native YCbCr images, and JPEG 2000 frames of YBR_FULL_422, whose chroma is subsampled. That
     frame, which imagecodecs cannot write, is from IDC's cgci_blgsp collection (CC BY 3.0):
     series b5227222-7aa4-4e15-b0b7-a822d19dd04b, instance 14d108c5-7b6f-4f85-9fac-dba4d36ea03a."""
@@ -1293,8 +1293,8 @@ def packed_bits(pixels: np.ndarray) -> bytes:
 
 def one_bit() -> None:
     """Bits Allocated 1, as segmentations write it: frames that start on a byte, each a chunk,
-    and frames that do not, one chunk (spec/zarrify/dicom.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>)."""
+    and frames that do not, one chunk (formats/dicom/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>)."""
     RNG.bit_generator.state = np.random.default_rng(8).bit_generator.state  # its own stream, whatever ran before
 
     def bits(rows: int, columns: int, frames: int | None = None, **kw) -> Dataset:
@@ -1339,8 +1339,8 @@ def one_bit() -> None:
 def lossless() -> None:
     """Lossless JPEG, Process 14 (1.2.840.10008.1.2.4.57) and its selection value 1
     (1.2.840.10008.1.2.4.70): frames whose markers up to the first SOS the profile reads
-    (spec/zarrify/dicom.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>), and the
+    (formats/dicom/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>), and the
     streams it rejects, those imagecodecs' lossless JPEG decoder reads wrongly among them."""
     pixels = ramp((3, 12, 10), np.uint16) & 0x0FFF
     ds = image(MULTIFRAME_GRAYSCALE, 12, 10, bits=16, stored=12, frames=3)

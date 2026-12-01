@@ -1,4 +1,4 @@
-"""The FLAC convention's source metadata (spec/zarrify/flac.md), for
+"""The FLAC convention's source metadata (formats/flac/spec.md), for
 spec/generate_schemas.py."""
 
 from source_metadata.mp3 import ID3V1, ID3V2
@@ -12,7 +12,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "The root's: the stream's parameters, STREAMINFO's fields, and the decoded metadata blocks and "
-                       "tags (spec/zarrify/flac.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#51-the-root>)",
+                       "tags (formats/flac/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#51-the-root>)",
         "properties": {
             "sample_rate": {"type": "integer", "minimum": 0},
             "channels": {"type": "integer", "minimum": 1, "maximum": 8},

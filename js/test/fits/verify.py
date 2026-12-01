@@ -5,7 +5,7 @@ js/conformance/zarrify.ts (the browser code, run under Node). Every HDU's node i
 through the reference reader and zarr-python: an image's array (a tile-compressed one
 decoded by the `refkv.fits_tiles` codec) must equal astropy's data, a table's rows and heap the
 file's bytes, and every node's cards astropy's reading of the header
-(spec/zarrify/fits.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#5-source-metadata>).
+(formats/fits/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#5-source-metadata>).
 The archive must reference the whole file under refkv_source, byte for byte (spec/zarrify.md
 §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `fits_reject_*` files must be rejected. A `.fits.gz` or `.fits.bz2` file's bytes are what it decodes to.
@@ -58,8 +58,8 @@ def card_value(v):
 
 
 def card_problems(ours, cards) -> list[str]:
-    """Our cards against astropy's (spec/zarrify/fits.md §5.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>)."""
+    """Our cards against astropy's (formats/fits/spec.md §5.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>)."""
     if ours is None:
         return [] if len(cards) > 700 else ["cards are null under the budget"]
     if len(ours) != len(cards):

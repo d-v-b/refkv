@@ -5,10 +5,10 @@ beside it (probed by the zarrifier: a file that does not exist is a 404), and za
 js/conformance/zarrify.ts (the browser code, run under Node). The array, read through the
 reference reader and zarr-python, must equal pynrrd's (`nrrd.read`), its axes put in the image's
 order: the axes are placed here from pynrrd's kinds and space directions, independently of the
-zarrifiers (spec/zarrify/nrrd.md §4.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>), and so are the
+zarrifiers (formats/nrrd/spec.md §4.1
+<https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), and so are the
 scales and translation (§4.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#43-scales-units-and-position>).
+<https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#43-scales-units-and-position>).
 Every field and key/value pair pynrrd reads must be on the root, the same text or the same
 numbers (pynrrd strips a pair's spaces and leaves its escapes, which the NRRD format keeps and
 reads). The archive must reference every file of the input whole, byte for byte (spec/zarrify.md §1.1
@@ -109,9 +109,9 @@ def field_problems(header: dict, own: dict) -> list[str]:
 
 def placement(header: dict) -> tuple[list[str], dict[str, float], dict[str, float] | None]:
     """Each axis's image axis (fastest first), each image axis's scale, and the translation when
-    the orientation is axis-aligned, from pynrrd's header (spec/zarrify/nrrd.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>, §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#43-scales-units-and-position>)."""
+    the orientation is axis-aligned, from pynrrd's header (formats/nrrd/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>, §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#43-scales-units-and-position>)."""
     n = int(header["dimension"])
     kinds = [k.lower() for k in header.get("kinds", ["???"] * n)]
     dirs = header.get("space directions")

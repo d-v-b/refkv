@@ -46,14 +46,14 @@ def test_projects_as_the_reference(path, tmp_path):
     ("nifti_n2_be_complex128", "complex128", "big", (2, 1, 0)),
 ])
 def test_complex_voxels_are_complex_arrays(name, data_type, endian, axes, tmp_path):
-    """COMPLEX64 and COMPLEX128 (spec/zarrify/nifti.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#3-data-types>) are read back as
+    """COMPLEX64 and COMPLEX128 (formats/nifti/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#3-data-types>) are read back as
     nibabel reads them, in either byte order, with no display window."""
     path = paths.of("nifti").fixtures / f"{name}.nii"
     _, root, _ = zarrified(path, tmp_path, "nifti")
     array = root["0"]
     assert isinstance(array, zarr.Array)
-    metadata: Any = array.metadata.to_dict()  # JSON, of the shape spec/zarrify/nifti.md gives
+    metadata: Any = array.metadata.to_dict()  # JSON, of the shape formats/nifti/spec.md gives
     assert metadata["data_type"] == data_type
     assert tuple(metadata["fill_value"]) == (0.0, 0.0)
     assert metadata["codecs"][-1]["configuration"]["endian"] == endian
@@ -67,8 +67,8 @@ def test_complex_voxels_are_complex_arrays(name, data_type, endian, axes, tmp_pa
 
 def test_edge_chunks_past_the_payload_are_copied_as_the_reference_copies_them(tmp_path, monkeypatch):
     """An edge chunk whose reference (its range and its zero padding) does not fit in a
-    payload is copied into the archive, padding included (spec/zarrify/nifti.md §7.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>). With
+    payload is copied into the archive, padding included (formats/nifti/spec.md §7.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>). With
     NIfTI's chunk limit no file reaches it in practice, so both sides take a payload limit
     of 8 bytes here: every padded edge chunk is copied, by the run's last batch, and the
     hierarchy is the frozen reference's."""
@@ -182,8 +182,8 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     """A NIfTI-2 uint8 volume of 4096 x 43 x 97542 voxels (a sparse file of 16 GiB): its
     rows of 43 x 4096 bytes do not fit the chunk limit with a small padding, so the cut
     moves to x, and the array has 97542 x 43 = 4194306 chunks of one row, more than 2^22
-    (spec/zarrify/nifti.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#41-the-array>). The IR
+    (formats/nifti/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#41-the-array>). The IR
     cuts them all, as the frozen reference does: the archives are equivalent outside
     refkv_source."""
     monkeypatch.syspath_prepend(str(paths.ZARRIFY_CONFORMANCE))
@@ -219,8 +219,8 @@ PAIRS = sorted(p for p in paths.of("nifti").fixtures.iterdir()
 
 @pytest.mark.parametrize("header", PAIRS, ids=lambda p: p.name)
 def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
-    """A header-and-image pair (spec/zarrify/nifti.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>), found by its
+    """A header-and-image pair (formats/nifti/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), found by its
     magic and read as a store: its array is nibabel's, with its edge chunks copied or not; its root names the
     image file, and its chunks are ranges of that file. The header file, which no chunk references, is
     referenced whole under `refkv_source/objects/`."""

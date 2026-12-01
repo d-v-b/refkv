@@ -171,8 +171,8 @@ equivalent on those stores and on the 15 IDR stores of
 (images, labels, plates and a bioformats2raw plate; the 102114-object plate
 with the Python command only).
 
-- Profile: [spec/zarrify/ome-zarr.md](../../../spec/zarrify/ome-zarr.md#part-2-the-profile), which
-  builds on [spec/zarrify/zarr2.md](../../../spec/zarrify/zarr2.md#part-2-the-profile)
+- Profile: [formats/ome-zarr/spec.md](../../../formats/ome-zarr/spec.md#part-2-the-profile), which
+  builds on [formats/zarr2/spec.md](../../../formats/zarr2/spec.md#part-2-the-profile)
 - Rust core: the Zarr v2 store format ([rust/refkv-core/src/formats/zarr2/mod.rs](../../../rust/refkv-core/src/formats/zarr2/mod.rs),
   [formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs)) and its OME layer,
   [rust/refkv-core/src/formats/ome_zarr/mod.rs](../../../rust/refkv-core/src/formats/ome_zarr/mod.rs), whose checks are the roles of

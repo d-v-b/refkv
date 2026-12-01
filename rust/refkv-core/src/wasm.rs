@@ -68,8 +68,8 @@ pub unsafe extern "C" fn vz_call(name: *mut u8, nn: usize, params: *mut u8, np: 
     }
 }
 
-/// The `refkv.fits_tiles` codec (spec/zarrify/fits.md §3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>):
+/// The `refkv.fits_tiles` codec (formats/fits/spec.md §3.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>):
 /// decodes the chunk at `chunk` (`n` bytes) with the configuration JSON at `config` (`nc`
 /// bytes) into the pixels of the chunk shape at `shape` (`rank` little-endian u64), in
 /// `vz_out`: the pixels' length, or minus a message's.
@@ -93,8 +93,8 @@ pub unsafe extern "C" fn vz_fits_tiles_decode(chunk: *const u8, n: usize, config
     }
 }
 
-/// The `refkv.grib` codec (spec/zarrify/grib.md §3.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): decodes the
+/// The `refkv.grib` codec (formats/grib/spec.md §3.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>): decodes the
 /// GRIB message at `chunk` (`n` bytes) with the configuration JSON at `config` (`nc` bytes) into
 /// the values of the chunk shape at `shape` (`rank` little-endian u64), in `vz_out`: their
 /// length, as little-endian float64, or minus a message's.

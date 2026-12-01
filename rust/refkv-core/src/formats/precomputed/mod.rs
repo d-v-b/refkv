@@ -1,5 +1,5 @@
-//! The Neuroglancer precomputed store format on the IR (spec/zarrify/precomputed.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md>), sans-IO: from the
+//! The Neuroglancer precomputed store format on the IR (formats/precomputed/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md>), sans-IO: from the
 //! listing's IR, it reads one document, `info`, in one read, checks it by the schema
 //! (`src/formats/precomputed/schema.json`: the role `info` rejects the input) and holds it, one value per
 //! top-level member. It reads no chunk and no shard: the layout comes from `info` and the
@@ -7,8 +7,8 @@
 //! thousand references. Each scale is read into a [`Scale`], or a reason it is not presented
 //! (the roles `scale` and `sharding`, and the rules of [`read_scale`]), which the projection
 //! (`formats/precomputed/project.rs`) calls. Beside the IR, the parser returns a description of the store
-//! (spec/zarrify/precomputed.md §11.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#114-the-description>):
+//! (formats/precomputed/spec.md §11.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#114-the-description>):
 //! `info` as parsed, from which the projection makes the hierarchy.
 
 use crate::error::Error;
@@ -30,8 +30,8 @@ pub fn schema() -> &'static rules::Rules {
     S.get_or_init(|| rules::Rules::new(PRECOMPUTED_SCHEMA).expect("the precomputed schema is valid"))
 }
 
-/// A presented scale's shards (spec/zarrify/precomputed.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#4-shards>).
+/// A presented scale's shards (formats/precomputed/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#4-shards>).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sharding {
     pub preshift_bits: u32,
@@ -71,8 +71,8 @@ fn bits_of(n: u64) -> u32 {
 }
 
 /// For each bit of a compressed Morton id, from the lowest, its axis: x, y and z in turn, an
-/// axis left out once its bits are used up (spec/zarrify/precomputed.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#4-shards>).
+/// axis left out once its bits are used up (formats/precomputed/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#4-shards>).
 fn morton_axes(grid: [u64; 3]) -> Vec<u8> {
     let bits = grid.map(bits_of);
     let mut used = [0u32; 3];

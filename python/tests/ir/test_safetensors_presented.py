@@ -1,17 +1,17 @@
 """The safetensors profile's arrays against the stored arrays' descriptions (spec/stored-array.md
 §7 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of a tensor, read off the tensor's description by the profile's rules
-(spec/zarrify/safetensors.md §4.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#42-the-arrays> and §8.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>), is what the
+(formats/safetensors/spec.md §4.2
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#42-the-arrays> and §8.3
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>), is what the
 profile wrote, in a file's output and in a store's.
 
 Of a description the test derives the whole array document and every chunk:
 
 - the shape, from `shape`, and the dimension names, from its rank;
 - the data type and the fill value, from the `dtype` the description's declaration holds, by the
-  profile's table (spec/zarrify/safetensors.md §3
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>); the data
+  profile's table (formats/safetensors/spec.md §3
+  <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>); the data
   type's bits are the description's `item_bits`;
 - the codecs, from `item_bits` and the chain: `bytes` for an empty chain, little-endian above one
   byte, and `packbits` for `lsb_first`;
@@ -43,13 +43,13 @@ from test_safetensors_stored import FILES, STORES, reached, read, written
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
 from refkv.ir.stored import Value
 
-# the chunk limit of spec/zarrify/safetensors.md §8.3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>, and the paddings
+# the chunk limit of formats/safetensors/spec.md §8.3
+# <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>, and the paddings
 # conventions §7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays>
 # allows: one it takes at once, the most of one edge chunk, and the most of all of an array's
 LIMIT, SMALL, MOST, TOTAL = 1 << 20, 1 << 10, (1 << 16) - (1 << 10), 1 << 20
-# the data types whose zero is not the number 0 (spec/zarrify/safetensors.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>)
+# the data types whose zero is not the number 0 (formats/safetensors/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>)
 ZERO: dict[str, JSON] = {"bool": False, "complex64": [0, 0], "float8_e8m0fnu": "NaN"}
 
 type Piece = tuple[str | None, int, int] | bytes

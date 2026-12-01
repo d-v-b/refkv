@@ -1,6 +1,6 @@
 # NIfTI: stored arrays
 
-What the NIfTI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the NIfTI profile](../nifti.md).
+What the NIfTI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the NIfTI profile](../../../formats/nifti/spec.md).
 
 A NIfTI file's voxels are one stored
 array, of a single file, of a file gzipped whole and of a header-and-image pair alike, as nibabel

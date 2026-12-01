@@ -10,16 +10,16 @@ layout as a reference store, which files it reads and which inputs it rejects, i
 "the ENVI documentation".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `e9428528-2fe3-43f2-8c02-3850cfed2f62` ·
-Schema: [schema.json](envi/schema.json)
+Schema: [schema.json](../../spec/zarrify/envi/schema.json)
 
-Changes: [changes/envi/](changes/envi/), one file per change.
+Changes: [changes/envi/](../../spec/zarrify/changes/envi/), one file per change.
 
 Added 2026-11-20.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -42,7 +42,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level, the array `0`, of scale 1 along every axis, without units, translation or `omero` |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"envi"`, `version` `0`, `source.url` the header file's URL (the object URL of its key in the store, [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"envi"`, `version` `0`, `source.url` the header file's URL (the object URL of its key in the store, [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/envi` | attribute | [`EnviRoot`](#type-enviroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`EnviArray`](#type-enviarray) | the data's values ([§4.1](#41-the-array)) |
 | `0/c/<c>/<y>/<x>` | chunk | [`EnviChunk`](#type-envichunk) or [`EnviGzipChunk`](#type-envigzipchunk) | every chunk of the array ([§8.5](#85-chunks)): an `EnviChunk` for a raw file, the one `EnviGzipChunk` for a gzip file |
@@ -57,7 +57,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 The root declares the convention
 ([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the header file's URL as
 `source.url` (the object URL of its key in the store,
-[spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) and its source metadata of
+[spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) and its source metadata of
 [§5.1](#51-the-root) as the member `"envi"`. Its CMO is:
 
 ```json
@@ -78,12 +78,12 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"e9428528-2fe3-43f2-8c02-3850cfed2f62"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/envi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-envi-v<N>/spec/zarrify/envi/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/envi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-envi-v<N>/spec/zarrify/envi.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/envi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-envi-v<N>/formats/envi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a ENVI source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 The array has no attributes.
@@ -212,7 +212,7 @@ codec passes over. (VirtualiZarr's `ENVIParser` instead references the stream fr
 offset on; the two agree when the offset is 0, as it is in the files gzip makes of ENVI's.)
 
 A deflate stream has no index, so, as for NRRD's gzip encoding
-([nrrd.md §4.2](nrrd.md#42-the-gzip-encoding)), the layout keeps the stream as it is: **one chunk
+([nrrd.md §4.2](../nrrd/spec.md#42-the-gzip-encoding)), the layout keeps the stream as it is: **one chunk
 of the whole array**, a reference to the whole file, which Zarr's `gzip` codec decodes. A reader
 decompresses the whole stream to read any value. The profile does not decompress the stream, so a
 stream that does not inflate to the header offset and `B` bytes (a damaged file, or one whose
@@ -324,26 +324,26 @@ header's. `refkv_source/objects/envi_bil_int16_big.hdr` and
 
 # Part 2. The profile
 
-The ENVI profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-envi-profile) of this document.
-What every profile's Part 2 shares is in [spec/zarrify.md, Profiles](../zarrify.md#profiles). The
+The ENVI profile of [spec/zarrify.md](../../spec/zarrify.md) is [§8](#8-envi-profile) of this document.
+What every profile's Part 2 shares is in [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles). The
 input is the header file and the data file beside it, and the profile also says which of them are
 read.
 
 ## 8. ENVI profile
 
 The input is a **file input** that names the header file (a URL, or a local path), which its
-**signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/envi/profile.json](../../formats/envi/profile.json)) chose: the bytes tested hold a LF, and the text before
 the first, less a CR that ends it and the spaces and tabs around it, is `ENVI` in any case. The
 data file has no signature, so it cannot be named: an application that has the data file's name
 (VirtualiZarr's `ENVIParser` takes it) names the header beside it instead, `<name>.hdr` or the
 data file's name with its extension replaced by `.hdr`, which are the names [§8.3](#83-the-data-file)
 probes back. The profile reads the input as a **file read as a store**
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)): the store URL is the header file's
+([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)): the store URL is the header file's
 directory, its objects are the header file, at its key, and the data file, which the profile probes
 for ([§8.3](#83-the-data-file)), and the root's `source.url` is the header file's object URL.
 
-**Siblings** ([spec/zarrify.md §1.9](../zarrify.md#19-sources-beside-the-input)):
+**Siblings** ([spec/zarrify.md §1.9](../../spec/zarrify.md#19-sources-beside-the-input)):
 
 | what | it says |
 |---|---|
@@ -388,7 +388,7 @@ The header file's key `k` MUST end in `.hdr`, in any case, after at least one ot
 `the ENVI header "<k>" is not named <name>.hdr, so its data file cannot be found`. With `s`, `k`
 less those four characters, the data file is the first of these keys that exists, each **probed**
 in turn, as the NRRD profile probes its data file
-([nrrd.md §8.3](nrrd.md#83-the-data-file)): the host says whether the object at the key exists, and
+([nrrd.md §8.3](../nrrd/spec.md#83-the-data-file)): the host says whether the object at the key exists, and
 its size (a 404 is absent, any other failure a failure, not a rejection):
 
 1. `s` (`scene.img` for the header `scene.img.hdr`, `scene` for `scene.hdr`, ENVI's own name);
@@ -411,7 +411,7 @@ With `Z` the data file's size, `o` the header offset and `B` the array's bytes
   offset <o> and the array's <B> bytes, and nothing else`);
 - for a gzip file, `Z` is at least 18 (a gzip member's header and trailer), and the file's first
   three bytes are `1F 8B 08` (a gzip member of deflate data). The stream is not otherwise read: the
-  output does not depend on the pixel data ([spec/zarrify.md §1.2](../zarrify.md#12-input)).
+  output does not depend on the pixel data ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 
 ### 8.5 Chunks
 
@@ -432,7 +432,7 @@ outermost axis of `V`, of `l = b × s_1 × s_2` bytes:
 | the stream | source range `(0, 0, Z)` | required | the whole data file, which the `gzip` codec inflates and the `refkv.skip` codec, when the header offset is above 0, then passes over the offset's bytes of ([§4.2](#42-gzip-files)) |
 
 The source table is two url sources, each an object URL, its size pinned
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)): source 0, the data file's, and source 1,
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)): source 0, the data file's, and source 1,
 the header file's, which `refkv_source/objects/<k>` references whole
 ([the convention §13](#13-the-sources-bytes)). The output has no data source. The
 archive has no other entries than the root's and the array's `zarr.json`, the array's chunks, and
@@ -463,7 +463,7 @@ members:
 This section is not part of the convention: nothing it specifies is written in an output. The
 parser returns, beside the IR, a **description** of the raster: what it found of the two files, for
 a projection to read with the IR and its stored array
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). It holds none of an output's
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: the Zarr data type ([§3](#3-data-types)), the axes' names, the `transpose` order, the
 codecs, the chunk shape and the fill value ([§4.1](#41-the-array)) and the root's source metadata
 ([§5.1](#51-the-root)) are the projection's. It is a JSON object with these members:
@@ -497,7 +497,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): no
 other node has any, so only the root declares it ([§1](#1-declaration)). A node that declares it
@@ -539,7 +539,7 @@ input is a file read as a store ([§13](#13-the-sources-bytes)).
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -618,7 +618,7 @@ one row per codec, by name:
 |---|---|---|---|
 | `bytes` | zarr-python | zarr-python |  |
 | `gzip` | zarr-python | zarr-python |  |
-| `refkv.skip` | refkv | refkv | [npy §4.4](npy.md#44-the-refkvskip-codec) |
+| `refkv.skip` | refkv | refkv | [npy §4.4](../npy/spec.md#44-the-refkvskip-codec) |
 | `transpose` | zarr-python | zarr-python |  |
 
 refkv names a codec of its own only where none of the others decodes the chunks as the convention
@@ -703,7 +703,7 @@ and how each becomes a member of `S`. Unless it says otherwise:
 - **Names.** A field's member is named as the format's own specification names the field, and
   members appear in the order the section lists them. A field the source does not have is absent
   (not `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; the convention's tables name these
   types:
@@ -728,7 +728,7 @@ and how each becomes a member of `S`. Unless it says otherwise:
   bytes keep the others ([§13](#13-the-sources-bytes)).
 
 Producers compare these as JSON values: strings by their characters
-([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 ## 13. The source's bytes
 
@@ -736,15 +736,15 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the format's own specification. The input is a file the profile reads as a store
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs),
-[§1.8](../zarrify.md#18-files-read-as-stores)), whose objects are then the files it found: the
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.4](../../spec/zarrify.md#14-store-inputs),
+[§1.8](../../spec/zarrify.md#18-files-read-as-stores)), whose objects are then the files it found: the
 header file, which the input names, and the data file, which the profile probes for
 ([§8.3](#83-the-data-file)). Every object whose size `s` is not 0, and that no other entry of the
 hierarchy references whole (by a range of that object from 0, of `s` bytes, as a gzip file's one
 chunk does, [§8.5](#85-chunks)), is the entry `refkv_source/objects/<k>`, `k` its key escaped
 (below), a reference whose single range is the whole object. The keys of the objects of size 0
 are the member `empty` of `refkv_source`'s source metadata ([§9](#9-attributes)), and the keys the
-listing ignores and records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member
+listing ignores and records ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) its member
 `ignored`, each in ascending order of their UTF-8 bytes, and each present only when it is not
 empty: neither file is empty ([§8.1](#81-the-header-file), [§8.4](#84-the-data)), and nothing is
 listed, so `refkv_source` has neither. So every object of the store is referenced whole, in one
@@ -768,12 +768,12 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)), the objects of the file read as a store, with their
-sizes alone ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)), the objects of the file read as a store, with their
+sizes alone ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any
 range of one, a chunk's or this entry's, fails rather than return the bytes of an object whose pin
 no longer holds; but a size pin does not tell apart two objects of one size. **An object pinned by
 its size alone and replaced by another of the same size is detected only in an archive made with
-checksums** ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the
+checksums** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the
 CRC-32C of each referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry
 whole checks the whole file against the bytes the archive was made from, which a size pin does not.
 To detect such a replacement, make the archive with checksums.

@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the version, the byte order, the header, and what the layout derives from it (spec/zarrify/nifti.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>)",
+              "description": "The root's: the version, the byte order, the header, and what the layout derives from it (formats/nifti/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>)",
               "properties": {
                 "nifti_version": {
                   "enum": [
@@ -248,11 +248,11 @@
                 },
                 "data_file": {
                   "type": "string",
-                  "description": "A header-and-image pair's image file, its key (spec/zarrify/nifti.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>)"
+                  "description": "A header-and-image pair's image file, its key (formats/nifti/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>)"
                 },
                 "gzip": {
                   "type": "object",
-                  "description": "A file gzipped whole: where the voxels start in its stream, and what the stream's start holds before them (spec/zarrify/nifti.md §7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>)",
+                  "description": "A file gzipped whole: where the voxels start in its stream, and what the stream's start holds before them (formats/nifti/spec.md §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>)",
                   "properties": {
                     "skip": {
                       "type": "integer",
@@ -365,7 +365,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

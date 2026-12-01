@@ -1,7 +1,7 @@
 {
   "source_model": "npy",
   "version": 1,
-  "about": "The source model of a NumPy .npy file or .npz archive (design/source-models/npy.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>): the elements a parser emits, the tables of data types, and the roles the file, an NPY preamble, header and data, and a .npz archive's ZIP structures and members play, each with the constraints the input must meet (spec/zarrify/npy.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#8-numpy-profile>). The parser checks them in this order. A .npz member's NPY roles (and inflated_size, a deflated member's) do not reject the input: a member that fails one is not presented, with the role's reason. Projections read a valid IR and check nothing.",
+  "about": "The source model of a NumPy .npy file or .npz archive (design/source-models/npy.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>): the elements a parser emits, the tables of data types, and the roles the file, an NPY preamble, header and data, and a .npz archive's ZIP structures and members play, each with the constraints the input must meet (formats/npy/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#8-numpy-profile>). The parser checks them in this order. A .npz member's NPY roles (and inflated_size, a deflated member's) do not reject the input: a member that fails one is not presented, with the role's reason. Projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_rank": 64,
@@ -9,7 +9,7 @@
   },
   "tables": {
     "types": {
-      "about": "a type string's kind and size: its Zarr data type and element size (spec/zarrify/npy.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>); U<n>, S<n>, V<n>, M8[...] and m8[...] are read by their own rules",
+      "about": "a type string's kind and size: its Zarr data type and element size (formats/npy/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>); U<n>, S<n>, V<n>, M8[...] and m8[...] are read by their own rules",
       "b1": {"dtype": "bool", "bytes": 1},
       "i1": {"dtype": "int8", "bytes": 1},
       "u1": {"dtype": "uint8", "bytes": 1},
@@ -44,7 +44,7 @@
     "preamble": {"kind": "value", "type": "{magic:bytes[6],major:u1,minor:u1,header_length:<u2} (version 1), or <u4 for header_length", "extent": "(o, p)"},
     "header": {"kind": "value", "type": "ascii[n]", "extent": "(o + p, n), when n > 0"},
     "data": {"kind": "data", "form": "{recipe: [[src, 0, null]]}", "extent": "(o + p + n, B), when presented and B > 0"},
-    "end, end_comment, zip64_locator, zip64_end, central_directory/**": {"kind": "value", "about": "a .npz archive's end records and central directory (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"},
+    "end, end_comment, zip64_locator, zip64_end, central_directory/**": {"kind": "value", "about": "a .npz archive's end records and central directory (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"},
     "entries/<i>": {"kind": "struct", "extent": "[lho, ds + cs): member i's local header (local_header, name, extra) and data"},
     "entries/<i>/data": {"kind": "struct, derived or value", "about": "a stored member whose NPY preamble and header were read (struct); a deflated member (derived): form {transform: deflate, prefix: p + n} when its preamble and header were read, with size: us when its array is presented, and the NPY elements in its space, else form {transform: deflate} and nothing in its space; any other member's bytes (value bytes[cs])"},
     "gaps/<offset>": {"kind": "gap", "about": "bytes no other element claims: a stored member's bytes after its header when it is not presented, and after its data; data descriptors; bytes after a .npy file's data"}

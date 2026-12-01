@@ -1,4 +1,4 @@
-//! The HDF4 parser (src/formats/hdf4/; spec/zarrify/hdf4.md): one test per rejected fixture, the
+//! The HDF4 parser (src/formats/hdf4/; formats/hdf4/spec.md): one test per rejected fixture, the
 //! rebuild of each accepted fixture from its IR's leaves, its arrays' chunks within the file, and
 //! no panic on any cut or corrupted copy of one. The values are checked against pyhdf by python/tests/ir/test_hdf4.py.
 

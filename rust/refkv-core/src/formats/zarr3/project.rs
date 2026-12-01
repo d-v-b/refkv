@@ -1,7 +1,7 @@
-//! The Zarr v3 projection (spec/zarrify/zarr3.md
-//! §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>–§5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#5-other-objects>, the
-//! profile's §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#73-chunks-and-other-objects>):
+//! The Zarr v3 projection (formats/zarr3/spec.md
+//! §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>–§5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#5-other-objects>, the
+//! profile's §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#73-chunks-and-other-objects>):
 //! a valid IR and the description of `mod.rs` into the hierarchy, of either form, the
 //! convention's decisions made of it by [`super::zarr3_nodes::hierarchy`]. A `zarr.json` per
 //! node, the store's own with the convention declared on the root and on every node with source
@@ -21,8 +21,8 @@ use std::collections::{HashMap, HashSet};
 
 const PROFILE: &str = "zarr3";
 
-/// Is `rest` (a key below an array) one of the array's chunk keys (spec/zarrify/zarr3.md
-/// §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#31-chunk-grids-and-chunk-keys>)?
+/// Is `rest` (a key below an array) one of the array's chunk keys (formats/zarr3/spec.md
+/// §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#31-chunk-grids-and-chunk-keys>)?
 /// `v2` for the `v2` chunk key encoding (Zarr v2's keys), else the `default` one (`c`, then
 /// the indexes, each after the separator).
 pub fn is_chunk(rest: &str, v2: bool, sep: &str, counts: &[u64]) -> bool {
@@ -74,8 +74,8 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
 /// The convention's hierarchy of the store, of either form, as [`project`] writes it but for
 /// refkv's declarations and the objects under `refkv_source/`: each node's `zarr.json` with the
 /// attributes it keeps in place, and each chunk; with each node, by path, its kind (`array` or
-/// `group`) and its source metadata `S` as JSON text, or null (spec/zarrify/zarr3.md
-/// §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>). The
+/// `group`) and its source metadata `S` as JSON text, or null (formats/zarr3/spec.md
+/// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>). The
 /// decisions are [`super::zarr3_nodes::hierarchy`]'s, the function the projection calls; a
 /// layout that presents the store otherwise calls this (`refkv.build.zarr_hierarchy`).
 pub fn hierarchy(ir: &Ir, description: &J) -> crate::error::Res<(Vec<J>, Out)> {

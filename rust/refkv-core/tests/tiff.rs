@@ -1,4 +1,4 @@
-//! The TIFF parser (src/formats/tiff/mod.rs; spec/zarrify/tiff.md): one test per rejected fixture; NDPI
+//! The TIFF parser (src/formats/tiff/mod.rs; formats/tiff/spec.md): one test per rejected fixture; NDPI
 //! found as NDPI; and the round-3 probes built here (IFD loops, huge counts, too many IFDs).
 
 mod common;
@@ -17,8 +17,8 @@ macro_rules! reject {
 }
 include!(concat!(env!("OUT_DIR"), "/rejects_tiff.rs"));
 
-/// The TIFF parser reads an NDPI as NDPI (spec/zarrify/ndpi.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): each
+/// The TIFF parser reads an NDPI as NDPI (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): each
 /// accepted NDPI fixture's facts name the profile, and a TIFF's do not.
 #[test]
 fn the_tiff_parser_finds_ndpi() {
@@ -29,8 +29,8 @@ fn the_tiff_parser_finds_ndpi() {
     }
 }
 
-/// A Micro-Manager file's summary is a JSON object whose numbers are finite (spec/zarrify/tiff.md
-/// §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>):
+/// A Micro-Manager file's summary is a JSON object whose numbers are finite (formats/tiff/spec.md
+/// §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
 /// its description holds it, its numbers as written.
 #[test]
 fn a_micromanager_summary_is_read() {
@@ -278,8 +278,8 @@ fn a_sets_planes_name_their_descriptions_in_their_files() {
     assert!(holders.len() >= 2 && holders.iter().all(|&o| ir.kind[o as usize] == refkv_core::ir::OBJECT), "planes in {holders:?}");
 }
 
-// ---- which IFD is tiled, and the tables that list its tiles (spec/zarrify/tiff.md §2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>)
+// ---- which IFD is tiled, and the tables that list its tiles (formats/tiff/spec.md §2
+// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>)
 
 type Entry = (u16, u16, u32, u32);
 const TILE_SIZE: [Entry; 2] = [(322, 3, 1, 16), (323, 3, 1, 16)];

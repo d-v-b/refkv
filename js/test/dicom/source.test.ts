@@ -1,6 +1,6 @@
 // The DICOM JSON Model translation of the frozen TypeScript zarrifier, the reference
-// (spec/zarrify/dicom.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>);
+// (formats/dicom/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>);
 // python/tests/reference/test_zarrify_dicom.py has the same cases.
 
 import assert from "node:assert/strict";

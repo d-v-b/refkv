@@ -4,15 +4,15 @@ The Zarr layout of an Akoya Biosciences (formerly PerkinElmer) QPTIFF file:
 the whole-slide scans of the Vectra and Vectra Polaris scanners (`.qptiff`),
 and the unmixed component data inForm writes (`.tif`). QPTIFF is a TIFF
 whose images each carry a `PerkinElmer-QPI-ImageDescription` XML; this
-convention builds on the [TIFF convention](tiff.md). The rules every refkv convention may follow
+convention builds on the [TIFF convention](../tiff/spec.md). The rules every refkv convention may follow
 that this one follows are stated for it in [Part 3](#part-3-the-conventions-general-rules).
 How refkv produces this layout as a reference store is the QPTIFF profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `329ea136-2f55-4c27-b6f4-8e60ca2109b8` ·
-Schema: [schema.json](qptiff/schema.json)
+Schema: [schema.json](../../spec/zarrify/qptiff/schema.json)
 
-Changes: [changes/qptiff/](changes/qptiff/), one file per change.
+Changes: [changes/qptiff/](../../spec/zarrify/changes/qptiff/), one file per change.
 
 Added 2026-10-21.
 
@@ -24,7 +24,7 @@ The format is described by Akoya's "PerkinElmer image format" note
 convention follows where the samples do.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -53,7 +53,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one multiscale, with the name, axes, scales and translation of [§4.3](#43-arrays), one level per array; `omero` with one [`QptiffOmeroChannel`](#type-qptiffomerochannel) per channel ([§4.3](#43-arrays)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
 | `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"qptiff"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
-| `zarr.json#/attributes/refkv_zarrified/qptiff` | attribute | [`TiffRoot`](tiff.md#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
+| `zarr.json#/attributes/refkv_zarrified/qptiff` | attribute | [`TiffRoot`](../tiff/spec.md#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
 | `<L>/zarr.json` | array | [`QptiffArray`](#type-qptiffarray) | level `L` ([§3](#3-images-and-channels), [§4.3](#43-arrays)) |
 | `<L>/c/<coords>` | chunk | [`QptiffChunk`](#type-qptiffchunk) | a tile or strip of an image of level `L`, present when its byte count is more than 0 ([§4.3](#43-arrays), **Chunks**; [§7](#7-qptiff-profile)) |
 | `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([§12](#12-the-sources-bytes)) |
@@ -85,12 +85,12 @@ metadata of [§5](#5-source-metadata) as the member `"qptiff"`; `refkv_source` h
 |---|---|---|---|
 | `uuid` | string | required | `"329ea136-2f55-4c27-b6f4-8e60ca2109b8"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-qptiff-v<N>/spec/zarrify/qptiff/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-qptiff-v<N>/spec/zarrify/qptiff.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/qptiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-qptiff-v<N>/formats/qptiff/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a QPTIFF source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -101,11 +101,11 @@ that is tested). Its **IFDs** are the image file directories of its **main
 chain**, which starts at the header's first-IFD offset and ends at a
 next-IFD offset of 0, and MUST have at least one IFD; **IFD 0** is its
 first. The SubIFDs of an IFD (tag 330) are read as the
-[TIFF convention §2](tiff.md#2-the-source) says, for the source metadata
+[TIFF convention §2](../tiff/spec.md#2-the-source) says, for the source metadata
 only: the layout uses the main chain alone. Of duplicate tags in an IFD,
 the first is used.
 
-The layout uses the tags of the [TIFF convention's table](tiff.md#2-the-source)
+The layout uses the tags of the [TIFF convention's table](../tiff/spec.md#2-the-source)
 (with their defaults, the strip tags included; field types and counts as the profile checks
 them), and these:
 
@@ -113,7 +113,7 @@ them), and these:
 |---|---|---|---|
 | 286, 287 | XPosition, YPosition | scalar (RATIONAL) | none |
 
-An IFD's **format** is the tuple of [the TIFF convention §2](tiff.md#2-the-source)
+An IFD's **format** is the tuple of [the TIFF convention §2](../tiff/spec.md#2-the-source)
 (BitsPerSample, SamplesPerPixel, SampleFormat, PlanarConfiguration,
 Compression, Predictor, and PhotometricInterpretation when Compression is
 7), computed as it says, for IFD 0 and for every IFD that becomes part of a
@@ -122,7 +122,7 @@ level ([§3](#3-images-and-channels)); a failure rejects the input.
 **The QPI description.** An IFD's **QPI description** is read from its
 ImageDescription (270) when that has field type ASCII (2): let `D` be its
 bytes up to the first NUL; if `D` is valid UTF-8, its text `X` is read with
-the tag scan of [the TIFF convention §3](tiff.md#3-ome-xml) (skipped
+the tag scan of [the TIFF convention §3](../tiff/spec.md#3-ome-xml) (skipped
 sections, tags, attribute values and the decoding of references as there),
 tracking depth: a start tag that is not self-closing opens an element, and
 an end tag closes one. The description is the first start tag named
@@ -175,7 +175,7 @@ are kept in the source metadata and otherwise ignored.
 
 ### 4.1 Data types and codecs
 
-The data type and codecs are those of [the TIFF convention §4.3](tiff.md#43-data-types-and-codecs),
+The data type and codecs are those of [the TIFF convention §4.3](../tiff/spec.md#43-data-types-and-codecs),
 including its requirements on JPEG, FillOrder and YCbCr subsampling, its LZW row
 (`bytes`, `refkv.tiff_lzw`: the scanners' default), its Predictor 2 (`imagecodecs_delta`
 before `bytes`), its Predictor 3 (`imagecodecs_floatpred` in place of `bytes`) and its rejection of
@@ -183,12 +183,12 @@ other predictors.
 
 ### 4.2 Tiles and strips
 
-An IFD is tiled or in strips as [the TIFF convention §2](tiff.md#2-the-source) says (an IFD
+An IFD is tiled or in strips as [the TIFF convention §2](../tiff/spec.md#2-the-source) says (an IFD
 with TileWidth and TileLength is tiled, and MUST have both of its tile tables, TileOffsets and
 TileByteCounts or, in an IFD with neither, StripOffsets and StripByteCounts, with TileWidth and
 TileLength at least 1), and
 a level in strips has the rows per strip `R`, the chunks of `R` rows and the padding of a
-short last strip of [the TIFF convention §4.5](tiff.md#45-strips) (its limits on the
+short last strip of [the TIFF convention §4.5](../tiff/spec.md#45-strips) (its limits on the
 padding and on the bytes an LZW tail reads included, which reject the input whatever the
 level), with one difference: a level whose short last strip cannot be padded (a
 compression other than uncompressed and LZW) is not a level, and its images stay in the
@@ -227,7 +227,7 @@ padded ([§4.2](#42-tiles-and-strips)). (In a scale, the division is computed fi
 | `attributes` | object | required | `{}` |
 
 - **Pixel size.** `PX`, `PY` and the units of `x`, `y` are those of the
-  [TIFF convention §4.4](tiff.md#44-arrays)'s resolution-tag rule (its third
+  [TIFF convention §4.4](../tiff/spec.md#44-arrays)'s resolution-tag rule (its third
   rule, from IFD 0's XResolution, YResolution and ResolutionUnit, 2 or 3,
   when the pixel is under 25.4 µm): the scanners write ResolutionUnit 3 and
   the pixels per centimeter, and 96 dots per inch when the resolution is
@@ -252,7 +252,7 @@ padded ([§4.2](#42-tiles-and-strips)). (In a scale, the division is computed fi
   more than 0, and absent (the fill value) otherwise. Its bytes are the
   tile's or strip's, encoded as the codecs say (a short last strip's, with
   its padding, [§4.2](#42-tiles-and-strips)); for JPEG, as
-  [the TIFF convention §4.4](tiff.md#44-arrays) says of a tile: a complete
+  [the TIFF convention §4.4](../tiff/spec.md#44-arrays) says of a tile: a complete
   stream with the IFD's JPEGTables and an explicit color transform, with
   the same requirements on JPEGTables and on the tile's length. Its
   reference is a [`QptiffChunk`](#type-qptiffchunk) ([§7](#7-qptiff-profile)).
@@ -281,7 +281,7 @@ With `spp > 1`, the samples' letters and colors:
 
 Every channel has `"active": true` and, but for a `float32` channel
 without a sampled window, a **window**, as in [the TIFF convention
-§4.4](tiff.md#44-arrays): a QPTIFF records no display range
+§4.4](../tiff/spec.md#44-arrays): a QPTIFF records no display range
 (SMinSampleValue and SMaxSampleValue, when present, are the data's
 extremes, not a display setting), so the window is sampled from the
 middle chunk of each channel of the last level, there in steps 1 to 3,
@@ -299,7 +299,7 @@ the window's in the order min, max, start, end.
 
 ## 5. Source metadata
 
-The root's source metadata `S` is a [`TiffRoot`](tiff.md#type-tiffroot)
+The root's source metadata `S` is a [`TiffRoot`](../tiff/spec.md#type-tiffroot)
 (`{"byte_order": "little" | "big", "bigtiff": true | false}`), as the TIFF convention's. Everything
 else the file holds is in its bytes, which the hierarchy references at `refkv_source/file`
 ([§12](#12-the-sources-bytes)): every QPI description, the ScanProfile
@@ -359,37 +359,37 @@ file's bytes, `refkv_source/file`.
 
 # Part 2. The profile
 
-The QPTIFF profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-qptiff-profile) of this document. It builds on the TIFF profile
-([tiff.md §7](tiff.md#7-tiff-profile), [tiff.md](tiff.md#part-2-the-profile)). What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The QPTIFF profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-qptiff-profile) of this document. It builds on the TIFF profile
+([tiff.md §7](../tiff/spec.md#7-tiff-profile), [tiff.md](../tiff/spec.md#part-2-the-profile)). What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. QPTIFF profile
 
 **No signature.** A file's first bytes never choose this profile ([spec/zarrify.md
-§1.2](../zarrify.md#12-input)): a file the TIFF profile's signature chose is read by it when it passes the
+§1.2](../../spec/zarrify.md#12-input)): a file the TIFF profile's signature chose is read by it when it passes the
 detection test below.
 
 Akoya QPTIFF files are TIFFs or BigTIFFs, in either byte order, whose
-images each carry a QPI description. They are read by [tiff.md §7.1](tiff.md#71-reading)
-([tiff.md](tiff.md#71-reading)) with the changes below, with the tags of
+images each carry a QPI description. They are read by [tiff.md §7.1](../tiff/spec.md#71-reading)
+([tiff.md](../tiff/spec.md#71-reading)) with the changes below, with the tags of
 [the convention §2](#2-the-source) (the TIFF table and the two it adds) as
 the checked tags.
 
 **Detection.** After the header is read (and the NDPI test,
-[ndpi.md §7](ndpi.md#7-ndpi-profile), has failed), let `O` be the header's
+[ndpi.md §7](../ndpi/spec.md#7-ndpi-profile), has failed), let `O` be the header's
 first-IFD offset. The file is a QPTIFF if the entry count at `O` and the
 entries it counts lie within the file, an entry among them has tag 305
 (Software; of several, the first), with field type ASCII (2) and a count of
 at least 15, its value lies within the file, and the value's first 15 bytes
-are `PerkinElmer-QPI`. Otherwise it is a TIFF ([tiff.md §7](tiff.md#7-tiff-profile)).
+are `PerkinElmer-QPI`. Otherwise it is a TIFF ([tiff.md §7](../tiff/spec.md#7-tiff-profile)).
 This test never rejects; the IFD at `O` is then read as the first IFD of
-the main chain, with every check of [tiff.md §7.1](tiff.md#71-reading).
+the main chain, with every check of [tiff.md §7.1](../tiff/spec.md#71-reading).
 
-**Reading.** The IFDs, limits and checks of [tiff.md §7.1](tiff.md#71-reading)
+**Reading.** The IFDs, limits and checks of [tiff.md §7.1](../tiff/spec.md#71-reading)
 apply (the main chain, its SubIFDs to depth 4, at most 100000 IFDs; the
 field type, count and place of every tag of the table in every IFD read,
 XPosition and YPosition being RATIONAL tags). These values are read
-([tiff.md §7.1](tiff.md#71-reading), **Values read**):
+([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**):
 
 | of | values read |
 |---|---|
@@ -427,15 +427,15 @@ its tile tables ([the convention §4.2](#42-tiles-and-strips)):
 | part | range | presence | value |
 |---|---|---|---|
 | the tile or strip | source range `(0, offset[k], n)` | optional | but for JPEG and an LZW short last strip: the tile's or strip's bytes |
-| the zero rows | `Z`, source range `(i, 0, z)` | optional | for an uncompressed short last strip that lacks `z > 0` bytes of the chunk's size ([the convention §4.2](#42-tiles-and-strips)), after the strip: the first `z` bytes of the output's zero data source `i` ([§1.2](../zarrify.md#12-input)), as in a [`TiffChunk`](tiff.md#type-tiffchunk) |
+| the zero rows | `Z`, source range `(i, 0, z)` | optional | for an uncompressed short last strip that lacks `z > 0` bytes of the chunk's size ([the convention §4.2](#42-tiles-and-strips)), after the strip: the first `z` bytes of the output's zero data source `i` ([§1.2](../../spec/zarrify.md#12-input)), as in a [`TiffChunk`](../tiff/spec.md#type-tiffchunk) |
 | the strip before the cut | source range `(0, offset[k], p)` | optional | for an LZW short last strip: `p` the bytes before the cut's byte |
 | the tail | `T`, a literal range | optional | for an LZW short last strip: the literal tail |
-| a JPEG tile or strip | the ranges of a [`TiffChunk`](tiff.md#type-tiffchunk) | optional | for JPEG, in place of the others: the ranges of [tiff.md §7.3](tiff.md#73-chunks) (its first 2 bytes, the shared prefix `P` of its IFD, the rest), with the same requirements |
+| a JPEG tile or strip | the ranges of a [`TiffChunk`](../tiff/spec.md#type-tiffchunk) | optional | for JPEG, in place of the others: the ranges of [tiff.md §7.3](../tiff/spec.md#73-chunks) (its first 2 bytes, the shared prefix `P` of its IFD, the rest), with the same requirements |
 
 A short last strip thus has, when uncompressed, the ranges `[(0, offset[k], n), Z]`, and
 when LZW, the ranges `[(0, offset[k], p), T]`; any other tile or strip but a JPEG one has the
 single range `(0, offset[k], n)`. The sources are numbered by
-[§1.2](../zarrify.md#12-input)'s order of first use, over the references in the order of their
+[§1.2](../../spec/zarrify.md#12-input)'s order of first use, over the references in the order of their
 keys. Besides
 the references and the root's and the arrays' `zarr.json`, the archive's entry is the reference to
 the file's bytes, `refkv_source/file` ([§12](#12-the-sources-bytes)).
@@ -443,7 +443,7 @@ the file's bytes, `refkv_source/file` ([§12](#12-the-sources-bytes)).
 ### 7.1 The description
 
 This section is not part of the convention. The parser returns, beside the IR, a description of the
-file as spec/zarrify/tiff.md [§7.6](tiff.md#76-the-description) specifies a TIFF's, with the tags of
+file as formats/tiff/spec.md [§7.6](../tiff/spec.md#76-the-description) specifies a TIFF's, with the tags of
 [§2](#2-the-source)'s table (the position tags with them), and none of the structures of a first
 IFD's ImageDescription. Each IFD's `qpi` holds its ImageDescription's QPI elements as
 [§3](#3-images-and-channels) reads them: `image_type`, `name`, `color` and `slide_id`, the root's
@@ -460,7 +460,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's QPTIFF profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node would declare it when, and only when, the node has source metadata; in this
 convention no other node has any, so the root alone declares it. The root has, in its attributes,
@@ -487,18 +487,18 @@ content [§5](#5-source-metadata) specifies.
 | `profile` | string | required | `"qptiff"` |
 | `version` | integer | required | `N`, the convention's version |
 | `source` | [`Source`](#type-source) | required | the source |
-| `"qptiff"` | object | optional | `S`, the root's source metadata, a [`TiffRoot`](tiff.md#type-tiffroot); present only when `S` has at least one member |
+| `"qptiff"` | object | optional | `S`, the root's source metadata, a [`TiffRoot`](../tiff/spec.md#type-tiffroot); present only when `S` has at least one member |
 
 <a id="type-source"></a>**`Source`**:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§12](#12-the-sources-bytes)), which this convention's input always is |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§12](#12-the-sources-bytes)), which this convention's input always is |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -586,9 +586,9 @@ step, and always one of step 3.
 | 3 | `{"name": "imagecodecs_packints", "configuration": {"bitspersample": b, "runlen": n}}` | samples of `b` bits, most significant first, in rows of `n` samples each starting on a whole byte, into the data type |
 | 3 | `{"name": "imagecodecs_ccittfax4"}` | CCITT Group 4 (ITU-T T.6): one stream per chunk, decoding to the chunk's `[y, x]`, a coded black run 1 and a white one 0 |
 | 3 | `{"name": "imagecodecs_eer", "configuration": {"shape": [h, w], "skipbits": s, "horzbits": a, "vertbits": b}}` | Electron Event Representation: one frame per chunk, of that shape, decoding to one bit a pixel |
-| 4 | `{"name": "imagecodecs_packbits"}` | the bytes are TIFF PackBits streams ([tiff.md §4.3](tiff.md#43-data-types-and-codecs)), run-length coded, unlike the zarr-extensions' `packbits` |
+| 4 | `{"name": "imagecodecs_packbits"}` | the bytes are TIFF PackBits streams ([tiff.md §4.3](../tiff/spec.md#43-data-types-and-codecs)), run-length coded, unlike the zarr-extensions' `packbits` |
 | 4 | `{"name": "numcodecs.zlib", "configuration": {"level": 1}}` | the bytes are zlib streams (RFC 1950) |
-| 4 | `{"name": "refkv.tiff_lzw"}` | the bytes are TIFF LZW streams (TIFF 6.0 §13: codes packed most significant bit first, with the "early change"), each read until its output reaches the chunk's bytes ([§4.1](#41-data-types-and-codecs), [tiff.md §4.3](tiff.md#43-data-types-and-codecs)) |
+| 4 | `{"name": "refkv.tiff_lzw"}` | the bytes are TIFF LZW streams (TIFF 6.0 §13: codes packed most significant bit first, with the "early change"), each read until its output reaches the chunk's bytes ([§4.1](#41-data-types-and-codecs), [tiff.md §4.3](../tiff/spec.md#43-data-types-and-codecs)) |
 | 4 | `{"name": "zstd", "configuration": {"level": 0, "checksum": false}}` | the bytes are Zstandard frames |
 | 4 | `{"name": "imagecodecs_lzma"}` | the bytes are xz streams |
 
@@ -612,7 +612,7 @@ which are named `refkv.<codec>`. This table lists them, one row per codec, by na
 | `imagecodecs_packints` | imagecodecs-zarr | imagecodecs-zarr |  |
 | `imagecodecs_webp` | imagecodecs-zarr | imagecodecs-zarr |  |
 | `numcodecs.zlib` | zarr-python | zarr-python |  |
-| `refkv.tiff_lzw` | refkv | refkv | [§4.1](#41-data-types-and-codecs), [tiff.md §4.3](tiff.md#43-data-types-and-codecs) |
+| `refkv.tiff_lzw` | refkv | refkv | [§4.1](#41-data-types-and-codecs), [tiff.md §4.3](../tiff/spec.md#43-data-types-and-codecs) |
 | `transpose` | zarr-python | zarr-python |  |
 | `zstd` | zarr-python | zarr-python |  |
 
@@ -626,7 +626,7 @@ the `images` extra installs imagecodecs-zarr.
 of it and every value before it along axis `axis`, the other indices fixed (with `dist` 1, a
 cumulative sum), in the data type's integer arithmetic: modulo 2^bits, as two's complement for
 `int`. It undoes TIFF's horizontal differencing (Predictor 2,
-[tiff.md §4.3](tiff.md#43-data-types-and-codecs)), which starts again at each row of a tile or
+[tiff.md §4.3](../tiff/spec.md#43-data-types-and-codecs)), which starts again at each row of a tile or
 strip, and differences each of a pixel's interleaved samples with the same sample of the pixel
 before: the samples are an axis of their own, so a sum along `x` runs over each apart. It decodes
 as `imagecodecs.delta_decode(chunk, axis=axis, dist=1)` does. (zarr-python's `numcodecs.delta`,
@@ -635,7 +635,7 @@ undo a horizontal predictor.)
 
 **Floatpred.** `imagecodecs_floatpred` is an array-to-bytes codec, in the place of `bytes`, so in
 decoding it gives the array `transpose` then reorders. It undoes TIFF's floating-point predictor
-(Predictor 3, [tiff.md §4.3](tiff.md#43-data-types-and-codecs)). Each row along axis `axis` holds
+(Predictor 3, [tiff.md §4.3](../tiff/spec.md#43-data-types-and-codecs)). Each row along axis `axis` holds
 the most significant bytes of its values, then their next bytes and so on, whatever the byte
 order, each byte stored less the byte one sample before it, modulo 256. A chunk with an axis after
 `axis` has that axis's length of samples a pixel, and the step is that length. It decodes as
@@ -758,7 +758,7 @@ The axes' units are OME-NGFF units: `x` and `y` have the unit `micrometer` when
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
-specification. The input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+specification. The input is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the entry
 `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
 size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
 when `Z` is 0.
@@ -774,11 +774,11 @@ No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins this reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the

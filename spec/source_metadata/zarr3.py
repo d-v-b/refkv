@@ -1,10 +1,10 @@
-"""The Zarr v3 convention's source metadata (spec/zarrify/zarr3.md), for
+"""The Zarr v3 convention's source metadata (formats/zarr3/spec.md), for
 spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {
         "type": "object",
-        "description": "A node's (spec/zarrify/zarr3.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>)",
+        "description": "A node's (formats/zarr3/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>)",
         "properties": {
             "attributes": {"type": "object", "minProperties": 1,
                            "description": "The attributes moved out of the node's place: refkv_zarrified, and a "

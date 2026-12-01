@@ -88,8 +88,8 @@ impl Frames {
 /// How native frames of `bits` bits a sample are cut into units, in a value of `length` bytes:
 /// (the frames of a unit, a unit's bytes, the units). A frame is a unit, but 1-bit frames, which
 /// follow each other with no padding, are one unit together where a frame's bits do not end on a
-/// byte (spec/zarrify/dicom.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>). None where the
+/// byte (formats/dicom/spec.md §7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>). None where the
 /// value does not hold the frames.
 fn cut(f: &Frames, bits: u64, length: u64) -> Option<(u64, u64, u64)> {
     let n = f.count() as u128;

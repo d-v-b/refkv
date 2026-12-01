@@ -1,5 +1,7 @@
 """The changelogs of the format documents (changelog.py)."""
 
+import posixpath
+import re
 import subprocess
 
 import changelog
@@ -8,7 +10,7 @@ import pytest
 
 HEAD = "# X\n\nIntro.\n\nConvention version: 0 · UUID: `u` ·\nSchema: [schema.json](x/schema.json)\n\n"
 BODY = "This document has two parts.\n\n## 1. One\n\nText.\n\n<!-- profiles:t -->\nold\n<!-- /profiles -->\n"
-POINTER = "Changes: [changes/x/](changes/x/), one file per change."
+POINTER = changelog.pointer("x")  # from where tools/paths.py puts x's document to its changes
 ADDED = "Added 2026-10-30."
 
 
@@ -26,6 +28,14 @@ def test_changelogs_that_are_well_formed():
                           (history, {"2026-10-22-x.md": "Changed 2026-10-22: x.\n"})):
         assert changelog.problems_of("x", text, changes) == []
     assert changelog.check(None) == []
+
+
+def test_the_pointer_leads_to_the_changes():
+    """The pointer is labeled by the format's name and links its change directory from its document."""
+    label, target = re.fullmatch(r"Changes: \[(.*)\]\((.*)\), one file per change\.", POINTER).groups()
+    assert label == "changes/x/"
+    assert posixpath.normpath(posixpath.join(posixpath.dirname(paths.template("spec", "x")), target)) == (
+        paths.template("changes", "x"))
 
 
 def test_a_document_with_no_version_line():
@@ -66,6 +76,7 @@ def test_a_change_with_no_file_added(tmp_path, monkeypatch):
     changes = tmp_path / paths.template("changes", "x")
     changes.mkdir(parents=True)
     path = tmp_path / paths.template("spec", "x")
+    path.parent.mkdir(parents=True, exist_ok=True)
     run = lambda *a: subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
     run("init", "-q")
     path.write_text(doc(POINTER, ADDED), encoding="utf-8")
@@ -88,6 +99,7 @@ def branch_behind_main(tmp_path, monkeypatch):
     changes = tmp_path / paths.template("changes", "x")
     changes.mkdir(parents=True)
     path = tmp_path / paths.template("spec", "x")
+    path.parent.mkdir(parents=True, exist_ok=True)
     run = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path,  # noqa: E731
                                     check=True, capture_output=True)
     run("init", "-q", "-b", "main")

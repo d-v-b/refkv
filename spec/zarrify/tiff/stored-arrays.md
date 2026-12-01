@@ -1,6 +1,6 @@
 # TIFF: stored arrays
 
-What the TIFF parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the TIFF profile](../tiff.md).
+What the TIFF parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the TIFF profile](../../../formats/tiff/spec.md).
 
 Every IFD the parser reads (of the main
 chain, a SubIFD, or one another pointer tag leads to) whose ImageWidth (256) and ImageLength (257)
@@ -13,7 +13,7 @@ plane no file of the run holds, and a set's store renumbers them as it does `pla
 has TIFF 6.0's default.
 
 Each plane after the first of an ImageJ stack in one IFD
-([tiff.md §4.1](../tiff.md#41-planes)), which IFD 0 and its ImageDescription declare
+([tiff.md §4.1](../../../formats/tiff/spec.md#41-planes)), which IFD 0 and its ImageDescription declare
 together, is a stored array too, keyed by its `imagej/planes/<p>` element, with no index, which
 `declared_by` gives for it. Its description is IFD 0's, whatever that is, with the `value`
 element of IFD 0's ImageDescription (270) as one more declaration, the last; where it has a

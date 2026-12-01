@@ -1,4 +1,4 @@
-//! The SAFE parser in both forms (src/formats/safe/; spec/zarrify/safe.md): every product fixture
+//! The SAFE parser in both forms (src/formats/safe/; formats/safe/spec.md): every product fixture
 //! it accepts is a valid IR that rebuilds its source from its leaves (a directory's held
 //! documents, a zip file byte for byte), and whose output references the source's bytes; its band
 //! files are described in place; and one test per rejected fixture (each the role the schema

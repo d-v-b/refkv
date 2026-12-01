@@ -1,4 +1,4 @@
-// The values the CZI layout reads from the metadata XML (spec/zarrify/czi.md §2.7).
+// The values the CZI layout reads from the metadata XML (formats/czi/spec.md §2.7).
 
 import { DECIMAL, scan } from "../tiff/virtualize.ts";
 
@@ -40,7 +40,7 @@ export const emptyValues = (): XmlValues => ({ info: [], display: [], scenes: ne
 
 type Tag = ReturnType<typeof scan>["tags"][number];
 
-/** The scan's tags as nested elements (spec/zarrify/czi.md §2.7). */
+/** The scan's tags as nested elements (formats/czi/spec.md §2.7). */
 class Tree {
   readonly tags: Tag[];
   readonly skipped: [number, number][];

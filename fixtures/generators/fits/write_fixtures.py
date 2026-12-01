@@ -1,6 +1,6 @@
 """Writes synthetic FITS files to fixtures/fits/, covering the rules of the FITS profile
-(spec/zarrify/fits.md §9
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#9-fits-profile>): images of
+(formats/fits/spec.md §9
+<https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#9-fits-profile>): images of
 every BITPIX, multi-extension files, empty HDUs, value scaling, long and odd headers,
 binary and ASCII tables with and without a heap, chunking, trailing bytes, a truncated
 final block, whole files in gzip and bzip2, and the inputs the profile rejects (`fits_reject_*`).
@@ -386,8 +386,8 @@ def _append_card(data: bytes, hdu: int, card: str) -> bytes:
     return data[:offset] + cards.ljust(new_end - offset, b" ") + data[header_end:]
 
 
-# ---- tile-compressed images (spec/zarrify/fits.md §3.3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>)
+# ---- tile-compressed images (formats/fits/spec.md §3.3
+# <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>)
 
 RNG = np.random.default_rng(7)
 
@@ -684,8 +684,8 @@ def compressed() -> None:
 
 def whole_files() -> None:
     """Whole files in gzip and bzip2, and the ones the profile rejects."""
-    # Whole files in gzip and bzip2 (spec/zarrify/fits.md §2.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>): gzip's
+    # Whole files in gzip and bzip2 (formats/fits/spec.md §2.1
+    # <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>): gzip's
     # stored blocks, the same bytes on every platform, and python/tests/ir/test_fits.py compresses
     # with deflate as it runs
     plain = {stem: (OUT / f"{stem}.fits").read_bytes()

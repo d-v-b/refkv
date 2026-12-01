@@ -106,14 +106,14 @@ def as_the_reference(path, tmp_path, fmt: str, *, same_message: bool = False, na
 UNWRITTEN = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
 # The members of the root image's `ome` the IR writes and the frozen reference does not, by
 # profile (conformance/zarrify/compare.py's ADDED): TIFF's and NDPI's `omero`, added after
-# the freeze (spec/zarrify/tiff.md §4.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>, spec/zarrify/ndpi.md §4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>).
+# the freeze (formats/tiff/spec.md §4.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>, formats/ndpi/spec.md §4
+# <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>).
 ADDED = {"tiff": ("omero",), "ndpi": ("omero",)}
 # The profiles whose edge chunks' zero padding is a range of the output's zero data source since
 # the freeze, where the frozen reference pads with a literal range (conformance/zarrify/compare.py's
-# ZERO_PADDED; spec/zarrify/nifti.md §7.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>).
+# ZERO_PADDED; formats/nifti/spec.md §7.2
+# <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>).
 ZERO_PADDED = {"nifti"}
 
 
@@ -219,10 +219,10 @@ def first_length(lengths) -> int:
 
 def omero_and_expected_windows(path, profile: str) -> tuple[JSON, list[dict[str, float] | None]]:
     """The `omero` of the file at `path` zarrified, and each channel's window as the TIFF and
-    QPTIFF profiles give it (spec/zarrify/tiff.md §4.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>,
-    spec/zarrify/qptiff.md §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#43-arrays>), computed here
+    QPTIFF profiles give it (formats/tiff/spec.md §4.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>,
+    formats/qptiff/spec.md §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#43-arrays>), computed here
     with numpy from the coarsest level read through zarr-python: for a channel of a decoded codec
     whose samples are not RGB, the 5th and 99.9th percentiles of the middle chunk's values inside
     the array, without the fill value 0 (and values that are not finite), when they differ;

@@ -1,4 +1,4 @@
-"""The MP4 IR: the Rust parser and its schema, the projection (spec/zarrify/mp4.md) and the
+"""The MP4 IR: the Rust parser and its schema, the projection (formats/mp4/spec.md) and the
 `refkv.stream` codec against ffmpeg's decoding of every synthetic file, the references to the file, the
 tracks the profile does not zarrify, and the inputs it rejects. MP4 has no frozen Python
 reference: ffmpeg's demuxer and decoders (through PyAV), which read the file's tables
@@ -22,8 +22,8 @@ from refkv.codecs.stream import Planes, Shared, StreamCodec, stream_units
 FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.suffix in (".mp4", ".mov"))
 ACCEPTED = [p for p in FILES if "reject" not in p.name]
 # AAC with noise substitution: a chunk decodes its noise from a generator of its own
-# (spec/zarrify/mp4.md §4.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>)
+# (formats/mp4/spec.md §4.2
+# <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#42-audio-tracks>)
 NOISE = {"mp4_aac_pns.mp4", "mp4_he_aac.mp4", "mp4_he_aac_v2.mp4", "mp4_he_aac_hierarchical.mp4",
          "mp4_he_aac_v2_hierarchical.mp4", "mp4_he_aac_h264.mp4", "mp4_he_aac_v2_long.mp4"}
 # A trun box of negative composition offsets: ffmpeg's demuxer adds the largest of them to every
@@ -89,8 +89,8 @@ def samples(frames):
 @pytest.mark.parametrize("path", ACCEPTED, ids=lambda p: p.name)
 def test_tracks_are_ffmpegs_decoding(path, chunk_frames, tmp_path):
     """Every zarrified track is ffmpeg's decoding of its samples, value for value: a video
-    track's Y, U and V planes and its presentation times, an audio track's samples (spec/zarrify/mp4.md
-    §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#4-the-layout>), with chunks of
+    track's Y, U and V planes and its presentation times, an audio track's samples (formats/mp4/spec.md
+    §4 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#4-the-layout>), with chunks of
     the profile's size and of 7 frames (so that every track has several chunks, each with its
     lead-in); the output references the file whole."""
     out, root = zarrified(path, tmp_path, chunk_frames)
@@ -179,14 +179,14 @@ def chunk_units(out, key, data):
 
 def test_video_chunks_start_at_keyframes(tmp_path):
     """Video chunks are runs of whole groups of pictures, a group longer than a chunk split
-    (spec/zarrify/mp4.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>):
+    (formats/mp4/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>):
     mp4_h264_long.mp4 (400 pictures of 32 x 32 in groups of 50) has chunks of 250 and 150
     pictures, a regular grid, each starting at a keyframe with no lead-in.
     mp4_h264_irregular_groups.mp4 (60 pictures, groups starting at 0, 7, 9, 23 and 40) in
     chunks of at most 7 has a rectilinear grid; a chunk that starts at a keyframe has no
     lead-in, and one inside a group decodes from its keyframe (§8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>)."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>)."""
     path = paths.of("mp4").fixtures / "mp4_h264_long.mp4"
     out, root = zarrified(path, tmp_path)
     assert root.get_array("tracks/1/y").chunks == (250, 32, 32)
@@ -226,8 +226,8 @@ def test_an_open_group_s_leading_pictures_decode_from_the_group_before(tmp_path)
     first a non-IDR I picture, followed in decode order by two B-frames presented before it that
     reference the group before) in chunks of at most 11: chunk 1 is picture 11 alone, a leading
     picture of the keyframe presented at 12, so it decodes from the keyframe before, at 0
-    (spec/zarrify/mp4.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>); every picture is
+    (formats/mp4/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>); every picture is
     ffmpeg's."""
     path = paths.of("mp4").fixtures / "mp4_h264_open_gop.mp4"
     out, root = zarrified(path, tmp_path, 11)
@@ -248,8 +248,8 @@ def test_hevc_leading_pictures_decode_from_the_irap_picture_before(tmp_path):
     first a CRA picture, followed in decode order by RASL pictures presented before it, which
     reference the group before) in chunks of at most 11: chunk 3 is picture 23 alone, a RASL
     picture of the CRA picture presented at 24, so it decodes from the CRA picture before, at
-    decode index 12 (spec/zarrify/mp4.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>), and chunk 4 decodes
+    decode index 12 (formats/mp4/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>), and chunk 4 decodes
     from the CRA picture at 24, whose RASL pictures the decoder skips; mp4_hevc_radl.mp4's RADL
     pictures, which the profile cannot tell from RASL pictures without reading the samples, lead
     in the same way. Every picture is ffmpeg's."""
@@ -381,8 +381,8 @@ def test_records_the_tracks_it_does_not_zarrify(tmp_path):
 
 def test_reads_the_movie_and_track_metadata(tmp_path):
     """The brands, the timescales, the edit list (recorded, not applied) and a VFR track's
-    presentation times (spec/zarrify/mp4.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#5-source-metadata>)."""
+    presentation times (formats/mp4/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#5-source-metadata>)."""
     _out, root = zarrified(paths.of("mp4").fixtures / "mp4_h264_bframes.mp4", tmp_path)
     meta = mapping(at(root.attrs, "refkv_zarrified", "mp4"))
     assert at(meta, "brand", "major") == "isom"
@@ -410,8 +410,8 @@ def test_reads_the_movie_and_track_metadata(tmp_path):
 
 def test_a_pcm_track_is_the_file_s_bytes(tmp_path):
     """A PCM track's chunks are its samples' own bytes through the `bytes` codec, a range per run of
-    them in the file (spec/zarrify/mp4.md §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>), beside video
+    them in the file (formats/mp4/spec.md §4.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#42-audio-tracks>), beside video
     the chunks' ranges split where the video is; with 7168 frames a chunk (7 x 1024), the short
     last chunk of the 8000 frames is the `rectilinear` grid's. Each sample entry's data type and
     byte order is its own; QuickTime's sample size of 1 reads as one frame."""
@@ -463,8 +463,8 @@ def test_a_pcm_track_is_the_file_s_bytes(tmp_path):
 
 def test_an_he_aac_track_is_twice_its_core(tmp_path):
     """An HE-AAC track's rate and frames are SBR's, by either signaling in its AudioSpecificConfig,
-    and HE-AAC v2's channels are parametric stereo's, of a mono core (spec/zarrify/mp4.md §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>)."""
+    and HE-AAC v2's channels are parametric stereo's, of a mono core (formats/mp4/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>)."""
     for name in ("mp4_he_aac.mp4", "mp4_he_aac_v2.mp4", "mp4_he_aac_hierarchical.mp4",
                  "mp4_he_aac_v2_hierarchical.mp4"):
         _out, root = zarrified(paths.of("mp4").fixtures / name, tmp_path)
@@ -475,8 +475,8 @@ def test_an_he_aac_track_is_twice_its_core(tmp_path):
 
 def test_an_he_aac_chunk_s_lead_in_reaches_its_headers(tmp_path):
     """A chunk of 7 frames of HE-AAC v2 decodes from 64 frames before it, past parametric stereo's
-    headers (spec/zarrify/mp4.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>): a tone's chunks are
+    headers (formats/mp4/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>): a tone's chunks are
     the whole stream's, but for the error SBR's filter banks leave, some 70 dB below it."""
     path = paths.of("mp4").fixtures / "mp4_he_aac_v2_long.mp4"
     _kind, frames, _pts = decoded(path, 0)
@@ -491,8 +491,8 @@ def test_an_he_aac_chunk_s_lead_in_reaches_its_headers(tmp_path):
 
 def test_reads_a_fragmented_file_s_tracks(tmp_path):
     """A fragmented file's samples are its tables' and its track fragments', in the file's order
-    (spec/zarrify/mp4.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#3-tracks-and-samples>): ffmpeg's
+    (formats/mp4/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#3-tracks-and-samples>): ffmpeg's
     muxer leaves the mdhd box's duration 0 in an empty moov box, which the track's duration
     extends to where its last sample ends; a keyframe every 10 of 30 pictures is a sync sample
     wherever it is. With the first fragment's samples in the tables and the others in moof boxes

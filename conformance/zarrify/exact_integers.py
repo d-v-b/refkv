@@ -4,8 +4,8 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>), where the
 reference writes one past 2^53 - 1 as the string of its digits (without a `+` or leading zeros),
 and ND2's as the tag `{"int": digits}`; ND2 no longer has that tag, so a record named `int` alone is
-an object, where the reference writes it as pairs (spec/zarrify/nd2.md §5.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>). And an integer
+an object, where the reference writes it as pairs (formats/nd2/spec.md §5.1
+<https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). And an integer
 read from text outside the range its format declares, or its convention sets (a DICOM `IS`
 value's, an ND2 XML variant's runtype's, a SAFE element value's), is that text, where the reference
 writes it as an integer, its digit string or ND2's tag.
@@ -23,8 +23,8 @@ MAX_SAFE = 2**53 - 1
 _DECIMAL = re.compile(r"[+-]?[0-9]+")
 # The reference's digit string of an integer past 2^53 - 1: no `+`, no leading zeros, 16 digits at least
 _BIG_DIGITS = re.compile(r"-?[1-9][0-9]{15,}")
-# DICOM's VRs of integers (spec/zarrify/dicom.md §5.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>)
+# DICOM's VRs of integers (formats/dicom/spec.md §5.2
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>)
 _INTEGER_VRS = {"SL", "SS", "UL", "US", "SV", "UV", "IS"}
 
 
@@ -63,10 +63,10 @@ def _integer_form(ref: object) -> tuple[bool, str] | None:
 
 def _ranged(key: str, ours: dict) -> bool:
     """Whether the member `key` of `ours` holds values whose format declares their integers' range:
-    a DICOM `IS` attribute's `Value` (spec/zarrify/dicom.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>), and
-    an ND2 XML variant's document, a chunk `CustomDataVar|...` (spec/zarrify/nd2.md §5.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>). (A SAFE
+    a DICOM `IS` attribute's `Value` (formats/dicom/spec.md §5.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>), and
+    an ND2 XML variant's document, a chunk `CustomDataVar|...` (formats/nd2/spec.md §5.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). (A SAFE
     node's source metadata is too, given by `exact_integers`'s `safe`: `_safe_values`.)"""
     return (key == "Value" and ours.get("vr") == "IS") or key.startswith("CustomDataVar|")
 
@@ -86,8 +86,8 @@ def _numeric(parent: str, key: str, ours: dict) -> bool:
 
 def _safe_values(parent: str, key: str) -> bool:
     """Whether the member `key` (of the member `parent`) is a SAFE node's source metadata, the
-    element values of its XML documents (spec/zarrify/safe.md §6.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#61-values>): each numeric, and
+    element values of its XML documents (formats/safe/spec.md §6.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#61-values>): each numeric, and
     ranged by the convention; not the node's Zarr metadata or its GeoZarr attributes."""
     return parent == "refkv_zarrified" and key == "safe"
 

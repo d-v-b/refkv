@@ -1,4 +1,4 @@
-"""The Python TIFF virtualizer (spec/zarrify/tiff.md) on the synthetic fixtures.
+"""The Python TIFF virtualizer (formats/tiff/spec.md) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
 conformance/zarrify/compare.py, and pixel correctness by
@@ -49,7 +49,7 @@ def test_virtualizes_the_synthetic_files():
         prop = json.loads(out.bytes_entries["zarr.json"])["attributes"]["vzip_virtualized"]
         node = source(out, "")
         # Every IFD's tags but the layout and pointer ones, by number, with tifffile's
-        # types and counts, each IFD on its own group of vzip_source (spec/zarrify/tiff.md §5).
+        # types and counts, each IFD on its own group of vzip_source (formats/tiff/spec.md §5).
         with tifffile.TiffFile(FIXTURES / name) as tf:
             assert node == {"ifd_count": len(tf.pages)}, name
             for i, page in enumerate(tf.pages):
@@ -71,7 +71,7 @@ def source(out, path: str) -> dict:
 
 
 def test_records_every_ifd_in_its_own_group():
-    """spec/zarrify/tiff.md §5: pointer tags, nested SubIFDs, a shared EXIF IFD,
+    """formats/tiff/spec.md §5: pointer tags, nested SubIFDs, a shared EXIF IFD,
     duplicate tags, an unknown field type, a JPEG interchange stream, contiguous strips."""
     _, out = virtualize(str(FIXTURES / "edge_pointers.tif"), url="https://data.test/p.tif")
     assert isinstance(out, Output)
@@ -204,7 +204,7 @@ def test_jpeg_prefix_is_a_data_source():
 
 
 def test_resolution_tags_give_a_pixel_size_only_when_it_is_microscopic(tmp_path):
-    """An explicit ResolutionUnit and a pixel under 25.4 µm (spec/zarrify/tiff.md §4.4)."""
+    """An explicit ResolutionUnit and a pixel under 25.4 µm (formats/tiff/spec.md §4.4)."""
     cases: list[tuple[dict[str, Any], float | None]] = [
         ({"resolution": (72, 72), "resolutionunit": 2}, None),  # a document's 72 dpi
         ({"resolution": (40000, 40000), "resolutionunit": 3}, 0.25),  # 40000 pixels per cm
@@ -228,7 +228,7 @@ def test_resolution_tags_give_a_pixel_size_only_when_it_is_microscopic(tmp_path)
 
 
 def test_bounds_the_source_metadata_and_shares_tables():
-    """spec/zarrify/tiff.md §5: the budget of values as JSON, shared tables kept once,
+    """formats/tiff/spec.md §5: the budget of values as JSON, shared tables kept once,
     a tiled IFD's strips, the offsets tried through pointer tags; spec/zarrify.md §3.1:
     the values of an IFD that is not used are not read."""
     # A value's size is its compact JSON's, numbers as ECMAScript writes them (from node).

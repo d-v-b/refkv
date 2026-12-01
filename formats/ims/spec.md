@@ -7,19 +7,19 @@ refkv produces this layout as a reference store, and the subset of HDF5 that
 it reads, is the IMS profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `5067a535-8261-4b25-a93c-1985ed333bde` ·
-Schema: [schema.json](ims/schema.json)
+Schema: [schema.json](../../spec/zarrify/ims/schema.json)
 
-Changes: [changes/ims/](changes/ims/), one file per change.
+Changes: [changes/ims/](../../spec/zarrify/changes/ims/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -80,12 +80,12 @@ references ([§5](#5-source-metadata)). Its CMO is:
 |---|---|---|---|
 | `uuid` | string | required | `"5067a535-8261-4b25-a93c-1985ed333bde"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ims-v<N>/spec/zarrify/ims/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ims-v<N>/spec/zarrify/ims.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ims/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ims-v<N>/formats/ims/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a IMS source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -121,11 +121,11 @@ datatype rejects the input. Its text is its data up to the first NUL byte
 (all of it if there is none), decoded as UTF-8 if it is valid UTF-8, and
 otherwise byte by byte as the code points U+0000 to U+00FF (ISO 8859-1).
 The kinds of text, each with leading and trailing whitespace
-([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)) removed first:
+([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)) removed first:
 
 | kind | the text |
 |---|---|
-| a **decimal** | matches `[+-]?([0-9]+(\.[0-9]*)?\|\.[0-9]+)([eE][+-]?[0-9]+)?` and its value ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)) is finite. Any other text is not a decimal |
+| a **decimal** | matches `[+-]?([0-9]+(\.[0-9]*)?\|\.[0-9]+)([eE][+-]?[0-9]+)?` and its value ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)) is finite. Any other text is not a decimal |
 | a **list of `n` decimals** | split at each run of whitespace, has exactly `n` parts, each a decimal |
 | an **integer** | is one or more digits |
 
@@ -222,7 +222,7 @@ never rejects the input. It is text, or absent:
 - **Extents.** For the axes `x`, `y` and `z` (`i` = 0, 1, 2): if
   `ExtMin<i>` and `ExtMax<i>` are both present, let
   `e = ExtMax<i> − ExtMin<i>`; if `e` is infinite the input is rejected
-  ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), and if `e > 0` the axis has the **extent** `e`.
+  ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), and if `e > 0` the axis has the **extent** `e`.
 - **Unit.** If `Unit` is absent or empty, the unit is `micrometer`, Imaris's
   default. Otherwise it is the unit of `Unit` by
   [§11](#11-units) (matched exactly) if that is a length unit, and there is none if not.
@@ -240,7 +240,7 @@ never rejects the input. It is text, or absent:
   (`I1`, `F1`) and `TimePoint<T>` (`IT`, `FT`) are both valid, let
   `Δ = D + (FT − F1)`, where `D = IT − I1` is the integer difference
   computed exactly and then converted to binary64, `FT` and `F1` are the
-  fractions converted to binary64 ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), and the subtraction and addition
+  fractions converted to binary64 ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), and the subtraction and addition
   are binary64 operations in that order. If
   `Δ > 0` the **time step** is `Δ / (T − 1)` seconds, the mean interval
   between time points. Otherwise there is no time step.
@@ -372,14 +372,14 @@ The root of a file at `https://example.org/a.ims`:
 
 # Part 2. The profile
 
-The IMS profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-ims-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The IMS profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-ims-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. IMS profile
 
-**Choosing the profile** ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the profile has no
+**Choosing the profile** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the profile has no
 signature of its own. A file with the HDF5 signature is the HDF5 profile's, which chooses this
-one for an Imaris file ([hdf5.md §8.1](hdf5.md#81-choosing-the-profile): a root link `DataSet`
+one for an Imaris file ([hdf5.md §8.1](../hdf5/spec.md#81-choosing-the-profile): a root link `DataSet`
 to a group with a link `ResolutionLevel 0`); this profile then reads the file from its first
 bytes. An HDF5 file named as this profile's input that is not an Imaris file is rejected by
 this profile.
@@ -422,7 +422,7 @@ decodes those, so such files are rejected.
   where this section says so.
 
 **Superblock.** The file starts with the HDF5 signature `89 48 44 46 0D 0A
-1A 0A`, or has it after a user block ([hdf5.md §8.2](hdf5.md#82-reading)), whose size every address
+1A 0A`, or has it after a user block ([hdf5.md §8.2](../hdf5/spec.md#82-reading)), whose size every address
 below is then relative to; byte 8 is the superblock version. By the version, the bytes read and
 the fields' offsets in them:
 
@@ -857,7 +857,7 @@ wherever it says that the input is rejected, or that something MUST hold
 and it does not. It also rejects an input whose reads need more than 4096 rounds (each round
 the reads that what was read so far calls for, all at once: `more than 4096 rounds of
 dependent reads`), and one past the references' budget
-([spec/zarrify.md §1.2](../zarrify.md#12-input)). The walk of the source metadata
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). The walk of the source metadata
 ([design/source-models/ims.md](../../design/source-models/ims.md#the-walk)) never rejects the
 input: what it cannot read is not described, and its bytes are gaps.
 
@@ -871,7 +871,7 @@ address, size − 4)`; the coords are `t`, `c`, `i` (each only when its axis is 
 Chunks in the padding are not output, and unallocated chunks have no entry.
 HDF5 stores edge chunks whole, like Zarr, so a chunk's bytes decode to its
 Zarr chunk. (A single range's payload is at most 21 bytes, within the limit
-of [§1.2](../zarrify.md#12-input).)
+of [§1.2](../../spec/zarrify.md#12-input).)
 
 <a id="type-imschunk"></a>**`ImsChunk`**, the reference of the allocated chunk at `(i, j, k)`
 of dataset `(r, t, c)` ([§7.5](#75-datasets-and-chunks) gives its address and size):
@@ -921,8 +921,8 @@ This section is not part of the convention: nothing it specifies is written in a
 IR, the parser returns a **description** of the file: what the profile reads of the Imaris layout
 ([§2.2](#22-the-imaris-layout)) and its metadata ([§3](#3-metadata)), in Imaris's and HDF5's own
 terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[ims/description.json](ims/description.json). It holds none of an output's decisions: the data
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[ims/description.json](../../spec/zarrify/ims/description.json). It holds none of an output's decisions: the data
 type, axes, shapes, chunks and codecs ([§2.2](#22-the-imaris-layout), [§4](#4-output)), the unit,
 extents and time step ([§3](#3-metadata)), the scales, translations, name and the `omero` channels'
 labels, colors and windows ([§4](#4-output)) are the projection's.
@@ -954,7 +954,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's IMS profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node would declare it when, and only when, the node has source metadata; in this
 convention no other node has any, so the root alone declares it. The root has, in its attributes,
@@ -988,11 +988,11 @@ metadata, which would be the member `"ims"`, has no members in this convention
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§12](#12-the-sources-bytes)), which this convention's input always is |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§12](#12-the-sources-bytes)), which this convention's input always is |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1211,7 +1211,7 @@ name.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
-specification. The input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+specification. The input is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the entry
 `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
 size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
 when `Z` is 0.
@@ -1227,11 +1227,11 @@ No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins this reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the

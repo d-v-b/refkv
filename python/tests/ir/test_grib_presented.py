@@ -1,9 +1,9 @@
 """The GRIB profile's chunks against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of each field's storage, read off the field's description by the profile's rules
-(spec/zarrify/grib.md §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#85-chunks>,
-§3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#31-variables> and §2.6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#26-what-is-not-presented>), is what
+(formats/grib/spec.md §8.5 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#85-chunks>,
+§3.1 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#31-variables> and §2.6
+<https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#26-what-is-not-presented>), is what
 the profile wrote. Of each field's description the test derives
 
 - its chunk's parts: the field's message whole, the extent of the description's key, where the
@@ -67,8 +67,8 @@ from test_grib_stored import (
 from refkv._narrow import at, integer, mapping, sequence, string
 from refkv.ir.stored import ElementPlace, StoredArray
 
-# the data representation templates `refkv.grib` decodes (spec/zarrify/grib.md §2.5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#25-values>)
+# the data representation templates `refkv.grib` decodes (formats/grib/spec.md §2.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#25-values>)
 DECODED = (0, 2, 3, 4, 40, 41, 42)
 # the reasons a field is not presented that its description gives
 DERIVED = ("packing", "bitmap", "values")

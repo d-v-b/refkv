@@ -10,16 +10,16 @@ profile, [Part 2](#part-2-the-profile) below. The format is Teem's
 "the NRRD definition".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `23e0c600-8da6-40f1-81e7-ab246e948e88` ·
-Schema: [schema.json](nrrd/schema.json)
+Schema: [schema.json](../../spec/zarrify/nrrd/schema.json)
 
-Changes: [changes/nrrd/](changes/nrrd/), one file per change.
+Changes: [changes/nrrd/](../../spec/zarrify/changes/nrrd/), one file per change.
 
 Added 2026-10-25.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -42,7 +42,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 | `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
 | `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.3](#43-scales-units-and-position), and `omero` as [§4.4](#44-channels) says |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nrrd"`, `version` `0`, `source.url` the header file's URL (the object URL of its key in the store, [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)), for an attached or a detached header ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"nrrd"`, `version` `0`, `source.url` the header file's URL (the object URL of its key in the store, [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)), for an attached or a detached header ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/nrrd` | attribute | [`NrrdRoot`](#type-nrrdroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`NrrdArray`](#type-nrrdarray) | the data's values ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`NrrdChunk`](#type-nrrdchunk) or [`NrrdGzipChunk`](#type-nrrdgzipchunk) | every chunk of the array ([§8.5](#85-chunks)): an `NrrdChunk` for the raw encoding, the one `NrrdGzipChunk` for the gzip encoding |
@@ -57,7 +57,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 The root declares the convention
 ([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the header file's URL
 as `source.url` (the object URL of its key in the store,
-[spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) and its source metadata of
+[spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) and its source metadata of
 [§5.1](#51-the-root) as the member `"nrrd"`. Its CMO is:
 
 ```json
@@ -78,12 +78,12 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"23e0c600-8da6-40f1-81e7-ab246e948e88"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nrrd/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nrrd-v<N>/spec/zarrify/nrrd/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nrrd/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nrrd-v<N>/spec/zarrify/nrrd.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nrrd/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nrrd-v<N>/formats/nrrd/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NRRD source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 The array has no attributes.
@@ -247,7 +247,7 @@ writes it. A deflate stream has no index: its blocks start at bit offsets that o
 finds, and each block may refer to the 32 KiB of output before it, so no part of the stream can
 be decoded without decoding the stream up to it. The layout could therefore only cut the array
 into chunks at block boundaries by decompressing the data (which a zarrifier must not read,
-[spec/zarrify.md §1.2](../zarrify.md#12-input), "Structure only"), and then would need a codec
+[spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), "Structure only"), and then would need a codec
 that starts mid-stream from a given window. It takes the one form that keeps the stream as it
 is: **one chunk of the whole array**, a reference to the stream, which Zarr's `gzip` codec
 decodes.
@@ -283,7 +283,7 @@ those components are 0.)
 
 | axis | scale |
 |---|---|
-| `x`, `y`, `z` | with an applied orientation, component `j` of the axis's vector. Otherwise, for an axis that has a vector, the vector's length, `sqrt(v_0² + … + v_{d−1}²)` (squares summed in order, each operation in binary64, [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), when every component is finite and the length is valid; and for an axis without one, its `spacings` value when the header has `spacings` and the value is valid. Otherwise 1 |
+| `x`, `y`, `z` | with an applied orientation, component `j` of the axis's vector. Otherwise, for an axis that has a vector, the vector's length, `sqrt(v_0² + … + v_{d−1}²)` (squares summed in order, each operation in binary64, [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), when every component is finite and the length is valid; and for an axis without one, its `spacings` value when the header has `spacings` and the value is valid. Otherwise 1 |
 | `t` | its `spacings` value when valid, else 1 |
 | `c` | 1 |
 
@@ -444,19 +444,19 @@ whole, and the root's `source.url` is the header's.
 
 # Part 2. The profile
 
-The NRRD profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-nrrd-profile) of this document.
-What every profile's Part 2 shares is in [spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The NRRD profile of [spec/zarrify.md](../../spec/zarrify.md) is [§8](#8-nrrd-profile) of this document.
+What every profile's Part 2 shares is in [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 The input is the header file and, for a detached header, its data file, and the profile also
 says which of them are read.
 
 ## 8. NRRD profile
 
 The input is a **file input** that names the header file (a URL, or a local path), which its
-**signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/nrrd/profile.json](../../formats/nrrd/profile.json)) chose: bytes 0–6 of `H` are `NRRD000` (`4E 52 52 44
 30 30 30`), byte 7 is a digit from `1` to `5`, and byte 8 is a LF or a CR. (The magic of 1998's
 files, `NRRD00.01`, does not match.) The profile reads the input as a **file read as a store**
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)): the store URL is the header
+([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)): the store URL is the header
 file's directory, its objects are the header file, at its key, and a detached header's data
 file, which the profile probes for ([§8.3](#83-the-data-file)), and the root's `source.url` is
 the header file's object URL.
@@ -541,7 +541,7 @@ when:
 - the key is the header file's: `the data file "<descriptor>" is the header's own file`.
 
 The data file is then **probed**, as the VSI profile probes a tile file
-([vsi.md §9.2](vsi.md#92-the-tile-files)): the host says whether the object at its key exists,
+([vsi.md §9.2](../vsi/spec.md#92-the-tile-files)): the host says whether the object at its key exists,
 and its size (a local file that is there, or an HTTP object whose response to the first request
 is not a 404; a 404 is absent, any other failure a failure, not a rejection). An absent data file
 rejects the input: `the data file "<key>" does not exist`.
@@ -566,7 +566,7 @@ of the decompressed data, which the `refkv.skip` codec passes over ([§4.1](#41-
 - for the gzip encoding, the stream, the `size − D` bytes from `D` to the file's end, is at
   least 18 bytes (a gzip member's header and trailer), and its first three bytes are `1F 8B 08`
   (a gzip member of deflate data). The stream is not otherwise read: the output does not depend
-  on the pixel data ([spec/zarrify.md §1.2](../zarrify.md#12-input)).
+  on the pixel data ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 
 Bytes of the file after the data are not read, as the NRRD definition says.
 
@@ -580,7 +580,7 @@ and references the data's file; the output copies no data, but an edge chunk bel
   range of the data's file, followed for an edge chunk by its zero padding. Where
   [the convention §14](#14-source-values-as-arrays) makes that padding a literal
   range, it is instead the range `(z, 0, p)` of the output's **zero data source**
-  ([spec/zarrify.md §1.2](../zarrify.md#12-input)), `z` its index (below), `p` the padding's bytes: the source holds as
+  ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), `z` its index (below), `p` the padding's bytes: the source holds as
   many zero bytes as the most padding any reference of the output holds. Where that section
   copies the chunk (when its reference, with the padding as a literal range, would not fit in a
   payload), the chunk is copied, with its padding (its bytes are read in the run's last batch).
@@ -608,7 +608,7 @@ instead `bytes`: the `l` bytes and the `p` zero bytes.
 | the stream | source range `(0, D, size − D)` | required | the gzip stream, from `D` to the end of the data's file (`size` its size), which the `gzip` codec decodes ([§4.2](#42-the-gzip-encoding)) |
 
 The source table is one url source per file some reference uses, its size pinned
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)): the data's file, which is the header
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)): the data's file, which is the header
 file for an attached header, and a detached header's file, which `refkv_source/objects/<k>`
 references whole ([the convention §15](#15-the-sources-bytes)). The url sources are
 followed by the zero data source, source `z`, when a reference is padded; the output has no other
@@ -618,7 +618,7 @@ data source:
 |---|---|---|
 | 0 | a url source: the data's file's object URL, its size pinned: the header file for an attached header, the data file for a detached one | always |
 | 1 | a url source: a detached header's file's object URL, its size pinned | for a detached header |
-| `z` | the zero data source ([spec/zarrify.md §1.2](../zarrify.md#12-input)): as many zero bytes as the most padding any reference holds; `z` is 1 for an attached header, 2 for a detached one | when a reference is padded (the raw encoding only) |
+| `z` | the zero data source ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): as many zero bytes as the most padding any reference holds; `z` is 1 for an attached header, 2 for a detached one | when a reference is padded (the raw encoding only) |
 
 The archive has no other entries than the root's and the array's `zarr.json`, the array's chunks,
 and the references to the source's bytes.
@@ -650,8 +650,8 @@ members:
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the input: what it found of the header and its data, in
 NRRD's own terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[nrrd/description.json](nrrd/description.json). It holds none of an output's decisions: the Zarr
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[nrrd/description.json](../../spec/zarrify/nrrd/description.json). It holds none of an output's decisions: the Zarr
 data type of a type ([§3](#3-data-types-and-encodings)), the axes' roles and the image's axes
 ([§4.1](#41-the-array)), the scales, units, position and orientation ([§4.3](#43-scales-units-and-position)),
 the channels ([§4.4](#44-channels)), the chunks ([§8.5](#85-chunks)) and the root's source metadata
@@ -678,7 +678,7 @@ It is a JSON object with these members:
 | `elements` | the ids of its IR elements ([NRRD's source model](../../design/source-models/nrrd.md#elements)) by name: `header_file` and `data_file`, the two objects (the same for an attached header); `lines`, the header's lines in order; and `data` |
 
 A number of `directions`, `origin` or `spacings` that is not finite is null. The array's stored
-description is keyed by `header_file` ([spec/stored-array.md §7](../stored-array.md#7-the-formats)).
+description is keyed by `header_file` ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)).
 The projection makes every decision of [§3](#3-data-types-and-encodings), [§4](#4-the-image),
 [§5](#5-source-metadata) and [§8.5](#85-chunks) from the description. The store run also reads the
 edge chunks the projection copies ([§8.4](#84-the-data)), which it gives the projection apart from
@@ -698,7 +698,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below); in
 this convention no other node has any, so the root alone declares it. It has, in its attributes,
@@ -732,14 +732,14 @@ content [§5](#5-source-metadata) specifies: what the header holds, translated b
 
 | member | type | presence | value |
 |---|---|---|---|
-| `url` | string | required | `U`, the header file's object URL, its key in the store ([§1](#1-declaration), [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) |
+| `url` | string | required | `U`, the header file's object URL, its key in the store ([§1](#1-declaration), [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) |
 
 It has no `size`: the input is a file read as a store ([§15](#15-the-sources-bytes)).
 
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -820,7 +820,7 @@ one row per codec, by name:
 |---|---|---|---|
 | `bytes` | zarr-python | zarr-python |  |
 | `gzip` | zarr-python | zarr-python |  |
-| `refkv.skip` | refkv | refkv | [npy §4.4](npy.md#44-the-refkvskip-codec) |
+| `refkv.skip` | refkv | refkv | [npy §4.4](../npy/spec.md#44-the-refkvskip-codec) |
 | `transpose` | zarr-python | zarr-python |  |
 
 refkv names a codec of its own only where none of the others decodes the chunks as the convention
@@ -961,7 +961,7 @@ says otherwise:
 - **Names.** A field's member is named as the NRRD definition names the field, and members appear
   in the order the section lists them. A field the source does not have is absent (not `null`).
   The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -981,7 +981,7 @@ says otherwise:
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 Where the convention reads an integer from decimal text (a field's descriptor, [§2](#2-the-header)),
 it reads it within the range the NRRD definition declares for the value, or, where it declares
@@ -1014,9 +1014,9 @@ array is the data `V` cut as contiguous values are ([§4.1](#41-the-array)), wit
   `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
   `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
   when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
-  reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+  reference fits in a payload ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and otherwise the
   chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
-  data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is
+  data source instead, as [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input) allows: the chunk is
   copied all the same when the reference, with the literal, would not fit.) An array of rank 0 is
   one chunk; an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
 
@@ -1029,7 +1029,7 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the NRRD definition. The input is a file read as a store
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores), [§8](#8-nrrd-profile)), whose
+([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores), [§8](#8-nrrd-profile)), whose
 objects are then the files it found, the header file and a detached header's data file, which
 the profile probes for, read or not. Every object whose size `s` is not 0, and that no other
 entry of the hierarchy references whole (by a range of that object from 0, of `s` bytes, as the
@@ -1059,12 +1059,12 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)), the objects of the file read as a store, with their
-sizes alone ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)), the objects of the file read as a store, with their
+sizes alone ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any
 range of one, a chunk's or this entry's, fails rather than return the bytes of an object whose pin
 no longer holds; but a size pin does not tell apart two objects of one size. **An object pinned by
 its size alone and replaced by another of the same size is detected only in an archive made with
-checksums** ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the
+checksums** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the
 CRC-32C of each referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry
 whole checks the whole file against the bytes the archive was made from, which a size pin does not.
 To detect such a replacement, make the archive with checksums.

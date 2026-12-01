@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/spec/zarrify/vsi/description.json",
   "title": "The description of a VSI slide",
-  "description": "What refkv's VSI parser found of a slide's known structures, beside the IR (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description). It holds none of an output's decisions.",
+  "description": "What refkv's VSI parser found of a slide's known structures, beside the IR (https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description). It holds none of an output's decisions.",
   "type": "object",
   "properties": {
     "key": {"type": "string"},
@@ -35,10 +35,10 @@
       "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/index"}}]
     },
     "value": {
-      "description": "A field's value as the root's tree gives it (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root), or null without the field"
+      "description": "A field's value as the root's tree gives it (https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root), or null without the field"
     },
     "container": {
-      "description": "The metadata tree's root container, a VsiContainer (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root)",
+      "description": "The metadata tree's root container, a VsiContainer (https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root)",
       "type": "object",
       "properties": {"fields": {"type": "array", "items": {"type": "object"}}},
       "required": ["fields"]

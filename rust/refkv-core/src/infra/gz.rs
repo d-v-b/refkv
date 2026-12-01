@@ -1,7 +1,7 @@
 //! The start of a gzipped file (RFC 1952), for the profiles of a single array that a gzip stream
-//! holds whole, its header first (spec/zarrify/nifti.md §7.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>,
-//! spec/zarrify/mrc.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>):
+//! holds whole, its header first (formats/nifti/spec.md §7.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>,
+//! formats/mrc/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>):
 //! the stream is inflated only as far as the header, and its trailer says how many bytes it holds.
 
 use crate::infra::fed::Fed;

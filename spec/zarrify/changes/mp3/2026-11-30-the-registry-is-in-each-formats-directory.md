@@ -1,3 +1,3 @@
 Changed 2026-11-30, with no change to any output: the link to the profile's registry entry
 names its one place, the format's own directory,
-`formats/mp3/profile.json` ([§8.1](../../mp3.md#81-the-stream)).
+`formats/mp3/profile.json` ([§8.1](../../../../formats/mp3/spec.md#81-the-stream)).

@@ -1,8 +1,8 @@
 """The VSI profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of an image's storage, read off the image's descriptions by the profile's rules
-(spec/zarrify/vsi.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#4-the-images>
-and §9.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#94-chunks>), is what the
+(formats/vsi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>
+and §9.4 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#94-chunks>), is what the
 profile wrote.
 
 Of a pyramid, whose levels are a tile file's descriptions, the test derives each level's array
@@ -98,7 +98,7 @@ def pieces(out: Output, parts: list) -> list[Piece]:
 
 def halved(before: int, reach: int) -> int:
     """A level's width or height from the level before's, as Bio-Formats computes it (§4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#41-the-pyramid>): its half,
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): its half,
     plus 1 where the level before is odd and the half is less than `reach`, how far the level's
     tiles reach, and else at most `reach`."""
     size = before // 2
@@ -431,8 +431,8 @@ def test_a_tile_outside_the_size_the_profile_gives_its_level_is_a_row_and_no_chu
 def test_tiles_that_differ_in_a_coordinate_the_stack_has_no_dimension_for_are_each_a_chunk(tmp_path):
     """A tile file whose header gives a coordinate two values, in a stack with no dimension of
     that coordinate: the description has an axis of 2 and a row for each of its 12 tiles. The
-    profile checks the sizes of the stack's dimensions alone (spec/zarrify/vsi.md §9.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#93-tiles-and-levels>), gives
+    profile checks the sizes of the stack's dimensions alone (formats/vsi/spec.md §9.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>), gives
     the array no axis for the coordinate, and so gives two tiles one chunk's key: it writes 6
     chunks, and its summary counts 12."""
 

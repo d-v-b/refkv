@@ -1,4 +1,4 @@
-"""Writes the synthetic LIF, LOF and LIFEXT fixtures in fixtures/lif/ (spec/zarrify/lif.md).
+"""Writes the synthetic LIF, LOF and LIFEXT fixtures in fixtures/lif/ (formats/lif/spec.md).
 
 No library writes these files, so small writers build them byte for byte. A LIF file (`Lif`) is the
 header block (test value 0x70, its length, the magic byte 0x2A, the XML's characters and the XML in
@@ -39,8 +39,8 @@ import paths
 
 OUT = paths.of("lif").fixtures
 TEST, MAGIC = 0x70, 0x2A
-# DimID by axis: x, y, z, t, emission wavelength, mosaic (spec/zarrify/lif.md §2.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#24-dimensions-and-channels>)
+# DimID by axis: x, y, z, t, emission wavelength, mosaic (formats/lif/spec.md §2.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#24-dimensions-and-channels>)
 DIM_ID = {"x": 1, "y": 2, "z": 3, "t": 4, "w": 5, "m": 10}
 UNIT = {"x": "m", "y": "m", "z": "m", "t": "s", "w": "m", "m": ""}
 

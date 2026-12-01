@@ -1,11 +1,11 @@
 """The CZI profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of each subblock's storage, read off the subblock's description and its declarations by the
-profile's rules (spec/zarrify/czi.md §3.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>, §4.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#43-image-arrays>, §4.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#44-tiles> and §7.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#75-chunk-references>), is what the
+profile's rules (formats/czi/spec.md §3.1
+<https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>, §4.3
+<https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>, §4.4
+<https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles> and §7.5
+<https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#75-chunk-references>), is what the
 profile wrote.
 
 A subblock is one description; an image's level and a tile array are the profile's assembly of
@@ -23,8 +23,8 @@ names. Of the descriptions an array holds, the test then derives all the rest:
 - from each one's chain: the array's codecs, which every subblock of the array gives alike, and
   the chunk's range, which is the unit, or, of a `czi_zstd1` unit, the frame after its header.
 
-Three things the test reads from a unit's first bytes, as the profile does (spec/zarrify/czi.md
-§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#74-codec-headers>), since a
+Three things the test reads from a unit's first bytes, as the profile does (formats/czi/spec.md
+§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>), since a
 description stops at the chain: whether a JPEG stream is lossless, which chooses between
 `imagecodecs_jpeg` and `imagecodecs_ljpeg`; a Zstd1 header's length and its hi-lo flag; and the
 size of a JPEG or JPEG XR frame, which is a tile array's where it is not the entry's stored size.
@@ -150,8 +150,8 @@ def subblock(d: Described, k: int) -> Subblock:
 
 
 def codecs_of(s: Subblock, axes: list[str]) -> list[JSON]:
-    """The codecs of an array of the subblock's codec form (spec/zarrify/czi.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>):
+    """The codecs of an array of the subblock's codec form (formats/czi/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>):
     `transpose` for samples, which a chunk holds last, then the chain's."""
     order: list[JSON] = [*(i for i, x in enumerate(axes) if x != "c"), axes.index("c")] if s.samples > 1 else []
     out: list[JSON] = [{"name": "transpose", "configuration": {"order": order}}] if s.samples > 1 else []
@@ -169,8 +169,8 @@ def codecs_of(s: Subblock, axes: list[str]) -> list[JSON]:
 
 
 def chunk_of(s: Subblock) -> Range:
-    """The range of a subblock's chunk (spec/zarrify/czi.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#75-chunk-references>): its
+    """The range of a subblock's chunk (formats/czi/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#75-chunk-references>): its
     unit, or, of a Zstd1 subblock, the frame after its header."""
     key, offset, length = s.unit
     return key, offset + s.header[0], length - s.header[0]
@@ -279,7 +279,7 @@ def check_array(prefix: str, doc: dict[str, JSON], members: list[Subblock], over
 
 def planes_of(members: list[Subblock]) -> Planes:
     """The planes of an image, over the subblocks of all its levels, or of a tile array, over its
-    own (spec/zarrify/czi.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#42-images>)."""
+    own (formats/czi/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>)."""
     planes = [s.plane for s in members]
     lo, hi = [min(p[n] for p in planes) for n in range(3)], [max(p[n] for p in planes) for n in range(3)]
     several = [hi[0] > lo[0], hi[1] > lo[1] or members[0].samples > 1, hi[2] > lo[2]]

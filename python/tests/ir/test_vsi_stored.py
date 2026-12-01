@@ -6,11 +6,11 @@ and gives no tile's place in its file, so the comparison has two halves.
 **The tables and the decoders**, which run everywhere:
 
 - a tile file's arrays, one a level, against the file's headers and its tile directory, read
-  here as spec/zarrify/vsi.md §3
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#3-the-tile-files> lays them out
+  here as formats/vsi/spec.md §3
+  <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#3-the-tile-files> lays them out
   (not by the parser), and the stack's size and dimensions, read here from the `.vsi` file's tree
-  (§2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#21-containers-and-fields>,
-  §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>): the key and
+  (§2.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#21-containers-and-fields>,
+  §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>): the key and
   the indexes, the declaration, the shape and the axes' order, the sample size, the grid, the
   chain, the fill value, and a row for each record of the directory, at the record's place and
   coordinates;
@@ -114,9 +114,9 @@ def read_slide(path: Path) -> Slide:
     return Slide(d, {key: data for key, data in d.objects.items() if key is not None})
 
 
-# ---- the files, read here as spec/zarrify/vsi.md lays them out
+# ---- the files, read here as formats/vsi/spec.md lays them out
 
-# a sample of each pixel type (§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#3-the-tile-files>),
+# a sample of each pixel type (§3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#3-the-tile-files>),
 # little-endian
 PIXEL_TYPES = {1: "i1", 2: "u1", 3: "<i2", 4: "<u2", 5: "<i4", 6: "<u4", 7: "<i8", 8: "<u8", 9: "<f4", 10: "<f8"}
 RAW, JPEG, JPEG2000, LOSSLESS_JPEG, PNG, BMP = 0, 2, 3, 5, 8, 9
@@ -253,7 +253,7 @@ class Stack:
 
 def meaning(sets: list[Field]) -> str | None:
     """A dimension's meaning, of its description's property sets (§2.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>): `t`, `c` or `z`,
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>): `t`, `c` or `z`,
     or None for another."""
     codes = [f.value if f.value is not None else struct.unpack("<i", f.data)[0]
              for s in sets for f in s.fields if f.tag == 2023]

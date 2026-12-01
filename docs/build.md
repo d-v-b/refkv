@@ -165,7 +165,7 @@ are what the source declares, which a profile's routine reads (`npy_array_type` 
 header), and the caller gives them. Nothing here asks for refkv's own output. `p.description` is
 the profile's description of the input, where its parser returns one, and None where it does not
 yet. Each profile that returns one specifies it in its own document, in the section of Part 2
-titled "The description" (`spec/zarrify/<profile>.md`), and
+titled "The description" (`formats/<profile>/spec.md`), and
 `python/tests/test_description_documented.py` checks that every such profile has that section.
 The documentation site lists them when it is built:
 

@@ -1,5 +1,5 @@
-//! The names the GRIB convention gives arrays and dimensions (spec/zarrify/grib.md §3.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#32-names>): a parameter's
+//! The names the GRIB convention gives arrays and dimensions (formats/grib/spec.md §3.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#32-names>): a parameter's
 //! short name, name and units, from the table spec/tools/grib_names.py generates from ecCodes'
 //! definitions (spec/zarrify/grib/parameters.tsv, as `names_table.rs`); a fixed surface type's name
 //! and units (code table 4.5, spec/zarrify/grib/surfaces.tsv); a statistical process's (code table

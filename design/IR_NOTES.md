@@ -307,7 +307,7 @@ reference.
 | `ir.rs` | the compact IR: dense columns (kind u8, parent u32, name u32, name index u64, type u32, space u32, start u64, len u64) and sparse tables sorted by element (value bytes, form, alias target, runs); names, types and forms interned; `fold`, `unfold`, rollback marks; the budget |
 | `check.rs` | `finish` (aliases, gaps, gap runs, unfolding), `check` (coverage, injectivity, parents, aliases, derived spaces), `leaves` (the rebuild's ranges) |
 | `types.rs` | round 1's type grammar and its one generic decoder, plus `utf16[n]` and the `xml:<runtype>` text type |
-| `lv.rs`, `xml.rs` | the LV decoder (positions kept, exactness checked, room spent) and the XML variant scan (spec/zarrify/tiff.md §3 tag scan, ported) |
+| `lv.rs`, `xml.rs` | the LV decoder (positions kept, exactness checked, room spent) and the XML variant scan (formats/tiff/spec.md §3 tag scan, ported) |
 | `schema.rs`, `expr.rs`, `schema/nd2.json` | the ND2 source model as data, and its checker |
 | `nd2.rs` | the sans-IO ND2 parser |
 | `czi.rs` | round 1's CZI segment layer, sans-IO, for the comparison on `walk0.czi` |
@@ -612,7 +612,7 @@ reads facts the schema derived.
 
 **Does schema-driven validation remove the duplication?** For the semantic
 layer, yes: every member check, derived quantity and constraint of
-spec/zarrify/nd2.md §3 and spec/zarrify.md §5.3 is stated once and checked once;
+formats/nd2/spec.md §3 and spec/zarrify.md §5.3 is stated once and checked once;
 round 1's split (a permissive parser, a projection that re-derives what must
 hold) is gone, and the rejections are the same set as today's on 43 fixtures
 and every probe. Three things stay code: the binary layer (chunk headers, the
@@ -624,7 +624,7 @@ replaces. The schema pays off only if it is shared: by a second
 implementation, or by a second format with the same kind of metadata.
 
 **Could the schema be the normative text** (design/ARCHITECTURE.md §6 Q1)? Its
-`objects`, `types` and `constraints` sections are spec/zarrify/nd2.md §3 in
+`objects`, `types` and `constraints` sections are formats/nd2/spec.md §3 in
 tabular form, unambiguous where the prose needed sentences like "read only
 from the valid members, and only from those" and "checked on every node,
 whether or not the flattening visits it". They could replace §3's member
@@ -706,7 +706,7 @@ rebuilds round 1's TIFF amplification probes. Nothing in `python/src/refkv/zarri
 | `czi.rs` | the sans-IO CZI parser: the file header; the directory, its metadata segment and attachment directory; the directory's entries in windows of up to 16 MiB; the subblocks in groups of 16,384 (their headers, then their codec headers, growing within the first 2^16 bytes of their data until each gives its coded size); the metadata XML, streamed; the attachments by form; the walk over the segments nothing references; then the layout (placement, series, layers, levels, tiles, row bands, scales, translations) as facts |
 | `coding.rs`, `cxml.rs` | CZI's codec headers (Zstd0, Zstd1, JPEG, JPEG XR) and the metadata XML's values, one streaming pass with no tree (round 1's `czi/xml.py`, ported) |
 | `rules.rs`, `schema/tiff.json`, `schema/czi.json` | the role checker and the two source models (below) |
-| `fed.rs`, `xml.rs` | the fed bytes a parser holds; the tag scan of spec/zarrify/tiff.md §3 as an iterator that holds nothing but its position (round 2's scan built a list of every tag) |
+| `fed.rs`, `xml.rs` | the fed bytes a parser holds; the tag scan of formats/tiff/spec.md §3 as an iterator that holds nothing but its position (round 2's scan built a list of every tag) |
 | `lib.rs`, `wasm.rs`, `wasm/run.mjs` | a `Parser` trait for the three parsers; the C-ABI drives any of them (`vz_new(format, size)`), and `run.mjs` runs them from Node |
 | `ir.rs`, `types.rs`, `expr.rs` | shared data sources (a JPEG prefix, once), aliases emitted by parsers, the data members of an element with runs expanded, a digest of the rows; `cstr[n]` that keeps the bytes after its NUL; list and string literals, `in`, `distinct`, `first`, `at`, `min`, `max`, `present` |
 
@@ -882,7 +882,7 @@ numpy); "r1" is round 1's code (3042265) run the same way.
 | shared FilePosition amplification | **aliasing**, per the injectivity invariant: a segment two entries name is read and checked once; the second name is an alias, whose entry is checked but not placed again | `czi_dup.czi`: 100,000 entries naming one subblock | 3.7 s, 317 MB, 68.6 MB archive (100,000 tile arrays) | 5.8 s, 2.4 MB | 2.7 s, 186 MB, 0.17 MB: 99,999 aliases, one chunk |
 | coalesced prefetch reading the whole file | the planner's cap: at most 4 × the bytes asked (+64 KiB) a batch; batched subblock headers (16,384 a round) and codec heads | `czi_xt.czi`: 100,000 one-line subblocks of 4 KiB (447 MB) | reads all 447 MB (561 requests of up to 1 MiB) | — (round 2's planner: all 447 MB on a single-range server) | asks 38 MB; reads 138 MB locally, on the EBI profile with multi-range requests 41 MB in 1,006 requests (100,006 ranges), 25.4 s (today: 447 MB, 24.5 s at 32 connections); with single ranges 138 MB in 76,274 requests (§24) |
 | unchecked tile extent | a tile array's y and x (its coded size) go through the `extent` role, as an image's do | `czi_jxrbig.czi`: a JPEG XR subblock whose header says 2^32 − 1 × 2^32 − 1 | accepted: a tile array of shape [4294967295, 4294967295] | accepted | rejected: "an array dimension of 4294967295, more than 2^31" |
-| attachment-name bytes after the NUL | `cstr[n]` decodes to its text up to the first NUL, or to `{text, after}` when the bytes after it are not all NUL (`types.rs`), in the IR and the mirror's view; an attachment's kind is still its ContentFileType up to the NUL (spec/zarrify/czi.md §5.6); a segment id is compared by all 16 bytes (the fuzz found a subblock whose id had a byte after its NUL, which today rejects) | `czi_attname.czi`: names `Label\0hidden name`, `Thumb\0…x`, type `CZTIMS\0x` | the bytes after the NUL are not kept in `vzip_source` | the same | kept; hierarchy equivalent |
+| attachment-name bytes after the NUL | `cstr[n]` decodes to its text up to the first NUL, or to `{text, after}` when the bytes after it are not all NUL (`types.rs`), in the IR and the mirror's view; an attachment's kind is still its ContentFileType up to the NUL (formats/czi/spec.md §5.6); a segment id is compared by all 16 bytes (the fuzz found a subblock whose id had a byte after its NUL, which today rejects) | `czi_attname.czi`: names `Label\0hidden name`, `Thumb\0…x`, type `CZTIMS\0x` | the bytes after the NUL are not kept in `vzip_source` | the same | kept; hierarchy equivalent |
 
 Three of these change the hierarchy from today's, on these probes only, by
 design: `czi_bands1` (two chunks instead of 16.8 million), `czi_dup` (one image
@@ -1325,7 +1325,7 @@ over entries, references and data sources, and each host writes them.
   parsers, checks and projections exist once, and the frozen reference stops
   changing); the mirror has no second implementation, and its check is the
   byte-exact rebuild.
-- **The conventions' §5.** spec/zarrify/{tiff,nd2,czi}.md §5 and their
+- **The conventions' §5.** formats/{tiff,nd2,czi}/spec.md §5 and their
   schema.json describe the source metadata the frozen reference writes under
   `vzip_source`. The IR writes its mirror there instead, which does not declare the
   convention and names itself (`vzip_ir`); `python/tests/test_zarrify_conventions.py`
@@ -1421,9 +1421,9 @@ table and `vzip_source`'s source metadata `{"ir": {...}}` (§8.2), column runs
 and their four encodings (§8.3), the checks and the byte-exact rebuild (§8.4),
 forms and recipes (§8.5), types (§8.6), the view (§8.7). Each format's §5 is
 its root's source metadata (unchanged) and its source model, the elements of
-its IR: [TIFF §5](../spec/zarrify/tiff.md#5-source-metadata),
-[ND2 §5](../spec/zarrify/nd2.md#5-source-metadata) (the root keeps
-its decoded chunks as before), [CZI §5](../spec/zarrify/czi.md#5-source-metadata).
+its IR: [TIFF §5](../formats/tiff/spec.md#5-source-metadata),
+[ND2 §5](../formats/nd2/spec.md#5-source-metadata) (the root keeps
+its decoded chunks as before), [CZI §5](../formats/czi/spec.md#5-source-metadata).
 `vzip_source` declares the convention with `{"<p>": {"ir": {...}}}`, and so
 does each view group with its document; `vzip_ir` is gone. spec/zarrify.md
 §1.1 compares these profiles outside `vzip_source` and a mirror by its
@@ -1960,7 +1960,7 @@ translator).
 IMS moves to the Rust core: `hdf5.rs`, a format-free sans-IO HDF5 metadata
 reader (rounds replayed over structures memoized by address, misses
 collected across independent structures so that a round asks for all of
-them), and `ims.rs`, the layout of [IMS §2–§4](../spec/zarrify/ims.md#2-the-source)
+them), and `ims.rs`, the layout of [IMS §2–§4](../formats/ims/spec.md#2-the-source)
 against `schema/ims.json` and the walk of
 [IMS §5.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#53-the-walk), whose elements are every HDF5
 structure it reads. The revision-25 Python and TypeScript profiles are frozen

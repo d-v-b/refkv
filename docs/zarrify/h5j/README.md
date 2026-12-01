@@ -103,7 +103,7 @@ Rejected:
 
 - Whatever the HDF5 profile rejects. A file with no channel to present is
   zarrified as HDF5, or rejected when named as an H5J file.
-  [spec/zarrify/h5j.md §8.3](../../../spec/zarrify/h5j.md#83-checks) has the
+  [formats/h5j/spec.md §8.3](../../../formats/h5j/spec.md#83-checks) has the
   messages.
 
 ## Performance
@@ -129,7 +129,7 @@ stored-array descriptions against h5py and ffmpeg's demuxer and decoder. The
 Rust tests check that every fixture's IR partitions the file (its leaves rebuild it byte for
 byte, [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)).
 
-- Convention and profile: [spec/zarrify/h5j.md](../../../spec/zarrify/h5j.md)
+- Convention and profile: [formats/h5j/spec.md](../../../formats/h5j/spec.md)
 - Rust core: [rust/refkv-core/src/formats/h5j/mod.rs](../../../rust/refkv-core/src/formats/h5j/mod.rs), the HDF5 parser's last phase, and the projection [rust/refkv-core/src/formats/h5j/project.rs](../../../rust/refkv-core/src/formats/h5j/project.rs)
 - Fixtures: [fixtures/h5j/](../../../fixtures/h5j/)
 - Design: [design/plans/h5j.md](../../../design/plans/h5j.md)

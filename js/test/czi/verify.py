@@ -1,4 +1,4 @@
-"""Checks the CZI zarrifiers' output (spec/zarrify/czi.md) against czifile and libCZI.
+"""Checks the CZI zarrifiers' output (formats/czi/spec.md) against czifile and libCZI.
 
 Each fixtures/czi/*.czi is served over local HTTP and zarrified by
 the browser code under Node (js/conformance/zarrify.ts; `--impl py` uses
@@ -259,8 +259,8 @@ def czi_pixels(sb_data: np.ndarray, pixel_type: int) -> np.ndarray:
 
 
 def walk(data: bytes) -> tuple[list[tuple[int, bytes, int, int]], int]:
-    """The segments in file order (spec/zarrify/czi.md §7.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#72-structures-and-the-walk>
+    """The segments in file order (formats/czi/spec.md §7.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#72-structures-and-the-walk>
     step 6), as the verifier reads them."""
     out, o = [], 0
     while o < len(data) and len(out) < 1 << 23:

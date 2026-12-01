@@ -1,7 +1,7 @@
-//! The TIFF image projection (spec/zarrify/tiff.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>) from a valid IR
+//! The TIFF image projection (formats/tiff/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>) from a valid IR
 //! and the parser's description of the file (§7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>), through
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>), through
 //! refkv's plan of it (`tiff::plan::plan`): each level's planes name the IR's tiles or strips (a
 //! short last strip padded to the chunk); the plan holds the format, sizes, scales, translation,
 //! and the channels' names and colors (its `omero`); the windows of its `omero` are sampled from
@@ -31,8 +31,8 @@ fn rgb(planned: &J) -> bool {
     n(&planned["spp"]) > 1 && (interpretation == 2 || (interpretation == 6 && compression == 7))
 }
 
-/// The `omero` member (spec/zarrify/tiff.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>), when there are
+/// The `omero` member (formats/tiff/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>), when there are
 /// at most 64 channels and each has a window: the samples, `R`, `G`, `B` when they decode to
 /// RGB; else one per channel, named and colored by the OME-XML's Channels. Channel `c`'s window
 /// is `sampled[c]`, sampled from the data, else the type's whole range (an integer type's).
@@ -71,8 +71,8 @@ fn level_shape<'a>(planned: &'a J, lv: &J) -> (Vec<&'a str>, Vec<u64>, Vec<u64>)
     (axes, shape, chunk)
 }
 
-/// The chunks the `omero` windows sample (spec/zarrify/tiff.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>): one per
+/// The chunks the `omero` windows sample (formats/tiff/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>): one per
 /// channel of the coarsest level, when the image has at most 64 channels, its samples do not
 /// decode to RGB, and the core decodes its compression; else none.
 fn samples(planned: &J) -> Vec<window::Sample> {
@@ -110,7 +110,7 @@ fn arrays(ir: &Ir, planned: &J, url: &str, only: Option<usize>) -> crate::error:
         // a level in strips has one chunk a row, of one strip or, uncompressed, of the strips it
         // joins; its short last chunk is padded. Each strip is one chunk here, whatever a shard
         // pass then gathers (`shard::apply_all`)
-        // (spec/zarrify/tiff.md §4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
+        // (formats/tiff/spec.md §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>)
         let across = if lv["strips"].as_bool().unwrap_or(false) { 1 } else { w.div_ceil(tw) };
         let per = across * h.div_ceil(th);
         let join = n(&lv["join"]);
@@ -181,8 +181,8 @@ pub fn set_reads(ir: &Ir, description: &J) -> crate::error::Res<Vec<(u64, u64)>>
     })
 }
 
-/// The image of the TIFF store run (spec/zarrify/tiff.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>): as `project`,
+/// The image of the TIFF store run (formats/tiff/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): as `project`,
 /// its references ranges of the files that hold the planes, `copied` the bytes its windows sample,
 /// which the store run read (by virtual offset and length).
 pub fn project_set(ir: &Ir, description: &J, url: &str, copied: &Copied) -> crate::error::Res<Out> {

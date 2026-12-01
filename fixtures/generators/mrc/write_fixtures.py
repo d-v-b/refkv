@@ -1,6 +1,6 @@
 """Writes synthetic MRC2014 files to fixtures/mrc/, covering the rules of the MRC profile
-(spec/zarrify/mrc.md §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#8-mrc-profile>): both byte
+(formats/mrc/spec.md §8
+<https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#8-mrc-profile>): both byte
 orders, every mode, images, image stacks, volumes and volume stacks, the axis map, voxel
 sizes, origins, display windows, extended headers, chunking, and the inputs the profile
 rejects (`mrc_reject_*`).
@@ -28,8 +28,8 @@ import paths
 
 OUT = paths.of("mrc").fixtures
 
-# Offset and struct format of the header fields (spec/zarrify/mrc.md §2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#2-the-header>).
+# Offset and struct format of the header fields (formats/mrc/spec.md §2
+# <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#2-the-header>).
 LAYOUT = {
     "nx": (0, "i"), "ny": (4, "i"), "nz": (8, "i"), "mode": (12, "i"),
     "nxstart": (16, "i"), "nystart": (20, "i"), "nzstart": (24, "i"),
@@ -110,8 +110,8 @@ def gzipped(name: str, suffix: str, dims, mode: int = 2, *, stream=None, wrap=me
 
 
 def gzip_files() -> None:
-    """Files gzipped whole (spec/zarrify/mrc.md §8.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>): with the
+    """Files gzipped whole (formats/mrc/spec.md §8.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>): with the
     original file's name in the member, as EMDB's are; an extended header, in the other byte order;
     and the streams a chunk cannot decode."""
     gzipped("mrc_gzip_volume_named", ".map", (4, 3, 2), 2, cella=[8.0, 9.0, 10.0], origin=[1.0, 2.0, 3.0], dmin=-100.0,
@@ -128,8 +128,8 @@ def gzip_files() -> None:
 
 def nibbles(dims, seed: int) -> bytes:
     """Mode 101's data: random 4-bit values, the first of each byte in its low nibble, each row
-    starting on a byte (spec/zarrify/mrc.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>)."""
+    starting on a byte (formats/mrc/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>)."""
     nx, ny, nz = dims
     rng = np.random.default_rng(seed)
     rows = rng.integers(0, 16, size=(nz * ny, nx + nx % 2), dtype=np.uint8)
@@ -245,8 +245,8 @@ def main() -> None:
     mrc("mrc_imod_unsigned_uint8_be", (4, 3, 2), 0, order=">",
         extra2=bytes(40) + struct.pack(">ii", 1146047817, 0) + bytes(36), nversion=0)
     mrc("mrc_edge_volume_stack_one", (3, 2, 3), 2, ispg=401, mz=3)
-    # The origin's sign (spec/zarrify/mrc.md §4.2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#42-scales-units-and-position>),
+    # The origin's sign (formats/mrc/spec.md §4.2
+    # <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#42-scales-units-and-position>),
     # with the flags real files carry: 13 sets bit 2, the -0 is what IMOD writes for a zero, and
     # 9 is the IMOD tutorial's cryoSubvol.rec, whose bit 2 is clear.
     placed = [1.5, 2.0, 7.25]
@@ -288,16 +288,16 @@ def main() -> None:
     # Bytes after the data: a gap.
     mrc("mrc_region_trailer", (3, 2, 2), 2, trailer=b"TRAILER!")
 
-    # Chunks (spec/zarrify/mrc.md §4.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>): 20 sections of
+    # Chunks (formats/mrc/spec.md §4.1
+    # <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>): 20 sections of
     # 64 KiB, cut into 2 chunks of 10; a section of 1.1 MB, cut into 2 blocks of 550 rows; a row
     # of 2^20 + 1 bytes, cut into 2 chunks, the second padded with a zero byte (a range of the zero data source).
     mrc("mrc_chunk_sections", (256, 128, 20), 1, ispg=0)
     mrc("mrc_chunk_rows", (1000, 1100, 1), 0, ispg=0)
     mrc("mrc_chunk_edge_literal", (2**20 + 1, 1, 1), 0, ispg=0)
 
-    # Rejected, one per rule of spec/zarrify/mrc.md §8.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#81-header>.
+    # Rejected, one per rule of formats/mrc/spec.md §8.1
+    # <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#81-header>.
     mrc("mrc_reject_short_header", (3, 2, 2), 2, data=b"", truncate=1024 - 500)
     mrc("mrc_reject_machst", (3, 2, 2), 2, machst=b"\0\0\0\0")
     mrc("mrc_reject_machst_swapped", (3, 2, 2), 2, machst=b"\x41\x44\0\0")

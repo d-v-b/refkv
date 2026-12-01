@@ -1,10 +1,10 @@
-//! The ENVI image projection (spec/zarrify/envi.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#4-the-image>, the root's source
-//! metadata of §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#51-the-root>,
+//! The ENVI image projection (formats/envi/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#4-the-image>, the root's source
+//! metadata of §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#51-the-root>,
 //! and the chunks of the profile's §8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#85-chunks>) from a valid store
+//! <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#85-chunks>) from a valid store
 //! IR and the parser's description of the raster (§8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>): one image
+//! <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>): one image
 //! at the root, whose array's chunks are ranges of the data file. The convention's decisions (the
 //! Zarr data type, the transpose order, the codecs, the chunk cut, the axis names and the fill
 //! value) are made here, by [`image`], from the header's fields as the parser read them.
@@ -25,12 +25,12 @@ const AXES: [(&str, &str); 3] = [("c", "band"), ("y", "line"), ("x", "sample")];
 /// The ENVI convention's image of a raster, decided from the parser's description.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Image {
-    /// the root's source metadata (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#51-the-root>)
+    /// the root's source metadata (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#51-the-root>)
     pub own: J,
-    /// the array's document, `0/zarr.json` (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#41-the-array>),
+    /// the array's document, `0/zarr.json` (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>),
     /// with no attributes
     pub array: J,
-    /// every chunk (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#85-chunks>):
+    /// every chunk (§8.5 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#85-chunks>):
     /// its coordinates along the array's axes, and its (offset, length) in the data file
     pub chunks: Vec<([u64; 3], (u64, u64))>,
     /// the header file's key, whose object URL the root names as its source
@@ -39,9 +39,9 @@ pub struct Image {
     pub data_key: String,
 }
 
-/// The convention's image of the raster the description describes (spec/zarrify/envi.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#4-the-image>): the Zarr data
-/// type of the `data type` code (§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#3-data-types>),
+/// The convention's image of the raster the description describes (formats/envi/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#4-the-image>): the Zarr data
+/// type of the `data type` code (§3 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#3-data-types>),
 /// the axes `c`, `y`, `x` stored in the interleave's order, the codecs, the chunk cut and the fill
 /// value. An error for a description no valid parse returns.
 pub fn image(d: &J) -> crate::error::Res<Image> {
@@ -61,7 +61,7 @@ pub fn image(d: &J) -> crate::error::Res<Image> {
         _ => n(&d["samples"]),
     };
 
-    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#41-the-array>):
+    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>):
     // `c`, `y`, `x`, stored in the interleave's order
     let axes: Vec<&str> = AXES.iter().map(|x| x.0).collect();
     let shape: Vec<u64> = AXES.iter().map(|x| size_of(x.1)).collect();
@@ -77,7 +77,7 @@ pub fn image(d: &J) -> crate::error::Res<Image> {
     if gzip {
         codecs.extend(gzip_codecs(offset, 1));
     }
-    // the chunks (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#85-chunks>):
+    // the chunks (§8.5 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#85-chunks>):
     // a gzip file's stream whole, or one index of the data's outermost axis each
     let stored_chunk: Vec<u64> = if gzip { stored_shape.clone() } else { vec![1, stored_shape[1], stored_shape[2]] };
     let chunk_shape: Vec<u64> = (0..3).map(|i| stored_chunk[order.iter().position(|&o| o == i).unwrap_or(0)]).collect();

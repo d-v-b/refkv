@@ -1,5 +1,5 @@
 Changed 2026-11-29, with no change to any output: the rules of spec/conventions.md that this
-convention follows are stated here, in [Part 3](../../vsi.md#part-3-the-conventions-general-rules)
-([§10](../../vsi.md#10-attributes)–[§14](../../vsi.md#14-the-sources-bytes)), and
-[§1](../../vsi.md#1-declaration) gives the convention metadata object's type; spec/conventions.md
+convention follows are stated here, in [Part 3](../../../../formats/vsi/spec.md#part-3-the-conventions-general-rules)
+([§10](../../../../formats/vsi/spec.md#10-attributes)–[§14](../../../../formats/vsi/spec.md#14-the-sources-bytes)), and
+[§1](../../../../formats/vsi/spec.md#1-declaration) gives the convention metadata object's type; spec/conventions.md
 only points to them now.

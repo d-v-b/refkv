@@ -1,7 +1,7 @@
 """Writes JPEG-in-TIFF files to fixtures/tiff/ for the JPEG rule of
-spec/zarrify/tiff.md §4.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs> and
-spec/zarrify/tiff.md §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>.
+formats/tiff/spec.md §4.3
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs> and
+formats/tiff/spec.md §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>.
 
 - `jpeg_aperio_rgb.tif`: like Aperio SVS. The IFD's JPEGTables holds the
   quantization and Huffman tables, and each tile is an abbreviated stream

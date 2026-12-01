@@ -1,5 +1,5 @@
-"""The description of every MRC fixture (spec/zarrify/mrc.md §8.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>), compared with
+"""The description of every MRC fixture (formats/mrc/spec.md §8.5
+<https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>), compared with
 mrcfile, the reference reader: the byte order of its header; every field of the header, a float's
 bits included, its texts up to their first NUL, its opaque bytes and its labels; the data's offset,
 after the header and the extended header mrcfile reads, and its size, that of mrcfile's array (of a
@@ -29,14 +29,14 @@ from refkv.build import read
 FILES = sorted(p for p in paths.of("mrc").fixtures.iterdir() if "reject" not in p.name)
 SCHEMA = json.loads(paths.of("mrc").description.read_text())
 HEADER = 1024
-# the bits of a value of each mode (spec/zarrify/mrc.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>)
+# the bits of a value of each mode (formats/mrc/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>)
 BITS = {0: 8, 1: 16, 2: 32, 3: 32, 4: 64, 6: 16, 12: 16, 101: 4}
-# members a description never has: the output's decisions (spec/zarrify/mrc.md §8.5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>)
+# members a description never has: the output's decisions (formats/mrc/spec.md §8.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>)
 DECISIONS = {"data_type", "kind", "axes", "axis_map", "voxel_size", "translation", "chunks", "grid", "own",
              "declared_by", "copy_threshold"}
-# the header's fields by their kind (§2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#2-the-header>)
+# the header's fields by their kind (§2 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#2-the-header>)
 TEXTS, OPAQUE = {"exttyp", "map"}, {"extra1", "extra2"}
 FLOATS = {"cella", "cellb", "dmin", "dmax", "dmean", "origin", "rms"}
 

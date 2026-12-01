@@ -1,5 +1,5 @@
-"""The description of every NIfTI fixture (spec/zarrify/nifti.md §7.6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>), compared with
+"""The description of every NIfTI fixture (formats/nifti/spec.md §7.6
+<https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>), compared with
 nibabel, the reference reader: the version and byte order of its header; every field of the header,
 a float's bits included and its texts up to their first NUL; the voxels' offset and size, those of
 nibabel's raw values; the extender's bytes; each extension's size and code, as nibabel reads the
@@ -29,8 +29,8 @@ from refkv.build import read
 FILES = sorted(p for p in paths.of("nifti").fixtures.iterdir()
                if "reject" not in p.name and p.name.lower().endswith((".nii", ".nii.gz", ".hdr")))
 SCHEMA = json.loads(paths.of("nifti").description.read_text())
-# members a description never has: the output's decisions (spec/zarrify/nifti.md §7.6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>)
+# members a description never has: the output's decisions (formats/nifti/spec.md §7.6
+# <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>)
 DECISIONS = {"data_type", "axes", "scale", "affine", "translation", "chunks", "grid", "own", "declared_by",
              "copy_threshold", "copied", "start", "length"}
 

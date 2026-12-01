@@ -1,7 +1,7 @@
 {
   "source_model": "precomputed",
   "version": 1,
-  "about": "The source model of a Neuroglancer precomputed volume (spec/zarrify/precomputed.md §11 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#11-neuroglancer-precomputed-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types and encodings, and the roles of the info document and of each of its scales. The parser checks this schema as it reads the document. The role `info` rejects the input. The role `scale`, and the rule of the sharding object after it, only keep that scale from the layout: its message is the reason recorded.",
+  "about": "The source model of a Neuroglancer precomputed volume (formats/precomputed/spec.md §11 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#11-neuroglancer-precomputed-profile>): the elements a parser emits in a store IR (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), the tables of data types and encodings, and the roles of the info document and of each of its scales. The parser checks this schema as it reads the document. The role `info` rejects the input. The role `scale`, and the rule of the sharding object after it, only keep that scale from the layout: its message is the reason recorded.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_document": 16777216,
@@ -48,7 +48,7 @@
       ]
     },
     "info": {
-      "about": "the info document (spec/zarrify/precomputed.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#2-the-info-document>), read by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>",
+      "about": "the info document (formats/precomputed/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#2-the-info-document>), read by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>",
       "given": {"value": "the document's value", "type_": "its member @type", "data_type": "", "num_channels": "", "kind_": "its member type", "scales": ""},
       "constraints": [
         {"require": "kind(value) == 'object'", "message": "info is not a JSON object"},
@@ -60,7 +60,7 @@
       ]
     },
     "scale": {
-      "about": "a scale of the info document (spec/zarrify/precomputed.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#3-scales>). A failed constraint keeps the scale from the layout, its message the reason recorded",
+      "about": "a scale of the info document (formats/precomputed/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#3-scales>). A failed constraint keeps the scale from the layout, its message the reason recorded",
       "given": {"value": "the scale", "key": "", "size": "", "resolution": "", "chunk_sizes": "", "first_chunk": "chunk_sizes' first element", "voxel_offset": "", "encoding": "", "block": "compressed_segmentation_block_size", "data_type": "", "num_channels": ""},
       "constraints": [
         {"require": "kind(value) == 'object'", "message": "the scale is not an object"},
@@ -85,7 +85,7 @@
       ]
     },
     "sharding": {
-      "about": "a scale's sharding object (spec/zarrify/precomputed.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#4-shards>). A failed constraint keeps the scale from the layout, its message the reason recorded",
+      "about": "a scale's sharding object (formats/precomputed/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#4-shards>). A failed constraint keeps the scale from the layout, its message the reason recorded",
       "given": {"value": "", "type_": "its member @type", "hash": "", "preshift_bits": "", "minishard_bits": "", "shard_bits": "", "minishard_index_encoding": "", "data_encoding": "", "chunk_sizes": ""},
       "constraints": [
         {"require": "kind(value) == 'object'", "message": "its sharding is not an object"},

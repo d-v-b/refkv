@@ -1,4 +1,4 @@
-"""The FLAC IR: the Rust parser and its schema, the projection (spec/zarrify/flac.md) and its
+"""The FLAC IR: the Rust parser and its schema, the projection (formats/flac/spec.md) and its
 virtual shards (spec/zarrify.md §2.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>), the
 `refkv.stream` codec's FLAC decoder, and the references to the file, on every synthetic file. The

@@ -1,9 +1,9 @@
-//! The MRC image projection (spec/zarrify/mrc.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#4-the-image>, and the root's
+//! The MRC image projection (formats/mrc/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#4-the-image>, and the root's
 //! source metadata of §5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#5-source-metadata>) from a valid
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata>) from a valid
 //! IR and the parser's description of the file (§8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>): the header
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>): the header
 //! is the IR's `header` value (a gzipped file's, the description's `gzip.head`), and the array's
 //! chunks are cut from its `data` element. The projection makes every decision of the output
 //! itself: the data type, the kind of file, the axes, the voxel size and position, and the chunks.
@@ -20,20 +20,20 @@ use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::borrow::Cow;
 
-/// The most bytes of a chunk of the image (spec/zarrify/mrc.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>).
+/// The most bytes of a chunk of the image (formats/mrc/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>).
 const CHUNK_BYTES: u64 = 1 << 20;
 /// The space group from which a file is a volume stack (MRC2014).
 const VOLUME_STACK: i64 = 401;
-/// The dataset layout's node (spec/zarrify/mrc-dataset.md §1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc-dataset.md#1-declaration>), and
+/// The dataset layout's node (formats/mrc-dataset/spec.md §1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc-dataset/spec.md#1-declaration>), and
 /// the most values of a chunk of its coordinate variables (conventions §9
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>).
 const DATASET: &str = "dataset";
 const COORD_CHUNK: u64 = 1 << 17;
 
 /// The kind of file the space group and the section count make it (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>).
 fn kind(ispg: i64, nz: i64) -> &'static str {
     if ispg >= VOLUME_STACK {
         "volume_stack"
@@ -48,7 +48,7 @@ fn kind(ispg: i64, nz: i64) -> &'static str {
 
 /// The array's axes, the name of each of the file's dimensions (sections, rows, columns)
 /// in the stored order, whether the axis map gave them, its shape and its cut (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>).
 struct Cut {
     kind: &'static str,
     axes: Vec<&'static str>,
@@ -97,8 +97,8 @@ fn cut(h: &Header, (offset, length): (u64, u64), description: &J, chunking: &Chu
     Ok(Cut { kind, axes, names: named, mapped, shape, item, bits, grid, chunks })
 }
 
-/// One chunk per row of packed values, each its whole bytes (spec/zarrify/mrc.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#82-chunks>): a row starts on a
+/// One chunk per row of packed values, each its whole bytes (formats/mrc/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#82-chunks>): a row starts on a
 /// byte, so a chunk of several rows of an odd width would not be one run of bits.
 fn row_chunks(offset: u64, shape: &[u64], bits: u64) -> (Vec<u64>, Vec<(Vec<u64>, Chunk)>) {
     let (columns, outer) = shape.split_last().expect("an MRC array has at least 2 axes");
@@ -117,8 +117,8 @@ fn row_chunks(offset: u64, shape: &[u64], bits: u64) -> (Vec<u64>, Vec<(Vec<u64>
     (grid, chunks)
 }
 
-/// The data type of mode 3 (spec/zarrify/mrc.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>): zarr-extensions'
+/// The data type of mode 3 (formats/mrc/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>): zarr-extensions'
 /// `struct` of a real and an imaginary `int16`.
 fn complex_int16() -> J {
     json!({"name": "struct", "configuration": {"fields": [
@@ -138,7 +138,7 @@ fn parts<'a>(ir: &'a Ir, description: &J) -> crate::error::Res<(Cow<'a, [u8]>, u
 }
 
 /// The source's ranges of the edge chunks the projection copies (§8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#82-chunks>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#82-chunks>).
 pub fn reads(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let (raw, data) = parts(ir, description)?;
     let h = header(&raw);
@@ -161,7 +161,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
     let data_type = data_type(&h);
     let f = |name: &str| h.get(name).f();
 
-    // voxel size and origin (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#42-scales-units-and-position>)
+    // voxel size and origin (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#42-scales-units-and-position>)
     let cella: Vec<f64> = h.values("cella").iter().map(|v| v.f()).collect();
     let m = [h.get("mx").i(), h.get("my").i(), h.get("mz").i()];
     let voxel: Vec<Option<f64>> = (0..3)
@@ -182,7 +182,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
         _ => 2,
     };
 
-    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>)
+    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>)
     let Cut { kind, axes, names, mapped, shape, item, bits, grid, chunks } = cut(&h, (offset, length), description, chunking)?;
     let mut units: Map<String, J> = Map::new();
     let scales: Vec<J> = axes
@@ -202,7 +202,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
     let trs = translation.clone().map(|t| vec![t]);
     let mut ome = image_ome(&axes, &units, &[J::Array(scales)], None, trs.as_deref())?;
 
-    // the display window (§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#43-channels>)
+    // the display window (§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#43-channels>)
     let (lo, hi) = (f("dmin"), f("dmax"));
     let window = mode != 3 && mode != 4 && lo.is_finite() && hi.is_finite() && hi > lo;
     if window {
@@ -225,8 +225,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
     if gzip.is_object() {
         own.insert("gzip".into(), json!({"skip": gzip["skip"]}));
     }
-    // the dataset layout, unless the run's layouts leave it out (spec/zarrify/mrc.md §8
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#8-mrc-profile>)
+    // the dataset layout, unless the run's layouts leave it out (formats/mrc/spec.md §8
+    // <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#8-mrc-profile>)
     let dataset = layouts.is_none_or(|l| l.iter().any(|v| v == DATASET));
     let mut out = Out::new(url);
     let mut root = root_json(ome, "mrc", url, Some(J::Object(own.clone())));
@@ -254,8 +254,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
     }
     out.json("0/zarr.json", &array);
     // the dataset layout's data variable: the same array under the dataset's dimension names
-    // (spec/zarrify/mrc-dataset.md §2
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc-dataset.md#2-the-data-variable>)
+    // (formats/mrc-dataset/spec.md §2
+    // <https://github.com/d-v-b/refkv/blob/main/formats/mrc-dataset/spec.md#2-the-data-variable>)
     let dims: Vec<&str> = match kind {
         "image" => names[1..].to_vec(),
         "image_stack" => std::iter::once("section").chain(names[1..].iter().copied()).collect(),
@@ -279,8 +279,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
     let mut zeros = contiguous::Zeros::of(&chunks);
     contiguous::emit(&mut refs, chunks, (offset, length, form), copied, &prefixes, |c| c, &mut zeros)?;
     let mut out = refs.out;
-    // the coordinates (spec/zarrify/mrc-dataset.md §3
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc-dataset.md#3-coordinates>): the
+    // the coordinates (formats/mrc-dataset/spec.md §3
+    // <https://github.com/d-v-b/refkv/blob/main/formats/mrc-dataset/spec.md#3-coordinates>): the
     // index along each spatial dimension with a voxel size, which CF's scale_factor and
     // add_offset make o + i * s; delta-coded and deflated (conventions §9
     // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>)

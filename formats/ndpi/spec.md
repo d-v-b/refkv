@@ -1,25 +1,25 @@
 # NDPI
 
 The Zarr layout of a Hamamatsu NDPI slide. NDPI is a variant of TIFF; this convention builds on the
-[TIFF convention](tiff.md). The rules every refkv convention may follow that this one follows
+[TIFF convention](../tiff/spec.md). The rules every refkv convention may follow that this one follows
 are stated for it in [Part 3](#part-3-the-conventions-general-rules).
 How refkv produces this layout as a reference store is the NDPI profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `6cac71ef-dbb2-4acd-b60c-00389aa4238a` ·
-Schema: [schema.json](ndpi/schema.json)
+Schema: [schema.json](../../spec/zarrify/ndpi/schema.json)
 
-Changes: [changes/ndpi/](changes/ndpi/), one file per change.
+Changes: [changes/ndpi/](../../spec/zarrify/changes/ndpi/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -81,12 +81,12 @@ root has a source metadata member when `S` of [§5](#5-source-metadata) is not e
 |---|---|---|---|
 | `uuid` | string | required | `"6cac71ef-dbb2-4acd-b60c-00389aa4238a"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ndpi-v<N>/spec/zarrify/ndpi/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ndpi-v<N>/spec/zarrify/ndpi.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ndpi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ndpi-v<N>/formats/ndpi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NDPI source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -95,7 +95,7 @@ An NDPI file is a little-endian classic TIFF (magic 42) whose IFDs have
 says how they are read). Its **IFDs** are those of its main chain, in
 order. Of duplicate tags in an IFD, the first is used.
 
-The layout uses these tags, besides ImageWidth (256), ImageLength (257), BitsPerSample (258), Compression (259), PhotometricInterpretation (262) and SamplesPerPixel (277), whose defaults are the [TIFF convention's](tiff.md#2-the-source); field types and counts are as the profile checks them:
+The layout uses these tags, besides ImageWidth (256), ImageLength (257), BitsPerSample (258), Compression (259), PhotometricInterpretation (262) and SamplesPerPixel (277), whose defaults are the [TIFF convention's](../tiff/spec.md#2-the-source); field types and counts are as the profile checks them:
 
 | tag | name | kind | type | default |
 |---|---|---|---|---|
@@ -212,7 +212,7 @@ than one offset is kept. `z` comes after `c`, as OME-Zarr orders its axes.
   `uint8` with 3, and 48bppRGB (`…15`) `uint16` with 3. Any other pixel
   format is rejected. Its codecs are `transpose` (with 3 samples only) and
   `imagecodecs_jpegxr` (as the
-  [CZI convention §3.1](czi.md#31-pixel-types-and-codecs) defines it),
+  [CZI convention §3.1](../czi/spec.md#31-pixel-types-and-codecs) defines it),
   which decodes the samples in R, G, B order.
 
 **The tags are not the pixels.** A JPEG XR level's PhotometricInterpretation,
@@ -257,9 +257,9 @@ are its too. With XResolution `rx` and a ResolutionUnit tag of 3
 (centimeter), let `p = 10000 / rx`; of 2 (inch), `p = 25400 / rx`. If `p`
 is less than 25.4, `x` has unit `micrometer` and the first image's scale is `p`;
 otherwise, and without a ResolutionUnit tag, no unit and scale 1, as in the
-TIFF convention [§4.4](tiff.md#44-arrays). `y` likewise from YResolution.
+TIFF convention [§4.4](../tiff/spec.md#44-arrays). `y` likewise from YResolution.
 Level `L`'s scale is the first image's times `(W0 / WL)` (x) or `(H0 / HL)` (y), as
-in [the TIFF convention §4.4](tiff.md#44-arrays).
+in [the TIFF convention §4.4](../tiff/spec.md#44-arrays).
 
 `z`, the same at every level, has unit `micrometer` and scale `d / 1000` when the offsets are evenly
 spaced, `d` nanometers apart. (Exactly: the integers' differences are all `d`.) Otherwise it has no
@@ -274,7 +274,7 @@ When `z` has a unit, its translation is the first offset `/ 1000`, the plane at
 `z` index 0, and otherwise 0; a translation for `z` alone has 0 for `y` and `x`.
 
 **omero.** `M` has `"omero": {"channels": [...]}` next to `multiscales`,
-one object per sample, as in [the TIFF convention §4.4](tiff.md#44-arrays),
+one object per sample, as in [the TIFF convention §4.4](../tiff/spec.md#44-arrays),
 whose member order this follows. Each is `"active": true` with the window of
 its data type's whole range (`{"min": 0, "max": 255, "start": 0, "end": 255}`
 for `uint8`, 65535 for `uint16`): refkv does not decode JPEG or JPEG XR to
@@ -351,7 +351,7 @@ translates it; then what [§3](#3-levels) decided of the focal planes.
 | member | type | presence | value |
 |---|---|---|---|
 | `Fluorescence` | [`Text`](#type-text) | optional | tag 65434: its text value |
-| `Wavelength` | [`Float`](#type-float) or `{"bits": H}` | optional | tag 65451: its first value, a float; `{"bits": H}`, its IEEE 754 bits as 8 (FLOAT) or 16 (DOUBLE) lowercase hexadecimal digits, most significant first, for a negative zero or a NaN other than the canonical one, whose bits a JSON number or `"NaN"` does not keep (as [NIfTI's `NiftiBits`](nifti.md#type-niftibits)) |
+| `Wavelength` | [`Float`](#type-float) or `{"bits": H}` | optional | tag 65451: its first value, a float; `{"bits": H}`, its IEEE 754 bits as 8 (FLOAT) or 16 (DOUBLE) lowercase hexadecimal digits, most significant first, for a negative zero or a NaN other than the canonical one, whose bits a JSON number or `"NaN"` does not keep (as [NIfTI's `NiftiBits`](../nifti/spec.md#type-niftibits)) |
 | `ExposureTime` | [`Integer`](#type-integer) | optional | tag 65454: its first value, an integer (of an in-line LONG, with its high word, [§7](#7-ndpi-profile)) |
 | `FocalOffsets` | array of [`Integer`](#type-integer) | optional | when a level had more than one plane ([§3](#3-levels)): the focal offsets of the planes of each level kept, ascending, in nanometers, one for each index along `z`, whether or not they are evenly spaced; left out when the planes kept have none |
 | `LeftOut` | array of [`NdpiLeftOut`](#type-ndpileftout) | optional | when an image is left out ([§3](#3-levels)): each one, in chain order |
@@ -392,19 +392,19 @@ two have McuStarts. The root's property:
 
 # Part 2. The profile
 
-The NDPI profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-ndpi-profile) of this document. It builds on the TIFF profile ([tiff.md §7](tiff.md#7-tiff-profile), [tiff.md](tiff.md#part-2-the-profile)). What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The NDPI profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-ndpi-profile) of this document. It builds on the TIFF profile ([tiff.md §7](../tiff/spec.md#7-tiff-profile), [tiff.md](../tiff/spec.md#part-2-the-profile)). What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. NDPI profile
 
 **No signature.** A file's first bytes never choose this profile ([spec/zarrify.md
-§1.2](../zarrify.md#12-input)): a file the TIFF profile's signature chose is read by it when it passes the
+§1.2](../../spec/zarrify.md#12-input)): a file the TIFF profile's signature chose is read by it when it passes the
 detection test below.
 
 Hamamatsu NDPI files are little-endian classic TIFFs (magic 42) with a 64-bit
 extension and pyramids stored as single JPEG strips (brightfield) or as JPEG XR
-tiles or strips (fluorescence, and some brightfield scanners). They are read by [tiff.md §7.1](tiff.md#71-reading)
-([tiff.md](tiff.md#71-reading)) with the changes below, with the tags of
+tiles or strips (fluorescence, and some brightfield scanners). They are read by [tiff.md §7.1](../tiff/spec.md#71-reading)
+([tiff.md](../tiff/spec.md#71-reading)) with the changes below, with the tags of
 [the convention §2](#2-the-source) as the
 checked tags.
 
@@ -413,7 +413,7 @@ header. The file is NDPI if it is little-endian with magic 42, `16 ≤ V`,
 `V + 2 ≤` the file's size, and the IFD at `V`, read as below, has tag 65420
 among its first `n` entries (its entry count `n` and the `12 n` bytes of
 entries MUST lie within the file for this test; if they do not, the file is
-not NDPI). Otherwise it is a TIFF ([tiff.md §7](tiff.md#7-tiff-profile)). This test never rejects.
+not NDPI). Otherwise it is a TIFF ([tiff.md §7](../tiff/spec.md#7-tiff-profile)). This test never rejects.
 
 **IFDs.** The main chain starts at `V`. An IFD at `o` is a `u16` entry count
 `n`, `n` entries of 12 bytes as in TIFF, then a `u64` next-IFD offset, then
@@ -433,7 +433,7 @@ chain is read for the layout: an NDPI's SubIFDs, like the IFDs of its other
 pointer tags, are read in this layout for the IR only, and
 never reject the input
 ([design/source-models/ndpi.md](../../design/source-models/ndpi.md#which-ifds)). The limits and checks
-of [tiff.md §7.1](tiff.md#71-reading) apply, with these values read ([tiff.md §7.1](tiff.md#71-reading), **Values read**): the
+of [tiff.md §7.1](../tiff/spec.md#71-reading) apply, with these values read ([tiff.md §7.1](../tiff/spec.md#71-reading), **Values read**): the
 Magnification of every main-chain IFD, and every tag of the table of each
 image ([the convention §3](#3-levels)); of a
 scalar tag, its first value, of McuStarts, McuStartsHighBytes,
@@ -518,7 +518,7 @@ their own, the standard sequence `FF D0 + (t mod 8)` and `FF D9`, and the
 file's bytes, `refkv_source/file`, keep the strip's ([§13](#13-the-sources-bytes)).
 `b` is the largest
 number from 1 to `min(r, floor(1024 / mh))` (at least 1) for which every
-chunk's payload is at most 65519 bytes ([§1.2](../zarrify.md#12-input)); `b × mh` MUST be at most
+chunk's payload is at most 65519 bytes ([§1.2](../../spec/zarrify.md#12-input)); `b × mh` MUST be at most
 65535 (it always is, since `mh ≤ 120`). A level's planes have one chunk grid, so with more than one
 image of a Magnification, a level's `b` is the largest, at most each of its planes' own, for which every chunk
 of every plane is at most that, and the input is rejected when none is. Chunk `(u, v)` (row `u`,
@@ -530,7 +530,7 @@ its StripOffsets:
 
 | part | range | presence | value |
 |---|---|---|---|
-| 1. the header up to its SOF0 segment | source range `(d1, 0, n1)`, the whole data source `d1` holding piece 1, of `n1` bytes | required | a shared byte string ([§1.2](../zarrify.md#12-input)): a range of the data source that holds it, the whole source (**Data sources** below) |
+| 1. the header up to its SOF0 segment | source range `(d1, 0, n1)`, the whole data source `d1` holding piece 1, of `n1` bytes | required | a shared byte string ([§1.2](../../spec/zarrify.md#12-input)): a range of the data source that holds it, the whole source (**Data sources** below) |
 | 2. the SOF0 segment | literal range | required | the header's, with its height set to `b × mh` and its width to `a × R × mw` |
 | 3. the rest of the header after the SOF0 segment | source range `(d3, 0, n3)`, the whole data source `d3` holding piece 3, of `n3` bytes | required | a shared byte string: a range of the data source that holds it, the whole source |
 | 4. the intervals | source ranges `(0, o + M[i], l)` and literal ranges | required | for `y` from 0 to `b − 1` and, within it, `x` from 0 to `a − 1`: the interval at row `min(u × b + y, r − 1)` and column `min(v × a + x, q − 1)` (a range of the file: interval `i`'s `l` bytes), followed, except after the last, by the literal restart marker `FF D0 + (t mod 8)`, where `t` counts the intervals placed so far from 0 |
@@ -540,19 +540,19 @@ Clamping repeats the last row or column of intervals in the chunks at the
 image's bottom and right edges; those pixels lie outside the array and are
 not read. (Every interval decodes on its own after a restart marker.)
 Chunk keys are `<level>/c/0/<u>/<v>`, with `<k>/` before `<u>` when there is a `z` axis. The
-data sources are numbered by [§1.2](../zarrify.md#12-input)'s order of first use, over the references
+data sources are numbered by [§1.2](../../spec/zarrify.md#12-input)'s order of first use, over the references
 in the order of their keys. An image left out has no references, so adds no data source.
 
 **Data sources.** Pieces 1 and 3 are the same in every chunk of a level,
 and are held once, in data sources, so that reading a chunk reads only its
 intervals from the file. They sit at the start of the strip, far from most
 intervals, so as ranges of the file they would cost a reader a separate
-request per chunk. By [§1.2](../zarrify.md#12-input)'s order of first use, the pieces 1 and 3 of the
+request per chunk. By [§1.2](../../spec/zarrify.md#12-input)'s order of first use, the pieces 1 and 3 of the
 McuStarts level whose chunk key sorts first are sources 1 and 2; another level adds a source only
 for a piece whose bytes differ from every earlier one, as does another plane. (In CMU-1.ndpi every level
 shares piece 1, its quantization and Huffman tables, and piece 3, DRI and
 SOS, differs by its restart interval.) Both are JPEG markers and tables, not
-pixel data ([§1.2](../zarrify.md#12-input), **Structure only**).
+pixel data ([§1.2](../../spec/zarrify.md#12-input), **Structure only**).
 
 **Tiles.** A JPEG XR level's tile `j` is at offset `TileOffsets[j] +
 OffsetHighBytes[j] × 2^32` and is `TileByteCounts[j] + ByteCountHighBytes[j]
@@ -574,7 +574,7 @@ byte count is above 0. Its **header** is read from the first bytes of `S`:
 `min(len(S), 1024)` of them, then, while the header continues past the `n`
 bytes read and the `k` bytes it needs are at most `c = min(len(S), 2^16)`,
 `min(c, max(k, 2 × n))` of them. The header is the container of
-[the CZI profile §7.4](czi.md#74-codec-headers), **JPEG XR**: `S` starts
+[the CZI profile §7.4](../czi/spec.md#74-codec-headers), **JPEG XR**: `S` starts
 with `49 49 BC 01`, the `u32` at byte 4 is the offset of the image
 directory, and of its first entries with tags `BC01` (PixelFormat),
 `BC80` (ImageWidth) and `BC81` (ImageHeight) all are present, PixelFormat
@@ -603,8 +603,8 @@ as it is:
 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file, for a projection to read with the IR and its
-stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[ndpi/description.json](ndpi/description.json). It holds none of an output's decisions: which images
+stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[ndpi/description.json](../../spec/zarrify/ndpi/description.json). It holds none of an output's decisions: which images
 are levels and planes ([§3](#3-levels)), the chunk grids, the data type, the scales and position
 ([§4](#4-the-image)) and the root's source metadata ([§5](#5-source-metadata)) are the projection's.
 It is a JSON object with `byte_order` (`little`), `bigtiff` (false), `size` (the file's) and `ifds`,
@@ -638,7 +638,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's NDPI profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node would declare it when, and only when, the node has source metadata; in this
 convention no other node has any, so the root alone declares it. The root has, in its attributes,
@@ -672,11 +672,11 @@ content [§5](#5-source-metadata) specifies: what the source's header holds for 
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§13](#13-the-sources-bytes)), which this convention's input always is |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§13](#13-the-sources-bytes)), which this convention's input always is |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -753,7 +753,7 @@ step, and always one of step 3.
 |---|---|---|
 | 1 | `{"name": "transpose", "configuration": {"order": [...]}}` | a chunk's bytes hold the channel axis last ("interleaved"). `order` lists the array's axis indices in stored order: every axis except `c` in array order, then `c` |
 | 3 | `{"name": "imagecodecs_jpeg"}` | JPEG: one complete JPEG stream per chunk, ISO/IEC 10918-1 with the JFIF/Adobe color conventions, decoding to the chunk's `[y, x, c]`, after which `transpose` applies |
-| 3 | `{"name": "imagecodecs_jpegxr"}` | JPEG XR: one stream per chunk (ITU-T T.832 with its container), decoding to the chunk's `[y, x]`, or, when interleaved, to `[y, x, c]` with the samples in R, G, B order, after which `transpose` applies, as the [CZI convention §3.1](czi.md#31-pixel-types-and-codecs) defines it |
+| 3 | `{"name": "imagecodecs_jpegxr"}` | JPEG XR: one stream per chunk (ITU-T T.832 with its container), decoding to the chunk's `[y, x]`, or, when interleaved, to `[y, x, c]` with the samples in R, G, B order, after which `transpose` applies, as the [CZI convention §3.1](../czi/spec.md#31-pixel-types-and-codecs) defines it |
 
 **Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
 name: zarr-python's own or imagecodecs-zarr's. This table lists them, one row per codec, by name:
@@ -882,7 +882,7 @@ says otherwise:
 - **Names.** A field's member is named as the format's own specification names the field, and
   members appear in the order the section lists them. A field the source does not have is absent
   (not `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -906,7 +906,7 @@ says otherwise:
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -925,7 +925,7 @@ value.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
-specification. The input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+specification. The input is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the entry
 `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
 size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
 when `Z` is 0.
@@ -941,11 +941,11 @@ No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins this reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the

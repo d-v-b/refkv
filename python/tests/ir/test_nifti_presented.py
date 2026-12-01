@@ -1,8 +1,8 @@
 """The NIfTI profile's array against the stored array's description (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
-writes of a file's voxels, read off their description by the profile's rules (spec/zarrify/nifti.md
-§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#41-the-array> and §7.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>), is what the profile
+writes of a file's voxels, read off their description by the profile's rules (formats/nifti/spec.md
+§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#41-the-array> and §7.2
+<https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>), is what the profile
 wrote.
 
 Of the description the test derives the array's document and every chunk:
@@ -18,7 +18,7 @@ Of the description the test derives the array's document and every chunk:
 
 What no description holds is read from the declaration, the header, as a profile reads it: the
 byte order (`sizeof_hdr`), and, by the `datatype` and the profile's table of data types
-(spec/zarrify/nifti.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#3-data-types>),
+(formats/nifti/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#3-data-types>),
 the data type's name and the samples of a color voxel; the description's `item_bits` is held
 against that data type's size. A gzipped file's description has no declaration: its header is read
 from the first of the bytes its `skip` codec passes over, where the format's paragraph says it

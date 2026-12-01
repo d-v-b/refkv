@@ -1,7 +1,7 @@
 """Writes rust/refkv-core/src/formats/dicom/dictionary.json, the data dictionary that
 the DICOM convention applies to elements whose VR the file does not state
-(spec/zarrify/dicom.md §5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+(formats/dicom/spec.md §5
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
 
     uv run python spec/zarrify/dicom/generate_dictionary.py
 

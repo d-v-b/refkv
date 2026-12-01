@@ -12,7 +12,7 @@ def test_paths():
     assert paths.names()
     assert all(paths.of(p).profile.is_file() for p in paths.names())
     tiff, ome = paths.of("tiff"), paths.of("ome-zarr")
-    assert paths.rel(tiff.spec) == "spec/zarrify/tiff.md"
+    assert paths.rel(tiff.spec) == "formats/tiff/spec.md"
     assert paths.rel(ome.corpus) == "conformance/zarrify/corpus_ome_zarr.txt"
     assert paths.rel(ome.core) == "rust/refkv-core/src/formats/ome_zarr"
     assert paths.rel(ome.python) == "python/src/refkv/formats/ome_zarr"
@@ -31,7 +31,7 @@ def test_paths():
     assert paths.owner("conformance/outputs/manifests/dicom_series.jsonl") == ("manifest", "dicom_series")
     assert paths.owner("spec/zarrify/changes/zarrify/x.md") is None
     assert paths.owner("spec/zarrify.md") is None
-    assert paths.owner("spec/zarrify/tiff.md", kinds=("docs",)) is None
+    assert paths.owner("formats/tiff/spec.md", kinds=("docs",)) is None
     # each existing file of a kind, by name, through `{p}` or `{m}`
     assert paths.each("corpus")["ome-zarr"] == ome.corpus
     assert paths.each("core")["ome-zarr"] == ome.core

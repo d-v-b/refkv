@@ -1,7 +1,7 @@
 # Zarrification harness
 
-For [spec/zarrify.md](../../spec/zarrify.md) and its profiles in
-[spec/zarrify/](../../spec/zarrify/) (version 0, draft). This
+For [spec/zarrify.md](../../spec/zarrify.md) and its profiles, each
+`<p>/spec.md` under [formats/](../../formats/) (version 0, draft). This
 document says how an implementation is run and checked. It adds no rules to
 the specification.
 
@@ -229,14 +229,14 @@ which their roots record with their old `vzip_source`; nothing else in them chan
 (an edit made so that a reference archive does not claim a revision it does not
 implement), but for the frozen IMS code's citations of the subsections of revision 25's
 [IMS §5](../../spec/history/virtualize/ims.r25.md#5-source-metadata), which point
-at that snapshot, since [IMS §5](../../spec/zarrify/ims.md#5-source-metadata) no longer has
+at that snapshot, since [IMS §5](../../formats/ims/spec.md#5-source-metadata) no longer has
 them. `compare.py` drops the frozen revision a reference root records (the shipped
 code records none since revision 29). For NIfTI it also leaves out of
 that root's source metadata the members the mirror held instead, until step 2d (`header_rest`,
 `extender`, `extensions`, `extensions_truncated`, `unparsed` and `trailing`: raw
 bytes, and paths of the reference's `vzip_source` arrays), and reads the shipped
 code's NIfTI edge-chunk padding, a range of the output's zero data source since
-[nifti.md §7.2](../../spec/zarrify/nifti.md#72-chunks) changed, as the literal range of
+[nifti.md §7.2](../../formats/nifti/spec.md#72-chunks) changed, as the literal range of
 its bytes that the reference writes (`literal_padding`), so that the zero data source
 drops out with the sources no compared entry uses. It also leaves out of the shipped
 code's root image the `omero` of TIFF and NDPI, added after the freeze (`without_added`). It
@@ -252,7 +252,7 @@ SAFE value's), which the reference writes as an integer, its digit string or the
 the shipped code writes, in those values only (`with_exact_integers`, `exact_integers.py`). One
 difference it does not read away: a DICOM `IS` value with a value that is not a valid `IS` has no
 typed values in a gathered sequence's bounds since then
-([dicom.md §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json)), so a sequence whose
+([dicom.md §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json)), so a sequence whose
 bounds that changes is gathered by one and not the other, and diverges; no input of the corpus
 has one.
 It drops the size the shipped root's `source` gives a file, and reads DICOM's `BulkDataURI`,

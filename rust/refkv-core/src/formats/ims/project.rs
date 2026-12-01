@@ -1,10 +1,10 @@
-//! The IMS image projection (spec/zarrify/ims.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>) from a valid IR: one
+//! The IMS image projection (formats/ims/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>) from a valid IR: one
 //! image at the root, an array per resolution level, each chunk the IR's data element of the
-//! dataset's chunk (spec/zarrify/ims.md §7.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#78-chunk-references>), made from
+//! dataset's chunk (formats/ims/spec.md §7.8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#78-chunk-references>), made from
 //! the parser's description of the file (§7.10
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>) through
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>) through
 //! refkv's plan of it (`plan`).
 
 use crate::error::Error;
@@ -27,8 +27,8 @@ fn triple(v: &J) -> [u64; 3] {
 }
 
 /// The (Zarr data type, byte order or None for one byte, integer range) of the description's
-/// datatype (spec/zarrify/ims.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#22-the-imaris-layout>).
+/// datatype (formats/ims/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>).
 fn data_type(dt: &J) -> (String, Option<String>, Option<(i64, i64)>) {
     let bits = 8 * n(&dt["size"]);
     let order = dt["byte_order"].as_str().unwrap_or("little").to_string();
@@ -43,8 +43,8 @@ fn data_type(dt: &J) -> (String, Option<String>, Option<(i64, i64)>) {
     }
 }
 
-/// A channel's omero color (spec/zarrify/ims.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>): the base color, or
+/// A channel's omero color (formats/ims/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>): the base color, or
 /// the color table's top entry first when `ColorMode` is `TableColor`, else `FFFFFF`.
 fn color(ch: &J) -> String {
     let values = |v: &J| arr(v).iter().filter_map(J::as_f64).collect::<Vec<f64>>();
@@ -58,9 +58,9 @@ fn color(ch: &J) -> String {
     top.or(base).unwrap_or_else(|| "FFFFFF".into())
 }
 
-/// refkv's plan of the image (spec/zarrify/ims.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#3-metadata>, §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>), from the description
+/// refkv's plan of the image (formats/ims/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>, §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>), from the description
 /// alone: the axes, units, scales, name, translations and omero channels; the data type; each
 /// level's array (`shape`, `chunks`, `codecs`, and `sizes`, `chunk` and `trim`, the bytes of a
 /// chunk's Fletcher32 checksum); and the summary.
@@ -247,8 +247,8 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
                 continue; // padding, wholly outside the image
             }
             let k = key(&format!("{r}/c/"), axes.iter().map(|a| along(a, [t, c, coords[0], coords[1], coords[2]])));
-            // a Fletcher32 checksum, the chunk's last bytes, is left out (spec/zarrify/ims.md §7.8
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#78-chunk-references>)
+            // a Fletcher32 checksum, the chunk's last bytes, is left out (formats/ims/spec.md §7.8
+            // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#78-chunk-references>)
             let trim = n(&level["trim"]);
             let parts = (trim > 0).then(|| vec![Part::Src(start, length.saturating_sub(trim))]);
             refs.chunk(k, start, length, form, parts)?;

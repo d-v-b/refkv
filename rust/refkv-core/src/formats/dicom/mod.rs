@@ -1,12 +1,12 @@
-//! A sans-IO parser of DICOM Part 10 files into the IR (spec/zarrify/dicom.md): it never
+//! A sans-IO parser of DICOM Part 10 files into the IR (formats/dicom/spec.md): it never
 //! reads; it asks for batches of ranges (`step`), is given their bytes (`feed`), and holds
 //! them until it is done.
 //!
 //! Rounds: (1) the first 64 KiB; (2) the **scan** of the File Meta Information and the
 //! dataset to Pixel Data, in windows that double from 64 KiB to 16 MiB while the walk keeps
 //! to the bytes after the last one, skipping values of more than 64 KiB that are not
-//! sequences; (3) the profile (spec/zarrify/dicom.md §7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#7-dicom-profile>), which
+//! sequences; (3) the profile (formats/dicom/spec.md §7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#7-dicom-profile>), which
 //! checks the schema (`src/formats/dicom/schema.json`) and reads the pixel data's structure: the Basic
 //! Offset Table, then the frames' item headers an Extended Offset Table names (one batch), or
 //! the fragments' item headers, those the Basic Offset Table predicts in one batch; then the
@@ -38,7 +38,7 @@ use std::collections::{HashMap, HashSet};
 const FIRST: u64 = 1 << 16;
 const MAX_WINDOW: u64 = 1 << 24;
 /// SOI and the Adobe APP14 marker, without its last byte, the color transform
-/// (spec/zarrify/dicom.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>).
+/// (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
 pub const ADOBE: [u8; 17] = [0xFF, 0xD8, 0xFF, 0xEE, 0x00, 0x0E, 0x41, 0x64, 0x6F, 0x62, 0x65, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00];
 /// The bytes of a lossless JPEG frame read at once for its markers up to the first SOS, which
 /// writers keep within a few hundred bytes (more are read when they are not).
@@ -89,8 +89,8 @@ enum Act {
 }
 
 /// Whether an element of defined length may be a sequence that the walks enter, and in which
-/// encoding (spec/zarrify/dicom.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+/// encoding (formats/dicom/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
 fn sequence_encoding(el: &El, enc: Enc) -> Option<Enc> {
     if !enc.explicit || el.vr_is("UN") {
         (dictionary_vr(el.tag) == Some("SQ")).then_some(if enc.explicit { IMPLICIT_LE } else { enc })
@@ -128,8 +128,8 @@ pub fn syntax(rules: &Rules, uid: &[u8]) -> Option<(Enc, &'static str)> {
     Some((Enc { explicit: s["explicit"].as_bool()?, little: s["little"].as_bool()? }, codec))
 }
 
-// ---- the profile's attributes (spec/zarrify/dicom.md §2.2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#22-attributes>)
+// ---- the profile's attributes (formats/dicom/spec.md §2.2
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#22-attributes>)
 
 struct Vals<'a> {
     b: &'a Bytes,
@@ -170,8 +170,8 @@ impl<'a> Vals<'a> {
         }
     }
 
-    /// A lookup table descriptor (spec/zarrify/dicom.md §4.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>): its first
+    /// A lookup table descriptor (formats/dicom/spec.md §4.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>): its first
     /// three values, of VR US or SS, the second signed for SS; None when it has fewer.
     fn descriptor(&self, tag: u32) -> R<Option<[i64; 3]>> {
         let vr = if self.ds.and_then(|d| d.get(&tag)).is_some_and(|w| w.el.vr_is("SS")) { "SS" } else { "US" };
@@ -266,8 +266,8 @@ fn opt(v: Option<u64>) -> crate::expr::V {
 
 /// The image and its pixel data's layout, as the profile reads them.
 #[derive(Clone, Debug)]
-/// A PALETTE COLOR image's lookup tables (spec/zarrify/dicom.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>).
+/// A PALETTE COLOR image's lookup tables (formats/dicom/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>).
 pub struct Palette {
     pub entries: u64,
     pub first_mapped: i64,
@@ -311,8 +311,8 @@ pub struct Layout {
     /// where Pixel Data ends
     pub end: u64,
     /// native: a stored element's size, a frame's, or for 1-bit frames that do not all start on
-    /// a byte the whole data's (spec/zarrify/dicom.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>)
+    /// a byte the whole data's (formats/dicom/spec.md §7.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>)
     pub frame_size: u64,
     /// native: the stored elements, the frames, or that one
     pub stored: u64,
@@ -667,8 +667,8 @@ impl Dicom {
         }
     }
 
-    // ---- the profile (spec/zarrify/dicom.md §7
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#7-dicom-profile>)
+    // ---- the profile (formats/dicom/spec.md §7
+    // <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#7-dicom-profile>)
 
     fn profile(&mut self) -> R<()> {
         if self.image.is_none() {
@@ -735,8 +735,8 @@ impl Dicom {
             fg.push(in_item.or(at_top));
         }
 
-        // the attributes as the profile reads them (the description's `attributes`, spec/zarrify/dicom.md §7.8
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>)
+        // the attributes as the profile reads them (the description's `attributes`, formats/dicom/spec.md §7.8
+        // <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>)
         let texts = |v: Option<&[u8]>| v.map(latin1);
         let read = json!({
             "sop_class_uid": texts(sop_class), "dimension_organization_type": texts(organization),
@@ -750,7 +750,7 @@ impl Dicom {
             "pixel_spacing": fg[0], "spacing_between_slices": fg[1],
         });
 
-        // spec/zarrify/dicom.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>
+        // formats/dicom/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>
         let n = frames.unwrap_or(1.0);
         let key = format!("{codec}/{}", spp.map(|s| s.to_string()).unwrap_or_default());
         let mut env = rules::env([
@@ -816,8 +816,8 @@ impl Dicom {
         })
     }
 
-    /// The pixel data's layout (spec/zarrify/dicom.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>).
+    /// The pixel data's layout (formats/dicom/spec.md §7.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
     fn pixel_layout(&mut self, img: &Image) -> R<Layout> {
         let r = self.rules;
         let size = self.size;
@@ -1151,8 +1151,8 @@ pub fn adobe_marker(photometric: &str) -> u8 {
     u8::from(photometric != "RGB")
 }
 
-/// What a lossless JPEG frame's markers up to its first SOS give (spec/zarrify/dicom.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>).
+/// What a lossless JPEG frame's markers up to its first SOS give (formats/dicom/spec.md §7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
 #[derive(Clone, Copy, Default, Debug)]
 struct LosslessHead {
     sof: u8,
@@ -1167,8 +1167,8 @@ struct LosslessHead {
     restart: u16,
 }
 
-/// The red, green and blue tables' descriptors and elements (spec/zarrify/dicom.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>); None for a
+/// The red, green and blue tables' descriptors and elements (formats/dicom/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>); None for a
 /// segmented palette, whose entries are commands, which stays in the mirror.
 fn palette_tables(v: &Vals, bits_allocated: u64) -> R<Option<Palette>> {
     if (0..3).any(|k| v.ds.is_some_and(|d| d.contains_key(&(0x0028_1221 + k)))) {
@@ -1206,8 +1206,8 @@ fn palette_tables(v: &Vals, bits_allocated: u64) -> R<Option<Palette>> {
 
 /// Whether a JPEG 2000 frame's SIZ gives three components, the second and third of half the
 /// first's width and its height, which a decoder upsamples and converts to RGB
-/// (spec/zarrify/dicom.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>, JPEG 2000).
+/// (formats/dicom/spec.md §7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, JPEG 2000).
 fn half_width_chroma(b: &Bytes, ranges: &[(u64, u64)]) -> R<bool> {
     let Some(h) = stream_bytes(b, ranges, 0, 51)? else { return Ok(false) };
     Ok(h[..4] == [0xFF, 0x4F, 0xFF, 0x51] && h[40..42] == [0, 3] && h[43..45] == [1, 1] && h[46..48] == [2, 1] && h[49..51] == [2, 1])
@@ -1319,8 +1319,8 @@ pub fn parts_of(ranges: &[(u64, u64)], adobe: Option<u8>) -> Vec<Part> {
     parts
 }
 
-/// The description of the file (spec/zarrify/dicom.md §7.8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>): its transfer
+/// The description of the file (formats/dicom/spec.md §7.8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>): its transfer
 /// syntax, the attributes the profile reads of the image as it reads them, a palette's tables, the
 /// pixel data's structure, and the id of its element (`build` adds the file in the DICOM JSON Model
 /// and its trailing bytes). It holds none of the output's decisions: no axes, shape, chunks, data
@@ -1361,8 +1361,8 @@ fn describe(img: &Image, lay: &Layout, pixel: u32) -> J {
     })
 }
 
-// ---- the IR (spec/zarrify/dicom.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>)
+// ---- the IR (formats/dicom/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>)
 
 fn order(little: bool) -> &'static str {
     if little { "<" } else { ">" }
@@ -1728,7 +1728,7 @@ struct Names {
 
 crate::parser!(Dicom);
 
-/// The DICOM profile's file run (spec/zarrify/dicom.md).
+/// The DICOM profile's file run (formats/dicom/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

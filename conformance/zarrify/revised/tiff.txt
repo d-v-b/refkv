@@ -1,15 +1,15 @@
-# TIFF's LZW images and images in strips (spec/zarrify/tiff.md §4.5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>), and its images with
-# Predictor 2 (spec/zarrify/tiff.md §4.3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>). A
-# TIFF's image across files and a Micro-Manager stack (spec/zarrify/tiff.md §7.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>, §7.5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>), which
+# TIFF's LZW images and images in strips (formats/tiff/spec.md §4.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>), and its images with
+# Predictor 2 (formats/tiff/spec.md §4.3
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>). A
+# TIFF's image across files and a Micro-Manager stack (formats/tiff/spec.md §7.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>, §7.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>), which
 # the frozen reference rejects or reads as one plane. Short last compressed strips, Predictor 3,
 # packed samples, PackBits, CCITT Group 4, EER, LERC, WebP, JPEG XL and LZMA, which the profile
 # reads since the freeze.
-# ImageJ hyperstacks, one IFD a plane or in one IFD (spec/zarrify/tiff.md §4.1
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>), which the frozen reference
+# ImageJ hyperstacks, one IFD a plane or in one IFD (formats/tiff/spec.md §4.1
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>), which the frozen reference
 # rejects as a stack of pages or reads as one plane.
 bilevel.tif
 bilevel_deflate.tif

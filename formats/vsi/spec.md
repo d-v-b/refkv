@@ -8,16 +8,16 @@ store, which files it reads and which inputs it rejects, is the VSI profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45` ·
-Schema: [schema.json](vsi/schema.json)
+Schema: [schema.json](../../spec/zarrify/vsi/schema.json)
 
-Changes: [changes/vsi/](changes/vsi/), one file per change.
+Changes: [changes/vsi/](../../spec/zarrify/changes/vsi/), one file per change.
 
 Added 2026-10-21.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -71,7 +71,7 @@ images of [§4](#4-the-images):
 The root declares the convention
 ([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with the `.vsi`
 file's URL as `source.url` (the object URL of its key in the store,
-[spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) and its source metadata
+[spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) and its source metadata
 of [§6.1](#61-the-root) as the member `"vsi"`, and so does `refkv_source` when it has source
 metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 
@@ -91,12 +91,12 @@ metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 |---|---|---|---|
 | `uuid` | string | required | `"c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-vsi-v<N>/spec/zarrify/vsi/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-vsi-v<N>/spec/zarrify/vsi.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-vsi-v<N>/formats/vsi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a VSI source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 Each image's group ([§4](#4-the-images)) declares it too, with the image's
 source metadata ([§6.1](#61-the-root)) as `"vsi"` and no `profile`, `version`
@@ -877,19 +877,19 @@ or in the files' bytes.
 
 # Part 2. The profile
 
-The VSI profile of [spec/zarrify.md](../zarrify.md) is [§9](#9-vsi-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles). The input is the slide's files,
+The VSI profile of [spec/zarrify.md](../../spec/zarrify.md) is [§9](#9-vsi-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles). The input is the slide's files,
 and the profile also says which of them are read.
 
 ## 9. VSI profile
 
 The input is a **file input** that names the `.vsi` file (a URL, or a local
-path), which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+path), which its **signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/vsi/profile.json](../../formats/vsi/profile.json)) chose: bytes 0–3 of `H`
 are `49 49 2A 00` (a little-endian classic TIFF) and bytes 8 to 11 `18 00 49 53` (a container
 header's size, 24, and version, 21321; [the convention §2.1](#21-containers-and-fields)),
 tested before the TIFF profile's. The profile reads it as a **file read as a
-store** ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)): the
+store** ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)): the
 store URL is the `.vsi` file's directory, its objects are the `.vsi` file, at
 its key, and the tile files the profile probes for
 ([§9.2](#92-the-tile-files)), and the root's `source.url` is the `.vsi` file's
@@ -1005,7 +1005,7 @@ the row or the level, less than its dimension's size; no earlier tile has
 the same coordinates; and an uncompressed tile has exactly
 `tw × th × channels × bytes` bytes. A compressed tile's codestream is not
 read: the output does not depend on pixel data
-([§1.2](../zarrify.md#12-input)).
+([§1.2](../../spec/zarrify.md#12-input)).
 
 The levels and their sizes are those of [the convention §4.1](#41-the-pyramid);
 a tile outside its level is no chunk, and counted. A tile the directory
@@ -1021,7 +1021,7 @@ three parts (the strip's first 2 bytes, the prefix as a data source, the
 rest of the strip), or the strip alone, and for an uncompressed image one
 range per run of contiguous strips, of the `.vsi` file's object. An
 uncompressed IFD image whose runs do not fit in a reference's payload
-([§1.2](../zarrify.md#12-input)), one of thousands of strips apart, is not
+([§1.2](../../spec/zarrify.md#12-input)), one of thousands of strips apart, is not
 presented ([the convention §4.4](#44-ifd-images-that-are-not-presented)). The
 output's data sources are the distinct JPEG prefixes (one per IFD image
 with a prefix, shared when equal). The output's source table is one `url` source per object a
@@ -1094,8 +1094,8 @@ IFD image ([the convention §4.3](#43-the-macro-image)); an IFD image's has no `
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the slide: what it found of the `.vsi` file's and the
 tile files' known structures, in Olympus's own terms, for a projection to read with the IR and its
-stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[vsi/description.json](vsi/description.json). It holds none of an output's decisions: which stacks
+stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[vsi/description.json](../../spec/zarrify/vsi/description.json). It holds none of an output's decisions: which stacks
 and IFDs are images and in what order ([§4](#4-the-images)), and which IFD images are not presented
 ([§4.4](#44-ifd-images-that-are-not-presented)); the levels, axes, data types, fill values and codecs
 ([§4.1](#41-the-pyramid), [§4.3](#43-the-macro-image)); the channels' labels, colors and windows
@@ -1173,7 +1173,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's VSI profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, each image's group ([§1](#1-declaration)), and `refkv_source` when it has source
@@ -1219,7 +1219,7 @@ header or metadata holds for that node, translated by [§13](#13-source-metadata
 There are no other members: the input is always a file read as a store, which has no `size`
 ([§14](#14-the-sources-bytes)). The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1466,7 +1466,7 @@ none, [§4](#4-the-images)), the root has no `ome` member and there is no `OME` 
   members appear in the order the section lists them. A field the source does not have is absent
   (not `null`). The order of an object's members
   is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -1479,7 +1479,7 @@ none, [§4](#4-the-images)), the root has no `ome` member and there is no `OME` 
   | opaque bytes (binary fields and payloads the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -1498,7 +1498,7 @@ The hierarchy references the bytes it was made from, under `refkv_source`, and r
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
 specification. The input is always a **file read as a store**
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores), [§9](#9-vsi-profile)), whose
+([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores), [§9](#9-vsi-profile)), whose
 objects are the files it found, the `.vsi` file and the tile files the profile probed for, read or
 not. Every object whose size `s` is not 0, and that no other entry of the hierarchy references whole
 (by a range of that object from 0, of `s` bytes), is the entry `refkv_source/objects/<k>`, `k` its
@@ -1526,12 +1526,12 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)), the objects of the file read as a store, with their
-sizes alone ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)), the objects of the file read as a store, with their
+sizes alone ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any
 range of one, a chunk's or this entry's, fails rather than return the bytes of an object whose pin
 no longer holds; but a size pin does not tell apart two objects of one size. **An object pinned by
 its size alone and replaced by another of the same size is detected only in an archive made with
-checksums** ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the
+checksums** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the
 CRC-32C of each referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry
 whole checks the whole object against the bytes the archive was made from, which a size pin does
 not. To detect such a replacement, make the archive with checksums.

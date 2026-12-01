@@ -51,7 +51,7 @@ rest of the store is still zarrified.
 
 **Not supported.** A model's tensors are not also gathered by name across its shards: the index,
 which the store keeps, says which shard holds each.
-[spec/zarrify/safetensors.md §7](../../../spec/zarrify/safetensors.md#7-what-the-layout-does-not-express)
+[formats/safetensors/spec.md §7](../../../formats/safetensors/spec.md#7-what-the-layout-does-not-express)
 lists what the layout does not express.
 
 ## Reading the data types
@@ -127,7 +127,7 @@ chunk shapes and each data type's codecs. `js/test/safetensors/verify.py` does t
 browser code. The inputs the profile rejects are listed with their messages in
 [conformance/zarrify/rejects/safetensors.json](../../../conformance/zarrify/rejects/safetensors.json).
 
-- Profile: [spec/zarrify/safetensors.md](../../../spec/zarrify/safetensors.md#part-2-the-profile)
+- Profile: [formats/safetensors/spec.md](../../../formats/safetensors/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/safetensors/mod.rs](../../../rust/refkv-core/src/formats/safetensors/mod.rs),
   and the store form, [store.rs](../../../rust/refkv-core/src/formats/safetensors/store.rs)
 - Data types and codec: [python/src/refkv/zarr/dtypes.py](../../../python/src/refkv/zarr/dtypes.py),

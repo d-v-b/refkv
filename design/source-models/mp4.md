@@ -14,8 +14,8 @@ Paths are relative to the IR's root, whose path is `""`
 | `""` | struct | | the root: the whole file |
 | `<box>` | struct | | a box: the whole box; a top-level box at the root, a child box under its parent box |
 | `<box>/header` | value | `{size:>u4,type:ascii[4]}` or `{size:>u4,type:ascii[4],largesize:>u8}` | the box's header |
-| `<box>/fields`, `<box>/fields_v1`, `<box>/fields_v2` | value | the box's fields ([mp4 §2](../../spec/zarrify/mp4.md#2-boxes)) | after the header |
-| `<box>/entries` | value | the box's table ([mp4 §2](../../spec/zarrify/mp4.md#2-boxes)) | after the fields |
+| `<box>/fields`, `<box>/fields_v1`, `<box>/fields_v2` | value | the box's fields ([mp4 §2](../../formats/mp4/spec.md#2-boxes)) | after the header |
+| `<box>/entries` | value | the box's table ([mp4 §2](../../formats/mp4/spec.md#2-boxes)) | after the fields |
 | `<box>/name` | value | `cstr[k]` | an `hdlr` box's name |
 | `<box>/data` | value | `bytes[k]` | the payload of a box the convention does not parse, opaque |
 | `<box>/rest` | value | `bytes[k]` | bytes of a box that are none of its fields, table or boxes |

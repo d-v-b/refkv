@@ -1,12 +1,12 @@
-//! The sans-IO IMS parser (spec/zarrify/ims.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md>): an Imaris file is an HDF5
+//! The sans-IO IMS parser (formats/ims/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md>): an Imaris file is an HDF5
 //! file, read by `formats/hdf5/`. Two phases, each run in rounds (the HDF5 parser's replay):
 //!
-//! 1. **The layout** (spec/zarrify/ims.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#2-the-source>–§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>): the groups, attributes and datasets the
+//! 1. **The layout** (formats/ims/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#2-the-source>–§4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>): the groups, attributes and datasets the
 //!    convention reads, in its order, every rejection of the profile checked here (the HDF5
 //!    subset by the reader, the Imaris layout by `src/formats/ims/schema.json`'s roles). Its outcome is the
-//!    description of the file (spec/zarrify/ims.md §7.10
-//!    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>), from
+//!    description of the file (formats/ims/spec.md §7.10
+//!    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>), from
 //!    which refkv's plan (`crate::project::ims::plan`) makes the output's decisions.
 //! 2. **The walk**, which never rejects: every object reachable from the root group by hard
 //!    links (by level, at most `walk_objects` + `walk_per_image` × the Data datasets, to
@@ -77,8 +77,8 @@ pub struct Ims {
 }
 
 
-// ---- text (spec/zarrify/ims.md §2.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#21-attributes-as-text>)
+// ---- text (formats/ims/spec.md §2.1
+// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#21-attributes-as-text>)
 
 /// The text of a string's data: up to the first NUL, UTF-8 or else Latin-1.
 pub fn decode_text(data: &[u8]) -> String {
@@ -193,8 +193,8 @@ pub(crate) fn length_unit(s: &str) -> Option<&'static str> {
 /// A level's image size, chunk shape and filters.
 type Level = ([u64; 3], [u64; 3], Vec<u64>);
 
-/// Whether a dataset's filters are among the pipelines the profile presents (spec/zarrify/ims.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#22-the-imaris-layout>): shuffle if
+/// Whether a dataset's filters are among the pipelines the profile presents (formats/ims/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>): shuffle if
 /// any, then deflate or LZ4 if any, then Fletcher32 if any.
 fn pipeline_ok(filters: &[u64]) -> bool {
     let mut rest = filters;
@@ -291,10 +291,10 @@ impl Ims {
         }
     }
 
-    // ---- phase 1: the layout (spec/zarrify/ims.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#2-the-source>–§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>)
+    // ---- phase 1: the layout (formats/ims/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#2-the-source>–§4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)
 
     /// The object a group's link `name` leads to, None when the link is absent and not
-    /// `required` (spec/zarrify/ims.md §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#22-the-imaris-layout>).
+    /// `required` (formats/ims/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>).
     fn group(&mut self, links: &Links, name: &str, required: bool) -> R<Option<u64>> {
         if !links.has(name) {
             if required {
@@ -325,8 +325,8 @@ impl Ims {
         Ok(lenient(self.attr_text(attrs, name))?.flatten())
     }
 
-    /// A Data dataset's datatype, as the description gives it (spec/zarrify/ims.md §7.10
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>): its
+    /// A Data dataset's datatype, as the description gives it (formats/ims/spec.md §7.10
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>): its
     /// class, size, sign and byte order.
     fn datatype_description(dt: &hdf5::Datatype) -> J {
         json!({
@@ -335,8 +335,8 @@ impl Ims {
         })
     }
 
-    /// Checks a Data dataset's datatype (spec/zarrify/ims.md §2.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#22-the-imaris-layout>): one the
+    /// Checks a Data dataset's datatype (formats/ims/spec.md §2.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>): one the
     /// profile reads, whose data type refkv's plan names.
     fn data_type(&self, dt: &hdf5::Datatype) -> R<()> {
         let plain = if dt.cls == 0 && [1, 2, 4].contains(&dt.size) {
@@ -402,9 +402,9 @@ impl Ims {
         top.done()?;
         let (level_info, chunk_list, datatype) = images.unwrap();
         let info = meta.unwrap();
-        // the profile's checks of the image's levels and extents (spec/zarrify/ims.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#3-metadata>, §4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>)
+        // the profile's checks of the image's levels and extents (formats/ims/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>, §4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>)
         let z0 = level_info[0].0[0];
         let most = level_info.iter().map(|i| i.0[0]).max().unwrap_or(1);
         self.check("z_levels", rules::env([("z0", num(z0 as f64)), ("most", num(most as f64))]))?;
@@ -414,8 +414,8 @@ impl Ims {
                 self.check("extent", rules::env([("i", num(i as f64)), ("finite", flag((hi - lo).is_finite()))]))?;
             }
         }
-        // the description (spec/zarrify/ims.md §7.10
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>)
+        // the description (formats/ims/spec.md §7.10
+        // <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>)
         let facts = json!({
             "levels": level_info.iter().map(|(sizes, chunk, filters)| json!({"image_size": sizes, "chunk": chunk, "filters": filters})).collect::<Vec<_>>(),
             "datatype": datatype,
@@ -519,7 +519,7 @@ impl Ims {
         Ok((level_info, chunk_list, datatype.unwrap_or(J::Null)))
     }
 
-    /// A channel group's image size and Data dataset (spec/zarrify/ims.md §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#22-the-imaris-layout>).
+    /// A channel group's image size and Data dataset (formats/ims/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#22-the-imaris-layout>).
     fn image(&mut self, time_links: &Links, r: usize, c: usize) -> R<([u64; 3], hdf5::Dataset, u64)> {
         let channel = self.group(time_links, &format!("Channel {c}"), true)?.unwrap();
         let attrs = self.h.attributes(channel)?;
@@ -539,7 +539,7 @@ impl Ims {
         Ok((sizes, ds, data_at))
     }
 
-    /// The metadata groups' attributes (spec/zarrify/ims.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#3-metadata>), and the channels' colors.
+    /// The metadata groups' attributes (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>), and the channels' colors.
     fn metadata(&mut self, root: &Links, times: u64, channels: u64) -> R<J> {
         let meta = if root.has("DataSetInfo") {
             let (_, l) = self.opened(root, "DataSetInfo")?;
@@ -610,7 +610,7 @@ impl Ims {
         Ok((attrs, links))
     }
 
-    /// A channel's omero color (spec/zarrify/ims.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>).
+    /// A channel's omero color (formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>).
     /// What it read goes in `read`: `color`, `color_mode`, `color_table_length` and
     /// `color_table` (null when the color is decided without it).
     fn channel_color(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>, read: &mut J) -> R<String> {
@@ -640,7 +640,7 @@ impl Ims {
     }
 
     /// A channel's ColorTable, as text: its attribute, else the small string dataset its link
-    /// leads to; None if neither can be read, never rejecting (spec/zarrify/ims.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#3-metadata>).
+    /// leads to; None if neither can be read, never rejecting (formats/ims/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#3-metadata>).
     fn color_table(&mut self, attrs: Option<&hdf5::Attrs>, links: Option<&Links>) -> R<Option<String>> {
         if attrs.is_some_and(|a| a.get("ColorTable").is_some()) {
             return self.optional_text(attrs, "ColorTable");
@@ -834,7 +834,7 @@ impl Ims {
 
 crate::parser!(Ims);
 
-/// The IMS profile's file run (spec/zarrify/ims.md).
+/// The IMS profile's file run (formats/ims/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

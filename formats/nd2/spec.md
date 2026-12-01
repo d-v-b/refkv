@@ -6,19 +6,19 @@ this one follows are stated for it in [Part 3](#part-3-the-conventions-general-r
 produces this layout as a reference store is the ND2 profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `59612f14-e314-4207-ba00-8f422ba71490` ·
-Schema: [schema.json](nd2/schema.json)
+Schema: [schema.json](../../spec/zarrify/nd2/schema.json)
 
-Changes: [changes/nd2/](changes/nd2/), one file per change.
+Changes: [changes/nd2/](../../spec/zarrify/changes/nd2/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -84,12 +84,12 @@ metadata of [§5](#5-source-metadata) as the member `"nd2"`; `refkv_source` has 
 |---|---|---|---|
 | `uuid` | string | required | `"59612f14-e314-4207-ba00-8f422ba71490"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-nd2-v<N>/spec/zarrify/nd2/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nd2-v<N>/spec/zarrify/nd2.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/nd2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-nd2-v<N>/formats/nd2/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a ND2 source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -547,7 +547,7 @@ any other JSON object is an object.
 **XML variants.** A `CustomDataVar` chunk is a UTF-8 XML document whose
 element `variant` holds elements, each with a `runtype` attribute and
 either a `value` attribute or child elements. Its tags are read as the TIFF convention reads OME-XML
-([TIFF §3](tiff.md#3-ome-xml), tag scan and attribute values). The document (an
+([TIFF §3](../tiff/spec.md#3-ome-xml), tag scan and attribute values). The document (an
 [`Nd2Document`](#type-nd2document)) is its `variant` element as JSON:
 
 | element | as JSON |
@@ -560,7 +560,7 @@ A value is:
 | runtype | and the value | as JSON |
 |---|---|---|
 | `lx_int8` … `lx_int64` or `lx_uint8` … `lx_uint64` | matches `[+-]?[0-9]+` | an integer: its value, a JSON integer exact (as for LV, above), when it is within its runtype's width (`lx_int<N>` from −2^(N−1) to 2^(N−1) − 1, `lx_uint<N>` from 0 to 2^N − 1); any other is the value as a string, which the runtype does not have ([§12](#12-source-metadata-as-json)) |
-| `double` or `float` | is a decimal ([TIFF §3](tiff.md#3-ome-xml)) | a number: its binary64 value (rounding to nearest), or, when that is not finite or is −0, the tag `{"float": "Infinity"}`, `{"float": "-Infinity"}` or `{"float": "-0"}` |
+| `double` or `float` | is a decimal ([TIFF §3](../tiff/spec.md#3-ome-xml)) | a number: its binary64 value (rounding to nearest), or, when that is not finite or is −0, the tag `{"float": "Infinity"}`, `{"float": "-Infinity"}` or `{"float": "-0"}` |
 | `bool` | is `true` or `false` | `true` or `false`, that word |
 | otherwise | | the value as a string |
 
@@ -655,12 +655,12 @@ channels:
 
 # Part 2. The profile
 
-The ND2 profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-nd2-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The ND2 profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-nd2-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. ND2 profile
 
-**Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**Signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/nd2/profile.json](../../formats/nd2/profile.json)): bytes 0–3 of `H` are `DA CE BE 0A`, the chunk
 magic ([§7.1](#71-chunks)). A legacy ND2 file, which starts with the JPEG 2000 signature box
 `00 00 00 0C 6A 50 20 20 0D 0A 87 0A`, matches no profile's signature and is rejected.
@@ -727,7 +727,7 @@ then padding. Let `R = uiWidth × uiComp × uiBpcInMemory / 8`;
   magic rejects it too, [§7.1](#71-chunks)): the image takes every frame's pixels at the
   same distance from its chunk's offset. Frame `f`'s pixels start at
   `start = o + 16 + n + 8`, where `o` is its chunk's offset from the chunk
-  map. (A frame's ranges MUST lie within the file, [§1.2](../zarrify.md#12-input); its chunk's data
+  map. (A frame's ranges MUST lie within the file, [§1.2](../../spec/zarrify.md#12-input); its chunk's data
   need not.) Row `r` of the frame is the range
   `(0, start + r × uiWidthBytes, R)`.
   - If `uiWidthBytes = R`, the frame is one chunk, the single range
@@ -735,7 +735,7 @@ then padding. Let `R = uiWidth × uiComp × uiBpcInMemory / 8`;
   - Otherwise (padded rows) the frame is split into **row blocks** of `h`
     rows: block `j` is the ranges of rows `j × h` to `j × h + h − 1`, in
     order. `h` is the largest divisor of `uiHeight` such that every block of
-    every present frame has a payload of at most 65519 bytes ([§1.2](../zarrify.md#12-input)). (`h = 1`
+    every present frame has a payload of at most 65519 bytes ([§1.2](../../spec/zarrify.md#12-input)). (`h = 1`
     always qualifies, so padded frames are never rejected for their payload.)
 - **Compressed:** `uiWidthBytes` MUST equal `R`. The zarrifier reads every
   present frame's header; the frame is one chunk, the single range
@@ -773,8 +773,8 @@ blocks, block `j` is the entry with coords ..., `j`, 0.
 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file, for a projection to read with the IR and its
-stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[nd2/description.json](nd2/description.json). It holds none of an output's decisions: the number of
+stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[nd2/description.json](../../spec/zarrify/nd2/description.json). It holds none of an output's decisions: the number of
 positions and frames, the axes, the data type and codecs, the row blocks, the calibration, scales,
 units and stage translations, the channels and their window ([§4](#4-the-image)), and which decoded
 chunks the root's source metadata holds ([§5.1](#51-decoded-chunks)) are the projection's. Of those,
@@ -802,7 +802,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's ND2 profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata: in this
 convention none has, so the root alone declares it ([§1](#1-declaration)). The root has, in its
@@ -837,11 +837,11 @@ attributes, the members of a <a id="type-declaration"></a>**`Declaration`**:
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), which every ND2 input is ([§13](#13-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), which every ND2 input is ([§13](#13-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1083,7 +1083,7 @@ and y scales `sx`, `sy` becomes the translation `x = cx − W0 × sx / 2`, `y = 
 - **Names.** A field's member is named as ND2 names the field, and members appear in the order the
   section lists them. A field the source does not have is absent (not `null`). The order of an
   object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -1107,7 +1107,7 @@ and y scales `sx`, `sy` becomes the translation `x = cx − W0 × sx / 2`, `y = 
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -1129,7 +1129,7 @@ document of the source.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by ND2's own
-specification. Every ND2 input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the
+specification. Every ND2 input is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the
 entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
 size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
 when `Z` is 0.
@@ -1145,11 +1145,11 @@ No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the file
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the

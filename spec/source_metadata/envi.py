@@ -1,9 +1,9 @@
-"""The ENVI convention's source metadata (spec/zarrify/envi.md), for spec/generate_schemas.py."""
+"""The ENVI convention's source metadata (formats/envi/spec.md), for spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [{
     "type": "object",
     "description": "The root's: the header's fields and comments, and what the layout derives from them "
-                   "(spec/zarrify/envi.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#51-the-root>)",
+                   "(formats/envi/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#51-the-root>)",
     "properties": {
         "fields": {
             "type": "object",

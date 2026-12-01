@@ -1,5 +1,5 @@
-//! The lite variant (LV) encoding of ND2 metadata chunks (spec/zarrify/nd2.md
-//! §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#22-lite-variant>): a
+//! The lite variant (LV) encoding of ND2 metadata chunks (formats/nd2/spec.md
+//! §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>): a
 //! decoder to a tree of records with their positions, the object reading
 //! the convention defines, and the records' emission as IR elements.
 
@@ -112,8 +112,8 @@ pub fn base64(b: &[u8]) -> String {
     out
 }
 
-/// A name's exact form (spec/zarrify/nd2.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>): its text,
+/// A name's exact form (formats/nd2/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>): its text,
 /// or U+0000 and the base64 of its units when it is not well-formed.
 pub fn exact_name(units: &[u16]) -> String {
     if well_formed(units) {
@@ -403,8 +403,8 @@ pub fn decode(data: &[u8], limit: Option<u64>, exact: bool, room: Option<&mut i6
     }
 }
 
-// ---- reading (spec/zarrify/nd2.md §2.2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#22-lite-variant>): objects, lists
+// ---- reading (formats/nd2/spec.md §2.2
+// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>): objects, lists
 // and scalars
 
 #[derive(Clone, Copy)]
@@ -519,7 +519,7 @@ fn record_type(r: &Rec, bytes: &[u8]) -> String {
 /// under `parent`: a scalar as one value element (the whole record), a level as a
 /// struct with its `header`, its records and its skipped `table`. Each record is
 /// named by its name as JSON (§5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>), made unique
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), made unique
 /// among its siblings by
 /// [`source_names`] (design/source-models/nd2.md
 /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>).

@@ -1,4 +1,4 @@
-"""NDPI on the IR (spec/zarrify/ndpi.md): the Rust TIFF parser's NDPI variant and the
+"""NDPI on the IR (formats/ndpi/spec.md): the Rust TIFF parser's NDPI variant and the
 NDPI projection against the frozen profile, the references to the file, the header's data sources, and
 the hostile probes (gen_probes.py)."""
 
@@ -29,7 +29,7 @@ def test_projects_as_today(path, tmp_path):
 
 
 def test_omero_is_rgb():
-    """§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>: the
+    """§4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>: the
     JPEG strips decode to RGB, so `omero` has R, G and B, each with uint8's range as its window."""
     _, out = built_in(str(paths.of("ndpi").fixtures / "ndpi_levels.ndpi"), "u")
     ome = json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]
@@ -39,7 +39,7 @@ def test_omero_is_rgb():
 
 
 def test_header_pieces_are_data_sources():
-    """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: the
+    """§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: the
     header before and after SOF0 are data sources, one per distinct byte string in order of
     first use, shared by every chunk and level; the strip's own SOF0, which each chunk
     replaces, is in the file the output references whole (the strip is an element of the IR)."""
@@ -89,7 +89,7 @@ def test_every_ifd_and_high_word_is_an_element():
 
 
 def test_reads_only_the_values_it_uses():
-    """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: the
+    """§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: the
     values of an IFD that is not a level are not checked, so the macro image's McuStarts
     (LONG8, above 2^53 - 1) does not reject."""
     _, out = built_in(str(paths.of("ndpi").fixtures / "ndpi_unused_values.ndpi"), "u")
@@ -97,7 +97,7 @@ def test_reads_only_the_values_it_uses():
 
 
 def test_a_frame_not_the_level_size_gets_the_level_size(tmp_path):
-    """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>
+    """§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>
     (d-v-b/refkv#100): of edge_ndpi_frames.ndpi's strips without McuStarts, level 0's frame is its
     size, and its chunk the strip; level 1's is one row short and level 2's two columns wider,
     in the same MCU rows and columns, so their chunks are the strip with the level's height and
@@ -138,7 +138,7 @@ def test_a_frame_not_the_level_size_gets_the_level_size(tmp_path):
 
 
 def test_a_level_0_frame_with_other_mcu_rows_is_rejected():
-    """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: a
+    """§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: a
     level 0 whose frame needs other MCU rows than its size is rejected."""
     with pytest.raises(Rejected, match="NDPI level 0's JPEG frame of 64 × 16 pixels has other MCU rows"):
         built_in(str(paths.of("ndpi").fixtures / "edge_reject_ndpi_frame.ndpi"), "u")
@@ -163,8 +163,8 @@ JPEGXR_SLIDES = {
 
 
 def test_jpegxr_levels_are_their_streams_pixels(tmp_path):
-    """§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>, §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image> (d-v-b/refkv#123):
+    """§3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image> (d-v-b/refkv#123):
     a JPEG XR level, tiled or in one strip, has the data type and samples of its streams' pixel
     format, not the 8-bit YCbCr its tags say; each tile (with its high bytes) or the strip is a
     chunk as it is, one of byte count 0 none; `omero` is R, G, B or the one channel labeled
@@ -234,8 +234,8 @@ FOCAL = {
 
 
 def test_focal_planes_are_the_z_axis(tmp_path):
-    """§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>, §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>: the images of one
+    """§3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>: the images of one
     Magnification are a level's planes, by ascending tag 65424, each read through zarr as tifffile
     reads its page; `z` comes after `c`, with a scale and translation from evenly spaced offsets only,
     and the offsets and the images left out, with why, are in the source metadata; the levels'
@@ -280,7 +280,7 @@ def test_focal_planes_are_the_z_axis(tmp_path):
 
 
 def test_focal_planes_share_the_data_sources_of_their_headers():
-    """§7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: chunks are
+    """§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: chunks are
     keyed by plane, and a level left out adds no data source: the planes of a level have one header."""
     _, out = built_in(str(paths.of("ndpi").fixtures / "ndpi_focal_planes.ndpi"), "u")
     keys = {k for k in out.refs if k[0].isdigit()}

@@ -1,7 +1,7 @@
-# CZI's LZW, lossless JPEG and 12-bit JPEG subblocks (spec/zarrify/czi.md §3.1
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>), which
-# the frozen reference rejects. A CZI image across numbered files (spec/zarrify/czi.md §7.9
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>), which the
+# CZI's LZW, lossless JPEG and 12-bit JPEG subblocks (formats/czi/spec.md §3.1
+# <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>), which
+# the frozen reference rejects. A CZI image across numbered files (formats/czi/spec.md §7.9
+# <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>), which the
 # frozen reference rejects or reads as its named file alone.
 czi_codec_unplaced.czi
 czi_jpeg_12bit.czi

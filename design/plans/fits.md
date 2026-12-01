@@ -1,7 +1,7 @@
 # Implementation plan: the FITS profile
 
-This plan implements a FITS convention and profile (`spec/zarrify/fits.md`,
-to be written as Part 1 and Part 2 of one document, as [mrc.md](../../spec/zarrify/mrc.md)
+This plan implements a FITS convention and profile (`formats/fits/spec.md`,
+to be written as Part 1 and Part 2 of one document, as [mrc.md](../../formats/mrc/spec.md)
 is) in the Rust core, reached from Python, the browser and the CLI, with
 fixtures, a verifier, a public corpus and a docs page. It is a design note,
 not normative; the convention and the profile state the decisions.
@@ -153,7 +153,7 @@ The profile takes a single file, for four reasons:
 Consequences: SDSS imaging frames (whole-file bzip2) and `.fits.gz` cannot
 be virtualized by ranges of their values. They were rejected by their first bytes, and since
 2026-11-04 are one chunk per array, the whole stream
-([fits §2.1](../../spec/zarrify/fits.md#21-a-compressed-file)). Tom Robitaille's
+([fits §2.1](../../formats/fits/spec.md#21-a-compressed-file)). Tom Robitaille's
 "each chunk a valid FITS file" layout (the comment linked from the issue)
 is producible with `Concat` references and no codec context, as a second
 layout later, not in version 0.
@@ -187,7 +187,7 @@ layout later, not in version 0.
   with `P`/`Q` columns; `TableHDU`; `GroupsHDU`. `uv run --with astropy`
   works in the workspace (astropy 8.0.2); the dev dependencies gain it.
 
-## 2. The convention (Part 1 of `spec/zarrify/fits.md`)
+## 2. The convention (Part 1 of `formats/fits/spec.md`)
 
 The hierarchy is a plain Zarr v3 group, as SAFE's is: no OME-NGFF metadata,
 since FITS axes are sky coordinates under projections, not microscopy axes.
@@ -231,7 +231,7 @@ registered foreign extensions are rejected by the profile in version 0.
   −32 `float32`, −64 `float64`. The stored values: `BSCALE`, `BZERO` and
   `BLANK` are recorded in the node's source metadata and not applied
   (the NIfTI precedent,
-  [nifti.md §4.2](../../spec/zarrify/nifti.md#42-value-scaling)); see
+  [nifti.md §4.2](../../formats/nifti/spec.md#42-value-scaling)); see
   [§11](#11-open-questions-and-their-decisions) for the unsigned case.
 - **Codecs:** `[{"name": "bytes", "configuration": {"endian": "big"}}]`,
   `[{"name": "bytes"}]` for `uint8`.
@@ -394,7 +394,7 @@ forms of a file's chunks deduplicate to a handful (the distinct `N`).
 
 ### 2.8 What the layout does not express
 
-Informative, as [mrc.md §7](../../spec/zarrify/mrc.md#7-what-the-layout-does-not-express):
+Informative, as [mrc.md §7](../../formats/mrc/spec.md#7-what-the-layout-does-not-express):
 the WCS (kept as cards, not interpreted: SIP, TPV and lookup distortions are
 a library's job), `BSCALE`/`BZERO` (recorded), the ASDF tree and Rubin's
 JSON (bytes of a table), checksums (cards), table columns (bytes), random
@@ -471,7 +471,7 @@ one of 8, 16, 32, 64, -32, -64`.
 
 Images: [conventions §7](../../spec/conventions.md#7-source-values-as-arrays)
 with the 2^20 limit, one range of source 0 per chunk plus a literal padding
-or a copy, as [mrc.md §8.2](../../spec/zarrify/mrc.md#82-chunks).
+or a copy, as [mrc.md §8.2](../../formats/mrc/spec.md#82-chunks).
 Compressed images: a literal prefix then the ranges of
 [§2.4](#24-tile-compressed-images). Tables: ranges of whole rows and heap
 blocks. The output has no data sources: the source table is source 0 alone.
@@ -659,7 +659,7 @@ stress cases for `--quick`-less runs, readable by header walk alone.
   phrases); `just profiles` regenerates the hosts' tables, the core's copy
   and the profile tables of the spec, the docs and the demo.
 - `spec/zarrify.md`: the detection row ([§3.1](#31-choosing-the-profile));
-  `spec/zarrify/fits.md` and `fits/schema.json`; `spec/generate_schemas.py`:
+  `formats/fits/spec.md` and `fits/schema.json`; `spec/generate_schemas.py`:
   `SOURCE_METADATA["fits"]` (root HDU table and cards, HDU nodes' cards,
   image scaling members, table columns, compression); `just sections`.
 - `spec/conventions.md`: nothing new; the convention cites §7, §8, §2.

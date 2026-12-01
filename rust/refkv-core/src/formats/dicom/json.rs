@@ -1,9 +1,9 @@
 //! A DICOM file's File Meta Information and dataset in the DICOM JSON Model (PS3.18 §F.2), which
-//! the description holds (spec/zarrify/dicom.md §7.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>, its
+//! the description holds (formats/dicom/spec.md §7.8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>, its
 //! `dicom_json`), and from which refkv's projection makes the root's source metadata
-//! (spec/zarrify/dicom.md §5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>): without
+//! (formats/dicom/spec.md §5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>): without
 //! the members that would make the root large (`crate::project::dicom::root`). A value the model
 //! keeps out of the JSON names its bytes in the file (`BulkDataURI`, [`bulk_data_uri`]), which the
 //! hierarchy references whole at `refkv_source/file`.
@@ -74,8 +74,8 @@ pub fn value_size(vr: &str) -> Option<u64> {
     if vr == "AT" { Some(4) } else { numeric(vr).map(|x| x.1) }
 }
 
-// ---- the data dictionary (spec/zarrify/dicom.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>)
+// ---- the data dictionary (formats/dicom/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>)
 
 pub static DICTIONARY: &str = include_str!("dictionary.json");
 
@@ -323,8 +323,8 @@ pub fn value_json(vr: &str, data: &[u8], little: bool, multibyte: bool) -> J {
 
 /// The `BulkDataURI` of the `n` bytes at `offset` of the file: a URI reference, relative to the
 /// file's hierarchy, to the entry that references the file whole, with the range as dcm4che writes
-/// one (spec/zarrify/dicom.md §5.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>).
+/// one (formats/dicom/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>).
 pub fn bulk_data_uri(offset: u64, n: u64) -> String {
     format!("{}?offset={offset}&length={n}", crate::run::source::FILE)
 }

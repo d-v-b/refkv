@@ -1,6 +1,6 @@
 """The HDF5 tree of an Imaris file as the source metadata node of the IMS
-convention (spec/zarrify/ims.md §5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>): every group,
+convention (formats/ims/spec.md §5
+<https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>): every group,
 dataset, attribute, link and named datatype, with each dataset's data as an array."""
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ FLOATS = {2: "e", 4: "f", 8: "d"}
 ZLIB = {"name": "zlib", "configuration": {"level": 1}}
 
 
-# ---- datatypes (spec/zarrify/ims.md §5.2
+# ---- datatypes (formats/ims/spec.md §5.2
 # <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#52-datatypes>)
 
 def _choice(names: tuple, i: int):
@@ -211,7 +211,7 @@ def _product(dims: list[int]) -> int:
     return n
 
 
-# ---- JSON texts and their sizes (spec/zarrify/ims.md §5.6
+# ---- JSON texts and their sizes (formats/ims/spec.md §5.6
 # <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#56-documents>)
 
 def js_number(v: float) -> str:
@@ -269,7 +269,7 @@ def size(v) -> int:
     return len(canonical(v).encode())
 
 
-# ---- the tree (spec/zarrify/ims.md §5.1
+# ---- the tree (formats/ims/spec.md §5.1
 # <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#51-the-tree>)
 
 def holds_addresses(t: dict) -> bool:
@@ -358,7 +358,7 @@ def exact_fill(base: dict | None, fill: bytes):
 
 def ref_address(b: bytes) -> int | None:
     """The object header address of an object reference, or None (§7.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>)."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>)."""
     v = le(b, 0, 8)
     return v if 0 < v <= MAX_SAFE else None
 
@@ -669,7 +669,7 @@ class Tree:
     def region(self, b: bytes) -> tuple[int | None, dict] | None:
         """A region reference's (object header address, selection), or None for
         the null reference (§7.9
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>).
+        <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>).
         Each reference counts the size of its global
         heap object against the budget of selections; each object is read once."""
         at = address(le(b, 0, 8))
@@ -1074,7 +1074,7 @@ class Tree:
 
     def external_files(self, d: bytes) -> list[dict]:
         """The files of an external data files message (§7.9
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>)."""
+        <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>)."""
         if le(d, 0, 1) != 1:
             raise Rejected("unsupported external data files message version")
         used, heap = le(d, 6, 2), address(le(d, 8, 8))

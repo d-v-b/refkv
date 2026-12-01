@@ -1,8 +1,8 @@
-//! refkv's plan of a DICOM file's image (spec/zarrify/dicom.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image> and §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>): the decisions of
+//! refkv's plan of a DICOM file's image (formats/dicom/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image> and §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>): the decisions of
 //! refkv's convention, made from the parser's description of the file (§7.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>) and nothing
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>) and nothing
 //! else: whether it is a whole-slide image and how its tiles are arranged, the frames' axis, the
 //! axes, shape and chunk shape, the data type, the scales and units, the omero window, how the
 //! frames are referenced, and a JPEG's color transform. The plan is public data, which the
@@ -17,7 +17,7 @@ fn decimals(v: &J) -> Option<Vec<Option<f64>>> {
     v.as_array().map(|a| a.iter().map(J::as_f64).collect())
 }
 
-/// The omero window of the image (§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>),
+/// The omero window of the image (§4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>),
 /// from the attributes of a description, and whether its ends are finite: the stored values'
 /// range, and, of one sample, the VOI window mapped back through the rescale.
 pub fn window(a: &J) -> (J, bool) {
@@ -67,14 +67,14 @@ pub fn plan(d: &J) -> J {
     let native = codec == "native";
     let photometric = a["photometric_interpretation"].as_str().unwrap_or("");
 
-    // spec/zarrify/dicom.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>
+    // formats/dicom/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>
     let whole_slide = a["sop_class_uid"].as_str() == super::rules().table("whole_slide").as_str();
     let (width, height, across) = match (whole_slide, int("total_pixel_matrix_columns"), int("total_pixel_matrix_rows")) {
         (true, Some(w), Some(h)) => (w, h, w.div_ceil(columns.max(1))),
         _ => (columns, rows, 1),
     };
 
-    // spec/zarrify/dicom.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>
+    // formats/dicom/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>
     let pointer = a["frame_increment_pointer"].as_str();
     let fa = if matches!(pointer, Some("00181063" | "00181065")) { "t" } else { "z" };
     let mut axes = Vec::new();

@@ -17,9 +17,9 @@ __all__ = ["ZarrHierarchy", "zarr_hierarchy"]
 
 
 class ZarrHierarchy:
-    """The Zarr v2 or v3 convention's hierarchy of a Zarr store, listed or zipped (spec/zarrify/zarr2.md
-    §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>, spec/zarrify/zarr3.md
-    §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>), as refkv's own output
+    """The Zarr v2 or v3 convention's hierarchy of a Zarr store, listed or zipped (formats/zarr2/spec.md
+    §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>, formats/zarr3/spec.md
+    §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>), as refkv's own output
     presents it but for its declarations and the objects under `refkv_source/`: each node presented,
     its source metadata, and each array's document and chunks, as values of the input.
     `zarr_hierarchy` makes it."""
@@ -60,9 +60,9 @@ class ZarrHierarchy:
         return None if node is None else node["kind"]
 
     def source_metadata(self, path: str) -> Any:  # noqa: ANN401 (JSON the convention specifies)
-        """The source metadata of the node at `path` (spec/zarrify/zarr2.md §4
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>,
-        spec/zarrify/zarr3.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>):
+        """The source metadata of the node at `path` (formats/zarr2/spec.md §4
+        <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>,
+        formats/zarr3/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>):
         what refkv's declaration on the node holds, or None for a node with none."""
         node = self._nodes.get(path)
         return None if node is None or node["s"] is None else json.loads(node["s"])
@@ -88,12 +88,12 @@ class ZarrHierarchy:
 
 def zarr_hierarchy(parsed: Parsed) -> ZarrHierarchy:
     """The Zarr convention's hierarchy of a Zarr v2 store or of a Zarr v3 store, listed or zipped
-    (spec/zarrify/zarr2.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>,
-    spec/zarrify/zarr3.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>):
+    (formats/zarr2/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>,
+    formats/zarr3/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>):
     the convention's decisions, which nodes are presented, each array's document and chunks and each
     node's source metadata, made from the parser's description (zarr2.md §7.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#73-the-description>, zarr3.md
-    §7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#76-the-description>) by the
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#73-the-description>, zarr3.md
+    §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>) by the
     function refkv's own projection calls. It reads nothing, and asks for no output of refkv's.
     ValueError for an input that is not a Zarr store; `refkv.zarrify.Rejected` where the convention
     rejects the input, as `zarrify` does."""

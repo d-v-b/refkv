@@ -18,14 +18,14 @@ mrcfile, the reference reader. Every accepted file has one description, and of i
 
 mrcfile reads no values of mode 3 (complex int16) or mode 101 (4 bits): those arrays are compared
 with the file's own bytes at mrcfile's offset, read as pairs of 16-bit integers, and as rows of
-half bytes, the low half first (spec/zarrify/mrc.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>). mrcfile also reads
+half bytes, the low half first (formats/mrc/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>). mrcfile also reads
 every mode 0 file as signed: which sign a value has is not the description's to say, and the
 declarations that decide it are compared as bytes.
 
 A second test asserts which cases the fixtures reached, and a third compares files of cases no
 fixture holds. No MRC array lacks a grid or falls back to `source`: the profile's checks
-(spec/zarrify/mrc.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#81-header>)
+(formats/mrc/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#81-header>)
 refuse a file whose data is not whole, so there is no test of a fallback."""
 
 import gzip

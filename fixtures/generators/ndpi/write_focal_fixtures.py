@@ -1,6 +1,6 @@
-"""Writes NDPI files with focal planes to fixtures/ndpi/, for spec/zarrify/ndpi.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels> and §4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>, laid out as a
+"""Writes NDPI files with focal planes to fixtures/ndpi/, for formats/ndpi/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels> and §4
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>, laid out as a
 NanoZoomer writes them (SR1274-908A.ndpi of OME's sample images, 3 planes of 7 levels): every level
 of a plane, then every level of the next, each IFD with its focal offset in tag 65424, an SLONG.
 

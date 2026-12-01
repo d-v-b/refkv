@@ -14,8 +14,8 @@ them); their keys are listed with the empty objects. Every other object must be 
 (spec/zarrify.md §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>):
 each object under `refkv_source/objects/` must read as the store's object at its unescaped key,
 none may open as a Zarr node, and the keys listed as empty must be exactly
-the store's empty objects, and none listed as ignored (spec/zarrify/zarr2.md §5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+the store's empty objects, and none listed as ignored (formats/zarr2/spec.md §5
+<https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
 `zarr2_reject_*` stores must be rejected.
 
 With `--remote <store URL> <array path>`, a public store is zarrified
@@ -80,18 +80,18 @@ def same(got, want) -> bool:
             and np.array_equal(got, want, equal_nan=got.dtype.kind in "fcmM"))
 
 
-# A Zarr node document's name, which no key under refkv_source/objects/ ends with (spec/zarrify/zarr2.md §5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
-# spec/zarrify/n5.md §6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
+# A Zarr node document's name, which no key under refkv_source/objects/ ends with (formats/zarr2/spec.md §5
+# <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>,
+# formats/n5/spec.md §6
+# <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>).
 NODE_NAME = re.compile(r"(?:zarr\.json|\.zarray|\.zgroup)\Z")
 
 
 def objects_problems(store_dir: Path, out: Path) -> list[str]:
-    """The store's objects against the archive (spec/zarrify/zarr2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
-    spec/zarrify/n5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>): each is
+    """The store's objects against the archive (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>,
+    formats/n5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>): each is
     referenced whole, an entry under refkv_source/objects/ is its object (`store_source_problems`),
     the keys listed as empty are the store's empty objects and none is listed as ignored (a
     directory has none); and no Zarr node opens under refkv_source/objects/."""
@@ -114,8 +114,8 @@ def check_store(store_dir: Path, out: Path, tmp: str) -> list[str]:
         if f.is_file() and f.stat().st_size == 0:
             f.unlink()
     # numcodecs takes no member it does not know; the archive keeps such members as source
-    # metadata (spec/zarrify/zarr2.md §4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>), and
+    # metadata (formats/zarr2/spec.md §4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>), and
     # they do not change how chunks decode.
     for f in copy.rglob(".zarray"):
         try:

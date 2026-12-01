@@ -8,16 +8,16 @@ for it in [Part 3](#part-3-the-conventions-general-rules). How refkv produces th
 [Part 2](#part-2-the-profile) below, cited as "the profile §n".
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b099ab1f-f9d4-4276-9006-9ff1193a34b2` ·
-Schema: [schema.json](lif/schema.json)
+Schema: [schema.json](../../spec/zarrify/lif/schema.json)
 
-Changes: [changes/lif/](changes/lif/), one file per change.
+Changes: [changes/lif/](../../spec/zarrify/changes/lif/), one file per change.
 
 Added 2026-10-25.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -96,12 +96,12 @@ of a LAS X project ([§15](#15-the-sources-bytes)). Its CMO is:
 |---|---|---|---|
 | `uuid` | string | required | `"b099ab1f-f9d4-4276-9006-9ff1193a34b2"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-lif-v<N>/spec/zarrify/lif/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-lif-v<N>/spec/zarrify/lif.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-lif-v<N>/formats/lif/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a LIF source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 Every image group ([§4.2](#42-images)) declares it too, with `{"lif": S}`, `S` its source
 metadata ([§5.2](#52-the-images)), a [`LifImage`](#type-lifimage). No other node declares it:
@@ -149,9 +149,9 @@ the **tail**.
 ### 2.2 The XML header
 
 The XML header's bytes MUST be well-formed UTF-16LE (a code unit of an unpaired surrogate
-rejects the input); its text is read by the tag scan of [the TIFF convention §3](tiff.md#3-ome-xml)
+rejects the input); its text is read by the tag scan of [the TIFF convention §3](../tiff/spec.md#3-ome-xml)
 (skipped sections, tags, and attribute values with their references decoded), and its tags
-nest into elements as [the CZI convention §2.7](czi.md#27-the-metadata-xml) says: an element's
+nest into elements as [the CZI convention §2.7](../czi/spec.md#27-the-metadata-xml) says: an element's
 **children** are those opened while it is the innermost open one, and the **root** is the first
 element at depth 0, self-closing or not. Elements are named by their local name. A path `A/B` names an element's
 first child `A` and that child's first child `B`.
@@ -163,7 +163,7 @@ file ([§2.6](#26-lifext-files)), and its attribute `Version` MUST be an integer
 
 An attribute's **integer** is its value with whitespace removed from both ends, one or more
 digits of a value at most 2^53 − 1; its **decimal** is that value when it matches the decimal of
-[the CZI convention §2.7](czi.md#27-the-metadata-xml) and is finite.
+[the CZI convention §2.7](../czi/spec.md#27-the-metadata-xml) and is finite.
 
 ### 2.3 Images
 
@@ -271,7 +271,7 @@ its output. The profile reads the LIFEXT file alone: it presents the images the 
 the `MemoryBlockID` each belongs to as its `parent` ([§5.2](#52-the-images)), and does not look for
 the LIF file, which the LIFEXT file does not name. Nor does a LIF file name its LIFEXT file, so
 [§7.2](#72-reading) reads none for a LIF file (for the reason of
-[zarrify §1.9](../zarrify.md#19-sources-beside-the-input), **Probing**): to present a file's LIFEXT
+[zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), **Probing**): to present a file's LIFEXT
 images, zarrify the LIFEXT file.
 
 ## 3. Placement
@@ -335,7 +335,7 @@ A chunk holds a **band** of `b` rows of one plane. `b` is the largest divisor of
 `b × R ≤ 2^24` and, for padded rows, a band of `b` rows (`b` ranges of `R` bytes, `s_y` apart)
 starting at the farthest band's offset ([the profile §7.4](#74-chunk-references): the last band
 of the plane of the last time, channel, depth and field) has a reference payload of at most
-65519 bytes ([spec/zarrify.md §1.2](../zarrify.md#12-input)); at least 1. So every chunk is one
+65519 bytes ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)); at least 1. So every chunk is one
 range of its block, or for padded rows the ranges of its rows, and holds at most 16 MiB
 (or one row).
 
@@ -440,7 +440,7 @@ A tile scan is an image with a used dimension of `DimID` 10, one element per til
 `FieldX`, `FieldY` and stage position `PosX`, `PosY`, `PosZ`). Tiles overlap: the stage moves
 less than a field of view between them, and LAS X stitches them into a merged image, which it
 writes as an image of its own. Each tile is a series of the output, as a CZI tile is an array of
-its own ([the CZI convention §4.4](czi.md#44-tiles)): its pixels as the file holds them, its
+its own ([the CZI convention §4.4](../czi/spec.md#44-tiles)): its pixels as the file holds them, its
 place in [§5.2](#52-the-images)'s `tile` and `tile_scan`, and nothing stitched. The tiles have no
 translation: the stage frame's direction and origin (`FlipX`, `FlipY`, `SwapXY` and the
 objective's) are not in the image's own frame, so a viewer places them from the source metadata,
@@ -573,15 +573,15 @@ Its array `1/0` is `uint16` of shape `[2, 6, 8]` and chunk shape `[1, 6, 8]`; it
 
 # Part 2. The profile
 
-The LIF profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-lif-profile) of this document.
-(Conformance is spec/zarrify.md's [Appendix A](../zarrify.md#appendix-a-conformance).) What every
-profile's Part 2 shares is in [spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The LIF profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-lif-profile) of this document.
+(Conformance is spec/zarrify.md's [Appendix A](../../spec/zarrify.md#appendix-a-conformance).) What every
+profile's Part 2 shares is in [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. LIF profile
 
 ### 7.1 Detection
 
-**Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**Signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/lif/profile.json](../../formats/lif/profile.json)), either of two:
 
 1. Bytes 0–3 of `H` are `70 00 00 00` (the test value) and byte 8 is `2A` (the magic byte). No other
@@ -595,7 +595,7 @@ profile's Part 2 shares is in [spec/zarrify.md, Profiles](../zarrify.md#profiles
 
 ### 7.2 Reading
 
-The zarrifier reads, in any order ([spec/zarrify.md §1.2](../zarrify.md#12-input), evaluation
+The zarrifier reads, in any order ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), evaluation
 order):
 
 1. the header block's fixed part, its first 13 bytes, which MUST lie within the file, and the
@@ -727,7 +727,7 @@ another and name the files that hold the images. An XLEF is the experiment, an X
 XLIF an image or another element, and an XLLF a folder view. Images are held in LOFs
 ([§2.5](#25-leica-object-files)), or in TIFF, JPEG, PNG or BMP files, one per plane or per image.
 
-Such an input is a file read as a store ([zarrify §1.8](../zarrify.md#18-files-read-as-stores)), and its
+Such an input is a file read as a store ([zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores)), and its
 output has the layout of [§4](#4-output): a bioformats2raw collection of the images, each with its path
 in the tree of elements.
 
@@ -755,7 +755,7 @@ element that is an image or not. Any other entries name nothing the profile read
 
 ### 8.2 The siblings
 
-The sibling table ([zarrify §1.9](../zarrify.md#19-sources-beside-the-input)):
+The sibling table ([zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input)):
 
 | what | it says |
 |---|---|
@@ -786,11 +786,11 @@ S3 stores are not listed for this today.
 |---|---|---|
 | a document | 2^27 bytes | its parse |
 | the documents of an input | 2^28 bytes in total | the same |
-| names | at most 65536 keys probed ([zarrify §1.9](../zarrify.md#19-sources-beside-the-input), **Bounds**) | requests |
+| names | at most 65536 keys probed ([zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), **Bounds**) | requests |
 | depth | 16 levels of documents, the named file being level 1: ``budget: documents name documents more than 16 levels deep``. A level is the fewest references from the named file; the walk of [§8.4](#84-the-images) also holds to it | requests, and an image's `path` |
 | a LOF | named by at most one document: two images must not name one block | as [§2.3](#23-images) |
 
-A document's or LOF's limits are the store run's besides: its reads ([zarrify §1.9](../zarrify.md#19-sources-beside-the-input), **Bounds**).
+A document's or LOF's limits are the store run's besides: its reads ([zarrify §1.9](../../spec/zarrify.md#19-sources-beside-the-input), **Bounds**).
 
 ### 8.4 The images
 
@@ -816,15 +816,15 @@ plane's, and its `Offset` where the plane falls in the image, so it needs each T
 file for each plane at worst.
 
 The references of an image are ranges of its LOF's object, named by object URL
-([zarrify §1.8](../zarrify.md#18-files-read-as-stores)).
+([zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores)).
 
 ## 9. The description
 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser of a LIF, LOF or LIFEXT file returns a **description** of the file: what it found of
 the file's known structures, in Leica's own terms, for a projection to read with the IR and its
-stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[lif/description.json](lif/description.json). It holds none of an output's decisions: the data type
+stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[lif/description.json](../../spec/zarrify/lif/description.json). It holds none of an output's decisions: the data type
 ([§3.1](#31-data-types)), the channels' order and colors ([§3.2](#32-channels), [§4.3](#43-image-arrays)),
 the axes and fields ([§3.3](#33-axes-and-fields)), the bands ([§3.4](#34-rows-and-bands)), the scales
 and units ([§4.3](#43-image-arrays)), the mosaic's tiles ([§4.4](#44-mosaics)), the series, the
@@ -864,7 +864,7 @@ An image is an object:
 | `dimensions`, `channels` | each `DimensionDescription`'s and each `ChannelDescription`'s attributes ([§2.4](#24-dimensions-and-channels)), in document order, as the XML writes them |
 | `tile_scan` | its first `Attachment` named `TileScanInfo` ([§4.4](#44-mosaics)): `attributes`, the attachment's, and `tiles`, each child `Tile`'s; null without one |
 | `block` | the first memory block of the ID its `MemoryBlockID` names (of a LOF, the file's one block), an index into `blocks`; null when the file holds none |
-| `declared_by` | the key of its stored array ([spec/stored-array.md §2.1](../stored-array.md#21-keys)): the IR element of the XML that declares it, and its index among the images; null of an image that has none (below), which the plan rejects |
+| `declared_by` | the key of its stored array ([spec/stored-array.md §2.1](../../spec/stored-array.md#21-keys)): the IR element of the XML that declares it, and its index among the images; null of an image that has none (below), which the plan rejects |
 
 Attribute values are text, with references decoded; of a repeated name, the first.
 
@@ -898,7 +898,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's LIF profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, each image group ([§1](#1-declaration)), and `refkv_source` of a LAS X project when it
@@ -940,11 +940,11 @@ header or metadata holds for that node, translated by [§14](#14-source-metadata
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the file for a LIF, LOF or LIFEXT file, and of the named document for a LAS X project, its object URL ([§8](#8-las-x-documents)) |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no LAS X project, a file read as a store ([§15](#15-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and for no LAS X project, a file read as a store ([§15](#15-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1194,7 +1194,7 @@ division first).
 - **Names.** A field's member is named as the format's own specification names the field, and
   members appear in the order the section lists them. A field the source does not have is absent
   (not `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind: an integer a JSON integer (an optional `-` and decimal
   digits, without a fraction or an exponent) of its exact value, and an array of values an array,
@@ -1203,7 +1203,7 @@ division first).
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 ## 15. The source's bytes
 
@@ -1211,7 +1211,7 @@ The hierarchy references the bytes it was made from, under `refkv_source`, and r
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
 specification. Which entries hold them depends on the input
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.8](../zarrify.md#18-files-read-as-stores)):
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.8](../../spec/zarrify.md#18-files-read-as-stores)):
 
 - **A file** (a LIF, LOF or LIFEXT file). The entry `refkv_source/file` is a reference whose single
   range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's [`Source`](#type-source) has
@@ -1245,14 +1245,14 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong ETag when
-every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file read as a
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size, and its strong ETag when
+every response gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)); a file read as a
 store's objects with their sizes alone ([spec/zarrify.md
-§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+§1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
 chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
 but a size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

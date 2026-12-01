@@ -48,7 +48,7 @@ level, `0` the full resolution.
   of up to 1 MiB (2^20 bytes) and 1024 strips, so a file of one row per strip
   does not get a key per row; a reader of a chunk reads all of it, so reading
   one row then costs up to 1 MiB
-  ([tiff.md §4.5](../../../spec/zarrify/tiff.md#45-strips)). A short last chunk
+  ([tiff.md §4.5](../../../formats/tiff/spec.md#45-strips)). A short last chunk
   is padded to the others' rows, so that the chunk grid stays regular: with
   zeros when uncompressed, and with a few literal bytes that continue its
   stream when LZW; a short last strip of DEFLATE, zstd, JPEG or JPEG 2000 cannot be padded, so its level
@@ -221,7 +221,7 @@ Supported:
 - OME-TIFF planes over Z, C and T in any `DimensionOrder`, single-file.
 - ImageJ hyperstacks (an `ImageJ=` description with `images=N`): one IFD a plane, or the one-IFD
   layout ImageJ writes for stacks of more than 4 GB, whose later planes follow IFD 0's strips with no
-  IFD of their own, as planes over T, C and Z ([§4.1](../../../spec/zarrify/tiff.md#41-planes)).
+  IFD of their own, as planes over T, C and Z ([§4.1](../../../formats/tiff/spec.md#41-planes)).
 - Unsigned and signed integers of 8 to 64 bits, `float32` and `float64`, unsigned samples of 1 and 12
   bits (`imagecodecs_packints`, read as `uint8` and `uint16`, and a file without BitsPerSample as 1 bit),
   planar or interleaved samples.
@@ -246,7 +246,7 @@ Rejected:
   integer samples, either without compression (libtiff stores such a file undifferenced) or with
   JPEG: no codec of refkv's conventions undoes these.
 - An image across files with SubIFD levels, or whose strips leave a short last strip
-  ([§7.4](../../../spec/zarrify/tiff.md#74-several-files)).
+  ([§7.4](../../../formats/tiff/spec.md#74-several-files)).
 - An OME-TIFF with several RGB channels (`SizeC` other than 1 or the
   samples per pixel).
 - More than 100000 IFDs or planes.
@@ -287,8 +287,8 @@ such as old-style JPEG.
 
 An OME-TIFF whose `TiffData` elements name other files is read with them, as is a Micro-Manager
 stack, which holds no OME-XML and keeps its planes in numbered files of up to 4 GB
-([§7.4](../../../spec/zarrify/tiff.md#74-several-files),
-[§7.5](../../../spec/zarrify/tiff.md#75-micro-manager-stacks)). Name the first file:
+([§7.4](../../../formats/tiff/spec.md#74-several-files),
+[§7.5](../../../formats/tiff/spec.md#75-micro-manager-stacks)). Name the first file:
 
 ```bash
 uv run refkv zarrify "https://downloads.openmicroscopy.org/images/Micro-Manager/1.4.22/sebastien/Test_Dataset_MultiPosition_Stack_1_MMStack_Pos0.ome.tif" stack.vzip
@@ -323,8 +323,8 @@ the Python and browser hosts of the core must write the same archive,
 `refkv_source` included, and both must match, outside `refkv_source`, the
 frozen reference: the Python TIFF profile refkv shipped before the core.
 
-- Profile: [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md#part-2-the-profile); convention:
-  [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md)
+- Profile: [formats/tiff/spec.md](../../../formats/tiff/spec.md#part-2-the-profile); convention:
+  [formats/tiff/spec.md](../../../formats/tiff/spec.md)
 - Rust core: [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs)
   (the parser) and [rust/refkv-core/src/formats/tiff/project.rs](../../../rust/refkv-core/src/formats/tiff/project.rs)
   (the projection)

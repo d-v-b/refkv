@@ -1,4 +1,4 @@
-"""The LIF convention's source metadata (spec/zarrify/lif.md), for
+"""The LIF convention's source metadata (formats/lif/spec.md), for
 spec/generate_schemas.py."""
 
 _ATTRIBUTES = {"type": "object", "additionalProperties": {"type": "string"},
@@ -8,7 +8,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "The root's: the file's version, and which file of the family it is when not a LIF file "
-                       "(spec/zarrify/lif.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>)",
+                       "(formats/lif/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#51-the-root>)",
         "properties": {
             "version": {"enum": [1, 2]},
             "file": {"enum": ["lof", "lifext", "set"]},
@@ -32,7 +32,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "A series image's: its image element, memory, dimensions and channels, and its field "
-                       "(spec/zarrify/lif.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>)",
+                       "(formats/lif/spec.md §5.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#52-the-images>)",
         "properties": {
             "image": {"type": "integer", "minimum": 0},
             "path": {"type": "array", "items": {"type": ["string", "null"]}, "minItems": 1},

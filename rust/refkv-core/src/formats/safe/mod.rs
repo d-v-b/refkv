@@ -1,5 +1,5 @@
-//! A sans-IO parser of Sentinel-2 SAFE products into the IR (spec/zarrify/safe.md, the
-//! profile's §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#8-safe-profile>),
+//! A sans-IO parser of Sentinel-2 SAFE products into the IR (formats/safe/spec.md, the
+//! profile's §8 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>),
 //! in both forms:
 //!
 //! - **the directory form**, a store ([`crate::run::store::StoreParser`]): a store IR whose objects
@@ -48,8 +48,8 @@ pub fn is_xml(key: &str) -> bool {
     key == "manifest.safe" || key.ends_with(".xml") || key.ends_with(".xsd")
 }
 
-/// (the folder markers among `keys`, the empty directories, sorted) (spec/zarrify/safe.md
-/// §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#21-objects>): a folder
+/// (the folder markers among `keys`, the empty directories, sorted) (formats/safe/spec.md
+/// §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#21-objects>): a folder
 /// marker is a key `d_$folder$` with `d` not empty; `directories` are the keys, ending in `/`,
 /// of a zip file's directory entries or of a listing's empty `d/` objects. The directories they
 /// name are empty when no key (theirs and the markers' included) is under them.
@@ -197,7 +197,7 @@ impl Safe {
         self.by_key.get(key).is_some_and(|o| !self.markers.contains(o))
     }
 
-    // ---- the zip form's own structures (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form>)
+    // ---- the zip form's own structures (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>)
 
     fn zip_step(&mut self) -> crate::error::Res<()> {
         let n = self.size;
@@ -301,7 +301,7 @@ impl Safe {
         Ok(())
     }
 
-    // ---- the product (§2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#2-the-source>)
+    // ---- the product (§2 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#2-the-source>)
 
     fn start(&mut self) -> crate::error::Res<()> {
         let keys: Vec<&str> = self.objs.iter().map(|o| o.key.as_str()).collect();
@@ -402,7 +402,7 @@ impl Safe {
     }
 
     /// Each band's resolution and band name, and its chunks' empty tiles, checked (§2.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#25-band-files>, §8.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#86-chunks>).
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#25-band-files>, §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>).
     fn finish_bands(&mut self) -> crate::error::Res<()> {
         let geo = self.geo.as_ref().unwrap();
         let mut names: HashSet<(u64, String)> = HashSet::new();
@@ -565,8 +565,8 @@ impl Safe {
         Ok(reached.into_iter().map(|r| r.1).collect())
     }
 
-    /// The description of the product (spec/zarrify/safe.md §8.11
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#811-the-description>): its
+    /// The description of the product (formats/safe/spec.md §8.11
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>): its
     /// level and form, its product and tile metadata as XML trees, its tile geocoding, its band
     /// files (each its image file, basename, resolution, band name and codestream, and the IR
     /// element that keys its stored array, `elements[k]`) and its objects.
@@ -603,8 +603,8 @@ impl Safe {
     }
 }
 
-/// A band file's elements under `parent`, its offsets from `base` (spec/zarrify/safe.md §6.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>);
+/// A band file's elements under `parent`, its offsets from `base` (formats/safe/spec.md §6.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>);
 /// what its image's description needs of them (`stored.rs`).
 fn emit_band(ir: &mut Ir, parent: u32, base: u64, cs: &Codestream) -> crate::error::Res<stored::Reached> {
     let mut headers = Vec::new();
@@ -677,13 +677,13 @@ impl StoreParser for Safe {
 
 crate::parser!(Safe);
 
-/// The SAFE profile's file run, of a product's zip form (`.SAFE.zip`; spec/zarrify/safe.md).
+/// The SAFE profile's file run, of a product's zip form (`.SAFE.zip`; formats/safe/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
     /// A zip local file header: any zip file is taken for a SAFE product's zip form, which
-    /// then rejects one that is not (spec/zarrify/safe.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#81-choosing-the-profile>).
+    /// then rejects one that is not (formats/safe/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#81-choosing-the-profile>).
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && &head[..4] == b"PK\x03\x04"
     }

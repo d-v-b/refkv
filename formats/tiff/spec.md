@@ -7,19 +7,19 @@ convention may follow that this one follows are stated for it in
 store is the TIFF profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `48e9ac4e-1156-4a62-955e-20467d9c2700` ·
-Schema: [schema.json](tiff/schema.json)
+Schema: [schema.json](../../spec/zarrify/tiff/schema.json)
 
-Changes: [changes/tiff/](changes/tiff/), one file per change.
+Changes: [changes/tiff/](../../spec/zarrify/changes/tiff/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -49,8 +49,8 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
 | `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"tiff"`, `version` `0`, `source.url` the file's URL (the named file's, for an input read as a store, [§7.4](#74-several-files)), `source.size` a file input's size |
 | `zarr.json#/attributes/refkv_zarrified/tiff` | attribute | [`TiffRoot`](#type-tiffroot) | the root's source metadata ([§5](#5-source-metadata)) |
-| `<L>/zarr.json` | array | [`TiffArray`](#type-tiffarray) | level `L` ([§4.2](#42-pyramid-levels), [§4.4](#44-arrays)); as a [`ShardedArray`](../zarrify.md#type-shardedarray) when the level shards its strips ([§4.5](#45-strips)) |
-| `<L>/c/<coords>` | chunk | [`TiffChunk`](#type-tiffchunk) | a tile or strip of a plane of level `L`, present when its byte count is more than 0 ([§4.4](#44-arrays), **Chunks**; [§7.3](#73-chunks)); of a level that shards its strips, a [`Shard`](../zarrify.md#type-shard) of them, present when one of them is |
+| `<L>/zarr.json` | array | [`TiffArray`](#type-tiffarray) | level `L` ([§4.2](#42-pyramid-levels), [§4.4](#44-arrays)); as a [`ShardedArray`](../../spec/zarrify.md#type-shardedarray) when the level shards its strips ([§4.5](#45-strips)) |
+| `<L>/c/<coords>` | chunk | [`TiffChunk`](#type-tiffchunk) | a tile or strip of a plane of level `L`, present when its byte count is more than 0 ([§4.4](#44-arrays), **Chunks**; [§7.3](#73-chunks)); of a level that shards its strips, a [`Shard`](../../spec/zarrify.md#type-shard) of them, present when one of them is |
 | `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node of an input read as a store ([§7.4](#74-several-files)), when it has source metadata: `{"empty": E}`, present when a file read is empty ([§13](#13-the-sources-bytes)) |
 | `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | a file input's bytes, whole, `Z` its size; present when `Z` is not 0 ([§13](#13-the-sources-bytes)) |
 | `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | of an input read as a store, each file read whose size is not 0 and that no other entry references whole, `k` its key escaped ([§13](#13-the-sources-bytes)) |
@@ -83,12 +83,12 @@ has source metadata, of an input read as a store ([§13](#13-the-sources-bytes))
 |---|---|---|---|
 | `uuid` | string | required | `"48e9ac4e-1156-4a62-955e-20467d9c2700"`, the same at every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-tiff-v<N>/spec/zarrify/tiff/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-tiff-v<N>/spec/zarrify/tiff.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/tiff/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-tiff-v<N>/formats/tiff/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a TIFF source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, and what the URLs of each name, are those of
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.
 
 ## 2. The source
 
@@ -184,7 +184,7 @@ attribute value is part of the value, not a comment.
    The search for the end starts after the whole start marker (so `<!-->`
    does not end itself). A section without an end runs to the end of `X`.
 2. **Tags:** outside skipped sections, a tag is a match of this grammar
-   starting at a `<` (whitespace and digits as in [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)):
+   starting at a `<` (whitespace and digits as in [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)):
 
    ```
    tag    = "<" ["/"] qname *(ws1 attr) [ws] ["/"] ">"
@@ -640,15 +640,15 @@ The strips of a chunk need not meet in the file ([§7.3](#73-chunks)). The limit
 bounds what a partial read costs, since a reader of a chunk reads all of it: one row of a
 plane of `n` chunks costs `1 / n` of the plane, at most 2^20 bytes. The limit of 2^10 strips keeps a
 chunk whose strips are all apart within the reads a reader allows a value by default
-([refkv §6.7](../refkv.md#67-reader-policy), rule 5).
+([refkv §6.7](../../spec/refkv.md#67-reader-policy), rule 5).
 
 **Shards of compressed strips.** A strip of LZW, Deflate or zstd is a stream of its own, which the
 codecs of [§4.3](#43-data-types-and-codecs) decode one at a time, so it stays one chunk, and its
-level gathers those chunks in shards instead ([zarrify §2.1](../zarrify.md#21-virtual-shards)). Let
+level gathers those chunks in shards instead ([zarrify §2.1](../../spec/zarrify.md#21-virtual-shards)). Let
 `M = min(floor(2^30 / (R × B)), 2^10)`, the most strips a shard holds. A level **shards** its strips
 when Compression is 5, 8, 32946 or 50000, `S` and `M` are at least 2, and, of Deflate and zstd,
 ImageLength is a multiple of `R`. Its array is then a
-[`ShardedArray`](../zarrify.md#type-shardedarray) of the array this document describes:
+[`ShardedArray`](../../spec/zarrify.md#type-shardedarray) of the array this document describes:
 
 - the inner chunks are that array's chunks, of `R` rows by the level's width, one strip each, and
   the inner codecs its codecs;
@@ -661,12 +661,12 @@ LZW strip's, below), and a strip with no bytes is an inner chunk the shard does 
 are not [the joined strips'](#45-strips), because they answer another question: a reader of a few
 rows of a shard reads only those strips, so 2^20 bytes would bound nothing a partial read costs. The
 limit of 2^10 strips is the one a joined chunk has, and also keeps a shard's reference within the
-payload limit ([§1.2](../zarrify.md#12-input)) however far apart its strips are, at 16 bytes of index
+payload limit ([§1.2](../../spec/zarrify.md#12-input)) however far apart its strips are, at 16 bytes of index
 and at most 20 bytes of range a strip. The limit of 2^30 bytes bounds what a reader that reads a whole
 shard as one value holds at once. A level of one strip has nothing to gather.
 
 Whether a reader makes fewer requests depends on the reader, which [zarrify
-§2.1](../zarrify.md#21-virtual-shards) describes. A strip of JPEG, JPEG 2000, LERC, LZMA, WebP, JPEG XL, PackBits,
+§2.1](../../spec/zarrify.md#21-virtual-shards) describes. A strip of JPEG, JPEG 2000, LERC, LZMA, WebP, JPEG XL, PackBits,
 CCITT or EER keeps a chunk a strip, and so does a level of any compression but LZW whose last strip is short and not
 uncompressed, as below.
 So has a level of uncompressed strips with a strip that does not hold exactly its rows: a strip with
@@ -712,7 +712,7 @@ the file (which strips that do not overlap never do).
 The root's source metadata `S` is a [`TiffRoot`](#type-tiffroot):
 
 <a id="type-tiffroot"></a>**`TiffRoot`**, the root's `S` (a QPTIFF's too,
-[qptiff.md §5](qptiff.md#5-source-metadata)):
+[qptiff.md §5](../qptiff/spec.md#5-source-metadata)):
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -747,23 +747,23 @@ property:
 
 # Part 2. The profile
 
-The TIFF profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-tiff-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The TIFF profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-tiff-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. TIFF profile
 
-**Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**Signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/tiff/profile.json](../../formats/tiff/profile.json)): bytes 0–3 of `H` are `49 49 2A 00`,
 `4D 4D 00 2A`, `49 49 2B 00` or `4D 4D 00 2B`. A file this signature chose is read by the NDPI
-profile instead when it passes that profile's detection test ([ndpi.md §7](ndpi.md#7-ndpi-profile)), and by the
-QPTIFF profile when it passes that one's ([qptiff.md §7](qptiff.md#7-qptiff-profile)); a VSI file, whose signature
-is tested first, is read by the VSI profile ([vsi.md §9](vsi.md#9-vsi-profile)).
+profile instead when it passes that profile's detection test ([ndpi.md §7](../ndpi/spec.md#7-ndpi-profile)), and by the
+QPTIFF profile when it passes that one's ([qptiff.md §7](../qptiff/spec.md#7-qptiff-profile)); a VSI file, whose signature
+is tested first, is read by the VSI profile ([vsi.md §9](../vsi/spec.md#9-vsi-profile)).
 
 ### 7.1 Reading
 
 The input is a TIFF (magic 42) or BigTIFF (magic 43, offset size 8 and
-reserved word 0), in either byte order. An NDPI file is read with the changes given in the NDPI profile ([ndpi.md §7](ndpi.md#7-ndpi-profile),
-[ndpi.md](ndpi.md#part-2-the-profile)).
+reserved word 0), in either byte order. An NDPI file is read with the changes given in the NDPI profile ([ndpi.md §7](../ndpi/spec.md#7-ndpi-profile),
+[ndpi.md](../ndpi/spec.md#part-2-the-profile)).
 
 - **IFDs:** the zarrifier reads the chain of image file directories (IFDs)
   from the header (the **main chain**, which ends at a next-IFD offset of 0;
@@ -849,14 +849,14 @@ Every chunk that the convention says is present
 ([the convention §4.4](#44-arrays)) is the
 entry `<level>/c/<coords>`, but for a level that shards its strips
 ([the convention §4.5](#45-strips)), whose entries are its shards
-([zarrify §2.1](../zarrify.md#21-virtual-shards)), each a [`Shard`](../zarrify.md#type-shard) whose
+([zarrify §2.1](../../spec/zarrify.md#21-virtual-shards)), each a [`Shard`](../../spec/zarrify.md#type-shard) whose
 inner chunks' ranges are their references here. Tile (strip) `k`, with TileByteCounts (StripByteCounts) `n > 0`,
 has the single range `(0, TileOffsets[k], n)` (`StripOffsets[k]`; for JPEG, for a short
 last strip, and for strips that a level joins, see below; of plane `p` of an ImageJ stack in one
 IFD, [the convention §4.1](#41-planes), `StripOffsets[k] + p × P`). Here and below, a tiled IFD's
 TileOffsets and TileByteCounts are its tile tables ([the convention §2](#2-the-source)): its
 StripOffsets and StripByteCounts, where it has neither. The sources are numbered by
-[§1.2](../zarrify.md#12-input)'s order of first use, over the references in the order of their
+[§1.2](../../spec/zarrify.md#12-input)'s order of first use, over the references in the order of their
 keys. Besides the references and the
 root's and the arrays' `zarr.json`, the archive's entries are the references to the source's
 bytes, and, of an input read as a store, `refkv_source/zarr.json` when it has source metadata
@@ -870,7 +870,7 @@ tile's first 2 bytes (its SOI marker), the shared byte string `P`, a
 [`TiffJpegPrefix`](#type-tiffjpegprefix):
 
 <a id="type-tiffjpegprefix"></a>**`TiffJpegPrefix`**, `P`, the bytes of a data source
-([§1.2](../zarrify.md#12-input)), in this order (empty but for JPEG):
+([§1.2](../../spec/zarrify.md#12-input)), in this order (empty but for JPEG):
 
 | part | encoding | value |
 |---|---|---|
@@ -879,7 +879,7 @@ tile's first 2 bytes (its SOI marker), the shared byte string `P`, a
 
 `n` MUST be more than 2. When `P` is empty (one sample, no JPEGTables) the
 tile has the single range above; otherwise it has three ranges, the middle one `R`, a
-range of the data source ([§1.2](../zarrify.md#12-input)) that holds `P`:
+range of the data source ([§1.2](../../spec/zarrify.md#12-input)) that holds `P`:
 
 <a id="type-tiffchunk"></a>**`TiffChunk`**, the reference of tile (or strip) `k`, with `o =
 TileOffsets[k]` and `n = TileByteCounts[k] > 0` (`StripOffsets[k]`, `StripByteCounts[k]`):
@@ -888,7 +888,7 @@ TileOffsets[k]` and `n = TileByteCounts[k] > 0` (`StripOffsets[k]`, `StripByteCo
 |---|---|---|---|
 | the tile | source range `(0, o, n)` | optional | when `P` is empty (every compression but JPEG, and JPEG with one sample and no JPEGTables), the tile is not a short last strip of LZW, and its level does not join its strips: the whole tile or strip |
 | the strips | source ranges `(0, o, n)` | optional | for a chunk of a level that joins its strips ([the convention §4.5](#45-strips)): its strips in order, one range each, a range that starts where the one before it ends being merged into it, so that contiguous strips are one range |
-| the zero rows | `Z`, source range `(i, 0, z)` | optional | for an uncompressed short last chunk that lacks `z > 0` bytes of its size ([the convention §4.5](#45-strips)), after its strips: the first `z` bytes of the output's zero data source `i` ([§1.2](../zarrify.md#12-input)) |
+| the zero rows | `Z`, source range `(i, 0, z)` | optional | for an uncompressed short last chunk that lacks `z > 0` bytes of its size ([the convention §4.5](#45-strips)), after its strips: the first `z` bytes of the output's zero data source `i` ([§1.2](../../spec/zarrify.md#12-input)) |
 | the strip before the cut | source range `(0, o, p)` | optional | for an LZW short last strip: `p` the bytes before the cut's byte |
 | the tail | `T`, a literal range | optional | for an LZW short last strip: the literal tail of [the convention §4.5](#45-strips) |
 | the tile's SOI | source range `(0, o, 2)` | optional | when `P` is not empty: the tile's first 2 bytes |
@@ -907,7 +907,7 @@ have) share one data source.
 
 An image's planes may lie in several files: those its OME-XML's `TiffData` elements name
 ([§4.1](#41-planes)), and those of a Micro-Manager stack ([§7.5](#75-micro-manager-stacks)). The
-rules are those of [spec/zarrify.md §1.9](../zarrify.md#19-sources-beside-the-input), and this is the
+rules are those of [spec/zarrify.md §1.9](../../spec/zarrify.md#19-sources-beside-the-input), and this is the
 profile's sibling table:
 
 | what | it says |
@@ -916,7 +916,7 @@ profile's sibling table:
 | names | written: each `FileName`, with none of the optional steps (no percent-decoding, no `\`, no `..`, case kept). Derived: a Micro-Manager stack's later files, `<stem>_<n>.ome.tif` |
 | probes | the document's files, all in one batch, in the order the `TiffData` elements first name them, each required: `the file "<key>" does not exist`. A Micro-Manager stack's, one at a time, from `n` = 1, while its index maps hold fewer planes than its summary says, ending at the first absent |
 | identity | OME-XML: a `UUID`'s text and the `UUID` attribute of the `OME` element of the file it names, when both are there, MUST be equal. A sibling with no OME-XML records nothing to compare. Micro-Manager: every file's summary MUST have the first's `UUID`. Else: `the file "<key>" is not part of this image` |
-| order | first use ([zarrify §1.2](../zarrify.md#12-input): the references in the order of their keys) |
+| order | first use ([zarrify §1.2](../../spec/zarrify.md#12-input): the references in the order of their keys) |
 | reads | each file as [§7.1](#71-reading) reads a TIFF, its main chain and the tags of its IFDs |
 
 A `UUID` with a `FileName` names the file by that name, which is a written name: one that is not a
@@ -991,8 +991,8 @@ The summary's `PixelSize_um` and `z-step_um`, when they are numbers other than 0
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in TIFF's own terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[tiff/description.json](tiff/description.json). It holds none of an output's decisions: which IFDs
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[tiff/description.json](../../spec/zarrify/tiff/description.json). It holds none of an output's decisions: which IFDs
 are the levels and planes ([§4.1](#41-planes), [§4.2](#42-pyramid-levels)), the axes, sizes, data
 type and codecs ([§4.3](#43-data-types-and-codecs), [§4.4](#44-arrays)), how strips are joined,
 padded and sharded ([§4.5](#45-strips)), the scales and position ([§4.4](#44-arrays)), the `omero`
@@ -1000,8 +1000,8 @@ and the root's source metadata ([§5](#5-source-metadata)) are the projection's.
 **plan** of the file, made from the description alone by the function the convention's projection
 calls; a layout that wants another image makes its own from the description. A QPTIFF's description
 is a TIFF's, with each IFD's QPI description and without the structures of the first IFD's
-ImageDescription (spec/zarrify/qptiff.md [§7.1](qptiff.md#71-the-description)); an NDPI's is its own
-(spec/zarrify/ndpi.md [§7.1](ndpi.md#71-the-description)). Of an image across files
+ImageDescription (formats/qptiff/spec.md [§7.1](../qptiff/spec.md#71-the-description)); an NDPI's is its own
+(formats/ndpi/spec.md [§7.1](../ndpi/spec.md#71-the-description)). Of an image across files
 ([§7.4](#74-several-files)), it is the named file's, with `named_key`, the named file's key, and
 `files`, each other file's `key` and `description`, every element of each the store IR's.
 
@@ -1071,7 +1071,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's TIFF profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, `refkv_source` of an input read as a store, when it has source metadata
@@ -1113,11 +1113,11 @@ header or metadata holds for that node, translated by [§12](#12-source-metadata
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the file for a file input, and of the named file for a file read as a store ([§7.4](#74-several-files)) |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no file read as a store ([§13](#13-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and for no file read as a store ([§13](#13-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1150,8 +1150,8 @@ collide with nor masquerade as the target formats' metadata.
 
 Every array's `zarr.json` is the JSON object below, but that a level whose short last strip cannot
 be padded has the zarr-extensions `rectilinear` chunk grid ([§4.5](#45-strips)), and that a level
-that shards its strips is a [`ShardedArray`](../zarrify.md#type-shardedarray) of it
-([§4.5](#45-strips), [zarrify §2.1](../zarrify.md#21-virtual-shards)): its chunk shape is the
+that shards its strips is a [`ShardedArray`](../../spec/zarrify.md#type-shardedarray) of it
+([§4.5](#45-strips), [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards)): its chunk shape is the
 shard's, and its `codecs` are `[{"name": "sharding_indexed", ...}]`, whose inner chunks have the
 chunk shape and the codecs below. The object:
 
@@ -1424,7 +1424,7 @@ becomes the translation `x = cx − W0 × sx / 2`, `y = cy − H0 × sy / 2` (pr
 - **Names.** A field's member is named as TIFF's own specification names the field, and members
   appear in the order the section lists them. A field the source does not have is absent (not
   `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -1448,7 +1448,7 @@ becomes the translation `x = cx − W0 × sx / 2`, `y = cy − H0 × sy / 2` (pr
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -1464,7 +1464,7 @@ text that is not a number. An integer of the source's binary fields is within it
 These rules apply to values the convention translates from the source's bytes. Members copied from
 a JSON document of the source (a Micro-Manager stack's summary, `micromanager`,
 [§7.5](#75-micro-manager-stacks)) are copied as JSON values, not translated: their numbers are read
-as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents) says. A number written as an integer (no
+as [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents) says. A number written as an integer (no
 fraction or exponent) is copied exactly, every digit, even beyond 2^53 − 1, and written back so; any
 other number is its binary64 value. Where the convention uses a number in the layout, it uses the
 binary64 value.
@@ -1474,13 +1474,13 @@ binary64 value.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by TIFF's own
-specification. Which entries hold them depends on the input ([spec/zarrify.md §1.2](../zarrify.md#12-input),
-[§1.8](../zarrify.md#18-files-read-as-stores)):
+specification. Which entries hold them depends on the input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input),
+[§1.8](../../spec/zarrify.md#18-files-read-as-stores)):
 
 - **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the
   whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`, `Z`.
   There is no such entry when `Z` is 0.
-- **A file read as a store** ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores),
+- **A file read as a store** ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores),
   [§7.4](#74-several-files)), whose objects are then the files it found, the named one and those
   the profile probed for, read or not. Every object whose size `s` is not 0, and that no other entry
   of the hierarchy references whole (by a range of that object from 0, of `s` bytes), is the entry
@@ -1509,14 +1509,14 @@ removed, and every other key is the object's. No Zarr v3 or Zarr v2 reader then 
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size, and its strong ETag when
-every response gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)); a file read as a
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size, and its strong ETag when
+every response gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)); a file read as a
 store's objects with their sizes alone ([spec/zarrify.md
-§1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
+§1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any range of a pinned source, a
 chunk's or this entry's, fails rather than return the bytes of a source whose pin no longer holds;
 but a size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

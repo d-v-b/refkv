@@ -1,6 +1,6 @@
-"""The description of every TIFF, QPTIFF and NDPI fixture (spec/zarrify/tiff.md §7.6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>, spec/zarrify/ndpi.md
-§7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#71-the-description>), compared with
+"""The description of every TIFF, QPTIFF and NDPI fixture (formats/tiff/spec.md §7.6
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>, formats/ndpi/spec.md
+§7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>), compared with
 tifffile and imagecodecs, the reference readers: the header; the main chain and each IFD's SubIFDs by
 their offsets; every tag of the profile's table each IFD has, its field type, count and the values the
 profile reads; the OME-XML, ImageJ, Micro-Manager, Aperio and QPI structures as tifffile (or, for QPI,
@@ -37,8 +37,8 @@ FILES = sorted(
     p for d in ("tiff", "qptiff", "ndpi") for p in paths.of(d).fixtures.iterdir()
     if p.is_file() and "reject" not in p.name and p.name not in REJECTED
 )
-# the tags of TIFF's and QPTIFF's tables (spec/zarrify/tiff.md §2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>), but SubIFDs, whose IFDs
+# the tags of TIFF's and QPTIFF's tables (formats/tiff/spec.md §2
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>), but SubIFDs, whose IFDs
 # `subifds` holds
 TABLE = {256, 257, 258, 259, 262, 266, 270, 273, 277, 278, 279, 282, 283, 284, 296, 317, 322, 323, 324, 325, 339,
          347, 530}
@@ -47,13 +47,13 @@ QPTIFF_TABLE = TABLE | {286, 287}
 SCALARS = {256, 257, 259, 262, 266, 277, 278, 282, 283, 284, 286, 287, 296, 317, 322, 323}
 NDPI_SCALARS = {256, 257, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 65420, 65421, 65422, 65423}
 RATIONALS = {282, 283, 286, 287}
-# NDPI's high tables, OffsetHighBytes, ByteCountHighBytes and McuStartsHighBytes (spec/zarrify/ndpi.md §7
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>)
+# NDPI's high tables, OffsetHighBytes, ByteCountHighBytes and McuStartsHighBytes (formats/ndpi/spec.md §7
+# <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
 HIGH_TABLES = {65324, 65325, 65432}
 SCHEMAS = {p: json.loads(paths.of(d).description.read_text())
            for p, d in (("tiff", "tiff"), ("qptiff", "tiff"), ("ndpi", "ndpi"))}
-# members a description never has: the output's decisions (spec/zarrify/tiff.md §7.6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>)
+# members a description never has: the output's decisions (formats/tiff/spec.md §7.6
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>)
 DECISIONS = {"axes", "levels", "planes", "scales", "translation", "units", "sizes", "data_type", "codecs", "omero",
              "join", "shard", "pad", "rectilinear", "plane_c", "own"}
 
@@ -176,8 +176,8 @@ def check_ome(d: dict, tif: tifffile.TiffFile, said: list[str], seen: Counter) -
     text = tif.pages.first.description if tif.pages.first.tags.get(270) else ""
     o = d["ome"]
     if o is None:
-        # OME-XML is read only from an ImageDescription that is UTF-8 (spec/zarrify/tiff.md §3
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#3-ome-xml>)
+        # OME-XML is read only from an ImageDescription that is UTF-8 (formats/tiff/spec.md §3
+        # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#3-ome-xml>)
         t = tif.pages.first.tags.get(270)
         utf8 = t is not None and _utf8(tif.filehandle.path, t)
         if tif.is_ome and "<OME" in text and utf8:

@@ -1,4 +1,4 @@
-//! The ND2 parser (src/formats/nd2/mod.rs; spec/zarrify/nd2.md): one test per rejected fixture.
+//! The ND2 parser (src/formats/nd2/mod.rs; formats/nd2/spec.md): one test per rejected fixture.
 
 mod common;
 

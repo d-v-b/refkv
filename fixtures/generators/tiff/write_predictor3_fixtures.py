@@ -1,5 +1,5 @@
-"""Writes the TIFF fixtures of Predictor 3, the floating-point predictor, in fixtures/tiff/ (spec/zarrify/tiff.md
-§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>), apart from
+"""Writes the TIFF fixtures of Predictor 3, the floating-point predictor, in fixtures/tiff/ (formats/tiff/spec.md
+§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>), apart from
 write_fixtures.py, so that its random numbers, and the pixels of its fixtures, do not depend on these.
 
 Usage: uv run python fixtures/generators/tiff/write_predictor3_fixtures.py

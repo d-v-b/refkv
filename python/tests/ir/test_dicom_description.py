@@ -1,5 +1,5 @@
-"""The description of every DICOM fixture (spec/zarrify/dicom.md §7.8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>), compared with
+"""The description of every DICOM fixture (formats/dicom/spec.md §7.8
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>), compared with
 pydicom, the reference reader: the transfer syntax and its encoding; each attribute the profile
 reads of the image, as pydicom reads it (a Pixel Spacing or Spacing Between Slices from the Shared
 Functional Groups' Pixel Measures first, a decimal string that is no finite number as null); a
@@ -28,8 +28,8 @@ from refkv.build import read
 
 FILES = sorted(p for p in paths.of("dicom").fixtures.glob("*.dcm") if "reject" not in p.name)
 SCHEMA = json.loads(paths.of("dicom").description.read_text())
-# members a description never has: the output's decisions (spec/zarrify/dicom.md §7.8
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>)
+# members a description never has: the output's decisions (formats/dicom/spec.md §7.8
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>)
 DECISIONS = {"axes", "shape", "chunk_shape", "data_type", "scale", "units", "window", "whole_slide", "across",
              "frame_axis", "adobe", "root", "declared_by", "nested", "layout"}
 # the attributes the description reads as integers (the first value of a US or UL), by keyword
@@ -164,8 +164,8 @@ def test_the_dicom_json_is_pydicoms_reading(path: Path):
     among the `duplicates`: all but a group length, which the model leaves out where it is the
     group's; an Extended Offset Table's, which the pixel data's structure holds; the Data Set
     Trailing Padding, which it does not keep; and of a file with trailing bytes, those past Pixel
-    Data, which pydicom may read further (spec/zarrify/dicom.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>)."""
+    Data, which pydicom may read further (formats/dicom/spec.md §5.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>)."""
     ds = pydicom.dcmread(path)
     with read(path) as parsed:
         d: Any = parsed.description

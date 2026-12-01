@@ -144,14 +144,14 @@ REFERENCE_REVISIONS = {e["name"]: e["reference"] for e in REGISTRY if e["referen
 # (they named arrays of the reference's vzip_source, or held raw bytes).
 UNWRITTEN = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
 # The members of the root image's `ome` the shipped code writes and the frozen reference does
-# not, by profile: TIFF's and NDPI's `omero`, added after the freeze (spec/zarrify/tiff.md §4.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>, spec/zarrify/ndpi.md §4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>).
+# not, by profile: TIFF's and NDPI's `omero`, added after the freeze (formats/tiff/spec.md §4.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>, formats/ndpi/spec.md §4
+# <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>).
 ADDED = {"tiff": ("omero",), "ndpi": ("omero",)}
 # The store profiles whose mutants all compare py with web alone: a mutated `.zarray` below the root
 # leaves its array out since the freeze, where the frozen reference rejects the store
-# (spec/zarrify/zarr2.md §3.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>).
+# (formats/zarr2/spec.md §3.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>).
 REVISED_MUTANTS = ("zarr2", "ome-zarr")
 
 
@@ -160,8 +160,8 @@ def unmutated(name: str) -> str:
     `a.ome.tif`; the store `s.m3`: `s`); any other name as it is."""
     return re.sub(r"\.m\d+(?=(\.[^.]+)?$)", "", name)
 # The profiles whose edge chunks' zero padding is a range of the output's zero data source since
-# the freeze, where the frozen reference pads with a literal range (spec/zarrify/nifti.md §7.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>): compared with it,
+# the freeze, where the frozen reference pads with a literal range (formats/nifti/spec.md §7.2
+# <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>): compared with it,
 # the shipped code's padding reads as literal ranges (`literal_padding`).
 ZERO_PADDED = ("nifti",)
 
@@ -482,8 +482,8 @@ def with_exact_integers(ref: Mapping[str, Any], ours: Mapping[str, Any]) -> dict
     as its text, outside its format's range, as that text (exact_integers.py), for comparing the
     two."""
     entries = {}
-    # a SAFE node's source metadata, its element values (spec/zarrify/safe.md §6.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#61-values>), is numeric and ranged
+    # a SAFE node's source metadata, its element values (formats/safe/spec.md §6.1
+    # <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#61-values>), is numeric and ranged
     safe = profile(ours) == "safe"
     for k, (kind, v) in ref["entries"].items():
         other = ours["entries"].get(k)
@@ -535,8 +535,8 @@ def _without_source_size(output: Mapping[str, Any]) -> Mapping[str, Any]:
     return {**output, "entries": {**output["entries"], "zarr.json": (root[0], {**root[1], "attributes": attrs})}}
 
 
-# The members of a DICOM root's source metadata that name bytes of the file (spec/zarrify/dicom.md
-# §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>): ranges of
+# The members of a DICOM root's source metadata that name bytes of the file (formats/dicom/spec.md
+# §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>): ranges of
 # `refkv_source/file` in the shipped code, `true` for the pixel data's unreferenced bytes and
 # fragments, and paths of arrays under `vzip_source` in the frozen reference.
 FILE_RANGES = ("pixel_extra", "pixel_unreferenced", "pixel_fragments", "trailing")

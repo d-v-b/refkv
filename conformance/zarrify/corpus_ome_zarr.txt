@@ -1,8 +1,8 @@
 # url|name[|py-only] of the public OME-Zarr 0.4 stores in the corpus (store URLs end in "/"), from the
 # IDR's OME-NGFF samples (https://idr.github.io/ome-ngff-samples/, CC BY 4.0) on EMBL-EBI's Embassy
 # S3, listed anonymously with path-style ListObjectsV2 (bucket "idr"). Each is migrated to OME-Zarr
-# 0.5 by the OME-Zarr profile (spec/zarrify/ome-zarr.md, §11
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#11-ome-zarr-profile>).
+# 0.5 by the OME-Zarr profile (formats/ome-zarr/spec.md, §11
+# <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#11-ome-zarr-profile>).
 #
 # Images (3-D to 5-D), an image with two label images, an HCS plate (72 wells, 1440 fields) and a
 # bioformats2raw plate with OME-XML.
@@ -13,8 +13,8 @@ https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0138A/TimEmbryos-120919/HybCycl
 https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0072B/9512.zarr/|idr0072_9512_plate|listing-sha256=9db881cb9167143e6392444d1604f5e25afcde31170f19e996553b5f1645bbd1
 https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0128E/9701.zarr/|idr0128_9701_bioformats2raw_plate|listing-sha256=501b7eae450e72ad7324d51e12193b60a05921142465ceb1478a20761cf41a0a
 # Images whose label images have one level more than the image (as omero-zarr writes them): the
-# extra level is dropped from the label's 0.5 multiscales (spec/zarrify/ome-zarr.md §4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation>, L7). Some have
+# extra level is dropped from the label's 0.5 multiscales (formats/ome-zarr/spec.md §4
+# <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation>, L7). Some have
 # translations.
 https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/|idr0062_6001240_labels|listing-sha256=d5fd8a6b8c866901470c5f9bf6dc1208df977bb86f1567d853bb716a940a18d1
 https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001247.zarr/|idr0062_6001247_labels|listing-sha256=5683859a2a2544898ab74f31e60f6aa35c67c2b46d90ca4db8d7f543c6e202f5

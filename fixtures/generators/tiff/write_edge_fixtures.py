@@ -1,6 +1,6 @@
 """Writes TIFFs to fixtures/tiff/ that exercise the edges of the TIFF
-profile (spec/zarrify/tiff.md §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#7-tiff-profile>) which tifffile
+profile (formats/tiff/spec.md §7
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#7-tiff-profile>) which tifffile
 does not write: odd OME-XML, duplicate tags, SubIFD mismatches, tiles outside the file, and so on.
 
 They are compared between implementations (conformance/zarrify/
@@ -373,8 +373,8 @@ def main() -> None:
     values = [empties] * 100 + [empties + 2 * i for i in range(1, 9999)] + [valid[0], empties + 2 * 9999, valid[1]]
     t.chain([image(t, extra=[(50001, 13, values)])])
     t.write("edge_pointer_tries.tif")
-    # omero (spec/zarrify/tiff.md §4.4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>): the Pixels'
+    # omero (formats/tiff/spec.md §4.4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>): the Pixels'
     # Channels name and color the channels in order (one commented out); an empty or over-long
     # name gives C<c>, a Color outside a signed 32-bit integer white, and the channel without a
     # Channel C4 and white.
@@ -384,8 +384,8 @@ def main() -> None:
         '<Channel ID="Channel:0:1" Name="" Color=" +16711935 "><LightPath/></Channel>'
         '<Channel ID="Channel:0:2" Name="&lt;GFP&gt;" Color="-16776961"/>'
         f'<Channel ID="Channel:0:3" Name="{"x" * 257}" Color="4294967295"/>'), 5)
-    # Uncompressed strips, four of 2 rows (spec/zarrify/tiff.md §4.5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): apart and out of
+    # Uncompressed strips, four of 2 rows (formats/tiff/spec.md §4.5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): apart and out of
     # order, joined as a Concat of three ranges; and one absent, so that the level is not joined.
     def in_strips(name: str, offsets: list[int], counts: list[int]) -> None:
         t.chain([t.ifd([(256, SHORT, [8]), (257, SHORT, [8]), (258, SHORT, [8]), (259, SHORT, [1]), (262, SHORT, [1]),

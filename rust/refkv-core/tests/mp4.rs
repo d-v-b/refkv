@@ -1,4 +1,4 @@
-//! The MP4 parser (src/formats/mp4/mod.rs; spec/zarrify/mp4.md): one test per rejected fixture.
+//! The MP4 parser (src/formats/mp4/mod.rs; formats/mp4/spec.md): one test per rejected fixture.
 
 mod common;
 

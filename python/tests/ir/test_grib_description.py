@@ -1,5 +1,5 @@
-"""The description of every accepted GRIB fixture (spec/zarrify/grib.md §8.7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>), compared with
+"""The description of every accepted GRIB fixture (formats/grib/spec.md §8.7
+<https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#87-the-description>), compared with
 ecCodes, the reference reader: each message's offset and length, and each field, in order, with
 ecCodes' support for messages of several fields on: its discipline, centre and reference time; its
 product template, parameter category and number, surfaces' types and ensemble member; its packing
@@ -25,11 +25,11 @@ except (ImportError, RuntimeError):  # no ecCodes library for this platform
 
 FILES = sorted(p for p in paths.of("grib").fixtures.glob("*.grib2") if "reject" not in p.name)
 SCHEMA = json.loads(paths.of("grib").description.read_text())
-# members a description never has: the output's decisions (spec/zarrify/grib.md §8.7
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>)
+# members a description never has: the output's decisions (formats/grib/spec.md §8.7
+# <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#87-the-description>)
 DECISIONS = {"reason", "own", "unpresented", "variables", "name", "data_type", "codecs", "counts"}
-# the product templates with an ensemble member's number (spec/zarrify/grib.md §2.3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#23-dimensions>)
+# the product templates with an ensemble member's number (formats/grib/spec.md §2.3
+# <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#23-dimensions>)
 MEMBERS = (1, 11)
 
 

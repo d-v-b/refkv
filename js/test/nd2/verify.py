@@ -37,8 +37,8 @@ from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_prob
 
 
 def lv_norm(v):
-    """The nd2 package's decoding of an LV value, as spec/zarrify/nd2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#5-source-metadata> writes it."""
+    """The nd2 package's decoding of an LV value, as formats/nd2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#5-source-metadata> writes it."""
     if isinstance(v, dict):
         if v and all(re.fullmatch(r"i[0-9]{10}", k) for k in v):
             return [lv_norm(x) for x in v.values()]
@@ -54,8 +54,8 @@ def lv_norm(v):
 
 
 def ours_norm(v):
-    """Our JSON (spec/zarrify/nd2.md §5.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>) as the nd2
+    """Our JSON (formats/nd2/spec.md §5.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>) as the nd2
     package reads it: pairs
     as an object (first position, last value), or as a list when their names are empty;
     a float tag as lv_norm writes the value (-0 as -0.0). An integer is one already, exact."""
@@ -93,8 +93,8 @@ def modern_reader(f: nd2lib.ND2File) -> ModernReader:
 
 
 def decoded_chunk_problems(path: Path, root, out: Path) -> list[str]:
-    """The root's decoded chunks (spec/zarrify/nd2.md §5.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>)
+    """The root's decoded chunks (formats/nd2/spec.md §5.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)
     against the nd2 package's decoder, and the whole file referenced under refkv_source, byte
     for byte (the frames' pixels are checked against the expected arrays)."""
     problems = source_problems(out, path)

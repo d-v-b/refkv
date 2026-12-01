@@ -1,7 +1,7 @@
 # Implementation plan: the CZI profile
 
-This plan implements [README.md](../../spec/zarrify/czi.md) (the convention) and
-[spec/zarrify/czi.md](../../spec/zarrify/czi.md#part-2-the-profile) (the profile) in both
+This plan implements [README.md](../../formats/czi/spec.md) (the convention) and
+[formats/czi/spec.md](../../formats/czi/spec.md#part-2-the-profile) (the profile) in both
 implementations, with fixtures, a verifier and a public corpus. It is a
 design note, not normative.
 
@@ -288,7 +288,7 @@ clipped levels; the Bgr24 Axioscan test files give tiles almost everywhere.
    virtualized recursively.
 8. **Unsupported compressions** (chunked, camera and system raw) reject the
    file, as in the other profiles. LZW and lossless JPEG were among them until
-   2026-11-04 ([§3.1](../../spec/zarrify/czi.md#31-pixel-types-and-codecs)).
+   2026-11-04 ([§3.1](../../formats/czi/spec.md#31-pixel-types-and-codecs)).
 9. **The directory** stays copied typed columns.
 10. **Time scale:** none is derived from TimeStamps when
     `Interval/Increment` is absent.

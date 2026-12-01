@@ -1,4 +1,4 @@
-"""The MP4 convention's source metadata (spec/zarrify/mp4.md), for
+"""The MP4 convention's source metadata (formats/mp4/spec.md), for
 spec/generate_schemas.py."""
 
 # 64-bit integers, exact whatever their magnitude (spec/conventions.md §6
@@ -28,7 +28,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "The root's: the file's brands, the movie's timescale and duration, and every track, with where "
-                       "it is or why it is not zarrified (spec/zarrify/mp4.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#51-the-root>)",
+                       "it is or why it is not zarrified (formats/mp4/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#51-the-root>)",
         "properties": {
             "brand": {"type": "object", "properties": {"major": {"type": "string"}, "minor": {"type": "integer"},
                                                        "compatible": {"type": "array", "items": {"type": "string"}}},
@@ -48,7 +48,7 @@ SCHEMA = {"anyOf": [
     },
     {
         "type": "object",
-        "description": "A video track's group (spec/zarrify/mp4.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#52-the-tracks>)",
+        "description": "A video track's group (formats/mp4/spec.md §5.2 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#52-the-tracks>)",
         "properties": {
             **_MP4_TRACK_COMMON,
             "format": {"enum": ["h264", "hevc", "av1", "vp9"]},
@@ -71,7 +71,7 @@ SCHEMA = {"anyOf": [
     },
     {
         "type": "object",
-        "description": "A Motion JPEG track's group (spec/zarrify/mp4.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#52-the-tracks>)",
+        "description": "A Motion JPEG track's group (formats/mp4/spec.md §5.2 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#52-the-tracks>)",
         "properties": {
             **_MP4_TRACK_COMMON,
             "format": {"const": "mjpeg"},
@@ -83,7 +83,7 @@ SCHEMA = {"anyOf": [
     },
     {
         "type": "object",
-        "description": "An audio track's group (spec/zarrify/mp4.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#52-the-tracks>)",
+        "description": "An audio track's group (formats/mp4/spec.md §5.2 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#52-the-tracks>)",
         "properties": {
             **_MP4_TRACK_COMMON,
             "format": {"enum": ["aac", "mp3", "pcm"]},

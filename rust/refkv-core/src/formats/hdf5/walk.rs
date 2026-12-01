@@ -1,6 +1,6 @@
 //! The walk of an HDF5 file and its IR mirror, shared by the profiles that read HDF5 (IMS,
-//! spec/zarrify/ims.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>,
-//! and HDF5, spec/zarrify/hdf5.md): `visit` reads an object as far as the reader can, never
+//! formats/ims/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>,
+//! and HDF5, formats/hdf5/spec.md): `visit` reads an object as far as the reader can, never
 //! rejecting, and `Emit` describes what the walk read as the IR's elements.
 
 use super::{self as hdf5, address, le, Acc, Fail, Header, Links, R, H5};

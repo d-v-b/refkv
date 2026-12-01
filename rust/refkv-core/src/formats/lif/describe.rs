@@ -1,5 +1,5 @@
-//! The description of a LIF, LOF or LIFEXT file (spec/zarrify/lif.md §9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#9-the-description>): what the
+//! The description of a LIF, LOF or LIFEXT file (formats/lif/spec.md §9
+//! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#9-the-description>): what the
 //! parser found of the file's known structures, in Leica's own terms, beside the IR. It holds the
 //! header block, the XML's root, a LOF's version fields and XML block, every memory block the walk
 //! found, the tail, and each image element of the XML with its attributes, its `Memory`, its

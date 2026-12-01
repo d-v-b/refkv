@@ -3,12 +3,12 @@
 zarr-python does not provide. It is bit packing, not TIFF's PackBits, a run-length code
 (`imagecodecs_packbits`). Element `i` is the bits `[i k, (i + 1) k)` of the data, least
 significant bit first, as a safetensors file holds its `F4`, `F6_E2M3` and `F6_E3M2` tensors
-(spec/zarrify/safetensors.md §3.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#32-packed-data-types>),
-a DICOM file its 1-bit images (spec/zarrify/dicom.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>) and an MRC file its
-4-bit ones (spec/zarrify/mrc.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>).
+(formats/safetensors/spec.md §3.2
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#32-packed-data-types>),
+a DICOM file its 1-bit images (formats/dicom/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>) and an MRC file its
+4-bit ones (formats/mrc/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>).
 
 This implements the data types zarrified archives name, `bool` (1 bit), `uint8` (8),
 `float4_e2m1fn` (4), `float6_e2m3fn` and `float6_e3m2fn` (6), with every `padding_encoding`, and

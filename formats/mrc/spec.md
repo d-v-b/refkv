@@ -7,19 +7,19 @@ How refkv produces this layout as a reference store, and which files it
 accepts, is the MRC profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `2aacd010-2ed1-4748-bc3c-5dd5e840bbce` ·
-Schema: [schema.json](mrc/schema.json)
+Schema: [schema.json](../../spec/zarrify/mrc/schema.json)
 
-Changes: [changes/mrc/](changes/mrc/), one file per change.
+Changes: [changes/mrc/](../../spec/zarrify/changes/mrc/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -46,7 +46,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 | `zarr.json#/attributes/refkv_zarrified/mrc` | attribute | [`MrcRoot`](#type-mrcroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`MrcArray`](#type-mrcarray) | the values ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`MrcChunk`](#type-mrcchunk) or [`MrcGzipChunk`](#type-mrcgzipchunk) | every chunk of the array ([§8.2](#82-chunks)), or the one chunk of a gzipped file ([§8.4](#84-gzipped-files)) |
-| `dataset/**` | subtree | [the dataset's entries](mrc-dataset.md#layout) | the dataset layout ([§1](#1-declaration), [mrc-dataset.md](mrc-dataset.md)), unless a zarrifier leaves it out |
+| `dataset/**` | subtree | [the dataset's entries](../mrc-dataset/spec.md#layout) | the dataset layout ([§1](#1-declaration), [mrc-dataset.md](../mrc-dataset/spec.md)), unless a zarrifier leaves it out |
 | `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
@@ -75,22 +75,22 @@ metadata of [§5.1](#51-the-root) as the member `"mrc"`. Its CMO is:
 |---|---|---|---|
 | `uuid` | string | required | `"2aacd010-2ed1-4748-bc3c-5dd5e840bbce"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-v<N>/spec/zarrify/mrc/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mrc-v<N>/spec/zarrify/mrc.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mrc-v<N>/formats/mrc/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a MRC source zarrified by refkv, and the source's metadata"` |
 
 There are no other members. The convention's version is in the URLs, and changes as
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
 
 The array has no attributes.
 
 The hierarchy also holds the file as a **dataset**: the group `dataset`,
 which declares the MRC dataset convention
-([mrc-dataset.md](mrc-dataset.md), [§16](#16-dataset-layouts))
+([mrc-dataset.md](../mrc-dataset/spec.md), [§16](#16-dataset-layouts))
 and which xarray opens with named dimensions and coordinates in angstroms.
 The root's property names it: `"layouts": {"dataset": "dataset"}`, after
 `source`. A zarrifier told to write the image layout alone
-([spec/zarrify.md §1.7](../zarrify.md#17-named-inputs-and-layouts)) writes no group `dataset`, and
+([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)) writes no group `dataset`, and
 the root's property has no `layouts`.
 
 ## 2. The header
@@ -253,7 +253,7 @@ floor(2^20 / 65536)) = 2` chunks of 10 sections each, the chunk shape
 cut along its rows into 2 chunks of 550 rows, `[550, 1000]`.
 
 **Chunks of mode 101.** The values are cut with elements of one byte, the same limit, as the
-safetensors profile cuts a packed tensor ([safetensors.md §8.3](safetensors.md#83-chunks)): when
+safetensors profile cuts a packed tensor ([safetensors.md §8.3](../safetensors/spec.md#83-chunks)): when
 `nx` is even and each chunk's first value is the first of a byte, each chunk of values `[s, s + m)`
 is the bytes `[v + s / 2, v + (s + m) / 2)`, padded with zero bytes to the whole chunk's. Otherwise,
 as for an odd `nx`, whose rows are not one run of bits, there is one chunk per row, its chunk shape
@@ -514,14 +514,14 @@ reader that needs them must read them there.
 
 # Part 2. The profile
 
-The MRC profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-mrc-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The MRC profile of [spec/zarrify.md](../../spec/zarrify.md) is [§8](#8-mrc-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 8. MRC profile
 
 ### 8.1 Header
 
-The input is an MRC2014 file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+The input is an MRC2014 file, which its **signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/mrc/profile.json](../../formats/mrc/profile.json))
 chose: bytes 208–210 of `H` are `4D 41 50` (`MAP`). Its header is the first 1024 bytes of the
 file ([the convention §2](#2-the-header)); a file shorter than 1024 bytes
@@ -547,7 +547,7 @@ order:
 Every check applies whatever the other fields hold. No other field is
 checked: the values the layout uses ([the convention §4](#4-the-image)) only change the
 output as the convention says, and never reject the input. A file whose `map` field is not `MAP`,
-and a file shorter than 212 bytes, are rejected by [§1.2](../zarrify.md#12-input). A gzipped map
+and a file shorter than 212 bytes, are rejected by [§1.2](../../spec/zarrify.md#12-input). A gzipped map
 is read as [§8.4](#84-gzipped-files) says.
 
 **The extended header** is never read: the data starts at `1024 + nsymbt` whatever it holds.
@@ -566,7 +566,7 @@ references a chunk of contiguous values (with the chunk limit 2^20 bytes):
 one range of source 0, the chunk's bytes in the file, followed for an edge
 chunk by its zero padding. Where [§14](#14-source-values-as-arrays) makes that padding a literal
 range, it is instead the range `(1, 0, p)` of the output's **zero data
-source** ([§1.2](../zarrify.md#12-input)), `p` the padding's bytes: the
+source** ([§1.2](../../spec/zarrify.md#12-input)), `p` the padding's bytes: the
 source holds as many zero bytes as the most padding any reference of the
 output holds. Where [§14](#14-source-values-as-arrays) copies the chunk (when its reference, with
 the padding as a literal range, would not fit in a payload), the chunk is
@@ -588,7 +588,7 @@ and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis)
 Where [§14](#14-source-values-as-arrays) copies the chunk, it is
 instead `bytes`: the `l` bytes and the `p` zero bytes.
 
-The dataset layout ([mrc-dataset.md](mrc-dataset.md)) is written from the same
+The dataset layout ([mrc-dataset.md](../mrc-dataset/spec.md)) is written from the same
 read: its data variable's chunks are these chunks again, entry for entry,
 and its coordinates are deflated index chunks, bytes entries. The archive has no other entries than the
 root's and the array's `zarr.json`, the array's chunks, the dataset's
@@ -620,7 +620,7 @@ summary, with these members:
 ### 8.4 Gzipped files
 
 A file gzipped whole is one gzip member (RFC 1952) that holds an MRC file, as the EMDB distributes
-its maps (`.map.gz`). This profile reads it ([spec/zarrify.md §1.2](../zarrify.md#12-input),
+its maps (`.map.gz`). This profile reads it ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input),
 **Choosing the profile**: the signature of [§8.1](#81-header) holds of what the file's first bytes
 inflate to). **`S`** is the stream, those bytes the member holds. Every check of [§8.1](#81-header)
 is made of `S` as of a file, but that nothing bounds `1024 + nsymbt + B` but the trailer's check
@@ -677,8 +677,8 @@ volume should decompress the file once and zarrify that, which gives chunks of a
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file: what it found of the file's known structures,
 in MRC's own terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[mrc/description.json](mrc/description.json). It holds none of an output's decisions: the data type
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[mrc/description.json](../../spec/zarrify/mrc/description.json). It holds none of an output's decisions: the data type
 of a mode ([§3](#3-data-types)), the kind of file, its axes and their order, the voxel size and the
 position ([§4](#4-the-image)), the chunks ([§8.2](#82-chunks)) and the root's source metadata
 ([§5](#5-source-metadata)) are the projection's.
@@ -694,7 +694,7 @@ It is a JSON object with these members:
 | `elements` | the ids of its IR elements ([design/source-models/mrc.md](../../design/source-models/mrc.md)) by name: `data`, and of a file that is not gzipped, `header` and, when `nsymbt > 0`, `extended` |
 
 The array's stored description is keyed by `header`, or of a gzipped file by `data`, the stream
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). The projection reads the header
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). The projection reads the header
 from the IR's `header` value, or a gzipped file's from `gzip.head`, and makes every decision of
 [§3](#3-data-types), [§4](#4-the-image), [§5](#5-source-metadata) and [§8.2](#82-chunks) from it.
 
@@ -710,7 +710,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata: in this
 convention, none does, since the array has no attributes ([§1](#1-declaration)). (The group
@@ -748,11 +748,11 @@ content [§5](#5-source-metadata) specifies: what the file's header holds, trans
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | required | `Z`, the file's size in bytes (of a gzipped file, the gzip file's), after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§15](#15-the-sources-bytes)) |
+| `size` | integer | required | `Z`, the file's size in bytes (of a gzipped file, the gzip file's), after `url` ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§15](#15-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -816,7 +816,7 @@ reads as the fill value).
 | `fill_value` | number, array of number or object | required | `0`, or the zero of a complex data type ([§4.1](#41-the-array)) |
 | `codecs` | array of object | required | the codecs below, in their order |
 | `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
-| `attributes` | object | required | `{}` ([§1](#1-declaration)); the dataset layout's variables have the CF attributes of [mrc-dataset.md](mrc-dataset.md) instead |
+| `attributes` | object | required | `{}` ([§1](#1-declaration)); the dataset layout's variables have the CF attributes of [mrc-dataset.md](../mrc-dataset/spec.md) instead |
 
 [`MrcArray`](#type-mrcarray) names the array's type after this one, by the members it gives; the
 members it does not name are as here.
@@ -844,7 +844,7 @@ name: zarr-python's own, the zarr-extensions registry's, or refkv's own, which a
 | `bytes` | zarr-python | zarr-python |  |
 | `gzip` | zarr-python | zarr-python |  |
 | `packbits` | zarr-extensions | refkv |  |
-| `refkv.skip` | refkv | refkv | [npy.md §4.4](npy.md#44-the-refkvskip-codec) |
+| `refkv.skip` | refkv | refkv | [npy.md §4.4](../npy/spec.md#44-the-refkvskip-codec) |
 
 refkv names a codec of its own only where none of the others decodes the chunks as the convention
 says (no codec of the others drops the header and extended header that a gzipped file's stream
@@ -964,7 +964,7 @@ says otherwise:
 - **Names.** A field's member is named as the MRC2014 standard names the field, and members appear
   in the order the section lists them. A field the source does not have is absent (not `null`). The
   order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -985,7 +985,7 @@ says otherwise:
   `{"latin1": "é"}`), so the bytes can always be recovered.
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)). An
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)). An
 integer of the source's binary fields is within its field's width.
 
 ## 14. Source values as arrays
@@ -1010,9 +1010,9 @@ and the grid has `ceil(n / c)` chunks along `a`. The chunk at `(i_0, …, i_{a�
 `m × s_a` bytes, `m = min(c, n − q × c)`, that start
 `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
 when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
-reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+reference fits in a payload ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and otherwise the
 chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
-data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is copied
+data source instead, as [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input) allows: the chunk is copied
 all the same when the reference, with the literal, would not fit.) An array of rank 0 is one chunk;
 an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
 
@@ -1024,7 +1024,7 @@ copies them where it must.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the MRC2014
-standard. An MRC source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)), gzipped whole
+standard. An MRC source is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), gzipped whole
 or not ([§8.4](#84-gzipped-files)): the entry `refkv_source/file` is a reference whose single range
 is `(0, 0, Z)`, the whole file, `Z` its size, and the root's [`Source`](#type-source) has the
 member `size`, `Z`. There is no such entry when `Z` is 0.
@@ -1038,11 +1038,11 @@ member `size`, `Z`. There is no such entry when `Z` is 0.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
@@ -1061,7 +1061,7 @@ are its data variables and coordinate variables, with dimensions named by `dimen
 coordinates that give each index a position. The two layouts reference the same bytes of the
 source; neither copies the other's chunks. The dataset is the MRC dataset convention's, a
 convention of its own, `mrc-dataset`, with its own UUID, schema and document
-([mrc-dataset.md](mrc-dataset.md)), which specifies the layout's variables and where each comes
+([mrc-dataset.md](../mrc-dataset/spec.md)), which specifies the layout's variables and where each comes
 from.
 
 **The node.** The dataset is the child group `dataset` of the root, unless a zarrifier writes the
@@ -1075,4 +1075,4 @@ which a copied-out group no longer has.
 
 **Variables.** The dataset's data variable has the shape, data type, chunk grid and codecs of the
 array `0`, and its chunks are the same references as that array's chunks, range for range (an edge
-chunk's copy is copied again) ([mrc-dataset.md §2](mrc-dataset.md#2-the-data-variable)).
+chunk's copy is copied again) ([mrc-dataset.md §2](../mrc-dataset/spec.md#2-the-data-variable)).

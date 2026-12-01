@@ -1,5 +1,5 @@
 """pyhdf, the HDF4 library's Python binding, as the oracle of the HDF4 profile
-(spec/zarrify/hdf4.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md>): the
+(formats/hdf4/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md>): the
 problems of a zarrified HDF4 file, every dataset the SD interface lists compared with what the
 hierarchy presents. python/tests/ir/test_hdf4.py runs it on the fixtures, and
 js/test/hdf4/verify.py on the browser code's archives of the fixtures or of a corpus.
@@ -9,8 +9,8 @@ records (`ndg`); one the hierarchy does not present must be listed, with its rea
 `unpresented` of a group, by its name, or, in a file the DFSD interface wrote, as one of the NDGs
 listed without a name. Each presented one must have pyhdf's shape, values, dimension names
 and attributes. pyhdf gives a `char8` attribute's whole buffer, its NULs too; the convention
-presents its text to the first NUL (spec/zarrify/hdf4.md §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>). The values are read
+presents its text to the first NUL (formats/hdf4/spec.md §7
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>). The values are read
 with the library's `SDreaddata` through pyhdf's binding of it, as `get` reads them, because `get`
 refuses a little-endian type and a dataset with no elements."""
 
@@ -156,8 +156,8 @@ def problems(path: Path, root: zarr.Group, unpresented: dict[str, str] | None = 
         want = values(s)
         names = [s.dim(k).info()[0] for k in range(rank)]
         if want.dtype.kind == "S":
-            # text: the strings of the last axis's length, that axis left out (spec/zarrify/hdf4.md
-            # §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#33-text>)
+            # text: the strings of the last axis's length, that axis left out (formats/hdf4/spec.md
+            # §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#33-text>)
             want = np.frombuffer(want.tobytes(), f"S{want.shape[-1]}").reshape(want.shape[:-1])
             if own(a).get("text_axis") != names[-1]:
                 out.append(f"{at}: text axis {own(a).get('text_axis')!r}, pyhdf {names[-1]!r}")
@@ -213,7 +213,7 @@ def vdata_refs(vs) -> list[int]:
 def table_problems(path: Path, tables: dict, listed: dict[str, list[str]],
                    unpresented: dict[str, str] | None) -> list[str]:
     """Every Vdata of a writer's class pyhdf lists against the table that presents it
-    (spec/zarrify/hdf4.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#4-tables>):
+    (formats/hdf4/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#4-tables>):
     its records, field by field, and its attributes."""
     out: list[str] = []
     hdf = HDF(str(path), HC.READ)

@@ -1,10 +1,10 @@
-"""The MRC convention's source metadata (spec/zarrify/mrc.md), for
+"""The MRC convention's source metadata (formats/mrc/spec.md), for
 spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [{
     "type": "object",
     "description": "The root's: the byte order, the kind of file, the data type, the header, and what the layout "
-                   "derives from it (spec/zarrify/mrc.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#5-source-metadata>)",
+                   "derives from it (formats/mrc/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata>)",
     "properties": {
         "byte_order": {"enum": ["little", "big"]},
         "kind": {"enum": ["image", "image_stack", "volume", "volume_stack"]},
@@ -46,7 +46,7 @@ SCHEMA = {"anyOf": [{
         "gzip": {
             "type": "object",
             "description": "A file gzipped whole: where the data starts in its stream "
-                           "(spec/zarrify/mrc.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>)",
+                           "(formats/mrc/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>)",
             "properties": {"skip": {"type": "integer", "minimum": 0}},
             "required": ["skip"],
             "additionalProperties": False,

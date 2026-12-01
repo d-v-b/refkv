@@ -17,8 +17,8 @@ refkv.zarr and zarr-python (with imagecodecs-zarr's imagecodecs_jpeg2k), and:
   <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>): a zip
   file whole, byte for byte; a directory's every object whole, byte for byte (its folder markers
   included), with its empty objects and empty directories listed under `refkv_source`; and, in
-  both forms, every band file's codestream must be rebuilt from its `siz` and its chunks (spec/zarrify/safe.md
-  §6.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#64-reconstruction>), byte for byte;
+  both forms, every band file's codestream must be rebuilt from its `siz` and its chunks (formats/safe/spec.md
+  §6.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#64-reconstruction>), byte for byte;
 - `safe_reject_*` products must be rejected by both.
 
 With `--remote <product URL> [<band path> ...]`, a public product (a `.SAFE/`
@@ -164,8 +164,8 @@ def check_bands(out: Path, docs: dict, read_band, only: list[str] | None = None)
 
 
 def band_codestreams(out: Path, docs: dict, bands_only: list[str] | None = None) -> dict[str, bytes]:
-    """Each band file's codestream, rebuilt from its array's chunks and `siz` (spec/zarrify/safe.md
-    §6.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#64-reconstruction>):
+    """Each band file's codestream, rebuilt from its array's chunks and `siz` (formats/safe/spec.md
+    §6.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#64-reconstruction>):
     `FF 4F`, the SIZ segment, a chunk's main header after its SIZ, each tile's tile-part with
     its `Isot` restored, and `FF D9`. A band file ends with its codestream."""
     vz = refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES)

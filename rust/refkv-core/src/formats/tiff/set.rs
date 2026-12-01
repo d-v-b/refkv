@@ -1,5 +1,5 @@
-//! A TIFF image across files (spec/zarrify/tiff.md §7.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>): the store run
+//! A TIFF image across files (formats/tiff/spec.md §7.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): the store run
 //! of the `tiff` format, which a file run starts over as when its file names siblings
 //! (spec/zarrify.md §1.9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>). Each
@@ -259,8 +259,8 @@ impl StoreParser for TiffSet {
         Ok((ir, description))
     }
 
-    /// The bytes the image's windows sample (spec/zarrify/tiff.md §7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>), each by
+    /// The bytes the image's windows sample (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), each by
     /// its (virtual offset, length).
     fn copied(&mut self) -> crate::project::Copied {
         std::mem::take(&mut self.sampled).into_iter().map(|(at, b)| ((at, b.len() as u64), b)).collect()

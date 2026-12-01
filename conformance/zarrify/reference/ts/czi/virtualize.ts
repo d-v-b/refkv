@@ -1,4 +1,4 @@
-// Virtualizing a Zeiss CZI file by the CZI profile (spec/zarrify/czi.md, spec/zarrify.md §13).
+// Virtualizing a Zeiss CZI file by the CZI profile (formats/czi/spec.md, spec/zarrify.md §13).
 
 import { REVISION } from "../revision.ts";
 import { batched, type ByteReader, declare, emitPlans, SOURCE_NODE, stringifyJson } from "../legacy.ts";
@@ -160,7 +160,7 @@ export async function virtualizeCzi(
     ? readXmlValues(await read(meta.offset + 288, meta.xml))
     : emptyValues();
 
-  // Placement (spec/zarrify/czi.md §3.2): each agreeing subblock's coded size, its
+  // Placement (formats/czi/spec.md §3.2): each agreeing subblock's coded size, its
   // codec header read ahead with the subblocks' headers.
   const starts = (i: number) => d.filePosition[i] + 32 + s.length[i] + s.metadata[i];
   const agreeing = [...s.agrees.keys()].filter((i) => s.agrees[i]);

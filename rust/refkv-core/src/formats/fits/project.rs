@@ -1,5 +1,5 @@
-//! The FITS projection (spec/zarrify/fits.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#2-hdus-and-nodes>) from a
+//! The FITS projection (formats/fits/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#2-hdus-and-nodes>) from a
 //! valid IR: the root group with the table of HDUs and the primary header's cards, and one
 //! node per HDU at the path of its index: an array for an image (its chunks cut from the
 //! `data` element), a group with the arrays `rows` (a struct over the rows, or their bytes) and
@@ -31,21 +31,21 @@ struct Node {
     /// in a compressed file, the array's bytes of what it decodes to: (offset, length)
     within: Option<(u64, u64)>,
     /// a table's rows as a struct (§4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>): its data type,
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#4-tables>): its data type,
     /// its fill value and whether a field has a byte order
     row: Option<J>,
 }
 
 const PROFILE: &str = "fits";
 /// The most bytes of a chunk of an image or of a table's rows (§3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#31-the-array>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>).
 const CHUNK_BYTES: u64 = 1 << 20;
 /// The most bytes of JSON a node's cards may take (§5.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>).
 const CARDS_BUDGET: usize = 65536;
 
 /// A card's value as JSON (§5.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>): an integer exactly, whatever its magnitude; a real as
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>): an integer exactly, whatever its magnitude; a real as
 /// its binary64 value; a complex as `[re, im]`; no value as null.
 fn value_json(v: &Value) -> J {
     match v {
@@ -96,7 +96,7 @@ fn string_or_number(cards: &[Card], keyword: &str) -> J {
 }
 
 /// The Zarr data type of the values of `bitpix` (§3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#31-the-array>), the profile's
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>), the profile's
 /// table of BITPIX.
 fn data_type(bitpix: &J) -> String {
     let table = rules::of(PROFILE).table("data_types");
@@ -104,7 +104,7 @@ fn data_type(bitpix: &J) -> String {
 }
 
 /// A binary table's rows as a struct, or why they stay bytes (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#41-rows-as-a-struct>), from its
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>), from its
 /// header's `TFORMn` and `TTYPEn`; an ASCII table's stay bytes (`ascii`). None for an HDU that is
 /// no table, or a tile-compressed image's table.
 fn row_of(h: &J, cards: &[Card]) -> Option<Result<J, &'static str>> {
@@ -135,7 +135,7 @@ fn cards_of(ir: &Ir, h: &J) -> crate::error::Res<Vec<Card>> {
 }
 
 /// An HDU node's source metadata (§5.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#52-an-hdus-node>): its index, its cards (null past the budget), an
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#52-an-hdus-node>): its index, its cards (null past the budget), an
 /// image's scaling members, a table's columns.
 fn own_json(h: &J, cards: &[Card], row: Option<&Result<J, &'static str>>) -> J {
     let mut own = Map::new();
@@ -184,7 +184,7 @@ fn own_json(h: &J, cards: &[Card], row: Option<&Result<J, &'static str>>) -> J {
 /// The arrays of HDU `h`, cut as conventions §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays> cuts
 /// contiguous values; in a compressed file, each one chunk, the file's `length` bytes (§2.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>).
 fn arrays(ir: &Ir, h: &J, row: Option<&J>, threshold: usize, stream: &J) -> crate::error::Res<Vec<Node>> {
     let mut out = cut_arrays(ir, h, row, threshold)?;
     if let Some(length) = stream["length"].as_u64() {
@@ -263,7 +263,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let stream = &description["stream"];
     let mut out = Out::new(url);
     // the root: the table of HDUs and the primary header's cards (§5.1
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#51-the-root>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#51-the-root>)
     let mut table = Vec::with_capacity(hdus.len());
     let mut kinds: Map<String, J> = Map::new();
     let (mut cards_total, mut tables) = (0u64, 0u64);
@@ -336,7 +336,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
         }
     }
     // the tile-compressed images (§3.3
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>):
+    // <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>):
     // the array's chunks are a literal prefix of the tiles' records, then the heap element's
     // ranges; the `refkv.fits_tiles` codec decodes them
     let heaps = if tiled.is_empty() { HashMap::new() } else { heap_chunks(ir) };
@@ -360,8 +360,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
 }
 
 /// An array's `zarr.json`, but for its declaration (§3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#31-the-array>, §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>): its values
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#31-the-array>, §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#4-tables>): its values
 /// big-endian, a table's rows as their struct where they are one, and in a compressed file the
 /// codecs that decode the file and skip to the array.
 fn node_doc(node: &Node, stream: &J) -> J {
@@ -384,7 +384,7 @@ fn node_doc(node: &Node, stream: &J) -> J {
 }
 
 /// A tile-compressed image (§3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>): its
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>): its
 /// path, its `zarr.json` but for its declaration, and its chunks, each its coordinates, the heap
 /// element that holds its tiles, and the literal prefix of their records the `refkv.fits_tiles`
 /// codec reads before them. A chunk that holds no tile has no element, and is the fill value.
@@ -425,7 +425,7 @@ fn tiled_array(ir: &Ir, h: &J, heaps: &HashMap<(u32, u64), u32>) -> crate::error
 }
 
 /// The cards of HDU `index` of a FITS file as the convention writes them in its source metadata
-/// (§5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>): each
+/// (§5.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>): each
 /// `[keyword, value, comment]`, whatever their JSON's size (the source metadata leaves them out
 /// past its budget).
 pub fn hdu_cards(ir: &Ir, description: &J, index: u64) -> crate::error::Res<J> {
@@ -530,7 +530,7 @@ pub fn hdu_arrays(ir: &Ir, description: &J, index: u64, heaps: &Heaps, chunking:
 }
 
 /// The root table's `compression` member of a tile-compressed image (§5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#51-the-root>): null for
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#51-the-root>): null for
 /// any other HDU.
 fn compression_json(c: &J) -> J {
     if c.is_null() {
@@ -541,7 +541,7 @@ fn compression_json(c: &J) -> J {
 }
 
 /// Every tile's record for the chunks' prefixes (§3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>),
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>),
 /// from the main table's rows: its
 /// stream's length and column, its quantization.
 fn tile_records(c: &J, table: &[u8]) -> crate::error::Res<Vec<TileRecord>> {
@@ -603,8 +603,8 @@ mod tests {
     }
 
     /// A table's `null` member is TNULLn as the card holds it: an ASCII table's string, a
-    /// binary table's integer, exact whatever its magnitude (spec/zarrify/fits.md §5.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#52-an-hdus-node>).
+    /// binary table's integer, exact whatever its magnitude (formats/fits/spec.md §5.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#52-an-hdus-node>).
     #[test]
     fn a_column_s_null_is_tnull_as_the_card_holds_it() {
         let raw = records(&[
@@ -627,8 +627,8 @@ mod tests {
     }
 
     /// A card's integer past i128 (40 digits; a value field holds 70) is exact, in the cards and in
-    /// an image's `bscale`, `bzero` and `blank` (spec/zarrify/fits.md §5.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>).
+    /// an image's `bscale`, `bzero` and `blank` (formats/fits/spec.md §5.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>).
     #[test]
     fn an_integer_card_past_i128_is_exact() {
         let digits = "1234567890123456789012345678901234567890";

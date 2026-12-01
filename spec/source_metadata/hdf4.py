@@ -1,10 +1,10 @@
-"""The HDF4 convention's source metadata (spec/zarrify/hdf4.md), for spec/generate_schemas.py.
+"""The HDF4 convention's source metadata (formats/hdf4/spec.md), for spec/generate_schemas.py.
 
 A node of the HDF4 convention holds the source's own attributes beside the convention's
-(spec/zarrify/hdf4.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>),
+(formats/hdf4/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>),
 which every schema accepts."""
 
-_HDF4 = "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md"
+_HDF4 = "https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md"
 _REASONS = ["name", "reserved", "duplicate", "depth", "number_type", "dimensions", "size", "compression", "chunks",
             "length", "external", "special", "dfsd", "version", "datatype", "fields", "byte_order",
             "object"]

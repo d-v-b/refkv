@@ -1,26 +1,26 @@
 # OME-Zarr
 
 The OME-Zarr 0.5 layout of an OME-Zarr 0.4 hierarchy on Zarr v2 storage,
-and its attributes. It builds on the [Zarr v2 convention](zarr2.md).
+and its attributes. It builds on the [Zarr v2 convention](../zarr2/spec.md).
 The rules it shares with refkv's other conventions are stated in
 [Part 3](#part-3-the-conventions-general-rules), for it alone. How
 refkv produces this layout as a reference store from a listed store is the
 OME-Zarr profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b74ea302-65bb-49ae-b81f-f9bb52cd4eed` ·
-Schema: [schema.json](ome-zarr/schema.json)
+Schema: [schema.json](../../spec/zarrify/ome-zarr/schema.json)
 
-Changes: [changes/ome-zarr/](changes/ome-zarr/), one file per change.
+Changes: [changes/ome-zarr/](../../spec/zarrify/changes/ome-zarr/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -62,12 +62,12 @@ defines the `v2` chunk key encoding
 ([Zarr v3 core specification, chunk key encodings](https://zarr-specs.readthedocs.io/en/latest/v3/chunk-key-encodings/v2/index.html)),
 whose keys are exactly Zarr v2's for either separator, and its `transpose`,
 `bytes`, `gzip`, `zstd` and `blosc` codecs, with zarr-python's `numcodecs.*` codecs and `vlen-utf8`,
-decode every chunk that [the Zarr v2 convention §3](zarr2.md#3-arrays) accepts.
+decode every chunk that [the Zarr v2 convention §3](../zarr2/spec.md#3-arrays) accepts.
 
 ## Layout
 
 The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)), those of
-the [Zarr v2 convention's layout](zarr2.md#layout) with this convention's types, and its OME entries:
+the [Zarr v2 convention's layout](../zarr2/spec.md#layout) with this convention's types, and its OME entries:
 
 | prefix | type | structure | description |
 |---|---|---|---|
@@ -83,18 +83,18 @@ the [Zarr v2 convention's layout](zarr2.md#layout) with this convention's types,
 | `<path>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C]`, `C` the CMO of [§1](#1-declaration), on a node that has source metadata |
 | `<path>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](#type-nodeproperty) | `{"ome-zarr": S}`, on a node that has source metadata ([§1](#1-declaration)) |
 | `<path>/zarr.json#/attributes/refkv_zarrified/ome-zarr` | attribute | [`OmeZarrNode`](#type-omezarrnode) | `S`, the node's source metadata ([§8.1](#81-nodes)) |
-| `<chunk>` | chunk | [`Zarr2Object`](zarr2.md#type-zarr2object) | each present chunk of the root, when it is an array ([§7](#7-chunks-and-ome-xml)) |
-| `<path>/<chunk>` | chunk | [`Zarr2Object`](zarr2.md#type-zarr2object) | each present chunk of the array at `<path>` ([§7](#7-chunks-and-ome-xml)) |
-| `OME/METADATA.ome.xml` | object | [`Zarr2Object`](zarr2.md#type-zarr2object) | the OME-XML of a collection at the root, at its own key, when the store has it and its size is not 0 ([§7](#7-chunks-and-ome-xml)) |
-| `<path>/OME/METADATA.ome.xml` | object | [`Zarr2Object`](zarr2.md#type-zarr2object) | the OME-XML of the collection at `<path>`, likewise ([§7](#7-chunks-and-ome-xml)) |
+| `<chunk>` | chunk | [`Zarr2Object`](../zarr2/spec.md#type-zarr2object) | each present chunk of the root, when it is an array ([§7](#7-chunks-and-ome-xml)) |
+| `<path>/<chunk>` | chunk | [`Zarr2Object`](../zarr2/spec.md#type-zarr2object) | each present chunk of the array at `<path>` ([§7](#7-chunks-and-ome-xml)) |
+| `OME/METADATA.ome.xml` | object | [`Zarr2Object`](../zarr2/spec.md#type-zarr2object) | the OME-XML of a collection at the root, at its own key, when the store has it and its size is not 0 ([§7](#7-chunks-and-ome-xml)) |
+| `<path>/OME/METADATA.ome.xml` | object | [`Zarr2Object`](../zarr2/spec.md#type-zarr2object) | the OME-XML of the collection at `<path>`, likewise ([§7](#7-chunks-and-ome-xml)) |
 | `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node, when it has source metadata ([§2](#2-hierarchy)). Under a root array, a plain key of the archive |
-| `refkv_source/zarr.json#/attributes/refkv_zarrified/ome-zarr` | attribute | [`Zarr2Listing`](zarr2.md#type-zarr2listing) | `refkv_source`'s source metadata ([§2](#2-hierarchy)) |
-| `refkv_source/objects/<k>` | object | [`Zarr2Object`](zarr2.md#type-zarr2object) | each object that is not empty, not a present chunk's and not [§7](#7-chunks-and-ome-xml)'s OME-XML, a document or an other object, kept whole ([the Zarr v2 convention §5](zarr2.md#5-other-objects)), OME-XML elsewhere than [§7](#7-chunks-and-ome-xml)'s included |
+| `refkv_source/zarr.json#/attributes/refkv_zarrified/ome-zarr` | attribute | [`Zarr2Listing`](../zarr2/spec.md#type-zarr2listing) | `refkv_source`'s source metadata ([§2](#2-hierarchy)) |
+| `refkv_source/objects/<k>` | object | [`Zarr2Object`](../zarr2/spec.md#type-zarr2object) | each object that is not empty, not a present chunk's and not [§7](#7-chunks-and-ome-xml)'s OME-XML, a document or an other object, kept whole ([the Zarr v2 convention §5](../zarr2/spec.md#5-other-objects)), OME-XML elsewhere than [§7](#7-chunks-and-ome-xml)'s included |
 
 | placeholder | value |
 |---|---|
-| `<path>` | a node's path, the path of a directory of the store ([the Zarr v2 convention §2](zarr2.md#2-nodes)); it stands for one or more segments |
-| `<chunk>` | a chunk key of the array ([the Zarr v2 convention §3.2](zarr2.md#32-chunks)): `0` for an array of no dimensions; otherwise its `n` indexes, in decimal, joined by its separator `s`, so one segment when `s` is `"."` and `n` segments when it is `"/"` |
+| `<path>` | a node's path, the path of a directory of the store ([the Zarr v2 convention §2](../zarr2/spec.md#2-nodes)); it stands for one or more segments |
+| `<chunk>` | a chunk key of the array ([the Zarr v2 convention §3.2](../zarr2/spec.md#32-chunks)): `0` for an array of no dimensions; otherwise its `n` indexes, in decimal, joined by its separator `s`, so one segment when `s` is `"."` and `n` segments when it is `"/"` |
 | `<k>` | the object's key, its last segment escaped ([§16](#16-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
@@ -123,24 +123,24 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"b74ea302-65bb-49ae-b81f-f9bb52cd4eed"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ome-zarr/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-ome-zarr-v<N>/spec/zarrify/ome-zarr/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ome-zarr/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ome-zarr-v<N>/spec/zarrify/ome-zarr.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/ome-zarr/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-ome-zarr-v<N>/formats/ome-zarr/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a OME-Zarr source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 ## 2. Hierarchy
 
-The nodes, the arrays and the chunks are [the Zarr v2 convention](zarr2.md)'s. Every rule of [the Zarr v2 convention §2–§3](zarr2.md#2-nodes)
+The nodes, the arrays and the chunks are [the Zarr v2 convention](../zarr2/spec.md)'s. Every rule of [the Zarr v2 convention §2–§3](../zarr2/spec.md#2-nodes)
 applies, with the same rejections: the candidates and nodes (explicit and
 implicit groups, arrays, nothing read inside an array), the `.zgroup`,
 `.zarray` and `.zattrs` documents, each array's `zarr.json` (shape, data
 type, chunk grid, the `v2` chunk key encoding with the array's separator,
 fill value, codecs and attributes), and its chunk keys and chunk objects;
-and so do its rules for source metadata ([§4](zarr2.md#4-source-metadata))
-and other objects ([§5](zarr2.md#5-other-objects)), except where
+and so do its rules for source metadata ([§4](../zarr2/spec.md#4-source-metadata))
+and other objects ([§5](../zarr2/spec.md#5-other-objects)), except where
 this convention says otherwise. The hierarchy has the same keys as the Zarr
 v2 convention's hierarchy, except that [§7](#7-chunks-and-ome-xml)'s OME-XML objects keep their own
 keys, and the same `zarr.json` documents except for:
@@ -148,27 +148,27 @@ keys, and the same `zarr.json` documents except for:
 - the attributes of OME groups ([§5](#5-group-attributes)), and their source metadata ([§8](#8-source-metadata));
 - the member `dimension_names` of image levels ([§6](#6-arrays)).
 
-Every other node, called **not OME** here, is converted by [the Zarr v2 convention](zarr2.md) unchanged:
+Every other node, called **not OME** here, is converted by [the Zarr v2 convention](../zarr2/spec.md) unchanged:
 implicit groups, explicit groups without OME members (such as the row
 groups of a plate, or a group of tables next to an image), and arrays that
 are not image levels, with their source metadata ([§8](#8-source-metadata)). The objects that are
-not part of [the Zarr v2 convention](zarr2.md)'s nodes or chunks
+not part of [the Zarr v2 convention](../zarr2/spec.md)'s nodes or chunks
 are its other objects, kept whole under `refkv_source/objects/` with the node documents
-([the Zarr v2 convention §5](zarr2.md#5-other-objects)), except
+([the Zarr v2 convention §5](../zarr2/spec.md#5-other-objects)), except
 [§7](#7-chunks-and-ome-xml)'s.
 
 **Empty objects, ignored keys and `refkv_source`.** They are
-[the Zarr v2 convention §5](zarr2.md#5-other-objects)'s: the empty objects have no entry and
+[the Zarr v2 convention §5](../zarr2/spec.md#5-other-objects)'s: the empty objects have no entry and
 their keys are `refkv_source`'s member `empty`, the ignored keys its member `ignored`, and a node
 at `refkv_source`, or below it, rejects the input. When either member is present, `refkv_source`
 declares this convention with the source metadata `{"empty": E, "ignored": I}` (that is,
-`{"ome-zarr": {"empty": E, "ignored": I}}`), a [`Zarr2Listing`](zarr2.md#type-zarr2listing).
+`{"ome-zarr": {"empty": E, "ignored": I}}`), a [`Zarr2Listing`](../zarr2/spec.md#type-zarr2listing).
 Everything else the store holds is in its objects' bytes, which the hierarchy references
 ([§16](#16-the-sources-bytes)).
 
 ### 2.1 Groups that are not OME
 
-An array that [the Zarr v2 convention §3.4](zarr2.md#34-arrays-that-are-not-presented) leaves out
+An array that [the Zarr v2 convention §3.4](../zarr2/spec.md#34-arrays-that-are-not-presented) leaves out
 is left out here too, and recorded in the same way. A group that needs one is **not OME**, and
 keeps its place in the hierarchy as a group like any other:
 
@@ -200,7 +200,7 @@ an array left out is not.
 
 A **relative path** is a string of one or more segments separated by `/`,
 none of them empty, `.` or `..`; relative to a group at path `G`, it names
-the node at `G` joined with it ([the Zarr v2 convention §2](zarr2.md#2-nodes)). An **image** is an explicit group
+the node at `G` joined with it ([the Zarr v2 convention §2](../zarr2/spec.md#2-nodes)). An **image** is an explicit group
 whose attributes have the member `multiscales`.
 
 The **OME members** are `multiscales`, `omero`, `labels`, `image-label`,
@@ -233,9 +233,9 @@ often a plate too); each applies.
 
 Each rule below is a requirement of OME-NGFF 0.4 (section numbers are
 OME-NGFF 0.4's) that OME-Zarr 0.5 also has; an input that breaks one is
-rejected. "Integer" is an integer of [spec/zarrify.md §1.6](../zarrify.md#16-json-documents). The rules apply to every OME group,
+rejected. "Integer" is an integer of [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents). The rules apply to every OME group,
 wherever it is in the hierarchy, and a rule's position in this list does
-not matter ([spec/zarrify.md §1.2](../zarrify.md#12-input), evaluation order).
+not matter ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), evaluation order).
 
 **Versions.** The member `version` of a multiscale (an element of
 `multiscales`), and of `plate`, `well` and `image-label`, MUST be the
@@ -256,7 +256,7 @@ hierarchy.)
     type:channel or a null / custom type"). In order, the axes are at most
     one time axis, then at most one other axis, then 2 or 3 space axes.
   - I4. `datasets` is a nonempty array of objects; each one's member `path`
-    is a relative path naming an array (a node of the [Zarr v2 convention §2](zarr2.md#2-nodes), not a group or a
+    is a relative path naming an array (a node of the [Zarr v2 convention §2](../zarr2/spec.md#2-nodes), not a group or a
     directory) under `G`, with `n` dimensions.
   - I5. Each dataset's `coordinateTransformations` is an array of one or
     two objects: the first has `type` `"scale"` and `scale`, an array of
@@ -431,10 +431,10 @@ so is every member of `A` that is not an OME member (for example
 `_creator`, or a user's own). So the group's `.zattrs` is recovered as the
 inverse of each member of `ome`, with the members of the kept attributes
 set over them. A group that is not an OME group keeps its whole `.zattrs`,
-as in the [Zarr v2 convention](zarr2.md#4-source-metadata).
+as in the [Zarr v2 convention](../zarr2/spec.md#4-source-metadata).
 
 <a id="type-omezarrgroup"></a>**`OmeZarrGroup`**, a group's `zarr.json`: a
-[`Zarr2Group`](zarr2.md#type-zarr2group) with these members:
+[`Zarr2Group`](../zarr2/spec.md#type-zarr2group) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -452,12 +452,12 @@ array a kept dataset's path names, label images included) gets the member
 `"dimension_names"`: that multiscale's axis names, in order. By I8 every
 multiscale of which it is a level gives the same names. No other array gets
 `dimension_names`; in particular the arrays of dropped datasets (L7) stay in
-the hierarchy as plain arrays, converted by [the Zarr v2 convention](zarr2.md) alone (nothing in 0.5 makes
+the hierarchy as plain arrays, converted by [the Zarr v2 convention](../zarr2/spec.md) alone (nothing in 0.5 makes
 an array that is not a level carry dimension names). The array's attributes are
 its source metadata ([§8](#8-source-metadata)).
 
 <a id="type-omezarrarray"></a>**`OmeZarrArray`**, an array's `zarr.json`: the members of a
-[`Zarr2Array`](zarr2.md#type-zarr2array), with `attributes` replaced and `dimension_names`
+[`Zarr2Array`](../zarr2/spec.md#type-zarr2array), with `attributes` replaced and `dimension_names`
 added (a level of a multiscale has `dimension_names`, which a `Zarr2Array` does not):
 
 | member | type | presence | value |
@@ -467,7 +467,7 @@ added (a level of a multiscale has `dimension_names`, which a `Zarr2Array` does 
 
 ## 7. Chunks and OME-XML
 
-The chunks are the [Zarr v2 convention](zarr2.md#32-chunks)'s,
+The chunks are the [Zarr v2 convention](../zarr2/spec.md#32-chunks)'s,
 under their own keys: the arrays keep the `v2` chunk key encoding with
 their own separator.
 
@@ -476,12 +476,12 @@ A bioformats2raw collection SHOULD hold its OME-XML metadata in
 collection `C`, the object `C/OME/METADATA.ome.xml` (`OME/METADATA.ome.xml`
 for the root), if the store has it and its size is not 0, is in the
 hierarchy under that key, as the object is. It is not read. (An empty one
-holds nothing: it is one of [the Zarr v2 convention §5](zarr2.md#5-other-objects)'s empty objects,
+holds nothing: it is one of [the Zarr v2 convention §5](../zarr2/spec.md#5-other-objects)'s empty objects,
 which `refkv_source`'s member `empty` names.) (The
 group `OME` itself is a node only if it has a `.zgroup`; the object is kept
 either way.) Every other object that is not a node's document or a chunk,
 OME-XML elsewhere included, is one of the
-[Zarr v2 convention](zarr2.md#5-other-objects)'s other objects,
+[Zarr v2 convention](../zarr2/spec.md#5-other-objects)'s other objects,
 kept whole under `refkv_source/objects/`.
 
 ## 8. Source metadata
@@ -489,7 +489,7 @@ kept whole under `refkv_source/objects/`.
 ### 8.1 Nodes
 
 A node's source metadata `S` ([§12](#12-attributes)) is
-the [Zarr v2 convention](zarr2.md#4-source-metadata)'s,
+the [Zarr v2 convention](../zarr2/spec.md#4-source-metadata)'s,
 `{"attributes": A, "metadata": M}`, with a third member for an OME group,
 `{"attributes": A, "metadata": M, "unversioned": U}`, each member present
 only when it is not empty, with the same `M` (the members of `.zgroup` or
@@ -511,10 +511,10 @@ none, and does not declare the convention unless it is the root.
 
 | member | type | presence | value |
 |---|---|---|---|
-| `attributes` | object | optional | `A`, present when not empty: for an OME group, the members of its `.zattrs` that [§5](#5-group-attributes) does not give back, as written; for every other node, its whole `.zattrs`, as the Zarr v2 convention's [`Zarr2Node`](zarr2.md#type-zarr2node) has it |
-| `metadata` | [`Zarr2Metadata`](zarr2.md#type-zarr2metadata) | optional | `M`, present when not empty: the members of `.zgroup` or `.zarray` that the `zarr.json` does not reproduce, as the Zarr v2 convention's |
+| `attributes` | object | optional | `A`, present when not empty: for an OME group, the members of its `.zattrs` that [§5](#5-group-attributes) does not give back, as written; for every other node, its whole `.zattrs`, as the Zarr v2 convention's [`Zarr2Node`](../zarr2/spec.md#type-zarr2node) has it |
+| `metadata` | [`Zarr2Metadata`](../zarr2/spec.md#type-zarr2metadata) | optional | `M`, present when not empty: the members of `.zgroup` or `.zarray` that the `zarr.json` does not reproduce, as the Zarr v2 convention's |
 | `unversioned` | array of string | optional | `U`, an OME group's, present when not empty: the names of its unversioned members ([§5](#5-group-attributes)), in the order `multiscales`, `omero`, `image-label`, `plate`, `well` |
-| `not_presented` | array of [`Zarr2NotPresented`](zarr2.md#type-zarr2notpresented) | optional | the root's, when an array is left out ([§2.1](#21-groups-that-are-not-ome)), in order of their paths |
+| `not_presented` | array of [`Zarr2NotPresented`](../zarr2/spec.md#type-zarr2notpresented) | optional | the root's, when an array is left out ([§2.1](#21-groups-that-are-not-ome)), in order of their paths |
 | `not_ome` | array of [`OmeZarrNotOme`](#type-omezarrnotome) | optional | the root's, when a group is not OME ([§2.1](#21-groups-that-are-not-ome)), in order of their paths |
 
 ## 9. Not checked
@@ -668,23 +668,23 @@ and the source metadata names it rather than copying it:
 
 # Part 2. The profile
 
-The OME-Zarr profile of [spec/zarrify.md](../zarrify.md) is [§11](#11-ome-zarr-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles). The profile builds on
-the Zarr v2 profile ([zarr2.md](zarr2.md#part-2-the-profile), [zarr2.md §7](zarr2.md#7-zarr-v2-profile)).
+The OME-Zarr profile of [spec/zarrify.md](../../spec/zarrify.md) is [§11](#11-ome-zarr-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles). The profile builds on
+the Zarr v2 profile ([zarr2.md](../zarr2/spec.md#part-2-the-profile), [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile)).
 
 ## 11. OME-Zarr profile
 
 The profile was chosen because the store's root has a `.zarray` or a
-`.zgroup` and the store declares OME-NGFF 0.4 ([§1.4](../zarrify.md#14-store-inputs)). The store is read
-as [zarr2.md §7](zarr2.md#7-zarr-v2-profile) reads it, integer literals included: its node documents in one
+`.zgroup` and the store declares OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)). The store is read
+as [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile) reads it, integer literals included: its node documents in one
 round; then each document the test of OME-NGFF 0.4 names that the round did not read (one
 inside an array, say), one round each, a document the test cannot parse rejecting the input,
-and one that cannot be read failing the zarrifier, as in [zarr2.md §7.2](zarr2.md#72-chunks-and-other-objects).
-The choice between this profile and [zarr2.md §7](zarr2.md#7-zarr-v2-profile) reads the same rounds.
+and one that cannot be read failing the zarrifier, as in [zarr2.md §7.2](../zarr2/spec.md#72-chunks-and-other-objects).
+The choice between this profile and [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile) reads the same rounds.
 
 ### 11.1 Rejection
 
-The input is rejected when a rule of [zarr2.md §7](zarr2.md#7-zarr-v2-profile) rejects it, and when the
+The input is rejected when a rule of [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile) rejects it, and when the
 convention gives it no layout: wherever it says that the input is
 rejected, or that something MUST hold and it does not (in particular, a
 rule of [its §4](#4-validation)). An array that cannot be presented, and a group that needs one, do not
@@ -692,13 +692,13 @@ reject it ([the convention §2.1](#21-groups-that-are-not-ome)).
 
 ### 11.2 Chunks and OME-XML
 
-Chunks are [zarr2.md §7](zarr2.md#7-zarr-v2-profile)'s: each nonempty chunk object is an entry under its own key,
-referencing the whole object through its own `url` source ([§1.4](../zarrify.md#14-store-inputs)). Each
+Chunks are [zarr2.md §7](../zarr2/spec.md#7-zarr-v2-profile)'s: each nonempty chunk object is an entry under its own key,
+referencing the whole object through its own `url` source ([§1.4](../../spec/zarrify.md#14-store-inputs)). Each
 OME-XML object of [the convention §7](#7-chunks-and-ome-xml)
 is referenced whole in the same way: an entry under its key, with its own
-source, in the order of [§1.4](../zarrify.md#14-store-inputs) among the chunk entries (an object of size 0
+source, in the order of [§1.4](../../spec/zarrify.md#14-store-inputs) among the chunk entries (an object of size 0
 has no entry; it is an empty object, which `refkv_source`'s member `empty` names, as an empty
-chunk object is). Every other object is as [zarr2.md §7.2](zarr2.md#72-chunks-and-other-objects)
+chunk object is). Every other object is as [zarr2.md §7.2](../zarr2/spec.md#72-chunks-and-other-objects)
 says; the keys of the empty objects and the ignored keys are `refkv_source`'s source metadata
 ([the convention §2](#2-hierarchy)).
 
@@ -723,16 +723,16 @@ summary, with these members:
 | `wells` | the wells |
 | `fields` | the images wells list |
 | `omeXml` | the OME-XML entries |
-| `otherObjects` | the other objects ([the Zarr v2 convention §5](zarr2.md#5-other-objects)) |
+| `otherObjects` | the other objects ([the Zarr v2 convention §5](../zarr2/spec.md#5-other-objects)) |
 | `listingRequests` | the listing's requests |
 
-and the Rust core's counts ([zarr2.md §7.4](zarr2.md#74-summary)).
+and the Rust core's counts ([zarr2.md §7.4](../zarr2/spec.md#74-summary)).
 
 ### 11.4 The description
 
 This section is not part of the convention. The parser of an OME-Zarr 0.4 store is the Zarr v2
 store run's, and its description is that run's
-([zarr2.md §7.3](zarr2.md#73-the-description)), with `profile` `ome-zarr`.
+([zarr2.md §7.3](../zarr2/spec.md#73-the-description)), with `profile` `ome-zarr`.
 
 # Part 3. The convention's general rules
 
@@ -743,7 +743,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below). A node
 that declares it has, in its attributes, the members of a
@@ -778,7 +778,7 @@ copied as [§15](#15-source-metadata-as-json) says.
 
 | member | type | presence | value |
 |---|---|---|---|
-| `"ome-zarr"` | [`OmeZarrNode`](#type-omezarrnode) or [`Zarr2Listing`](zarr2.md#type-zarr2listing) | required | `S`, the node's source metadata, which has at least one member: `refkv_source`'s is a `Zarr2Listing` |
+| `"ome-zarr"` | [`OmeZarrNode`](#type-omezarrnode) or [`Zarr2Listing`](../zarr2/spec.md#type-zarr2listing) | required | `S`, the node's source metadata, which has at least one member: `refkv_source`'s is a `Zarr2Listing` |
 
 <a id="type-source"></a>**`Source`**:
 
@@ -791,7 +791,7 @@ It has no `size`, which only a file input has: the input is a store ([§16](#16-
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -824,7 +824,7 @@ therefore nests its own record.
 
 Every array's `zarr.json` is defined by this convention and the Zarr v2 convention it builds on:
 it is [§6](#6-arrays)'s [`OmeZarrArray`](#type-omezarrarray), a
-[`Zarr2Array`](zarr2.md#type-zarr2array) with `dimension_names` for an image's level. A chunk
+[`Zarr2Array`](../zarr2/spec.md#type-zarr2array) with `dimension_names` for an image's level. A chunk
 whose data the store does not hold has no entry (it reads as the fill value). `refkv_source`'s
 `zarr.json` is a `GroupDocument`:
 
@@ -869,13 +869,13 @@ members with only their versions changed, so [§5](#5-group-attributes) defines 
 The convention's source metadata is copied from the store's JSON documents
 ([§8](#8-source-metadata)), and from its listing ([§2](#2-hierarchy)), not translated from the
 source's bytes. Members copied from a JSON document of the source are copied as JSON values, not
-translated: their numbers are read as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents)
+translated: their numbers are read as [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)
 says. A number written as an integer (no fraction or exponent) is copied exactly, every digit,
 even beyond 2^53 − 1, and written back so; any other number is its binary64 value. Where the
 convention uses a number in the layout, it uses the binary64 value.
 
 The order of an object's members is not significant: producers compare JSON values
-([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), numbers by their values (an
+([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), numbers by their values (an
 integer exactly, every digit), strings by their characters, and a JavaScript producer cannot keep
 integer-like names in place.
 
@@ -895,13 +895,13 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the Zarr v2 and OME-NGFF 0.4 specifications. The input is a store
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)). Every
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.4](../../spec/zarrify.md#14-store-inputs)). Every
 object whose size `s` is not 0, and that no other entry of the hierarchy references whole (by a
 range of that object from 0, of `s` bytes, as a present chunk's entry, or an OME-XML object's
 of [§7](#7-chunks-and-ome-xml), does), is the entry `refkv_source/objects/<k>`, `k` its key
 escaped (below), a reference whose single range is the whole object. The keys of the objects of
 size 0 are the member `empty` of `refkv_source`'s source metadata ([§12](#12-attributes)), and
-the keys the listing ignores and records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs))
+the keys the listing ignores and records ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs))
 its member `ignored`, each in ascending order of their UTF-8 bytes, and each present only when it
 is not empty. So every object of the store is referenced whole, in one range, by an entry, or
 named in `empty`, and the listing is recovered from the hierarchy.
@@ -925,12 +925,12 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 an object of the store replaced. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its object's size alone ([spec/zarrify.md
-§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of one, a chunk's or this
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its object's size alone ([spec/zarrify.md
+§1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads any range of one, a chunk's or this
 entry's, fails rather than return the bytes of an object whose pin no longer holds; but a size pin
 does not tell apart two objects of one size. **An object pinned by its size alone and replaced by
 another of the same size is detected only in an archive made with checksums** ([spec/zarrify.md
-§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+§1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
 each `refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole object
 against the bytes the archive was made from, which a size pin does not. To detect such a
 replacement, make the archive with checksums.

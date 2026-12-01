@@ -1,9 +1,9 @@
 """The LIF profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of an image's storage, read off the image's description by the profile's rules
-(spec/zarrify/lif.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#3-placement>,
-§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#43-image-arrays> and §7.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#74-chunk-references>), is what the
+(formats/lif/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement>,
+§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#43-image-arrays> and §7.4
+<https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#74-chunk-references>), is what the
 profile wrote. Of a description, and of the XML its declaration holds, the test derives
 
 - which axis each dimension is, by the `DimID` the declaration gives the dimension that `axes`
@@ -51,8 +51,8 @@ from test_lif_stored import (
 from refkv._narrow import JSON, at, mapping
 from refkv.ir.stored import Each
 
-# the most bytes of a band of rows, and of the references of a chunk (spec/zarrify/lif.md §3.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#34-rows-and-bands>)
+# the most bytes of a band of rows, and of the references of a chunk (formats/lif/spec.md §3.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#34-rows-and-bands>)
 BAND = 1 << 24
 PAYLOAD = 65519
 # the DimID of an emission wavelength: a field dimension

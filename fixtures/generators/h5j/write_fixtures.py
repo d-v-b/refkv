@@ -1,5 +1,5 @@
 """Writes small synthetic Janelia H5J files to fixtures/h5j/, covering the H5J convention and
-profile (spec/zarrify/h5j.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md>):
+profile (formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>):
 the layout the public FlyLight files have (h5py's earliest file format, the root's and
 /Channels's attributes, a contiguous uint8 dataset a channel holding an MP4 file), with channels
 of 12-bit and 8-bit monochrome HEVC that libx265 encodes, padded and not, of one group of pictures

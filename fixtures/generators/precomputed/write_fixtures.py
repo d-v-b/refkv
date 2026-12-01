@@ -1,6 +1,6 @@
 """Writes synthetic Neuroglancer precomputed volumes to fixtures/precomputed/<name>/, covering the
-rules of the profile (spec/zarrify/precomputed.md §11
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#11-neuroglancer-precomputed-profile>):
+rules of the profile (formats/precomputed/spec.md §11
+<https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#11-neuroglancer-precomputed-profile>):
 raw, JPEG, PNG, compressed_segmentation, compresso, crackle, JPEG XL, fpzip, zfpc and kempressed
 chunks; every content coding of a chunk object;
 chunks clipped by the volume's upper bound, a voxel offset, and missing chunks; shards with raw

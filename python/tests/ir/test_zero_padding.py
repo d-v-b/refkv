@@ -1,10 +1,10 @@
 """The zero padding of the NIfTI, MRC, FITS and NRRD profiles' edge chunks: a range of the output's
 one zero data source, of the most padding any reference holds (spec/zarrify.md §1.2
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>,
-spec/zarrify/nifti.md §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>,
-spec/zarrify/mrc.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#82-chunks>,
-spec/zarrify/fits.md §9.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#94-chunks>,
-spec/zarrify/nrrd.md §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#85-chunks>)."""
+formats/nifti/spec.md §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>,
+formats/mrc/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#82-chunks>,
+formats/fits/spec.md §9.4 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#94-chunks>,
+formats/nrrd/spec.md §8.5 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>)."""
 
 import dataclasses
 from pathlib import Path

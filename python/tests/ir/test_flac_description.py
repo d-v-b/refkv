@@ -1,5 +1,5 @@
-"""The description of every accepted FLAC fixture (spec/zarrify/flac.md §8.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#84-the-description>), compared with
+"""The description of every accepted FLAC fixture (formats/flac/spec.md §8.4
+<https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>), compared with
 ffmpeg (through PyAV) and libsndfile (through soundfile), the reference readers: STREAMINFO's sample
 rate, channels, bits and total samples, and its bytes as ffmpeg's decoder takes them; each frame
 ffmpeg demuxes, at its offset; the Vorbis comment's fields; the first CUESHEET's tracks, which ffmpeg
@@ -29,8 +29,8 @@ SCHEMA = json.loads(paths.of("flac").description.read_text())
 BLOCKS = ["STREAMINFO", "PADDING", "APPLICATION", "SEEKTABLE", "VORBIS_COMMENT", "CUESHEET", "PICTURE"]
 # libsndfile's subtypes by bits a sample (it reads 8, 16 and 24 only)
 SUBTYPES = {8: "PCM_S8", 16: "PCM_16", 24: "PCM_24"}
-# members a description never has: the output's decisions (spec/zarrify/flac.md §8.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#84-the-description>)
+# members a description never has: the output's decisions (formats/flac/spec.md §8.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>)
 DECISIONS = {"shard_frames", "shards", "data_type", "codecs", "setup", "shape", "duration", "dimension_names"}
 
 

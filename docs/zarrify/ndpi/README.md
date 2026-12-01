@@ -229,8 +229,8 @@ those files and on the 3 NDPI slides of
 [corpus_tiff.txt](../../../conformance/zarrify/corpus_tiff.txt), among
 them the 6.9 GB Hamamatsu-1.ndpi.
 
-- Profile: [spec/zarrify/ndpi.md](../../../spec/zarrify/ndpi.md#part-2-the-profile), which builds on
-  [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md#part-2-the-profile)
+- Profile: [formats/ndpi/spec.md](../../../formats/ndpi/spec.md#part-2-the-profile), which builds on
+  [formats/tiff/spec.md](../../../formats/tiff/spec.md#part-2-the-profile)
 - Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (its NDPI
   variant), [rust/refkv-core/src/formats/ndpi/mod.rs](../../../rust/refkv-core/src/formats/ndpi/mod.rs),
   [rust/refkv-core/src/formats/ndpi/project.rs](../../../rust/refkv-core/src/formats/ndpi/project.rs)

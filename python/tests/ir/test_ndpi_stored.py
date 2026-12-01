@@ -208,7 +208,7 @@ def check_decoded(d: Described, k: int, page: tifffile.TiffPage, name: str, seen
             continue
         if got.shape != shape:
             # a JPEG strip whose frame is of another size than the image's fields give
-            # (spec/zarrify/ndpi.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>)
+            # (formats/ndpi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
             seen["units of a frame of another size"] += 1
             if name != "jpeg":
                 said.append(f"unit {coords} decodes to {got.shape}, not its unit's {shape}")
@@ -239,8 +239,8 @@ def check_image(d: Described, k: int, tif: tifffile.TiffFile, offset: int, data:
         said.append("the declarations are not the byte order and the declaring fields' values")
     compression = first(page, 259, 1)
     names = [c.name for chain in a.chains for c in d.stored.chains[chain]]
-    # an image of the convention (spec/zarrify/ndpi.md §3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>), whose strip's header
+    # an image of the convention (formats/ndpi/spec.md §3
+    # <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>), whose strip's header
     # the parser reads: tifffile cuts its strip by McuStarts
     image = MAGNIFICATION in page.tags and float(page.tags[MAGNIFICATION].value) > 0
     if compression == JPEG and image and MCU_STARTS in page.tags:

@@ -1,4 +1,4 @@
-//! The MRC parser (src/formats/mrc/mod.rs; spec/zarrify/mrc.md): one test per rejected fixture, and the
+//! The MRC parser (src/formats/mrc/mod.rs; formats/mrc/spec.md): one test per rejected fixture, and the
 //! accepted fixtures' descriptions against their stored arrays' descriptions.
 
 mod common;
@@ -14,8 +14,8 @@ macro_rules! reject {
 }
 include!(concat!(env!("OUT_DIR"), "/rejects_mrc.rs"));
 
-/// Each accepted fixture's description (spec/zarrify/mrc.md §8.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>) names its
+/// Each accepted fixture's description (formats/mrc/spec.md §8.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>) names its
 /// array's stored description by its key (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the `header`
 /// element, or a gzipped file's `data` element, the stream; the file's one stored description, with

@@ -1,5 +1,5 @@
-"""The HDF5 profile (spec/zarrify/hdf5.md
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md>) against h5py, the independent
+"""The HDF5 profile (formats/hdf5/spec.md
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md>) against h5py, the independent
 reader: every dataset of every accepted fixture (fixtures/hdf5) is presented at its path with
 the values h5py reads, or listed in its group's `unpresented` with the reason the fixture plants;
 each NWB fixture, opened by hdmf-zarr's NWBZarrIO through refkv.zarr, is the NWBFile pynwb's
@@ -187,8 +187,8 @@ def test_float_attributes_read_as_h5py_reads_them():
 
 def test_fill_values_past_2_to_the_53_are_exact_json_integers():
     """An integer fill value past 2^53 in magnitude, of the data type or of an enumeration's base
-    or a compound's member, is a JSON integer, exact, as Zarr v3 writes it (spec/zarrify/hdf5.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>); h5py reads the
+    or a compound's member, is a JSON integer, exact, as Zarr v3 writes it (formats/hdf5/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>); h5py reads the
     unallocated chunks as it (test_datasets_are_what_h5py_reads)."""
     store = zarrify(str(paths.of("hdf5").fixtures / "hdf5_big_fills.h5"))
     fills = {name: mapping(json.loads(store.get(f"{name}/zarr.json") or b"{}"))["fill_value"]
@@ -200,8 +200,8 @@ def test_a_netcdf_fill_value_is_xarray_s_integer():
     """A `_FillValue` attribute of one integer of an integer dataset is xarray's integer, exactly,
     past 2^53 too, and one the dataset's type does not have (300 of a uint8 dataset), which xarray
     reads as it is, where it refuses the attribute's list; and a float's integral value, every digit,
-    past 2^127 too (spec/zarrify/hdf5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>)."""
+    past 2^127 too (formats/hdf5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)."""
     float_max = int(np.finfo("<f4").max)  # 340282346638528859811704183484516925440
     for name, key, want in [("hdf5_big_fills.h5", "int64", -(2**60)), ("hdf5_fill_out_of_range.h5", "uint8", 300),
                             ("hdf5_fill_out_of_range.h5", "int32", float_max)]:

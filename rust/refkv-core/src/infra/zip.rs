@@ -1,7 +1,7 @@
-//! ZIP archives, as the zip form of a SAFE product (spec/zarrify/safe.md §8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form>) and a NumPy
-//! `.npz` file (spec/zarrify/npy.md §8.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#83-the-archive>) read them: the
+//! ZIP archives, as the zip form of a SAFE product (formats/safe/spec.md §8.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>) and a NumPy
+//! `.npz` file (formats/npy/spec.md §8.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#83-the-archive>) read them: the
 //! end records, the central directory, the local headers, and deflated entries; and the SAFE
 //! product's own checks of its entries (`product_entries`, `methods`). The functions are pure:
 //! the parser reads the bytes they name, and checks the roles `zip_end` and `zip_entry` of its
@@ -25,7 +25,7 @@ pub const MAX_DEFLATED: u64 = 1 << 26;
 /// the most bytes of all the deflated XML documents together
 pub const MAX_INFLATED: u64 = 1 << 27;
 
-/// A central directory file header, as §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form> reads it, with where it is.
+/// A central directory file header, as §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form> reads it, with where it is.
 #[derive(Clone, Debug, Default)]
 pub struct Entry {
     pub name: String,
@@ -224,7 +224,7 @@ pub fn product_entries(entries: &[Entry]) -> crate::error::Res<Product> {
     Ok(Product { root, objects, ignored, dirs })
 }
 
-/// The method checks of the objects (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form>, Methods), before anything is read: which are
+/// The method checks of the objects (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>, Methods), before anything is read: which are
 /// deflated (an XML document each).
 pub fn methods(rules: &Rules, entries: &[Entry], objects: &[(String, usize)], is_xml: &dyn Fn(&str) -> bool) -> crate::error::Res<Vec<bool>> {
     let mut deflated = vec![false; entries.len()];
@@ -300,8 +300,8 @@ pub fn inflate(data: &[u8], e: &Entry) -> crate::error::Res<Vec<u8>> {
 }
 
 /// The types of the zip structures' IR values, and the form of a deflated entry's data
-/// (spec/zarrify/safe.md §6.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>).
+/// (formats/safe/spec.md §6.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>).
 pub const CD_TYPE: &str = "{signature:<u4,version_made:<u2,version_needed:<u2,flags:<u2,method:<u2,time:<u2,date:<u2,crc32:<u4,compressed_size:<u4,size:<u4,name_length:<u2,extra_length:<u2,comment_length:<u2,disk:<u2,internal:<u2,external:<u4,local_header_offset:<u4}";
 pub const LOCAL_TYPE: &str = "{signature:<u4,version:<u2,flags:<u2,method:<u2,time:<u2,date:<u2,crc32:<u4,compressed_size:<u4,size:<u4,name_length:<u2,extra_length:<u2}";
 pub const ZIP64_END_TYPE: &str = "{signature:<u4,size:<u8,version_made:<u2,version_needed:<u2,disk:<u4,cd_disk:<u4,entries_here:<u8,entries:<u8,cd_size:<u8,cd_offset:<u8}";

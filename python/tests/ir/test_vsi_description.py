@@ -1,5 +1,5 @@
-"""The description of every VSI fixture the profile reads (spec/zarrify/vsi.md §9.6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>), compared with the
+"""The description of every VSI fixture the profile reads (formats/vsi/spec.md §9.6
+<https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>), compared with the
 reference readers.
 
 - tifffile reads the `.vsi` file's TIFF part: the header, the main chain by its offsets, and every tag
@@ -16,10 +16,10 @@ reference readers.
   process never starts: a JVM that has read every fixture this way left the test process to crash
   later, in tests of other native libraries, on Linux.
 - The spec, for what neither reader exposes: each tile file's SIS and ETS headers and directory
-  records read at their offsets (spec/zarrify/vsi.md §3
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#3-the-tile-files>), the stacks' fields
+  records read at their offsets (formats/vsi/spec.md §3
+  <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#3-the-tile-files>), the stacks' fields
   at their places in the description's own tree (§2.2
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>), each channel's LUT color,
+  <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>), each channel's LUT color,
   and that every element the description names is the IR's element of those bytes.
 
 A second test asserts which cases the fixtures reached, and a third that the description holds none of
@@ -47,19 +47,19 @@ from refkv.build import read
 VSI = paths.of("vsi").fixtures
 FILES = sorted(p for p in VSI.glob("*.vsi") if "reject" not in p.name)
 SCHEMA = json.loads(paths.of("vsi").description.read_text())
-# the IFD tags the profile reads (spec/zarrify/vsi.md §9.6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>)
+# the IFD tags the profile reads (formats/vsi/spec.md §9.6
+# <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>)
 TAGS = {256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 322, 323, 324, 325, 339, 347, 34665}
 # the fixtures Bio-Formats does not open: an IFD of width 0 ("0 must be non-null and strictly
 # positive"), a tree whose edge cases it reads past the file's end, and an int64 tile file ("Unsupported
 # pixel type: long")
 BIOFORMATS_CANNOT = {"vsi_left_out_macro_size.vsi", "vsi_metadata_edges.vsi", "vsi_raw_types.vsi"}
-# members a description never has: the output's decisions (spec/zarrify/vsi.md §9.6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>)
+# members a description never has: the output's decisions (formats/vsi/spec.md §9.6
+# <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>)
 DECISIONS = {"images", "not_presented", "declared_by", "axes", "levels", "sizes", "scales", "translation", "units",
              "unit_name", "z_unit_name", "data_type", "codec", "codecs", "fill", "bgr", "omero", "window", "prefix",
              "tiles_outside", "coordinates_of"}
-# the tree's tags (spec/zarrify/vsi.md §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>)
+# the tree's tags (formats/vsi/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>)
 COLLECTION, STACK, FRAME, PROPERTIES, EXTERNAL, DIMENSION, CHANNEL = 2000, 2001, 2002, 2005, 2018, 2007, 2008
 
 
@@ -68,8 +68,8 @@ def field(fields: list[dict], tag: int, tag2: int | None = None) -> dict | None:
 
 
 def value(fields: list[dict] | None, tag: int) -> Any:
-    """The first value field of `tag` (spec/zarrify/vsi.md §6.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>)."""
+    """The first value field of `tag` (formats/vsi/spec.md §6.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>)."""
     f = next((f for f in fields or [] if f["tag"] == tag and "value" in f), None)
     return None if f is None else f["value"]
 
@@ -86,7 +86,7 @@ def mdim(fields: list[dict], tag: int) -> tuple[Any, Any] | None:
 
 def lut_color(fields: list[dict]) -> str | None:
     """A channel's color: the last entry of its display LUT (2004), stored blue first but for a value of
-    type 269 (spec/zarrify/vsi.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#42-channels>)."""
+    type 269 (formats/vsi/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>)."""
     lut = next((f for f in subfields(fields, 2004) or [] if f["tag"] == 268435458), None)
     if lut is None or not isinstance(lut["value"], list) or len(lut["value"]) < 3 or len(lut["value"]) % 3:
         return None

@@ -1,7 +1,7 @@
-"""The safetensors convention's source metadata (spec/zarrify/safetensors.md), for
+"""The safetensors convention's source metadata (formats/safetensors/spec.md), for
 spec/generate_schemas.py."""
 
-_ST = "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md"
+_ST = "https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md"
 _SAFE = {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
 _DTYPES = ["BOOL", "U8", "I8", "U16", "I16", "U32", "I32", "U64", "I64", "F16", "F32", "F64", "C64", "BF16",
            "F8_E5M2", "F8_E4M3", "F8_E4M3FNUZ", "F8_E5M2FNUZ", "F8_E8M0", "F4", "F6_E2M3", "F6_E3M2"]

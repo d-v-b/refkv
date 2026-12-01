@@ -8,7 +8,7 @@ convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
 
 The source's IR is a store IR ([design/IR.md §4](../IR.md#4-store-irs)): the GRIB file,
 described in place, and every index file the run read
-([spec/zarrify/grib.md §8.2](../../spec/zarrify/grib.md#82-finding-the-messages)), held. Every
+([formats/grib/spec.md §8.2](../../formats/grib/spec.md#82-finding-the-messages)), held. Every
 message's sections 0 to 6, and their bytes, are in it.
 
 ## Elements
@@ -24,5 +24,5 @@ The elements, by path below the GRIB file's object (`<file>`) or an index file's
 | `<file>/messages/<i>/sections/<j>/header`, `…/bitmap` | value, data | the header's type above; `{geometry: {bits}, codec: {bitmap: "msb first"}, recipe: [[src, 0, null]]}` | a section 6 with a bitmap |
 | `<file>/messages/<i>/sections/<j>` | data | `{geometry: {points, values}, codec: {packing, field}, recipe: [[src, 0, null]]}` | a section 7 |
 | `<file>/messages/<i>/end` | value | `ascii[4]` | section 8 |
-| `<file>/gaps/<offset>` | gap | — | bytes between messages, or after the last, that are no message ([spec/zarrify/grib.md §8.2](../../spec/zarrify/grib.md#82-finding-the-messages)) |
+| `<file>/gaps/<offset>` | gap | — | bytes between messages, or after the last, that are no message ([formats/grib/spec.md §8.2](../../formats/grib/spec.md#82-finding-the-messages)) |
 | `<index>/text` | value | `ascii[n]` | an index file's text |

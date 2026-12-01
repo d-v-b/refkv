@@ -1,5 +1,5 @@
-"""The `h5j` member of the description of every accepted H5J fixture (spec/zarrify/h5j.md §8.6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#86-the-description>): each channel's
+"""The `h5j` member of the description of every accepted H5J fixture (formats/h5j/spec.md §8.6
+<https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#86-the-description>): each channel's
 contiguous data where h5py finds it, and its MP4 description the MP4 profile's of those bytes read
 as a file, but for the IR elements it names, which are the H5J file's."""
 

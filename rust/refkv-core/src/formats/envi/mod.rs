@@ -1,12 +1,12 @@
-//! A sans-IO parser of ENVI rasters (spec/zarrify/envi.md, the profile's §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#8-envi-profile>) as a store run
+//! A sans-IO parser of ENVI rasters (formats/envi/spec.md, the profile's §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#8-envi-profile>) as a store run
 //! ([`crate::run::store::StoreParser`]) whose objects are the header file, which the input names, and
 //! the data file beside it, probed by key (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The data file is
 //! described in place; the header file, which no chunk references, is held.
 //!
 //! **Batches.** The header file whole; the probes of the data file's names, one a batch, until one
-//! exists (§8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#83-the-data-file>);
+//! exists (§8.3 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>);
 //! and, for a gzip file, its first three bytes. The schema (`src/formats/envi/schema.json`) is checked as the
 //! profile meets each role. The IR is emitted at the end, from what was read, and its array
 //! described (`envi/stored.rs`; spec/stored-array.md §7
@@ -23,8 +23,8 @@ use serde_json::{Map, Value as J, json};
 
 mod stored;
 
-/// Whether a file's first bytes are an ENVI header's (spec/zarrify/envi.md §8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#8-envi-profile>): a first line
+/// Whether a file's first bytes are an ENVI header's (formats/envi/spec.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#8-envi-profile>): a first line
 /// that is `ENVI`, in any case, with spaces and tabs around it, ended by a LF within them.
 pub fn detect(head: &[u8]) -> bool {
     head.iter().position(|&c| c == b'\n').is_some_and(|k| is_magic(strip_cr(&head[..k])))
@@ -73,7 +73,7 @@ fn lines(b: &[u8]) -> impl Iterator<Item = (usize, usize, &[u8])> {
     })
 }
 
-// ---- the header (§2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#2-the-header>)
+// ---- the header (§2 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#2-the-header>)
 
 /// A header's lines and what they say: each line's extent (its line end included), the fields
 /// by name (in their order, a repeated name's last value at its first place), where each field's
@@ -100,8 +100,8 @@ impl Header {
     }
 }
 
-/// Parses the header file's lines (spec/zarrify/envi.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#2-the-header>): the magic
+/// Parses the header file's lines (formats/envi/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#2-the-header>): the magic
 /// first, then fields, comments and lines that are neither, a value in braces running on to the
 /// line that closes it.
 pub fn parse(rules: &Rules, b: &[u8]) -> Res<Header> {
@@ -162,7 +162,7 @@ pub fn parse(rules: &Rules, b: &[u8]) -> Res<Header> {
     Ok(h)
 }
 
-// ---- the fields (§8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#82-the-fields>)
+// ---- the fields (§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#82-the-fields>)
 
 /// A decimal integer: an optional sign and digits.
 fn integer(w: &[u8]) -> Option<i64> {
@@ -174,8 +174,8 @@ fn integer(w: &[u8]) -> Option<i64> {
     s.parse().ok()
 }
 
-/// What the header's fields give the layout (spec/zarrify/envi.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#82-the-fields>), checked.
+/// What the header's fields give the layout (formats/envi/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#82-the-fields>), checked.
 #[derive(Debug, Clone)]
 pub struct Fields {
     pub samples: u64,
@@ -190,8 +190,8 @@ pub struct Fields {
 }
 
 impl Fields {
-    /// The data's shape, outermost first (spec/zarrify/envi.md §4.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#41-the-array>).
+    /// The data's shape, outermost first (formats/envi/spec.md §4.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>).
     pub fn stored_shape(&self) -> Vec<u64> {
         let of = |a: &str| match a {
             "band" => self.bands,
@@ -223,8 +223,8 @@ fn required<'a>(rules: &Rules, h: &'a Header, field: &str) -> Res<&'a [u8]> {
     Ok(d.unwrap_or_default())
 }
 
-/// The fields the layout reads, each checked, in this order (spec/zarrify/envi.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#82-the-fields>).
+/// The fields the layout reads, each checked, in this order (formats/envi/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#82-the-fields>).
 pub fn fields(rules: &Rules, h: &Header) -> Res<Fields> {
     let max_safe = rules.limit("max_safe") as i64;
     if let Some(d) = h.field("file type") {
@@ -272,8 +272,8 @@ pub fn fields(rules: &Rules, h: &Header) -> Res<Fields> {
     Ok(Fields { samples, lines, bands, interleave, code: code.unwrap_or(0) as u64, item, big, offset, gzip })
 }
 
-/// The keys the profile probes for the data file, in order (spec/zarrify/envi.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#83-the-data-file>): the
+/// The keys the profile probes for the data file, in order (formats/envi/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>): the
 /// header's key less `.hdr`, then that followed by each extension of the schema's table, in
 /// capitals when the header's `.HDR` is. None when the key does not end in `.hdr`.
 pub fn data_keys(rules: &Rules, header_key: &str) -> Option<Vec<String>> {
@@ -291,7 +291,7 @@ pub fn data_keys(rules: &Rules, header_key: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
-// ---- the run (§8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#8-envi-profile>)
+// ---- the run (§8 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#8-envi-profile>)
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
@@ -351,8 +351,8 @@ impl Envi {
         Ok(())
     }
 
-    /// The data's extent in the data file (spec/zarrify/envi.md §8.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#84-the-data>): `(start,
+    /// The data's extent in the data file (formats/envi/spec.md §8.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#84-the-data>): `(start,
     /// length)`, checked.
     fn place_data(&self) -> Res<(u64, u64)> {
         let f = self.fields.as_ref().ok_or_else(|| Error::internal("no fields"))?;
@@ -367,7 +367,7 @@ impl Envi {
 
     /// The IR (design/source-models/envi.md
     /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/envi.md#elements>) and the
-    /// description (§8.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>).
+    /// description (§8.7 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>).
     fn emit(&mut self) -> Res<J> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;
         let f = self.fields.clone().ok_or_else(|| Error::internal("no fields"))?;
@@ -515,15 +515,15 @@ impl StoreParser for Envi {
         Ok(Some(e))
     }
 
-    /// Every name probed is one a rule only suggests (spec/zarrify/envi.md §8.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#83-the-data-file>): one
+    /// Every name probed is one a rule only suggests (formats/envi/spec.md §8.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>): one
     /// outside the scope is absent.
     fn optional(&self, _key: &str) -> bool {
         true
     }
 
-    /// The read batches, the probes included: the summary's `batches` (spec/zarrify/envi.md §8.6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#86-summary>).
+    /// The read batches, the probes included: the summary's `batches` (formats/envi/spec.md §8.6
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#86-summary>).
     fn counts(&self) -> J {
         json!({"batches": self.batches})
     }
@@ -538,8 +538,8 @@ impl StoreParser for Envi {
 }
 
 /// An ENVI input's file run: a header file and the data file beside it, zarrified as a store run
-/// of the `envi` store format (spec/zarrify/envi.md §8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#8-envi-profile>), never as a
+/// of the `envi` store format (formats/envi/spec.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#8-envi-profile>), never as a
 /// file run: `Format::sniff` names it so that a host sends the file to
 /// [`crate::run::store::StoreRun`].
 pub struct Profile;

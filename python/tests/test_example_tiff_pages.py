@@ -55,8 +55,8 @@ CASES = [
 ]
 
 # tifffile reads these pages' strips as one contiguous run across the absent strip, shifting the
-# rows after it; refkv's own output reads each strip at its offset, as it says in spec/zarrify/tiff.md
-# §4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>: compared with it
+# rows after it; refkv's own output reads each strip at its offset, as it says in formats/tiff/spec.md
+# §4.4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>: compared with it
 TIFFFILE_DIFFERS = {"edge_strips_absent.tif"}
 # tifffile has no EER decoder: these pages are compared with the frames of refkv's own output,
 # page n its plane n
@@ -190,8 +190,8 @@ def test_a_page_of_a_large_tile_table_reads_as_tifffile_reads_it(tmp_path):
 
 def test_a_page_of_tiles_listed_in_the_strips_tables_reads_as_tifffile_reads_it(tmp_path):
     """Page 1 has TileWidth and TileLength, and its tiles are listed under StripOffsets and
-    StripByteCounts: it is tiled (spec/zarrify/tiff.md §2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>), and the layout
+    StripByteCounts: it is tiled (formats/tiff/spec.md §2
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>), and the layout
     presents its tiles, the members of the IR's `strips`."""
     path = two_pages(tmp_path, tile=(16, 16))
     with tifffile.TiffFile(path) as tf:

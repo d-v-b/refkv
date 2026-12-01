@@ -58,7 +58,7 @@ pictures, the group `pictures`.
 **What is not decoded.** The channel layout a
 `WAVEFORMATEXTENSIBLE_CHANNEL_MASK` comment gives is kept, not applied; a
 picture is kept as its bytes; an ID3v2 tag's frames are not translated.
-[spec/zarrify/flac.md §7](../../../spec/zarrify/flac.md#7-what-the-layout-does-not-express)
+[formats/flac/spec.md §7](../../../formats/flac/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
 ## Try it
@@ -168,7 +168,7 @@ ffmpeg's. `python/tests/ir/test_flac.py` does the same through Python, with
 shards of 3 frames as well, and checks that a read of a few samples reads
 only their frames.
 
-- Profile: [spec/zarrify/flac.md](../../../spec/zarrify/flac.md#part-2-the-profile)
+- Profile: [formats/flac/spec.md](../../../formats/flac/spec.md#part-2-the-profile)
 - Shards: [spec/zarrify.md §2.1](../../../spec/zarrify.md#21-virtual-shards)
 - Rust core: [rust/refkv-core/src/formats/flac/mod.rs](../../../rust/refkv-core/src/formats/flac/mod.rs)
 - Codec: [python/src/refkv/codecs/stream.py](../../../python/src/refkv/codecs/stream.py)

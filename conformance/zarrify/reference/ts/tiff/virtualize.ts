@@ -32,7 +32,7 @@ const reject = (message: string): never => {
   throw new TiffError(message);
 };
 
-// ---- OME-XML (spec/zarrify/tiff.md §3)
+// ---- OME-XML (formats/tiff/spec.md §3)
 
 interface XmlTag {
   start: number;
@@ -62,7 +62,7 @@ function decodeXml(s: string): string {
   });
 }
 
-/** The tags of `xml` in order, and the spans of its skipped sections (spec/zarrify/tiff.md §3). */
+/** The tags of `xml` in order, and the spans of its skipped sections (formats/tiff/spec.md §3). */
 export function scan(xml: string): { tags: XmlTag[]; skipped: [number, number][] } {
   const tags: XmlTag[] = [];
   const skipped: [number, number][] = [];
@@ -170,14 +170,14 @@ function physical(attrs: Record<string, string>, d: string): number | undefined 
   return decimal(attrs[`PhysicalSize${d}`], true);
 }
 
-/** A decimal value (spec/zarrify/tiff.md §3), or undefined. */
+/** A decimal value (formats/tiff/spec.md §3), or undefined. */
 function decimal(v: string | undefined, positive = false): number | undefined {
   if (v === undefined || !DECIMAL.test(v)) return undefined;
   const x = Number(v);
   return Number.isFinite(x) && (x > 0 || !positive) ? x : undefined;
 }
 
-/** The `name = value` fields of an Aperio ImageDescription (spec/zarrify/tiff.md §4.4), or undefined. */
+/** The `name = value` fields of an Aperio ImageDescription (formats/tiff/spec.md §4.4), or undefined. */
 function aperioFields(description: Uint8Array): Map<string, string> | undefined {
   if (String.fromCharCode(...description.subarray(0, 6)) !== "Aperio") return undefined;
   let text: string;
@@ -240,7 +240,7 @@ function format(ifd: Ifd) {
     planar,
     compression: num(ifd, Tag.Compression, 1),
     predictor: num(ifd, Tag.Predictor, 1),
-    // For JPEG, PhotometricInterpretation is part of the format (spec/zarrify/tiff.md §2).
+    // For JPEG, PhotometricInterpretation is part of the format (formats/tiff/spec.md §2).
     photometric: num(ifd, Tag.Compression, 1) === JPEG ? (ifd.tags.get(Tag.PhotometricInterpretation) as number[] | undefined)?.[0] ?? null : null,
   };
 }
@@ -248,7 +248,7 @@ function format(ifd: Ifd) {
 const sameFormat = (a: Ifd, b: Ifd) => JSON.stringify(format(a)) === JSON.stringify(format(b));
 const tiled = (ifd: Ifd) => ifd.fields.has(Tag.TileWidth) && ifd.fields.has(Tag.TileOffsets);
 
-/** The size checks of spec/zarrify/tiff.md §2, for planes, levels and level-scan candidates. */
+/** The size checks of formats/tiff/spec.md §2, for planes, levels and level-scan candidates. */
 function checkSize(ifd: Ifd) {
   if (num(ifd, Tag.ImageWidth) < 1 || num(ifd, Tag.ImageLength) < 1) reject(`the image at ${ifd.offset} is empty`);
   if (tiled(ifd)) {
@@ -259,7 +259,7 @@ function checkSize(ifd: Ifd) {
   }
 }
 
-/** How an image's bytes hold its samples (spec/zarrify/tiff.md §4.3): the codecs
+/** How an image's bytes hold its samples (formats/tiff/spec.md §4.3): the codecs
  * decode full-resolution samples, most significant bit first. */
 function checkSamples(ifd: Ifd) {
   const compression = num(ifd, Tag.Compression, 1);
@@ -336,7 +336,7 @@ export async function virtualizeTiff(
     return level(ifds);
   };
 
-  // spec/zarrify/tiff.md §3: OME-XML in IFD 0's ImageDescription (type ASCII, valid UTF-8).
+  // formats/tiff/spec.md §3: OME-XML in IFD 0's ImageDescription (type ASCII, valid UTF-8).
   const description = ifd0.tags.get(Tag.ImageDescription);
   let xml: string | undefined; // X, the OME-XML's text
   let ome: Ome | undefined;
@@ -359,7 +359,7 @@ export async function virtualizeTiff(
   const f = format(ifd0);
   if (!JPEG2000.has(f.compression) && f.predictor !== 1) reject(`unsupported predictor ${f.predictor}`);
 
-  // spec/zarrify/tiff.md §4.1: planes, in (t, c, z) order, as main-chain IFD indices.
+  // formats/tiff/spec.md §4.1: planes, in (t, c, z) order, as main-chain IFD indices.
   const px = ome?.pixels ?? {};
   const sizeZ = intAttr(px, "SizeZ", 1, 1);
   const sizeT = intAttr(px, "SizeT", 1, 1);
@@ -411,7 +411,7 @@ export async function virtualizeTiff(
   if (planeIfd.some((i) => i < 0 || i >= tiff.ifds.length)) reject("OME-XML planes do not match the TIFF's images");
   const planes = planeIfd.map((i) => tiff.ifds[i]);
 
-  // spec/zarrify/tiff.md §4.2: pyramid levels.
+  // formats/tiff/spec.md §4.2: pyramid levels.
   const levels: Level[] = [];
   if (ifd0.subIfds.length > 0) {
     const s = ifd0.subIfds.length;
@@ -437,9 +437,9 @@ export async function virtualizeTiff(
     if (!l.ifds.every((i) => sameFormat(i, ifd0))) reject("pyramid levels differ in sample format or compression");
   }
 
-  // spec/zarrify/tiff.md §4.3: data type and codecs.
+  // formats/tiff/spec.md §4.3: data type and codecs.
   const contig = f.spp > 1 && f.planar === 1;
-  // spec/zarrify/tiff.md §4.4: pixel size and position.
+  // formats/tiff/spec.md §4.4: pixel size and position.
   const sizes: Record<string, number> = {};
   const units: Record<string, string> = {};
   let centre: Record<string, number> | undefined;
@@ -531,7 +531,7 @@ export async function virtualizeTiff(
     codecs.unshift({ name: "transpose", configuration: { order: stored } });
   }
 
-  // spec/zarrify/tiff.md §4.4: the arrays; spec/zarrify.md §3.3: their chunks.
+  // formats/tiff/spec.md §4.4: the arrays; spec/zarrify.md §3.3: their chunks.
   const data = new DataSources();
   const entries: EntryDesc[] = [];
   const meta: EntryDesc[] = [];
@@ -641,7 +641,7 @@ export async function virtualizeTiff(
       }, "tiff", url, source, REVISION),
     }),
   });
-  // The source metadata (spec/zarrify/tiff.md §5): one group per IFD (main chain,
+  // The source metadata (formats/tiff/spec.md §5): one group per IFD (main chain,
   // SubIFDs and the IFDs pointer tags lead to), and the strips or tiles of the IFDs
   // that are not images here, on vzip_source.
   const tree: [Ifd, string, number][] = []; // every IFD read, depth first, with its path and depth

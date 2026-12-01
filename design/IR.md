@@ -123,7 +123,7 @@ from the element's start and each `s` bytes after the one before, the bytes
 between them not being part of the unit (an ND2 frame's padded rows,
 [ND2's source model](source-models/nd2.md)). The hierarchy's chunks are
 references built from recipes, except ND2's, which its profile builds from the
-frame's layout ([nd2.md §7.3](../spec/zarrify/nd2.md#73-frames)).
+frame's layout ([nd2.md §7.3](../formats/nd2/spec.md#73-frames)).
 
 ## 3. Types
 

@@ -3,12 +3,12 @@
 The NDPI fixtures in fixtures/ndpi/ go through the same check as the
 TIFFs (js/test/tiff/verify.py): every level must equal what tifffile reads.
 Then each accepted slide whose levels are JPEG XR is checked against the
-streams themselves (spec/zarrify/ndpi.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>): every
+streams themselves (formats/ndpi/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>): every
 level's data type and samples are what imagecodecs decodes its first stream to,
 whatever its tags say, and the root's source metadata and `omero` label are
 level 0's acquisition tags (§5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#5-source-metadata>).
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>).
 
 Usage: uv run python js/test/ndpi/verify.py
 """

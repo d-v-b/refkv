@@ -1,4 +1,4 @@
-"""Zarr v2 stores through the Rust IR (rust/refkv-core/src/formats/zarr2/mod.rs; spec/zarrify/zarr2.md) on
+"""Zarr v2 stores through the Rust IR (rust/refkv-core/src/formats/zarr2/mod.rs; formats/zarr2/spec.md) on
 the synthetic stores: the hierarchy outside `refkv_source` as the convention gives it, and every
 object of the listing referenced whole (under `refkv_source/objects/` when no other entry does) or
 listed as empty on `refkv_source`'s source metadata.
@@ -194,8 +194,8 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     # <https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr2.md#elements>).
     assert listing(out, tmp_path)["nan/0.0"] == (0, None)
     # The node documents, stray objects and nodes inside arrays are kept whole under
-    # refkv_source/objects/ (spec/zarrify/zarr2.md §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>), a node
+    # refkv_source/objects/ (formats/zarr2/spec.md §5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>), a node
     # document's name escaped with ~.
     _, out = zarrify(str(FIXTURES / "zarr2_hierarchy"), url=URL.format("h"))
     assert out.store
@@ -233,8 +233,8 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
         zattrs = json.loads((FIXTURES / "zarr2_conventions" / path / ".zattrs").read_text())
         assert at(out.docs, key(path), "attributes") == declare({}, "zarr2", URL.format("c") if path == "" else None,
                                                             {"attributes": zattrs}), path
-    # Source metadata (spec/zarrify/zarr2.md §4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>): the
+    # Source metadata (formats/zarr2/spec.md §4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>): the
     # attributes, with integers beyond 2^53
     # kept exact, and the members of .zarray and .zgroup the Zarr v3 metadata does not reproduce.
     url = URL.format("zarr2_source_metadata")
@@ -250,7 +250,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     for path in ("neg_zero_f4", "zlib_9", "zstd_checksum"):
         assert at(out.docs, key(path), "attributes") == {}, path
     # A float fill written as an integer beyond 2^53 - 1 is kept as written (§4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>).
     assert at(out.docs, key("big_fill_f8"), "attributes") == declare(
         {}, "zarr2", None, {"metadata": {"fill_value": 18446744073709551616}})
     # The archive holds the integers' every digit, and the hex fill.
@@ -301,9 +301,9 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
 
 
 def test_a_trailing_axis_adds_to_the_shape_and_the_chunk_keys():
-    """`|S<n>` and `|V<n>` (spec/zarrify/zarr2.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>, §3.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>): each chunk's entry
+    """`|S<n>` and `|V<n>` (formats/zarr2/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>, §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>): each chunk's entry
     has one more index than its object's key, but for a scalar's."""
     _, out = zarrify(str(FIXTURES / "zarr2_types"), url=URL.format("t"))
     assert out.store
@@ -317,7 +317,7 @@ def test_a_trailing_axis_adds_to_the_shape_and_the_chunk_keys():
         assert entry in {k for k, _ in out.chunks}, path
         assert out.origins.get(entry, entry) == origin, path
     # M keeps what the Zarr metadata does not give back (§4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>).
     metadata = lambda p: at(out.docs, key(p), "attributes", "refkv_zarrified", "zarr2", "metadata")  # noqa: E731
     assert metadata("void") == {"dtype": "|V2", "fill_value": None}
     assert metadata("bytes_fill") == {"dtype": "|S2", "fill_value": "ICA="}
@@ -366,8 +366,8 @@ def test_the_arrays_read_as_zarr_python_reads_the_zarr_v2_store(name, tmp_path):
 
 def test_an_array_that_cannot_be_presented_is_left_out_and_recorded(tmp_path):
     """Each failure leaves its array out, the rest of the hierarchy written, and every byte kept
-    (spec/zarrify/zarr2.md §3.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>)."""
+    (formats/zarr2/spec.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>)."""
     name = "zarr2_left_out"
     _, out = zarrify(str(FIXTURES / name), url=URL.format(name))
     assert out.store
@@ -410,8 +410,8 @@ def test_a_root_array_that_cannot_be_presented_rejects_the_store():
 
 def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     """An array has no children: under a root array, the other objects are plain keys under
-    refkv_source/ (spec/zarrify/zarr2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>)."""
+    refkv_source/ (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>)."""
     name = "zarr2/zarr2_root_array_objects"
     _, out = zarrify(str(paths.fixture(name)), url=f"https://data.test/{name}/")
     assert out.store

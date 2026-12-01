@@ -141,7 +141,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "A node's (spec/zarrify/ome-zarr.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>)",
+              "description": "A node's (formats/ome-zarr/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>)",
               "properties": {
                 "attributes": {
                   "type": "object",
@@ -275,7 +275,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

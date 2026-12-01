@@ -1,4 +1,4 @@
-"""The H5J profile (spec/zarrify/h5j.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md>)
+"""The H5J profile (formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>)
 against the readers of what an H5J file holds: each channel's array against ffmpeg's decoding of
 its MP4 file (PyAV over the dataset's bytes, which h5py reads), cropped by `/Channels`'s padding as
 the Fiji H5J loader crops it, voxel for voxel; the image's scale, unit and window, and every
@@ -124,8 +124,8 @@ def test_channels_are_ffmpegs_decoding(path, chunk_frames, tmp_path):
 
 def test_records_the_channels_it_does_not_zarrify(tmp_path):
     """A channel that is not an MP4 file of 4:0:0 pictures in a contiguous dataset of bytes is listed
-    with the reason, and has no group (spec/zarrify/h5j.md §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>)."""
+    with the reason, and has no group (formats/h5j/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>)."""
     out, root = zarrified(paths.of("h5j").fixtures / "h5j_recorded.h5j", tmp_path)
     listed = [mapping(c) for c in sequence(at(root.attrs, "refkv_zarrified", "h5j", "channels"))]
     assert listed == [
@@ -144,8 +144,8 @@ def test_records_the_channels_it_does_not_zarrify(tmp_path):
 def test_a_rectilinear_grid_cuts_chunks_at_sync_samples(tmp_path):
     """Groups of 8 pictures (sync samples presented at 0, 8, 16 and 24) in chunks of at most 7: each
     group split, its last picture a chunk of its own, and the last 7 pictures one chunk, since they
-    fit one, so the grid along z is rectilinear (spec/zarrify/h5j.md §8.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#84-chunks>)."""
+    fit one, so the grid along z is rectilinear (formats/h5j/spec.md §8.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#84-chunks>)."""
     out, _ = zarrified(paths.of("h5j").fixtures / "h5j_gray10_groups.h5j", tmp_path, 7)
     doc = json.loads(out.bytes_entries["Channel_0/0/zarr.json"])
     assert doc["chunk_grid"] == {"name": "rectilinear",
@@ -156,8 +156,8 @@ def test_a_rectilinear_grid_cuts_chunks_at_sync_samples(tmp_path):
 @pytest.mark.parametrize("name", ["h5j_reject_no_channel.h5j", "h5j_reject_padding.h5j"])
 def test_a_file_of_no_channel_to_present_is_the_hdf5_profiles(name, tmp_path):
     """A file the HDF5 profile takes for an H5J file, by its names, with no channel to present is the
-    HDF5 profile's, its channels arrays of bytes (spec/zarrify/h5j.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#83-checks>); named as the H5J
+    HDF5 profile's, its channels arrays of bytes (formats/h5j/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>); named as the H5J
     profile's input, it is rejected (conformance/zarrify/rejects/h5j.json)."""
     path = paths.of("h5j").fixtures / name
     _out, root, _ir = shared_zarrified(path, tmp_path, "hdf5")
@@ -167,8 +167,8 @@ def test_a_file_of_no_channel_to_present_is_the_hdf5_profiles(name, tmp_path):
 
 
 def test_more_channels_than_the_budget_are_the_hdf5_profiles_or_rejected(tmp_path):
-    """A file of 1025 links Channel_<n> passes the budget of channels (spec/zarrify/h5j.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#83-checks>): taken for an H5J
+    """A file of 1025 links Channel_<n> passes the budget of channels (formats/h5j/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>): taken for an H5J
     file, it is the HDF5 profile's; named as the H5J profile's input, it is rejected."""
     path = tmp_path / "many.h5"
     with h5py.File(path, "w", libver="earliest") as f:
@@ -186,8 +186,8 @@ def test_more_channels_than_the_budget_are_the_hdf5_profiles_or_rejected(tmp_pat
 
 def test_a_file_named_h5j_that_is_not_one_is_rejected():
     """An HDF5 file with no group Channels of links Channel_<n>, given as the H5J profile's input,
-    is rejected (spec/zarrify/h5j.md §8.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#81-choosing-the-profile>)."""
+    is rejected (formats/h5j/spec.md §8.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)."""
     path = paths.of("hdf5").fixtures / "hdf5_latest.h5"
     t = planner.open_transport(str(path))
     run = planner.new_run("h5j", t)

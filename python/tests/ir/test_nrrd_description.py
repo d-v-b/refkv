@@ -1,5 +1,5 @@
-"""The description of every NRRD fixture (spec/zarrify/nrrd.md §8.7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>), compared with
+"""The description of every NRRD fixture (formats/nrrd/spec.md §8.7
+<https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>), compared with
 pynrrd, the reference reader: the magic; each field pynrrd parses, as the profile reads it (the
 dimension, the type, the sizes, the endian, the encoding, the skips, the data file, the space
 directions, origin and units, the spacings, units, kinds, min and max), a number pynrrd reads as NaN
@@ -26,11 +26,11 @@ from refkv.build import Ref, read
 FILES = sorted(p for p in paths.of("nrrd").fixtures.iterdir()
                if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)
 SCHEMA = json.loads(paths.of("nrrd").description.read_text())
-# members a description never has: the output's decisions (spec/zarrify/nrrd.md §8.7
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>)
+# members a description never has: the output's decisions (formats/nrrd/spec.md §8.7
+# <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>)
 DECISIONS = {"data_type", "axes", "own", "orientation", "declared_by", "copy_threshold", "copied", "array"}
-# the encodings' names, as the profile reads them (spec/zarrify/nrrd.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#3-data-types-and-encodings>)
+# the encodings' names, as the profile reads them (formats/nrrd/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#3-data-types-and-encodings>)
 ENCODINGS = {"raw": "raw", "gzip": "gzip", "gz": "gzip"}
 pytestmark = pytest.mark.filterwarnings("ignore:Duplicate header field")
 
@@ -84,8 +84,8 @@ def test_the_description_is_pynrrds_reading(path):
         assert d["space_units"] == theirs.get("space units")
         assert d["spacings"] == numbers(theirs.get("spacings"))
         assert d["units"] == theirs.get("units")
-        # the kinds' names are read without case (spec/zarrify/nrrd.md §8.2
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#82-the-fields>)
+        # the kinds' names are read without case (formats/nrrd/spec.md §8.2
+        # <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#82-the-fields>)
         kinds = theirs.get("kinds")
         assert d["kinds"] == (None if kinds is None else [k.lower() for k in kinds])
         for k in ("min", "max"):
@@ -98,7 +98,7 @@ def test_the_description_is_pynrrds_reading(path):
         assert d["header_key"] == path.name
         assert d["header_size"] == path.stat().st_size
         # a data file's key is relative to the header's directory, without `.` segments
-        # (spec/zarrify/nrrd.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>)
+        # (formats/nrrd/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>)
         assert d["data_key"] == posixpath.normpath(theirs.get("data file", path.name))
         elements = d["elements"]
         assert parsed.ir.path(elements["header_file"]) == path.name

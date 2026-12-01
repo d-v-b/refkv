@@ -1,16 +1,16 @@
-//! refkv's plan of a VSI slide (spec/zarrify/vsi.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#4-the-images>, §5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#5-scales-units-and-position>): the
+//! refkv's plan of a VSI slide (formats/vsi/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>, §5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#5-scales-units-and-position>): the
 //! decisions of refkv's convention, made from the parser's description of the slide
-//! (spec/zarrify/vsi.md §9.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>)
+//! (formats/vsi/spec.md §9.6 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>)
 //! and nothing else: which stacks and IFDs are images and in what order, and which IFD images are not
 //! presented, with the first reason that applied (§4.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#44-ifd-images-that-are-not-presented>);
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>);
 //! a pyramid's levels, its tiles inside them, its data type, fill value and codec (§4.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#41-the-pyramid>); an IFD image's
-//! strips and JPEG prefix (§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#43-the-macro-image>);
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>); an IFD image's
+//! strips and JPEG prefix (§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>);
 //! the channels' names, colors and display limits (§4.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#42-channels>); and the units the
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>); and the units the
 //! table `units` names. The plan is public data, which the convention's projection (`formats/vsi/project.rs`)
 //! reads; it belongs to refkv's convention, not to the IR.
 
@@ -46,8 +46,8 @@ fn index(v: &J) -> Option<usize> {
     v.as_u64().map(|x| x as usize)
 }
 
-/// A stack, as the convention reads its described fields (spec/zarrify/vsi.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>).
+/// A stack, as the convention reads its described fields (formats/vsi/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>).
 struct Stack<'a> {
     d: &'a J,
     name: String,
@@ -80,8 +80,8 @@ impl<'a> Stack<'a> {
 }
 
 /// refkv's plan of the slide a description describes: `file` and `stacks`, the root's records of the
-/// `.vsi` file and of every stack; `images`, the images in the order of spec/zarrify/vsi.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#4-the-images>, each a pyramid's (`ets`) or
+/// `.vsi` file and of every stack; `images`, the images in the order of formats/vsi/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>, each a pyramid's (`ets`) or
 /// an IFD image's (`ifd`) with its stack's fields as the convention reads them; and `not_presented`,
 /// the IFD images left out, with their reasons.
 pub fn plan(description: &J) -> crate::error::Res<J> {
@@ -169,7 +169,7 @@ fn segments(ifd: &J, offsets: u16, counts: u16) -> Option<Vec<(u64, u64)>> {
 }
 
 /// IFD `k` of the chain as an image the layout can present, or the first reason it cannot (§4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#44-ifd-images-that-are-not-presented>):
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>):
 /// its size, samples, bits, compression and photometric interpretation, its strips as
 /// `[element, offset, length]`, and its JPEG prefix.
 fn ifd_image(rules: &Rules, d: &J, k: usize, what: &str) -> crate::error::Res<J> {
@@ -215,7 +215,7 @@ fn ifd_image(rules: &Rules, d: &J, k: usize, what: &str) -> crate::error::Res<J>
         Vec::new()
     };
     // the IFD's elements, where it lies in a TIFF region: its strips' and then its tiles' (§2.3
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#23-the-tiff-images>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#23-the-tiff-images>)
     let held = |name: &str| -> Option<Vec<u64>> { ifd[name].as_array().map(|a| a.iter().filter_map(J::as_u64).collect()) };
     let (from_strips, from_tiles) = (held("strips"), held("tiles").filter(|t| !t.is_empty()));
     if ifd["element"].is_null() || (from_strips.is_none() && from_tiles.is_none()) {
@@ -243,7 +243,7 @@ fn coord_size(sizes: &[i64], c: usize) -> i64 {
 }
 
 /// The fill value of a tile file's arrays (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#41-the-pyramid>): the background
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): the background
 /// color's first sample, as the pixel type reads it.
 fn fill_value(data_type: &str, b: &[u8]) -> J {
     match data_type {
@@ -267,7 +267,7 @@ fn fill_value(data_type: &str, b: &[u8]) -> J {
 }
 
 /// A stack's pyramid from its tile file (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#41-the-pyramid>): the tile file's
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): the tile file's
 /// key and header as the image's source metadata records it, its data type, sample bytes, samples and
 /// codec, whether its samples are stored blue first, the tile size, the fill value, the level sizes,
 /// the `t`, `c` and `z` sizes, and every tile inside its level as `[element, x, y, level, t, c, z]`,
@@ -340,7 +340,7 @@ fn pyramid(rules: &Rules, s: &Stack, f: &J) -> crate::error::Res<J> {
     let mut background = e["background"].as_str().and_then(unbase64).unwrap_or_default();
     background.resize(40, 0);
     // the tile file's header, as the image's source metadata records it (§6.1
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>)
     let header = json!({
         "key": f["key"], "size": f["size"], "version": sis["version"], "coordinates": sis["coordinates"], "tiles": sis["tiles"],
         "ets_version": e["version"], "pixel_type": pixel_type, "data_type": data_type, "samples": e["channels"],

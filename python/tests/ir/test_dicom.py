@@ -66,8 +66,8 @@ def test_projects_as_today(path, tmp_path):
 
 def test_an_is_value_past_its_limits_is_its_text():
     """An IS value of more than 12 characters or outside -2^31 to 2^31 - 1 is no valid IS (PS3.5
-    Table 6.2-1): its text, as a value that is no number is (spec/zarrify/dicom.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>)."""
+    Table 6.2-1): its text, as a value that is no number is (formats/dicom/spec.md §5.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>)."""
     _, out = built_in(str(paths.of("dicom").fixtures / "dicom_long_numbers.dcm"), "https://data.test/dicom_long_numbers.dcm")
     root = json.loads(out.bytes_entries["zarr.json"])
     assert at(root, "attributes", "refkv_zarrified", "dicom", "dataset", "00200012", "Value") == ["-" + "9" * 4999]
@@ -75,7 +75,7 @@ def test_an_is_value_past_its_limits_is_its_text():
 
 @pytest.mark.parametrize("path", LOSSLESS, ids=lambda p: p.name)
 def test_lossless_jpeg_frames_read_as_libjpeg_turbo_decodes_them(path, tmp_path):
-    """§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: each
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: each
     lossless JPEG frame is a chunk of `imagecodecs_ljpeg`, and the array read through
     zarr-python is pydicom's frames decoded by libjpeg-turbo, a decoder apart from the one
     the codec calls, as the Pixel Representation reads them."""
@@ -114,7 +114,7 @@ def dtype_of(ds: pydicom.Dataset) -> np.dtype:
 
 @pytest.mark.parametrize("path", [*RLE, *RLE_TESTDATA], ids=lambda p: p.name)
 def test_rle_frames_read_as_pydicom_decodes_them(path, tmp_path):
-    """§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: each RLE
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: each RLE
     frame is a chunk of `imagecodecs_dicomrle`, whose `dtype` is the array's, planar without a
     `transpose`, and the array is pydicom's own RLE decoder's."""
     _, root, _ = zarrified(path, tmp_path, "dicom")
@@ -134,7 +134,7 @@ def test_rle_frames_read_as_pydicom_decodes_them(path, tmp_path):
 
 @pytest.mark.parametrize("path", [*JPEGLS, *JPEGLS_TESTDATA], ids=lambda p: p.name)
 def test_jpegls_frames_read_as_imagecodecs_decodes_them(path, tmp_path):
-    """§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: each
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: each
     JPEG-LS frame is a chunk of `imagecodecs_jpegls`, and the array is its frames decoded, as the
     Pixel Representation reads them. Lossless ones also equal what the generator wrote, by the
     round trip test_codec_entry_points runs."""
@@ -151,7 +151,7 @@ def test_jpegls_frames_read_as_imagecodecs_decodes_them(path, tmp_path):
 
 @pytest.mark.parametrize("path", HTJ2K, ids=lambda p: p.name)
 def test_htj2k_frames_read_as_imagecodecs_decodes_them(path, tmp_path):
-    """§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: each HTJ2K
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: each HTJ2K
     frame is a chunk of `imagecodecs_htj2k`, interleaved whatever the stream's own default, which
     is planar without a color transform."""
     _, root, _ = zarrified(path, tmp_path, "dicom")
@@ -166,7 +166,7 @@ def test_htj2k_frames_read_as_imagecodecs_decodes_them(path, tmp_path):
 
 
 def test_a_segmented_palette_writes_no_table(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>: its
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>: its
     entries are commands, so the indices are the array and no array `palette` is written."""
     path = paths.of("dicom").fixtures / "dicom_palette_segmented.dcm"
     _, root, _ = zarrified(path, tmp_path, "dicom")
@@ -181,7 +181,7 @@ PALETTES = [p for p in DICOMS if p.name.startswith("dicom_palette_") and "segmen
 
 @pytest.mark.parametrize("path", PALETTES + PALETTE_TESTDATA, ids=lambda p: p.name)
 def test_palette_images_are_indices_and_their_tables(path, tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>: the
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>: the
     array `0` is the stored indices, not colors, and the array `palette` each table's entries in
     the file, from which pydicom's `apply_color_lut` follows."""
     _, root, _ = zarrified(path, tmp_path, "dicom")
@@ -207,7 +207,7 @@ def test_palette_images_are_indices_and_their_tables(path, tmp_path):
 
 @pytest.mark.parametrize("path", YBR_FULL, ids=lambda p: p.name)
 def test_native_ybr_full_is_its_channels_as_stored(path, tmp_path):
-    """§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>: Y, Cb and Cr,
+    """§3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>: Y, Cb and Cr,
     labelled so, with no conversion to RGB."""
     _, root, _ = zarrified(path, tmp_path, "dicom")
     ds = pydicom.dcmread(path)
@@ -222,7 +222,7 @@ def test_native_ybr_full_is_its_channels_as_stored(path, tmp_path):
 
 
 def test_jpeg2k_ybr_422_frames_decode_to_rgb(tmp_path):
-    """§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: a real
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: a real
     frame of YBR_FULL_422, whose chroma is half width, which OpenJPEG upsamples and converts: a
     white slide background is near white in R, G and B, where Cb and Cr would be near 128."""
     _, root, _ = zarrified(paths.of("dicom").fixtures / "dicom_j2k_ybr_422.dcm", tmp_path, "dicom")
@@ -235,7 +235,7 @@ def test_jpeg2k_ybr_422_frames_decode_to_rgb(tmp_path):
 
 @pytest.mark.parametrize("path", ONE_BIT, ids=lambda p: p.name)
 def test_one_bit_frames_read_as_pydicom_reads_them(path, tmp_path):
-    """§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: the
+    """§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: the
     array is `bool` through `packbits`, its chunks the frames when each starts on a byte, else
     one, and what zarr-python reads is pydicom's pixel_array."""
     out, root, _ = zarrified(path, tmp_path, "dicom")

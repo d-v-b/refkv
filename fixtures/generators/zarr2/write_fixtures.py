@@ -1,6 +1,6 @@
 """Writes synthetic Zarr v2 hierarchies to fixtures/zarr2/<name>/,
-covering the rules of the Zarr v2 profile (spec/zarrify/zarr2.md §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#7-zarr-v2-profile>): C and F
+covering the rules of the Zarr v2 profile (formats/zarr2/spec.md §7
+<https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>): C and F
 order, both dimension separators, every supported data type and byte order,
 each compressor (none, zlib, gzip, zstd, blosc with each shuffle), fill
 values (numbers, "NaN", "Infinity", "-Infinity", null), 0-d arrays, missing
@@ -163,8 +163,8 @@ def stored(root: Path, path: str, doc: dict, chunks: dict[str, bytes], attrs=Non
 
 
 def types() -> None:
-    """The data types of NPY's table (spec/zarrify/zarr2.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>), each with what
+    """The data types of NPY's table (formats/zarr2/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>), each with what
     its fill value may be. The NOAA NWM retrospective stores' two forms come first: a scalar
     `|S1` with no chunk encoding, and a blosc `|S15`."""
     d = store("zarr2_types")
@@ -204,9 +204,9 @@ def types() -> None:
 
 
 def codecs() -> None:
-    """The filters and the other compressors (spec/zarrify/zarr2.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#31-compressors>, §3.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#33-filters>), with an
+    """The filters and the other compressors (formats/zarr2/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>, §3.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#33-filters>), with an
     AnnData store's strings: `|O`, `vlen-utf8`, blosc and a `fill_value` of 0."""
     d = store("zarr2_codecs")
     group(d, "")
@@ -262,8 +262,8 @@ def codecs() -> None:
 
 
 def left_out() -> None:
-    """A store with one array of each kind that is left out (spec/zarrify/zarr2.md §3.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>),
+    """A store with one array of each kind that is left out (formats/zarr2/spec.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>),
     among arrays that are presented, its chunks and nested documents other objects."""
     d = store("zarr2_left_out")
     group(d, "", {"title": "left out"})
@@ -360,9 +360,9 @@ def main() -> None:
     # (spec/zarrify.md §1.4
     # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the store is
     # read by §7
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#7-zarr-v2-profile>, and
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>, and
     # every attribute is
-    # copied unchanged (OME-Zarr 0.4 stores are read by spec/zarrify/ome-zarr.md).
+    # copied unchanged (OME-Zarr 0.4 stores are read by formats/ome-zarr/spec.md).
     d = store("zarr2_ome_attrs")
     img = arr((2, 8, 10), "<u2")
     axes = [{"name": "c", "type": "channel"}, {"name": "y", "type": "space", "unit": "micrometer"},
@@ -515,8 +515,8 @@ def main() -> None:
                    "refkv_zarrified": {"profile": "tiff", "version": 1}})
     group(d, "bad", {"zarr_conventions": proj})
 
-    # Source metadata (spec/zarrify/zarr2.md §4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>): the
+    # Source metadata (formats/zarr2/spec.md §4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>): the
     # members of .zarray and .zgroup that
     # the Zarr v3 metadata does not reproduce (an unread member, a null fill value, a compressor's
     # members its codec does not carry), the compressors' levels, which the codecs carry,
@@ -538,8 +538,8 @@ def main() -> None:
           zarray_extra={"compressor": {**blosc(), "nthreads": 2}, "custom": {"x": 1}},
           attrs={"_ARRAY_DIMENSIONS": ["x"]})
 
-    # Objects that are neither documents of a node nor chunks (spec/zarrify/zarr2.md §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>):
+    # Objects that are neither documents of a node nor chunks (formats/zarr2/spec.md §5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>):
     # each is kept whole under refkv_source/objects/, except .zmetadata and empty objects.
     d = store("zarr2_objects")
     group(d, "")
@@ -572,10 +572,10 @@ def main() -> None:
 def exact_objects() -> None:
     """Objects whose last segment a Zarr reader takes for a node's document, escaped with
     `~` under refkv_source/objects/; empty objects, whose keys are refkv_source's source
-    metadata, or refkv_source/empty.json under a root array (spec/zarrify/zarr2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>);
+    metadata, or refkv_source/empty.json under a root array (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>);
     and float fill values written as integers beyond 2^53 - 1 (§4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>). Fixed
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>). Fixed
     data, no RNG."""
     d = store("zarr2_node_names")
     group(d, "")
@@ -605,9 +605,9 @@ def exact_objects() -> None:
 
 def empty_chunks() -> None:
     """A root array with an empty chunk object, whose key is listed in
-    refkv_source/empty.json (spec/zarrify/zarr2.md §3.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>, §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>). Fixed data,
+    refkv_source/empty.json (formats/zarr2/spec.md §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>, §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>). Fixed data,
     no RNG."""
     d = store("zarr2_root_array_empty_chunk")
     array(d, "", np.array([1, 2, 3, 4], dtype="|u1"), [2], fill=7)
@@ -616,8 +616,8 @@ def empty_chunks() -> None:
 
 def root_objects() -> None:
     """A root array with other objects beside its chunk (a README, and `7`, outside the
-    chunk grid), which the root keeps without a refkv_source group (spec/zarrify/zarr2.md
-    §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>). Written
+    chunk grid), which the root keeps without a refkv_source group (formats/zarr2/spec.md
+    §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>). Written
     byte for byte as the first, hand-made copy was: compact JSON with a newline, no RNG."""
     d = store("zarr2_root_array_objects")
     put(d / ".zarray", b'{"zarr_format":2,"shape":[4],"chunks":[4],"dtype":"<u2","order":"C",'

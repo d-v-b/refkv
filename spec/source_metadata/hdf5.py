@@ -1,11 +1,11 @@
-"""The HDF5 convention's source metadata (spec/zarrify/hdf5.md), for spec/generate_schemas.py.
+"""The HDF5 convention's source metadata (formats/hdf5/spec.md), for spec/generate_schemas.py.
 
 A node of the HDF5 convention holds the source's own attributes beside the convention's
-(spec/zarrify/hdf5.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#21-declaration-and-attributes>),
+(formats/hdf5/spec.md §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#21-declaration-and-attributes>),
 which every schema accepts, and `ATTRIBUTES` describes the members hdmf-zarr's convention reserves,
 which refkv writes."""
 
-_HDF5 = "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md"
+_HDF5 = "https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md"
 _REASONS = ["name", "reserved", "named_datatype", "object", "datatype", "filter", "filter_mask", "edge_chunks",
             "layout", "external_storage", "external_reference", "dimension_only", "null_dataspace", "fill_value",
             "size", "shared", "budget"]

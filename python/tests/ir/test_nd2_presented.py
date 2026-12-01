@@ -1,8 +1,8 @@
 """The ND2 profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of a file's frames, read off their description by the profile's rules
-(spec/zarrify/nd2.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#43-output>
-and §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#73-frames>), is what the
+(formats/nd2/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>
+and §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#73-frames>), is what the
 profile wrote.
 
 The frames' description is the one the `ImageAttributesLV!` chunk keys. Of it the test derives each

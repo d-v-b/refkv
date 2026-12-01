@@ -1,4 +1,4 @@
-"""Zeiss CZI files (spec/zarrify/czi.md)."""
+"""Zeiss CZI files (formats/czi/spec.md)."""
 
 from refkv_reference.czi.virtualize import is_czi, virtualize_czi
 

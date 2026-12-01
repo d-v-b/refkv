@@ -373,8 +373,8 @@ def test_an_hdf5_files_description_is_what_h5py_reads():
                     refs = np.asarray(obj[()], dtype=object).reshape(-1)
                     assert len(values["paths"]) == len(refs), at
                     for p, r in zip(values["paths"], refs, strict=True):
-                        # the canonical path (spec/zarrify/hdf5.md §2.2
-                        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#22-paths>) is
+                        # the canonical path (formats/hdf5/spec.md §2.2
+                        # <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>) is
                         # one of the object's paths, not always the one h5py names, of an object
                         # with several hard links
                         assert (f[p] == f[r]) if r else p == "", at

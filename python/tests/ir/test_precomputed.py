@@ -1,6 +1,6 @@
 """Neuroglancer precomputed volumes through the IR (refkv.zarrify → refkv.host.runs →
-rust/refkv-core/src/formats/precomputed/mod.rs; spec/zarrify/precomputed.md
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md>), read back through
+rust/refkv-core/src/formats/precomputed/mod.rs; formats/precomputed/spec.md
+<https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md>), read back through
 zarr-python and the codec `refkv.precomputed`. One test over the accepted fixture stores, every
 array equal to the values their generator states, and to tensorstore's reading of the same store
 wherever tensorstore can read it; one each of what a reader of a shard reads and of the layout's

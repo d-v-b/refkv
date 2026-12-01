@@ -36,7 +36,7 @@ def _fits(parsed: Parsed) -> _core.Fits:
 
 def fits_cards(parsed: Parsed, index: int) -> list[list[Any]]:
     """The cards of HDU `index`'s header as the FITS convention writes them in JSON
-    (spec/zarrify/fits.md §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>):
+    (formats/fits/spec.md §5.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>):
     each `[keyword, value, comment]` before `END`, an integer exact whatever its magnitude, a real
     as a float or `{"text": T}` where it has no finite value, a complex as `[re, im]`, no value
     as None; whatever their size (refkv's own source metadata leaves them out past its budget).
@@ -46,8 +46,8 @@ def fits_cards(parsed: Parsed, index: int) -> list[list[Any]]:
 
 def fits_arrays(parsed: Parsed, index: int) -> dict[str, Array]:
     """The arrays of HDU `index` of a FITS file as the FITS convention writes them
-    (spec/zarrify/fits.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#3-images>
-    and §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>), by their
+    (formats/fits/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#3-images>
+    and §4 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#4-tables>), by their
     path under the HDU's node: `""` for an image or a tile-compressed image, which is the node
     itself, and `rows` and `heap` for a table (`heap` where it has one); none for an HDU of no data.
     Each has its shape, data type, chunk grid, codecs, fill value and dimension names as refkv's own

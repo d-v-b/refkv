@@ -1,4 +1,4 @@
-"""The FITS IR: the Rust parser and its schema, the projection (spec/zarrify/fits.md) against
+"""The FITS IR: the Rust parser and its schema, the projection (formats/fits/spec.md) against
 astropy's reading of every synthetic file, the references to the file, and the inputs the profile
 rejects. FITS has no frozen Python reference: astropy is the independent reader."""
 
@@ -32,8 +32,8 @@ REJECTED = [p for p in FILES if "reject" in p.name]
 SAME_IMAGE = {"fits_comp_hand_absent_tile": ("fits_comp_hand_one_column", slice(3, 6)),
               "fits_comp_hand_no_ztile": ("fits_comp_hand_one_column", None)}
 COMMENTARY = ("COMMENT", "HISTORY", "")
-# binary tables whose rows stay bytes: why (spec/zarrify/fits.md §4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>)
+# binary tables whose rows stay bytes: why (formats/fits/spec.md §4
+# <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#4-tables>)
 NOT_STRUCT = {"fits_bintable_same_name": "names", "fits_bintable_short_form": "width"}
 
 
@@ -50,8 +50,8 @@ def zarrified(path, tmp_path) -> tuple[Output, zarr.Group]:
     return out, root
 
 def card_value(v):
-    """astropy's card value as the convention writes it (spec/zarrify/fits.md §5.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>)."""
+    """astropy's card value as the convention writes it (formats/fits/spec.md §5.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>)."""
     if isinstance(v, fits.card.Undefined):
         return None
     if isinstance(v, bool):
@@ -194,8 +194,8 @@ def test_matches_astropy(path, tmp_path):
 
 def same_rows(rows: np.ndarray, stored: bytes, columns, hdu) -> None:
     """A table's `struct` rows are the file's bytes, big-endian, and each field holds its column's
-    stored values as astropy reads them (spec/zarrify/fits.md §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>): an unscaled value,
+    stored values as astropy reads them (formats/fits/spec.md §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#4-tables>): an unscaled value,
     a logical's byte, a string's bytes, a descriptor's pair."""
     assert rows.astype(rows.dtype.newbyteorder(">")).tobytes() == stored
     if not len(rows):
@@ -249,8 +249,8 @@ def test_chunks(name, tmp_path):
 ])
 def test_compressed_arrays_are_the_whole_file(name, method, codec, tmp_path):
     """Each array of a compressed file is one chunk, the whole file, whose codecs keep the array's
-    bytes of what it decodes to (spec/zarrify/fits.md §2.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>), and the
+    bytes of what it decodes to (formats/fits/spec.md §2.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>), and the
     arrays and their metadata are those of the same file not compressed, but for the chunks."""
     path = paths.of("fits").fixtures / name
     out, root = zarrified(path, tmp_path)
@@ -299,8 +299,8 @@ def test_compressed_array_without_data_has_no_chunk(tmp_path):
 
 def test_table_fields(tmp_path):
     """A column's `field` names its field, `col<n>` for a column with no name; a column of repeat 0
-    has none; the rows' `not_struct` is null, or why they stay bytes (spec/zarrify/fits.md §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>)."""
+    has none; the rows' `not_struct` is null, or why they stay bytes (formats/fits/spec.md §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#4-tables>)."""
     def own(name: str) -> dict:
         _, root = zarrified(paths.of("fits").fixtures / f"{name}.fits", tmp_path)
         return dict(mapping(at(root["1"].attrs, "refkv_zarrified", "fits")))

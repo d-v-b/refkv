@@ -1,4 +1,4 @@
-//! The FLAC parser (src/formats/flac/mod.rs; spec/zarrify/flac.md): one test per rejected fixture.
+//! The FLAC parser (src/formats/flac/mod.rs; formats/flac/spec.md): one test per rejected fixture.
 
 mod common;
 
@@ -28,7 +28,7 @@ fn reads(data: &[u8]) -> (Vec<(u64, u64)>, refkv_core::ir::Ir) {
 /// A file whose 1 MiB picture lies between STREAMINFO and a padding block before the frames
 /// (flac_mono_16.flac's): the profile reads the first 64 KiB, the padding block's header with the
 /// 64 KiB after it, and the frames past that, but not the picture's data past the first window
-/// (spec/zarrify/flac.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#81-the-stream>);
+/// (formats/flac/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#81-the-stream>);
 /// the file is rebuilt from the IR.
 #[test]
 fn a_pictures_data_is_not_read() {

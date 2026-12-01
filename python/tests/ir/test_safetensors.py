@@ -1,5 +1,5 @@
 """The safetensors IR: the Rust parser and its schema, the projection
-(spec/zarrify/safetensors.md) against the safetensors library's reading
+(formats/safetensors/spec.md) against the safetensors library's reading
 (`safetensors.deserialize`) of every synthetic file, read back through zarr-python with
 refkv's ml_dtypes data types and `packbits` codec, the references to the file, the tensors it does
 not present, and the chunks. safetensors has no frozen Python reference: the library is the
@@ -18,8 +18,8 @@ from refkv._narrow import mapping, ndarray, sequence, string
 
 ACCEPTED = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
 
-# a dtype's Zarr data type, its NumPy type and its bits (spec/zarrify/safetensors.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>)
+# a dtype's Zarr data type, its NumPy type and its bits (formats/safetensors/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>)
 TYPES = {
     "BOOL": ("bool", np.bool_, 8), "U8": ("uint8", np.uint8, 8), "I8": ("int8", np.int8, 8),
     "U16": ("uint16", np.uint16, 16), "I16": ("int16", np.int16, 16), "U32": ("uint32", np.uint32, 32),
@@ -41,8 +41,8 @@ def zarrified(path, tmp_path):
 
 def expected(dtype: str, shape: list[int], data: bytes) -> np.ndarray:
     """The library's tensor as an array: its bytes little-endian, or a packed type's elements,
-    `k` bits each from the least significant (spec/zarrify/safetensors.md §3.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#32-packed-data-types>),
+    `k` bits each from the least significant (formats/safetensors/spec.md §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#32-packed-data-types>),
     unpacked here by shifts and masks: two 4-bit elements a byte, low first, or four 6-bit
     elements in each 3 bytes, a 24-bit little-endian integer."""
     _, t, k = TYPES[dtype]
@@ -87,8 +87,8 @@ def test_matches_the_library(path, tmp_path):
 
 
 def test_writes_the_root_and_array_documents(tmp_path):
-    """The example of spec/zarrify/safetensors.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#6-example>."""
+    """The example of formats/safetensors/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#6-example>."""
     out, _, _ = zarrified(paths.of("safetensors").fixtures / "st_two.safetensors", tmp_path)
     attributes = json.loads(out.bytes_entries["zarr.json"])["attributes"]
     assert list(attributes) == ["zarr_conventions", "refkv_zarrified"]
@@ -117,8 +117,8 @@ def test_writes_the_root_and_array_documents(tmp_path):
 
 
 def test_writes_each_data_type_and_codec(tmp_path):
-    """Each dtype's Zarr data type, codecs and fill value (spec/zarrify/safetensors.md §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#42-the-arrays>)."""
+    """Each dtype's Zarr data type, codecs and fill value (formats/safetensors/spec.md §4.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#42-the-arrays>)."""
     docs = {}
     for name in ("st_dtypes", "st_f6"):
         out, _, _ = zarrified(paths.of("safetensors").fixtures / f"{name}.safetensors", tmp_path)
@@ -145,8 +145,8 @@ def test_cuts_the_tensors_into_chunks(tmp_path):
     """The chunk shapes of conventions §7
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays>,
     a packed tensor's cut on bytes, or one chunk when a chunk would start mid-byte
-    (spec/zarrify/safetensors.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>), and the
+    (formats/safetensors/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>), and the
     chunk key of rank 0."""
     cases = {
         "st_chunks": {"w": ([301, 1000], [151, 1000], 2)},
@@ -170,8 +170,8 @@ def test_cuts_the_tensors_into_chunks(tmp_path):
 
 def test_records_the_tensors_it_does_not_present(tmp_path):
     """Names that are not paths, the reserved node, a tensor that is another's group, and the
-    groups of names with `/` (spec/zarrify/safetensors.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#41-paths>)."""
+    groups of names with `/` (formats/safetensors/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#41-paths>)."""
     out, root, _ = zarrified(paths.of("safetensors").fixtures / "st_names.safetensors", tmp_path)
     tensors = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]["tensors"]
     assert {t["name"]: t.get("path", t.get("reason")) for t in tensors} == {
@@ -189,8 +189,8 @@ def test_records_the_tensors_it_does_not_present(tmp_path):
 
 def test_keeps_the_header_as_written(tmp_path):
     """A header the library would not write: its tensors in the header's order, not their
-    data's, both metadata members, and an entry's other member (spec/zarrify/safetensors.md §5.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#51-the-root>)."""
+    data's, both metadata members, and an entry's other member (formats/safetensors/spec.md §5.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#51-the-root>)."""
     out, _, _ = zarrified(paths.of("safetensors").fixtures / "st_hand.safetensors", tmp_path)
     meta = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]
     assert meta == {

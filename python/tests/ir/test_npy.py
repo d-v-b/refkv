@@ -1,4 +1,4 @@
-"""The NumPy IR: the Rust parser and its schema, the projection (spec/zarrify/npy.md) against
+"""The NumPy IR: the Rust parser and its schema, the projection (formats/npy/spec.md) against
 `np.load`'s reading of every synthetic `.npy` file and `.npz` archive, the references to the file,
 the members an archive does not present, and the edge chunks it copies. NumPy has no frozen
 Python reference: `np.load` is the independent reader."""
@@ -23,8 +23,8 @@ def zarrified(path, tmp_path, chunking=None):
 
 
 def as_stored(a: np.ndarray) -> np.ndarray:
-    """`np.load`'s array as the layout presents it (spec/zarrify/npy.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>): fixed-length
+    """`np.load`'s array as the layout presents it (formats/npy/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>): fixed-length
     bytes and voids as `uint8` with a trailing axis of their size."""
     if a.dtype.kind in "SV" and not a.dtype.names:
         n = a.dtype.itemsize
@@ -67,8 +67,8 @@ def test_matches_numpy(path, tmp_path):
 
 
 def test_writes_the_root_and_array_documents(tmp_path):
-    """The example of spec/zarrify/npy.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#6-example>, and its Fortran
+    """The example of formats/npy/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#6-example>, and its Fortran
     order twin's codecs and chunk."""
     out, _, _ = zarrified(paths.of("npy").fixtures / "npy_c_float64.npy", tmp_path)
     attributes = json.loads(out.bytes_entries["zarr.json"])["attributes"]
@@ -122,8 +122,8 @@ def test_cuts_the_stored_shape(tmp_path):
 
 
 def test_records_the_members_it_does_not_present(tmp_path):
-    """An archive's members, presented or not, each with its reason (spec/zarrify/npy.md §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#42-an-npz-archive>)."""
+    """An archive's members, presented or not, each with its reason (formats/npy/spec.md §4.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>)."""
     out, _, _ = zarrified(paths.of("npy").fixtures / "npz_mixed.npz", tmp_path)
     members = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["npy"]["members"]
     got = {m["name"]: m.get("path", m.get("reason")) for m in members}
@@ -169,8 +169,8 @@ def test_records_the_members_it_does_not_present(tmp_path):
 def test_writes_a_deflated_member_as_one_gzip_chunk(tmp_path):
     """A deflated member is one chunk, its deflate stream between a gzip header and a trailer
     of its CRC-32 and size, decoded by `gzip` and then `refkv.skip`, which drops the NPY
-    preamble and header (spec/zarrify/npy.md §8.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>)."""
+    preamble and header (formats/npy/spec.md §8.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>)."""
     path = paths.of("npy").fixtures / "npz_compressed.npz"
     out, _, _ = zarrified(path, tmp_path)
     array = json.loads(out.bytes_entries["fortran/zarr.json"])
@@ -195,8 +195,8 @@ def test_writes_a_deflated_member_as_one_gzip_chunk(tmp_path):
 
 def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     """An edge chunk whose reference, with its zero padding, does not fit in a payload is
-    copied, padding included (spec/zarrify/npy.md §8.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>): with a payload
+    copied, padding included (formats/npy/spec.md §8.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>): with a payload
     limit of 8 bytes, and the array is still `np.load`'s."""
     path = paths.of("npy").fixtures / "npy_chunk_edge.npy"
     out, root, _ = zarrified(path, tmp_path, _core.Chunking(copy_threshold=8))

@@ -34,8 +34,8 @@ from refkv_reference._legacy_common import declare, same
 ROOT = paths.ROOT
 FILES = {string(e["name"]): [f"*{s}" for s in sequence(e["suffixes"])] for e in REGISTRY if e["suffixes"]}
 STORES = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
-# The GeoZarr members a SAFE node may hold (spec/zarrify/safe.md §5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#5-georeferencing-geozarr>), each
+# The GeoZarr members a SAFE node may hold (formats/safe/spec.md §5
+# <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#5-georeferencing-geozarr>), each
 # validated by its own convention's schema (spec/zarrify/safe/geozarr/).
 GEOZARR = {"proj:": "proj", "spatial:": "spatial", "multiscales": "multiscales"}
 # The CF attributes a dataset layout's variables may carry (spec/conventions.md §9
@@ -43,8 +43,8 @@ GEOZARR = {"proj:": "proj", "spatial:": "spatial", "multiscales": "multiscales"}
 # below the layouts the root names.
 DATASET_ATTRS = {"units", "long_name", "actual_range", "scale_factor", "add_offset"}
 # The CF attributes of a GRIB hierarchy's variables and coordinates, beside the numbers that identify
-# a variable, `GRIB_<key>` (spec/zarrify/grib.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#3-the-hierarchy>)
+# a variable, `GRIB_<key>` (formats/grib/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#3-the-hierarchy>)
 GRIB_ATTRS = {"units", "long_name", "standard_name", "calendar", "coordinates", "bounds", "scale_factor", "add_offset"}
 # What names a template 3.101 grid, on its group (spec/conventions.md §2
 # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>).
@@ -117,7 +117,7 @@ def test_the_documents_cmos_are_the_ones_refkv_writes():
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node for the browser implementation")
 def test_every_output_declares_its_profile_where_the_convention_says():
     # the browser code cannot list a directory, so it finds no name written in another case than the
-    # file has (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)
+    # file has (formats/lif/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)
     cases = [c for c in inputs() if c[0].name != "lif_xlef_lowercase.xlef"]
     p = subprocess.run(["node", str(paths.JS_CONFORMANCE / "documents.ts")], cwd=ROOT,
                        input=json.dumps([[str(path), url] for path, url in cases]), capture_output=True,
@@ -149,14 +149,14 @@ def test_every_output_declares_its_profile_where_the_convention_says():
                 if layouts and key.startswith(layouts) and at(doc, "node_type") == "array":
                     geo |= set(attrs) & DATASET_ATTRS
                 # an HDF5 node's attributes are the source's own, as hdmf-zarr's convention places
-                # them (spec/zarrify/hdf5.md §2.1
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#21-declaration-and-attributes>),
-                # and so are an HDF4 node's, netCDF's attributes (spec/zarrify/hdf4.md §7
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>), a
-                # netCDF3 node's (spec/zarrify/netcdf3.md §5
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>), and a
-                # Zarr v3 node's (spec/zarrify/zarr3.md §4
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>)
+                # them (formats/hdf5/spec.md §2.1
+                # <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#21-declaration-and-attributes>),
+                # and so are an HDF4 node's, netCDF's attributes (formats/hdf4/spec.md §7
+                # <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>), a
+                # netCDF3 node's (formats/netcdf3/spec.md §5
+                # <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>), and a
+                # Zarr v3 node's (formats/zarr3/spec.md §4
+                # <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>)
                 if fmt in ("hdf4", "hdf5", "netcdf3", "zarr3") and not key.startswith("refkv_source/"):
                     geo |= set(attrs) - {"zarr_conventions", CONVENTION_KEY}
                 assert set(attrs) - geo <= {"ome", "zarr_conventions", CONVENTION_KEY}, (impl, path.name, key)

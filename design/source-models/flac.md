@@ -27,9 +27,9 @@ a frame's length.
 | `metadata/<k>/id` | value | `ascii[4]` | an APPLICATION block's ID |
 | `metadata/<k>/data` | value | `bytes[n]` | an APPLICATION block's data, a PICTURE block's picture (`d` bytes), or a reserved type's body, when not empty, opaque |
 | `metadata/<k>/seek_points` | value | `{sample:>u8,offset:>u8,samples:>u2}[n / 18]` | a SEEKTABLE body, when `n > 0` |
-| `metadata/<k>/vorbis_comment` | value | `bytes[n]` | a VORBIS_COMMENT body, opaque ([flac §5.1](../../spec/zarrify/flac.md#51-the-root) decodes it) |
-| `metadata/<k>/cuesheet` | value | `bytes[n]` | a CUESHEET body, opaque ([flac §5.1](../../spec/zarrify/flac.md#51-the-root) decodes it) |
-| `metadata/<k>/fields` | value | `bytes[f]` | a PICTURE block's fields before its data, opaque ([flac §5.1](../../spec/zarrify/flac.md#51-the-root) decodes them) |
+| `metadata/<k>/vorbis_comment` | value | `bytes[n]` | a VORBIS_COMMENT body, opaque ([flac §5.1](../../formats/flac/spec.md#51-the-root) decodes it) |
+| `metadata/<k>/cuesheet` | value | `bytes[n]` | a CUESHEET body, opaque ([flac §5.1](../../formats/flac/spec.md#51-the-root) decodes it) |
+| `metadata/<k>/fields` | value | `bytes[f]` | a PICTURE block's fields before its data, opaque ([flac §5.1](../../formats/flac/spec.md#51-the-root) decodes them) |
 | `frames` | struct | | the frames: from the first's start to the last's end |
 | `frames/<j>` | data | | frame `j`, `j` from 0, `(offset, L)`, header and footer included; its form's geometry is `{"samples": B, "channels": C}` (`B` its block size; no data type, which is the plan's, [design/IR.md §2](../IR.md#2-forms-and-recipes)), its codec `{"name": "flac", "sample_rate": r, "bits_per_sample": b}`, and its recipe `[["src", 0, null]]` |
 | `id3v1` | value | `{tag:ascii[3],title:cstr[30],artist:cstr[30],album:cstr[30],year:ascii[4],comment:cstr[30],genre:u1}` | the ID3v1 tag, `(size − 128, 128)`, when there is one |

@@ -52,9 +52,9 @@ const CASES: [string, object, { [p: string]: [string[], string[] | null] }, { [p
 ];
 
 // The OME members without a version, which `ome` gives back as they are
-// (spec/zarrify/ome-zarr.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>, §8
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>).
+// (formats/ome-zarr/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>, §8
+// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>).
 const UNVERSIONED: { [storePath: string]: string[] } = {
   "ome_zarr_custom_axes nested": ["multiscales"], "ome_zarr_bioformats2raw_plate ": ["plate"],
   "ome_zarr_bioformats2raw_plate A/1": ["well"], "ome_zarr_source_metadata 0": ["omero"],
@@ -99,7 +99,7 @@ test("zarrifies the synthetic OME-Zarr 0.4 stores as 0.5", async () => {
   assert.deepEqual(Object.keys(doc(i, "refkv_source/zarr.json").attributes.refkv_zarrified["ome-zarr"]), ["empty"]);
   const l = await zarrify("ome_zarr_labels");
   // Every OME member is given back by the inverse of §5
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>: no
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>: no
   // source metadata.
   assert.deepEqual(doc(l, "labels/zarr.json").attributes, { ome: { version: "0.5", labels: ["cells"] } });
   assert.deepEqual(doc(l, "labels/cells/zarr.json").attributes.ome["image-label"].source, { image: "../../" });
@@ -117,8 +117,8 @@ test("zarrifies the synthetic OME-Zarr 0.4 stores as 0.5", async () => {
   assert.ok(["refkv_source/objects/OME/METADATA.ome.xml", "refkv_source/objects/README.md"].every((k) =>
     s.entries.some((e) => e.key === k && "ranges" in e)));
   // An empty OME-XML object is an empty object: no entry, its key listed as empty
-  // (spec/zarrify/ome-zarr.md §7
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#7-chunks-and-ome-xml>).
+  // (formats/ome-zarr/spec.md §7
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#7-chunks-and-ome-xml>).
   const e = await zarrify("ome_zarr_empty_xml");
   assert.equal((e.summary as { omeXml: number }).omeXml, 0);
   assert.ok(!e.entries.some((x) => x.key.endsWith("METADATA.ome.xml")));

@@ -26,10 +26,10 @@ for. The core is sans-IO; the host reads what a run asks for and drives it.
     pinned, in order of first use, and its data sources follow (spec/zarrify.md §1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>).
 
-The core's store formats: `zarr2` (rust/refkv-core/src/formats/zarr2/mod.rs, spec/zarrify/zarr2.md),
+The core's store formats: `zarr2` (rust/refkv-core/src/formats/zarr2/mod.rs, formats/zarr2/spec.md),
 which `refkv.zarrify` sends Zarr v2 stores to (deciding which are OME-Zarr 0.4's,
-spec/zarrify/ome-zarr.md), `safe` (rust/refkv-core/src/formats/safe/, spec/zarrify/safe.md), a SAFE
-product's directory form, `n5`, and `vsi` (rust/refkv-core/src/formats/vsi/, spec/zarrify/vsi.md),
+formats/ome-zarr/spec.md), `safe` (rust/refkv-core/src/formats/safe/, formats/safe/spec.md), a SAFE
+product's directory form, `n5`, and `vsi` (rust/refkv-core/src/formats/vsi/, formats/vsi/spec.md),
 whose run starts from the `.vsi` file alone and **probes** for its tile files: a `poll()` that
 gives an empty list is a batch of probes, each key of `run.probes()` answered by `run.found(size)`
 with the key's size, or None when it does not exist (`Store.probe`; `refkv.host.beside.VsiFiles`
@@ -226,8 +226,8 @@ async def drive_store_async(run: _core.StoreRun, store: Store, workers: int | No
         for k, parts in enumerate(results):
             run.complete(k, parts)
         while (reqs := run.poll()) == []:
-            # a batch of probes (a VSI input's tile files, spec/zarrify/vsi.md §9.2
-            # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>):
+            # a batch of probes (a VSI input's tile files, formats/vsi/spec.md §9.2
+            # <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>):
             # each key answered with its size, or None when it does not exist
             for key in run.probes():
                 size = store.probe(key)

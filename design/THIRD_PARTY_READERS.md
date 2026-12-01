@@ -20,7 +20,7 @@ Any proposal answers to the current architecture
   bounded, batched, concurrent ranged reads.
 - **Three hosts share that parser.** It is compiled into the Python package (`refkv._core`),
   the browser (wasm, `js/`) and the Rust CLI (`rust/refkv-cli`), and their archives are byte
-  for byte the same (`just cli-identical`). Each profile's spec (`spec/zarrify/<format>.md`)
+  for byte the same (`just cli-identical`). Each profile's spec (`formats/<format>/spec.md`)
   defines the output exactly: the hierarchy, the references, the source metadata, the inputs
   it rejects, and which bytes it reads.
 - **Structure only, never pixels, often over HTTP.** A parser reads directories, headers and
@@ -69,10 +69,10 @@ for the QPTIFF is building 268,860 references, not reading).
 | IMS (Convallaria) | 64 MB | 46 · 180 kB · 2.0 s | h5py, block cache 1 MiB: 33 · 33.6 MB · 5.0 s | h5py, 1 MiB: 278 · 290 MB ⁴ · 43.4 s |
 
 1. tifffile also lists the SVS's stripped thumbnail, label and macro images, which the TIFF
-   profile skips ([tiff.md §4.2](../spec/zarrify/tiff.md#42-pyramid-levels)); `write_fsspec`
+   profile skips ([tiff.md §4.2](../formats/tiff/spec.md#42-pyramid-levels)); `write_fsspec`
    fails on those three levels ("incomplete chunks are not supported").
 2. The two chunk an NDPI JPEG level differently: tifffile one chunk per MCU row of its
-   McuStarts, the profile blocks of them ([ndpi.md §7](../spec/zarrify/ndpi.md#7-ndpi-profile)).
+   McuStarts, the profile blocks of them ([ndpi.md §7](../formats/ndpi/spec.md#7-ndpi-profile)).
 3. nd2's frame offsets are private (`ND2File._rdr._frame_offsets`). Given a URL rather than a
    file, nd2 opens it with fsspec itself, in 512 KB blocks: 5 requests, 532 kB, 0.8 s.
 4. More than the file: obstore's reader refills its whole buffer after every seek, so a reader
@@ -142,7 +142,7 @@ nd2's reader assumes every frame's pixels start 4,096 bytes after its chunk's of
 `validate_frames=True`. The ND2 profile reads each frame's header and places the pixels at
 `o + 16 + n + 8` for the name length `n` it finds, and rejects a frame whose header is not a
 chunk or whose name length differs from the others
-([nd2.md §7.3](../spec/zarrify/nd2.md#73-frames)). So for a file written with another name
+([nd2.md §7.3](../formats/nd2/spec.md#73-frames)). So for a file written with another name
 length, nd2's offsets are wrong. It also has no byte ranges at all for legacy (JPEG 2000)
 ND2 files, the one ND2 variant the profile rejects that it reads. (nd2 lists frame offsets for
 41 of the profile's 43 synthetic rejection fixtures, but cannot read the sizes of any of them:
@@ -211,7 +211,7 @@ verifiers (`js/test/<format>/verify.py`), now with the measurements above to com
   (for CZI and IMS it would, against czifile and h5py). The variants it would add for TIFF (strips, LZW, predictor 2, other JPEG
   layouts) and ND2 (legacy JPEG 2000) are gaps in the profiles, not parsing problems. The
   QPTIFF profile already reads strips and LZW in Rust
-  ([qptiff.md §4.1](../spec/zarrify/qptiff.md#41-data-types-and-codecs)), with a spec'd codec
+  ([qptiff.md §4.1](../formats/qptiff/spec.md#41-data-types-and-codecs)), with a spec'd codec
   that every host writes the same way (the browser's own Zarr reader has no LZW decoder yet).
   Closing those gaps in the Rust TIFF profile lets all three hosts build those archives,
   keeps them identical, and keeps the mirror; an extra would give them to

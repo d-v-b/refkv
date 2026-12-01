@@ -1,7 +1,7 @@
 """Writes MP4 files to fixtures/mp4/ that exercise the edges of the MP4 profile
-(spec/zarrify/mp4.md §8.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#81-boxes>, §8.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>) byte by byte, with
+(formats/mp4/spec.md §8.1
+<https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>, §8.2
+<https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>) byte by byte, with
 no ffmpeg: an `ftyp` box with a 64-bit size whose payload is too short for its major brand and
 minor version; from the fixture `mp4_h264_two_tracks.mp4`, two tracks of one track ID; and, from
 fragmented fixtures, tracks whose stts box counts samples their tables do not lay out, so that

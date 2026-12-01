@@ -1,4 +1,4 @@
-"""The frozen Python OME-Zarr virtualizer (spec/zarrify/ome-zarr.md, revision 25) on the
+"""The frozen Python OME-Zarr virtualizer (formats/ome-zarr/spec.md, revision 25) on the
 synthetic stores.
 
 Equivalence with the browser virtualizer is checked by
@@ -84,8 +84,8 @@ CASES = {
 }
 
 # (store, group path): the OME members without a version, which `ome` gives back as they are (§5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>, §8
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>).
+# <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>, §8
+# <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>).
 UNVERSIONED = {
     ("ome_zarr_custom_axes", "nested"): ["multiscales"], ("ome_zarr_bioformats2raw", "1"): ["multiscales"],
     ("ome_zarr_bioformats2raw_plate", ""): ["plate"], ("ome_zarr_bioformats2raw_plate", "A/1"): ["well"],
@@ -97,9 +97,9 @@ VERSIONED = ("omero", "image-label", "plate", "well")
 
 def inverse(ome: Mapping[str, JSON], a: Mapping[str, JSON], unversioned: Sequence[JSON]) -> dict:
     """The .zattrs of an OME group, from its `ome`, its attributes A and its unversioned
-    members U (spec/zarrify/ome-zarr.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>, §8
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>)."""
+    members U (formats/ome-zarr/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>, §8
+    <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>)."""
     out = {}
     for k, v in ome.items():
         value = v
@@ -147,9 +147,9 @@ def test_virtualizes_the_synthetic_stores():
         for path, names in arrays.items():
             assert out.docs[key(path)].get("dimension_names") == names, (name, path)
         # Every .zattrs is its `ome`, by the inverse of §5
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>,
+        # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>,
         # and its attributes A (§8
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>).
+        # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>).
         for z in (FIXTURES / name).rglob(".zgroup"):
             path = z.parent.relative_to(FIXTURES / name).as_posix().removeprefix(".")
             attrs = mapping(out.docs[key(path)]["attributes"])
@@ -160,17 +160,17 @@ def test_virtualizes_the_synthetic_stores():
                            sequence(s.get("unversioned", []))) == (
                 json.loads(zattrs.read_text()) if zattrs.exists() else {}), (name, path)
         # The chunks and other objects are §7
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#7-zarr-v2-profile>'s,
+        # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>'s,
         # referenced in place, except the OME-XML of a
         # collection, which keeps its own key (§7
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#7-chunks-and-ome-xml>).
+        # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#7-chunks-and-ome-xml>).
         plain = virtualize_zarr2(DirStore(str(FIXTURES / name), url))
         xml = [(k, n) for k, n in out.chunks if not k.startswith("vzip_source/") and k.endswith("OME/METADATA.ome.xml")]
         assert out.chunks == sorted([c for c in plain.chunks if c[0].removeprefix("vzip_source/objects/")
                                      not in dict(xml)] + xml), name
         assert len(xml) == summary.get("omeXml", 0), name
         # Only attributes and dimension names differ from §7
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#7-zarr-v2-profile>'s
+        # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>'s
         # documents.
         source = {"vzip_source/zarr.json"}
         assert set(out.docs) - source == set(plain.docs) - source, name
@@ -186,7 +186,7 @@ def test_virtualizes_the_synthetic_stores():
     assert isinstance(out, StoreOutput)
     assert [k for k, _ in out.chunks] == ["0/0.0", "1/0.0", "vzip_source/objects/notes.txt"]
     # The empty chunk's key is listed with the empty objects (the Zarr v2 convention §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
     assert at(out.docs["vzip_source/zarr.json"], "attributes", "vzip_virtualized", "ome-zarr") == {"empty": ["0/1.0"]}
     # The OME members, moved under `ome` without their own `version`, are otherwise unchanged.
     _, out = virtualize(str(FIXTURES / "ome_zarr_labels"), url=URL.format("l"))
@@ -217,9 +217,9 @@ def test_virtualizes_the_synthetic_stores():
     assert at(out.docs["OME/zarr.json"], "attributes", "ome") == {"version": "0.5", "series": ["0", "1"]}
     assert out.sources[-1] == "https://data.test/ome-zarr/b/OME/METADATA.ome.xml"
     # The Zarr v2 metadata M, the attributes with integers kept exact, and the other objects:
-    # OME-XML outside a collection and a README (spec/zarrify/ome-zarr.md §7
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#7-chunks-and-ome-xml>, §8
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>).
+    # OME-XML outside a collection and a README (formats/ome-zarr/spec.md §7
+    # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#7-chunks-and-ome-xml>, §8
+    # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>).
     url = URL.format("s")
     _, out = virtualize(str(FIXTURES / "ome_zarr_source_metadata"), url=url)
     assert isinstance(out, StoreOutput)

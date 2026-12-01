@@ -1,4 +1,4 @@
-//! The NDPI profile (spec/zarrify/ndpi.md), read by the TIFF parser: one test per rejected
+//! The NDPI profile (formats/ndpi/spec.md), read by the TIFF parser: one test per rejected
 //! fixture.
 
 mod common;

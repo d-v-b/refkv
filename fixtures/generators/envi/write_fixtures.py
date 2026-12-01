@@ -1,5 +1,5 @@
 """Writes synthetic ENVI rasters to fixtures/envi/, covering the rules of the ENVI profile
-(spec/zarrify/envi.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#8-envi-profile>):
+(formats/envi/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#8-envi-profile>):
 the three interleaves, every data type of a flat array in both byte orders, a header offset, whole-file
 gzip (with and without a header offset), the data file's names the profile probes (no extension, `.img`,
 `.dat`, the header named `<data file>.hdr`, capitals), braced values over several lines, comments,
@@ -95,7 +95,7 @@ def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
 
-    # the example of spec/zarrify/envi.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#6-example>
+    # the example of formats/envi/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#6-example>
     raster("envi_bil_int16_big", interleave="bil", big=True,
            fields=["description = {a BIL test raster}", "samples = 5", "lines = 4", "bands = 3", "header offset = 0",
                    "file type = ENVI Standard", "data type = 2", "interleave = bil", "byte order = 1"],

@@ -1,5 +1,5 @@
-"""The HDF4 profile (spec/zarrify/hdf4.md
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md>) against pyhdf, the HDF4 library's
+"""The HDF4 profile (formats/hdf4/spec.md
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md>) against pyhdf, the HDF4 library's
 binding: every dataset of every accepted fixture (fixtures/hdf4) is presented with the values,
 shape, dimension names and attributes the library reads, or listed with the reason the fixture
 plants (hdf4_oracle.py). The fixtures' hierarchy, storage and source metadata are then checked

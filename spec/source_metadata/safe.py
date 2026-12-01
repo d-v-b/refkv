@@ -1,4 +1,4 @@
-"""The Sentinel-2 SAFE convention's source metadata (spec/zarrify/safe.md), for
+"""The Sentinel-2 SAFE convention's source metadata (formats/safe/spec.md), for
 spec/generate_schemas.py."""
 
 _MEASURE = {"anyOf": [{"type": ["number", "string"]}, {
@@ -12,7 +12,7 @@ _RECORDS = {"type": "array", "items": {"type": "object", "additionalProperties":
 SCHEMA = {"oneOf": [
     {
         "type": "object",
-        "description": "The root's: the product's identity, from the product and tile metadata (§6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)",
+        "description": "The root's: the product's identity, from the product and tile metadata (§6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)",
         "properties": {
             **{k: {"type": "string"} for k in ("PRODUCT_URI", "PROCESSING_LEVEL", "PRODUCT_TYPE", "PROCESSING_BASELINE",
                                                "TILE_ID", "SENSING_TIME", "HORIZONTAL_CS_NAME", "HORIZONTAL_CS_CODE")},
@@ -25,7 +25,7 @@ SCHEMA = {"oneOf": [
     {
         "type": "object",
         "description": "A band array's: a derived convenience copied from the product metadata "
-                       "(§6.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#62-band-arrays>),"
+                       "(§6.2 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#62-band-arrays>),"
                        " and the band file's SIZ segment",
         "properties": {
             "IMAGE_FILE": {"type": "string"},
@@ -46,8 +46,8 @@ SCHEMA = {"oneOf": [
     },
 ]}
 
-# The GeoZarr members a SAFE node may hold besides the convention's (spec/zarrify/safe.md §5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#5-georeferencing-geozarr>); their
+# The GeoZarr members a SAFE node may hold besides the convention's (formats/safe/spec.md §5
+# <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#5-georeferencing-geozarr>); their
 # own schemas (zarr-conventions proj, spatial and multiscales v0.1) validate them.
 ATTRIBUTES = {
     "proj:code": {"type": "string"},

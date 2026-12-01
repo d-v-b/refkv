@@ -1,4 +1,4 @@
-"""Writes the synthetic CZI fixtures in fixtures/czi/ (spec/zarrify/czi.md).
+"""Writes the synthetic CZI fixtures in fixtures/czi/ (formats/czi/spec.md).
 
 A small struct-based CZI writer (`Czi`): no library writes pyramids, JPEG XR,
 attachments, deleted segments or broken files. Each accepted fixture is
@@ -282,8 +282,8 @@ def plane(pixel_type: int, compression: int, x: int, y: int, w: int, h: int, *, 
 
 def xml(*, px=None, py=None, pz=None, increment=None, bits=None, channels=(), display=(), scenes=(), bom=False,
         raw_text: str | None = None, sizes: dict | None = None, document: tuple[str, str] | None = None) -> bytes:
-    """A metadata XML with the values spec/zarrify/czi.md §2.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml> reads."""
+    """A metadata XML with the values formats/czi/spec.md §2.7
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#27-the-metadata-xml> reads."""
     if raw_text is not None:
         return raw_text.encode("utf-8")
     items = "".join(f'<Distance Id="{a}"><Value>{v}</Value><DefaultUnitFormat>µm</DefaultUnitFormat></Distance>'
@@ -483,8 +483,8 @@ def accepted() -> dict[str, Czi]:
 
 
 def codec_fixtures() -> dict[str, Czi]:
-    """LZW, lossless JPEG and 12-bit JPEG subblocks (spec/zarrify/czi.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>), of
+    """LZW, lossless JPEG and 12-bit JPEG subblocks (formats/czi/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>), of
     known pixels (`ramp`). Each `plane` is given its pixels, so that it takes no draw from RNG."""
     f = {}
     types = (0, 1, 2, 3, 4, 8, 9, 10, 11, 12, 13)
@@ -615,8 +615,8 @@ def rejected() -> dict[str, tuple[Czi, Patch | None]]:
     return r
 
 
-# ---- an image across numbered files (spec/zarrify/czi.md §7.9
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>)
+# ---- an image across numbered files (formats/czi/spec.md §7.9
+# <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>)
 
 MASTER = "6f1c3c52-0b7a-4c51-9d55-3a1f0e2b7c01"
 PART_1 = "6f1c3c52-0b7a-4c51-9d55-3a1f0e2b7c02"
@@ -724,8 +724,8 @@ def too_many_series() -> Czi:
 
 
 def big() -> Czi:
-    """Row bands (spec/zarrify/czi.md §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#43-image-arrays>): a level of
+    """Row bands (formats/czi/spec.md §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>): a level of
     4100 x 2048 Gray16 tiles
     (over 16 MiB each), its last row 1024 high, and a tile of 4100 x 2050."""
     rows = [plane(1, 0, 0, 0, 4100, 2048, S=0), plane(1, 0, 0, 2048, 4100, 1024, S=0)]

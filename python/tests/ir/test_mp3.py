@@ -1,4 +1,4 @@
-"""The MP3 IR: the Rust parser and its schema, the projection (spec/zarrify/mp3.md) and the
+"""The MP3 IR: the Rust parser and its schema, the projection (formats/mp3/spec.md) and the
 `refkv.stream` codec against two decodings on every synthetic file, the references to the file, the
 inputs the profile rejects, and the lead-in of each chunk. MP3 has no frozen Python reference:
 the codec's own decoder (ffmpeg's float MP3 decoder, through PyAV) run over the whole stream,
@@ -37,8 +37,8 @@ def chunk_parts(out, q, data):
     refkv.stream header (conventions §10
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#10-coded-streams>), whose lead-in
     frames have the position -1 and whose own frames are placed one after the other from 0, and
-    its ranges of source 0 (spec/zarrify/mp3.md §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>), which hold the
+    its ranges of source 0 (formats/mp3/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#82-chunks>), which hold the
     frames the header sizes."""
     lit, *ranges = out.refs[f"samples/c/{q}/0"]
     assert isinstance(lit, bytes)
@@ -89,9 +89,9 @@ def sequential(frames: list[bytes], channels: int) -> np.ndarray:
 def test_chunks_decode_as_the_stream_does(path, tmp_path):
     """With 4 frames a chunk (so that every file has several chunks, each with its lead-in),
     the array read through the refkv.stream codec is its decoder's decoding of the audio
-    frames in one pass, sample for sample (spec/zarrify/mp3.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>, §17.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>); the root's
+    frames in one pass, sample for sample (formats/mp3/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>, §17.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#82-chunks>); the root's
     metadata and the summary agree with the array; the output references the file whole."""
     out, root, ir = zarrified(path, tmp_path, chunk_frames=4)
     meta = mapping(at(root.attrs, "refkv_zarrified", "mp3"))

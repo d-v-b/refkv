@@ -908,7 +908,7 @@ impl Ir {
     /// The file IR `from` joined to this file IR, which is not finished, under its struct `under`,
     /// the struct taking the place of its root: as a file held in a range of this one's bytes is
     /// described in place, `from`'s byte 0 being this one's byte `shift` (an H5J channel's MP4 file,
-    /// spec/zarrify/h5j.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md>). `from`
+    /// formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>). `from`
     /// may be finished; its stored arrays are not joined (the caller joins them with the ids this
     /// gives, [`crate::array::join_grafted`]). The ids `from`'s elements have here, by their ids there.
     pub fn graft_file(&mut self, from: &Ir, under: u32, shift: u64) -> Res<Vec<u32>> {

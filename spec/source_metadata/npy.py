@@ -1,6 +1,6 @@
-"""The NumPy convention's source metadata (spec/zarrify/npy.md), for spec/generate_schemas.py."""
+"""The NumPy convention's source metadata (formats/npy/spec.md), for spec/generate_schemas.py."""
 
-_NPY = "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md"
+_NPY = "https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md"
 _REASONS = ["not_npy", "name", "reserved", "method", "header", "datatype", "size"]
 
 # a header's descr: a type string, a list of fields, each [name, descr] or [name, descr, shape], or,

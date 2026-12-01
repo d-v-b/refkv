@@ -1,17 +1,17 @@
 # CZI: stored arrays
 
-What the CZI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the CZI profile](../czi.md).
+What the CZI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the CZI profile](../../../formats/czi/spec.md).
 
 Every subblock the parser reads is a stored
 array, whether or not the profile places it: the `ZISRAWSUBBLOCK` segment an entry of the subblock
 directory names, or, in a part with no directory, one that the part's walk finds
-([czi.md §7.9](../czi.md#79-several-files)). A subblock is the one structure of a CZI
+([czi.md §7.9](../../../formats/czi/spec.md#79-several-files)). A subblock is the one structure of a CZI
 file that declares an array: a rectangle of pixels of its own stored size, pixel type and
 compression. The file declares no array above it. A scene, a mosaic and a pyramid level are
 regions of one pixel frame, in which each subblock's entry gives its place (the Start and Size of
 its dimension entries), and there subblocks overlap, leave gaps, and differ in scale and in
 encoding: the source cuts nothing into a grid of them. Assembling subblocks into images and levels
-is the profile's ([czi.md §3](../czi.md#3-placement)), which reads each subblock's
+is the profile's ([czi.md §3](../../../formats/czi/spec.md#3-placement)), which reads each subblock's
 place from its declarations. An array is keyed by its segment's struct (`subblocks/<i>`), with no
 index; a segment that several entries name is one array, keyed by the struct of the first of them,
 of which the others are aliases ([CZI's source model](../../../design/source-models/czi.md#elements)). The facts
@@ -48,7 +48,7 @@ own IR, and the CZI store, which grafts them, renumbers the ids its facts give
   for 5; `czi_zstd1` for 6; and `jpeg` for 1 (JpgFile) and 3 (lossless JPEG), whose streams'
   precisions, which the grid's conditions bound, are at most the samples' bits.
 - **A grid only where the data is what the entry says**, as far as the parser reads without
-  decoding it ([czi.md §7.4](../czi.md#74-codec-headers)): uncompressed data of at
+  decoding it ([czi.md §7.4](../../../formats/czi/spec.md#74-codec-headers)): uncompressed data of at
   least the array's bytes; a Zstandard frame (after a Zstd1 header of either form) that names no
   dictionary and declares, where it declares one, a content size of the array's bytes, with hi-lo
   packing only on samples of 16 bits; an LZW stream that starts with the Clear code; a JPEG XR
@@ -57,7 +57,7 @@ own IR, and the CZI store, which grafts them, renumbers the ids its facts give
   for a lossless stream (SOF3), 2 to 8 with samples of 8 bits and 9 to 16 with samples of 16, and
   for a DCT stream (SOF0 to SOF2), under JpgFile alone, 8 with samples of 8 bits and 12 with
   samples of 16. These are the profile's conditions for a coded size
-  ([czi.md §3.2](../czi.md#32-conforming-and-unplaced-subblocks)), but for two,
+  ([czi.md §3.2](../../../formats/czi/spec.md#32-conforming-and-unplaced-subblocks)), but for two,
   which the profile leaves unplaced for reasons of its own, and whose row is the `data` value
   that keeps their bytes (`ranges` of the file, for Zstd1). A lossless stream of three components under JpgFile is described, in a
   `jpeg` chain, which makes the components in the frame's order: the profile does not place it
@@ -71,10 +71,10 @@ own IR, and the CZI store, which grafts them, renumbers the ids its facts give
   and a Zstd1 frame of 8-bit samples whose header says hi-lo packing as the frame's content.)
 - **A stream of another size.** A JPEG or JPEG XR stream may be of another size than its entry's
   stored size, as some writers leave a pyramid's edge
-  ([czi.md §3.2](../czi.md#32-conforming-and-unplaced-subblocks)): the description
+  ([czi.md §3.2](../../../formats/czi/spec.md#32-conforming-and-unplaced-subblocks)): the description
   gives the entry's, and the stream decodes to its own, which is what czifile reads.
 - **No shape** either, nor `item_bits`, for a subblock whose copy of its entry does not agree with
-  the entry that names it ([czi.md §2.4](../czi.md#24-subblocks)): the file declares
+  the entry that names it ([czi.md §2.4](../../../formats/czi/spec.md#24-subblocks)): the file declares
   it twice, differently, and a reader follows one or the other (czifile follows the directory's
   entry where it comes to the subblock from the directory, and the subblock's own where it walks
   the segments).

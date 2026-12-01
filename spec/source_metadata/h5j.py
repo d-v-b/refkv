@@ -1,4 +1,4 @@
-"""The H5J convention's source metadata (spec/zarrify/h5j.md), for
+"""The H5J convention's source metadata (formats/h5j/spec.md), for
 spec/generate_schemas.py."""
 
 # 64-bit integers, exact whatever their magnitude (spec/conventions.md §6
@@ -6,8 +6,8 @@ spec/generate_schemas.py."""
 _U64 = {"type": "integer", "minimum": 0}
 _I64 = {"type": "integer"}
 
-# an HDF5 object's attributes, as the HDF5 convention writes them (spec/zarrify/hdf5.md §6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>)
+# an HDF5 object's attributes, as the HDF5 convention writes them (formats/hdf5/spec.md §6
+# <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
 _ATTRIBUTES = {"type": "object", "description": "The HDF5 object's attributes, as the HDF5 convention writes them"}
 
 _EDITS = {"type": "array",
@@ -19,7 +19,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "The root's: the root group's and /Channels's attributes, and every channel, with where it is "
-                       "or why it is not zarrified (spec/zarrify/h5j.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#51-the-root>)",
+                       "or why it is not zarrified (formats/h5j/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#51-the-root>)",
         "properties": {
             "attributes": _ATTRIBUTES,
             "channels_attributes": _ATTRIBUTES,
@@ -35,7 +35,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "A channel's image group: its dataset, its attributes and its MP4 file's track "
-                       "(spec/zarrify/h5j.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#52-a-channel>)",
+                       "(formats/h5j/spec.md §5.2 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#52-a-channel>)",
         "properties": {
             "dataset": {"type": "string", "description": "The channel's dataset, Channels/Channel_<n>"},
             "offset": {**_U64, "description": "Where the dataset's bytes, the MP4 file, start in the H5J file"},

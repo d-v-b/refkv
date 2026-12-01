@@ -1,5 +1,5 @@
-//! The `refkv.h5_bitshuffle` codec (spec/zarrify/hdf5.md §3.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#34-the-codec-refkvh5_bitshuffle>): decodes a chunk of
+//! The `refkv.h5_bitshuffle` codec (formats/hdf5/spec.md §3.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#34-the-codec-refkvh5_bitshuffle>): decodes a chunk of
 //! HDF5's bitshuffle filter (32008), as `bshuf_h5_filter` and `bshuf_blocked_wrap_fun` of the
 //! bitshuffle project write it and `decompress_buffer_bslz4_hdf5` of DECTRIS's compression library
 //! reads it. One implementation serves Python and the browser's core.

@@ -426,7 +426,7 @@ def cmo(e: dict) -> dict:
         # they are now; a move that changes these paths keeps the URLs of the tags before it
         t = f"zarrify-{p}-v{n}"
         schema_url = f"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/spec/zarrify/{p}/schema.json"
-        spec_url = f"https://github.com/d-v-b/refkv/blob/{t}/spec/zarrify/{p}.md"
+        spec_url = f"https://github.com/d-v-b/refkv/blob/{t}/formats/{p}/spec.md"
     return {
         "uuid": e["uuid"],
         "schema_url": schema_url,

@@ -1,4 +1,4 @@
-//! The H5J parser (src/formats/h5j/mod.rs, the HDF5 parser's last phase; spec/zarrify/h5j.md): one test per
+//! The H5J parser (src/formats/h5j/mod.rs, the HDF5 parser's last phase; formats/h5j/spec.md): one test per
 //! rejected fixture, and the IR of an accepted one.
 
 mod common;

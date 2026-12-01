@@ -28,14 +28,14 @@ file), and holds `header`, a value of type
 | `subblocks/<i>/sizes` | value | `{metadata_size:<i4,attachment_size:<i4,data_size:<i8}` | its sizes |
 | `subblocks/<i>/entry`, `subblocks/<i>/dimensions` | value | as the directory's | its own copy of its entry |
 | `subblocks/<i>/metadata` | value | `ascii[m]` | its metadata |
-| `subblocks/<i>/data` | data | | a placed subblock's pixels ([czi §3.2](../../spec/zarrify/czi.md#32-conforming-and-unplaced-subblocks)): after a Zstd1 header, or the first `w × h × q` bytes of uncompressed data; form geometry `{"shape": [h, w(, samples)], "pixel_type", "compression"}`, in the file's terms, and a codec only when its codec header says more: `{"lossless": true}` for a lossless JpgFile stream, `{"hi_lo_byte_unpacking": true}` for Zstd1's hi-lo packing; the data type and codecs of [czi §3.1](../../spec/zarrify/czi.md#31-pixel-types-and-codecs) are the projection's ([design/IR.md §2](../IR.md#2-forms-and-recipes)) |
+| `subblocks/<i>/data` | data | | a placed subblock's pixels ([czi §3.2](../../formats/czi/spec.md#32-conforming-and-unplaced-subblocks)): after a Zstd1 header, or the first `w × h × q` bytes of uncompressed data; form geometry `{"shape": [h, w(, samples)], "pixel_type", "compression"}`, in the file's terms, and a codec only when its codec header says more: `{"lossless": true}` for a lossless JpgFile stream, `{"hi_lo_byte_unpacking": true}` for Zstd1's hi-lo packing; the data type and codecs of [czi §3.1](../../formats/czi/spec.md#31-pixel-types-and-codecs) are the projection's ([design/IR.md §2](../IR.md#2-forms-and-recipes)) |
 | `subblocks/<i>/data` | value | `bytes[n]` | an unplaced subblock's data |
 | `subblocks/<i>/zstd1_header` | value | `bytes[n]` | a Zstd1 subblock's header |
 | `subblocks/<i>/trailing` | value | `bytes[n]` | uncompressed data after the pixels |
 | `subblocks/<i>/attachment` | value | `bytes[a]` | its attachment |
 | `metadata` | struct | | the `ZISRAWMETADATA` segment |
 | `metadata/sizes` | value | `{xml_size:<i4,attachment_size:<i4}` | |
-| `metadata/xml`, `metadata/attachment` | value | `ascii[n]`, `bytes[n]` | the metadata XML ([czi §2.7](../../spec/zarrify/czi.md#27-the-metadata-xml)) and its attachment |
+| `metadata/xml`, `metadata/attachment` | value | `ascii[n]`, `bytes[n]` | the metadata XML ([czi §2.7](../../formats/czi/spec.md#27-the-metadata-xml)) and its attachment |
 | `attachment_directory` | struct | | the `ZISRAWATTDIR` segment |
 | `attachment_directory/entry_count` | value | `<i4` | `K` |
 | `attachment_directory/entries/<k>` | value | record (A1) or `bytes[128]` | entry `k` |
@@ -48,7 +48,7 @@ file), and holds `header`, a value of type
 
 ## Several files
 
-An image across files ([czi §7.9](../../spec/zarrify/czi.md#79-several-files)) has a store IR
+An image across files ([czi §7.9](../../formats/czi/spec.md#79-several-files)) has a store IR
 ([design/IR.md §4](../IR.md#4-store-irs)): each file is described in place at its key, under its
 object, as a file IR describes the file (above). A file short of planes with no parts has a store
 IR too, whose only object is the named file.

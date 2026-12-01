@@ -1,9 +1,9 @@
-//! The H5J projection (spec/zarrify/h5j.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#4-the-layout>) from a valid IR: an
+//! The H5J projection (formats/h5j/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#4-the-layout>) from a valid IR: an
 //! OME-NGFF image a channel, its one array the luma planes of its MP4 file's pictures, a picture a
 //! slice, the padding past the array's end, each chunk a `refkv.stream` chunk of the pictures as
-//! the MP4 projection cuts them (spec/zarrify/mp4.md §8.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>).
+//! the MP4 projection cuts them (formats/mp4/spec.md §8.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>).
 
 use crate::error::Error;
 
@@ -17,8 +17,8 @@ use serde_json::{json, Map, Value as J};
 /// The axes of a channel's image.
 const AXES: [&str; 3] = ["z", "y", "x"];
 
-/// The OME-NGFF unit of an H5J file's `unit` (spec/zarrify/h5j.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#41-a-channel>), if it is one the
+/// The OME-NGFF unit of an H5J file's `unit` (formats/h5j/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#41-a-channel>), if it is one the
 /// convention knows.
 pub fn length_unit(s: &str) -> Option<&'static str> {
     Some(match s {
@@ -47,8 +47,8 @@ fn attributes<'a>(nodes: &'a [J], path: &str) -> &'a J {
 /// An MP4 file as refkv's MP4 convention reads it, from the parser's description: its brand, movie
 /// timescale and duration, the most frames of a chunk, and each track's description and refkv's
 /// plan of it together (`project::mp4::planned_track`); an error, the convention's, when it
-/// zarrifies no track (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>).
+/// zarrifies no track (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>).
 fn planned(description: &J, chunking: &Chunking) -> crate::error::Res<J> {
     use super::mp4::{plan, planned_track};
     let p = plan(description, chunking)?;
@@ -59,8 +59,8 @@ fn planned(description: &J, chunking: &Chunking) -> crate::error::Res<J> {
     }))
 }
 
-/// refkv's plan of each channel (spec/zarrify/h5j.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>), from the
+/// refkv's plan of each channel (formats/h5j/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>), from the
 /// description's channels and the padding `/Channels` gives: its `name`, `path`, `offset`, `length`
 /// and `attributes`; its `reason`, null for a channel the convention zarrifies; and of such a
 /// channel its MP4 file's `brand`, `timescale`, `duration` and `chunk_frames`, and its one track as
@@ -124,7 +124,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, chunking: &Chunking) -> crat
     let root = attributes(&nodes, "");
     let channels = arr(&h["channels"]);
     let (pad_right, pad_bottom) = (n(&h["pad"][0]), n(&h["pad"][1]));
-    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#51-the-root>)
+    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#51-the-root>)
     let listed: Vec<J> = channels
         .iter()
         .map(|c| json!({"name": c["name"], "path": if c["reason"].is_null() { c["name"].clone() } else { J::Null }, "reason": c["reason"]}))
@@ -150,13 +150,13 @@ pub fn project(ir: &Ir, description: &J, url: &str, chunking: &Chunking) -> crat
         let limit = n(&c["chunk_frames"]).max(1);
         let chunk = video_chunk(limit, w, hgt, if data_type == "uint16" { 2 } else { 1 });
         // the pictures in presentation order, a picture a slice, in the MP4 profile's chunks (§4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#41-a-channel>, §8.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#84-chunks>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#41-a-channel>, §8.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#84-chunks>)
         let (cut, _) = video_chunks(ir, t, first, count, chunk)?;
         let lengths: Vec<u64> = cut.iter().map(|c| c.0).collect();
         let sync = arr(&t["sync"]).len();
         // the image group, its source metadata (§5.2
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#52-a-channel>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#52-a-channel>)
         let mut ome = image_ome(&AXES, &units, &scales, Some(&json!(name)), None)?;
         let label = c["attributes"]["content_type"].as_str().unwrap_or(name);
         let top = (1u64 << bits.min(16)) - 1;

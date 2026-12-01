@@ -1,4 +1,4 @@
-//! The VSI parser (src/formats/vsi/; spec/zarrify/vsi.md): every slide fixture it accepts is a valid
+//! The VSI parser (src/formats/vsi/; formats/vsi/spec.md): every slide fixture it accepts is a valid
 //! store IR whose objects (the `.vsi` file and its tile files, described in place) rebuild from
 //! their leaves, and whose output references the source's bytes; its images
 //! are the fixtures' (the generator's expected arrays are checked by python/tests/ir/test_vsi.py);
@@ -252,8 +252,8 @@ fn probe_batches(path: &Path) -> Vec<Vec<(String, bool)>> {
 #[test]
 fn a_stacks_frame_t_0_ets_is_probed_only_when_its_frame_t_ets_is_absent() {
     // every stack's frame_t.ets in one batch, then the frame_t_0.ets of each stack whose
-    // frame_t.ets is absent; a host is never asked for a file beside one found (spec/zarrify/vsi.md
-    // §9.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>)
+    // frame_t.ets is absent; a host is never asked for a file beside one found (formats/vsi/spec.md
+    // §9.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>)
     let asked = |name: &str| probe_batches(&fixtures().join(name));
     let yes = |k: &str| (k.to_string(), true);
     let no = |k: &str| (k.to_string(), false);
@@ -288,8 +288,8 @@ fn a_listing_of_more_than_the_vsi_file_is_refused() {
     assert!(r.err().unwrap().to_string().contains("is not the name of a .vsi file"));
 }
 
-/// PNG and BMP tiles are chunks of imagecodecs-zarr's codecs of those names (spec/zarrify/vsi.md
-/// §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#41-the-pyramid>), and each
+/// PNG and BMP tiles are chunks of imagecodecs-zarr's codecs of those names (formats/vsi/spec.md
+/// §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>), and each
 /// chunk is one tile, its samples named R, G, B whatever `component_order` says.
 #[test]
 fn png_and_bmp_tiles_are_chunks_of_their_imagecodecs_codecs() {
@@ -319,8 +319,8 @@ fn png_and_bmp_tiles_are_chunks_of_their_imagecodecs_codecs() {
 }
 
 /// A slide's IFD images the layout cannot present are left out, each recorded with its reason
-/// (spec/zarrify/vsi.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#44-ifd-images-that-are-not-presented>),
+/// (formats/vsi/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>),
 /// and its pyramid is presented: its one image, `s`, at `0`.
 fn assert_left_out(file: &str, recorded: serde_json::Value) {
     let (out, _, _) = run(&fixtures().join(file)).unwrap_or_else(|m| panic!("{file}: {m}"));

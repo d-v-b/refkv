@@ -142,8 +142,8 @@ test("keeps the bytes between the header and the voxels", async () => {
 
 test("keeps the bits of float header fields", async () => {
   // A negative zero, or a NaN other than the canonical one, is {"bits": hex}
-  // (spec/zarrify/nifti.md §5
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>).
+  // (formats/nifti/spec.md §5
+  // <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>).
   const header = async (name: string) => decoded(await zarrify(name), "zarr.json").attributes.vzip_virtualized.nifti.header;
   const one = await header("nifti_header_float_bits.nii");
   assert.deepEqual([one.intent_p1, one.scl_slope, one.cal_min, one.slice_duration, one.toffset, one.pixdim[5], one.srow_x[1]],

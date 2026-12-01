@@ -1,4 +1,4 @@
-//! The IMS parser (src/formats/ims/mod.rs; spec/zarrify/ims.md): one test per rejected fixture, and the
+//! The IMS parser (src/formats/ims/mod.rs; formats/ims/spec.md): one test per rejected fixture, and the
 //! walk's room.
 
 mod common;

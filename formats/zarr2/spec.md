@@ -5,22 +5,22 @@ convention shares with refkv's other conventions are stated in
 [Part 3](#part-3-the-conventions-general-rules), for it alone. How refkv produces this layout as a reference store
 from a listed store is the Zarr v2 profile,
 [Part 2](#part-2-the-profile) below. The
-[OME-Zarr convention](ome-zarr.md) builds on this one.
+[OME-Zarr convention](../ome-zarr/spec.md) builds on this one.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `8e792619-d671-4687-ab51-752885dd3ee6` ·
-Schema: [schema.json](zarr2/schema.json)
+Schema: [schema.json](../../spec/zarrify/zarr2/schema.json)
 
-Changes: [changes/zarr2/](changes/zarr2/), one file per change.
+Changes: [changes/zarr2/](../../spec/zarrify/changes/zarr2/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -107,12 +107,12 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"8e792619-d671-4687-ab51-752885dd3ee6"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr2/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-zarr2-v<N>/spec/zarrify/zarr2/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr2-v<N>/spec/zarrify/zarr2.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr2/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr2-v<N>/formats/zarr2/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Zarr v2 source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 ## 2. Nodes
@@ -133,7 +133,7 @@ Every directory that is a proper ancestor of an array or an explicit
 group, and is not one itself, is an **implicit group**. No other directory
 is a node.
 
-A node's documents are read as JSON ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)):
+A node's documents are read as JSON ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)):
 
 | document | MUST be |
 |---|---|
@@ -169,7 +169,7 @@ not presented ([§3.4](#34-arrays-that-are-not-presented)):
 | member | value |
 |---|---|
 | `zarr_format` | the integer 2 |
-| `shape` | an array of `n` integers ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)), `0 ≤ n ≤ 32`, each from 0 to 2^53 − 1 |
+| `shape` | an array of `n` integers ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), `0 ≤ n ≤ 32`, each from 0 to 2^53 − 1 |
 | `chunks` | an array of `n` integers, each from 1 to 2^53 − 1 |
 | `dtype` | a data type of the table below: a string, or an array of fields |
 | `order` | `"C"` or `"F"` |
@@ -182,7 +182,7 @@ Other members are not read here; they are kept in the array's source
 metadata ([§4](#4-source-metadata)).
 
 **Data types.** `dtype` is a NumPy type string, or an array of fields, as
-[NPY's table of data types](npy.md#3-data-types) reads them, with a JSON array for a tuple or a
+[NPY's table of data types](../npy/spec.md#3-data-types) reads them, with a JSON array for a tuple or a
 list: `E` is the byte order, and `e` the element's size in bytes. A one-byte type may have any of
 the byte order characters. Added to that table:
 
@@ -190,14 +190,14 @@ the byte order characters. Added to that table:
 |---|---|---|---|
 | `\|O`, when `filters` is `vlen-utf8` alone ([§3.3](#33-filters)) | `string` | none | none |
 
-What [that table](npy.md#3-data-types) does not present is not presented here, for the same
+What [that table](../npy/spec.md#3-data-types) does not present is not presented here, for the same
 reason: a long double, a datetime or timedelta without a unit, a size of 0, a type string with `=`,
 a multi-byte type with `|`, and a structure with a field of shape, a padding field, a string,
 bytes or void field, or two byte orders. Any other `|O` is not presented: an array of pickles,
 for one.
 
 **A trailing axis.** `|S<n>` and `|V<n>` are `uint8` with a **trailing axis** of `n`, as
-[NPY's](npy.md#43-the-arrays) are: the array's `shape` and `chunks` are the `.zarray`'s followed by
+[NPY's](../npy/spec.md#43-the-arrays) are: the array's `shape` and `chunks` are the `.zarray`'s followed by
 `n`, a value of that axis is a byte of the element, and a chunk's last, fastest axis is that one
 whatever `order` is. So a scalar `|S1`, as the NOAA National Water Model stores have, is the
 one-dimensional `uint8` array of shape `[1]`.
@@ -211,8 +211,8 @@ one-dimensional `uint8` array of shape `[1]`.
 |---|---|---|
 | any | `null` | `false` for `bool` and 0 for every other type. (Zarr v2's null means the value of a missing chunk is undefined; Zarr v3 needs a value, and 0 is what Zarr v2 readers return in practice.) The null itself is kept in the source metadata ([§4](#4-source-metadata)) |
 | `bool` | `true` or `false` | that value |
-| integer types | an integer ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)) within the type's range | that integer |
-| float types | a number whose magnitude is at most the type's largest finite value (65504 for `float16`, 3.4028234663852886e38 for `float32`), compared as binary64 ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)), other than a negative zero | that number, as a binary64 value |
+| integer types | an integer ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)) within the type's range | that integer |
+| float types | a number whose magnitude is at most the type's largest finite value (65504 for `float16`, 3.4028234663852886e38 for `float32`), compared as binary64 ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), other than a negative zero | that number, as a binary64 value |
 | float types | a number that is a negative zero, written with a fraction or an exponent, such as `-0.0` | the Zarr v3 hex fill of its bits: `"0x8000"` for `float16`, `"0x80000000"` for `float32` and `"0x8000000000000000"` for `float64` |
 | float types | one of the strings `"NaN"`, `"Infinity"` and `"-Infinity"` | that string (Zarr v3 writes these special values the same way) |
 | complex types | `null` | `[0, 0]` |
@@ -224,7 +224,7 @@ one-dimensional `uint8` array of shape `[1]`.
 | `fixed_length_utf32` | a string of at most `e / 4` characters | that string |
 | a trailing axis | `null` | 0 |
 | a trailing axis | the base64 of at most `n` bytes (RFC 4648 §4, with padding), which, followed by zeros up to `n` bytes, are all one byte `x` | `x`. The member as written is kept in the source metadata ([§4](#4-source-metadata)) |
-| `struct` | `null` | the object of its fields' zeros, as [NPY's §3](npy.md#3-data-types) gives |
+| `struct` | `null` | the object of its fields' zeros, as [NPY's §3](../npy/spec.md#3-data-types) gives |
 | `struct` | the base64 of at most `e` bytes, all 0 | the same. The member as written is kept in the source metadata ([§4](#4-source-metadata)) |
 | `string` | `null` | `""` |
 | `string` | a string | that string |
@@ -356,7 +356,7 @@ the `v2` key of the one chunk of a one-dimensional array. Its bytes are still th
 
 | part | range | presence | value |
 |---|---|---|---|
-| the object | source range `(i, 0, s)` | required | every byte of the object, `i` its own `url` source ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) |
+| the object | source range `(i, 0, s)` | required | every byte of the object, `i` its own `url` source ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) |
 
 ### 3.3 Filters
 
@@ -380,7 +380,7 @@ one), so a different one is not presented. Any other filter, among them `delta`,
 ### 3.4 Arrays that are not presented
 
 An array that fails a rule of [§3](#3-arrays), whose `.zarray` is not JSON
-([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)), or whose `.zarray` or `.zattrs` is too
+([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), or whose `.zarray` or `.zattrs` is too
 large or empty to read, or whose `.zattrs` is not an object or not JSON, is **not presented**, when
 it is not the root: it has no `zarr.json`, and its reason, the rule it failed first, is in the
 root's source metadata ([`Zarr2Node`](#type-zarr2node)'s `not_presented`), in order of the arrays'
@@ -418,7 +418,7 @@ has none.
 
 | member | type | presence | value |
 |---|---|---|---|
-| `attributes` | object | optional | `A`, the node's attributes (its `.zattrs` document), whole and unchanged, present when not empty: user attributes, xarray's `_ARRAY_DIMENSIONS`, and the metadata of other conventions (an OME-NGFF version other than 0.4, for example, which the [OME-Zarr convention](ome-zarr.md) does not migrate). Every member is under the key, so none can collide with the conventions of the Zarr v3 hierarchy; a document that has its own `refkv_zarrified` or `zarr_conventions` nests them there |
+| `attributes` | object | optional | `A`, the node's attributes (its `.zattrs` document), whole and unchanged, present when not empty: user attributes, xarray's `_ARRAY_DIMENSIONS`, and the metadata of other conventions (an OME-NGFF version other than 0.4, for example, which the [OME-Zarr convention](../ome-zarr/spec.md) does not migrate). Every member is under the key, so none can collide with the conventions of the Zarr v3 hierarchy; a document that has its own `refkv_zarrified` or `zarr_conventions` nests them there |
 | `metadata` | [`Zarr2Metadata`](#type-zarr2metadata) | optional | `M`, present when not empty |
 | `not_presented` | array of [`Zarr2NotPresented`](#type-zarr2notpresented) | optional | the root's, when an array is left out ([§3.4](#34-arrays-that-are-not-presented)), in order of their paths |
 
@@ -453,7 +453,7 @@ are kept whole under `refkv_source/objects/` ([§5](#5-other-objects)). Everythi
 holds is in its objects' bytes, which the hierarchy references
 ([§11](#11-the-sources-bytes)).
 
-Members are copied as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents)
+Members are copied as [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)
 reads them, except that a number written as an integer (a JSON number
 with no fraction and no exponent) is kept exactly, every digit, beyond
 2^53 − 1 too, and is written back so. Any other number is its binary64
@@ -464,7 +464,7 @@ binary64 value.
 ## 5. Other objects
 
 An **other object** is an object of the store
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) whose size is not
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) whose size is not
 0 and which is none of these:
 
 - a document that [§2](#2-nodes) reads: the `.zgroup` of an explicit group, the
@@ -473,7 +473,7 @@ An **other object** is an object of the store
 
 Among them are READMEs and other files a writer put next to the data,
 OME-XML outside the place that [the OME-Zarr convention
-§7](ome-zarr.md#7-chunks-and-ome-xml) gives it, a `.zattrs` of a
+§7](../ome-zarr/spec.md#7-chunks-and-ome-xml) gives it, a `.zattrs` of a
 directory that is not a node, documents nested under an array (the
 `.zgroup` or `.zarray` of a candidate inside an array), the objects
 under an array that are not chunk keys, and all the objects of an array that is not presented
@@ -492,7 +492,7 @@ objects of size 0, the empty chunk objects ([§3.2](#32-chunks)) among them: the
 entry, and their keys are the member `"empty": E` of `refkv_source`'s source metadata, `E` in
 ascending order of their UTF-8 bytes, present only when there is one. The **ignored keys** are the relative keys of the
 listed objects that
-[spec/zarrify.md §1.4](../zarrify.md#14-store-inputs) ignores and
+[spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs) ignores and
 records. When there is at least one, `refkv_source`'s source metadata has
 the member `"ignored": I`, `I` the ignored keys in ascending order of their
 UTF-8 bytes; otherwise it has no such member.
@@ -609,17 +609,17 @@ and whose `.zattrs` is `{"_ARRAY_DIMENSIONS": ["x"]}`:
 
 # Part 2. The profile
 
-The Zarr v2 profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-zarr-v2-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The Zarr v2 profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-zarr-v2-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. Zarr v2 profile
 
 The profile was chosen because the store's root has a `.zarray` or a
-`.zgroup` and the store does not declare OME-NGFF 0.4 ([§1.4](../zarrify.md#14-store-inputs)); a store that
-does is read by the OME-Zarr profile ([ome-zarr.md §11](ome-zarr.md#11-ome-zarr-profile), [ome-zarr.md](ome-zarr.md#part-2-the-profile)),
-which builds on this one. The store is listed ([§1.5](../zarrify.md#15-listing-a-store)), and the documents
+`.zgroup` and the store does not declare OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)); a store that
+does is read by the OME-Zarr profile ([ome-zarr.md §11](../ome-zarr/spec.md#11-ome-zarr-profile), [ome-zarr.md](../ome-zarr/spec.md#part-2-the-profile)),
+which builds on this one. The store is listed ([§1.5](../../spec/zarrify.md#15-listing-a-store)), and the documents
 that [the convention §2](#2-nodes) reads are
-read as JSON ([§1.6](../zarrify.md#16-json-documents)).
+read as JSON ([§1.6](../../spec/zarrify.md#16-json-documents)).
 
 **Consolidated metadata.** A `.zmetadata` object (consolidated metadata) is
 never read: nodes come from the listing and documents from their own
@@ -628,12 +628,12 @@ must come from the listing anyway, since `.zmetadata` does not list them.)
 
 **Numbers.** The documents' integer literals are kept exactly where the
 convention copies them ([its §4](#4-source-metadata)),
-beyond 2^53 − 1 too, in place of [§1.6](../zarrify.md#16-json-documents)'s last paragraph; every number the
-convention uses is its binary64 value, as [§1.6](../zarrify.md#16-json-documents) says.
+beyond 2^53 − 1 too, in place of [§1.6](../../spec/zarrify.md#16-json-documents)'s last paragraph; every number the
+convention uses is its binary64 value, as [§1.6](../../spec/zarrify.md#16-json-documents) says.
 
 ### 7.1 Rejection
 
-The input is rejected when a rule of [§1.4](../zarrify.md#14-store-inputs)–[§1.6](../zarrify.md#16-json-documents) fails, and when the
+The input is rejected when a rule of [§1.4](../../spec/zarrify.md#14-store-inputs)–[§1.6](../../spec/zarrify.md#16-json-documents) fails, and when the
 convention gives it no layout: wherever it says that the input is
 rejected, or that something MUST hold and it does not. An array below a root group that fails its
 rules is left out instead ([the convention §3.4](#34-arrays-that-are-not-presented)).
@@ -643,7 +643,7 @@ rules is left out instead ([the convention §3.4](#34-arrays-that-are-not-presen
 Every chunk that the convention says is present
 ([the convention §3.2](#32-chunks)) is an
 entry under its own key, referencing the whole chunk object through its own
-`url` source ([§1.4](../zarrify.md#14-store-inputs)). A chunk object of size 0 has no entry: it is
+`url` source ([§1.4](../../spec/zarrify.md#14-store-inputs)). A chunk object of size 0 has no entry: it is
 one of [the convention §5](#5-other-objects)'s empty objects, which `refkv_source`'s member
 `empty` names.
 
@@ -651,8 +651,8 @@ Every other object, and every document [the convention §2](#2-nodes) reads, is 
 in the same way ([the convention §5](#5-other-objects)), by an entry under the key
 `refkv_source/objects/<k>` (with a `~` appended when [the convention §11](#11-the-sources-bytes)
 escapes `k`'s last segment) whose `url` source is the URL of the object `k`
-([§1.4](../zarrify.md#14-store-inputs)). (This is the one place where an entry's key is not its object's
-key; [§1.4](../zarrify.md#14-store-inputs)'s rules otherwise apply: the sources are in ascending order of
+([§1.4](../../spec/zarrify.md#14-store-inputs)). (This is the one place where an entry's key is not its object's
+key; [§1.4](../../spec/zarrify.md#14-store-inputs)'s rules otherwise apply: the sources are in ascending order of
 their entries' keys, each entry referencing its object's whole range.)
 The keys of the empty objects and the ignored keys are the members `empty` and `ignored` of
 `refkv_source`'s source metadata ([the convention §5](#5-other-objects)). `refkv_source/zarr.json`
@@ -671,7 +671,7 @@ reject the input. No other object is read.
 This section is not part of the convention: nothing it specifies is written in an output. The
 parser returns, beside the IR, a **description** of the store: what it found of the source, for a
 projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)), which give each array's chunks. It
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), which give each array's chunks. It
 holds none of an output's decisions: which arrays are presented and why the others are not
 ([the convention §3.4](#34-arrays-that-are-not-presented)), each array's `zarr.json` (its data
 type, codecs, fill value and chunk grid, [§3](#3-arrays)), the source metadata
@@ -681,7 +681,7 @@ with these members:
 
 | member | value |
 |---|---|
-| `profile` | `zarr2`, or `ome-zarr` where the root declares OME-NGFF 0.4 ([§1.4](../zarrify.md#14-store-inputs)) |
+| `profile` | `zarr2`, or `ome-zarr` where the root declares OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)) |
 | `nodes` | each node ([the convention §2](#2-nodes)) in ascending order of its path, then each implicit group: `path`, `kind` (`array`, `group` or `implicit`), and, for an explicit node, `document`, its `.zarray` or `.zgroup`, and `attributes`, its `.zattrs`, where the listing has one |
 | `documents` | the keys of the documents the parser read, which the IR holds ([Zarr v2's source model](../../design/source-models/zarr2.md#elements)), in the order it holds them: each node's, in the order of `nodes`, its own document first |
 | `ignored` | the keys the listing ignored, where there are any ([the convention §5](#5-other-objects)) |
@@ -718,7 +718,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below). A node
 that declares it has, in its attributes, the members of a
@@ -766,7 +766,7 @@ It has no `size`, which only a file input has: the input is a store ([§11](#11-
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -851,13 +851,13 @@ codec, by name:
 The convention's source metadata is copied from the store's JSON documents
 ([§4](#4-source-metadata)), and from its listing ([§5](#5-other-objects)), not translated from
 the source's bytes. Members copied from a JSON document of the source are copied as JSON values,
-not translated: their numbers are read as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents)
+not translated: their numbers are read as [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)
 says. A number written as an integer (no fraction or exponent) is copied exactly, every digit,
 even beyond 2^53 − 1, and written back so; any other number is its binary64 value. Where the
 convention uses a number in the layout, it uses the binary64 value.
 
 The order of an object's members is not significant: producers compare JSON values
-([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), numbers by their values (an
+([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), numbers by their values (an
 integer exactly, every digit), strings by their characters, and a JavaScript producer cannot keep
 integer-like names in place.
 
@@ -877,13 +877,13 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the Zarr v2 specification. The input is a store
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)). Every
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.4](../../spec/zarrify.md#14-store-inputs)). Every
 object whose size `s` is not 0, and that no other entry of the hierarchy references whole (by a
 range of that object from 0, of `s` bytes, as a present chunk's entry does), is the entry
 `refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single range is the
 whole object. The keys of the objects of size 0 are the member `empty` of `refkv_source`'s source
 metadata ([§8](#8-attributes)), and the keys the listing ignores and records
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in ascending
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) its member `ignored`, each in ascending
 order of their UTF-8 bytes, and each present only when it is not empty. So every object of the
 store is referenced whole, in one range, by an entry, or named in `empty`, and the listing is
 recovered from the hierarchy.
@@ -907,12 +907,12 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 an object of the store replaced. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its object's size alone ([spec/zarrify.md
-§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of one, a chunk's or this
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its object's size alone ([spec/zarrify.md
+§1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads any range of one, a chunk's or this
 entry's, fails rather than return the bytes of an object whose pin no longer holds; but a size pin
 does not tell apart two objects of one size. **An object pinned by its size alone and replaced by
 another of the same size is detected only in an archive made with checksums** ([spec/zarrify.md
-§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+§1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
 each `refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole object
 against the bytes the archive was made from, which a size pin does not. To detect such a
 replacement, make the archive with checksums.

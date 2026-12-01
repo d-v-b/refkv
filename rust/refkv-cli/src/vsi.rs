@@ -1,13 +1,13 @@
-//! An input read with the files beside it: a VSI input (spec/zarrify/vsi.md §9.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>), the `.vsi`
-//! file named by the input and the tile files beside it, and a NRRD input (spec/zarrify/nrrd.md
-//! §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>), the
+//! An input read with the files beside it: a VSI input (formats/vsi/spec.md §9.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>), the `.vsi`
+//! file named by the input and the tile files beside it, and a NRRD input (formats/nrrd/spec.md
+//! §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>), the
 //! header file named by the input and a detached header's data file. The core's `vsi` and `nrrd`
 //! store formats ask for those files by key (the probes of `refkv_core::run::store::StoreRun`) rather
 //! than from a listing. The files are the objects of a store whose URL is the named file's
 //! directory, each read through a transport of its own (`transport.rs`); a probe opens the file,
 //! and one that does not exist (a missing local file, an HTTP 404) is absent. A LAS X project's files
-//! (spec/zarrify/lif.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#8-las-x-documents>)
+//! (formats/lif/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>)
 //! are named in another case than they have, so a local directory's are found by listing it. The twin of
 //! python/src/refkv/host/beside.py.
 

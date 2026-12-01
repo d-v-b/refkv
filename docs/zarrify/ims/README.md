@@ -43,7 +43,7 @@ resolution level.
   hold the extents, units, channels, acquisition settings and time points;
   the histograms; the thumbnail; `DataSetTimes`; the `Scene` objects), read
   from the file itself, which the archive references whole at `refkv_source/file`
-  ([spec/zarrify/ims.md §5](../../../spec/zarrify/ims.md#5-source-metadata)).
+  ([formats/ims/spec.md §5](../../../formats/ims/spec.md#5-source-metadata)).
 
 ## Try it
 
@@ -170,7 +170,7 @@ profile of revision 25), on those files and on the 21 public files of
 [corpus_ims.txt](../../../conformance/zarrify/corpus_ims.txt), one of
 which must be rejected (a scene file).
 
-- Profile: [spec/zarrify/ims.md](../../../spec/zarrify/ims.md#part-2-the-profile)
+- Profile: [formats/ims/spec.md](../../../formats/ims/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/ims/mod.rs](../../../rust/refkv-core/src/formats/ims/mod.rs) (the layout and the walk),
   [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the HDF5 reader),
   [rust/refkv-core/src/formats/ims/schema.json](../../../rust/refkv-core/src/formats/ims/schema.json) (the source model)

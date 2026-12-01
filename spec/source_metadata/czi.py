@@ -1,4 +1,4 @@
-"""The CZI convention's source metadata (spec/zarrify/czi.md), for
+"""The CZI convention's source metadata (formats/czi/spec.md), for
 spec/generate_schemas.py."""
 
 _GUID = {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
@@ -10,7 +10,7 @@ _DIMENSIONS = {"type": "object", "description": "The Start of each of S, B, H, I
 SCHEMA = {"anyOf": [
     {
         "type": "object",
-        "description": "The root's: the file header (spec/zarrify/czi.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#51-the-root>)",
+        "description": "The root's: the file header (formats/czi/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#51-the-root>)",
         "properties": {
             "version": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
             "primary_file_guid": _GUID,
@@ -20,7 +20,7 @@ SCHEMA = {"anyOf": [
             "parts": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "The keys of the image's other files, in order (spec/zarrify/czi.md §7.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>)",
+                "description": "The keys of the image's other files, in order (formats/czi/spec.md §7.9 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>)",
             },
         },
         "required": ["version", "primary_file_guid", "file_guid", "file_part", "update_pending"],
@@ -28,7 +28,7 @@ SCHEMA = {"anyOf": [
     },
     {
         "type": "object",
-        "description": "An image's: the dimensions that select its series (spec/zarrify/czi.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#42-images>)",
+        "description": "An image's: the dimensions that select its series (formats/czi/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>)",
         "properties": {"dimensions": _DIMENSIONS},
         "required": ["dimensions"],
         "additionalProperties": False,
@@ -36,7 +36,7 @@ SCHEMA = {"anyOf": [
     {
         "type": "object",
         "description": "A tile array's: its tile position, the planes at its index 0, and its copy "
-                       "(spec/zarrify/czi.md §4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#44-tiles>)",
+                       "(formats/czi/spec.md §4.4 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>)",
         "properties": {
             "dimensions": _DIMENSIONS,
             "x": {"type": "integer"},

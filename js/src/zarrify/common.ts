@@ -209,7 +209,7 @@ export function convention(profile: Profile): { [k: string]: string } {
       : `https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/${tag}/spec/zarrify/${profile}/schema.json`,
     spec_url: version === 0
       ? `${site}/conventions/${profile}/`
-      : `https://github.com/d-v-b/refkv/blob/${tag}/spec/zarrify/${profile}.md`,
+      : `https://github.com/d-v-b/refkv/blob/${tag}/formats/${profile}/spec.md`,
     name: CONVENTION_KEY,
     description: `The Zarr layout of a ${title} source zarrified by refkv, and the source's metadata`,
   };

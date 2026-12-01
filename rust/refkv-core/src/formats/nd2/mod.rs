@@ -1,4 +1,4 @@
-//! A sans-IO parser of ND2 files into the IR (spec/zarrify/nd2.md, spec/zarrify/nd2.md):
+//! A sans-IO parser of ND2 files into the IR (formats/nd2/spec.md, formats/nd2/spec.md):
 //! it never reads; it asks for batches of ranges (`step`), is given their bytes
 //! (`feed`), and holds them only until the step that uses them.
 //!
@@ -580,8 +580,8 @@ impl Nd2 {
     }
 
     /// What decoding a profile chunk again for the source metadata would charge,
-    /// and whether it would decode (spec/zarrify/nd2.md §5.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>), from
+    /// and whether it would decode (formats/nd2/spec.md §5.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), from
     /// the profile's decode.
     fn profile_charge(&self, dec: &Decoded, d: u64, used: u64) -> (u64, bool) {
         let budget = schema::limit("source_budget") as u64;
@@ -598,8 +598,8 @@ impl Nd2 {
         }
     }
 
-    /// The chunks the source metadata would decode, in map order (spec/zarrify/nd2.md §5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#5-source-metadata>):
+    /// The chunks the source metadata would decode, in map order (formats/nd2/spec.md §5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#5-source-metadata>):
     /// not frames, families or streams, not empty, and not named like an earlier chunk.
     fn candidates(&self) -> Vec<usize> {
         let n_frames = self.facts.as_ref().map(|f| f.frames).unwrap_or(0.0);
@@ -970,8 +970,8 @@ impl Nd2 {
         let declarations: Vec<u32> = [self.declaring[0].1, self.declaring[2].1].into_iter().flatten().collect();
         let (arrays, chains, map) = stored::described(&self.ir, &frame, read.frames as u64, key, &declarations)?;
         self.ir.describe(arrays, chains, map)?;
-        // the description (spec/zarrify/nd2.md §7.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>), with
+        // the description (formats/nd2/spec.md §7.5
+        // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>), with
         // the chunks the IR holds decoded for the source metadata
         let mut facts = read.json;
         facts["chunks"] = serde_json::Value::Array(
@@ -1025,7 +1025,7 @@ fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx
 
 crate::parser!(Nd2);
 
-/// The ND2 profile's file run (spec/zarrify/nd2.md).
+/// The ND2 profile's file run (formats/nd2/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

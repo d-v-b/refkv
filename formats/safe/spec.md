@@ -8,19 +8,19 @@ alone. How refkv produces this layout as a reference store is the SAFE profile,
 [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `ef81346c-19e8-42ad-93b0-a279ccaf44c1` ·
-Schema: [schema.json](safe/schema.json)
+Schema: [schema.json](../../spec/zarrify/safe/schema.json)
 
-Changes: [changes/safe/](changes/safe/), one file per change.
+Changes: [changes/safe/](../../spec/zarrify/changes/safe/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -133,12 +133,12 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"ef81346c-19e8-42ad-93b0-a279ccaf44c1"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safe-v<N>/spec/zarrify/safe/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safe-v<N>/spec/zarrify/safe.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safe/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safe-v<N>/formats/safe/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Sentinel-2 SAFE source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 A node's `zarr_conventions` lists the CMOs of the conventions it uses, in
@@ -188,7 +188,7 @@ objects.
 
 **Reading XML.** The product metadata and the tile metadata ([§2.2](#22-the-product-metadata), [§2.4](#24-the-tile-geocoding))
 are read as the subset of XML 1.0 of
-[spec/zarrify.md §1.5](../zarrify.md#15-listing-a-store). They MUST be
+[spec/zarrify.md §1.5](../../spec/zarrify.md#15-listing-a-store). They MUST be
 at most 2^24 bytes, and the input is rejected if they are not in that
 subset. In this convention, an element is named by its **local name**: its
 name after the last `:` (so `n1:General_Info` is `General_Info`). A name
@@ -205,8 +205,8 @@ the Level-2A products of processing baselines 02.04–02.06 use:
 
 A **path** `A/B/C` names the elements `C` that are children of a `B` that is a child of
 an `A`. An element's **text** is
-[§1.5's](../zarrify.md#15-listing-a-store), with leading and trailing
-whitespace ([§1.3](../zarrify.md#13-arithmetic)) removed. XML documents that this convention does not read
+[§1.5's](../../spec/zarrify.md#15-listing-a-store), with leading and trailing
+whitespace ([§1.3](../../spec/zarrify.md#13-arithmetic)) removed. XML documents that this convention does not read
 are not parsed.
 
 ### 2.2 The product metadata
@@ -254,7 +254,7 @@ MUST be present once. It MUST have these children:
 |---|---|---|
 | `HORIZONTAL_CS_CODE` | one | its text is `EPSG:` followed by one or more digits: the **CRS code** |
 | `Size` | one or more; no two have the same `r` | an attribute `resolution` whose value is one or more digits without a leading zero, at most 2^32 − 1, the resolution `r` in metres, and one child `NROWS` and one child `NCOLS`, each of whose texts is a positive decimal integer (digits, without a leading zero), at most 2^32 − 1 |
-| `Geoposition` | for each `Size` of resolution `r`, exactly one whose attribute `resolution` is the same text | one child each of `ULX`, `ULY`, `XDIM` and `YDIM`, whose texts are decimal numbers ([§6.1](#61-values)), finite as binary64 values ([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), with `XDIM` and `YDIM` not zero. (`ULX` and `ULY` are the coordinates of the outer corner of the top-left pixel; `XDIM` and `YDIM` are the pixel's width and height, `YDIM` negative for a north-up grid.) |
+| `Geoposition` | for each `Size` of resolution `r`, exactly one whose attribute `resolution` is the same text | one child each of `ULX`, `ULY`, `XDIM` and `YDIM`, whose texts are decimal numbers ([§6.1](#61-values)), finite as binary64 values ([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), with `XDIM` and `YDIM` not zero. (`ULX` and `ULY` are the coordinates of the outer corner of the top-left pixel; `XDIM` and `YDIM` are the pixel's width and height, `YDIM` negative for a north-up grid.) |
 
 Other children of `Tile_Geocoding` (`HORIZONTAL_CS_NAME`) are not checked.
 
@@ -392,7 +392,7 @@ Each CMO is written exactly as above, with these five members, in this order.
 
 For the resolution `r`, with the `Size` `NROWS`, `NCOLS` and the
 `Geoposition` `ULX`, `ULY`, `XDIM`, `YDIM` of [§2.4](#24-the-tile-geocoding) (as binary64 values,
-[spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)):
+[spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)):
 
 | of the grid | value |
 |---|---|
@@ -722,7 +722,7 @@ not empty:
 |---|---|---|---|
 | `empty_dirs` | array of string | optional | the empty directories ([§2.1](#21-objects)), ascending, each without a final `/` |
 | `empty` | array of string | optional | directory form: the keys of the empty objects ([§2.1](#21-objects)), ascending |
-| `ignored` | array of string | optional | the keys of the objects that the listing recorded but did not use ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs), and for a zip file its directory entries that are recorded likewise, [§8.4](#84-the-zip-form)), ascending |
+| `ignored` | array of string | optional | the keys of the objects that the listing recorded but did not use ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs), and for a zip file its directory entries that are recorded likewise, [§8.4](#84-the-zip-form)), ascending |
 
 ### 6.4 Reconstruction
 
@@ -798,10 +798,10 @@ are 370 × 370, and its tiles 1, 2 and 3 hold empty packets.
 
 # Part 2. The profile
 
-The SAFE profile of [spec/zarrify.md](../zarrify.md) (revision 26, draft) is [§8](#8-safe-profile) of this document. (Conformance is spec/zarrify.md's [Appendix A](../zarrify.md#appendix-a-conformance).)
+The SAFE profile of [spec/zarrify.md](../../spec/zarrify.md) (revision 26, draft) is [§8](#8-safe-profile) of this document. (Conformance is spec/zarrify.md's [Appendix A](../../spec/zarrify.md#appendix-a-conformance).)
 What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), with the changes this document
-states to its [§1](../zarrify.md#1-introduction) and [§2](../zarrify.md#2-the-zarr-layout).
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), with the changes this document
+states to its [§1](../../spec/zarrify.md#1-introduction) and [§2](../../spec/zarrify.md#2-the-zarr-layout).
 
 ## 8. SAFE profile
 
@@ -810,8 +810,8 @@ of two forms:
 
 | form | input | `U` | read |
 |---|---|---|---|
-| **the directory form** | a store input ([§1.4](../zarrify.md#14-store-inputs)) | the URL of the `.SAFE` directory, ending in `/` | it is listed as [§1.5](../zarrify.md#15-listing-a-store) says, and the profile is chosen there ([§8.1](#81-choosing-the-profile)) |
-| **the zip form** | a file input ([§1.2](../zarrify.md#12-input)) | the URL of a `.SAFE.zip` file | its entries are the product's objects ([§8.4](#84-the-zip-form)) |
+| **the directory form** | a store input ([§1.4](../../spec/zarrify.md#14-store-inputs)) | the URL of the `.SAFE` directory, ending in `/` | it is listed as [§1.5](../../spec/zarrify.md#15-listing-a-store) says, and the profile is chosen there ([§8.1](#81-choosing-the-profile)) |
+| **the zip form** | a file input ([§1.2](../../spec/zarrify.md#12-input)) | the URL of a `.SAFE.zip` file | its entries are the product's objects ([§8.4](#84-the-zip-form)) |
 
 The two forms give the same hierarchy for the same product, but for
 `source.url` and `source.size`, the source table and the entries under `refkv_source` (a store's
@@ -820,26 +820,26 @@ and every chunk holds the same bytes.
 
 ### 8.1 Choosing the profile
 
-**Directory form.** [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)'s table gains a row, after the N5
+**Directory form.** [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)'s table gains a row, after the N5
 row:
 
 | root keys | |
 |---|---|
 | `manifest.safe` | SAFE profile ([§8](#8-safe-profile)) |
 
-**Zip form.** The zip form's **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**Zip form.** The zip form's **signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/safe/profile.json](../../formats/safe/profile.json)): bytes 0–3 of `H` are
 `50 4B 03 04`, a ZIP local file header.
 
 The Zarr v3 profile's zip form is tested first, and takes a zip file whose first local header's
-name does not start with a segment ending in `.SAFE` ([zarr3.md §7.1](zarr3.md#71-choosing-the-profile)),
+name does not start with a segment ending in `.SAFE` ([zarr3.md §7.1](../zarr3/spec.md#71-choosing-the-profile)),
 so a zip file reaches this profile when its first entry is under a `.SAFE` directory. A zip file
 that is not a SAFE product is rejected by [§8.4](#84-the-zip-form) or by the convention.
 
 ### 8.2 Objects and reading
 
 The product's objects are, in the directory form, the store's objects
-([§1.4](../zarrify.md#14-store-inputs)), and in the zip form its entries ([§8.4](#84-the-zip-form)). The profile reads:
+([§1.4](../../spec/zarrify.md#14-store-inputs)), and in the zip form its entries ([§8.4](#84-the-zip-form)). The profile reads:
 
 - the product metadata and the tile metadata
   ([the convention §2](#2-the-source)), whole;
@@ -859,9 +859,9 @@ It does not read the folder markers
 ([the convention §2.1](#21-objects)), the other objects, or the other XML
 documents. The reads of a band file include no coded data
 but what the blocks a reader fetches happen to hold (**Structure only**,
-[§1.2](../zarrify.md#12-input)). In the directory form, this replaces [§1.4](../zarrify.md#14-store-inputs)'s rule that an object is
+[§1.2](../../spec/zarrify.md#12-input)). In the directory form, this replaces [§1.4](../../spec/zarrify.md#14-store-inputs)'s rule that an object is
 read whole, and the listing's empty objects whose keys end in `/` (which
-[§1.4](../zarrify.md#14-store-inputs) ignores without recording them) name directories (the convention
+[§1.4](../../spec/zarrify.md#14-store-inputs) ignores without recording them) name directories (the convention
 [§2.1](#21-objects)): a band file is read in ranges, with HTTP range requests. A
 response that is not of the requested length is a failure.
 
@@ -963,7 +963,7 @@ integers are little-endian.
 - **The product.** Every name MUST start with the same segment `D` followed
   by `/`, where `D` ends in `.SAFE`. An entry's key is its name without
   `D/`. An entry whose key is empty or ends in `/` is a directory entry. It
-  is ignored, and its key is recorded unless its size is 0 (as [§1.4](../zarrify.md#14-store-inputs) does
+  is ignored, and its key is recorded unless its size is 0 (as [§1.4](../../spec/zarrify.md#14-store-inputs) does
   for the listing). Its key, if not empty, names a directory (the
   convention [§2.1](#21-objects)). Otherwise a key MUST NOT contain an empty segment, `.`
   or `..`, nor a `\`. The product's objects are the other entries, with
@@ -1002,7 +1002,7 @@ start.
 
 ### 8.5 Rejection and limits
 
-The input is rejected when a check of [§1.2](../zarrify.md#12-input) (zip form) or [§1.4](../zarrify.md#14-store-inputs)–[§1.6](../zarrify.md#16-json-documents)
+The input is rejected when a check of [§1.2](../../spec/zarrify.md#12-input) (zip form) or [§1.4](../../spec/zarrify.md#14-store-inputs)–[§1.6](../../spec/zarrify.md#16-json-documents)
 (directory form), [§8.3](#83-band-files) or [§8.4](#84-the-zip-form) fails, and when the convention gives it no
 layout: wherever it says that the input is rejected, or that something MUST
 hold and it does not. In particular:
@@ -1018,14 +1018,14 @@ hold and it does not. In particular:
 - a band file whose chunks would need empty tiles of more than 4096 bytes
   in one chunk, or more than the band file's size in all ([§8.6](#86-chunks));
 - an XML document that the convention reads whose elements nest more than
-  256 deep ([§1.5](../zarrify.md#15-listing-a-store));
+  256 deep ([§1.5](../../spec/zarrify.md#15-listing-a-store));
 - in the zip form, an encrypted entry, a band file or other object that is
   compressed, entries whose bytes overlap, a deflated XML document of more
   than 2^26 bytes, or deflated XML documents of more than 2^27 bytes
   together.
 
 **Limits.** Every reference entry's payload MUST be at most 65519 bytes
-([§1.2](../zarrify.md#12-input)). A chunk's payload is about 100 bytes for an interior tile, and
+([§1.2](../../spec/zarrify.md#12-input)). A chunk's payload is about 100 bytes for an interior tile, and
 grows with the empty tiles of an edge chunk ([§8.6](#86-chunks)), which are bounded
 there: at most 4096 bytes per chunk, and at most the band file's size for
 all its chunks, before they are made. Every Sentinel-2 tiling is well
@@ -1033,9 +1033,9 @@ within these: the most measured is 1439 bytes, the corner chunk of a
 Level-2A 60 m true-color image (1830 pixels in tiles of 256: an edge of 38,
 so 48 empty tiles), and a band's are at most 4.3 kB in all, for band files
 of 0.2–160 MB. An output key MUST be at most 65535 bytes and
-MUST NOT start with `__vz__/` ([§1.4](../zarrify.md#14-store-inputs)). The browser implementation fails, as
+MUST NOT start with `__vz__/` ([§1.4](../../spec/zarrify.md#14-store-inputs)). The browser implementation fails, as
 for the other store profiles, on a listing of more than 100000 objects
-([Appendix A](../zarrify.md#appendix-a-conformance)). A product has 60–1000 objects.
+([Appendix A](../../spec/zarrify.md#appendix-a-conformance)). A product has 60–1000 objects.
 
 ### 8.6 Chunks
 
@@ -1045,15 +1045,15 @@ The chunk of band array `<group>/<band>` at tile `t = v × nx + u`
 `w = min(T, Xsiz − x0)`, `h = min(U, Ysiz − y0)`, `a = ceil(T / w)` and
 `b = ceil(U / h)`, is the concatenation of these ranges, a
 <a id="type-safechunk"></a>**`SafeChunk`** (its parts are numbered as pieces 1 to 5; its
-ranges are [`Range`](../zarrify.md#type-range)s):
+ranges are [`Range`](../../spec/zarrify.md#type-range)s):
 
 | part | range | presence | value |
 |---|---|---|---|
 | 1. the main header's start | a literal range | required | `FF 4F` (SOC), then the SIZ segment with the fields below |
-| 2. the main header rest `R` | the source range `(d, 0, n_R)` of a data source `d`, `n_R` the length of `R` | required | a shared byte string ([§1.2](../zarrify.md#12-input)): the whole of the data source that holds it |
+| 2. the main header rest `R` | the source range `(d, 0, n_R)` of a data source `d`, `n_R` the length of `R` | required | a shared byte string ([§1.2](../../spec/zarrify.md#12-input)): the whole of the data source that holds it |
 | 3. the tile-part's SOT | a literal range | required | the SOT segment `FF 90 00 0A`, `Isot = 0`, the tile-part's `Psot`, `00 01` |
 | 4. the tile-part's body | in the zip form, the source range `(0, ds + s_t + 12, Psot − 12)`; in the directory form, `(f, s_t + 12, Psot − 12)`, `f` the band file's url source ([§8.8](#88-the-source-table)) | required | the tile-part's body `[s_t + 12, s_t + Psot)`, a range of the band file (in the zip form, offset by its data start `ds`) |
-| 5. the **tail** | a literal range, or the source range `(d, 0, l)` of a data source `d` of the tail's length `l` | required | for `k = 1, …, a × b − 1`, an empty tile-part for the tile `k` (`i = k mod a` across, `j = k div a` down): `FF 90 00 0A`, `Isot = k`, `Psot = 14 + e_k`, `00 01`, then SOD `FF 93`, then `e_k` bytes `00`; then EOC `FF D9`. An interior chunk's tail is `FF D9`, a literal. An edge chunk's (`a × b > 1`) is a shared byte string ([§1.2](../zarrify.md#12-input)), like piece 2 |
+| 5. the **tail** | a literal range, or the source range `(d, 0, l)` of a data source `d` of the tail's length `l` | required | for `k = 1, …, a × b − 1`, an empty tile-part for the tile `k` (`i = k mod a` across, `j = k div a` down): `FF 90 00 0A`, `Isot = k`, `Psot = 14 + e_k`, `00 01`, then SOD `FF 93`, then `e_k` bytes `00`; then EOC `FF D9`. An interior chunk's tail is `FF D9`, a literal. An edge chunk's (`a × b > 1`) is a shared byte string ([§1.2](../../spec/zarrify.md#12-input)), like piece 2 |
 
 The SIZ segment of piece 1 is the band file's with these fields:
 
@@ -1121,9 +1121,9 @@ range of the file it would cost a reader a separate request per chunk. An
 edge chunk's tail is the same along an edge of a band, and in every band
 of the same tiling and coding (2–5 distinct tails per band, in the products
 examined), so it is held once too. The data sources are the distinct main
-header rests and edge tails, numbered as [§1.2](../zarrify.md#12-input) says. They are COD, QCD and
+header rests and edge tails, numbered as [§1.2](../../spec/zarrify.md#12-input) says. They are COD, QCD and
 COM marker segments (coding parameters and the encoder's comments), and
-empty tile-parts, not pixel data ([§1.2](../zarrify.md#12-input), **Structure only**).
+empty tile-parts, not pixel data ([§1.2](../../spec/zarrify.md#12-input), **Structure only**).
 
 ### 8.7 Other objects
 
@@ -1141,14 +1141,14 @@ fetches when it opens the archive ([the convention §9](#9-attributes)).
 
 References are listed in ascending order of their entries' keys (as UTF-8
 byte strings), and within a reference in order of its ranges. This order
-numbers the sources ([§1.2](../zarrify.md#12-input)'s order of first use).
+numbers the sources ([§1.2](../../spec/zarrify.md#12-input)'s order of first use).
 
 | form | sources |
 |---|---|
-| **Zip form** | Source 0 is `U` ([§1.2](../zarrify.md#12-input)), and the data sources follow, from 1 |
-| **Directory form** | The sources are first one `url` source per object that some reference uses (every object [§8.7](#87-other-objects) references, the band files among them), with a `size` pin, the object's listed size, and the object's URL ([§1.4](../zarrify.md#14-store-inputs)), in order of first use, numbered from 0. The data sources follow, numbered from the count `m` of url sources in order of first use ([§1.2](../zarrify.md#12-input)'s rule, starting at `m` rather than 1) |
+| **Zip form** | Source 0 is `U` ([§1.2](../../spec/zarrify.md#12-input)), and the data sources follow, from 1 |
+| **Directory form** | The sources are first one `url` source per object that some reference uses (every object [§8.7](#87-other-objects) references, the band files among them), with a `size` pin, the object's listed size, and the object's URL ([§1.4](../../spec/zarrify.md#14-store-inputs)), in order of first use, numbered from 0. The data sources follow, numbered from the count `m` of url sources in order of first use ([§1.2](../../spec/zarrify.md#12-input)'s rule, starting at `m` rather than 1) |
 
-In the directory form, this replaces [§1.4](../zarrify.md#14-store-inputs)'s rule that a store
+In the directory form, this replaces [§1.4](../../spec/zarrify.md#14-store-inputs)'s rule that a store
 input's sources are one per entry and that it has no data sources: a band file is used by many
 chunks, and by nothing else.
 
@@ -1208,8 +1208,8 @@ after another.
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns, of either form, a **description** of the product: what it found of the
 product's known structures, in the terms of [§2](#2-the-source), for a projection to read with the
-IR and its stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON
-Schema is [safe/description.json](safe/description.json). It holds none of an output's decisions:
+IR and its stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON
+Schema is [safe/description.json](../../spec/zarrify/safe/description.json). It holds none of an output's decisions:
 the root's and each band's source metadata ([§6.2](#62-band-arrays), [§6.3](#63-the-source-metadata-node)),
 which objects `refkv_source/objects/` references ([§8.7](#87-other-objects)) and the summary's counts
 ([§8.9](#89-summary)) are the projection's. Those decisions are refkv's **plan** of the product,
@@ -1240,7 +1240,7 @@ A band is an object:
 | `image_file`, `key`, `basename` | its image file's text `F`, its band file's key `F.jp2`, and the basename `b` ([§2.3](#23-image-files)) |
 | `resolution`, `name` | its resolution `r` and band name ([§2.5](#25-band-files)) |
 | `base` | where its band file's bytes start: 0 in the directory form, its zip entry's data offset in the zip form |
-| `element` | the IR element that keys its stored array, its `codestream` struct ([spec/stored-array.md §7](../stored-array.md#7-the-formats)) |
+| `element` | the IR element that keys its stored array, its `codestream` struct ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)) |
 | `codestream` | what the profile read of its codestream ([§8.3](#83-band-files)): `n`, the band file's size; `c0`, where the codestream starts; `siz`, its SIZ marker segment, and `rest`, its main header after SIZ, in hex; `width`, `height`, `tile_w`, `tile_h`, `components`, `precision` and `layers`; `coding`, each component's decomposition levels with each level's precinct exponents `[PPx, PPy]`; and `tiles`, each tile-part's `[offset, Psot]`, in order |
 
 # Part 3. The convention's general rules
@@ -1252,7 +1252,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): every
 band array does ([§6.2](#62-band-arrays)), and `refkv_source` when it has source metadata
@@ -1295,12 +1295,12 @@ translated by [§11](#11-source-metadata-as-json) and [§6.1](#61-values).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the `.SAFE.zip` file in the zip form, and of the `.SAFE` directory's store, ending in `/`, in the directory form |
-| `size` | integer | optional | `Z`, the zip file's size in bytes, after `url`: present in the zip form, a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and absent in the directory form, a store ([§12](#12-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the zip file's size in bytes, after `url`: present in the zip form, a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and absent in the directory form, a store ([§12](#12-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -1414,7 +1414,7 @@ source's fields and how each becomes a member of `S`. Unless it says otherwise:
   XML element's local name, [§2.1](#21-objects)), and members appear in the order the section
   lists them. A field the source does not have is absent (not `null`). The order of an object's
   members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says ([§6.1](#61-values) gives which kind an
   XML value is); the convention's tables name these types:
@@ -1428,7 +1428,7 @@ source's fields and how each becomes a member of `S`. Unless it says otherwise:
 
 Producers compare these as JSON values: numbers by their values (an integer
 exactly, every digit), strings by their characters
-([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64
 value holds, so a consumer that needs its exact value parses integers as
@@ -1449,7 +1449,7 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the format's own specification. Which entries hold them depends on the input
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)):
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.4](../../spec/zarrify.md#14-store-inputs)):
 
 - **The zip form**, a file. The entry `refkv_source/file` is a reference whose single range is
   `(0, 0, Z)`, the whole file, `Z` its size, and the root's [`Source`](#type-source) has the
@@ -1460,7 +1460,7 @@ those bytes, by the format's own specification. Which entries hold them depends 
   is the whole object: every object that is not empty, since no chunk references a band file
   whole ([§8.7](#87-other-objects)). The keys of the objects of size 0 are the member `empty` of
   `refkv_source`'s source metadata ([§9](#9-attributes)), and the keys the listing ignores and
-  records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in
+  records ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) its member `ignored`, each in
   ascending order of their UTF-8 bytes, and each present only when it is not empty. So every
   object of the store is referenced whole, in one range, by an entry, or named in `empty`, and
   the listing is recovered from the hierarchy.
@@ -1491,14 +1491,14 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens o
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name, an object of a store replaced. The source table pins each of
-these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
+these references' sources ([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size,
 and its strong ETag when every response gave the same one ([spec/zarrify.md
-§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
-§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+§1.2](../../spec/zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
 or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
 size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

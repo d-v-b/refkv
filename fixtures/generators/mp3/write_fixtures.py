@@ -1,6 +1,6 @@
 """Writes synthetic MP3 files to fixtures/mp3/, covering the rules of the MP3 profile
-(spec/zarrify/mp3.md §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#8-mp3-profile>): MPEG-1, MPEG-2
+(formats/mp3/spec.md §8
+<https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#8-mp3-profile>): MPEG-1, MPEG-2
 and MPEG-2.5 streams, mono and stereo, constant and variable bitrates, CRC protection, the bit
 reservoir on and off, Xing, Info and LAME tags, ID3v2, ID3v1 and APE tags, junk between and
 around frames, a truncated last frame, and the inputs the profile rejects (`mp3_reject_*`).
@@ -38,8 +38,8 @@ import paths
 OUT = paths.of("mp3").fixtures
 EXPECTED = OUT / "expected"
 
-# MPEG audio frame headers (spec/zarrify/mp3.md §2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#2-frames>): version bits ->
+# MPEG audio frame headers (formats/mp3/spec.md §2
+# <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#2-frames>): version bits ->
 # name; sample rates by version then index; Layer III bitrates (kbps) by version then index.
 VERSIONS = {0: "MPEG-2.5", 2: "MPEG-2", 3: "MPEG-1"}
 RATES = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)}
@@ -95,8 +95,8 @@ def frames_of(data: bytes) -> list[tuple[int, int, dict]]:
 
 
 def is_info(data: bytes, offset: int, h: dict) -> bool:
-    """Whether the frame at `offset` is a Xing, Info or VBRI frame (spec/zarrify/mp3.md §2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#2-frames>)."""
+    """Whether the frame at `offset` is a Xing, Info or VBRI frame (formats/mp3/spec.md §2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#2-frames>)."""
     tag = offset + 4 + (2 if h["crc"] else 0) + h["side"]
     return data[tag:tag + 4] in (b"Xing", b"Info") or data[offset + 36:offset + 40] == b"VBRI"
 

@@ -1,5 +1,5 @@
-//! The Zarr v2 store format on the IR (spec/zarrify/zarr2.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>–§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>,
+//! The Zarr v2 store format on the IR (formats/zarr2/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>–§4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>,
 //! the store IR of conventions
 //! design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), sans-IO.
 //!
@@ -13,7 +13,7 @@
 //! members is one value, `json`. Every other object (chunks among
 //! them) stays referenced. A store this format refuses is rejected with the reason. An array it
 //! cannot present, below a root group, is left out and recorded instead (§3.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>).
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>).
 //!
 //! After the batch it decides whether the root declares OME-NGFF 0.4 (spec/zarrify.md §1.4
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), reading the
@@ -80,8 +80,8 @@ pub struct Zarr2 {
 }
 
 impl Zarr2 {
-    /// The nodes of the listing (spec/zarrify/zarr2.md
-    /// §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>), and the
+    /// The nodes of the listing (formats/zarr2/spec.md
+    /// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>), and the
     /// documents to read; a store with no root node, a candidate with both `.zarray` and
     /// `.zgroup`, a node where the source metadata goes, or a document that cannot be read as
     /// JSON for its size is rejected.
@@ -181,8 +181,8 @@ impl Zarr2 {
         })
     }
 
-    /// The description of the document `key`, if the listing has it (spec/zarrify/zarr2.md
-    /// §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#73-the-description>):
+    /// The description of the document `key`, if the listing has it (formats/zarr2/spec.md
+    /// §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#73-the-description>):
     /// its key and its JSON as parsed, or why it does not parse, or why it was not read; and,
     /// for one read, the extents of its top-level members, which the IR holds (none for one that
     /// is not a JSON object, a whole gap).
@@ -277,8 +277,8 @@ impl StoreParser for Zarr2 {
         self.got.insert(object, data.to_vec());
     }
 
-    /// The IR and the store's description (spec/zarrify/zarr2.md
-    /// §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#73-the-description>):
+    /// The IR and the store's description (formats/zarr2/spec.md
+    /// §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#73-the-description>):
     /// each node's documents as parsed, with none of the output's decisions, which the projection
     /// makes (`project/zarr2_nodes.rs`).
     fn finish(self: Box<Self>) -> Res<(Ir, J)> {

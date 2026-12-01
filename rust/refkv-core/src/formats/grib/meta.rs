@@ -1,5 +1,5 @@
-//! What the GRIB profile reads of a field's sections 1, 3, 4, 5 and 6 (spec/zarrify/grib.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#2-the-source>): the reference
+//! What the GRIB profile reads of a field's sections 1, 3, 4, 5 and 6 (formats/grib/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#2-the-source>): the reference
 //! time, the grid, the product's identity and its dimension coordinates (the forecast step, the
 //! level, the ensemble member), the packing and the bitmap indicator. Octets are numbered from 1
 //! at the start of their section, as WMO-No. 306 FM 92 numbers them; `o(n)` is octet `n`'s index.
@@ -126,8 +126,8 @@ fn earth(s3: &[u8]) -> Option<Earth> {
     })
 }
 
-/// A grid of the templates this profile presents (spec/zarrify/grib.md §2.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#24-grids>).
+/// A grid of the templates this profile presents (formats/grib/spec.md §2.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#24-grids>).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Projection {
     /// 3.0: the first point's latitude and longitude, and the increments, in degrees, each
@@ -174,7 +174,7 @@ pub enum ReducedRows {
 }
 
 /// The most parallels between a pole and the equator (`N`) of a Gaussian grid the profile presents
-/// (spec/zarrify/grib.md §2.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#24-grids>):
+/// (formats/grib/spec.md §2.4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#24-grids>):
 /// computing a latitude takes time in proportion to `N`, and every row's in proportion to `N²`.
 pub const MAX_PARALLELS: u64 = 1 << 13;
 
@@ -184,8 +184,8 @@ const GAUSS_ITERATIONS: usize = 5;
 /// The latitude in degrees of row `k` (from 0, north to south) of the Gaussian grid of `n`
 /// parallels between a pole and the equator: the zeros of the Legendre polynomial of degree `2n`,
 /// by Newton's method from an asymptotic estimate, a fixed number of times and with musl's libm
-/// functions, so that every host gets the same bits (spec/zarrify/grib.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing>).
+/// functions, so that every host gets the same bits (formats/grib/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>).
 pub fn gaussian_latitude(n: u64, k: u64) -> f64 {
     if k >= n {
         return -gaussian_latitude(n, 2 * n - 1 - k);
@@ -380,7 +380,7 @@ pub fn grid(s3: &[u8]) -> crate::error::Res<Grid> {
     g.ny = uint(s3, o(35), 4);
     g.scan = s3[o(scan_at)];
     // the codec puts the points in one order whatever bits 3 and 4 say (grib §3.4
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>), so two grids
+    // <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>), so two grids
     // that differ in those bits alone are one
     g.key[o(scan_at) - o(6)] &= !0x30;
     g.earth = earth(s3);
@@ -506,8 +506,8 @@ pub struct Surface {
 /// statistic's end time and count of missing values.
 type Layout = (Option<usize>, Option<(usize, usize)>);
 
-/// The product templates whose dimensions this profile names (spec/zarrify/grib.md §2.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#23-dimensions>): each with
+/// The product templates whose dimensions this profile names (formats/grib/spec.md §2.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#23-dimensions>): each with
 /// octets 10–34 of template 4.0, the octet of its ensemble member's number, if any, and the
 /// octets of its statistic's end time and its count of missing values, if any.
 fn layout(template: u64) -> Option<Layout> {
@@ -538,7 +538,7 @@ pub struct Product {
     /// a statistic's process (code table 4.10) and the length of its interval in seconds
     pub statistic: Option<(u8, Option<i64>)>,
     /// what a probability, percentile or derived ensemble product is of, as a name's part
-    /// (spec/zarrify/grib.md §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#32-names>)
+    /// (formats/grib/spec.md §3.2 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#32-names>)
     pub qualifier: Option<String>,
     pub reason: Option<&'static str>,
     /// the identifying octets: the section from octet 6, the dimensions' octets zeroed
@@ -660,7 +660,7 @@ pub struct Packing {
 }
 
 /// The packing templates `refkv.grib` decodes (grib §3.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>).
 pub const DECODED: [u64; 7] = [0, 2, 3, 4, 40, 41, 42];
 
 pub fn packing(s5: &[u8]) -> crate::error::Res<Packing> {

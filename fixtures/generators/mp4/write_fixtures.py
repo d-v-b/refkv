@@ -1,6 +1,6 @@
 """Writes synthetic MP4 and MOV files to fixtures/mp4/, covering the rules of the MP4 profile
-(spec/zarrify/mp4.md §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#8-mp4-profile>): H.264 video
+(formats/mp4/spec.md §8
+<https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#8-mp4-profile>): H.264 video
 with and without B-frames, intra-only, odd sizes, a variable frame rate, long enough for
 several chunks, groups of pictures of unequal lengths, open groups, two video tracks; HEVC
 video, 8-bit and Main 10 (HLG, as an iPhone records it), in hvc1 and hev1 sample entries, with

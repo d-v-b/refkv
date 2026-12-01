@@ -157,8 +157,8 @@ fn a_blosc_blocksize_that_is_a_list_is_refused() {
 
 #[test]
 fn a_node_at_refkv_source_is_refused_even_with_nothing_else_to_keep() {
-    // refkv_source is the output's, always (spec/zarrify/n5.md §6
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>)
+    // refkv_source is the output's, always (formats/n5/spec.md §6
+    // <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>)
     let files = BTreeMap::from([
         ("attributes.json".to_string(), b"{}".to_vec()),
         ("refkv_source/attributes.json".to_string(), b"{}".to_vec()),

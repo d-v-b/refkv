@@ -1,4 +1,4 @@
-"""The NRRD IR: the Rust parser and its schema, the image projection (spec/zarrify/nrrd.md) against
+"""The NRRD IR: the Rust parser and its schema, the image projection (formats/nrrd/spec.md) against
 pynrrd's reading of every accepted input, the references to every file, the edge chunks
 copied past a payload, and the host's side: a detached header's data file probed beside it, from
 a local directory and over HTTP, where a missing file is a 404. NRRD has no frozen Python
@@ -94,8 +94,8 @@ def test_inputs_match_pynrrd_and_reference_every_file(path, tmp_path):
 
 def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     """An edge chunk whose reference (its range and its zero padding) does not fit in a payload
-    is copied into the archive, padding included (spec/zarrify/nrrd.md §8.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#85-chunks>): with a payload
+    is copied into the archive, padding included (formats/nrrd/spec.md §8.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>): with a payload
     limit of 8 bytes, the padded edge chunk of nrrd_chunk_edge.nrrd is copied, by the run's last
     batch, and the array is still pynrrd's."""
     path = NRRD / "nrrd_chunk_edge.nrrd"
@@ -145,8 +145,8 @@ def test_over_http_a_missing_data_file_is_rejected(server):
 
 
 def test_gzip_with_a_byte_skip_passes_over_decompressed_bytes():
-    """The gzip stream's first bytes are the byte skip's (spec/zarrify/nrrd.md §4.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>): a `refkv.skip` codec
+    """The gzip stream's first bytes are the byte skip's (formats/nrrd/spec.md §4.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>): a `refkv.skip` codec
     passes over them, in the one chunk."""
     _, root = zarrified(NRRD / "nrrd_gzip_byte_skip.nrrd")
     array = root.get_array("0")

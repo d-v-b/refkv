@@ -1,5 +1,5 @@
 """N5 stores through the IR (refkv.zarrify → refkv.host.runs → rust/refkv-core/src/formats/n5/mod.rs;
-spec/zarrify/n5.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md>). One test
+formats/n5/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md>). One test
 of the accepted fixture stores: the hierarchy outside refkv_source is the frozen reference's
 (conformance/zarrify/reference/refkv_reference/n5, revision 25), the references are each a
 whole object at the reference's keys, and every other object of the store is referenced whole under
@@ -161,8 +161,8 @@ def test_hostile_stores_are_refused_or_zarrified_as_the_reference_does(n5_probes
 
 def test_under_a_root_dataset_the_other_objects_are_keys_of_refkv_source():
     """An array has no children: the root dataset's other objects are plain keys under
-    refkv_source/objects/ (spec/zarrify/n5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>), and an empty
+    refkv_source/objects/ (formats/n5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>), and an empty
     block is listed as empty on refkv_source's source metadata."""
     for name in ("n5_root_dataset_objects", "n5_root_dataset_empty_block"):
         _, out = zarrify(str(FIXTURES / name), url=URL.format(name))

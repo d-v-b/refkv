@@ -1,5 +1,5 @@
-// The SAFE profile (spec/zarrify/safe.md, §8
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#8-safe-profile>): the output of
+// The SAFE profile (formats/safe/spec.md, §8
+// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>): the output of
 // a Sentinel-2 product, in the directory form (a store input) or the zip form (a file input).
 
 import {
@@ -43,8 +43,8 @@ async function pool<T, R>(items: T[], n: number, f: (x: T) => Promise<R>): Promi
 }
 
 // ---------------------------------------------------------------- the product's objects (§8.2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#82-objects-and-reading>, §8.4
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form>)
+// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#82-objects-and-reading>, §8.4
+// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>)
 
 /** A source of a range: an object's key (its own url source) or 0 (the zip file). */
 type Src = string | 0;
@@ -131,7 +131,7 @@ async function zipObjects(read: ByteReader, size: number, exact: ByteReader): Pr
 }
 
 // ---------------------------------------------------------------- the output (§8.8
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>)
+// <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#88-the-source-table>)
 
 /** A range: literal bytes, [source, offset, length], or a shared byte string (a data source). */
 type Ref = Uint8Array | [Src, number, number] | { shared: Uint8Array };
@@ -285,7 +285,7 @@ async function virtualizeProduct(url: string, objects: Objects): Promise<Archive
     if (key.startsWith("__vz__/")) reject(`output key ${JSON.stringify(key.slice(0, 200))} is in the reserved __vz__/ space`);
   }
   // The source table (§8.8
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>): url
+  // <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#88-the-source-table>): url
   // sources, then data sources by first use in key order.
   const refKeys = [...refs.keys()].sort(compareKeys);
   let urls: string[];
@@ -335,14 +335,14 @@ async function virtualizeProduct(url: string, objects: Objects): Promise<Archive
 
 /**
  * The directory form (§8
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#8-safe-profile>): a listed
+ * <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>): a listed
  * `.SAFE` directory.
  */
 export function virtualizeSafeStore(store: Store): Promise<ArchiveDesc & { summary: object }> {
   return virtualizeProduct(store.url, storeObjects(store));
 }
 
-/** The zip form (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form>): a `.SAFE.zip` file, `read` its (cached) reader, and `exact` one
+/** The zip form (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>): a `.SAFE.zip` file, `read` its (cached) reader, and `exact` one
  * that reads exactly the ranges asked for (the tile-part headers). */
 export async function virtualizeSafeZip(
   url: string, read: ByteReader, size: number, exact: ByteReader = read,
@@ -360,6 +360,6 @@ export async function virtualizeSafeZip(
 
 /**
  * A ZIP local file header's signature (§8.1
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#81-choosing-the-profile>).
+ * <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#81-choosing-the-profile>).
  */
 export const isZip = (head: Uint8Array) => head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;

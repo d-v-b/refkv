@@ -1,13 +1,13 @@
 //! TIFF LZW streams (TIFF 6.0 §13, as libtiff writes them: codes of 9 to 12 bits packed most
 //! significant bit first, Clear 256, end-of-information 257, new entries from 258, and the
 //! "early change" of the code width), as far as the TIFF and QPTIFF profiles need them
-//! (spec/zarrify/tiff.md §4.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): a
+//! (formats/tiff/spec.md §4.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): a
 //! scan that decodes a strip's stream only to find where its output reaches the strip's size,
 //! and the tail that continues such a stream with zero bytes, so that a short last strip
 //! decodes to a whole chunk; and a decoder of a chunk's stream, for the `omero` windows sampled
-//! from the data (spec/zarrify/tiff.md §4.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>).
+//! from the data (formats/tiff/spec.md §4.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>).
 
 use crate::error::Error;
 

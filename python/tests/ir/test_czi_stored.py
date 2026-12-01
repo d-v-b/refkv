@@ -98,8 +98,8 @@ writer = czi_generator()
 
 
 def subblock_segments(data: bytes) -> list[int]:
-    """The offsets of a file's `ZISRAWSUBBLOCK` segments, by the walk of spec/zarrify/czi.md §7.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#72-structures-and-the-walk>:
+    """The offsets of a file's `ZISRAWSUBBLOCK` segments, by the walk of formats/czi/spec.md §7.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#72-structures-and-the-walk>:
     from one segment's header to the next, until no header is read."""
     found, at = [], 0
     while at + 32 <= len(data):
@@ -115,8 +115,8 @@ def subblock_segments(data: bytes) -> list[int]:
 
 def zstd_frame_of(b: bytes, size: int) -> bool:
     """Whether `b` starts a Zstandard frame that names no dictionary and declares, where it
-    declares one, a content size of `size` bytes (spec/zarrify/czi.md §7.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#74-codec-headers> reads the
+    declares one, a content size of `size` bytes (formats/czi/spec.md §7.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers> reads the
     header)."""
     if len(b) < 5 or b[:4] != ZSTD_MAGIC or b[4] & 0x08 or b[4] & 0x03:
         return False
@@ -215,8 +215,8 @@ def chain_of(pixel_type: int, compression: int, size: int, samples: int, item: i
     of `item` bytes a pixel; None where the data is not what the entry says, which has no grid
     (spec/stored-array.md §7
     <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>). The
-    conditions are the profile's for a coded size (spec/zarrify/czi.md §3.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#32-conforming-and-unplaced-subblocks>),
+    conditions are the profile's for a coded size (formats/czi/spec.md §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>),
     but that a lossless JPEG stream may have three components, and a Zstandard frame may declare
     no content size."""
     head = data[:HEAD]
@@ -298,8 +298,8 @@ def czifile_reads(segment: czifile.CziSubBlockSegmentData) -> np.ndarray | None:
 
 def agree(copy: bytes, entry: bytes, part: int) -> bool:
     """Whether a subblock's copy of its entry is the entry: in a part, whatever FilePart each
-    names (spec/zarrify/czi.md §7.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>)."""
+    names (formats/czi/spec.md §7.9
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>)."""
     if part == 0 or len(copy) != len(entry):
         return copy == entry
     return copy[:14] == entry[:14] and copy[18:] == entry[18:]
@@ -329,8 +329,8 @@ def check_values(names: list[str], unit: bytes, ours: np.ndarray, theirs: np.nda
         said.append(f"decodes to {ours.dtype}, not samples of {item_bits} bits")
     if ours.shape != shape:
         # a stream of another size than its entry's stored size, as some writers leave a
-        # pyramid's edge (spec/zarrify/czi.md §3.2
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#32-conforming-and-unplaced-subblocks>)
+        # pyramid's edge (formats/czi/spec.md §3.2
+        # <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>)
         seen["units of a frame of another size"] += 1
         if names not in (["jpeg"], ["jpegxr"]) or ours.shape[2:] != shape[2:]:
             said.append(f"decodes to {ours.shape}, not its unit's {shape}")
@@ -471,8 +471,8 @@ def check_file(d: Described, key: str | None, path: Path, part: int, given: list
             k = described_at.get(at)
             if k is None:
                 # a part with no directory is not walked where its master's entries are all
-                # the image lacks (spec/zarrify/czi.md §7.9
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>)
+                # the image lacks (formats/czi/spec.md §7.9
+                # <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>)
                 if has_directory or (e, b) in given:
                     said.append(f"no description of the subblock at {at}")
                 seen["subblocks of a part that is not walked"] += 1

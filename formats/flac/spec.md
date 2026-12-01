@@ -8,9 +8,9 @@ How refkv produces this layout as a reference store, and which files it
 accepts, is the FLAC profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `e9108d07-b24b-432f-a8ce-09d80c8073b4` ·
-Schema: [schema.json](flac/schema.json)
+Schema: [schema.json](../../spec/zarrify/flac/schema.json)
 
-Changes: [changes/flac/](changes/flac/), one file per change.
+Changes: [changes/flac/](../../spec/zarrify/changes/flac/), one file per change.
 
 Added 2026-10-25.
 
@@ -22,7 +22,7 @@ when a chunk is read. FLAC is lossless: the array holds the recording's own
 integer samples, exactly.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -47,7 +47,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 | `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"flac"`, `version` `0`, `source.url` the file's URL and `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/flac` | attribute | [`FlacRoot`](#type-flacroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `samples/zarr.json` | array | [`FlacArray`](#type-flacarray) | the decoded samples, a sharded array ([§4.1](#41-the-array)) |
-| `samples/c/<q>/0` | chunk | a [`Shard`](../zarrify.md#type-shard) of [`FlacInnerChunk`](#type-flacinnerchunk)s | every shard of the array, a run of `F` frames ([§8.2](#82-shards)) |
+| `samples/c/<q>/0` | chunk | a [`Shard`](../../spec/zarrify.md#type-shard) of [`FlacInnerChunk`](#type-flacinnerchunk)s | every shard of the array, a run of `F` frames ([§8.2](#82-shards)) |
 | `pictures/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes `{}` | present only when some PICTURE block's data is not empty ([§4.2](#42-the-pictures)) |
 | `pictures/<i>/zarr.json` | array | [`SourceArray`](#type-sourcearray), of the [bytes](#type-bytes) form | the data of the `i`-th PICTURE block, when not empty ([§4.2](#42-the-pictures)) |
 | `pictures/<i>/c/<k>` | chunk | [`FlacPictureChunk`](#type-flacpicturechunk) | every chunk of a picture's array ([§8.2](#82-shards)) |
@@ -81,12 +81,12 @@ metadata of [§5.1](#51-the-root) as the member `"flac"`. Its CMO is:
 |---|---|---|---|
 | `uuid` | string | required | `"e9108d07-b24b-432f-a8ce-09d80c8073b4"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-flac-v<N>/spec/zarrify/flac/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-flac-v<N>/spec/zarrify/flac.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/flac/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-flac-v<N>/formats/flac/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a FLAC source zarrified by refkv, and the source's metadata"` |
 
 There are no other members. The convention's version is in the URLs, and changes as
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and
 nothing else. The arrays and the group `pictures` have no attributes.
@@ -222,7 +222,7 @@ size, and the last may have fewer.
 FLAC has no tags of its own beyond its Vorbis comments, but other tools add
 MP3's: **ID3v2 tags** at the start of the file, before `fLaC`, and an **ID3v1
 tag**, the last 128 bytes of the file when they start with `TAG`, measured
-as [mp3.md §3](mp3.md#3-tags) says. The convention does not decode an ID3v2
+as [mp3.md §3](../mp3/spec.md#3-tags) says. The convention does not decode an ID3v2
 tag's frames.
 
 ## 4. The layout
@@ -238,7 +238,7 @@ the root `zarr.json` is `{"zarr_format": 3, "node_type": "group",
 The stream's frames are numbered from 0 in file order; `N` is their count,
 `B` the first frame's block size, `C` the channel count, `b` the bits per
 sample and `T` the samples per channel, the frames' block sizes summed. The
-array is a **sharded** array ([spec/zarrify.md §2.1](../zarrify.md#21-virtual-shards)):
+array is a **sharded** array ([spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards)):
 each frame is an **inner chunk**, and each run of `F` frames a **shard**,
 one key of the store. The **inner chunk shape** is `[B, C]`: inner chunk `j` is frame `j`.
 The **shard shape** is `[F, 1]` inner chunks, with **`F = min(512, N)` frames per shard**:
@@ -250,8 +250,8 @@ STREAMINFO, 34 bytes), then the file's STREAMINFO body
 ([§14](#14-coded-streams)).
 
 <a id="type-flacarray"></a>**`FlacArray`**, the array's `zarr.json`: a
-[`ShardedArray`](../zarrify.md#type-shardedarray), sharded as
-[spec/zarrify.md §2.1](../zarrify.md#21-virtual-shards) says, of an unsharded array that is
+[`ShardedArray`](../../spec/zarrify.md#type-shardedarray), sharded as
+[spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) says, of an unsharded array that is
 otherwise [§10](#10-arrays)'s
 ([`ArrayDocument`](#type-arraydocument), its fill value 0); these are its
 members that differ from an `ArrayDocument`'s:
@@ -261,7 +261,7 @@ members that differ from an `ArrayDocument`'s:
 | `shape` | array of integer | required | `[T, C]` |
 | `data_type` | string | required | `"int8"` when `b ≤ 8`, `"int16"` when `b ≤ 16`, else `"int32"`: the smallest signed integer that holds a sample |
 | `chunk_grid` | object | required | regular, its chunk shape the shard's, `[F × B, C]` |
-| `codecs` | array of object | required | `[{"name": "sharding_indexed", "configuration": {"chunk_shape": [B, C], "codecs": [the inner codecs], "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "crc32c"}], "index_location": "end"}}]`, its configuration a [`ShardingConfiguration`](../zarrify.md#type-shardingconfiguration) |
+| `codecs` | array of object | required | `[{"name": "sharding_indexed", "configuration": {"chunk_shape": [B, C], "codecs": [the inner codecs], "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}, {"name": "crc32c"}], "index_location": "end"}}]`, its configuration a [`ShardingConfiguration`](../../spec/zarrify.md#type-shardingconfiguration) |
 | `dimension_names` | array of string | required | `["time", "channel"]` |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
@@ -274,8 +274,8 @@ zigzag varint), then the frame's bytes. Its samples fill its first rows: the
 last frame's, when it holds fewer than `B`, are followed by the fill value,
 past the array's end. A shard is its frames' inner chunks, one after the
 other, then the shard index, whose entries past the last frame (in the last
-shard only) are empty ([spec/zarrify.md §2.1](../zarrify.md#21-virtual-shards), a
-[`Shard`](../zarrify.md#type-shard)).
+shard only) are empty ([spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards), a
+[`Shard`](../../spec/zarrify.md#type-shard)).
 
 So a reader that reads a few samples reads the shard index and the frames
 that hold them, and nothing else; the store holds one key per `F` frames.
@@ -337,8 +337,8 @@ Everything the file holds is in its bytes, which the hierarchy references at
 | `cuesheets` | array of [`FlacCuesheet`](#type-flaccuesheet) | optional | when the file has CUESHEET blocks: one object per block, in file order (RFC 9639 does not limit them to one) |
 | `pictures` | array of [`FlacPicture`](#type-flacpicture) | optional | when the file has PICTURE blocks: one object per block, in file order |
 | `applications` | array of [`FlacApplication`](#type-flacapplication) | optional | when the file has APPLICATION blocks: one object per block |
-| `id3v2` | array of [`Mp3Id3v2`](mp3.md#type-mp3id3v2) | optional | one object per ID3v2 tag at the start, as [mp3.md §5.1](mp3.md#51-the-root) writes it; absent when there is none |
-| `id3v1` | [`Mp3Id3v1`](mp3.md#type-mp3id3v1) | optional | the ID3v1 tag's fields, as [mp3.md §5.1](mp3.md#51-the-root) writes them; absent when there is none |
+| `id3v2` | array of [`Mp3Id3v2`](../mp3/spec.md#type-mp3id3v2) | optional | one object per ID3v2 tag at the start, as [mp3.md §5.1](../mp3/spec.md#51-the-root) writes it; absent when there is none |
+| `id3v1` | [`Mp3Id3v1`](../mp3/spec.md#type-mp3id3v1) | optional | the ID3v1 tag's fields, as [mp3.md §5.1](../mp3/spec.md#51-the-root) writes them; absent when there is none |
 
 <a id="type-flacstreaminfo"></a>**`FlacStreaminfo`**, the STREAMINFO block's fields
 ([§2](#2-the-stream)):
@@ -511,14 +511,14 @@ This section is informative.
 
 # Part 2. The profile
 
-The FLAC profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-flac-profile) of this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+The FLAC profile of [spec/zarrify.md](../../spec/zarrify.md) is [§8](#8-flac-profile) of this document. What every profile's Part 2 shares is in
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 8. FLAC profile
 
 ### 8.1 The stream
 
-The input is a FLAC file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+The input is a FLAC file, which its **signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/flac/profile.json](../../formats/flac/profile.json)) chose: `H` holds the bytes `66 4C 61 43`
 (`fLaC`) at the offset `A` after the ID3v2 tags at its start (0 without one),
 each tag `ID3`, its size bytes each below `80`, measured as
@@ -526,7 +526,7 @@ each tag `ID3`, its size bytes each below `80`, measured as
 signature also takes a file that starts with `ID3`. A FLAC file whose ID3v2
 tags end past `H` (552 bytes) does not match: the MP3 profile's signature
 then takes it, and that profile rejects it; naming the FLAC profile
-(`FlacSource`, [spec/zarrify.md §1.7](../zarrify.md#17-named-inputs-and-layouts)) reads it.
+(`FlacSource`, [spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)) reads it.
 
 **Reads.** A frame's header gives no length, and no index records every
 frame's offset: a SEEKTABLE holds a few points, a frame in each run of
@@ -550,7 +550,7 @@ unread but the first 64 KiB.
 order:
 
 - **ID3v2 tags:** for each tag at the start, as
-  [mp3.md §8.1](mp3.md#81-the-stream) checks them (its header within the
+  [mp3.md §8.1](../mp3/spec.md#81-the-stream) checks them (its header within the
   file, syncsafe size bytes, the tag within the file), with its messages.
 - **Marker:** `fLaC` at `A`, before `E`, where `E` is the file's size, or
   its size less 128 when the last 128 bytes, at or after `A`, start with
@@ -601,7 +601,7 @@ the next header that matches. There are no bytes between
 frames, nor after the last but the ID3v1 tag: a stream with junk there has
 no last frame. The frames' bytes are read to find the frames and check their
 CRCs, not decoded: the output is the frames' offsets and lengths, which are
-the stream's structure ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and
+the stream's structure ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and
 a stream whose CRCs fail is rejected, as a decoder would stop.
 
 **Why fixed block sizes only.** Zarr's chunk grids are regular, and
@@ -629,9 +629,9 @@ at `o`:
 | the frame | source range `(0, o, L)` | required | the frame's bytes |
 
 The array is sharded as
-[spec/zarrify.md §2.1](../zarrify.md#21-virtual-shards) says, `F = min(512, N)`
+[spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) says, `F = min(512, N)`
 inner chunks a shard: the array has `ceil(N / F)` shards, each present, and
-shard `q`'s reference, a [`Shard`](../zarrify.md#type-shard) of the shard shape `[F, 1]`, is
+shard `q`'s reference, a [`Shard`](../../spec/zarrify.md#type-shard) of the shard shape `[F, 1]`, is
 the headers and ranges of its frames in order, then
 the literal index, `16 × F + 4` bytes. No ranges are joined, with or
 without checksums: a header lies between each two frames.
@@ -642,7 +642,7 @@ bytes, its source range part at most 15 and its index entry 16, and the
 index's part at most 12 bytes besides its entries): 21 004 bytes for
 `F = 512`, and with checksums, each source range part up to 6 bytes longer,
 24 076, within the 32 KiB that shards are sized to and the 65 519 that a
-reference may hold ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A
+reference may hold ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A
 reader of a few frames reads the shard's index, 8 KiB, and those frames.
 
 The pictures' arrays ([the convention §4.2](#42-the-pictures)) are cut as
@@ -681,17 +681,17 @@ summary, with these members:
 | `shards` | the array's shards |
 | `pictures` | the PICTURE blocks |
 | `tags` | those of `"id3v2"` and `"id3v1"` the file has, in that order |
-| `joinRanges` | whether ranges adjacent across inner chunks would be joined: not when the zarrifier records checksums, [spec/zarrify.md §2.1](../zarrify.md#21-virtual-shards) |
+| `joinRanges` | whether ranges adjacent across inner chunks would be joined: not when the zarrifier records checksums, [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) |
 
 ### 8.4 The description
 
 This section is not part of the convention: nothing it specifies is written in an output. The
 parser returns, beside the IR, a **description** of the file: what it found of the source, for a
 projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). It holds none of an output's
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: the frames of a shard ([§8.2](#82-shards)), and the array's data type, shape, chunks
 and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
-[`flac/description.json`](flac/description.json). It is a JSON object with these members:
+[`flac/description.json`](../../spec/zarrify/flac/description.json). It is a JSON object with these members:
 
 | member | value |
 |---|---|
@@ -705,9 +705,9 @@ and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON Schema is
 | `cuesheets` | each CUESHEET block's, a [`FlacCuesheet`](#type-flaccuesheet), in file order |
 | `pictures` | each PICTURE block's fields, a [`FlacPicture`](#type-flacpicture), in file order |
 | `applications` | each APPLICATION block's, a [`FlacApplication`](#type-flacapplication), in file order |
-| `id3v2` | each ID3v2 tag's header at the start, an [`Mp3Id3v2`](mp3.md#type-mp3id3v2), in order |
-| `id3v1` | the ID3v1 tag's fields, an [`Mp3Id3v1`](mp3.md#type-mp3id3v1), or null |
-| `elements` | the ids of IR elements ([design/source-models/flac.md](../../design/source-models/flac.md)) by name: `frames`, the first frame's `data` element, which the others follow; `streaminfo`, the STREAMINFO block's value, which keys the samples' stored array ([spec/stored-array.md §7](../stored-array.md#7-the-formats)); `id3v1`, the ID3v1 tag's value, or null; and `pictures`, each picture's `data` value, in the order of `pictures`, null for a picture of no data |
+| `id3v2` | each ID3v2 tag's header at the start, an [`Mp3Id3v2`](../mp3/spec.md#type-mp3id3v2), in order |
+| `id3v1` | the ID3v1 tag's fields, an [`Mp3Id3v1`](../mp3/spec.md#type-mp3id3v1), or null |
+| `elements` | the ids of IR elements ([design/source-models/flac.md](../../design/source-models/flac.md)) by name: `frames`, the first frame's `data` element, which the others follow; `streaminfo`, the STREAMINFO block's value, which keys the samples' stored array ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)); `id3v1`, the ID3v1 tag's value, or null; and `pictures`, each picture's `data` value, in the order of `pictures`, null for a picture of no data |
 
 The root's source metadata of [§5.1](#51-the-root) follows from the description: `sample_rate`,
 `channels` and `bits_per_sample` from `streaminfo`, `duration` from `samples` and the sample rate,
@@ -726,7 +726,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, none does ([§1](#1-declaration)). A node that declares it has, in its attributes, the
@@ -761,11 +761,11 @@ translated by [§11](#11-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§13](#13-the-sources-bytes)) |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§13](#13-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -847,7 +847,7 @@ This document names its arrays' types after this one, by the members it gives (`
 
 | array | codecs |
 |---|---|
-| `samples` | one codec, `sharding_indexed`, as [spec/zarrify.md §2.1](../zarrify.md#21-virtual-shards) says: the array is sharded, its inner codecs the codec `refkv.stream` of [§14](#14-coded-streams), and its index codecs `{"name": "bytes", "configuration": {"endian": "little"}}` and `{"name": "crc32c"}` ([§4.1](#41-the-array)) |
+| `samples` | one codec, `sharding_indexed`, as [spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards) says: the array is sharded, its inner codecs the codec `refkv.stream` of [§14](#14-coded-streams), and its index codecs `{"name": "bytes", "configuration": {"endian": "little"}}` and `{"name": "crc32c"}` ([§4.1](#41-the-array)) |
 | a picture's | `{"name": "bytes"}` (no `configuration`), for its 1-byte data type ([§12](#12-source-values-as-arrays)) |
 
 **Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
@@ -873,7 +873,7 @@ says otherwise:
 - **Names.** A field's member is named as the format's own specification names the field, and
   members appear in the order the section lists them. A field the source does not have is absent
   (not `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -893,7 +893,7 @@ says otherwise:
   `{"latin1": "é"}`), so the bytes can always be recovered.
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -939,7 +939,7 @@ copies them where it must.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
-specification. A FLAC source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+specification. A FLAC source is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the entry
 `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its size,
 and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z`
 is 0.
@@ -953,11 +953,11 @@ is 0.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
@@ -1026,4 +1026,4 @@ one before it ends extending that one's range. The bytes between two frames of t
 range, so a decoder never sees them: one that looked for a run of frames to lock onto would drop the
 frames before them, and one that reset its state would decode the frame after them from nothing.
 The header holds the frames' sizes and positions, which are the source's structure, not its samples
-([spec/zarrify.md §1.2](../zarrify.md#12-input)).
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).

@@ -1,4 +1,4 @@
-"""The VSI IR: the Rust parser and its schema, the image projection (spec/zarrify/vsi.md)
+"""The VSI IR: the Rust parser and its schema, the image projection (formats/vsi/spec.md)
 against the synthetic slides' known pixels (fixtures/vsi/expected, the arrays the generator
 encoded into the tile files) and, when a JVM and Bio-Formats are at hand, against Bio-Formats
 (bioio-bioformats), the independent reader; the references to every file; the inputs the
@@ -104,8 +104,8 @@ def test_slides_match_their_known_pixels_and_reference_every_file(path, tmp_path
 
 
 def test_the_rgb_jpeg_slide_layout():
-    """The brightfield-like fixture (spec/zarrify/vsi.md §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#4-the-images>): levels sized as
+    """The brightfield-like fixture (formats/vsi/spec.md §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>): levels sized as
     Bio-Formats sizes them, chunks the tiles, a missing tile absent (the fill value its
     background), the focus map from an IFD, the macro from its JPEG strip with a shared prefix,
     scales in micrometers and a translation from the origin."""
@@ -170,8 +170,8 @@ def test_the_multidimensional_slide():
 
 
 def test_the_root_metadata():
-    """The root's source metadata: the file, the stacks, and the tree as JSON (spec/zarrify/vsi.md
-    §6.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>): tags named
+    """The root's source metadata: the file, the stacks, and the tree as JSON (formats/vsi/spec.md
+    §6.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>): tags named
     as Bio-Formats names them, texts decoded from UTF-16, a blob over 1024 bytes as its length."""
     _out, root = zarrified(VSI / "vsi_metadata_edges.vsi")
     own = mapping(at(root.attrs, "refkv_zarrified", "vsi"))
@@ -216,8 +216,8 @@ def test_raw_pixel_types():
 
 
 def test_the_second_tile_file_name_is_read_when_the_first_is_absent_and_the_first_wins():
-    """`frame_t.ets`, else `frame_t_0.ets` (spec/zarrify/vsi.md §9.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>): the
+    """`frame_t.ets`, else `frame_t_0.ets` (formats/vsi/spec.md §9.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>): the
     Zenodo-like fixture has the second alone; the metadata fixture has both, and the second
     (which is not an ETS file) is never read."""
     out, _ = zarrified(VSI / "vsi_raw_tzc.vsi")
@@ -230,8 +230,8 @@ def left_out_macro(reason: str, ifd: int = 0) -> list[dict[str, object]]:
     return [{"id": None, "name": "macro image", "ifd": ifd, "reason": reason}]
 
 
-# Each slide that leaves an IFD image out (spec/zarrify/vsi.md §4.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#44-ifd-images-that-are-not-presented>),
+# Each slide that leaves an IFD image out (formats/vsi/spec.md §4.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>),
 # and what its root records.
 LEFT_OUT = {
     "macro_size": left_out_macro("IFD 0 (macro image) is 0 × 8"),
@@ -273,8 +273,8 @@ def test_a_slide_keeps_its_pyramid_when_an_ifd_image_is_left_out(name, tmp_path)
 
 
 def test_a_slide_whose_one_image_is_left_out_has_no_image():
-    """No image: no `ome` on the root and no `OME` group (spec/zarrify/vsi.md §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#4-the-images>); what was left
+    """No image: no `ome` on the root and no `OME` group (formats/vsi/spec.md §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>); what was left
     out is recorded."""
     out, root = zarrified(VSI / "vsi_left_out_only_image.vsi")
     assert "ome" not in root.attrs

@@ -1,4 +1,4 @@
-"""The OME-Zarr profile through the Rust core (refkv.host.runs; spec/zarrify/ome-zarr.md) on
+"""The OME-Zarr profile through the Rust core (refkv.host.runs; formats/ome-zarr/spec.md) on
 the synthetic stores: the same outcome as the frozen reference (revision 25) for every store,
 the same hierarchy outside `refkv_source`, and every object of the store referenced whole (under
 `refkv_source/objects/` when no other entry does) or listed as empty (spec/zarrify.md §1.1
@@ -96,8 +96,8 @@ def test_every_object_is_referenced_whole_or_listed_as_empty():
 
 def test_a_rejection_names_the_profile_the_store_was_decided_to_be(tmp_path):
     # the output's checks are the decided profile's: in a store whose root declares OME-NGFF 0.4,
-    # OME-Zarr's own and the Zarr v2 rules it applies (spec/zarrify/ome-zarr.md §2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#2-hierarchy>); in any
+    # OME-Zarr's own and the Zarr v2 rules it applies (formats/ome-zarr/spec.md §2
+    # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#2-hierarchy>); in any
     # other Zarr v2 store, the zarr2 format's
     with pytest.raises(Rejected) as e:
         zarrify(str(FIXTURES / "ome_zarr_reject_axes_count"), URL.format("a"))
@@ -120,8 +120,8 @@ def own_metadata(out, path: str = "zarr.json") -> dict:
 
 
 def test_an_array_that_is_no_level_is_left_out_of_an_image():
-    """The image is migrated, and the array recorded, its chunk kept (spec/zarrify/ome-zarr.md §2.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#21-groups-that-are-not-ome>)."""
+    """The image is migrated, and the array recorded, its chunk kept (formats/ome-zarr/spec.md §2.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#21-groups-that-are-not-ome>)."""
     _, out = zarrify(str(FIXTURES / "ome_zarr_left_out"), URL.format("l"))
     assert out.store
     assert json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]["version"] == "0.5"
@@ -134,8 +134,8 @@ def test_an_array_that_is_no_level_is_left_out_of_an_image():
 
 def test_a_group_that_needs_an_array_left_out_is_not_ome():
     """What names such an image is not OME either, up to the collection; what does not stays OME
-    (spec/zarrify/ome-zarr.md §2.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#21-groups-that-are-not-ome>)."""
+    (formats/ome-zarr/spec.md §2.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#21-groups-that-are-not-ome>)."""
     _, out = zarrify(str(FIXTURES / "ome_zarr_not_ome"), URL.format("n"))
     assert out.store
     own = own_metadata(out)

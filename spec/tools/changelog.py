@@ -1,4 +1,4 @@
-"""Checks the changelogs of the format documents (spec/zarrify/<name>.md), and of spec/zarrify.md
+"""Checks the changelogs of the format documents (formats/<name>/spec.md), and of spec/zarrify.md
 and spec/conventions.md, in the form spec/zarrify.md's Profiles section gives
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#profiles>: one file per change,
 spec/zarrify/changes/<name>/<date>-<slug>.md, a paragraph `Changed <date>[, with no change to any
@@ -89,9 +89,11 @@ def changes_dir(name: str) -> str:
 
 
 def pointer(name: str) -> str:
-    """The pointer a format's document has after its version line."""
+    """The pointer a format's document has after its version line: labeled `changes/<name>/`
+    wherever the directory is, so that a move of the document or of its changes rewrites the link
+    alone."""
     there = posixpath.relpath(changes_dir(name), posixpath.dirname(paths.template("spec", name)))
-    return f"{POINTER}[{there}/]({there}/), one file per change."
+    return f"{POINTER}[changes/{name}/]({there}/), one file per change."
 
 
 def changes(name: str) -> dict[str, str]:

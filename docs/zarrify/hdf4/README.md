@@ -66,7 +66,7 @@ which most products use):
 (RLE, N-bit, skipping Huffman, JPEG); external elements; raster images and
 annotations; files the older DFSD interface wrote, which have no SD dataset;
 tables of the oldest Vdata headers (version 2), and of fields of two byte
-orders. [spec/zarrify/hdf4.md §8.4](../../../spec/zarrify/hdf4.md#84-what-is-not-presented)
+orders. [formats/hdf4/spec.md §8.4](../../../formats/hdf4/spec.md#84-what-is-not-presented)
 lists them, and design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326)) the
 order of the work.
 
@@ -131,7 +131,7 @@ Rejected:
 - More than 2^16 descriptor blocks, 2^20 descriptors, 2^20 chunks a dataset (or
   64 MiB of chunk table) or 2^20 blocks of a linked element.
 
-[spec/zarrify/hdf4.md §9.3](../../../spec/zarrify/hdf4.md#93-checks) has
+[formats/hdf4/spec.md §9.3](../../../formats/hdf4/spec.md#93-checks) has
 the messages.
 
 ## Performance
@@ -161,7 +161,7 @@ fixture's IR partitions the file (its leaves rebuild it byte for byte,
 [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)) and parse
 thousands of corrupted copies without a panic.
 
-- Convention and profile: [spec/zarrify/hdf4.md](../../../spec/zarrify/hdf4.md)
+- Convention and profile: [formats/hdf4/spec.md](../../../formats/hdf4/spec.md)
 - Rust core: [rust/refkv-core/src/formats/hdf4/](../../../rust/refkv-core/src/formats/hdf4/), the projection [rust/refkv-core/src/formats/hdf4/project.rs](../../../rust/refkv-core/src/formats/hdf4/project.rs)
 - Fixtures: [fixtures/hdf4/](../../../fixtures/hdf4/)
 - Design: design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326))

@@ -1,8 +1,8 @@
-//! CZI codec headers (spec/zarrify/czi.md §3.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>–§3.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#32-conforming-and-unplaced-subblocks>,
-//! spec/zarrify/czi.md §7.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#74-codec-headers>): a
+//! CZI codec headers (formats/czi/spec.md §3.1
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>–§3.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>,
+//! formats/czi/spec.md §7.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>): a
 //! subblock's coded size from the first 2^16 bytes of its data at most. The
 //! readers are given the bytes read so far; one that needs more says how many
 //! (`Err(n)`), and is run again with them.
@@ -208,8 +208,8 @@ fn lossless_frame(h: &Head, q: u64) -> Result<Option<(u64, u64)>, Need> {
 }
 
 /// A JPEG XR container's pixel format (the GUID of its PixelFormat entry), ImageWidth and
-/// ImageHeight (spec/zarrify/czi.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#74-codec-headers>, which the NDPI
+/// ImageHeight (formats/czi/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>, which the NDPI
 /// profile reads too): None when the data does not start with one, or an entry is missing or
 /// malformed.
 pub fn jpegxr_header(h: &Head) -> Result<Option<([u8; 16], u64, u64)>, Need> {

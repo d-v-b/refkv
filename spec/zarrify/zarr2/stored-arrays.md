@@ -1,15 +1,15 @@
 # Zarr v2: stored arrays
 
-What the Zarr v2 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the Zarr v2 profile](../zarr2.md).
+What the Zarr v2 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the Zarr v2 profile](../../../formats/zarr2/spec.md).
 
 Every array node of the store
-([zarr2.md §2](../zarr2.md#2-nodes)) whose `.zarray` the parser reads, as a JSON
+([zarr2.md §2](../../../formats/zarr2/spec.md#2-nodes)) whose `.zarray` the parser reads, as a JSON
 document whose `shape` is a list of at most 32 nonnegative integers, is a stored array, whether or
-not the profile presents it ([zarr2.md §3.4](../zarr2.md#34-arrays-that-are-not-presented)):
+not the profile presents it ([zarr2.md §3.4](../../../formats/zarr2/spec.md#34-arrays-that-are-not-presented)):
 the store declares an array there, and nothing above it. It is keyed by the object of its
 `.zarray`, with no index, which a profile finds by the document's key. A store parser describes
 its own arrays, each in that object ([stored-array.md §6](../../stored-array.md#6-in-the-ir)). The same parser reads an
-[OME-Zarr](../ome-zarr.md) store, whose arrays it describes alike.
+[OME-Zarr](../../../formats/ome-zarr/spec.md) store, whose arrays it describes alike.
 
 - **Declarations.** The `.zarray` object, whole: its `dtype`, `fill_value`, `filters` and
   `compressor` say what the elements are; the description reads them only as far as this
@@ -24,7 +24,7 @@ its own arrays, each in that object ([stored-array.md §6](../../stored-array.md
   v2 stores a chunk past an axis's end whole. A unit is a chunk object of the array that is not
   empty, its row `ranges`, the whole object by its key: the key below the array's path, its
   indexes canonical and below each axis's count of chunks, joined by `dimension_separator` (`.`
-  when absent or null), `0` for an array of no axes ([zarr2.md §3.2](../zarr2.md#32-chunks)).
+  when absent or null), `0` for an array of no axes ([zarr2.md §3.2](../../../formats/zarr2/spec.md#32-chunks)).
   An empty object holds no unit: a reader cannot decode it, and the profile references none.
 - **The chain** is one: a codec for each filter, in order, then one for the compressor. A codec
   whose encoding the list names is that entry: `zlib`, `gzip`, `bz2` (as `bzip2`), `zstd`,

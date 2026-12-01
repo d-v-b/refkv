@@ -1,5 +1,5 @@
-//! The TIFF side of a `.vsi` file (spec/zarrify/vsi.md §2.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#23-the-tiff-images>): a
+//! The TIFF side of a `.vsi` file (formats/vsi/spec.md §2.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#23-the-tiff-images>): a
 //! little-endian classic TIFF whose IFDs (the macro image, each stack's coarse thumbnail, a
 //! focus map) lie inside the metadata tree's TIFF regions. The chain is read from the whole
 //! file; each IFD's elements (its entries, out-of-line values, strips and EXIF IFD) are
@@ -158,8 +158,8 @@ fn jpeg_prefix(ifd: &Ifd, b: &[u8], samples: u64, photometric: u64) -> Vec<u8> {
     p
 }
 
-/// The ranges of an uncompressed image's chunk (spec/zarrify/vsi.md §9.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#94-chunks>): its strips
+/// The ranges of an uncompressed image's chunk (formats/vsi/spec.md §9.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#94-chunks>): its strips
 /// (offset, length) in order, one range of the object `key` per run of contiguous strips.
 pub fn runs(key: &str, strips: impl IntoIterator<Item = (u64, u64)>) -> Vec<Part> {
     let mut parts: Vec<Part> = Vec::new();

@@ -1,5 +1,5 @@
-"""Writes the TIFF fixtures of LERC, WebP, JPEG XL and LZMA in fixtures/tiff/ (spec/zarrify/tiff.md §4.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>), apart from
+"""Writes the TIFF fixtures of LERC, WebP, JPEG XL and LZMA in fixtures/tiff/ (formats/tiff/spec.md §4.3
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>), apart from
 write_fixtures.py, so that its random numbers, and the pixels of its fixtures, do not depend on these.
 
 Usage: uv run python fixtures/generators/tiff/write_codec_fixtures.py
@@ -19,8 +19,8 @@ def main() -> None:
     OUT.mkdir(exist_ok=True)
     small = image((64, 64), np.uint8)
     wide = image((64, 64), np.uint16) * 257
-    # Compressions imagecodecs decodes (spec/zarrify/tiff.md §4.3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>), as tifffile
+    # Compressions imagecodecs decodes (formats/tiff/spec.md §4.3
+    # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>), as tifffile
     # writes them: LERC, its streams alone and in Deflate and zstd, of integers and floats, one and
     # three samples; WebP of RGB and of RGBA whose alpha is opaque, which a WebP stream may leave out;
     # JPEG XL of uint8, uint16 and float32; LZMA, with Predictor 2. Rejected: what those decoders

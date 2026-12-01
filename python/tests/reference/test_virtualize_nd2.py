@@ -1,4 +1,4 @@
-"""The Python ND2 virtualizer (spec/zarrify/nd2.md) on the synthetic fixtures.
+"""The Python ND2 virtualizer (formats/nd2/spec.md) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
 conformance/zarrify/compare.py, and pixel correctness by
@@ -113,7 +113,7 @@ def test_rejects(name, message):
 
 
 def test_variant_json():
-    """An XML variant document as JSON (spec/zarrify/nd2.md §5)."""
+    """An XML variant document as JSON (formats/nd2/spec.md §5)."""
     doc = (b'<?xml version="1.0"?><variant version="1.0"><a runtype="CLxListVariant">'
            b'<i runtype="lx_int32" value="-7"/><u runtype="lx_uint64" value="18446744073709551615"/>'
            b'<d runtype="double" value="2.5"/><b runtype="bool" value="true"/>'
@@ -156,7 +156,7 @@ def test_every_chunk_is_in_the_hierarchy():
 
 
 def test_a_multi_phase_time_loop_has_a_period_only_when_its_phases_agree():
-    """spec/zarrify/nd2.md §3, eType 8."""
+    """formats/nd2/spec.md §3, eType 8."""
     def phase(n, ms):
         return {"uiCount": Scalar((3, n)), "dPeriod": Scalar((6, ms))}
 
@@ -191,7 +191,7 @@ def _bytes(out, path: str) -> bytes:
 
 def test_source_metadata_keeps_every_value():
     """Repeated names as pairs, unpaired surrogates, declarations read first, and a
-    large chunk on vzip_source (spec/zarrify/nd2.md §5.1-§5.3)."""
+    large chunk on vzip_source (formats/nd2/spec.md §5.1-§5.3)."""
     out, root, node, arrays = _source("nd2_source_values.nd2")
     chunks = root["chunks"]
     assert chunks["ImageTextInfoLV!"] == {"SLxImageTextInfo": [
@@ -217,7 +217,7 @@ def test_source_metadata_keeps_every_value():
 
 def test_source_metadata_keeps_every_chunk():
     """Frames the image does not place, a stream's rest, collisions, invalid and
-    reserved paths, names that read alike, and empty chunks (spec/zarrify/nd2.md §5.3, §5.4)."""
+    reserved paths, names that read alike, and empty chunks (formats/nd2/spec.md §5.3, §5.4)."""
     out, _, node, arrays = _source("nd2_source_chunks.nd2")
     other = [(b"ImageDataSeq|01!", b"\0frame"), (b"ImageDataSeq!", b"\0data"), (b"CustomData|X|1!", b"\0q"),
              (b"CustomData|Foo|Bar!", b"\0xyz"), (b"CustomData|a/b!", b"\0slash"), (b"CustomData|...!", b"\0dots"),
@@ -234,7 +234,7 @@ def test_source_metadata_keeps_every_chunk():
 
 
 def test_a_chunk_over_16_kib_of_json_is_on_vzip_source():
-    """The size is that of JSON.stringify's text, in UTF-8 (spec/zarrify/nd2.md §5.1)."""
+    """The size is that of JSON.stringify's text, in UTF-8 (formats/nd2/spec.md §5.1)."""
     cases = {0.1: 3, 1e-7: 4, 1e21: 5, 123456789.125: 13, 5e-324: 6, -2.5e-300: 9, 2.0: 1, 1e16: 17,
              1.5e-6: 9, 1e-6: 8, 123e20: 8, -0.0: 1, 1e-5: 7, 123.456e-10: 10, 1.7976931348623157e308: 23}
     assert {v: json_size(v) for v in cases} == cases
@@ -248,7 +248,7 @@ def test_a_chunk_over_16_kib_of_json_is_on_vzip_source():
 def test_values_json_cannot_hold_are_tags():
     """Integers beyond 2^53 - 1 and non-finite binary64s are tags, and an object
     that would read as a tag is pairs; integer-like member names keep their order
-    (spec/zarrify/nd2.md §5.1, §5.2)."""
+    (formats/nd2/spec.md §5.1, §5.2)."""
     _out, root, node, arrays = _source("nd2_source_tags.nd2")
     chunks = root["chunks"]
     assert chunks["ImageTextInfoLV!"] == {"SLxTags": {
@@ -267,7 +267,7 @@ def test_values_json_cannot_hold_are_tags():
 
 
 def test_custom_data_decodes_when_its_json_keeps_every_byte():
-    """spec/zarrify/nd2.md §5.1, the lossless test: compression and offset
+    """formats/nd2/spec.md §5.1, the lossless test: compression and offset
     tables (in any order) are layout, and k = 0 is the canonical empty name; a
     chunk named as LV decodes whatever."""
     _, root, _, _ = _source("nd2_source_tags.nd2")
@@ -300,7 +300,7 @@ def test_lossy_custom_data_is_bytes(name, data):
 def test_sparse_frames_and_families_are_bounded():
     """The frame times are cut as contiguous values and only chunks with a placed
     frame are written; a family keeps indices below 16 per member and 1024 more
-    (spec/zarrify/nd2.md §5.3, §5.4)."""
+    (formats/nd2/spec.md §5.3, §5.4)."""
     out, _, node, arrays = _source("nd2_source_sparse.nd2")
     times = arrays["ImageDataSeq"]
     # Copied values: chunks of at most 64 KiB, cut as contiguous values with that limit.
@@ -322,7 +322,7 @@ def test_sparse_frames_and_families_are_bounded():
 
 
 def test_the_root_keeps_at_most_64_kib_of_chunks():
-    """spec/zarrify/nd2.md §5.1: the largest move first, of equal sizes the first in map order."""
+    """formats/nd2/spec.md §5.1: the largest move first, of equal sizes the first in map order."""
     _, root, node, _ = _source("nd2_source_root_budget.nd2")
     assert list(node["chunks"]) == ["BLV!"]
     assert list(root["chunks"]) == ["ImageAttributesLV!", "ALV!", "CLV!", "DLV!", "ELV!"]
@@ -330,7 +330,7 @@ def test_the_root_keeps_at_most_64_kib_of_chunks():
 
 
 def test_the_node_keeps_at_most_64_kib_of_chunks():
-    """spec/zarrify/nd2.md §5.1: vzip_source's chunks in map order while they
+    """formats/nd2/spec.md §5.1: vzip_source's chunks in map order while they
     fit (a later, smaller one too); byte arrays as JSON arrays; names that are
     array indices make pairs; -0 is a tag, guessed, named and in XML."""
     _out, root, node, _arrays = _source("nd2_source_node_budget.nd2")
@@ -347,7 +347,7 @@ def test_the_node_keeps_at_most_64_kib_of_chunks():
 def test_a_chunk_that_does_not_fit_the_node_is_bytes():
     """A chunk over what is left of vzip_source's 64 KiB, or whose JSON is larger
     than that (a byte array of 70000 bytes, or of 8 MiB, compressed), is kept as
-    bytes (spec/zarrify/nd2.md §5.1)."""
+    bytes (formats/nd2/spec.md §5.1)."""
     out, root, node, arrays = _source("nd2_source_node_budget.nd2")
     for path in ("ImageMetadataSeqLV/3", "BigBytesLV", "HugeBytesLV"):
         assert arrays[path]["data_type"] == "uint8", path
@@ -356,7 +356,7 @@ def test_a_chunk_that_does_not_fit_the_node_is_bytes():
 
 
 def test_other_and_empty_past_the_node_budget_are_arrays():
-    """spec/zarrify/nd2.md §5.4: each list over what is left of vzip_source's
+    """formats/nd2/spec.md §5.4: each list over what is left of vzip_source's
     64 KiB is the path of an array holding its JSON text."""
     out, _, node, _arrays = _source("nd2_source_names_spill.nd2")
     assert node == {"other": "other/names", "empty": "other/empty"}
@@ -369,14 +369,14 @@ def test_other_and_empty_past_the_node_budget_are_arrays():
 def test_a_failed_decode_is_charged():
     """Chunks that inflate and are not lossless spend the budget as if they
     decoded; the one that inflates past what is left spends the rest
-    (spec/zarrify/nd2.md §5.1)."""
+    (formats/nd2/spec.md §5.1)."""
     _out, root, _, arrays = _source("nd2_source_charged.nd2")
     assert list(root["chunks"]) == ["ImageAttributesLV!"]
     assert arrays["CustomData/Ok"]["data_type"] == "uint8"
 
 
 def test_an_invalid_stream_is_charged_the_most_it_could_inflate_to():
-    """1032 bytes per byte of the chunk, capped at what is left (spec/zarrify/nd2.md §5.1)."""
+    """1032 bytes per byte of the chunk, capped at what is left (formats/nd2/spec.md §5.1)."""
     _out, root, _, arrays = _source("nd2_source_charged_invalid.nd2")
     assert list(root["chunks"]) == ["ImageAttributesLV!"]
     assert arrays["CustomData/Ok"]["data_type"] == "uint8"
@@ -392,7 +392,7 @@ def test_an_invalid_stream_is_charged_the_most_it_could_inflate_to():
     ("nd2_source_frame_times_sparse.nd2", [64], [str(128 * k) for k in range(2000)], ("128", 0, 1.0)),
 ])
 def test_frame_times_are_bounded_copies(name, chunk_shape, keys, value):
-    """spec/zarrify/nd2.md §5.3: the chunk limit halves from 64 KiB until the
+    """formats/nd2/spec.md §5.3: the chunk limit halves from 64 KiB until the
     chunks written hold at most max(2^20, 512 x the placed frames) bytes."""
     out, _, _, arrays = _source(name)
     assert arrays["ImageDataSeq"]["chunk_grid"]["configuration"]["chunk_shape"] == chunk_shape
@@ -407,7 +407,7 @@ def test_frame_times_are_bounded_copies(name, chunk_shape, keys, value):
 
 
 def test_a_declared_tag_over_16_kib_is_its_index():
-    """spec/zarrify/nd2.md §5.2: a member of at most 16384 bytes of JSON is
+    """formats/nd2/spec.md §5.2: a member of at most 16384 bytes of JSON is
     kept; a larger one is its index among CustomTagDescription_v1.0's members."""
     _, _, _, arrays = _source("nd2_source_tag_index.nd2")
     def tag(path):
@@ -417,7 +417,7 @@ def test_a_declared_tag_over_16_kib_is_its_index():
 
 
 def test_path_segments_a_store_cannot_hold_go_to_other():
-    """spec/zarrify/nd2.md §5.4: zarr.json, .zarray, .zgroup and U+0000."""
+    """formats/nd2/spec.md §5.4: zarr.json, .zarray, .zgroup and U+0000."""
     out, _, node, _arrays = _source("nd2_source_document_names.nd2")
     assert node["other"] == ["zarr.json!", "Foo|zarr.json!", "Foo|.zarray!", ".zgroup|x!", "Foo\0Baz!"]
     assert _bytes(out, "other/4") == b"\x01\x02\x03"
@@ -483,7 +483,7 @@ def test_lv_exact_decoding():
     (b"\x4c\x00" + bytes(10) + zlib.compress(bytes(1000)), 999),  # past the limit
 ])
 def test_a_stream_that_does_not_inflate_is_charged_the_most_it_could(data, limit):
-    """min(limit, 1032 x the data's length) (spec/zarrify/nd2.md §5.1, the budget)."""
+    """min(limit, 1032 x the data's length) (formats/nd2/spec.md §5.1, the budget)."""
     inflated: list[int] = []
     with pytest.raises(Rejected):
         decode_lv(data, limit, inflated)

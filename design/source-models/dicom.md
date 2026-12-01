@@ -16,8 +16,8 @@ Paths are relative to the IR's root, whose path is `""`
 are decimal name indexes; `<tag>` is a tag as 8 uppercase hexadecimal digits
 (`00280010`); `E` is the byte order of the dataset (`<` little, `>` big),
 and of the items of a fragment sequence. Each dataset's elements are walked
-as [dicom §7.3](../../spec/zarrify/dicom.md#73-datasets-and-sequences) and **Sequences that the profile does not walk**
-([dicom §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json)) say, every sequence that parses a struct.
+as [dicom §7.3](../../formats/dicom/spec.md#73-datasets-and-sequences) and **Sequences that the profile does not walk**
+([dicom §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json)) say, every sequence that parses a struct.
 
 | path | kind | type | what |
 |---|---|---|---|
@@ -25,14 +25,14 @@ as [dicom §7.3](../../spec/zarrify/dicom.md#73-datasets-and-sequences) and **Se
 | `preamble` | value | `bytes[128]` | the preamble |
 | `magic` | value | `ascii[4]` | `DICM` |
 | `meta` | struct | | the File Meta Information, as a dataset |
-| `dataset` | struct | | the top-level dataset: its elements to Pixel Data, Pixel Data, and the elements after it that parse ([dicom §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json), **After Pixel Data**) |
+| `dataset` | struct | | the top-level dataset: its elements to Pixel Data, Pixel Data, and the elements after it that parse ([dicom §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json), **After Pixel Data**) |
 | `<d>/<tag>` | value | `{H,v:T}` | an element of a dataset `<d>` of defined length that is not a sequence (or a sequence that breaks a rule, `T` then `bytes[n]`): its header fields `H` and its value `v` |
 | `<d>/<tag>` | struct | | a sequence: `header` (a value `{H}`), its items, and `end` (`{group:Eu2,element:Eu2,length:Eu4}`, the sequence delimiter) when its length is undefined |
 | `<d>/duplicates/<k>/<tag>` | | | the `k`-th element of `<d>`, in file order, whose tag an earlier element of `<d>` has (an omitted offset table counting as the earlier one); `duplicates/<k>` is a struct holding it |
 | `<d>/FFFCFFFC~<k>` | value | | the `k`-th later Data Set Trailing Padding of `<d>` (padding is never a duplicate) |
 | `<s>/<i>` | struct | | item `i` of a sequence `<s>`: `header` (`{group:Eu2,element:Eu2,length:Eu4}`), its dataset's elements, and `end` (the item delimiter) when its length is undefined |
 | `dataset/7FE00010` | struct | | the top-level Pixel Data: `header` (`{H}`), then its value (below) |
-| `dataset/7FE00010/frames/<f>` | data | | native pixel data: frame `f`, its `F` bytes ([dicom §7.5](../../spec/zarrify/dicom.md#75-frames)), or for 1-bit frames that do not all start on a byte, the one element `frames/0`, every frame's bits; its form's codec is `{"transfer_syntax": T}`, as a fragment's is |
+| `dataset/7FE00010/frames/<f>` | data | | native pixel data: frame `f`, its `F` bytes ([dicom §7.5](../../formats/dicom/spec.md#75-frames)), or for 1-bit frames that do not all start on a byte, the one element `frames/0`, every frame's bits; its form's codec is `{"transfer_syntax": T}`, as a fragment's is |
 | `dataset/7FE00010/padding` | value | `bytes[1]` | native pixel data's one byte `00` past the frames |
 | `…/offset_table` | struct | | encapsulated pixel data's first item: `header` and `offsets` (`Eu4[k]`, or `bytes[n]` when its length is not a multiple of 4) |
 | `…/fragment_headers/<j>` | value | `{group:Eu2,element:Eu2,length:Eu4}` | the item header of fragment `j` (after the offset table), or, with an Extended Offset Table, of frame `j` when the frames' headers are item headers |
@@ -40,7 +40,7 @@ as [dicom §7.3](../../spec/zarrify/dicom.md#73-datasets-and-sequences) and **Se
 | `<d>/7FE00010/fragments/<j>` | value | `bytes[n]` | the fragments of Pixel Data nested in an item (an icon image) |
 | `…/end` | value | `{group:Eu2,element:Eu2,length:Eu4}` | the fragment sequence's delimiter |
 | `pixel_extra` | value | `bytes[n]` | native pixel data past the frames, when not one byte `00` |
-| `pixel_unreferenced/<k>` | value | `bytes[n]` | with an Extended Offset Table, the bytes before the `k`-th frame's item in order of offset, when not empty ([dicom §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json)) |
+| `pixel_unreferenced/<k>` | value | `bytes[n]` | with an Extended Offset Table, the bytes before the `k`-th frame's item in order of offset, when not empty ([dicom §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json)) |
 | `trailing` | value | `bytes[n]` | the bytes from where the elements after Pixel Data stop to the end of the file |
 | `gaps/<offset>` | gap | | any other bytes no element claims |
 
@@ -53,7 +53,7 @@ The header fields `H`:
 | implicit VR | `group:Eu2,element:Eu2,length:Eu4` |
 
 A value's type `T` is by its VR (the element's, or for one in
-implicit VR or of VR `UN` the data dictionary's, [dicom §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json),
+implicit VR or of VR `UN` the data dictionary's, [dicom §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json),
 else `UN`), for its `n` bytes:
 
 | VR | `T` |
@@ -64,12 +64,12 @@ else `UN`), for its `n` bytes:
 | any other, and when the length is not a multiple of the value size | `bytes[n]` |
 
 A value of explicit VR `UN` is in little endian (`E` is `<` for
-its `v`), as [dicom §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json) reads it.
+its `v`), as [dicom §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json) reads it.
 
 Items of one sequence that are identical, byte for byte, at one stride, and
 native frames, fold into runs. The VR of an element, its encoding and its
 value are all in the IR (types and extents) and the source: the parser
-builds the DICOM JSON of [dicom §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json) from them, the members
+builds the DICOM JSON of [dicom §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json) from them, the members
 the root leaves out included. An attribute's path (**Paths** of
-[dicom §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json)) is the path of its element in the
+[dicom §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json)) is the path of its element in the
 IR.

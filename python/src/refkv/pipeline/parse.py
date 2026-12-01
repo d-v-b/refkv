@@ -209,10 +209,10 @@ async def parse_beside_async(fmt: str, location: str, transport: Transport, opti
                              within: list[str] | None = None) -> Parse:
     """The parse of the input at `location` of a profile of `BESIDE`, a file (opened as
     `transport`) read with the files beside it, with `options`: a VSI slide's `.vsi` file, whose tile files lie
-    beside it (spec/zarrify/vsi.md §9.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>), or a NRRD
-    header file, whose data file a detached header names (spec/zarrify/nrrd.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>): a store
+    beside it (formats/vsi/spec.md §9.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>), or a NRRD
+    header file, whose data file a detached header names (formats/nrrd/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>): a store
     run of the core's `fmt` format over the files, probed as the run asks for them
     (`refkv.host.beside.VsiFiles`), `connections` of them at a time. Its `url`, when given, is the
     URL of the named file's directory (ending in `/`), the store URL the output's object URLs are

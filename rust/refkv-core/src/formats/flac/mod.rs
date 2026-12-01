@@ -1,6 +1,6 @@
 //! A sans-IO parser of FLAC files (RFC 9639 <https://www.rfc-editor.org/rfc/rfc9639>) into the IR
-//! (spec/zarrify/flac.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#8-flac-profile>, and the source
+//! (formats/flac/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#8-flac-profile>, and the source
 //! model of design/source-models/flac.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/flac.md>).
 //!
 //! The rounds: the file's first 64 KiB and its last 128 bytes (an ID3v1 tag), then what the
@@ -46,8 +46,8 @@ pub const ID3V2_HEADER_TYPE: &str = crate::formats::mp3::ID3V2_HEADER_TYPE;
 /// The ID3v1 tag (as the MP3 profile's).
 pub const ID3V1_TYPE: &str = crate::formats::mp3::ID3V1_TYPE;
 
-/// The frames of a shard (spec/zarrify/flac.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#41-the-array>): the default of
+/// The frames of a shard (formats/flac/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>): the default of
 /// `out::Chunking::shard_frames`, which refkv's plan of a file reads (`project::flac::plan`).
 pub const DEFAULT_SHARD_FRAMES: usize = 512;
 
@@ -538,8 +538,8 @@ impl Flac {
         Ok(None)
     }
 
-    /// The next metadata block (spec/zarrify/flac.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#81-the-stream>): its
+    /// The next metadata block (formats/flac/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#81-the-stream>): its
     /// header and the fields of its body the profile reads.
     fn block(&mut self) -> Res<Option<(u64, u64)>> {
         let (m, e) = (self.m, self.e);
@@ -676,8 +676,8 @@ impl Flac {
         ]))
     }
 
-    /// The frames (spec/zarrify/flac.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#81-the-stream>), one at a
+    /// The frames (formats/flac/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#81-the-stream>), one at a
     /// time: a frame ends at the first byte after its header where the CRC-16 of its bytes is 0
     /// and either the frames end or a valid frame header starts (which must be numbered one
     /// more).
@@ -802,7 +802,7 @@ impl Flac {
         let blocks: Vec<J> = self.blocks.iter().map(|b| {
             json!({"type": BLOCKS.get(b.kind as usize).map_or(json!(b.kind), |n| json!(n)), "size": b.len})
         }).collect();
-        // the description (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#84-the-description>)
+        // the description (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>)
         let pictures: Vec<J> = self.pictures.iter().map(|p| {
             let mut p = p.clone();
             if let Some(m) = p.as_object_mut() {
@@ -847,7 +847,7 @@ pub fn data_type(bits: u64) -> &'static str {
 
 crate::parser!(Flac);
 
-/// The FLAC profile's file run (spec/zarrify/flac.md).
+/// The FLAC profile's file run (formats/flac/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

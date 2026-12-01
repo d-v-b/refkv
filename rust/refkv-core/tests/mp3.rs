@@ -1,4 +1,4 @@
-//! The MP3 parser (src/formats/mp3/mod.rs; spec/zarrify/mp3.md): one test per rejected fixture.
+//! The MP3 parser (src/formats/mp3/mod.rs; formats/mp3/spec.md): one test per rejected fixture.
 
 mod common;
 

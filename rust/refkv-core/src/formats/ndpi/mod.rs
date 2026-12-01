@@ -1,5 +1,5 @@
-//! What NDPI adds to TIFF (spec/zarrify/ndpi.md §7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), beyond its
+//! What NDPI adds to TIFF (formats/ndpi/spec.md §7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), beyond its
 //! IFD layout (which `formats/tiff/` reads in its NDPI variant): a level's strip is one JPEG stream
 //! whose restart intervals McuStarts locates, and each chunk is a JPEG stream rebuilt from the
 //! strip's header (its parts around SOF0 shared, a literal SOF0 of the chunk's size), `a × b`
@@ -133,8 +133,8 @@ pub enum Scan {
     None,
 }
 
-/// Scans the first bytes `b` of a strip without McuStarts (spec/zarrify/ndpi.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): SOI, then
+/// Scans the first bytes `b` of a strip without McuStarts (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): SOI, then
 /// marker segments (each an `FF`, the marker and a length of at least 2, after any `FF` fill
 /// bytes) up to the first SOF0 segment. Unlike a McuStarts header (`header`), it never rejects.
 pub fn frame(b: &[u8]) -> Scan {
@@ -186,7 +186,7 @@ pub const STREAM_READ: u64 = 1024;
 pub const MAX_STREAM_READ: u64 = 1 << 16;
 
 /// The data type and samples of a JPEG XR pixel format the NDPI profile reads, by its GUID
-/// (spec/zarrify/ndpi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>):
+/// (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>):
 /// Gray8, Gray16, 24bppBGR, 24bppRGB and 48bppRGB.
 pub fn pixel_format(guid: &[u8; 16]) -> Option<(&'static str, u64)> {
     if guid[..15] != crate::formats::czi::coding::WIC {
@@ -209,8 +209,8 @@ pub fn hex(guid: &[u8; 16]) -> String {
 /// A JPEG XR stream's header: its pixel format's GUID, its width and its height.
 pub type Stream = ([u8; 16], u64, u64);
 
-/// What the first bytes `b` of a JPEG XR stream of `n` bytes say of its header (spec/zarrify/ndpi.md
-/// §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): its pixel
+/// What the first bytes `b` of a JPEG XR stream of `n` bytes say of its header (formats/ndpi/spec.md
+/// §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): its pixel
 /// format, width and height; None when there is none to read within `MAX_STREAM_READ` bytes;
 /// Err the bytes from the start to read next.
 pub fn stream(b: &[u8], n: u64) -> Result<Option<Stream>, u64> {
@@ -340,8 +340,8 @@ impl Grid {
         Ok(g)
     }
 
-    /// Gives the grids of one level's planes one `b`, as one chunk grid needs (spec/zarrify/ndpi.md §7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): the largest,
+    /// Gives the grids of one level's planes one `b`, as one chunk grid needs (formats/ndpi/spec.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): the largest,
     /// at most each grid's, for which every chunk of every plane is within the limit (the `chunks`
     /// role). A smaller `b` can make a larger chunk at the bottom edge, where intervals repeat, so
     /// each lowering checks every plane again. `b` falls at each pass, and stops at 1.
@@ -410,8 +410,8 @@ impl Grid {
 }
 
 /// The ends of the intervals of a strip of `length` bytes that McuStarts `starts` locates, `q` a
-/// row and `r` rows (spec/zarrify/ndpi.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): interval `i` is
+/// row and `r` rows (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): interval `i` is
 /// `[starts[i], ends[i])` of the strip, without the 2-byte restart marker or EOI after it. None
 /// where the starts are not `q × r` increasing offsets within the strip.
 pub fn interval_ends(length: u64, q: u64, r: u64, starts: &[u64]) -> Option<Vec<u64>> {
@@ -459,8 +459,8 @@ pub struct Image {
     pub offset: Option<i64>,
 }
 
-/// The levels the images make (spec/zarrify/ndpi.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>).
+/// The levels the images make (formats/ndpi/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Levels {
     /// each level's planes, indexes into the images, by ascending focal offset
@@ -515,8 +515,8 @@ fn planes(images: &[Image], group: &[usize], left_out: &mut Vec<(usize, &'static
     planes
 }
 
-/// The focal plane rule (spec/zarrify/ndpi.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>): the images of one
+/// The focal plane rule (formats/ndpi/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>): the images of one
 /// Magnification are one level, in order of the Magnification's first image. When a level has
 /// more than one plane, every level must have the same offsets for `z` to be one axis: the
 /// offsets kept are those whose levels hold the most pixels (of equals, the earliest level's),
@@ -609,8 +609,8 @@ pub fn combine(starts: Vec<u64>, high: Option<&[u64]>) -> Vec<u64> {
     }
 }
 
-/// The NDPI profile's file run: a TIFF the TIFF parser found to be NDPI (spec/zarrify/ndpi.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), so hosts
+/// The NDPI profile's file run: a TIFF the TIFF parser found to be NDPI (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), so hosts
 /// never test for NDPI themselves. Its files are not sniffed: they are TIFFs.
 pub struct Profile;
 

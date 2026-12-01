@@ -1,6 +1,6 @@
 //! A sans-IO parser of MP4 and QuickTime files (ISO/IEC 14496-12 and 14496-14, and Apple's
-//! QuickTime file format) into the IR (spec/zarrify/mp4.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#8-mp4-profile>, and the source
+//! QuickTime file format) into the IR (formats/mp4/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#8-mp4-profile>, and the source
 //! model of design/source-models/mp4.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp4.md#elements>).
 //!
 //! The rounds: the file's first 64 KiB, then each top-level box header the first read does not
@@ -31,7 +31,7 @@ mod describe;
 const HEAD: u64 = 1 << 16;
 /// How much to read for a top-level box's header once the file has shown itself fragmented:
 /// enough to hold most moof boxes and the mdat header after them, so that a fragment takes one
-/// read (spec/zarrify/mp4.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#81-boxes>).
+/// read (formats/mp4/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>).
 const FRAGMENT_READ: u64 = 1 << 12;
 /// The bytes of a Motion JPEG track's first sample read first, which hold most frame headers, and
 /// the most read for one: 16 markers of 64 KiB of application data.
@@ -159,8 +159,8 @@ impl<'a> PcmEntry<'a> {
 }
 
 /// How the sample entry `e`'s samples are stored, when it is a PCM one, or why the profile does not
-/// read them (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>).
+/// read them (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>).
 fn pcm_of(e: &Entry) -> Option<crate::error::Res<Pcm>> {
     pcm_of_entry(&PcmEntry::of(e))
 }
@@ -459,8 +459,8 @@ impl Mp4 {
         }
     }
 
-    /// The top-level boxes (spec/zarrify/mp4.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#81-boxes>): the range to read
+    /// The top-level boxes (formats/mp4/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>): the range to read
     /// next, or None when every one is known and the moov box, the moof boxes (and the ftyp box)
     /// read.
     fn walk(&mut self) -> Res<Option<(u64, u64)>> {
@@ -546,7 +546,7 @@ impl Mp4 {
                     self.moov = Some(m);
                 }
                 // the ftyp box read, whose payload holds its fields (any other is opaque):
-                // spec/zarrify/mp4.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#81-boxes>
+                // formats/mp4/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>
                 b"ftyp" if self.ftyp.as_ref().is_some_and(|f| f.0 == b.at) => {
                     let f = self.ftyp.clone().unwrap().1;
                     let k = (b.size - b.head - 8) / 4;
@@ -579,8 +579,8 @@ impl Mp4 {
     }
 
     /// The frame header of the first sample of each Motion JPEG track, the one thing the profile
-    /// reads of a track's media data (spec/zarrify/mp4.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#81-boxes>): the range to read
+    /// reads of a track's media data (formats/mp4/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#81-boxes>): the range to read
     /// next, or None when each is known.
     fn probe(&mut self) -> Res<Option<(u64, u64)>> {
         for k in 0..self.tracks.len() {
@@ -967,8 +967,8 @@ impl Mp4 {
         Ok(())
     }
 
-    /// Each track's samples, from its tables (spec/zarrify/mp4.md §8.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>), as `data`
+    /// Each track's samples, from its tables (formats/mp4/spec.md §8.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>), as `data`
     /// elements, and the description of the file (`describe`).
     fn samples(&mut self) -> Res<()> {
         let tracks = std::mem::take(&mut self.tracks);
@@ -1017,7 +1017,7 @@ impl Mp4 {
                 "compatible": body[8..].chunks_exact(4).map(latin1).collect::<Vec<_>>(),
             })
         });
-        // the description (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>)
+        // the description (§8.5 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>)
         let description = json!({
             "brand": brand, "timescale": self.movie.0, "duration": int_json(self.movie.1 as i128), "tracks": described,
         });
@@ -1026,8 +1026,8 @@ impl Mp4 {
     }
 
     /// The samples of the track fragments, in the file's order, added to their tracks
-    /// (spec/zarrify/mp4.md §3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#3-tracks-and-samples>).
+    /// (formats/mp4/spec.md §3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#3-tracks-and-samples>).
     fn fragments(&self, tracks: &mut [Track]) -> Res<()> {
         // where a traf box's data starts when it does not say: its moof box, for the first of a
         // moof box's, and else where the data of the traf box before it ended
@@ -1203,8 +1203,8 @@ impl Mp4 {
     }
 }
 
-/// A track's sync samples among its `count` samples, in decode order (spec/zarrify/mp4.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#3-tracks-and-samples>): those its
+/// A track's sync samples among its `count` samples, in decode order (formats/mp4/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#3-tracks-and-samples>): those its
 /// stss box names, or every sample of its tables without one, then its track fragments'.
 fn sync_samples(t: &Track, count: u64) -> Vec<u64> {
     let in_tables = count - t.frag_offsets.len() as u64;
@@ -1258,8 +1258,8 @@ fn presentation(t: &Track) -> Vec<i64> {
     out
 }
 
-/// Whether the groups of pictures are ones the profile zarrifies (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): the first sample
+/// Whether the groups of pictures are ones the profile zarrifies (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>): the first sample
 /// is a sync sample, the sync samples increase and are samples of the track, no two samples
 /// share a presentation time, no group is longer than `max_group` samples, every sample before
 /// a sync sample in decode order is presented before it, and every sample after it is
@@ -1609,7 +1609,7 @@ pub fn aac_config(asc: &[u8]) -> Option<Asc> {
 
 crate::parser!(Mp4);
 
-/// The MP4 profile's file run (spec/zarrify/mp4.md): the top-level box headers, then the moov
+/// The MP4 profile's file run (formats/mp4/spec.md): the top-level box headers, then the moov
 /// box.
 pub struct Profile;
 

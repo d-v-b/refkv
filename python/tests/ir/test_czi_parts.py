@@ -1,5 +1,5 @@
-"""A CZI image across numbered files (spec/zarrify/czi.md §7.9
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>): each input's array
+"""A CZI image across numbered files (formats/czi/spec.md §7.9
+<https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>): each input's array
 read back through zarr-python, its sources and the references to its files, from a local directory and over HTTP. The
 rejections are in conformance/zarrify/rejects/czi.json."""
 
@@ -174,8 +174,8 @@ def test_a_file_that_names_more_parts_than_a_run_probes_is_rejected(tmp_path):
 
 
 def test_an_image_across_files_its_plan_rejects_is_rejected_when_read(tmp_path):
-    """The store run makes refkv's plan of the image (spec/zarrify/czi.md §7.10
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>), so that an
+    """The store run makes refkv's plan of the image (formats/czi/spec.md §7.10
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>), so that an
     image its checks reject is rejected before the run is done, not only when projected: here a
     PX whose micrometers are not finite."""
     w = write_fixtures

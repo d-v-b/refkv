@@ -1,7 +1,7 @@
-"""Writes the netCDF3 fixtures (spec/zarrify/netcdf3.md) to fixtures/netcdf3/: files of the three
+"""Writes the netCDF3 fixtures (formats/netcdf3/spec.md) to fixtures/netcdf3/: files of the three
 formats, CDF-1, CDF-2 and CDF-5, laid out as netCDF-C lays them out (the header, the fixed-size
 variables in order, each from a multiple of 4, then the records), and the inputs the profile rejects
-(§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#74-checks>), each the
+(§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#74-checks>), each the
 smallest file that breaks one check. A writer of its own, from the format specification, needs no
 netCDF library, so it runs everywhere and gives the same bytes; python/tests/ir/test_netcdf3.py
 reads every accepted fixture with netCDF4-python and scipy, and also zarrifies files netCDF-C wrote.

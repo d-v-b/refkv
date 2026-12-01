@@ -171,7 +171,7 @@ def read_tiff(read: Reader, size: int) -> tuple[bool, bool, list[Ifd], Load]:
 
 def extent(count: int, big: bool) -> int:
     """The bytes an IFD of `count` entries occupies: its entry count, entries and
-    next-IFD offset (spec/zarrify/tiff.md §5)."""
+    next-IFD offset (formats/tiff/spec.md §5)."""
     return 16 + 20 * count if big else 6 + 12 * count
 
 

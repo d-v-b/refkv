@@ -1,10 +1,10 @@
-"""The precomputed convention's source metadata (spec/zarrify/precomputed.md), for
+"""The precomputed convention's source metadata (formats/precomputed/spec.md), for
 spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {
         "type": "object",
-        "description": "The root's (spec/zarrify/precomputed.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#7-source-metadata>)",
+        "description": "The root's (formats/precomputed/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#7-source-metadata>)",
         "properties": {
             "info": {"type": "object", "description": "The info document, every member"},
             "not_presented": {

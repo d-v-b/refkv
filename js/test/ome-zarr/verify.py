@@ -1,4 +1,4 @@
-"""Checks the browser OME-Zarr zarrifier's output (spec/zarrify/ome-zarr.md)
+"""Checks the browser OME-Zarr zarrifier's output (formats/ome-zarr/spec.md)
 against ome-zarr-models and zarr-python.
 
 Each store in fixtures/ome-zarr/ is served by the harness proxy (with
@@ -183,8 +183,8 @@ def main(argv: list[str]) -> int:
                 continue
             fmt = json.loads(p.stdout)["format"]
             problems = [f"format {fmt}"] if fmt != "ome-zarr" else []
-            # the 0.4 models cannot open what the output records as left out or not OME (spec/zarrify/ome-zarr.md §2.1
-            # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#21-groups-that-are-not-ome>)
+            # the 0.4 models cannot open what the output records as left out or not OME (formats/ome-zarr/spec.md §2.1
+            # <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#21-groups-that-are-not-ome>)
             root = json.loads(zipfile.ZipFile(out).read("zarr.json"))
             own = root["attributes"]["refkv_zarrified"].get("ome-zarr", {})
             if "not_ome" not in own:

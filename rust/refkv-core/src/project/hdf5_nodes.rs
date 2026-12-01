@@ -1,7 +1,7 @@
-//! The HDF5 convention's decisions (spec/zarrify/hdf5.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#2-the-hierarchy>), made from the
+//! The HDF5 convention's decisions (formats/hdf5/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#2-the-hierarchy>), made from the
 //! parser's description of the file (§8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#87-the-description>): which
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): which
 //! objects are nodes and why the others are not, each array's Zarr data type, codecs, fill value,
 //! dimension names and storage, each node's attributes within their budget, and its source
 //! metadata. The projection (`super::hdf5`) writes the nodes; the H5J parser reads its channels from
@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The names a node of the hierarchy may not take at the root (the mirror's node).
 const RESERVED_ROOT: &[&str] = &["refkv_source"];
-/// The attribute names the hierarchy writes itself (spec/zarrify/hdf5.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#2-the-hierarchy>).
+/// The attribute names the hierarchy writes itself (formats/hdf5/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#2-the-hierarchy>).
 const RESERVED_ATTRIBUTES: &[&str] = &["zarr_conventions", "refkv_zarrified", "_LINKS", "_DTYPE", "_REFERENCE_FIELDS"];
 /// The filters the profile itself undoes, to read strings, references and records.
 const READABLE: [u64; 3] = [DEFLATE, SHUFFLE, FLETCHER32];
@@ -59,8 +59,8 @@ fn key_of(segs: &[J]) -> String {
     segs.iter().map(|s| segment(s).0).collect::<Vec<_>>().join("/")
 }
 
-/// Whether a link's name can be a node's (spec/zarrify/hdf5.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#22-paths>).
+/// Whether a link's name can be a node's (formats/hdf5/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>).
 pub fn node_name(s: &str) -> bool {
     !s.is_empty() && s != "." && s != ".." && !s.starts_with("__") && !s.contains('/')
 }
@@ -107,8 +107,8 @@ fn scale_text<'a>(o: &'a J, name: &str) -> Option<&'a str> {
 }
 
 /// Whether the dataset is the dimension scale netCDF-4 writes for a dimension with no variable,
-/// whose `NAME` says so (spec/zarrify/hdf5.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>).
+/// whose `NAME` says so (formats/hdf5/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>).
 fn dimension_only(o: &J) -> bool {
     scale_text(o, "NAME").is_some_and(|t| t.starts_with(NOT_A_VARIABLE))
 }
@@ -223,8 +223,8 @@ pub struct ChunkPart {
 }
 
 /// The reference of each chunk (its size and filter mask) of a dataset of `filters` whose chunks
-/// hold `bytes` bytes (spec/zarrify/hdf5.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#32-chunks>), None for a chunk that
+/// hold `bytes` bytes (formats/hdf5/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>), None for a chunk that
 /// has none; None for all when the chunks deflate skipped, which are read, pass `budget` bytes.
 pub fn chunk_parts(filters: &[u64], bytes: u128, chunks: impl Iterator<Item = (u64, u32)>, budget: u64) -> Option<Vec<Option<ChunkPart>>> {
     let bit = |id: u64| filters.iter().position(|&f| f == id).map_or(0u32, |k| 1 << k);
@@ -289,8 +289,8 @@ fn fill_json(dt: &Dt, p: &Present, f: &[u8]) -> Option<J> {
         Present::Strings | Present::References | Present::Records(_) => Some(json!("")),
         Present::Bytes { .. } => f.iter().all(|&b| b == f[0]).then(|| json!(f.first().copied().unwrap_or(0))),
         // an integer's exact value whatever its magnitude, as Zarr v3 writes one, at the top
-        // level and as an enumeration's or a compound's member alike (spec/zarrify/hdf5.md §6
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>)
+        // level and as an enumeration's or a compound's member alike (formats/hdf5/spec.md §6
+        // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
         Present::Fixed { .. } => types::value_json(dt, f, &NoLookup),
     }
 }
@@ -349,8 +349,8 @@ fn filter_codec(f: u64, cd: &[u32], size: u64) -> Option<J> {
 }
 
 /// An array's Zarr data type, codecs, fill value, and trailing axis (a fixed-length string's
-/// bytes) (spec/zarrify/hdf5.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>).
+/// bytes) (formats/hdf5/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>).
 fn array_type(ds: &Ds, p: &Present) -> (J, J, J, Option<u64>) {
     let fill = ds.fill.as_ref().and_then(|f| fill_json(&ds.dt, p, f));
     let filters = |size: u64| -> Vec<J> { ds.filters.iter().zip(&ds.client_data).filter_map(|(&f, cd)| filter_codec(f, cd, size)).collect() };
@@ -376,8 +376,8 @@ fn array_type(ds: &Ds, p: &Present) -> (J, J, J, Option<u64>) {
     }
 }
 
-/// A dataset of records as hdmf-zarr writes it (spec/zarrify/hdf5.md §3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#33-compounds>): its `struct`
+/// A dataset of records as hdmf-zarr writes it (formats/hdf5/spec.md §3.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#33-compounds>): its `struct`
 /// data type, whose strings and references are fixed-length UTF-32 of the longest one's code points
 /// (at least 1), its fill value, its elements' bytes (little-endian), and an element's size; from
 /// the elements' bytes `b` and, for each string or reference member, its texts.
@@ -438,8 +438,8 @@ fn records_of(fields: &[Field], b: &[u8], texts: &J, size: u64) -> (J, J, Vec<u8
     (json!({"name": "struct", "configuration": {"fields": out_fields}}), J::Object(fill), bytes, item)
 }
 
-/// The attributes of an object as the hierarchy presents them (spec/zarrify/hdf5.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>): those presented,
+/// The attributes of an object as the hierarchy presents them (formats/hdf5/spec.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>): those presented,
 /// their datatypes, and those not presented, each with why; an error where an attribute the
 /// hierarchy reads does not read.
 fn attributes_of(o: &J) -> crate::error::Res<(Map<String, J>, Map<String, J>, Map<String, J>)> {
@@ -491,8 +491,8 @@ fn attributes_of(o: &J) -> crate::error::Res<(Map<String, J>, Map<String, J>, Ma
 }
 
 /// The value of the `_FillValue` attribute, of one number, of a dataset of the numeric datatype
-/// `of`, as xarray's Zarr backend reads the member of that name (spec/zarrify/hdf5.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>): for an integer
+/// `of`, as xarray's Zarr backend reads the member of that name (formats/hdf5/spec.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>): for an integer
 /// dataset the integer, exactly, whatever its magnitude (one the dataset's type does not have
 /// too: xarray reads the number, where it refuses the attribute's list); a float's the Base64 of
 /// its 8 little-endian bytes as a float64.
@@ -524,8 +524,8 @@ fn xarray_fill(o: &J, of: &Dt) -> Option<J> {
 
 /// The dimension names of the array of the dataset `o`, of link path `segs`, without a trailing
 /// axis: the first scale `DIMENSION_LIST` attaches to each axis, by link name; a dimension scale
-/// of rank 1 without one is its own (spec/zarrify/hdf5.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>). None when no axis
+/// of rank 1 without one is its own (formats/hdf5/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>). None when no axis
 /// has a name.
 fn dimension_names(o: &J, rank: usize, segs: &[J], segs_of: &HashMap<u64, &[J]>) -> Option<Vec<J>> {
     let mut names = vec![J::Null; rank];
@@ -575,8 +575,8 @@ pub struct Nodes {
     pub summary: J,
 }
 
-/// The nodes of the HDF5 file `description` describes (spec/zarrify/hdf5.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#2-the-hierarchy>); an error, the
+/// The nodes of the HDF5 file `description` describes (formats/hdf5/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#2-the-hierarchy>); an error, the
 /// input rejected, where a dataset the hierarchy reads, or a structure of a node, does not read.
 pub fn nodes(description: &J) -> crate::error::Res<Nodes> {
     let objects = arr(&description["objects"]);
@@ -584,7 +584,7 @@ pub fn nodes(description: &J) -> crate::error::Res<Nodes> {
     let segs_of: HashMap<u64, &[J]> = objects.iter().map(|o| (n(&o["address"]), arr(&o["segments"]))).collect();
     let path_of: HashMap<u64, String> = objects.iter().map(|o| (n(&o["address"]), path(o))).collect();
     // the datasets the hierarchy reads the elements of, each read and within the budget of strings
-    // (spec/zarrify/hdf5.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#83-checks>)
+    // (formats/hdf5/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
     let rules = rules::of("hdf5");
     let mut strings = 0u64;
     for o in objects {
@@ -863,8 +863,8 @@ pub fn nodes(description: &J) -> crate::error::Res<Nodes> {
 }
 
 /// Names the axes of each unscaled array of `nodes` as h5netcdf's `phony_dims="sort"` does
-/// (spec/zarrify/hdf5.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>), from the
+/// (formats/hdf5/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>), from the
 /// `axes` of each array and group ([`axes_hints`]). A group's members and subgroups are
 /// taken in the creation order of their links when its `link_order` records it, as h5py iterates
 /// them, else in ascending byte order of their names, and groups depth first in that order; a

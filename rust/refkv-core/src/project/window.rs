@@ -1,7 +1,7 @@
-//! The `omero` windows sampled from the data (spec/zarrify/tiff.md §4.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>,
-//! spec/zarrify/qptiff.md §4.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#43-arrays>): for the
+//! The `omero` windows sampled from the data (formats/tiff/spec.md §4.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>,
+//! formats/qptiff/spec.md §4.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#43-arrays>): for the
 //! compressions the core decodes, one chunk per channel of the coarsest level, the middle one,
 //! with a horizontal or floating-point predictor undone, whose values inside the array have
 //! 5th and 99.9th percentiles, leaving out the fill value,
@@ -119,8 +119,8 @@ fn decode(compression: u64, b: Vec<u8>, size: u64) -> Option<Vec<u8>> {
     (d.len() as u64 == size).then_some(d)
 }
 
-/// Sums back a horizontal predictor's differences (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>), as
+/// Sums back a horizontal predictor's differences (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>), as
 /// `imagecodecs_delta` along `x` does: in each row of `row` values of `item` bytes, in the byte
 /// order `little`, each value plus the one `stride` values before it (the same sample of the
 /// pixel before), modulo 2^(8 × `item`).
@@ -145,8 +145,8 @@ fn undiff(b: &mut [u8], item: usize, little: bool, row: usize, stride: usize) {
     }
 }
 
-/// Undoes the floating-point predictor (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>), as
+/// Undoes the floating-point predictor (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>), as
 /// `imagecodecs_floatpred` does: in each row of `row` values of `item` bytes, each byte plus the
 /// one `stride` bytes before it (the same sample of the pixel before), modulo 256; the row then
 /// holds its values' most significant bytes, then their next, and so on, whatever the file's byte

@@ -5,8 +5,8 @@ js/conformance/zarrify.ts (the browser code, run under Node). Every zarrified tr
 through the reference reader, zarr-python and the `refkv.stream` codec, and must equal ffmpeg's
 decoding of the track (through PyAV, whose demuxer reads the file's tables itself), value for
 value: a video track's Y, U and V planes and its presentation times on the media timeline, an
-audio track's samples (spec/zarrify/mp4.md §4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#4-the-layout>; AAC with noise
+audio track's samples (formats/mp4/spec.md §4
+<https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#4-the-layout>; AAC with noise
 substitution only in its level, since a chunk decodes its noise from a generator of its own).
 The archive must reference the whole file under refkv_source, byte for byte (spec/zarrify.md
 §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). `mp4_reject_*`

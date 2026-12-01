@@ -1,13 +1,13 @@
-//! The SAFE projection (spec/zarrify/safe.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#3-the-hierarchy>–§6.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#62-band-arrays>, the profile's
-//! §8.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#86-chunks>–§8.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>) of
+//! The SAFE projection (formats/safe/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#3-the-hierarchy>–§6.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#62-band-arrays>, the profile's
+//! §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>–§8.8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#88-the-source-table>) of
 //! either form: the GeoZarr root and resolution groups, one array per band file whose chunks
 //! are its tiles as standalone codestreams, and, in the directory form, the other objects at
 //! `refkv_source/objects/<k>`. refkv's **plan** ([`plan`]) makes the convention's decisions from
-//! the parser's description of the product (spec/zarrify/safe.md §8.11
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#811-the-description>): the root's
+//! the parser's description of the product (formats/safe/spec.md §8.11
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>): the root's
 //! and each band's source metadata, the objects kept whole, and the counts. The projection checks
 //! only the archive's own limits (reference payloads, output keys).
 
@@ -71,11 +71,11 @@ fn geocoding(g: &J) -> Geocoding {
 }
 
 /// refkv's plan of the product the description `d` describes: `root`, the root's source metadata
-/// (§6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>);
-/// `meta`, each band's (§6.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#62-band-arrays>),
+/// (§6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>);
+/// `meta`, each band's (§6.2 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#62-band-arrays>),
 /// in the bands' order; `objects`, the other objects a directory's mirror keeps whole, each `[key,
-/// size]` (§8.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#87-other-objects>);
-/// and `counts`, the summary's (§8.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#89-summary>).
+/// size]` (§8.7 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#87-other-objects>);
+/// and `counts`, the summary's (§8.9 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#89-summary>).
 pub fn plan(d: &J) -> J {
     let metadata = Element::from_json(&d["product_metadata"]["document"]);
     let tile = Element::from_json(&d["tile_metadata"]["document"]);
@@ -125,7 +125,7 @@ pub fn project(_ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
     let mut resolutions: Vec<u64> = bands.iter().map(|b| n(&b["resolution"])).collect();
     resolutions.sort_unstable();
     resolutions.dedup();
-    // the root (§5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#53-the-root>)
+    // the root (§5.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#53-the-root>)
     let mut geo = Map::new();
     crs(d, &mut geo);
     geo.insert("spatial:bbox".into(), grid(d, resolutions[0]).bbox);
@@ -148,7 +148,7 @@ pub fn project(_ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
     root.insert(CONVENTION_KEY.into(), J::Object(prop));
     root.extend(geo);
     out.json("zarr.json", &group_doc(root));
-    // the resolution groups (§5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#52-resolution-groups>)
+    // the resolution groups (§5.2 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#52-resolution-groups>)
     for &r in &resolutions {
         let g = grid(d, r);
         let mut a = Map::new();
@@ -161,7 +161,7 @@ pub fn project(_ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
         a.insert("spatial:registration".into(), json!("pixel"));
         out.json(&format!("r{r}m/zarr.json"), &group_doc(a));
     }
-    // the band arrays and their chunks (§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#4-arrays>)
+    // the band arrays and their chunks (§4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#4-arrays>)
     let mut refs: Vec<(String, Vec<Pre>)> = Vec::new();
     let (mut chunks, mut edges) = (0u64, 0u64);
     for (b, meta) in bands.iter().zip(arr(&planned["meta"])) {
@@ -192,13 +192,13 @@ pub fn project(_ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
             edges += padded as u64;
         }
     }
-    // the other objects, whole (§6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)
+    // the other objects, whole (§6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)
     for o in arr(&planned["objects"]) {
         let (k, size) = (o[0].as_str().unwrap_or("").to_string(), n(&o[1]));
         refs.push((super::store::object_key(&k), vec![Pre::Part(Part::Obj(k, 0, size))]));
     }
     // the data sources, numbered by first use in the order of the entries' keys (§8.8
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#88-the-source-table>)
     refs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
     for (key, pre) in refs {
         let parts: Vec<Part> = pre.into_iter().map(|p| match p {

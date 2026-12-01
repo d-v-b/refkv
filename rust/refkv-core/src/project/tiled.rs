@@ -1,6 +1,6 @@
-//! What the TIFF family's projections share (spec/zarrify/tiff.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>, spec/zarrify/qptiff.md
-//! §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>, and NDPI's
+//! What the TIFF family's projections share (formats/tiff/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>, formats/qptiff/spec.md
+//! §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>, and NDPI's
 //! levels): one array per level whose chunks are the tiles of each plane's IFD, the samples'
 //! data type and codecs, the `omero` windows sampled from the coarsest level, and the image's
 //! OME-NGFF object with the plan's translation at every level.
@@ -16,15 +16,15 @@ use std::collections::HashMap;
 /// The longest channel name taken for a label.
 pub const MAX_NAME: usize = 256;
 
-/// The data type of the samples (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>).
+/// The data type of the samples (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
 pub fn data_type(planned: &J) -> crate::error::Res<String> {
     crate::routines::tiff_data_type_of(n(&planned["sample_format"]), n(&planned["bits"]))
 }
 
 /// Whether the samples are packed, of 1 or 12 bits, so that their type's range is not theirs, and
-/// the core does not sample their windows (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>).
+/// the core does not sample their windows (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
 pub fn packed(planned: &J) -> bool {
     matches!(n(&planned["bits"]), 1 | 12)
 }
@@ -87,8 +87,8 @@ pub fn arrays(ir: &Ir, planned: &J, url: &str, only: Option<usize>, shape: impl 
 }
 
 /// The chunk lengths of a level of `h` rows whose last strip is short, for the `rectilinear` grid
-/// (spec/zarrify/tiff.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): along `y`, a run of
+/// (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): along `y`, a run of
 /// full strips and the short one; along every other axis, the chunk's length.
 fn short_last_strip(axes: &[&str], chunk: &[u64], h: u64) -> J {
     let lengths = axes.iter().zip(chunk).map(|(a, &k)| {
@@ -120,8 +120,8 @@ pub fn plane(refs: &mut Refs, prefix: &str, e: Option<u64>, per: u64, across: u6
 }
 
 /// The chunks of one IFD's uncompressed strips joined, `join` strips a chunk
-/// (spec/zarrify/tiff.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): the members of its element `e` (none
+/// (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): the members of its element `e` (none
 /// without one), with `per` strips a sample plane, keyed `prefix` and `coords(s, row, 0)`, a chunk's
 /// last strip `k` followed by `tail(k)`.
 pub fn joined(refs: &mut Refs, prefix: &str, e: Option<u64>, per: u64, join: u64, coords: impl Fn(u64, u64, u64) -> Vec<u64>,
@@ -153,8 +153,8 @@ pub fn zero_source(planned: &J) -> Zeros {
     Zeros::sized(most.unwrap_or(0))
 }
 
-/// How a level's short last strip is padded to the chunk (spec/zarrify/tiff.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): the plan's `pad`,
+/// How a level's short last strip is padded to the chunk (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): the plan's `pad`,
 /// zero bytes after plane `p`'s uncompressed strip `k`, or a literal tail spliced into its LZW
 /// stream.
 pub struct Padding {

@@ -70,7 +70,7 @@ A Zarr v3 hierarchy that mirrors the file's:
 time, array and sequence datatypes, compounds with gaps, filters other than
 deflate, shuffle, Fletcher32, LZF, Blosc, zstd, LZ4 and bitshuffle (Szip, N-bit and scale-offset among them), chunks skipped by shuffle or bitshuffle, virtual datasets, datasets in
 external files, and external links (not followed).
-[spec/zarrify/hdf5.md §7.4](../../../spec/zarrify/hdf5.md#74-what-is-not-presented)
+[formats/hdf5/spec.md §7.4](../../../formats/hdf5/spec.md#74-what-is-not-presented)
 lists them.
 
 ## Try it
@@ -124,7 +124,7 @@ Observatory file of 9,125 objects, of dandiset 000728, whose metadata h5py
 over HTTP did not finish reading in four minutes, in 28 rounds as well.
 
 **Float attributes.** A float attribute is a float value
-([spec/zarrify/hdf5.md §6](../../../spec/zarrify/hdf5.md#6-attributes)),
+([formats/hdf5/spec.md §6](../../../formats/hdf5/spec.md#6-attributes)),
 Zarr v3's fill value encoding, so a NaN or an infinity is a string, such as
 `"NaN"`, which a reader decodes by the datatype the node's source metadata
 records. `refkv.zarr` does: it serves each float attribute as the float, the
@@ -181,7 +181,7 @@ implementation's output is the same. The public files of
 [corpus_hdf5.txt](../../../conformance/zarrify/corpus_hdf5.txt) were checked
 against h5py the same way.
 
-- Convention and profile: [spec/zarrify/hdf5.md](../../../spec/zarrify/hdf5.md)
+- Convention and profile: [formats/hdf5/spec.md](../../../formats/hdf5/spec.md)
 - Rust core: [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the reader, the walk, the datatypes, the profile), the projection [rust/refkv-core/src/formats/hdf5/project.rs](../../../rust/refkv-core/src/formats/hdf5/project.rs)
 - Fixtures: [fixtures/hdf5/](../../../fixtures/hdf5/)
 - Design: [design/plans/nwb.md](../../../design/plans/nwb.md)

@@ -29,8 +29,8 @@ from refkv.ir.stored import Each, ElementPlace, Given, Source, Value
 FILES = sorted(p for p in paths.of("hdf4").fixtures.glob("*.hdf") if "reject" not in p.name)
 NDG = 720
 # the SD interface's value where a dataset has no data and no `_FillValue`: netCDF's default of
-# the number type's netCDF type, as `NC_arrayfill` writes it (spec/zarrify/hdf4.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#3-datasets>)
+# the number type's netCDF type, as `NC_arrayfill` writes it (formats/hdf4/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#3-datasets>)
 DEFAULT = {3: 0, 4: 0, 20: -127, 21: 129, 22: -32767, 23: 32769, 24: -2147483647, 25: 2147483649,
            5: 9.9692099683868690e36, 6: 9.9692099683868690e36}
 

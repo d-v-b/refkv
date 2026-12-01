@@ -3,7 +3,7 @@
 refkv turns a file into a Zarr hierarchy by writing a small archive of references
 to the file's bytes, without copying them ([overview](../README.md)). This page is
 about Zeiss CZI files; the convention and the profile are
-[spec/zarrify/czi.md](../../../spec/zarrify/czi.md).
+[formats/czi/spec.md](../../../formats/czi/spec.md).
 
 ## Supported and not supported
 

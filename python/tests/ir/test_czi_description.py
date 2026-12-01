@@ -1,12 +1,12 @@
-"""The description of every CZI fixture (spec/zarrify/czi.md §7.10
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>), compared with
+"""The description of every CZI fixture (formats/czi/spec.md §7.10
+<https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>), compared with
 czifile and pylibCZIrw, the reference readers: the file header; each segment the description names,
 by czifile's reading of its header, and every segment czifile's walk visits; the subblock
 directory's entries with their dimension entries; of each entry's subblock its sizes and header
 length, whether its copy of its entry is the entry, and the size of the image its stream holds,
 which czifile decodes (or, for a JPEG stream, whose frame header gives it); the metadata segment's
-sizes, and the values the profile reads of its XML, by the paths of spec/zarrify/czi.md §2.7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml> over
+sizes, and the values the profile reads of its XML, by the paths of formats/czi/spec.md §2.7
+<https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#27-the-metadata-xml> over
 pylibCZIrw's parse of the XML; and the attachment directory's entries. A second test asserts which
 cases the fixtures reached, and a third that the description holds none of the output's decisions.
 
@@ -22,8 +22,8 @@ The description departs from the readers in these ways, each counted where it is
   `ImageDocument`, where pylibCZIrw parses it; and an XML pylibCZIrw does not parse (with end tags
   that close no element), which the profile's tag scan reads, is not compared;
 - of a part of an image across files, the entries the named file gives come first, and a subblock's
-  copy agrees with its entry whatever FilePart each names (spec/zarrify/czi.md §7.9
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>)."""
+  copy agrees with its entry whatever FilePart each names (formats/czi/spec.md §7.9
+  <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>)."""
 
 import json
 import logging
@@ -55,13 +55,13 @@ XML_CASES = ("XML pylibCZIrw does not parse", "XML px", "XML pz", "XML inc", "XM
 
 SCHEMA = json.loads(paths.of("czi").description.read_text())
 JPEG, LJPEG, JPEGXR, ZSTD1 = 1, 3, 4, 6
-# the dimensions whose `Size<letter>` the profile reads (spec/zarrify/czi.md §2.7
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml>)
+# the dimensions whose `Size<letter>` the profile reads (formats/czi/spec.md §2.7
+# <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#27-the-metadata-xml>)
 SIZES = "CZTSBHIRVM"
 DECIMAL = re.compile(r"[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?")
 COLOR = re.compile(r"#(?:[0-9A-Fa-f]{2})?([0-9A-Fa-f]{6})")
-# members a description never has: the output's decisions (spec/zarrify/czi.md §7.10
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>)
+# members a description never has: the output's decisions (formats/czi/spec.md §7.10
+# <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>)
 DECISIONS = {"images", "tiles", "levels", "axes", "scales", "translations", "units", "dtype", "chunks", "band",
              "cells", "declared_by", "omero", "root", "subblocks", "series", "layers", "placed", "form", "name"}
 
@@ -129,8 +129,8 @@ def color(t: str | None) -> str | None:
 
 
 def xml_values(tree: dict) -> dict:
-    """The values of spec/zarrify/czi.md §2.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml>, by their
+    """The values of formats/czi/spec.md §2.7
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#27-the-metadata-xml>, by their
     paths over pylibCZIrw's parse of the XML."""
     root = tree.get("ImageDocument")
     image = ("Metadata", "Information", "Image")

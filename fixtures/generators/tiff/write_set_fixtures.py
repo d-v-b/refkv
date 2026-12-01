@@ -1,7 +1,7 @@
-"""Writes TIFFs to fixtures/tiff/ whose image lies across files (spec/zarrify/tiff.md §7.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>), and Micro-Manager
-stacks (spec/zarrify/tiff.md §7.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>): tifffile
+"""Writes TIFFs to fixtures/tiff/ whose image lies across files (formats/tiff/spec.md §7.4
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), and Micro-Manager
+stacks (formats/tiff/spec.md §7.5
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>): tifffile
 writes neither, so they are written here, byte by byte. `edge_reject_*` inputs must be rejected.
 
 Usage: uv run python fixtures/generators/tiff/write_set_fixtures.py

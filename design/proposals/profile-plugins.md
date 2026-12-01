@@ -31,7 +31,7 @@ A run parses without projecting: `read` makes no output, and `project` makes
 the built-in one only when asked (d-v-b/refkv#354). A plugin is given the parsed
 inputs, `write(inputs, options)`, its output sealed as the built-in ones are,
 and the base is gone ([spec/layout.md](../../spec/layout.md), d-v-b/refkv#356).
-Every format document under [spec/zarrify/](../../spec/zarrify/) but those of
+Every format document (`<p>/spec.md` under [formats/](../../formats/)) but those of
 IMS and H5J, files the HDF5 parser reads, specifies a description, checked
 against the format's reference reader; the projections build from the
 descriptions, the stored arrays, the chunk map and refkv's plan; and no
@@ -68,7 +68,7 @@ the entries it wants.
 ## Terms
 
 - **Profile**: refkv's reading of one format, named in an output's root
-  (`tiff`, `ndpi`, `hdf5`). Its **document** is spec/zarrify/<format>.md,
+  (`tiff`, `ndpi`, `hdf5`). Its **document** is formats/<format>/spec.md,
   which specifies both the source model and the **convention**, the output;
   its **projection** is the code that writes that output from what the
   parser read. A **layout** is one presentation within an output (the image
@@ -124,7 +124,7 @@ has, today:
 | **The IR**, with every element's path, kind, extent, form and value | `refkv.ir.parse(fmt, transport)` returns it with the facts and the planner's counts, unprojected, as the core's `Ir`, undocumented, for a file run; a store run has `StoreRun.finish` in the core and no such wrapper. The supported way, `layouts.base(path)`, runs the whole projection first and refuses store inputs |
 | **The facts**: what the parser decoded (TIFF's sample format, compression, OME channels, pyramid levels; HDF5's nodes) | `parse` returns them, unspecified, changing with every projection change. [spec/layout.md §2](../../spec/layout.md#2-the-inputs) withholds them from plugins, which copy the decoded result from the base's documents instead |
 | **The convention's decisions**: how planes map to IFDs and which IFDs are levels, which strips join and how a level shards, which HDF5 datasets are presented and why the others are not, their dimension names | Only as the base's documents |
-| **Bytes read for the output**: edge chunks copied into it ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)), chunks sampled for `omero` windows ([tiff.md §4.4](../../spec/zarrify/tiff.md#44-arrays)), the Adler-32 of an HDF5 chunk a filter skipped ([hdf5.md §3.2](../../spec/zarrify/hdf5.md#32-chunks)), an LZW strip's tail ([tiff.md §4.5](../../spec/zarrify/tiff.md#45-strips)), HDF5 strings and records ([hdf5.md §4](../../spec/zarrify/hdf5.md#4-variable-length-strings)) | Nothing |
+| **Bytes read for the output**: edge chunks copied into it ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)), chunks sampled for `omero` windows ([tiff.md §4.4](../../formats/tiff/spec.md#44-arrays)), the Adler-32 of an HDF5 chunk a filter skipped ([hdf5.md §3.2](../../formats/hdf5/spec.md#32-chunks)), an LZW strip's tail ([tiff.md §4.5](../../formats/tiff/spec.md#45-strips)), HDF5 strings and records ([hdf5.md §4](../../formats/hdf5/spec.md#4-variable-length-strings)) | Nothing |
 | **The source table**, each source opened under the reader policy and its pins, with its size; data sources numbered as [zarrify §1.2](../../spec/zarrify.md#12-input) says | `Base.sources`, the base's table, through a base only |
 | **The helpers** of `rust/refkv-core/src/out.rs`, `shard.rs` and `project/` | the codec routines of `refkv.zarrify.coding`; `cut`, `concat`, `payload_size`, `chunk_key`, `copy`, `array` and `group`. Virtual sharding, joining strips, framing HDF5's masked chunks, the OME and `omero` builders and the mirror are Rust's; the grid cut is Rust's, reached from Python through `refkv.build.grid` (`_core.grid_chunks`); its Python port belongs to the frozen reference, outside the wheel (`refkv_reference._legacy_common.grid_chunks`) |
 
@@ -137,7 +137,7 @@ Four gaps follow from it.
   are only in `facts.nodes`. A TIFF's OME-XML is an element with an extent,
   but its value is not decoded in the IR beyond 1024 bytes
   ([TIFF's source model](../source-models/tiff.md#values)), while the facts hold
-  what [tiff.md §3](../../spec/zarrify/tiff.md#3-ome-xml) reads from it. The
+  what [tiff.md §3](../../formats/tiff/spec.md#3-ome-xml) reads from it. The
   rules that make the facts are specified; their result is not.
 - **The parsers make the convention's decisions, and read for them.** The
   TIFF parser maps planes to IFDs, scans for levels, decides which strips
@@ -147,9 +147,9 @@ Four gaps follow from it.
   center, Aperio's corner, NDPI's offset from the slide's center) to the
   corner the convention uses; it reads every IFD's strip and tile tables
   for the mirror, and checks their values only for the IFDs those decisions
-  use ([tiff.md §2](../../spec/zarrify/tiff.md#2-the-source),
+  use ([tiff.md §2](../../formats/tiff/spec.md#2-the-source),
   [TIFF's source model](../source-models/tiff.md#values),
-  [§7.1](../../spec/zarrify/tiff.md#71-reading)). The HDF5 parser decides
+  [§7.1](../../formats/tiff/spec.md#71-reading)). The HDF5 parser decides
   which datasets are presented (`decide()` in
   `rust/refkv-core/src/formats/hdf5/file.rs`), writes each one's Zarr data type,
   codecs, fill value and dimension names, reads a masked chunk's Adler-32
@@ -182,27 +182,27 @@ two kinds:
 - **Known**: a structure whose meaning refkv's model of the format
   specifies, in the profile's document. The known set is refkv's choice, not
   the format standard's. A TIFF's known structures are the tags its
-  document's table lists ([tiff.md §2](../../spec/zarrify/tiff.md#2-the-source):
+  document's table lists ([tiff.md §2](../../formats/tiff/spec.md#2-the-source):
   byte order, dimensions, sample format and bits, samples, compression,
   predictor, planar configuration, photometric interpretation, fill order,
   YCbCr subsampling, JPEG tables, resolution, strip and tile tables,
   SubIFDs, EER's tags), the attributes of OME-XML that
-  [tiff.md §3](../../spec/zarrify/tiff.md#3-ome-xml) reads (`Image`, `Pixels`,
+  [tiff.md §3](../../formats/tiff/spec.md#3-ome-xml) reads (`Image`, `Pixels`,
   `Plane`, `Channel`, `TiffData`, `UUID`, today of the first `Image`), and its
   ImageJ, Aperio, NDPI, QPTIFF and Micro-Manager metadata as the document
   reads them. An HDF5 file's are a node's dataspace, datatype (compounds,
-  [hdf5.md §3.3](../../spec/zarrify/hdf5.md#33-compounds), included), layout,
+  [hdf5.md §3.3](../../formats/hdf5/spec.md#33-compounds), included), layout,
   chunk index with its filter masks, filters, fill value and external data
-  files ([§8.6](../../spec/zarrify/hdf5.md#86-external-files)), its links
-  ([§2.3](../../spec/zarrify/hdf5.md#23-links)) with the link info message's
-  creation order, its attributes ([§6](../../spec/zarrify/hdf5.md#6-attributes),
+  files ([§8.6](../../formats/hdf5/spec.md#86-external-files)), its links
+  ([§2.3](../../formats/hdf5/spec.md#23-links)) with the link info message's
+  creation order, its attributes ([§6](../../formats/hdf5/spec.md#6-attributes),
   variable-length strings among them, and why one is left out), and the
   storage of strings and object references
-  ([§4](../../spec/zarrify/hdf5.md#4-variable-length-strings),
-  [§5](../../spec/zarrify/hdf5.md#5-object-references)). The interpreted
+  ([§4](../../formats/hdf5/spec.md#4-variable-length-strings),
+  [§5](../../formats/hdf5/spec.md#5-object-references)). The interpreted
   result is the format's **description**.
 - **Unknown**: everything else in the source: a TIFF tag the table does
-  not list (a private tag, an UNDEFINED one), an HDF5 message type the document does not decode, a CZI attachment of a schema [czi.md](../../spec/zarrify/czi.md) does not decode,
+  not list (a private tag, an UNDEFINED one), an HDF5 message type the document does not decode, a CZI attachment of a schema [czi.md](../../formats/czi/spec.md) does not decode,
   an MRC extended header. An unknown structure is never interpreted into an
   array or an attribute of an output; it is in the IR mirror like every
   element. A caller gets its typed value (`ir.value(i)`) where its type has
@@ -211,7 +211,7 @@ two kinds:
   unknown structure is in a gap, which `parsed.gaps()` lists as ranges of
   their sources. A caller that needs an unknown's meaning decodes it. Part of
   a known structure that the model does not read, such as an OME-XML element
-  [§3](../../spec/zarrify/tiff.md#3-ome-xml) skips, is not an element of its
+  [§3](../../formats/tiff/spec.md#3-ome-xml) skips, is not an element of its
   own: a caller parses it from the known structure's bytes
   (`parsed.bytes` of the OME-XML's element).
 
@@ -221,7 +221,7 @@ external projection relies on exactly the same, through the same
 description. refkv's model of a format grows only by a change to the
 document and the description, tested against an independent reader of the
 format (tifffile, h5py), which lands before any projection relies on the new
-structure: TIFF's first change of this kind extends [§3](../../spec/zarrify/tiff.md#3-ome-xml) to read every
+structure: TIFF's first change of this kind extends [§3](../../formats/tiff/spec.md#3-ome-xml) to read every
 `Image`, as it reads the first. A projection never makes a structure known
 by using it. A structure nobody has modeled stays unknown, and its bytes are
 still there.
@@ -236,7 +236,7 @@ convention). It names a structure by its IR path where it has one
 ([TIFF's source model](../source-models/tiff.md#elements)), and gives its
 extent where it may lie past the room. Where a known structure is large,
 such as an HDF5 dataset's chunk index, the parser walks and checks it as
-today, under the budgets of [hdf5.md §8.3](../../spec/zarrify/hdf5.md#83-checks),
+today, under the budgets of [hdf5.md §8.3](../../formats/hdf5/spec.md#83-checks),
 and keeps it apart from the description's JSON and from the IR's room, in
 the IR's chunk map ([spec/stored-array.md §4](../../spec/stored-array.md#4-the-chunk-map)):
 a row for each unit the source holds, of every format, with its
@@ -253,17 +253,17 @@ of its facts is checked against the list, and is one of:
 1. **Derived from a known structure**: it stays, in the description. TIFF's
    `facts.plan`, the planes that lie in other files, is one: it is read from
    the set's OME-XML or Micro-Manager metadata
-   ([tiff.md §7.4](../../spec/zarrify/tiff.md#74-several-files)).
+   ([tiff.md §7.4](../../formats/tiff/spec.md#74-several-files)).
 2. **A decision of the convention**: how planes map to IFDs and which IFDs
-   are levels ([tiff.md §4.1](../../spec/zarrify/tiff.md#41-planes),
-   [§4.2](../../spec/zarrify/tiff.md#42-pyramid-levels)); which strips join
+   are levels ([tiff.md §4.1](../../formats/tiff/spec.md#41-planes),
+   [§4.2](../../formats/tiff/spec.md#42-pyramid-levels)); which strips join
    into a chunk, when to shard and how to pad (TIFF's `join`, `shard`, `pad`
    and `rectilinear` per level, and the LZW tails padding needs); a level's
    scale as a ratio, and the position converted to the image's corner; which
    HDF5 datasets are presented and why the others are not, and each one's
    Zarr data type, fill value presentation and dimension names (with HDF5's
    phony dimensions, counted across the file,
-   [hdf5.md §3](../../spec/zarrify/hdf5.md#3-datasets)), its string and record
+   [hdf5.md §3](../../formats/hdf5/spec.md#3-datasets)), its string and record
    presentation (the strings and records a presented dataset reads), and the
    Adler-32s of the chunks a filter skipped. A dataset's codecs are not among
    them: they move into its `StoredArray`
@@ -299,17 +299,17 @@ The parsers' checks sort the same way, each moving with what it checks. What
 stays in the parser, and `read` raises, is a check of the file's own
 structure: for TIFF, the header, the IFD chain and SubIFDs, entry counts and
 field types, values within the file, and the source model's budgets
-([tiff.md §7.1](../../spec/zarrify/tiff.md#71-reading)) for every IFD the
+([tiff.md §7.1](../../formats/tiff/spec.md#71-reading)) for every IFD the
 parser walks; for HDF5, the walk, the chunk indexes and their budgets
-([hdf5.md §8.3](../../spec/zarrify/hdf5.md#83-checks)). What moves into the
+([hdf5.md §8.3](../../formats/hdf5/spec.md#83-checks)). What moves into the
 plan is a check of a decision: TIFF's checks of the IFDs a plane or level
-uses (their formats, sizes and tables, [tiff.md §2](../../spec/zarrify/tiff.md#2-the-source)),
+uses (their formats, sizes and tables, [tiff.md §2](../../formats/tiff/spec.md#2-the-source)),
 its `translation` and padding checks, its LZW heads' total against the
-file's size; the checks of [hdf5.md §8.3](../../spec/zarrify/hdf5.md#83-checks)
+file's size; the checks of [hdf5.md §8.3](../../formats/hdf5/spec.md#83-checks)
 about presented datasets (their storage, their strings, the 2^26 bytes a
 dataset of strings, references or records may take, the 2^20 strings a file
 may present); and every
-rejection a convention's layout makes ([tiff.md §7.2](../../spec/zarrify/tiff.md#72-rejection)).
+rejection a convention's layout makes ([tiff.md §7.2](../../formats/tiff/spec.md#72-rejection)).
 Each format's change lists its checks by side, item by item.
 
 With the decisions out of the parser, the IR's room stops depending on the
@@ -328,7 +328,7 @@ chunk index's entry for a chunk past the room.
 A node's **source metadata** ([conventions §2](../../spec/conventions.md#2-attributes)),
 which its output declares today, is then a function of the description and
 the plan (HDF5's `unpresented` reasons,
-[hdf5.md §7.4](../../spec/zarrify/hdf5.md#74-what-is-not-presented), are the
+[hdf5.md §7.4](../../formats/hdf5/spec.md#74-what-is-not-presented), are the
 plan's, and so are an attribute's reasons that depend on the output, its
 JSON `budget` and `reserved`; the reasons that are the file's, `shared` and
 `datatype`, are the description's), given by
@@ -379,7 +379,7 @@ built from a `Parsed` follows it. `max_bytes` bounds the total
 `parsed.bytes` reads over the `Parsed`'s life; the plan's reads have their
 convention's bounds instead. The rounds of the parser's reads count toward
 the rounds a format bounds for a run (HDF5's 4096,
-[hdf5.md §8.3](../../spec/zarrify/hdf5.md#83-checks)), which its plan
+[hdf5.md §8.3](../../formats/hdf5/spec.md#83-checks)), which its plan
 continues. `parsed.gaps()` lists the gaps, as ranges of their sources, and
 the IR's chunk map every array's units
 ([The description](#the-description)).
@@ -503,7 +503,7 @@ today (the run reads one batch it declares, `reads` in
 masked chunks' Adler-32, LZW heads, HDF5 strings, each under its
 convention's bounds (one `omero` sample per channel of at most 2^26 bytes; at
 most 2^26 bytes of a dataset's masked chunks; an LZW strip's head of at most
-3 × rows × B + 64 bytes ([tiff.md §7.1](../../spec/zarrify/tiff.md#71-reading), B the bytes of one row of a strip, [§4.5](../../spec/zarrify/tiff.md#45-strips));
+3 × rows × B + 64 bytes ([tiff.md §7.1](../../formats/tiff/spec.md#71-reading), B the bytes of one row of a strip, [§4.5](../../formats/tiff/spec.md#45-strips));
 HDF5's 4096 rounds, counted from the parser's). Python, the Rust CLI and the
 browser drive the same machine. A caller cannot widen those bounds, and
 pays for all of them: a plan is of the whole input, so a caller that wants
@@ -520,8 +520,8 @@ kinds. A `budget` refusal, by a run-wide budget the plan breaks (the 4096
 rounds, the 2^20 strings, the LZW heads' total, the references budget),
 stops its reading, and it holds no arrays and no images. A `layout`
 refusal, by the convention's layout (a multi-page TIFF in
-strips without OME-XML, [tiff.md §4.2](../../spec/zarrify/tiff.md#42-pyramid-levels);
-`SizeC` other than the samples per pixel, [§4.1](../../spec/zarrify/tiff.md#41-planes))
+strips without OME-XML, [tiff.md §4.2](../../formats/tiff/spec.md#42-pyramid-levels);
+`SizeC` other than the samples per pixel, [§4.1](../../formats/tiff/spec.md#41-planes))
 or a reason of the first image, whose failure rejects the input today),
 leaves the plan holding all it built: every image, with its reason or its
 levels, and every array. `project` raises `Rejected` for either, as
@@ -532,17 +532,17 @@ arrays the layout would not.
 
 For a TIFF (and NDPI and QPTIFF), `plan.images` holds every OME `Image`
 (one, for a TIFF without OME-XML), each as
-[tiff.md §4.1](../../spec/zarrify/tiff.md#41-planes) to
-[§4.5](../../spec/zarrify/tiff.md#45-strips) give it: its `reason`, `None`
+[tiff.md §4.1](../../formats/tiff/spec.md#41-planes) to
+[§4.5](../../formats/tiff/spec.md#45-strips) give it: its `reason`, `None`
 or why the convention does not present it (then it has no levels); its
 name; its axes, each a name with its type and unit, in its arrays' axis
 order; its levels, each with its IFD paths, its physical scale per axis (the
 image's scale times the level's ratio), its planes and its `Array` (strips
-joined, padded and, where [§4.4](../../spec/zarrify/tiff.md#44-arrays) shards
+joined, padded and, where [§4.4](../../formats/tiff/spec.md#44-arrays) shards
 a level, sharded); its `position`, twice: `position.given`, as the file
 gives it, with its units and its anchor (`"center"` for OME's `Position`,
 `"corner"` for Aperio's `Left` and `Top`, `"slide-center"` for NDPI's offset,
-QPTIFF's as [qptiff.md](../../spec/zarrify/qptiff.md) says), and
+QPTIFF's as [qptiff.md](../../formats/qptiff/spec.md) says), and
 `position.corner`, converted to the corner of the image refkv's convention
 uses and checked, one number per axis in axis order and units, or `None`
 where the file places nothing; and its `omero` windows. refkv's own output presents the first image, and a failure
@@ -560,7 +560,7 @@ IR (`tiff_tags`, `tiff_byte_order`) take a `Parsed`, and so does
 (the plan for the reasons an attribute is left out that are the output's)
 (until then it takes what `project(parsed)` returns): without `json` it gives
 the attributes' decoded values (a NaN as a float), and with it as
-[hdf5.md §6](../../spec/zarrify/hdf5.md#6-attributes) writes them for JSON.
+[hdf5.md §6](../../formats/hdf5/spec.md#6-attributes) writes them for JSON.
 The rest take plain values. New beside them, each the public binding of the
 Rust function the built-in projection calls:
 
@@ -581,24 +581,24 @@ Rust function the built-in projection calls:
 - **`tiff_array(parsed, ifds)`**: the `Array` of a sequence of IFDs (their IR
   paths, `ifds/<n>`) of one
   format, as planes along a new leading axis, their strips joined and padded
-  as [tiff.md §4.3](../../spec/zarrify/tiff.md#43-data-types-and-codecs) to
-  [§4.5](../../spec/zarrify/tiff.md#45-strips) say, without the image
+  as [tiff.md §4.3](../../formats/tiff/spec.md#43-data-types-and-codecs) to
+  [§4.5](../../formats/tiff/spec.md#45-strips) say, without the image
   layout's mapping or its rejections. It runs as a plan does, a step machine
-  reading its IFDs' LZW heads under [§7.1](../../spec/zarrify/tiff.md#71-reading)'s
+  reading its IFDs' LZW heads under [§7.1](../../formats/tiff/spec.md#71-reading)'s
   bound and against `max_bytes`, without sharding (a caller shards it with
   `shard`), its rounds counted on its own, not the
   plan's, and raises
   `ValueError`, naming
-  the check, when one of [§2](../../spec/zarrify/tiff.md#2-the-source)'s or [§4.5](../../spec/zarrify/tiff.md#45-strips)'s fails for its IFDs. A caller
+  the check, when one of [§2](../../formats/tiff/spec.md#2-the-source)'s or [§4.5](../../formats/tiff/spec.md#45-strips)'s fails for its IFDs. A caller
   presenting what the layout refuses (a multi-page TIFF in strips without
-  OME-XML, [§4.2](../../spec/zarrify/tiff.md#42-pyramid-levels))
+  OME-XML, [§4.2](../../formats/tiff/spec.md#42-pyramid-levels))
   takes its arrays from here.
 - **`hdf5_array(plan, path)`**: the `Array` of a dataset the plan leaves out
   for its one reason of the output, `filter_mask` because its masked chunks
   pass the 2^26 bytes a dataset's Adler-32 reads may take (the plan records
   which of `filter_mask`'s causes it was;
-  [hdf5.md §3.2](../../spec/zarrify/hdf5.md#32-chunks)), built as
-  [hdf5.md §3](../../spec/zarrify/hdf5.md#3-datasets) builds a presented
+  [hdf5.md §3.2](../../formats/hdf5/spec.md#32-chunks)), built as
+  [hdf5.md §3](../../formats/hdf5/spec.md#3-datasets) builds a presented
   one's, its Adler-32 reads against `max_bytes` instead. Its phony
   dimensions are the plan's, which numbers them for every dataset, presented
   or not, so they do not depend on what a caller asks for. Any other reason
@@ -622,7 +622,7 @@ Rust function the built-in projection calls:
   alone. A declaration is of one input, whose source it names.
 - **`plan.groups`**: for HDF5, every group the convention presents, by its
   canonical path, with the links and the members
-  ([hdf5.md §2.1](../../spec/zarrify/hdf5.md#21-declaration-and-attributes))
+  ([hdf5.md §2.1](../../formats/hdf5/spec.md#21-declaration-and-attributes))
   its attributes gain (`_LINKS`; an array's `_DTYPE` and `_REFERENCE_FIELDS`
   are on its plan entry), from the description and the plan's decisions.
 
@@ -658,7 +658,7 @@ number of inputs and without a base, as a function of the core. `seal`:
    different pins (the file changed between two reads) is refused, and so is
    a `Ref` to a `Parsed` not among `inputs`. The orders some documents give
    their sources today (a TIFF set's walk of its planes,
-   [tiff.md §7.4](../../spec/zarrify/tiff.md#74-several-files); a file read
+   [tiff.md §7.4](../../formats/tiff/spec.md#74-several-files); a file read
    as a store, [zarrify §1.8](../../spec/zarrify.md#18-files-read-as-stores))
    and file runs' numbering of data sources change to this one rule, so a
    built-in table and a sealed one agree.
@@ -774,7 +774,7 @@ walks the IFD's entries, a tag's repeats (`tags/<tag>~<k>`) included but for
 the tags it rewrites or leaves out, of which only the first entry counts
 ([TIFF's source model](../source-models/tiff.md#elements)), taking each
 entry's tag, type and count from `ir.value` (a tag's first entry is the one
-[tiff.md §2](../../spec/zarrify/tiff.md#2-the-source) reads). Most tags are of unknown meaning
+[tiff.md §2](../../formats/tiff/spec.md#2-the-source) reads). Most tags are of unknown meaning
 to it and are copied uninterpreted, their values' bytes from `parsed.bytes`
 into the header blob (each input's `max_bytes` set for one file's tags), so
 that the value of `stack.tif` is one `Data` part and a `Ref` per contiguous
@@ -847,7 +847,7 @@ defines it, mirror, declarations and source table included, and that it
 rejects the same inputs (`plan.refused`, `read`'s `Rejected`, and `seal`'s
 `ValueError` as `project` turns it into `Rejected`). The first are NumPy,
 TIFF's image layout and HDF5's hierarchy (its groups, datasets and links,
-[hdf5.md §2](../../spec/zarrify/hdf5.md#2-the-hierarchy)). What a Python projection
+[hdf5.md §2](../../formats/hdf5/spec.md#2-the-hierarchy)). What a Python projection
 writes is the convention's layout: keys, documents, attributes, from the
 plan's decisions; so the test shows that the plan and the routines carry
 every decision, and that the layout rules left are the convention's prose,
@@ -888,7 +888,7 @@ them, and a Python projection is the test of the tools, not a replacement.
   takes the inputs; `zarrify` takes several locations with `layout`; a
   duplicate plugin name is refused. `refkv.ir.parse` stays internal, behind
   `read`. Each format's facts are deleted once its items are sorted.
-- **Extended**: [tiff.md §3](../../spec/zarrify/tiff.md#3-ome-xml) reads every OME `Image`, with the same
+- **Extended**: [tiff.md §3](../../formats/tiff/spec.md#3-ome-xml) reads every OME `Image`, with the same
   attributes as the first, and the TIFF parser with it; refkv's own output
   still presents the first, and another image's failure is its own reason.
 - **Moved**: `Base`'s IR accessors and `fits` to `Parsed` and `refkv.build`;
@@ -938,10 +938,10 @@ them, and a Python projection is the test of the tools, not a replacement.
   and its **Evaluation order** (now: every check of a decision runs in the
   plan), the documents' own source orders,
   [conventions §7](../../spec/conventions.md#7-source-values-as-arrays)'s
-  copy rule, [tiff.md §2](../../spec/zarrify/tiff.md#2-the-source), [§3](../../spec/zarrify/tiff.md#3-ome-xml) and [§7.1](../../spec/zarrify/tiff.md#71-reading) (which checks are whose), and hdf5.md's
-  room, [§4](../../spec/zarrify/hdf5.md#4-variable-length-strings),
-  [§8.3](../../spec/zarrify/hdf5.md#83-checks) and
-  [§8.4](../../spec/zarrify/hdf5.md#84-chunk-references) change as above.
+  copy rule, [tiff.md §2](../../formats/tiff/spec.md#2-the-source), [§3](../../formats/tiff/spec.md#3-ome-xml) and [§7.1](../../formats/tiff/spec.md#71-reading) (which checks are whose), and hdf5.md's
+  room, [§4](../../formats/hdf5/spec.md#4-variable-length-strings),
+  [§8.3](../../formats/hdf5/spec.md#83-checks) and
+  [§8.4](../../formats/hdf5/spec.md#84-chunk-references) change as above.
 
 refkv has no users yet, so nothing on main is kept for compatibility alone,
 and changing an output is a cost only to the fixtures.
@@ -961,7 +961,7 @@ and changing an output is a cost only to the fixtures.
    the browser, with no output changed.
 3. **One format at a time**, NumPy, then TIFF, then HDF5, each in two PRs.
    The first lists its known structures, specifies its description and
-   tests it against tifffile, NumPy or h5py (TIFF's extending [§3](../../spec/zarrify/tiff.md#3-ome-xml) to every
+   tests it against tifffile, NumPy or h5py (TIFF's extending [§3](../../formats/tiff/spec.md#3-ome-xml) to every
    `Image`), its stored arrays coming from a third PR before both, the
    format's describe-only PR, which may land before step 2
    ([ir-format-descriptions.md](ir-format-descriptions.md)); NumPy's

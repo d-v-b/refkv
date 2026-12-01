@@ -7,9 +7,9 @@ shares with refkv's other conventions are stated in
 accepts, is the NumPy profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `62b1d1ba-8eb3-465c-a333-75e096fce519` ·
-Schema: [schema.json](npy/schema.json)
+Schema: [schema.json](../../spec/zarrify/npy/schema.json)
 
-Changes: [changes/npy/](changes/npy/), one file per change.
+Changes: [changes/npy/](../../spec/zarrify/changes/npy/), one file per change.
 
 Added 2026-10-30.
 
@@ -21,7 +21,7 @@ it, or, for a member that `np.savez_compressed` deflated, the member's deflate s
 member.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -78,12 +78,12 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"62b1d1ba-8eb3-465c-a333-75e096fce519"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-npy-v<N>/spec/zarrify/npy/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-npy-v<N>/spec/zarrify/npy.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/npy/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-npy-v<N>/formats/npy/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a NumPy source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and nothing else: there is
@@ -244,7 +244,7 @@ it; a value of a trailing axis is a byte of its element.
 `{"length": k}`, or `{"length": k, "keep": n}`, `k` and `n` non-negative integers. Decoding drops the first `k` bytes of its input,
 which MUST have at least `k`, and, with `keep`, any after the `n` that follow them, which it
 MUST have too; encoding puts `k` zero bytes before its input. (A compressed FITS file's arrays use
-`keep`, [fits §2.1](fits.md#21-a-compressed-file): what its stream decodes to goes on past the array.) A deflated
+`keep`, [fits §2.1](../fits/spec.md#21-a-compressed-file): what its stream decodes to goes on past the array.) A deflated
 member's chunk is its stream as a gzip member ([§8.4](#84-chunks)): `gzip` decodes it to the
 stream, the NPY preamble and header and then the data, and `refkv.skip`, with `k` the `p + n`
 bytes of the preamble and header, leaves the data, which `bytes` decodes. (No codec of
@@ -374,7 +374,7 @@ This section is informative.
 - **Structures** with padding, fields of shape, or string fields have no `struct` of the
   zarr-extensions that holds them field for field; the record's bytes are in the file's.
 - **Fixed-length bytes and voids** (`|S<n>`, `|V<n>`) are `uint8` with a trailing axis, as the
-  HDF5 convention's fixed-length strings are ([hdf5.md §3.1](hdf5.md#31-data-types)): a reader
+  HDF5 convention's fixed-length strings are ([hdf5.md §3.1](../hdf5/spec.md#31-data-types)): a reader
   that wants NumPy's `S<n>` views the last axis as one element.
 - **Field titles and the header's other text.** The header's spacing, its member order, and
   anything a later NumPy writes beyond the three members are in the file's bytes, not in
@@ -382,16 +382,16 @@ This section is informative.
 
 # Part 2. The profile
 
-The NumPy profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-numpy-profile) of this
+The NumPy profile of [spec/zarrify.md](../../spec/zarrify.md) is [§8](#8-numpy-profile) of this
 document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 8. NumPy profile
 
 ### 8.1 Signature
 
 The input is a `.npy` file or a `.npz` archive, which its **signature**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/npy/profile.json](../../formats/npy/profile.json), before the SAFE profile's) chose: bytes 0–5 of `H` are
 `93 4E 55 4D 50 59` (a `.npy` file); or bytes 0–3 are `50 4B 03 04`, a ZIP local file header,
 whose file name (its length the `u16` at byte 26, the name at byte 30, within `H`) ends with
@@ -418,7 +418,7 @@ Bytes after the data are allowed (a gap).
 
 ### 8.3 The archive
 
-The archive is read as [safe.md §8.4](safe.md#84-the-zip-form) reads the zip form, for its
+The archive is read as [safe.md §8.4](../safe/spec.md#84-the-zip-form) reads the zip form, for its
 **end of central directory**, its **central directory** and its **local headers**, with the
 same checks: the end records, ZIP64, the central directory's entries (disk 0, not encrypted,
 a UTF-8 name), each local header's signature, and the members' ranges `[lho, ds + cs)` lying
@@ -426,7 +426,7 @@ before the central directory and not overlapping. Every member's local header is
 whatever its size. Besides:
 
 - **Names:** no two members have the same file name.
-- **No product:** the members are not a SAFE product: none of [safe.md §8.4](safe.md#84-the-zip-form)'s rules on names,
+- **No product:** the members are not a SAFE product: none of [safe.md §8.4](../safe/spec.md#84-the-zip-form)'s rules on names,
   directories and methods apply.
 - **Stored members:** a stored member (method 0) MUST have `cs = us`.
 - **Members:** a stored or deflated member whose file name ends with `.npy` has its preamble
@@ -460,7 +460,7 @@ along the cut axis):
 | part | range | presence | value |
 |---|---|---|---|
 | the values | source range `(0, v + o, l)` | required | the chunk's bytes in the file |
-| the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the output's **zero data source** ([spec/zarrify.md §1.2](../zarrify.md#12-input)), which holds as many zero bytes as the most padding any reference of the output holds |
+| the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the output's **zero data source** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), which holds as many zero bytes as the most padding any reference of the output holds |
 
 Where [the convention §12](#12-source-values-as-arrays) copies the chunk (its
 reference, with the padding as a literal range, would not fit in a payload), it is instead
@@ -499,7 +499,7 @@ members:
 This section is not part of the convention: nothing it specifies is written in an output. A NumPy
 parser returns, beside the IR, a **description** of the file: what it found of the source, for a
 projection to read with the IR's stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). It holds none of an output's data
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's data
 types, codecs or chunks. It is a JSON object with two members:
 
 | member | value |
@@ -526,7 +526,7 @@ element's extent in the file, and the offset the `refkv.skip` codec skips to
 no elements). A stored array may have no grid, and so no unit, for an array the profile presents all
 the same: one of a type NumPy's own layout gives no size, `a<n>`, which [§3](#3-data-types) reads
 as `S<n>`. The projection then reads the declaring structure for the rest
-([spec/stored-array.md §2.3](../stored-array.md#23-the-grid)): its data is the `data` element
+([spec/stored-array.md §2.3](../../spec/stored-array.md#23-the-grid)): its data is the `data` element
 beside its header.
 
 The parser still decides which members are presented and at which path
@@ -543,7 +543,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below); in
 this convention no other node has any, so the root alone declares it. It has, in its attributes,
@@ -578,12 +578,12 @@ directory, hold, translated by [§11](#11-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | required | `Z`, the file's size in bytes, after `url`: the input is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§13](#13-the-sources-bytes)) |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url`: the input is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§13](#13-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -680,7 +680,7 @@ says otherwise:
 - **Names.** A field's member is named as the NPY format and the ZIP format name the field, and
   members appear in the order the section lists them. A field the source does not have is absent
   (not `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -698,7 +698,7 @@ says otherwise:
   `{"latin1": "é"}`), so the bytes can always be recovered.
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64
 value holds, so a consumer that needs its exact value parses integers as
@@ -741,9 +741,9 @@ included, with the chunk limit `L` = 2^20 bytes:
   `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
   `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
   when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
-  reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+  reference fits in a payload ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and otherwise the
   chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
-  data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is
+  data source instead, as [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input) allows: the chunk is
   copied all the same when the reference, with the literal, would not fit.) An array of rank 0 is
   one chunk; an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
 
@@ -756,7 +756,7 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the NPY and ZIP formats. The input is a file
-([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry `refkv_source/file` is a reference
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the entry `refkv_source/file` is a reference
 whose single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
 [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z` is 0.
 
@@ -774,11 +774,11 @@ No Zarr v3 or Zarr v2 reader opens a node at `refkv_source/file`.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the file
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the

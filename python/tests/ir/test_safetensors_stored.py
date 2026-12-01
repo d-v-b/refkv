@@ -17,8 +17,8 @@ the header, and
 - its one row is at the bytes the header's `data_offsets` give, and holds the library's bytes; a
   tensor of no bytes has no row;
 - a packed unit, decoded through its chain, holds the elements the library's bytes hold in the
-  order spec/zarrify/safetensors.md §3.2
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#32-packed-data-types>
+  order formats/safetensors/spec.md §3.2
+  <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#32-packed-data-types>
   gives. The library reads a tensor's bytes and none of its elements, so that order is the
   profile's document's, not a reader's.
 

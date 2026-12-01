@@ -1,5 +1,5 @@
-//! The `refkv.grib` codec (src/formats/grib/codec.rs; spec/zarrify/grib.md §3.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): every field
+//! The `refkv.grib` codec (src/formats/grib/codec.rs; formats/grib/spec.md §3.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>): every field
 //! of every fixture decodes to eccodes' values (fixtures/generators/grib/write_fixtures.py), and
 //! one test per error.
 

@@ -3,7 +3,7 @@
 refkv turns a product into a Zarr hierarchy by writing a small archive of references
 to its files' bytes, without copying them ([overview](../README.md)). This page is
 about Sentinel-2 Level-1C and Level-2A products, as a `.SAFE` directory or a `.SAFE.zip`; the convention and the profile are
-[spec/zarrify/safe.md](../../../spec/zarrify/safe.md).
+[formats/safe/spec.md](../../../formats/safe/spec.md).
 
 ## Supported and not supported
 

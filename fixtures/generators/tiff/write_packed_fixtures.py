@@ -1,5 +1,5 @@
-"""Writes the TIFF fixtures of packed samples and bilevel images in fixtures/tiff/ (spec/zarrify/tiff.md
-§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>): 1- and
+"""Writes the TIFF fixtures of packed samples and bilevel images in fixtures/tiff/ (formats/tiff/spec.md
+§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>): 1- and
 12-bit samples, PackBits, CCITT Group 4 and EER, which tifffile writes only some of: the rest are
 written here, tag by tag, with imagecodecs' and Pillow's encoders. Each is written with an image the file's
 reader gets back, which python/tests/ir/test_tiff.py compares.

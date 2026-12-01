@@ -1,5 +1,5 @@
-"""The DICOM store form (spec/zarrify/dicom.md §9
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#9-the-store-form>): a store of
+"""The DICOM store form (formats/dicom/spec.md §9
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#9-the-store-form>): a store of
 DICOM files, as a prefix of `idc-open-data` is, zarrified file by file and joined with
 `refkv.compose` into one group per series: a stack of slices sorted by position, or a whole-slide
 image's levels as multiscales. Each file's own hierarchy stays under `instances/`, with its source
@@ -91,7 +91,7 @@ class Instance:
 @dataclass
 class Series:
     """What the series's files are joined into (§9.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#92-a-series>)."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#92-a-series>)."""
 
     uid: str
     kind: str
@@ -134,7 +134,7 @@ def _difference(instances: Sequence[Instance]) -> str | None:
 
 def _stack(uid: str, instances: list[Instance]) -> Series:
     """A series of one-frame files, as a stack (§9.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#92-a-series>), or its reason
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#92-a-series>), or its reason
     to be its instances alone."""
     def apart(reason: str) -> Series:
         return Series(uid, "instances", sorted(instances, key=lambda i: i.key), reason=reason)
@@ -167,7 +167,7 @@ def _stack(uid: str, instances: list[Instance]) -> Series:
 
 def _pyramid(uid: str, instances: list[Instance]) -> Series:
     """A whole-slide image's series: its VOLUME files as levels, largest first (§9.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#92-a-series>)."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#92-a-series>)."""
     ordered = sorted(instances, key=lambda i: (-math.prod(i.array["shape"]), i.key))
     volumes = [i for i in ordered if len(i.dataset.get(IMAGE_TYPE, {}).get("Value", [])) > 2
                and i.dataset[IMAGE_TYPE]["Value"][2] == "VOLUME"]
@@ -272,7 +272,7 @@ def _levels_ome(levels: list[Instance]) -> Doc:
 
 def _description(series: Series, path: str) -> Doc:
     """The series's own source metadata, a `DicomSeries` (§9.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#93-source-metadata>)."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#93-source-metadata>)."""
     own: Doc = {"series_instance_uid": series.uid, "kind": series.kind}
     if series.reason is not None:
         own["reason"] = series.reason

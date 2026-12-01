@@ -1,5 +1,5 @@
-"""The description of every accepted HDF4 fixture (spec/zarrify/hdf4.md §9.6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#96-the-description>), compared with
+"""The description of every accepted HDF4 fixture (formats/hdf4/spec.md §9.6
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#96-the-description>), compared with
 the HDF4 library through pyhdf, the reference reader: the library's version; every Vgroup's name,
 class and members, and the count of a version 4 Vgroup's attributes; every Vdata's name, class,
 interlace, record count, record size and fields; each dataset of the SD interface, by its NDG's
@@ -31,8 +31,8 @@ from refkv.build import read
 
 FILES = sorted(p for p in paths.of("hdf4").fixtures.iterdir() if p.suffix == ".hdf" and "reject" not in p.name)
 SCHEMA = json.loads(paths.of("hdf4").description.read_text())
-# members a description never has: the output's decisions (spec/zarrify/hdf4.md §9.6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#96-the-description>)
+# members a description never has: the output's decisions (formats/hdf4/spec.md §9.6
+# <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#96-the-description>)
 DECISIONS = {"path", "nodes", "data_type", "codecs", "fill_value", "dimension_names", "unpresented", "store", "own"}
 
 

@@ -1,6 +1,6 @@
-//! The N5 projection (spec/zarrify/n5.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>–§6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>) from a valid
+//! The N5 projection (formats/n5/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>–§6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>) from a valid
 //! store IR: the nodes the parser's description classifies, their documents read back from the
 //! held objects, the chunk objects and the other objects from the listing. It writes the
 //! hierarchy outside `refkv_source` (whose group is the mirror's), and the references: each
@@ -45,8 +45,8 @@ fn s(k: &str) -> Js {
     Js::new(k)
 }
 
-/// `{"attributes": A, "metadata": M}`, each member only when not empty (spec/zarrify/n5.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>).
+/// `{"attributes": A, "metadata": M}`, each member only when not empty (formats/n5/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#5-source-metadata>).
 fn source_metadata(attributes: Vec<(Js, Jv)>, metadata: Vec<(Js, Jv)>) -> Vec<(Js, Jv)> {
     let mut m = Vec::new();
     if !attributes.is_empty() {
@@ -78,7 +78,7 @@ fn declare(target: Vec<(Js, Jv)>, url: Option<&str>, own: Vec<(Js, Jv)>) -> Jv {
     obj(a)
 }
 
-// ---- datasets (spec/zarrify/n5.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#3-datasets>)
+// ---- datasets (formats/n5/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>)
 
 fn int(v: Option<&Jv>) -> i64 {
     v.and_then(|x| x.int(i64::MIN, i64::MAX)).unwrap_or(0)
@@ -174,7 +174,7 @@ fn dataset(doc: &Jv) -> (Vec<(Js, Jv)>, Vec<(Js, Jv)>, usize) {
     (array, source_metadata(doc.without(&LAYOUT), meta), n)
 }
 
-// ---- multiscale images (spec/zarrify/n5.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#4-multiscale-images>)
+// ---- multiscale images (formats/n5/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#4-multiscale-images>)
 
 fn axis_type(a: &Js) -> Option<&'static str> {
     a.as_str().and_then(|a| entry("axis_types", a)).and_then(J::as_str).map(|t| match t {
@@ -420,9 +420,9 @@ fn n5_viewer(g: &str, attrs: &Jv, ndim: &BTreeMap<String, usize>, docs: &HashMap
     Ok(Some(Found { ome: ome_multiscale(None, &axes, &units, &paths, &scales, &translations), levels, axes }))
 }
 
-// ---- chunks and other objects (spec/zarrify/n5.md §3.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>, §6
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>)
+// ---- chunks and other objects (formats/n5/spec.md §3.1
+// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#31-chunks>, §6
+// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>)
 
 /// The proper ancestors of `nodes` that are not nodes.
 fn implicit_groups(nodes: &BTreeSet<String>) -> BTreeSet<String> {

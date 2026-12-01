@@ -1,5 +1,5 @@
-"""The description of every accepted Neuroglancer precomputed fixture (spec/zarrify/precomputed.md
-§11.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#114-the-description>),
+"""The description of every accepted Neuroglancer precomputed fixture (formats/precomputed/spec.md
+§11.4 <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#114-the-description>),
 compared with tensorstore's `neuroglancer_precomputed` driver, the reference reader, and with
 Python's `json`: `info` as parsed is what `json` reads of the store's `info`, and each scale
 tensorstore opens has the data type, channels, volume type, key, size, voxel offset, chunk size,

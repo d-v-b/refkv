@@ -1,6 +1,6 @@
 """Writes synthetic safetensors inputs to fixtures/safetensors/, covering the rules of the
-safetensors profile (spec/zarrify/safetensors.md §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#8-safetensors-profile>):
+safetensors profile (formats/safetensors/spec.md §8
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#8-safetensors-profile>):
 a tensor of every data type the library defines, `BF16`, `F8_*`, `F4` and `F6_*` included;
 scalars, empty tensors and files with no tensors; tensors large enough to be cut into chunks,
 packed ones among them; names with `/` and names that cannot be paths; a header past the first
@@ -139,8 +139,8 @@ def write(name: str, b: bytes) -> None:
 def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
-    # the spec's example (spec/zarrify/safetensors.md §6
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#6-example>)
+    # the spec's example (formats/safetensors/spec.md §6
+    # <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#6-example>)
     two = {"weight": ("F32", values("F32", (2, 3))), "bias": ("BF16", values("BF16", (3,), 1))}
     write("st_two.safetensors", library(two, {"format": "pt"}))
     # a tensor of every data type the library writes
@@ -155,15 +155,15 @@ def main() -> None:
     write("st_scalar_empty.safetensors", library(small))
     write("st_no_tensors.safetensors", library({}, {"format": "pt"}))
     write("st_empty.safetensors", library({}))
-    # cut into two chunks of rows, the second padded (spec/zarrify/safetensors.md §8.3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>)
+    # cut into two chunks of rows, the second padded (formats/safetensors/spec.md §8.3
+    # <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>)
     write("st_chunks.safetensors", library({"w": ("F32", values("F32", (301, 1000)))}))
     # packed: two chunks of 550 rows, each starting on a byte; and 551 rows of 999 elements,
     # whose second chunk would start mid-byte, one chunk
     write("st_packed_chunks.safetensors", library({"w": ("F4", values("F4", (1100, 1000)))}))
     write("st_packed_one.safetensors", hand(*entries([("w", "F4", (1102, 999), None)])))
-    # names: groups, and names that are not paths (spec/zarrify/safetensors.md §4.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#41-paths>)
+    # names: groups, and names that are not paths (formats/safetensors/spec.md §4.1
+    # <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#41-paths>)
     names = ["a", "a/b", "enc/conv/kernel", "enc/conv/bias", "x//y", "__x", "refkv_source/w", "zarr.json",
              "model.layers.0.weight", "dir/.."]
     write("st_names.safetensors", library({n: ("U8", values("U8", (2,), i)) for i, n in enumerate(names)}))
@@ -210,8 +210,8 @@ def put(store: Path, key: str, b: bytes) -> None:
 
 
 def stores() -> None:
-    """Stores of safetensors files (spec/zarrify/safetensors.md §9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#9-the-store-form>): a
+    """Stores of safetensors files (formats/safetensors/spec.md §9
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#9-the-store-form>): a
     model's two shards with their index and configuration and other files, as a Hub repository
     holds them; and a store of every case the store form records."""
     model = OUT / "st_store_model"

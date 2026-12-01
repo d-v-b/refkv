@@ -1,7 +1,7 @@
 """The FITS profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
-writes of an HDU's storage, read off its descriptions by the profile's rules (spec/zarrify/fits.md
-§9.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#94-chunks>), is what the
+writes of an HDU's storage, read off its descriptions by the profile's rules (formats/fits/spec.md
+§9.4 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#94-chunks>), is what the
 profile wrote. An array is matched to its description by its HDU's number, which its path and the
 description's key both give. Of the description the test derives:
 
@@ -11,8 +11,8 @@ description's key both give. Of the description the test derives:
 - in a compressed file, the one chunk, the whole file, and the codecs that keep the unit's bytes
   of what it decodes to;
 - of a tile-compressed image: the shape, the chunk shape that the profile's cut of the tile grid
-  gives (spec/zarrify/fits.md §3.3
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>), the
+  gives (formats/fits/spec.md §3.3
+  <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>), the
   `refkv.fits_tiles` codec's configuration, and each chunk: its prefix's record of each tile, from
   the tile's row, and the ranges of its tiles' bytes.
 
@@ -130,8 +130,8 @@ def scaling(d: Described, data: bytes, a: StoredArray, header: Astropy) -> np.nd
 
 def setting(header: Astropy, name: str, default: int) -> int:
     """A parameter of the compression as the profile reads it: the ZVALn of the last ZNAMEn of
-    `name` (spec/zarrify/fits.md §3.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>)."""
+    `name` (formats/fits/spec.md §3.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>)."""
     value = default
     for n in range(1, 10):
         if header.get(f"ZNAME{n}") == name:

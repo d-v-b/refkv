@@ -1,5 +1,5 @@
 """Writes small synthetic HDF5 and NWB files to fixtures/hdf5/, covering the HDF5 convention and
-profile (spec/zarrify/hdf5.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md>):
+profile (formats/hdf5/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md>):
 with h5py, every layout (contiguous, compact, chunked, unallocated), data type (integers and
 floats of each width and byte order, h5py's bool, enumerations, packed and unpacked compounds,
 fixed-length and variable-length strings, object and region references), filter, link (soft,
@@ -159,10 +159,10 @@ def enums_and_compounds():
 
 def big_fill_values():
     """Fill values past 2^53: of an int64, of an enumeration of a uint64 base, and of a compound's
-    int64 member, each a JSON integer exact as Zarr v3 writes it (spec/zarrify/hdf5.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>). Each dataset's
+    int64 member, each a JSON integer exact as Zarr v3 writes it (formats/hdf5/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>). Each dataset's
     second chunk is unallocated, so that it reads as the fill value. And netCDF's `_FillValue`
-    attributes (§6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>)."""
+    attributes (§6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)."""
     with open_file("hdf5_big_fills.h5") as f:
         f.create_dataset("int64", shape=(4,), dtype="<i8", chunks=(2,), fillvalue=-(2**60))
         f["int64"][0:2] = [1, 2]

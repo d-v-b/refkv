@@ -15,9 +15,9 @@ later also read and write. They are cited here as "the format specification". Th
 specification leaves open.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b708fd91-025a-4c2e-91e2-543503ea163a` ·
-Schema: [schema.json](netcdf3/schema.json)
+Schema: [schema.json](../../spec/zarrify/netcdf3/schema.json)
 
-Changes: [changes/netcdf3/](changes/netcdf3/), one file per change.
+Changes: [changes/netcdf3/](../../spec/zarrify/changes/netcdf3/), one file per change.
 
 Added 2026-11-20.
 
@@ -27,7 +27,7 @@ Like HDF5's and HDF4's, a netCDF3 file's variables are not images: the hierarchy
 metadata.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -76,12 +76,12 @@ The root and every variable's array declare the convention
 |---|---|---|---|
 | `uuid` | string | required | `"b708fd91-025a-4c2e-91e2-543503ea163a"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/netcdf3/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-netcdf3-v<N>/spec/zarrify/netcdf3/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/netcdf3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-netcdf3-v<N>/spec/zarrify/netcdf3.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/netcdf3/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-netcdf3-v<N>/formats/netcdf3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a netCDF3 source zarrified by refkv, and the source's metadata"` |
 
 There are no other members. The convention's version is in the URLs, and changes as
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
 
 ## 2. The hierarchy
 
@@ -182,15 +182,15 @@ attributes, by name, its value as JSON:
 |---|---|
 | `NC_CHAR` | its bytes, the trailing NUL bytes removed, as a text value ([§10](#10-source-metadata-as-json)) |
 | an integer type | a JSON integer, exact |
-| `NC_FLOAT`, `NC_DOUBLE` | a **float value**: [hdf5.md §6](hdf5.md#6-attributes)'s encoding, the Zarr v3 fill value of the value in the float data type of its size |
+| `NC_FLOAT`, `NC_DOUBLE` | a **float value**: [hdf5.md §6](../hdf5/spec.md#6-attributes)'s encoding, the Zarr v3 fill value of the value in the float data type of its size |
 
 One value is the value; none or several are an array of them (`NC_CHAR` is one text value of any
-length). As in HDF5's convention ([hdf5.md §2.1](hdf5.md#21-declaration-and-attributes)), the
+length). As in HDF5's convention ([hdf5.md §2.1](../hdf5/spec.md#21-declaration-and-attributes)), the
 attributes are the node's own, beside `refkv_zarrified`, because they are the netCDF attributes
 xarray reads.
 
 **`_FillValue`.** A variable's `_FillValue` is in the form xarray's Zarr backend decodes for the
-array's data type, as in [hdf5.md §6](hdf5.md#6-attributes): on a variable of a float type, one
+array's data type, as in [hdf5.md §6](../hdf5/spec.md#6-attributes): on a variable of a float type, one
 number is the base64 of the 8 little-endian bytes of its value as a binary64; on a variable of an
 integer type, one integer is the integer, and so is one float whose value is an integer. Any other
 `_FillValue` is not presented (reason `fill_value`): one of several values, a float that is not an
@@ -237,7 +237,7 @@ header's offset of its data; `vsize`, the header's `vsize`; and `attributes` and
 This section is informative.
 
 - **Strings.** An `NC_CHAR` variable is presented as characters, not as strings of its last axis,
-  as HDF4's text datasets are ([hdf4.md §3.3](hdf4.md#33-text)): netCDF3 has no string type, and
+  as HDF4's text datasets are ([hdf4.md §3.3](../hdf4/spec.md#33-text)): netCDF3 has no string type, and
   which axis holds a string's characters is a convention of readers (xarray's `_Encoding` and
   `char_dim_name`), not of the file.
 - **Masked characters.** xarray's netCDF backend masks an `NC_CHAR` variable's values equal to its
@@ -245,7 +245,7 @@ This section is informative.
   variable reads unmasked ([§5](#5-attributes)).
 - **The record count's growth.** The arrays hold the records the file has when it is zarrified.
 - **Many small record chunks.** A record variable of rank 1, such as a time coordinate, is one
-  chunk per value. A virtual shard ([zarrify §2.1](../zarrify.md#21-virtual-shards)) would hold
+  chunk per value. A virtual shard ([zarrify §2.1](../../spec/zarrify.md#21-virtual-shards)) would hold
   them in fewer keys; this version keeps a chunk one range of the file, as VirtualiZarr's manifests
   need.
 - **The header's reserved space** (netCDF-C's `h_minfree` and `v_align`), which is in the file's
@@ -253,13 +253,13 @@ This section is informative.
 
 # Part 2. The profile
 
-The netCDF3 profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-netcdf3-profile) of this
+The netCDF3 profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-netcdf3-profile) of this
 document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. netCDF3 profile
 
-**Signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+**Signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/netcdf3/profile.json](../../formats/netcdf3/profile.json)): bytes 0–3 of `H` are `C`, `D`, `F` and the version
 byte 1, 2 or 5.
 
@@ -360,7 +360,7 @@ metadata records it ([§6.1](#61-the-root)).
 <a id="type-netcdf3chunk"></a>**`Netcdf3Chunk`**, a chunk of a variable's array: one range of source
 0, as [§3.2](#32-chunks) cuts it, but for an edge chunk of a fixed-size variable's contiguous cut,
 which is the range and its zero padding, a range of the zero data source
-([spec/zarrify.md §1.2](../zarrify.md#12-input)), or, where that reference would pass the payload
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), or, where that reference would pass the payload
 limit, the chunk's bytes, copied ([§11](#11-source-values-as-arrays)).
 
 ### 7.6 Summary
@@ -374,7 +374,7 @@ written) and `rounds`.
 This section is not part of the convention: nothing it specifies is written in an output. The
 parser returns, beside the IR, a **description** of the file: what it found of the source, for a
 projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). It holds none of an output's
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: which variables are nodes and why the others are not ([§2](#2-the-hierarchy)), the
 attributes presented and their forms ([§5](#5-attributes)), and the arrays' Zarr data types, fill
 values, codecs, dimension names and chunks ([§3](#3-variables)) are the projection's. It is a JSON
@@ -390,7 +390,7 @@ object with these members:
 | `dimensions` | each dimension, in the header's order: `name`, a text value ([§10](#10-source-metadata-as-json)), and `length`, 0 for the unlimited one |
 | `attributes` | the global attributes, in the header's order, each as below |
 | `variables` | each variable, in the header's order, each as below |
-| `elements` | the ids of IR elements ([design/source-models/netcdf3.md](../../design/source-models/netcdf3.md)) by name: `header`, which keys the variables' stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)) |
+| `elements` | the ids of IR elements ([design/source-models/netcdf3.md](../../design/source-models/netcdf3.md)) by name: `header`, which keys the variables' stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)) |
 
 An attribute has these members:
 
@@ -430,7 +430,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, every variable's array ([§1](#1-declaration)). A node that declares it has, in its
@@ -471,11 +471,11 @@ header holds for that node, translated by [§10](#10-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§12](#12-the-sources-bytes)) |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§12](#12-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -566,7 +566,7 @@ name:
 - **Names.** A field's member is named as the format specification names the field, and members
   appear in the order the section lists them. A field the source does not have is absent (not
   `null`). The order of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -588,7 +588,7 @@ name:
   convention gives, is kept and the others are left out (their values are not read).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -620,9 +620,9 @@ and the grid has `ceil(n / c)` chunks along `a`. The chunk at `(i_0, …, i_{a�
 `m × s_a` bytes, `m = min(c, n − q × c)`, that start
 `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
 when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
-reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+reference fits in a payload ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and otherwise the
 chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
-data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is copied
+data source instead, as [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input) allows: the chunk is copied
 all the same when the reference, with the literal, would not fit.) An array of rank 0 is one chunk;
 an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
 
@@ -634,7 +634,7 @@ copies them where it must.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format
-specification. A netCDF3 source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the
+specification. A netCDF3 source is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the
 entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its
 size, and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry
 when `Z` is 0.
@@ -648,11 +648,11 @@ when `Z` is 0.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the

@@ -2,7 +2,7 @@
 
 `just archives-nd2` writes a `.vzip` here for each public ND2 file of
 [corpus_nd2.txt](../../../../conformance/zarrify/corpus_nd2.txt), by the ND2
-profile ([spec/zarrify/nd2.md](../../../../spec/zarrify/nd2.md#part-2-the-profile))
+profile ([formats/nd2/spec.md](../../../../formats/nd2/spec.md#part-2-the-profile))
 (`python -m refkv.zarrify <url> <out>`), reading the file in place over
 HTTP. The archives are generated, so they are not version-controlled. The
 browser implementation (`js/src/zarrify/nd2/`) produces equivalent archives, and

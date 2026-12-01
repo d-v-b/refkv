@@ -1,10 +1,10 @@
-"""The OME-Zarr convention's source metadata (spec/zarrify/ome-zarr.md), for
+"""The OME-Zarr convention's source metadata (formats/ome-zarr/spec.md), for
 spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {
         "type": "object",
-        "description": "A node's (spec/zarrify/ome-zarr.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>)",
+        "description": "A node's (formats/ome-zarr/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>)",
         "properties": {
             "attributes": {"type": "object", "minProperties": 1,
                            "description": "The node's .zattrs, without the OME members the ome object gives back"},

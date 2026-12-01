@@ -1,5 +1,5 @@
 """Zarr v3 stores, listed and zipped, through the Rust IR (rust/refkv-core/src/formats/zarr3/mod.rs;
-spec/zarrify/zarr3.md), against zarr-python, the independent reader: every array the archive
+formats/zarr3/spec.md), against zarr-python, the independent reader: every array the archive
 presents reads, through refkv.zarr and zarr-python, as zarr-python reads it from the store
 itself, with the same metadata and attributes but the convention's declaration. The store is
 read from a copy without its empty objects, which the profile reads as absent chunks and

@@ -1,4 +1,4 @@
-//! The ENVI parser (src/formats/envi/mod.rs; spec/zarrify/envi.md): every input it accepts is a valid store
+//! The ENVI parser (src/formats/envi/mod.rs; formats/envi/spec.md): every input it accepts is a valid store
 //! IR whose objects (the header file, held, and the data file, described in place) rebuild from
 //! their leaves, and whose output references the source's bytes; its array is laid out as the
 //! convention says (the values are checked against NumPy and GDAL by
@@ -132,8 +132,8 @@ fn accepted_inputs_are_valid_store_irs_whose_leaves_rebuild_their_files() {
     assert_eq!(paths.len(), 20);
 }
 
-/// The example of spec/zarrify/envi.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#6-example>: a BIL file of
+/// The example of formats/envi/spec.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#6-example>: a BIL file of
 /// big-endian int16, one chunk a line, transposed into `c`, `y`, `x`; the root keeps every field.
 #[test]
 fn the_documents_example() {
@@ -194,8 +194,8 @@ include!(concat!(env!("OUT_DIR"), "/rejects_envi.rs"));
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the IR's one
 /// description, with no index, whose one row is the `data` element of the data file, the bytes
 /// the description places the data at, in the chain of the compression and the header offset.
-/// The description holds none of the output's decisions (spec/zarrify/envi.md §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>): its
+/// The description holds none of the output's decisions (formats/envi/spec.md §8.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>): its
 /// `data_type` is the header's code, and it has no Zarr data type, codec, chunk or axis name.
 #[test]
 fn every_accepted_fixtures_description_names_their_stored_array() {

@@ -53,7 +53,7 @@ def repo(tmp_path, monkeypatch):
     """A repository of a few documents, as sections.ROOT."""
     files = {
         "spec/refkv.md": SPEC,
-        "spec/zarrify/tiff.md": FORMAT,
+        "formats/tiff/spec.md": FORMAT,
     }
     for name, text in files.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +90,7 @@ def test_headings():
         ("2", "2-the-layout-1"),  # a repeat; the fenced one is no heading
         ("4", "4-shared"),
     ]
-    parts = [(h.number, h.part) for h in sections.headings("spec/zarrify/tiff.md") if h.number]
+    parts = [(h.number, h.part) for h in sections.headings("formats/tiff/spec.md") if h.number]
     assert parts == [("3", 1), ("4", 1), ("3", 2), ("3.1", 2)]
 
 

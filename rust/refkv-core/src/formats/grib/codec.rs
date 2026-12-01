@@ -1,5 +1,5 @@
-//! The `refkv.grib` codec (spec/zarrify/grib.md §3.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): decodes one
+//! The `refkv.grib` codec (formats/grib/spec.md §3.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>): decodes one
 //! field of a GRIB edition 2 message (WMO-No. 306, FM 92 GRIB edition 2), the chunk's bytes, into
 //! the values of its grid as binary64, NaN where its bitmap or its complex packing's missing
 //! values leave a point out. The values are computed as eccodes computes them, bit for bit:
@@ -23,7 +23,7 @@ fn err<T>(m: impl std::fmt::Display) -> Res<T> {
     Err(Error::rejected(format!("refkv.grib: {m}")))
 }
 
-/// The most points a grid may have (spec/zarrify/grib.md's budget).
+/// The most points a grid may have (formats/grib/spec.md's budget).
 const MAX_POINTS: u64 = 1 << 31;
 
 /// The codec's configuration (the array's `codecs` entry): the field of the message to decode,

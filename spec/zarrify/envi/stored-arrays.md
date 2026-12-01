@@ -1,6 +1,6 @@
 # ENVI: stored arrays
 
-What the ENVI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the ENVI profile](../envi.md).
+What the ENVI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the ENVI profile](../../../formats/envi/spec.md).
 
 An ENVI raster is one stored array, the one
 its header declares, in the store IR the profile's run builds of the header file and the data file
@@ -11,11 +11,11 @@ index. The facts give the key: `array.declared_by` is the id of that object.
   `interleave` fields where the header has them: each the element `lines/<i>` of the line where
   the field starts, which holds its name, its value and its line end.
 - **`shape`** is the data's, outermost first, as the interleave orders `bands`, `lines` and
-  `samples` ([envi.md §4.1](../envi.md#41-the-array)). `axes` gives each storage
+  `samples` ([envi.md §4.1](../../../formats/envi/spec.md#41-the-array)). `axes` gives each storage
   axis's place in the list `samples`, `lines`, `bands`: `[2, 1, 0]` for `bsq`, `[1, 2, 0]` for
   `bil`, `[1, 0, 2]` for `bip`.
 - **`item_bits`** is eight times the bytes of one element of the `data type` field's type
-  ([envi.md §3](../envi.md#3-data-types)); a complex element is its two parts.
+  ([envi.md §3](../../../formats/envi/spec.md#3-data-types)); a complex element is its two parts.
 - **The grid** is one unit of the whole array: each axis `Each` of its size, under `short`. Its row
   is the `data` element of the data file, another object of the store: for a raw file, the
   array's bytes after the header offset's; for a gzip file, the whole file.

@@ -1,5 +1,5 @@
-// NDPI in the browser zarrifier, through the Rust core (spec/zarrify/ndpi.md §7
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): the
+// NDPI in the browser zarrifier, through the Rust core (formats/ndpi/spec.md §7
+// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): the
 // data sources that hold the strips' headers, JPEG XR levels, and rejections. The JPEG header parser is
 // tested in Rust (rust/refkv-core/src/formats/ndpi/mod.rs); whole files are checked against tifffile
 // by ndpi/verify.py.
@@ -51,7 +51,7 @@ test("the values of an IFD that is not a level are not checked", async () => {
 });
 
 test("an NDPI's focal planes are a z axis, what is left out listed with its reason", async () => {
-  // spec/zarrify/ndpi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>
+  // formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>
   const out = await zarrifyFixture("ndpi_focal_planes.ndpi");
   assert.deepEqual((out.summary as { axes: string[] }).axes, ["c", "z", "y", "x"]);
   assert.deepEqual((out.summary as { levels: number[][] }).levels, [[3, 3, 1040, 1152], [3, 3, 192, 256]]);
@@ -70,7 +70,7 @@ function json(out: Awaited<ReturnType<typeof zarrifyFixture>>, key: string) {
 }
 
 test("a JPEG XR NDPI's levels have their streams' pixels, each tile a chunk as it is", async () => {
-  // spec/zarrify/ndpi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>:
+  // formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>:
   // 16-bit grayscale, whatever the tags say; a tile of byte count 0 has no chunk
   const out = await zarrifyFixture("ndpi_jpegxr_gray16.ndpi");
   assert.equal(out.format, "ndpi");

@@ -48,12 +48,12 @@ pub struct Chunking {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays>):
     /// `MAX_PAYLOAD`.
     pub copy_threshold: usize,
-    /// The frames of an MP3 chunk (spec/zarrify/mp3.md §4.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>) and the most
+    /// The frames of an MP3 chunk (formats/mp3/spec.md §4.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>) and the most
     /// of an MP4 or H5J chunk (`project::mp4::plan`): `mp3::DEFAULT_CHUNK_FRAMES`, at least 1.
     pub chunk_frames: usize,
-    /// The frames of a FLAC shard (spec/zarrify/flac.md §4.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#41-the-array>):
+    /// The frames of a FLAC shard (formats/flac/spec.md §4.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>):
     /// `flac::DEFAULT_SHARD_FRAMES`, at least 1.
     pub shard_frames: usize,
 }
@@ -495,8 +495,8 @@ pub fn item_size(data_type: &str) -> u64 {
 /// codecs; else `imagecodecs_delta` along the stored axis `x`
 /// for Predictor 2, then `bytes`, with the byte order for samples of more than 8 bits, or
 /// `imagecodecs_floatpred` along `x` in place of both for Predictor 3, then
-/// `refkv.tiff_lzw` for LZW (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>),
+/// `refkv.tiff_lzw` for LZW (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>),
 /// `numcodecs.zlib` for Deflate, `zstd` for Zstandard, `imagecodecs_lzma` for LZMA or
 /// `imagecodecs_packbits` for PackBits). Packed samples, of 1 or 12 bits, have `imagecodecs_packints`
 /// in the place of `bytes`, `runlen` samples a row, and CCITT Group 4 its imagecodecs codec. EER's
@@ -891,8 +891,8 @@ pub fn grid_chunks(offset: u64, shape: &[u64], item: u64, limit: u64, max_payloa
     Some((cs, chunks))
 }
 
-// ---- JSON sizes, as ECMAScript's JSON.stringify writes values (spec/zarrify/nd2.md §5.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>)
+// ---- JSON sizes, as ECMAScript's JSON.stringify writes values (formats/nd2/spec.md §5.1
+// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)
 
 /// The length of ECMAScript's Number::toString of a finite binary64.
 pub fn js_number_size(x: f64) -> usize {

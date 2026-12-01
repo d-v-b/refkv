@@ -1,7 +1,7 @@
 # SAFE: implementation plan
 
-The plan for implementing [the SAFE convention](../../spec/zarrify/safe.md) and
-[profile](../../spec/zarrify/safe.md#part-2-the-profile). The design is settled in those two
+The plan for implementing [the SAFE convention](../../formats/safe/spec.md) and
+[profile](../../formats/safe/spec.md#part-2-the-profile). The design is settled in those two
 documents; this one says how to build, test and verify it, what the
 research behind the design found, and what is still open.
 

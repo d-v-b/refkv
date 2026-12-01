@@ -1,7 +1,7 @@
 {
   "source_model": "zarr2",
   "version": 1,
-  "about": "The source model of a Zarr v2 store (spec/zarrify/zarr2.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#7-zarr-v2-profile>): the data types and compressors the Zarr v2 convention reads, and the roles a node's .zarray, its compressor and fill value, a .zgroup and a .zattrs play, each with the constraints a store must meet to have the convention's layout. The parser reads the listing and the documents (JSON by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>) and checks this schema for each node, in path order; the projection reads a valid IR and checks nothing.",
+  "about": "The source model of a Zarr v2 store (formats/zarr2/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>): the data types and compressors the Zarr v2 convention reads, and the roles a node's .zarray, its compressor and fill value, a .zgroup and a .zattrs play, each with the constraints a store must meet to have the convention's layout. The parser reads the listing and the documents (JSON by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>) and checks this schema for each node, in path order; the projection reads a valid IR and checks nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_dims": 32,
@@ -11,9 +11,9 @@
     "about": {
       "int_ranges": "the values of each integer data type, for its fill value",
       "float_max": "the largest finite value of each float data type but float64, by size b, compared as binary64",
-      "compressors": "spec/zarrify/zarr2.md §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#31-compressors>: each id's levels (lo, hi) and the level numcodecs uses when the member is absent, and the members its codec carries",
-      "zarray_read": "the members of .zarray that §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays> reads; the others are kept in the source metadata M (§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>)",
-      "filters": "spec/zarrify/zarr2.md §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#33-filters>: the members each filter's codec takes"
+      "compressors": "formats/zarr2/spec.md §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>: each id's levels (lo, hi) and the level numcodecs uses when the member is absent, and the members its codec carries",
+      "zarray_read": "the members of .zarray that §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays> reads; the others are kept in the source metadata M (§4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>)",
+      "filters": "formats/zarr2/spec.md §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#33-filters>: the members each filter's codec takes"
     },
     "int_ranges": {
       "int8": [
@@ -176,7 +176,7 @@
   },
   "roles": {
     "zarray": {
-      "about": "an array's .zarray (spec/zarrify/zarr2.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>)",
+      "about": "an array's .zarray (formats/zarr2/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>)",
       "given": {
         "path": "the array's path (/ for the root)",
         "object": "the document is a JSON object",
@@ -223,7 +223,7 @@
       ]
     },
     "filters": {
-      "about": "an array's filters (spec/zarrify/zarr2.md §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#33-filters>): list, the member is null, absent or an array of objects with a string id",
+      "about": "an array's filters (formats/zarr2/spec.md §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#33-filters>): list, the member is null, absent or an array of objects with a string id",
       "given": {
         "path": "",
         "list": ""
@@ -236,7 +236,7 @@
       ]
     },
     "filter": {
-      "about": "one filter (spec/zarrify/zarr2.md §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#33-filters>), given what it is applied to",
+      "about": "one filter (formats/zarr2/spec.md §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#33-filters>), given what it is applied to",
       "given": {
         "path": "",
         "id": "",
@@ -282,7 +282,7 @@
       ]
     },
     "fill": {
-      "about": "an array's fill_value (spec/zarrify/zarr2.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>), given its data type; ok: the parser's verdict for the families the table of limits does not cover",
+      "about": "an array's fill_value (formats/zarr2/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>), given its data type; ok: the parser's verdict for the families the table of limits does not cover",
       "given": {
         "path": "",
         "fill": "the member (absent when null)",
@@ -299,7 +299,7 @@
       ]
     },
     "compressor": {
-      "about": "an array's compressor (spec/zarrify/zarr2.md §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#31-compressors>); has_<member>: the member is written, null included",
+      "about": "an array's compressor (formats/zarr2/spec.md §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>); has_<member>: the member is written, null included",
       "given": {
         "path": "",
         "compressor": "the member (absent when null)",
@@ -371,7 +371,7 @@
       ]
     },
     "zgroup": {
-      "about": "an explicit group's .zgroup (spec/zarrify/zarr2.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>)",
+      "about": "an explicit group's .zgroup (formats/zarr2/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>)",
       "given": {
         "key": "",
         "object": "",
@@ -385,7 +385,7 @@
       ]
     },
     "zattrs": {
-      "about": "a node's .zattrs (spec/zarrify/zarr2.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>)",
+      "about": "a node's .zattrs (formats/zarr2/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>)",
       "given": {
         "key": "",
         "object": ""

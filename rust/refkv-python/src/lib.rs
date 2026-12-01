@@ -952,8 +952,8 @@ fn plan_spans(ranges: Vec<(u64, u64)>, threshold: u64, cap: f64, concurrency: us
     refkv_core::run::plan::plan_spans(&ranges, threshold, cap, concurrency)
 }
 
-/// The `refkv.fits_tiles` codec (spec/zarrify/fits.md §3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>): a
+/// The `refkv.fits_tiles` codec (formats/fits/spec.md §3.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>): a
 /// chunk's pixels, as little-endian bytes of the array's data type in C order over
 /// `chunk_shape`, from the chunk's bytes and the codec's configuration (JSON).
 #[pyfunction]
@@ -964,8 +964,8 @@ fn fits_tiles_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_sha
     Ok(PyBytes::new(py, &out))
 }
 
-/// The `refkv.h5_bitshuffle` codec (spec/zarrify/hdf5.md §3.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#34-the-codec-refkvh5_bitshuffle>): a chunk's bytes
+/// The `refkv.h5_bitshuffle` codec (formats/hdf5/spec.md §3.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#34-the-codec-refkvh5_bitshuffle>): a chunk's bytes
 /// from HDF5's bitshuffle filter, its elements of `elementsize` bytes, in blocks of `block_size`
 /// elements, LZ4-compressed when `lz4`.
 #[pyfunction]
@@ -974,8 +974,8 @@ fn h5_bitshuffle_decode<'py>(py: Python<'py>, chunk: &[u8], elementsize: usize, 
     Ok(PyBytes::new(py, &out))
 }
 
-/// The `refkv.grib` codec (spec/zarrify/grib.md §3.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): the values
+/// The `refkv.grib` codec (formats/grib/spec.md §3.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>): the values
 /// of a field of the GRIB message `chunk`, as little-endian float64 in C order over
 /// `chunk_shape`, NaN where missing, from the codec's configuration (JSON).
 #[pyfunction]

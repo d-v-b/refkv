@@ -4,9 +4,9 @@ Each fixtures/npy/*.npy file and *.npz archive is served over local HTTP and zar
 js/conformance/zarrify.ts (the browser code, run under Node). Every presented array is read
 through the reference reader and zarr-python and must equal `np.load`'s, in its shape, data
 type and values (fixed-length bytes and voids as `uint8` with a trailing axis,
-spec/zarrify/npy.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>),
+formats/npy/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>),
 and an archive's arrays must be its presented members, by name (§4.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#42-an-npz-archive>). The archive
+<https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#42-an-npz-archive>). The archive
 must reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). `*_reject_*`
 files must be rejected.

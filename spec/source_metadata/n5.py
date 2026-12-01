@@ -1,10 +1,10 @@
-"""The N5 convention's source metadata (spec/zarrify/n5.md), for
+"""The N5 convention's source metadata (formats/n5/spec.md), for
 spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {
         "type": "object",
-        "description": "A node's (spec/zarrify/n5.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>)",
+        "description": "A node's (formats/n5/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#5-source-metadata>)",
         "properties": {
             "attributes": {"type": "object", "minProperties": 1,
                            "description": "The node's attributes.json without the layout members"},

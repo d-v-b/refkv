@@ -1,5 +1,5 @@
-"""Writes NDPI files to fixtures/ndpi/ for spec/zarrify/ndpi.md §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>, cut from
+"""Writes NDPI files to fixtures/ndpi/ for formats/ndpi/spec.md §7
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>, cut from
 the restart intervals of level 2 of OpenSlide's CMU-1.ndpi (CC0 1.0), which
 is downloaded once into a cache.
 
@@ -12,7 +12,7 @@ is downloaded once into a cache.
   level's size (as some older scanners write, d-v-b/refkv#100): one row short, wider, and,
   for the last, short by a whole MCU row, which is not a level.
 - `edge_reject_ndpi_*.ndpi`: inputs §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile> rejects.
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile> rejects.
 
 Pixels are checked against tifffile by verify.py.
 
@@ -114,8 +114,8 @@ class Ndpi:
     """An NDPI file: little-endian, an 8-byte first-IFD offset, and IFDs
     followed by an 8-byte next offset and a high word per entry. An ASCII
     value is out of line whatever its size, as Hamamatsu writes it
-    (spec/zarrify/ndpi.md §7
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>)."""
+    (formats/ndpi/spec.md §7
+    <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)."""
 
     def __init__(self) -> None:
         self.buf = bytearray(b"II*\x00" + b"\x00" * 8)

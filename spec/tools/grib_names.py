@@ -1,5 +1,5 @@
-r"""The GRIB parameters' short names, names and units (spec/zarrify/grib.md §3.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#32-names>): writes
+r"""The GRIB parameters' short names, names and units (formats/grib/spec.md §3.2
+<https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#32-names>): writes
 spec/zarrify/grib/parameters.tsv from ecCodes, and rust/refkv-core/src/formats/grib/names_table.rs from it.
 
     uv run --no-project -p 3.13 --with eccodes==2.50.0 --with eccodeslib==2.50.0.33 \

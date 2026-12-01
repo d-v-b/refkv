@@ -1,6 +1,6 @@
-//! The description of a TIFF, a QPTIFF or an NDPI (spec/zarrify/tiff.md §7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>,
-//! spec/zarrify/ndpi.md §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#71-the-description>):
+//! The description of a TIFF, a QPTIFF or an NDPI (formats/tiff/spec.md §7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>,
+//! formats/ndpi/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>):
 //! what the parser found of the file's known structures, in TIFF's own terms, beside the IR. It
 //! holds every IFD of the tree with the values of its tags the profile reads, the structures the
 //! first IFD's ImageDescription and the file's header hold (OME-XML, an ImageJ hyperstack, a
@@ -225,8 +225,8 @@ impl Tiff {
         Ok(out)
     }
 
-    /// The description of an NDPI (spec/zarrify/ndpi.md §7.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#71-the-description>): its
+    /// The description of an NDPI (formats/ndpi/spec.md §7.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>): its
     /// main chain's IFDs with the values of NDPI's table, and of each image with a Magnification
     /// above 0, its tiles with their high bytes, McuStarts with McuStartsHighBytes, its focal
     /// offset, its acquisition tags and its stream's header.

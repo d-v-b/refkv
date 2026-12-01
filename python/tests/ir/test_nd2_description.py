@@ -1,14 +1,14 @@
-"""The description of every ND2 fixture (spec/zarrify/nd2.md §7.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>), compared with the
+"""The description of every ND2 fixture (formats/nd2/spec.md §7.5
+<https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>), compared with the
 nd2 library, the reference reader:
 
 - `attributes` and `picture` are the members of `SLxImageAttributes` and `SLxPictureMetadata` as nd2
   decodes the chunks' lite variant (`_decode_chunk`, with the members' prefixes kept), each member the
-  description has at nd2's value or, where nd2 finds none, at the default spec/zarrify/nd2.md §3
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata> gives; a color modulo
+  description has at nd2's value or, where nd2 finds none, at the default formats/nd2/spec.md §3
+  <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata> gives; a color modulo
   2^32; `picture` null exactly where nd2 finds no `SLxPictureMetadata`;
-- `loops` are the flattening of spec/zarrify/nd2.md §3
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata>, done here over nd2's
+- `loops` are the flattening of formats/nd2/spec.md §3
+  <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata>, done here over nd2's
   decoding of `SLxExperiment`, and where nd2's own reading of the experiment (`ND2File.experiment`)
   reads the file, its loops' kinds, counts, nesting, periods, steps and stage positions are the
   description's;
@@ -39,7 +39,7 @@ from refkv.build import read
 
 FILES = sorted(p for p in paths.of("nd2").fixtures.glob("*.nd2") if "reject" not in p.name)
 SCHEMA = json.loads(paths.of("nd2").description.read_text())
-# the members spec/zarrify/nd2.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata>
+# the members formats/nd2/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata>
 # reads, with their defaults (None: absent)
 ATTRIBUTES = {"uiWidth": None, "uiHeight": None, "uiWidthBytes": None, "uiComp": None, "uiBpcInMemory": None,
               "uiBpcSignificant": None, "eCompression": 2, "uiTileWidth": 0, "uiTileHeight": 0}
@@ -80,8 +80,8 @@ def decoded(reader: ModernReader, chunk: bytes, member: str) -> dict[str, Any] |
 
 
 def members(value: Any) -> list[Any]:
-    """The members of an object or a list, in order (spec/zarrify/nd2.md §2.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#22-lite-variant>)."""
+    """The members of an object or a list, in order (formats/nd2/spec.md §2.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>)."""
     if isinstance(value, dict):
         return list(value.values())
     if isinstance(value, (list, bytes)):
@@ -98,8 +98,8 @@ def valid(flags: Any, n: int) -> list[bool]:
 
 
 def loop_of(node: dict[str, Any]) -> dict[str, Any] | None:
-    """A node's loop as spec/zarrify/nd2.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata> reads it: kind, count, and
+    """A node's loop as formats/nd2/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata> reads it: kind, count, and
     period, step and flip, or stage; None without
     `uLoopPars`."""
     pars = node.get("uLoopPars")
@@ -137,8 +137,8 @@ def _float(v: Any) -> float | None:
 
 
 def flattened(root: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """The flattening of an experiment tree, rules 1 to 3 of spec/zarrify/nd2.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata>."""
+    """The flattening of an experiment tree, rules 1 to 3 of formats/nd2/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata>."""
     loops: list[dict[str, Any]] = []
 
     def visit(node: dict[str, Any], depth: int) -> None:

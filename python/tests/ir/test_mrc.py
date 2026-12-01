@@ -1,4 +1,4 @@
-"""The MRC IR: the Rust parser and its schema, the image projection (spec/zarrify/mrc.md)
+"""The MRC IR: the Rust parser and its schema, the image projection (formats/mrc/spec.md)
 against mrcfile's reading of every synthetic file, the references to the file, the inputs the
 profile rejects, and the edge chunks it copies. MRC has no frozen Python reference: mrcfile
 is the independent reader."""
@@ -28,8 +28,8 @@ CANONICAL_NAN = 0x7FC00000
 
 
 def as_json(v):
-    """A header value as spec/zarrify/mrc.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#5-source-metadata> writes it,
+    """A header value as formats/mrc/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata> writes it,
     from mrcfile's numpy value: a negative zero, or a NaN other than the canonical one, as
     {"bits": hex}; opaque bytes as base64; text up to its first NUL."""
     if isinstance(v, np.ndarray) and v.ndim == 0:
@@ -65,8 +65,8 @@ UNREAD = {3, 101}
 
 
 def unread_mode(header, raw: bytes, order: str) -> np.ndarray:
-    """The data of a mode of UNREAD, in the array's shape (spec/zarrify/mrc.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>)."""
+    """The data of a mode of UNREAD, in the array's shape (formats/mrc/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>)."""
     nx, ny, nz = int(header.nx), int(header.ny), int(header.nz)
     data = raw[1024 + int(header.nsymbt):]
     shape = (ny, nx) if int(header.ispg) == 0 and nz == 1 else (nz, ny, nx)
@@ -81,8 +81,8 @@ def unread_mode(header, raw: bytes, order: str) -> np.ndarray:
 
 def load(path):
     """mrcfile's reading (its warnings, such as a zero grid size, are not failures). mrcfile
-    does not read IMOD's signed-byte flag (spec/zarrify/mrc.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>): a mode 0
+    does not read IMOD's signed-byte flag (formats/mrc/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>): a mode 0
     file with IMOD's stamp, bit 0 of its flags clear and no standard NVERSION is its bytes as uint8."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -103,8 +103,8 @@ def load(path):
 def position(header):
     """The position of a file's first value along x, y and z: mrcfile gives the origin as stored,
     and a file with IMOD's stamp, bit 2 of its flags clear and no standard version has IMOD's
-    sign (spec/zarrify/mrc.md §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#42-scales-units-and-position>)."""
+    sign (formats/mrc/spec.md §4.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#42-scales-units-and-position>)."""
     order = "<" if header.mode.dtype.byteorder in "<=" else ">"
     stamp, flags = struct.unpack(order + "ii", header.extra2.tobytes()[40:48])
     imod_sign = stamp == IMOD and not flags & 4 and not 20140 <= int(header.nversion) < 21000
@@ -120,8 +120,8 @@ def zarrified(path, tmp_path, chunking=None):
 @pytest.mark.parametrize("path", [p for p in MRCS if not p.name.startswith("mrc_reject")], ids=lambda p: p.name)
 def test_matches_mrcfile(path, tmp_path):
     """The array is mrcfile's data (for a mode mrcfile does not read, the file's bytes), in its
-    shape and type; every header field is mrcfile's reading of it (spec/zarrify/mrc.md §5.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#51-the-root>); the output
+    shape and type; every header field is mrcfile's reading of it (formats/mrc/spec.md §5.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#51-the-root>); the output
     references the file whole."""
     header, want = load(path)
     out, root = zarrified(path, tmp_path)
@@ -148,7 +148,7 @@ def test_matches_mrcfile(path, tmp_path):
 
 
 def dataset_is_the_file(out, root, header, want, kind, meta):
-    """The dataset layout (spec/zarrify/mrc-dataset.md): the root names it, its group
+    """The dataset layout (formats/mrc-dataset/spec.md): the root names it, its group
     declares the mrc-dataset convention with the root's source metadata, xarray opens it with
     the kind's dimensions and the file's values, and each spatial dimension with a voxel size
     has the coordinate o + i * s in angstroms, o the origin of a placed volume."""
@@ -288,8 +288,8 @@ CASES = {
     "mrc_extended_fei1": ({"extendedHeader": 768, "extendedType": "FEI1"}, None, None, None, None, None,
                           ("0/c/0/0/0", [(1792, 48)])),
     "mrc_extended_large": ({"extendedHeader": 5000, "extendedType": "SERI"}, None, None, None, None, None, None),
-    # chunks (spec/zarrify/mrc.md §4.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#41-the-array>): blocks of sections,
+    # chunks (formats/mrc/spec.md §4.1
+    # <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>): blocks of sections,
     # blocks of rows, and an edge chunk padded with a zero byte, of the zero data source
     "mrc_chunk_sections": ({"chunkShape": [10, 128, 256], "chunks": 2}, None, None, None, None, None,
                            ("0/c/1/0/0", [(1024 + 655360, 655360)])),
@@ -340,8 +340,8 @@ def test_zarrifies_the_synthetic_files(tmp_path):
 
 def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     """An edge chunk whose reference (its range and its zero padding) does not fit in a
-    payload is copied into the archive, padding included (spec/zarrify/mrc.md §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#82-chunks>). With the
+    payload is copied into the archive, padding included (formats/mrc/spec.md §8.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#82-chunks>). With the
     chunk limit no file reaches it in practice, so the core takes a payload limit of 8
     bytes here: the padded edge chunk is copied, by the run's last batch, and the array
     is still mrcfile's."""

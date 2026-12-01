@@ -1,6 +1,6 @@
 # ND2: stored arrays
 
-What the ND2 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the ND2 profile](../nd2.md).
+What the ND2 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the ND2 profile](../../../formats/nd2/spec.md).
 
 An ND2 file's frames are one stored array, and
 a frame is a unit of it, not an array of its own: the source names the frames as one sequence
@@ -10,7 +10,7 @@ number in the chunk map, as an HDF5 chunk is by its index, and a frame the map d
 unit the source does not hold. The array is keyed by the `ImageAttributesLV!` chunk's element
 (`chunks/ImageAttributesLV!`), with no index, in every file, whichever frames it holds. Each frame
 chunk the map names at or past the loops' count (a `frames/<f>` of the IR), which the image leaves
-out ([nd2.md §4.1](../nd2.md#41-frames)), is an array of one frame, keyed by the
+out ([nd2.md §4.1](../../../formats/nd2/spec.md#41-frames)), is an array of one frame, keyed by the
 `frames` element, a kind of element that may declare several arrays: its index is its position
 among those chunks, in the order of their numbers. The facts give the keys: `declared_by` is the id of the
 `ImageAttributesLV!` chunk's element, and `unplaced` has `declared_by`, the id of `frames`, and
@@ -22,7 +22,7 @@ among those chunks, in the order of their numbers. The facts give the keys: `dec
   planes say what each component is. The experiment, which says what a frame's number means,
   declares nothing of a sample: the profile reads it.
 - **`shape`** is the frames the loops count, N (the product of the loops' counts as
-  [nd2.md §3](../nd2.md#3-metadata) flattens the experiment, 1 with no loops), then
+  [nd2.md §3](../../../formats/nd2/spec.md#3-metadata) flattens the experiment, 1 with no loops), then
   `uiHeight`, `uiWidth` and, where `uiComp` is more than 1, `uiComp`, a pixel's components being
   stored together. The array of a frame past the count has no first axis. `axes` is absent: ND2
   names its dimensions by member, and lists them in no order.
@@ -60,7 +60,7 @@ among those chunks, in the order of their numbers. The facts give the keys: `dec
   whose periods have no validity list as no period, and the convention as every period), which
   moves no frame: N says only which frames the first array holds. And nd2 takes as a frame's
   number whatever Python's `int` reads after `ImageDataSeq|`, where the convention
-  ([nd2.md §4.1](../nd2.md#41-frames)) takes a decimal number without leading zeros:
+  ([nd2.md §4.1](../../../formats/nd2/spec.md#41-frames)) takes a decimal number without leading zeros:
   in a file that names both `ImageDataSeq|0!` and `ImageDataSeq|00!`, nd2 reads the second as
   frame 0, and the description, with the profile, the first. The description follows the
   convention there, and no file a writer is known to make has such a name.

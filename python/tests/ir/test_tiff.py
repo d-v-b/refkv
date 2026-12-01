@@ -63,7 +63,7 @@ def root_ome(path) -> dict:
                                        ("C4", "FFFFFF"))),
 ])
 def test_omero(name, omero):
-    """§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>: the
+    """§4.4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>: the
     samples, R, G, B when they decode to RGB; else the OME-XML Channels' names and colors
     (test_omero_windows_sample_the_coarsest_level checks the windows)."""
     ome = root_ome(paths.of("tiff").fixtures / name)
@@ -73,7 +73,7 @@ def test_omero(name, omero):
 
 @pytest.mark.parametrize("path", TIFFS, ids=lambda p: p.name)
 def test_omero_windows_sample_the_coarsest_level(path):
-    """§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>: each
+    """§4.4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>: each
     channel's window is the one numpy computes from the coarsest level read through zarr-python
     (ir_helpers.omero_and_expected_windows), and an image with a channel of a float type that
     has none has no omero."""
@@ -228,8 +228,8 @@ def inner_of(meta):
 
 
 def test_strips_and_lzw_are_the_images_pixels(tmp_path):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>,
-    §4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: LZW tiles and
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>,
+    §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: LZW tiles and
     strips are `refkv.tiff_lzw` chunks; a level in compressed strips has inner chunks of
     RowsPerStrip rows by the image's width, one strip each, and a short last strip is padded to
     the inner chunk with a literal tail of its LZW stream, while uncompressed strips join
@@ -305,7 +305,7 @@ STAY: dict[str, tuple[np.ndarray, dict[str, Any], list[int], list[int]]] = {
 
 @pytest.mark.parametrize("case", [*JOINED, *STAY])
 def test_uncompressed_strips_join_into_larger_chunks(case, tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a level's
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a level's
     uncompressed strips join into chunks of at most 2^20 bytes and 2^10 strips, as even as whole
     strips allow, one range when they meet; a level whose two strips do not fit keeps a chunk per
     strip (compressed strips: test_compressed_strips_are_the_inner_chunks_of_shards). Each level
@@ -328,7 +328,7 @@ def test_uncompressed_strips_join_into_larger_chunks(case, tmp_path):
 
 
 def test_strips_join_with_a_range_per_run_of_the_file(tmp_path):
-    """§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>: strips that
+    """§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>: strips that
     do not meet in the file are a chunk of several ranges, in the strips' order, those that meet
     merged."""
     path = paths.of("tiff").fixtures / "edge_strips_apart.tif"
@@ -344,7 +344,7 @@ def test_strips_join_with_a_range_per_run_of_the_file(tmp_path):
 
 
 def test_a_level_with_an_absent_strip_stays_one_strip_a_chunk(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a level with
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a level with
     a strip that does not hold exactly its rows stays one strip a chunk, and its absent strip is
     the fill value."""
     out, g, _ = zarrified(paths.of("tiff").fixtures / "edge_strips_absent.tif", tmp_path, "tiff")
@@ -354,7 +354,7 @@ def test_a_level_with_an_absent_strip_stays_one_strip_a_chunk(tmp_path):
 
 
 def test_joined_levels_share_one_zero_data_source(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: the padding of
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: the padding of
     each level's short last chunk is a prefix of the output's one zero data source."""
     path = tmp_path / "p.tif"
     with tifffile.TiffWriter(path, ome=True) as tif:
@@ -401,7 +401,7 @@ SHARDED: dict[str, tuple[np.ndarray, dict[str, Any], list[int], list[int], int]]
 
 @pytest.mark.parametrize("case", SHARDED)
 def test_compressed_strips_are_the_inner_chunks_of_shards(case, tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>,
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>,
     spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>: a
     level's LZW, Deflate and zstd strips are the inner chunks of shards, at most 2^10 strips and as
     even as whole strips allow, each shard one range where its strips meet and a literal index of
@@ -448,7 +448,7 @@ def test_compressed_strips_are_the_inner_chunks_of_shards(case, tmp_path):
 
 
 def test_one_compressed_strip_is_one_chunk(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a level of one
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a level of one
     strip has nothing to gather, and is not sharded."""
     path = tmp_path / "s.tif"
     kw: dict[str, Any] = {**ONE_ROW_ZLIB, "rowsperstrip": 40}
@@ -505,7 +505,7 @@ def test_a_shard_has_a_range_per_run_of_the_file(tmp_path):
 
 
 def test_an_absent_strip_is_an_empty_entry_of_the_shard(tmp_path):
-    """§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>,
+    """§4.4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>,
     spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>: a
     strip of no bytes is an inner chunk the shard does not hold, and reads as the fill value; a
     shard that holds no strip has no entry."""
@@ -531,7 +531,7 @@ def test_an_absent_strip_is_an_empty_entry_of_the_shard(tmp_path):
     ((slice(8, 12),), 1, range(8, 12)),  # the strips of a crop meet: one read
 ])
 def test_a_read_through_a_shard_reads_its_strips_alone(region, requests, strips, tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a reader of a
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a reader of a
     few rows reads the shard's literal index, which takes no request, and those strips' bytes."""
     data = ramp("uint8", (40, 16))
     path = tmp_path / "s.tif"
@@ -594,7 +594,7 @@ RECTILINEAR = {
 
 
 def test_a_short_last_strip_that_cannot_be_padded_has_a_rectilinear_grid(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a level whose
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a level whose
     last strip is short and not uncompressed or LZW has the `rectilinear` grid, a run of full strips
     and the short one, a chunk a strip, unsharded. Every level reads as tifffile reads it (the
     windows: test_omero_windows_sample_the_coarsest_level)."""
@@ -625,7 +625,7 @@ def test_a_short_last_strip_that_cannot_be_padded_has_a_rectilinear_grid(tmp_pat
 
 
 def test_the_short_last_strips_of_common_writers_read_back(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: what tifffile's
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: what tifffile's
     and Pillow's defaults write with zlib and zstd, which leave a short last strip at these heights."""
     data = ramp("uint8", (1000, 1000))
     for name, compression in (("zlib", "zlib"), ("zstd", "zstd")):
@@ -644,7 +644,7 @@ def test_the_short_last_strips_of_common_writers_read_back(tmp_path):
 
 
 def test_a_read_of_part_of_a_rectilinear_level_decodes_its_short_chunk(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: the short chunk
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: the short chunk
     decodes to its own rows, alone and across its neighbor."""
     path = paths.of("tiff").fixtures / "strips_uint16_deflate_short.tif"
     _, g, _ = zarrified(path, tmp_path, "tiff")
@@ -678,7 +678,7 @@ PREDICTOR = {
 
 
 def test_predictor_2_is_summed_back_by_imagecodecs_delta(tmp_path):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>:
     Predictor 2 of an integer type, with LZW, Deflate or zstd, puts `imagecodecs_delta` along the
     stored axis `x` before `bytes`; uint8, uint16 and int16, either byte order, interleaved samples,
     tiles and strips (a short last one padded) alike. Every level reads as tifffile reads it
@@ -723,7 +723,7 @@ PREDICTOR_3 = {
 
 
 def test_predictor_3_is_undone_by_imagecodecs_floatpred(tmp_path):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>:
     Predictor 3 of a float type, with LZW, Deflate or zstd, has `imagecodecs_floatpred` along the
     stored axis `x` in the place of `bytes`; float32 and float64, either byte order, interleaved
     and planar samples, tiles and strips (a short last one padded) alike. Every level reads as
@@ -746,14 +746,14 @@ def test_predictor_3_is_undone_by_imagecodecs_floatpred(tmp_path):
 
 
 def test_predictor_3_of_an_integer_type_is_rejected():
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>:
     the floating-point predictor is for float types, which is all libtiff writes it with."""
     with pytest.raises(Rejected, match="predictor 3 with SampleFormat 1"):
         built_in(str(paths.of("tiff").fixtures / "edge_reject_predictor3_integer.tif"), "u")
 
 
 def test_predictor_3_without_compression_is_rejected():
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>:
     libtiff applies a predictor only inside a compression's coder, so that readers disagree on what
     uncompressed bytes hold."""
     with pytest.raises(Rejected, match="predictor 3 with compression 1"):
@@ -761,7 +761,7 @@ def test_predictor_3_without_compression_is_rejected():
 
 
 def test_a_predictor_tiff_does_not_define_is_rejected():
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>."""
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>."""
     with pytest.raises(Rejected, match="unsupported predictor 4"):
         built_in(str(paths.of("tiff").fixtures / "edge_reject_predictor_unknown.tif"), "u")
 
@@ -798,7 +798,7 @@ MORE_CODECS = {
 
 
 def test_lerc_webp_jpeg_xl_and_lzma_read_as_tifffile_reads_them(tmp_path):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>: these
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>: these
     compressions are chunks of imagecodecs' codecs, a tile or strip each. Every level reads as
     tifffile reads it, and an RGBA tile whose alpha is opaque keeps it."""
     for name, codecs in MORE_CODECS.items():
@@ -826,7 +826,7 @@ def test_lerc_webp_jpeg_xl_and_lzma_read_as_tifffile_reads_them(tmp_path):
     ("edge_reject_compression_unknown.tif", "unsupported compression 34661"),
 ])
 def test_what_the_new_decoders_do_not_hold_is_rejected(name, message):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>."""
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>."""
     with pytest.raises(Rejected, match=message):
         built_in(str(paths.of("tiff").fixtures / name), "u")
 
@@ -861,7 +861,7 @@ PACKED = {
 
 
 def test_packed_samples_packbits_and_ccitt_read_as_tifffile_reads_them(tmp_path):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>: 1-
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>: 1-
     and 12-bit samples are `imagecodecs_packints` in the place of `bytes`, of `uint8` and `uint16`,
     `runlen` the samples of a row; a file without tag 258 is 1-bit, as TIFF 6.0 says; PackBits and CCITT
     Group 4 are their imagecodecs codecs. Each reads as tifffile reads it, 1 bit as 0 and 1."""
@@ -882,7 +882,7 @@ def test_packed_samples_packbits_and_ccitt_read_as_tifffile_reads_them(tmp_path)
 
 
 def test_the_window_of_packed_samples_is_their_own_range():
-    """§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>: a `uint8` of 1 bit
+    """§4.4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>: a `uint8` of 1 bit
     or a `uint16` of 12 would show dark in its type's range."""
     for name, top in (("bilevel.tif", 1), ("uint12_strips.tif", 4095)):
         channel = sequence(at(root_ome(paths.of("tiff").fixtures / name), "omero", "channels"))[0]
@@ -892,8 +892,8 @@ def test_the_window_of_packed_samples_is_their_own_range():
 @pytest.mark.parametrize(("name", "bits"), [("eer_v0_frame.tif", (8, 2, 2)), ("eer_v1_frames.tif", (7, 2, 2)),
                                             ("eer_v2_frames.tif", (8, 3, 1))])
 def test_eer_frames_are_the_t_axis(name, bits, tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>, §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>: an EER file's
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>, §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>: an EER file's
     IFDs are frames along `t`, `imagecodecs_eer` the codec, its bits the compression's or, of 65002, the
     tags'. tifffile reads EER only from an acquisition's metadata, so each frame is checked against
     imagecodecs' decoding of that strip."""
@@ -929,15 +929,15 @@ def test_eer_frames_are_the_t_axis(name, bits, tmp_path):
     ("edge_reject_bilevel_pages.tif", "is another page of IFD 0's size and format"),
 ])
 def test_what_packed_samples_and_their_codecs_do_not_hold_is_rejected(name, message):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>; the
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>; the
     stack of bilevel pages, without tag 258, §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>."""
     with pytest.raises(Rejected, match=message):
         built_in(str(paths.of("tiff").fixtures / name), "u")
 
 
 def test_predictor_2_of_a_float_type_is_rejected():
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>:
     a float's differences are taken on its bits, which imagecodecs_delta does not sum back."""
     with pytest.raises(Rejected, match="predictor 2 with SampleFormat 3"):
         built_in(str(paths.of("tiff").fixtures / "unsupported_predictor_2_float.tif"), "u")
@@ -946,7 +946,7 @@ def test_predictor_2_of_a_float_type_is_rejected():
 @pytest.mark.parametrize(("name", "compression"), [("edge_reject_predictor_uncompressed.tif", 1),
                                                     ("edge_reject_predictor_jpeg.tif", 7)])
 def test_predictor_2_without_lzw_deflate_or_zstd_is_rejected(name, compression):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>:
     readers disagree on whether uncompressed bytes hold differences, and a JPEG stream does not
     use them."""
     with pytest.raises(Rejected, match=f"predictor 2 with compression {compression}"):
@@ -1019,7 +1019,7 @@ IN_STRIPS: dict[str, dict[int, int | str]] = {
 
 
 def test_an_ifd_with_a_tile_size_is_tiled_and_read_by_its_tile_tables(tmp_path):
-    """§2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>: an IFD
+    """§2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>: an IFD
     with TileWidth and TileLength is tiled, and its tiles are those of TileOffsets and
     TileByteCounts, or of StripOffsets and StripByteCounts where it has neither, as libtiff and
     tifffile read it and as its description takes it (test_tiff_stored.py); an IFD without both
@@ -1076,7 +1076,7 @@ def test_a_tiled_image_without_tables_is_rejected(tmp_path):
     ({279: "counts"}, 273),
 ])
 def test_a_tiled_image_with_half_of_its_tile_tables_is_rejected(tables, missing, tmp_path):
-    """§2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>: a tiled
+    """§2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>: a tiled
     IFD with TileOffsets or TileByteCounts and not the other has no tile tables, whatever strip
     tables it has. (libtiff and tifffile pair the one with the strips' other table, and its
     description takes the strips' two: the profile presents neither reading.)"""
@@ -1087,7 +1087,7 @@ def test_a_tiled_image_with_half_of_its_tile_tables_is_rejected(tables, missing,
 
 @pytest.mark.parametrize("size", [{}, {322: 16}, {323: 16}])
 def test_tile_tables_without_a_tile_size_are_not_an_images_strips(size, tmp_path):
-    """§2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>: an IFD
+    """§2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>: an IFD
     without both tags of a tile's size is in strips, and its strips are those of StripOffsets and
     StripByteCounts alone, as its description takes them. (libtiff and tifffile read the strips of
     such an IFD from TileOffsets and TileByteCounts where it has them.)"""
@@ -1097,7 +1097,7 @@ def test_tile_tables_without_a_tile_size_are_not_an_images_strips(size, tmp_path
 
 
 def test_an_lzw_last_strip_that_does_not_reach_its_size_is_rejected(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a short
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a short
     last LZW strip whose stream ends before the strip's size cannot be continued by a tail."""
     path = strips_tiff(tmp_path / "l.tif", ramp("uint8", (40, 16)), compression="lzw")
     with tifffile.TiffFile(path) as tf:
@@ -1112,7 +1112,7 @@ def test_an_lzw_last_strip_that_does_not_reach_its_size_is_rejected(tmp_path):
 
 
 def test_planes_in_strips_of_other_rows_are_rejected(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>:
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>:
     a level's planes have the same rows per strip."""
     path = tmp_path / "p.ome.tif"
     tifffile.imwrite(path, np.stack([ramp("uint8", (40, 16))] * 2), rowsperstrip=16, ome=True, metadata={"axes": "ZYX"})
@@ -1122,7 +1122,7 @@ def test_planes_in_strips_of_other_rows_are_rejected(tmp_path):
 
 
 def test_an_uncompressed_last_strip_written_whole_is_not_padded(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: an
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: an
     uncompressed short last strip is padded with the zeros its byte count lacks of the chunk's
     size, so one written with all the chunk's rows has none, and the image reads as tifffile
     reads it."""
@@ -1144,7 +1144,7 @@ def test_an_uncompressed_last_strip_written_whole_is_not_padded(tmp_path):
 
 
 def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a short
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a short
     last strip that lacks more than 2^22 bytes of its chunk is not padded."""
     path = tmp_path / "big.tif"
     tifffile.imwrite(path, np.zeros((1101, 4096), np.uint8), rowsperstrip=1100, compression="lzw", metadata=None)
@@ -1153,7 +1153,7 @@ def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
 
 
 def test_an_uncompressed_strip_that_lacks_more_than_2_22_bytes_is_rejected(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: the limit
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: the limit
     is on the zeros a strip is padded with, `R × B − n`: a short last strip within it by its
     rows, but whose byte count is short of them, is not padded."""
     path = tmp_path / "shrunk.tif"
@@ -1170,7 +1170,7 @@ def test_an_uncompressed_strip_that_lacks_more_than_2_22_bytes_is_rejected(tmp_p
 
 
 def test_a_stack_of_pages_in_strips_without_ome_xml_is_rejected(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>: a
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>: a
     plain TIFF of several pages of one size in strips (ImageJ's or tifffile's stack) has no
     mapping of its pages to planes, and is rejected rather than shown as its first page."""
     path = tmp_path / "stack.tif"
@@ -1181,7 +1181,7 @@ def test_a_stack_of_pages_in_strips_without_ome_xml_is_rejected(tmp_path):
 
 
 def test_later_pages_of_another_size_or_format_are_left_out(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>: an
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>: an
     image in strips without OME-XML, followed by a smaller page (a thumbnail) and a page of its
     size in another format, is the one image of IFD 0: the later pages are not its planes."""
     data = ramp("uint8", (40, 16))
@@ -1196,7 +1196,7 @@ def test_later_pages_of_another_size_or_format_are_left_out(tmp_path):
 
 
 def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a short
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: a short
     last LZW strip whose tail would read more than 2^24 of its bytes (its byte count, within
     3 × its 700 rows of 8192 bytes + 64) is not padded, though it lacks fewer zeros than the
     padding's limit; one of a few bytes is."""
@@ -1218,7 +1218,7 @@ def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
 
 
 def test_a_later_page_whose_values_do_not_load_is_not_a_page(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>: a
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#42-pyramid-levels>: a
     later page whose ImageWidth is past 2^53 − 1 (a LONG8 in a BigTIFF) is not a page of IFD 0's
     size: the image in strips is accepted."""
     data = ramp("uint8", (40, 16))
@@ -1239,7 +1239,7 @@ def test_a_later_page_whose_values_do_not_load_is_not_a_page(tmp_path):
 
 
 def test_lzw_tails_that_would_read_more_than_the_file_are_rejected(tmp_path):
-    """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: the short
+    """§4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>: the short
     last LZW strips of two planes, made to overlap over almost all of the file, would be read
     for their tails, together, past the file's size, which strips that do not overlap never are."""
     path = tmp_path / "overlap.ome.tif"
@@ -1264,7 +1264,7 @@ def test_lzw_tails_that_would_read_more_than_the_file_are_rejected(tmp_path):
 @pytest.mark.parametrize("name", ["imagej_pages_zyx.tif", "imagej_pages_tzcyx_uint16.tif", "imagej_contiguous_zyx.tif",
                                   "imagej_contiguous_tzcyx_uint16_be.tif", "imagej_contiguous_rgb.tif"])
 def test_imagej_hyperstacks_are_their_planes(name, tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: an ImageJ
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: an ImageJ
     hyperstack's planes, one IFD each or, in one IFD, IFD 0's strips repeated after it, are the array
     tifffile reads, over t, c and z (channels first in ImageJ's order); in one IFD, each plane's
     chunk is IFD 0's strips shifted by the plane's bytes, and the IR covers the file."""
@@ -1297,7 +1297,7 @@ def test_imagej_hyperstacks_are_their_planes(name, tmp_path):
     ("edge_reject_imagej_rgb_channels.tif", "an ImageJ hyperstack of 4 channels of 3 samples each is not supported"),
 ])
 def test_what_an_imagej_description_does_not_hold_is_rejected(name, message):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: a stack in one IFD
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: a stack in one IFD
     past the file's end, sizes that do not make the images, pages that are not the images, and channels
     of several samples each."""
     with pytest.raises(Rejected, match=message):
@@ -1305,7 +1305,7 @@ def test_what_an_imagej_description_does_not_hold_is_rejected(name, message):
 
 
 def test_an_imagej_stack_in_one_ifd_of_no_rows_is_rejected(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: an ImageLength of
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: an ImageLength of
     0 leaves IFD 0's strips more than their rows, which is a rejection, not a division by no strips."""
     src = paths.of("tiff").fixtures / "imagej_contiguous_zyx.tif"
     b = bytearray(src.read_bytes())
@@ -1319,7 +1319,7 @@ def test_an_imagej_stack_in_one_ifd_of_no_rows_is_rejected(tmp_path):
 
 
 def test_imagej_sizes_whose_product_passes_u128_are_rejected(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: frames, channels
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: frames, channels
     and slices that multiply to 2^128 + 4 do not make 4 images, though their product in 128 bits,
     wrapped, is 4: they are rejected, not taken as sizes of trillions of planes."""
     frames, channels, slices = 6887505704242, 7471867539965, 6612235444282
@@ -1339,7 +1339,7 @@ def imagej_page(path, description: str, **how) -> str:
 
 
 def test_an_imagej_description_of_more_than_100000_planes_is_rejected(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: `N` is at most
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: `N` is at most
     100000."""
     path = imagej_page(tmp_path / "many.tif", "ImageJ=1.11a\nimages=100001\n")
     with pytest.raises(Rejected, match="100001 planes is more than 100000"):
@@ -1347,7 +1347,7 @@ def test_an_imagej_description_of_more_than_100000_planes_is_rejected(tmp_path):
 
 
 def test_an_imagej_stack_in_one_ifd_with_subifds_is_rejected(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: IFD 0 of a stack
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: IFD 0 of a stack
     in one IFD has no SubIFDs."""
     path = tmp_path / "subifds.tif"
     with tifffile.TiffWriter(path) as tw:
@@ -1358,7 +1358,7 @@ def test_an_imagej_stack_in_one_ifd_with_subifds_is_rejected(tmp_path):
 
 
 def test_an_imagej_stack_in_one_ifd_that_is_tiled_is_rejected(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: IFD 0 of a stack
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: IFD 0 of a stack
     in one IFD is in strips."""
     path = imagej_page(tmp_path / "tiled.tif", "ImageJ=1.11a\nimages=2\n", tile=(16, 16))
     with pytest.raises(Rejected, match="an ImageJ stack in one IFD that is tiled is not supported"):
@@ -1366,7 +1366,7 @@ def test_an_imagej_stack_in_one_ifd_that_is_tiled_is_rejected(tmp_path):
 
 
 def test_an_imagej_stack_in_one_ifd_that_is_compressed_is_rejected(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: IFD 0 of a stack
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: IFD 0 of a stack
     in one IFD has Compression 1."""
     path = imagej_page(tmp_path / "deflate.tif", "ImageJ=1.11a\nimages=2\n", compression="zlib")
     with pytest.raises(Rejected, match="an ImageJ stack in one IFD with compression 8 is not supported"):
@@ -1374,7 +1374,7 @@ def test_an_imagej_stack_in_one_ifd_that_is_compressed_is_rejected(tmp_path):
 
 
 def test_an_imagej_stack_in_one_ifd_whose_strips_are_apart_is_rejected(tmp_path):
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: each strip of IFD
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>: each strip of IFD
     0 of a stack in one IFD starts where the one before it ends; strip 1 here starts 2 bytes later,
     its bytes still each exactly its rows and the planes still within the file."""
     src = paths.of("tiff").fixtures / "imagej_contiguous_tzcyx_uint16_be.tif"

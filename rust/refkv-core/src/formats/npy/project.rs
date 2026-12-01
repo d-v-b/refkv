@@ -1,5 +1,5 @@
-//! The NumPy projection (spec/zarrify/npy.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#4-the-hierarchy>) from a valid
+//! The NumPy projection (formats/npy/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#4-the-hierarchy>) from a valid
 //! IR and the parser's description of the file: a root group with the source metadata, and an
 //! array per presented NPY array (a `.npy` file's `array`, a `.npz` archive's members).
 //!
@@ -8,13 +8,13 @@
 //! (spec/stored-array.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>),
 //! one unit in the chunk map; its data type, byte order and fill value are read here from its
 //! header's `descr`, the array's declaration
-//! (§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>). Its chunks
+//! (§3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>). Its chunks
 //! are cut from its `data`
 //! element as conventions §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays> cuts
 //! contiguous values of its stored shape; a deflated member's one chunk, its deflate stream as
-//! a gzip member (spec/zarrify/npy.md §8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>).
+//! a gzip member (formats/npy/spec.md §8.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>).
 
 use crate::error::Error;
 
@@ -27,8 +27,8 @@ use crate::rules;
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashMap};
 
-/// The most bytes of a chunk (spec/zarrify/npy.md §8.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>).
+/// The most bytes of a chunk (formats/npy/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>).
 const CHUNK_BYTES: u64 = 1 << 20;
 
 fn n(v: &J) -> u64 {
@@ -137,8 +137,8 @@ fn presented<'a>(ir: &Ir, described: &Described, a: &'a J) -> crate::error::Res<
 }
 
 /// An array's shape, chunk shape and chunks (their coordinates in the array's axis order), and
-/// whether its stored shape is its shape reversed (spec/zarrify/npy.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#43-the-arrays>).
+/// whether its stored shape is its shape reversed (formats/npy/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#43-the-arrays>).
 struct Cut {
     shape: Vec<u64>,
     chunk_shape: Vec<u64>,
@@ -163,8 +163,8 @@ fn cut(a: &Presented, threshold: usize) -> crate::error::Res<Cut> {
     };
     if let Some(d) = &a.deflate {
         // one chunk, the whole array: the deflate stream as a gzip member, the header and data
-        // it inflates to (spec/zarrify/npy.md §8.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>)
+        // it inflates to (formats/npy/spec.md §8.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>)
         let chunk_shape = shape.iter().map(|&s| s.max(1)).collect();
         let mut chunks = Vec::new();
         if a.data.1 > 0 {
@@ -189,7 +189,7 @@ fn cut(a: &Presented, threshold: usize) -> crate::error::Res<Cut> {
 }
 
 /// The source's ranges of the edge chunks the projection copies (§8.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>).
 pub fn reads(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let described = Described::of(ir);
     let mut out = Vec::new();
@@ -199,7 +199,7 @@ pub fn reads(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res
     Ok(out)
 }
 
-/// An array's `zarr.json` (§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#43-the-arrays>).
+/// An array's `zarr.json` (§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#43-the-arrays>).
 fn array_doc(a: &Presented, c: &Cut) -> J {
     let r = a.stored.len();
     let mut codecs = Vec::new();
@@ -251,8 +251,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let mut refs = Refs::new(ir, out);
     for (a, c) in arrays.iter().zip(cuts) {
         let path = a.path;
-        // a chunk of rank 0 is `<path>/c` (spec/zarrify/npy.md §8.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>)
+        // a chunk of rank 0 is `<path>/c` (formats/npy/spec.md §8.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>)
         let prefix = if c.shape.is_empty() { format!("{path}/c") } else { format!("{path}/c/") };
         // a deflated member's chunk is its stream, which its derived element is
         let element = a.deflate.as_ref().map_or(a.data, |d| d.stream);

@@ -1,6 +1,6 @@
-"""The GRIB convention's source metadata (spec/zarrify/grib.md), for spec/generate_schemas.py."""
+"""The GRIB convention's source metadata (formats/grib/spec.md), for spec/generate_schemas.py."""
 
-_GRIB = "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md"
+_GRIB = "https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md"
 _REASONS = ["grid_source", "reduced", "grid", "grid_size", "gaussian", "earth", "projection", "product", "statistic",
             "time", "packing", "bitmap", "values"]
 

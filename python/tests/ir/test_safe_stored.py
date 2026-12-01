@@ -215,8 +215,8 @@ def members(path: Path) -> dict[str, tuple[int, int]]:
 
 def band_files(path: Path) -> dict[str, tuple[str | None, int, bytes]]:
     """A product's band files, by key: the image files its product metadata lists under
-    `IMG_DATA` (spec/zarrify/safe.md §2.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#23-image-files>), each as the
+    `IMG_DATA` (formats/safe/spec.md §2.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#23-image-files>), each as the
     file of the input that holds it (None: the zip file), where it starts there, and its bytes."""
     if path.is_dir():
         (document,) = [(path / name).read_bytes() for name in METADATA if (path / name).is_file()]

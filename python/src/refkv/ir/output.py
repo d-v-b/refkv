@@ -120,8 +120,8 @@ class Output:
         sources, also in order of first use (spec/zarrify.md §1.4
         <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>; a Zarr v2 or N5
         store's objects are each one reference's, so this is one source per reference, in order
-        of the entries' keys; spec/zarrify/safe.md §8.8
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>)."""
+        of the entries' keys; formats/safe/spec.md §8.8
+        <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#88-the-source-table>)."""
         objects, data, refs = self._numbered()
         return (object_urls(self.url, objects) if self.store else [self.url]), data, refs
 

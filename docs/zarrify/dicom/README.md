@@ -87,7 +87,7 @@ gives its own archive, unless you zarrify their prefix ([a series](#a-series)).
   `MONOCHROME1` is marked `inverted`.
 - **Metadata:** the file's elements, private ones included, in the DICOM
   JSON Model under the root's `refkv_zarrified.dicom`, but for
-  [those the convention omits](../../../spec/zarrify/dicom.md#52-the-datasets-as-json)
+  [those the convention omits](../../../formats/dicom/spec.md#52-the-datasets-as-json)
   (group lengths and trailing padding, for example). The members that would make the root
   large name their bytes in the file, `refkv_source/file?offset=<o>&length=<n>`, and the
   archive references the whole file at `refkv_source/file`.
@@ -261,7 +261,7 @@ and six whole-slide levels from the IDC, with JPEG, JPEG 2000 and native
 tiles. `python/tests/ir/test_dicom.py` compares the lossless JPEG fixtures'
 pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
 
-- Profile: [spec/zarrify/dicom.md](../../../spec/zarrify/dicom.md#part-2-the-profile)
+- Profile: [formats/dicom/spec.md](../../../formats/dicom/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/dicom/](../../../rust/refkv-core/src/formats/dicom/)
   (the parser) and [rust/refkv-core/src/formats/dicom/project.rs](../../../rust/refkv-core/src/formats/dicom/project.rs)
   (the projection)

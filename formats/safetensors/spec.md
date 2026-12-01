@@ -10,9 +10,9 @@ cited here as "the format"; where the README is silent, the library's reader
 (`safetensors/src/tensor.rs`, version 0.7) decides.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `15e7ce39-d4ca-4514-8144-6e19d2a0341b` ·
-Schema: [schema.json](safetensors/schema.json)
+Schema: [schema.json](../../spec/zarrify/safetensors/schema.json)
 
-Changes: [changes/safetensors/](changes/safetensors/), one file per change.
+Changes: [changes/safetensors/](../../spec/zarrify/changes/safetensors/), one file per change.
 
 Added 2026-11-01.
 
@@ -23,7 +23,7 @@ plain Zarr array, with no OME-NGFF metadata. The values stay in the file: each c
 of it.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -85,12 +85,12 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"15e7ce39-d4ca-4514-8144-6e19d2a0341b"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-safetensors-v<N>/spec/zarrify/safetensors/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safetensors-v<N>/spec/zarrify/safetensors.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/safetensors/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-safetensors-v<N>/formats/safetensors/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a safetensors source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and nothing else: there is
@@ -348,16 +348,16 @@ This section is informative.
 
 # Part 2. The profile
 
-The safetensors profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-safetensors-profile) of
+The safetensors profile of [spec/zarrify.md](../../spec/zarrify.md) is [§8](#8-safetensors-profile) of
 this document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 8. safetensors profile
 
 ### 8.1 Signature
 
 The input is a safetensors file, which its **signature**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the precedence of
 [formats/safetensors/profile.json](../../formats/safetensors/profile.json), before the TIFF profile's) chose: `H` has
 at least 10 bytes; the `u64` at byte 0, little-endian, is at least 2 and at most 100000000; byte 8
 is `{` (0x7B); and byte 9 is `"`, `}`, or a space, tab, line feed or carriage return. (Its
@@ -421,7 +421,7 @@ along the cut axis):
 | part | range | presence | value |
 |---|---|---|---|
 | the values | source range `(0, v + o, l)` | required | the chunk's bytes in the file |
-| the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the output's **zero data source** ([spec/zarrify.md §1.2](../zarrify.md#12-input)), which holds as many zero bytes as the most padding any reference of the output holds |
+| the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the output's **zero data source** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), which holds as many zero bytes as the most padding any reference of the output holds |
 
 Where [the convention §13](#13-source-values-as-arrays) copies the chunk (its
 reference, with the padding as a literal range, would not fit in a payload), it is instead
@@ -446,8 +446,8 @@ members:
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file: what it found of the header, in the format's
 own terms, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)), which give each tensor's bytes. Its
-JSON Schema is [safetensors/description.json](safetensors/description.json). It holds none of an
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), which give each tensor's bytes. Its
+JSON Schema is [safetensors/description.json](../../spec/zarrify/safetensors/description.json). It holds none of an
 output's decisions: which tensors are presented and why the others are not, their paths and the
 groups they make ([§4.1](#41-paths)), each array's data type, fill value, chunks and codecs
 ([§3](#3-data-types), [§4.2](#42-the-arrays), [§8.3](#83-chunks)) and the source metadata
@@ -468,7 +468,7 @@ that fails a check of [§8.2](#82-checks) rejects the file before the descriptio
 
 ## 9. The store form
 
-The store form zarrifies a store input ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) of
+The store form zarrifies a store input ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) of
 safetensors files, such as a model's repository: its **shards** (the objects whose keys end in
 `.safetensors`, at any depth), the **indexes** of sharded checkpoints (keys ending in
 `.safetensors.index.json`), and the **configurations** beside them (an object `config.json` in a
@@ -504,7 +504,7 @@ and referenced whole, as an other object ([§9.4](#94-chunks-and-sources)).
 | member | type | presence | value |
 |---|---|---|---|
 | `files` | array of object | required | every shard, in key order: `{"key", "path"}` when presented, `{"key", "reason"}` when not |
-| `indexes` | array of object | when the store has an index | each index, in key order: `{"key", "agrees", "metadata"?, "problems"?, "problem_count"?}`, or `{"key", "problem"}` when it is not a JSON document of [spec/zarrify.md §1.6](../zarrify.md#16-json-documents) |
+| `indexes` | array of object | when the store has an index | each index, in key order: `{"key", "agrees", "metadata"?, "problems"?, "problem_count"?}`, or `{"key", "problem"}` when it is not a JSON document of [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents) |
 | `configs` | array of object | when the store has a configuration | each configuration, in key order: `{"key", "config"}`, its value as written, or `{"key", "problem"}` |
 
 An index's `metadata` is its member of that name, as written. It **agrees** when its `weight_map`
@@ -543,7 +543,7 @@ referenced whole).
 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the store form's parser returns a **description** of the store, of the same JSON Schema
-([safetensors/description.json](safetensors/description.json), its definition `store`). It holds
+([safetensors/description.json](../../spec/zarrify/safetensors/description.json), its definition `store`). It holds
 none of an output's decisions: which shards are presented and why the others are not
 ([§9.1](#91-the-hierarchy)), the groups their keys make, whether an index agrees with the shards
 ([§9.2](#92-source-metadata)), and which objects are referenced whole ([§9.4](#94-chunks-and-sources))
@@ -553,7 +553,7 @@ description and the listing. It is a JSON object with these members:
 | member | value |
 |---|---|
 | `shards` | each shard, in key order: `key`; `object`, its object's element; and `header`, its header's description as [§8.5](#85-the-description) gives a file's, with its elements ([safetensors's source model](../../design/source-models/safetensors.md#the-store-ir)), or `error`, the message of the first check of [§8.2](#82-checks) it fails |
-| `documents` | each index and configuration the store form reads ([§9.3](#93-reading-and-checks)), in key order: `key`; `object`, its object's element; and `json`, the document as parsed, as text (its integers and strings as written, its members in order), or `error`, why it is not a JSON document of [spec/zarrify.md §1.6](../zarrify.md#16-json-documents) |
+| `documents` | each index and configuration the store form reads ([§9.3](#93-reading-and-checks)), in key order: `key`; `object`, its object's element; and `json`, the document as parsed, as text (its integers and strings as written, its members in order), or `error`, why it is not a JSON document of [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents) |
 | `ignored` | the keys the listing ignored, where there are any |
 
 # Part 3. The convention's general rules
@@ -565,7 +565,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in the
 store form ([§9](#9-the-store-form)), a presented shard's group and `refkv_source`. A node that
@@ -607,12 +607,12 @@ indexes and configurations, translated by [§12](#12-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the file for a file, and of the store, ending in `/`, for the store form |
-| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and absent for the store form ([§14](#14-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the file's size in bytes, after `url`: present for a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and absent for the store form ([§14](#14-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -717,14 +717,14 @@ and how each becomes a member of `S`. Unless they say otherwise:
 - **Names.** A field's member is named as the format names the field, and members appear in the
   order the section lists them. A field the source does not have is absent (not `null`). The order
   of an object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values.** The one value translated from the file's bytes, `header_length`, is a JSON integer
   (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value,
   whatever its magnitude, within its field's width (a `u64`).
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An integer past 2^53 − 1 in magnitude has more digits than a binary64
 value holds, so a consumer that needs its exact value parses integers as
@@ -738,7 +738,7 @@ exactly.
 
 Members copied from a JSON document of the source (the header's, an index's, a configuration's)
 are copied as JSON values, not translated: their numbers are read as
-[spec/zarrify.md §1.6](../zarrify.md#16-json-documents) says. A number written as an integer (no
+[spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents) says. A number written as an integer (no
 fraction or exponent) is copied exactly, every digit, even beyond 2^53 − 1, and written back so;
 any other number is its binary64 value. Where the convention uses a number in the layout, it uses
 the binary64 value.
@@ -765,9 +765,9 @@ for a packed tensor) and the chunk limit `L` = 2^20 bytes:
   `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`, that start
   `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
   when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
-  reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+  reference fits in a payload ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and otherwise the
   chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
-  data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is
+  data source instead, as [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input) allows: the chunk is
   copied all the same when the reference, with the literal, would not fit.) An array of rank 0 is
   one chunk; an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
 
@@ -780,7 +780,7 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the format. Which entries hold them depends on the input
-([spec/zarrify.md §1.2](../zarrify.md#12-input), [§1.4](../zarrify.md#14-store-inputs)):
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§1.4](../../spec/zarrify.md#14-store-inputs)):
 
 - **A file.** The entry `refkv_source/file` is a reference whose single range is `(0, 0, Z)`,
   the whole file, `Z` its size, and the root's [`Source`](#type-source) has the member `size`,
@@ -790,7 +790,7 @@ those bytes, by the format. Which entries hold them depends on the input
   `s` bytes), is the entry `refkv_source/objects/<k>`, `k` its key escaped (below), a reference
   whose single range is the whole object. The keys of the objects of size 0 are the member `empty`
   of `refkv_source`'s source metadata ([§10](#10-attributes)), and the keys the listing ignores
-  and records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in
+  and records ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) its member `ignored`, each in
   ascending order of their UTF-8 bytes, and each present only when it is not empty. So every
   object of the store is referenced whole, in one range, by an entry, or named in `empty`, and the
   listing is recovered from the hierarchy.
@@ -816,14 +816,14 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens o
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name, an object of a store replaced. The source table pins each of
-these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
+these references' sources ([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size,
 and its strong ETag when every response gave the same one ([spec/zarrify.md
-§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
-§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+§1.2](../../spec/zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
 or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
 size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

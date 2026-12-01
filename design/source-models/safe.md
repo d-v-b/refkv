@@ -17,9 +17,9 @@ a listing's empty `d/` keys and ignored keys are not objects of a store IR
 
   | object | in the IR |
   |---|---|
-  | the **XML documents read whole** ([spec/zarrify/safe.md §8.2](../../spec/zarrify/safe.md#82-objects-and-reading)): the product metadata, the tile metadata, and every other XML document of at most 65536 bytes | **held**: each has one child, a value `xml` of type `ascii[n]` spanning it |
+  | the **XML documents read whole** ([formats/safe/spec.md §8.2](../../formats/safe/spec.md#82-objects-and-reading)): the product metadata, the tile metadata, and every other XML document of at most 65536 bytes | **held**: each has one child, a value `xml` of type `ascii[n]` spanning it |
   | the **band files** | **described in place**: each has the band file's elements below, its leaves partitioning it |
-  | every **other object** (the other XML documents, such as the datastrip metadata, 15–25 MB, and the other objects of [spec/zarrify/safe.md §2.1](../../spec/zarrify/safe.md#21-objects)) | **referenced**: it has no children |
+  | every **other object** (the other XML documents, such as the datastrip metadata, 15–25 MB, and the other objects of [formats/safe/spec.md §2.1](../../formats/safe/spec.md#21-objects)) | **referenced**: it has no children |
   | a **folder marker** | it has no children |
   | an **empty object** | it has no children |
 
@@ -48,7 +48,7 @@ entry, at offsets in the zip file. Types are those of
 | `<directory>` | struct | | directory form: a directory of the listing, no extent |
 | `<key>` | object | | directory form: the object of that key, `(0, size)` (held, described in place, or referenced, above) |
 | `<key>/xml` | value | `ascii[n]` | an XML document read whole: all of it |
-| `…/boxes/<i>` | struct | | a band file's box `i` ([spec/zarrify/safe.md §8.3](../../spec/zarrify/safe.md#83-band-files)), from offset 0, the `jp2c` box last |
+| `…/boxes/<i>` | struct | | a band file's box `i` ([formats/safe/spec.md §8.3](../../formats/safe/spec.md#83-band-files)), from offset 0, the `jp2c` box last |
 | `…/boxes/<i>/header` | value | `{lbox:>u4,tbox:ascii[4]}`, or `{lbox:>u4,tbox:ascii[4],xlbox:>u8}` | its `LBox`, `TBox` and `XLBox` |
 | `…/boxes/<i>/contents` | value | `bytes[n]` | the contents of a box other than `jp2c` (when not empty) |
 | `…/boxes/<i>/codestream` | struct | | the `jp2c` box's contents: the codestream `[c0, n)` |

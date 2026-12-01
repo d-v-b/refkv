@@ -1,5 +1,5 @@
 // The datatype descriptions of the frozen TypeScript IMS zarrifier (revision 25)
-// (spec/zarrify/ims.md §5.2
+// (formats/ims/spec.md §5.2
 // <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#52-datatypes>);
 // python/tests/reference/test_zarrify_ims.py has the same cases.
 

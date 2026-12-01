@@ -1,7 +1,7 @@
 // A DICOM file's File Meta Information and dataset in the DICOM JSON Model
 // (PS3.18 §F.2): the source metadata of the DICOM convention
-// (spec/zarrify/dicom.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+// (formats/dicom/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
 
 import {
   base64, type ByteReader, familyPlans, gridChunks, jsonNumber, latin1, MAX_PAYLOAD, type Part, payloadSize, type Plan,
@@ -43,8 +43,8 @@ for (const [vr, s] of Object.entries(dictionary.tags as Record<string, string>))
 const MASKS: [string, string][] = Object.entries(dictionary.masks as Record<string, string>);
 
 /**
- * The VR the data dictionary gives a tag, or undefined (spec/zarrify/dicom.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+ * The VR the data dictionary gives a tag, or undefined (formats/dicom/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
  */
 export function dictionaryVr(tag: number): string | undefined {
   const group = Math.floor(tag / 0x10000);
@@ -72,8 +72,8 @@ const DECIMAL_PARTS = /^([+-]?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?)([0-9]+))?$/
 // The most digits of a DS exponent, without its sign and leading zeros, that can
 // leave a value of at most 2^16 bytes in binary64's range; and the most digits of
 // an IS value, without its sign and leading zeros, that can be at most 2^53 - 1
-// (spec/zarrify/dicom.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+// (formats/dicom/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
 const MAX_EXPONENT_DIGITS = 5;
 const MAX_INTEGER_DIGITS = 16;
 
@@ -94,8 +94,8 @@ function decimalKey(t: string): string | undefined {
 }
 
 /** A DS value as a JSON number when that number is the text's decimal value
- * exactly, else undefined (spec/zarrify/dicom.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>). */
+ * exactly, else undefined (formats/dicom/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>). */
 function dsNumber(t: string): number | undefined {
   if (!DECIMAL.test(t)) return undefined;
   const k = decimalKey(t);
@@ -118,10 +118,10 @@ const INT64 = 2n ** 63n;
 
 /** A DS or IS value as float64 or int64 values in little endian, when every value
  * is a number exactly: a DS value that §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata> writes as a
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata> writes as a
  * number, an IS value of the
- * form [+-]?[0-9]+ within int64's range; else undefined (spec/zarrify/dicom.md
- * §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>,
+ * form [+-]?[0-9]+ within int64's range; else undefined (formats/dicom/spec.md
+ * §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>,
  * Per-frame values). */
 export function typedValues(vr: string, data: Uint8Array): [string, Uint8Array] | undefined {
   const parts: Uint8Array[] = [];
@@ -224,8 +224,8 @@ export function valueJson(vr: string, data: Uint8Array, little: boolean, multiby
 
 const utf8 = new TextEncoder();
 /**
- * The length of `v` in UTF-8 as JSON.stringify writes it (spec/zarrify/dicom.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+ * The length of `v` in UTF-8 as JSON.stringify writes it (formats/dicom/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
  */
 const jsonSize = (v: unknown) => utf8.encode(JSON.stringify(v)).length;
 
@@ -241,8 +241,8 @@ const MAX_TEXT = 2 ** 16; // the longest text value kept as JSON
 const MAX_MEMBER = 2 ** 14; // the largest top-level attribute, as JSON, kept on the root
 const MAX_ROOT = 2 ** 16; // the largest the root's meta and dataset, as JSON, may be together
 // Data Set Trailing Padding: dead space. (Group lengths and the Extended Offset Table
-// are layout only where spec/zarrify/dicom.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata> says.)
+// are layout only where formats/dicom/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata> says.)
 const PADDING = 0xfffcfffc;
 const EOT_TAGS = new Set([0x7fe00001, 0x7fe00002]); // the Extended Offset Table and its lengths
 const MAX_CHUNK = 2 ** 24; // the largest chunk of a metadata array (spec/conventions.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays>)
@@ -262,8 +262,8 @@ const GATHERED = "value";
 const STRUCTURE = "structure";
 // The bounds of a gathered sequence, past which it keeps its bytes: its distinct
 // paths, the JSON size of its Structures, and its arrays' cost, per byte of the
-// sequence (spec/zarrify/dicom.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>, Bounds).
+// sequence (formats/dicom/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>, Bounds).
 const MAX_PATHS = 1024;
 const MAX_STRUCTURES = 2 ** 16;
 const MAX_COST = 16;
@@ -290,7 +290,7 @@ interface Extent {
   rest?: string; // a gathered value's path within its item
 }
 
-/** The group lengths of one dataset (spec/zarrify/dicom.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>): each is layout,
+/** The group lengths of one dataset (formats/dicom/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>): each is layout,
  * and dropped, when it is the only element of its tag in the dataset, of an even
  * group, UL (or implicit) with 4 bytes, and its value is the length of the run of
  * elements of its group that follows it. */
@@ -337,8 +337,8 @@ class GroupLengths {
 }
 
 /** Walks the file again, after the profile has accepted its structure, and translates
- * every element (spec/zarrify/dicom.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>): small
+ * every element (formats/dicom/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>): small
  * values as JSON, large ones as
  * arrays of the source metadata node, named in the element's BulkDataURI. */
 class Translator {
@@ -374,8 +374,8 @@ class Translator {
   }
 
   /** A value of an item of a gathered sequence, gathered with the others of its path
-   * (spec/zarrify/dicom.md §5
-   * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>). */
+   * (formats/dicom/spec.md §5
+   * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>). */
   async gather(vr: string, el: Element, path: string): Promise<Json> {
     const inner = path.slice(this.within!.length + 1);
     const slash = inner.indexOf("/");
@@ -589,8 +589,8 @@ class Translator {
 
   /** The attribute of the gathered sequence at `path`, whose `length` bytes hold
    * `items`, with its arrays planned; or undefined when it is past the bounds
-   * (spec/zarrify/dicom.md §5
-   * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>, Bounds).
+   * (formats/dicom/spec.md §5
+   * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>, Bounds).
    * */
   async gathered(path: string, items: Json[], mark: [number, number], length: number): Promise<Json | undefined> {
     const count = items.length;
@@ -666,8 +666,8 @@ class Translator {
 }
 
 /** The array of one path of a gathered sequence's items: [data type, row bytes,
- * little endian] of a 2-D array, or undefined for a family (spec/zarrify/dicom.md
- * §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>, Gathered
+ * little endian] of a 2-D array, or undefined for a family (formats/dicom/spec.md
+ * §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>, Gathered
  * values). */
 function gatheredKind(members: [number, Extent][]): [string, number, boolean] | undefined {
   const kind = (e: Extent): [string, number, boolean] => (e.values !== undefined
@@ -680,7 +680,7 @@ function gatheredKind(members: [number, Extent][]): [string, number, boolean] | 
   return undefined;
 }
 
-/** The bytes that one path's array holds (spec/zarrify/dicom.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>, Bounds): a
+/** The bytes that one path's array holds (formats/dicom/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>, Bounds): a
  * family's offsets and data; a 2-D array's rows, only those with a value when they are
  * sparse. */
 function gatheredCost(members: [number, Extent][], count: number): number {
@@ -689,8 +689,8 @@ function gatheredCost(members: [number, Extent][], count: number): number {
   return (2 * members.length < count ? members.length : count) * kind[1];
 }
 
-/** The values of one path of a gathered sequence's items (spec/zarrify/dicom.md
- * §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>, Gathered
+/** The values of one path of a gathered sequence's items (formats/dicom/spec.md
+ * §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>, Gathered
  * values): a 2-D array of their data type when they all have one data
  * type, length and byte order (a DS or IS value its typed values, when it has them),
  * else of their bytes as stored when they all have one length, else a family of
@@ -718,8 +718,8 @@ const concat = (parts: Uint8Array[]): Uint8Array => {
 };
 
 /** A 2-D array [count, m] of `size`-byte values, whose row i is `rows[i]`: a range of
- * the file, or bytes; a row without a value is zero bytes (spec/zarrify/dicom.md
- * §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>, Gathered
+ * the file, or bytes; a row without a value is zero bytes (formats/dicom/spec.md
+ * §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>, Gathered
  * values). */
 async function gatheredRows(
   path: string, dataType: string, size: number, count: number, m: number, rows: Map<number, Part>, little: boolean,
@@ -792,8 +792,8 @@ const objectSize = (sizes: Map<string, number>) =>
   2 + Math.max(sizes.size - 1, 0) + [...sizes].reduce((a, [k, n]) => a + jsonSize(k) + 1 + n, 0);
 
 /** Moves the members of the root's `meta` and `dataset` that would make the root
- * large to the node's (spec/zarrify/dicom.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>): each over
+ * large to the node's (formats/dicom/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>): each over
  * MAX_MEMBER, then, while the two are over MAX_ROOT together, the largest left (of equal sizes, the
  * first by name, `meta`'s before `dataset`'s). */
 function moveLarge(root: Record<string, Json>, node: Record<string, Json>): void {
@@ -825,8 +825,8 @@ function moveLarge(root: Record<string, Json>, node: Record<string, Json>): void
 }
 
 /** [root S, node S, arrays] for a file whose structure the profile has accepted
- * (spec/zarrify/dicom.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>). Past Pixel
+ * (formats/dicom/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>). Past Pixel
  * Data (which ends at `pixelEnd`), what
  * does not parse is kept as bytes. `pixelExtra` is the [offset, length] of native
  * pixel data past the frames, and `unreferenced` the members and count of the family

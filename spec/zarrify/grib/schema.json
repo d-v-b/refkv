@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the file's messages and fields, and those not presented (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#type-gribroot)",
+              "description": "The root's: the file's messages and fields, and those not presented (https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#type-gribroot)",
               "properties": {
                 "messages": {
                   "type": "integer",
@@ -238,7 +238,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
@@ -262,7 +262,7 @@
     },
     "gribUnpresented": {
       "type": "object",
-      "description": "A field the profile does not present (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#type-gribunpresented)",
+      "description": "A field the profile does not present (https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#type-gribunpresented)",
       "properties": {
         "message": {
           "type": "integer",

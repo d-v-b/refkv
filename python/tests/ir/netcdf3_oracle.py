@@ -1,5 +1,5 @@
 """What netCDF-C reads of a netCDF3 file, through netCDF4-python, against a zarrified hierarchy of it
-(spec/zarrify/netcdf3.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md>): each
+(formats/netcdf3/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md>): each
 global attribute, and each variable's values, shape, data type, dimension names and attributes. Used
 by test_netcdf3.py and js/test/netcdf3/verify.py."""
 
@@ -28,14 +28,14 @@ def attrs(node: zarr.Array | zarr.Group) -> dict[str, Any]:
 
 
 def own(node: zarr.Array | zarr.Group) -> dict[str, Any]:
-    """A node's source metadata, `refkv_zarrified.netcdf3` (spec/zarrify/netcdf3.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#6-source-metadata>)."""
+    """A node's source metadata, `refkv_zarrified.netcdf3` (formats/netcdf3/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#6-source-metadata>)."""
     return cast("dict[str, Any]", attrs(node).get("refkv_zarrified", {}).get("netcdf3", {}))
 
 
 def json_of(v) -> object:
-    """A netCDF4-python attribute value as the convention writes it (spec/zarrify/netcdf3.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>)."""
+    """A netCDF4-python attribute value as the convention writes it (formats/netcdf3/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>)."""
     if isinstance(v, str):
         return v
     a = np.asarray(v)
@@ -73,8 +73,8 @@ def problems(path: Path, root: zarr.Group, ds: netCDF4.Dataset) -> list[str]:
         not_presented = own(a).get("unpresented_attributes", {})
         for k in v.ncattrs():
             if k == "_FillValue" and not_presented.get(k) == "fill_value":
-                # one xarray's Zarr backend does not decode (spec/zarrify/netcdf3.md §5
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>): its
+                # one xarray's Zarr backend does not decode (formats/netcdf3/spec.md §5
+                # <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>): its
                 # value is the fill value where it is of the variable's type
                 if np.asarray(v.getncattr(k)).dtype == want.dtype and np.size(v.getncattr(k)) == 1:
                     fill = a.metadata.fill_value

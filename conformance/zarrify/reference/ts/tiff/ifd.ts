@@ -31,7 +31,7 @@ export const Tag = {
   YCbCrSubsampling: 530,
 } as const;
 
-/** The tags of the convention's table (spec/zarrify/tiff.md §2). */
+/** The tags of the convention's table (formats/tiff/spec.md §2). */
 export const WANTED = new Set<number>(Object.values(Tag));
 /** The deepest nesting of SubIFDs (and of pointer targets): main-chain IFDs are at depth 0. */
 export const MAX_DEPTH = 4;
@@ -249,7 +249,7 @@ export function nums(ifd: Ifd, tag: number): number[] {
 }
 
 /** The bytes an IFD of `count` entries occupies: its entry count, entries and
- * next-IFD offset (spec/zarrify/tiff.md §5). */
+ * next-IFD offset (formats/tiff/spec.md §5). */
 export function extent(count: number, bigTiff: boolean): number {
   return bigTiff ? 16 + 20 * count : 6 + 12 * count;
 }

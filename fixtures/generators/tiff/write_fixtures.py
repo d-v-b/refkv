@@ -80,8 +80,8 @@ def main() -> None:
         tif.write(data[::8, ::8], photometric="minisblack")  # thumbnail, not tiled
         tif.write(data[::2, ::2], tile=(32, 32), compression="zlib", photometric="minisblack")
 
-    # LZW tiles, and images in strips (spec/zarrify/tiff.md §4.5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): one strip; strips whose
+    # LZW tiles, and images in strips (formats/tiff/spec.md §4.5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): one strip; strips whose
     # last is short, padded with zeros (uncompressed) or an LZW tail; interleaved and planar
     # RGB; an OME-TIFF of several planes and a SubIFD level in strips.
     small = image((64, 64), np.uint8)
@@ -101,8 +101,8 @@ def main() -> None:
     pyramid(OUT / "strips_uint16_pyramid_short.ome.tif", image((70, 50), np.uint16), 1, axes="YX",
             rowsperstrip=16, photometric="minisblack")
 
-    # Predictor 2, horizontal differencing (spec/zarrify/tiff.md §4.3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>),
+    # Predictor 2, horizontal differencing (formats/tiff/spec.md §4.3
+    # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>),
     # which imagecodecs_delta sums back.
     tifffile.imwrite(OUT / "predictor_deflate_uint8.tif", small, tile=(32, 32),
                      compression="zlib", predictor=True)

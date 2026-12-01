@@ -1,6 +1,6 @@
-"""Writes NDPI files whose levels are JPEG XR to fixtures/ndpi/, for spec/zarrify/ndpi.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels> and §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>, laid out as a
+"""Writes NDPI files whose levels are JPEG XR to fixtures/ndpi/, for formats/ndpi/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels> and §7
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>, laid out as a
 Hamamatsu NanoZoomer (C13210) writes them (d-v-b/refkv#123). Their tags say every level is 8-bit
 YCbCr with 3 samples, whatever its JPEG XR streams hold.
 
@@ -17,12 +17,12 @@ YCbCr with 3 samples, whatever its JPEG XR streams hold.
   are its entries' high words, which its high tables hold (0s). OffsetHighBytes's own entry has
   a high word of 1, which is no part of its value.
 - `ndpi_jpegxr_cy5.ndpi`: a fluorescence slide of one 16-bit grayscale strip whose Fluorescence,
-  `Cy5\0`, is 4 bytes out of line, as Hamamatsu writes every ASCII value (spec/zarrify/ndpi.md §7
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): its entry's
+  `Cy5\0`, is 4 bytes out of line, as Hamamatsu writes every ASCII value (formats/ndpi/spec.md §7
+  <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): its entry's
   field is the value's offset, not its text.
 - `edge_reject_ndpi_jpegxr_*.ndpi`, `edge_reject_ndpi_compressions.ndpi`: inputs §3
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels> and §7
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile> reject.
+  <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels> and §7
+  <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile> reject.
 
 Pixels are checked against tifffile by verify.py.
 

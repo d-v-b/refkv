@@ -1,5 +1,5 @@
 """Writes synthetic NumPy inputs to fixtures/npy/, covering the rules of the NumPy profile
-(spec/zarrify/npy.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#8-numpy-profile>):
+(formats/npy/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#8-numpy-profile>):
 `.npy` files of every presented data type, in C and Fortran order, of rank 0, of size 0, in
 format versions 1.0, 2.0 and 3.0, large enough to be cut into chunks, with a header past the
 first read and bytes after the data; `.npz` archives as `np.savez` and `np.savez_compressed`

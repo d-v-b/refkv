@@ -1,5 +1,5 @@
-"""The description of every accepted MP4 and QuickTime fixture (spec/zarrify/mp4.md §8.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>), compared with
+"""The description of every accepted MP4 and QuickTime fixture (formats/mp4/spec.md §8.5
+<https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>), compared with
 ffmpeg (through PyAV), the reference reader: the brands; each track's ID, sample entry type,
 timescale and sample count; its samples, at their offsets and sizes, in decode order, and which are
 sync samples; its presentation times, up to the shift an edit list gives them; its configuration
@@ -30,8 +30,8 @@ PIXEL_FORMATS = {"gray": (0, 8), "gray10le": (0, 10), "gray12le": (0, 12), "yuv4
                  "yuv420p12le": (1, 12), "yuv422p": (2, 8), "yuv422p10le": (2, 10), "yuv422p12le": (2, 12),
                  "yuv444p": (3, 8), "yuv444p10le": (3, 10), "yuv444p12le": (3, 12)}
 PCM = {"sowt", "twos", "raw ", "NONE", "in24", "in32", "fl32", "fl64", "ipcm", "fpcm", "lpcm"}
-# members a description never has: the output's decisions (spec/zarrify/mp4.md §8.5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>)
+# members a description never has: the output's decisions (formats/mp4/spec.md §8.5
+# <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>)
 DECISIONS = {"reason", "format", "geometry", "path", "chunk_frames", "data_type", "codecs", "setup", "spf", "frames"}
 
 

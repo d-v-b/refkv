@@ -1,6 +1,6 @@
 // The HDF5 tree of an Imaris file as the source metadata node of the IMS
-// convention (spec/zarrify/ims.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>): every group,
+// convention (formats/ims/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>): every group,
 // dataset, attribute, link and named datatype, with each dataset's data as an array.
 
 import {
@@ -47,7 +47,7 @@ const product = (dims: number[]) => dims.reduce((n, v) => n * v, 1);
 type Json = unknown;
 type Type = Record<string, any>;
 
-// ---- datatypes (spec/zarrify/ims.md §5.2
+// ---- datatypes (formats/ims/spec.md §5.2
 // <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#52-datatypes>)
 
 const choice = (names: string[], i: number) => (i < names.length ? names[i] : i);
@@ -381,7 +381,7 @@ function exactNumbers(t: Type, count: number, data: Uint8Array): Json[] | undefi
   return values;
 }
 
-// ---- JSON texts and their sizes (spec/zarrify/ims.md §5.6
+// ---- JSON texts and their sizes (formats/ims/spec.md §5.6
 // <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#56-documents>)
 
 /** Orders strings by their UTF-8 bytes (by code point). */
@@ -422,7 +422,7 @@ function column(t: Type): "family" | "paths" | "regions" | undefined {
 
 /**
  * The object header address of an object reference, or undefined (§7.9
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>).
+ * <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>).
  */
 function refAddress(b: Uint8Array): number | undefined {
   const v = le(b, 0, 8);
@@ -468,7 +468,7 @@ const SHUFFLED = ["2", "2,1", "2,3", "2,1,3"]; // pipelines with shuffle, decode
 const REFERENCED = ["", "1", "3", "1,3"]; // pipelines whose chunks are referenced
 const ALLOWED = [...REFERENCED, ...SHUFFLED];
 
-// ---- the tree (spec/zarrify/ims.md §5.1
+// ---- the tree (formats/ims/spec.md §5.1
 // <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#51-the-tree>)
 
 type Item = [key: string, name: Json | undefined, raw: Uint8Array, clash: boolean, at: number];
@@ -841,7 +841,7 @@ export class Tree {
 
   /** A region reference's [object header address, selection], or null for the
    * null reference (§7.9
-   * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>).
+   * <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>).
    * Each reference counts the size of its global heap
    * object against the budget of selections; each object is read once. */
   private async region(b: Uint8Array): Promise<Region> {
@@ -1275,7 +1275,7 @@ export class Tree {
 
   /**
    * The files of an external data files message (§7.9
-   * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>).
+   * <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>).
    */
   private async externalFiles(d: Uint8Array): Promise<Json[]> {
     if (u(d, 0, 1) !== 1) reject("unsupported external data files message version");

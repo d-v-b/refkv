@@ -1,6 +1,6 @@
 # Implementation plan: the H5J profile
 
-This plan adds an H5J convention and profile (`spec/zarrify/h5j.md`). H5J is the format Janelia
+This plan adds an H5J convention and profile (`formats/h5j/spec.md`). H5J is the format Janelia
 Research Campus's FlyLight and Workstation tools write for confocal stacks, and the Fiji
 H5J loader reads (JaneliaSciComp/H5J_Loader_Plugin). It is a design note, not normative: the
 document and the codec's section of [conventions §10](../../spec/conventions.md#10-coded-streams)
@@ -93,7 +93,7 @@ the microscope's data; the comparison is with the decoded stream, not the origin
 ## 3. Decisions
 
 1. **A profile of its own, `h5j`, chosen by HDF5** as IMS is
-   ([hdf5.md §8.1](../../spec/zarrify/hdf5.md#81-choosing-the-profile)): its output is an image,
+   ([hdf5.md §8.1](../../formats/hdf5/spec.md#81-choosing-the-profile)): its output is an image,
    unlike the HDF5 profile's hdmf-zarr hierarchy, and finding the image means reading inside a
    dataset's bytes, which neither the HDF5 profile nor a layout plugin does (findings 1 and 2). An
    HDF5 file whose root has a link `Channels` to a group whose links, at least one, are each
@@ -122,7 +122,7 @@ the microscope's data; the comparison is with the decoded stream, not the origin
    and `uint8` for 8, and chunks of (pictures, coded height, coded width): the padding is past the
    array's end, in each chunk, so no codec crops anything and the grid stays regular in `y` and
    `x`. The pictures of a chunk follow the MP4 profile's rule
-   ([mp4.md §4.1](../../spec/zarrify/mp4.md#41-video-tracks)): whole groups of pictures up to
+   ([mp4.md §4.1](../../formats/mp4/spec.md#41-video-tracks)): whole groups of pictures up to
    32 MiB of luma, a longer group split. Its codec is `refkv.stream` of format `hevc` and plane
    `y`.
 6. **Monochrome HEVC, in `refkv.stream` and the MP4 profile.** A 4:0:0 picture has a Y plane

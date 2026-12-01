@@ -106,8 +106,8 @@ def load_copy(nii: Path, tmp: str):
 
 def region(data: bytes, raw) -> tuple[bytes, list[tuple[int, bytes]], int, int]:
     """The extender, the extension chain (ecode, data), where the chain ends, and
-    the voxel offset, read from the file (spec/zarrify/nifti.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>)."""
+    the voxel offset, read from the file (formats/nifti/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>)."""
     length = raw.structarr.itemsize
     order = raw.endianness
     v = int(raw.structarr["vox_offset"])
@@ -128,8 +128,8 @@ CANONICAL_NAN = {4: 0x7FC00000, 8: 0x7FF8000000000000}
 def as_json(v):
     """A header value as spec/conventions.md §6
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json> and
-    spec/zarrify/nifti.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata> write
+    formats/nifti/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata> write
     it, from nibabel's numpy value: a negative zero, or a NaN other than the canonical
     one, as {"bits": hex}."""
     if isinstance(v, np.ndarray) and v.dtype.kind != "S":
@@ -216,7 +216,7 @@ def check(nii: Path, out: Path, _) -> tuple[list, str]:
         problems.append(f"dtype {got.dtype} != {want.dtype}")
     if got.shape != want.shape or not np.array_equal(got, want, equal_nan=got.dtype.kind == "f"):
         problems.append(f"voxels differ ({got.shape} vs {want.shape})")
-    meta = mapping(at(root.attrs, "refkv_zarrified", "nifti"))  # spec/zarrify/nifti.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>
+    meta = mapping(at(root.attrs, "refkv_zarrified", "nifti"))  # formats/nifti/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>
     proxy = img.dataobj
     assert isinstance(proxy, ArrayProxy), nii  # (nib.load reads lazily)
     slope, inter = proxy.slope, proxy.inter  # the header's are reset on load

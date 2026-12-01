@@ -1,4 +1,4 @@
-//! The H5J profile (spec/zarrify/h5j.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md>):
+//! The H5J profile (formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>):
 //! Janelia's H5J file is an HDF5 file whose `/Channels` group holds a dataset a channel, each
 //! dataset's bytes a whole MP4 file of one HEVC track, a picture a slice. The HDF5 parser
 //! (`hdf5/file.rs`) reads the file as it reads any other, and finds it to be an H5J file
@@ -31,8 +31,8 @@ pub fn channel_number(name: &[u8]) -> Option<u64> {
     std::str::from_utf8(digits).ok()?.parse().ok()
 }
 
-/// Whether the HDF5 file whose root group's header is at `root` is an H5J file (spec/zarrify/h5j.md
-/// §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#81-choosing-the-profile>): the
+/// Whether the HDF5 file whose root group's header is at `root` is an H5J file (formats/h5j/spec.md
+/// §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>): the
 /// root has a link `Channels` to a group with at least one link, each named `Channel_<n>`. A
 /// structure that can't be read is no H5J file's (the HDF5 profile then reads or rejects it).
 pub fn is_h5j(h: &mut H5, root: u64) -> R<bool> {
@@ -72,8 +72,8 @@ pub struct Channels {
 }
 
 /// The padding (right, bottom) the attributes of `/Channels`, as the HDF5 hierarchy presents them,
-/// give: 0 for one it lacks; Err when one is not one integer of at least 0 (spec/zarrify/h5j.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>).
+/// give: 0 for one it lacks; Err when one is not one integer of at least 0 (formats/h5j/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>).
 pub fn pad(group: &J) -> crate::error::Res<(u64, u64)> {
     let right = one_integer(group, "pad_right").transpose()?.unwrap_or(0);
     let bottom = one_integer(group, "pad_bottom").transpose()?.unwrap_or(0);
@@ -92,8 +92,8 @@ fn one_integer(attributes: &J, name: &str) -> Option<crate::error::Res<u64>> {
 
 impl Channels {
     /// The channels the HDF5 hierarchy's `nodes` hold (`crate::project::hdf5_nodes`), each a
-    /// dataset `Channels/Channel_<n>`, in order of `n` (spec/zarrify/h5j.md §8.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>): a contiguous
+    /// dataset `Channels/Channel_<n>`, in order of `n` (formats/h5j/spec.md §8.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>): a contiguous
     /// dataset of one dimension of `uint8` is read as an MP4 file; any other is recorded with the
     /// reason.
     pub fn new(nodes: &[J]) -> crate::error::Res<Channels> {
@@ -217,10 +217,10 @@ impl Channels {
     }
 
     /// With no channel that refkv's plan presents (`crate::project::h5j::channels`), once every
-    /// parse is done, the rejection that names each channel's reason (spec/zarrify/h5j.md §8.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#83-checks>), which chooses
-    /// the profile (spec/zarrify/h5j.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#81-choosing-the-profile>); else
+    /// parse is done, the rejection that names each channel's reason (formats/h5j/spec.md §8.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>), which chooses
+    /// the profile (formats/h5j/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>); else
     /// None.
     pub fn none_presented(&self) -> Option<Error> {
         let described = self.described(|_, e| Ok(e)).ok()?;
@@ -231,8 +231,8 @@ impl Channels {
         self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
     }
 
-    /// The description's `h5j` member (spec/zarrify/h5j.md §8.6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#86-the-description>): each
+    /// The description's `h5j` member (formats/h5j/spec.md §8.6
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#86-the-description>): each
     /// channel's name, dataset path, offset, length and attributes, and its MP4 file's description,
     /// its element ids the H5J IR's (`grafted` maps each MP4 IR's), or `unread`, why its bytes don't
     /// read as an MP4 file.

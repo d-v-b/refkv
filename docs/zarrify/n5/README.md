@@ -193,7 +193,7 @@ browser outputs, and the frozen reference's outside `refkv_source`, are equivale
 stores of [corpus_n5.txt](../../../conformance/zarrify/corpus_n5.txt)
 (the full-resolution level with the Python command only).
 
-- Profile: [spec/zarrify/n5.md](../../../spec/zarrify/n5.md#part-2-the-profile)
+- Profile: [formats/n5/spec.md](../../../formats/n5/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/n5/mod.rs](../../../rust/refkv-core/src/formats/n5/mod.rs)
   (the parser) and [rust/refkv-core/src/formats/n5/project.rs](../../../rust/refkv-core/src/formats/n5/project.rs)
   (the projection)

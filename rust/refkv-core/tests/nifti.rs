@@ -1,4 +1,4 @@
-//! The NIfTI parser (src/formats/nifti/mod.rs; spec/zarrify/nifti.md): one test per rejected fixture.
+//! The NIfTI parser (src/formats/nifti/mod.rs; formats/nifti/spec.md): one test per rejected fixture.
 
 mod common;
 
@@ -121,8 +121,8 @@ fn a_gzipped_header_file_is_of_no_format() {
 }
 
 /// A file gzipped whole is chosen by what its first bytes inflate to, and read at its start and
-/// its trailer alone, however long its stream (spec/zarrify/nifti.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>).
+/// its trailer alone, however long its stream (formats/nifti/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>).
 #[test]
 fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
     let mut plain = vec![0u8; 352];
@@ -158,8 +158,8 @@ fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
     assert_eq!(facts["gzip"]["skip"], 352);
 }
 
-/// Every accepted fixture's description (spec/zarrify/nifti.md §7.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>) names its
+/// Every accepted fixture's description (formats/nifti/spec.md §7.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>) names its
 /// voxels' stored description by its key (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the `header`
 /// element of a single file, or of a pair's header file, and of a gzipped file its one element, its

@@ -5,10 +5,10 @@ over local HTTP and zarrified by js/conformance/zarrify.ts
 (the browser code, run under Node). Each image of the file is read by liffile, and each of its
 fields (a mosaic's tiles) is a series of the archive, read through the reference reader and
 zarr-python, which must equal liffile's data, in its type, with the image's axes in the order
-t, c, z, y, x (spec/zarrify/lif.md §4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#4-output>); its source metadata
+t, c, z, y, x (formats/lif/spec.md §4
+<https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#4-output>); its source metadata
 must hold the image's dimensions and channels as the XML writes them (§5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>). The archive must
+<https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#52-the-images>). The archive must
 reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `edge_reject_lif_*` files must be rejected.

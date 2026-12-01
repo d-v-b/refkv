@@ -416,8 +416,8 @@ impl Tiff {
     }
 
     /// IFD `k`'s McuStarts with its McuStartsHighBytes, where the parser holds them and they fit
-    /// one another (spec/zarrify/ndpi.md §7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>).
+    /// one another (formats/ndpi/spec.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>).
     fn starts_of_strip(&self, k: usize, f: &Ifd) -> Option<Vec<u64>> {
         let high = if f.has(65432) { Some(self.every(f, 65432)?) } else { None };
         let m = self.mcu_starts(k, self.every(f, 65426)?, high.as_deref());
@@ -437,8 +437,8 @@ impl Tiff {
     }
 
     /// The samples of an NDPI JPEG XR image and their bits, as the pixel format of its first
-    /// stream gives them (spec/zarrify/ndpi.md §3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>): its first tile
+    /// stream gives them (formats/ndpi/spec.md §3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>): its first tile
     /// that holds bytes, or its strip. None where the parser did not read that stream's header,
     /// its pixel format is not one the profile reads, or its size is not the unit's.
     fn jpegxr_pixels(&self, k: usize, f: &Ifd) -> Option<(u64, u64)> {
@@ -455,8 +455,8 @@ impl Tiff {
         ((width, height) == unit).then_some((samples, if data_type == "uint16" { 16 } else { 8 }))
     }
 
-    /// The restart intervals of an NDPI JPEG image's strip (spec/zarrify/ndpi.md §7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), as
+    /// The restart intervals of an NDPI JPEG image's strip (formats/ndpi/spec.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), as
     /// McuStarts locates them: their chain, whose codec has the strip's header, their grid, and a
     /// row for each. None where the image is not one strip of a JPEG stream with McuStarts, or
     /// the parser did not read the strip's header, or the header and the starts do not give the

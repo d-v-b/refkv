@@ -1,6 +1,6 @@
-//! The NDPI image projection (spec/zarrify/ndpi.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>, §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>) from a valid IR:
+//! The NDPI image projection (formats/ndpi/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>) from a valid IR:
 //! one array per level, whose chunk is the level's strip (with the level's size in its SOF0 when
 //! the frame's differs), or, with McuStarts, `a × b` of the
 //! strip's restart intervals as a JPEG stream of their own (`ndpi::Grid`); the plan holds the
@@ -38,8 +38,8 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
     let mut refs = Refs::new(ir, Out::new(url));
     let levels = arr(&planned["levels"]);
     let mut shapes = Vec::with_capacity(levels.len());
-    // planes stacked along `z`, each with chunks of its own (spec/zarrify/ndpi.md §4
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>)
+    // planes stacked along `z`, each with chunks of its own (formats/ndpi/spec.md §4
+    // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
     let stacked = axes.len() == 4;
     for (li, lv) in levels.iter().enumerate() {
         let (w, h) = (n(&lv["w"]), n(&lv["h"]));
@@ -50,7 +50,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
             let (strip, length) = (n(&p["strip"]), n(&p["length"]));
             chunk = if codec == "imagecodecs_jpegxr" {
                 // a JPEG XR level: its tiles, or its strip, each a chunk as it is
-                // (spec/zarrify/ndpi.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>)
+                // (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
                 let (tw, th) = (n(&p["tw"]), n(&p["th"]));
                 if p["tiles_ifd"].is_null() {
                     refs.chunk(format!("{at}0/0"), strip, length, 0, Some(vec![Part::Src(strip, length)]))?;
@@ -63,8 +63,8 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
                 [samples, th, tw]
             } else if p["grid"].is_null() {
                 // the strip, or, when its frame header is not the level's size, the strip with the
-                // level's height and width in its SOF0 (spec/zarrify/ndpi.md §7
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>)
+                // level's height and width in its SOF0 (formats/ndpi/spec.md §7
+                // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
                 let parts = match p["frame"].as_u64() {
                     Some(f) => {
                         let mut size = (h as u16).to_be_bytes().to_vec();

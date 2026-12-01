@@ -1,4 +1,4 @@
-"""QPTIFF on the IR (spec/zarrify/qptiff.md): the Rust TIFF parser's QPTIFF variant and the
+"""QPTIFF on the IR (formats/qptiff/spec.md): the Rust TIFF parser's QPTIFF variant and the
 QPTIFF projection on the synthetic fixtures: every accepted file is a valid IR that covers its
 source, its levels read through zarr equal what tifffile decodes, its layout (channels, levels in
 tiles and strips, omero, scale and position) is the convention's, and each input the profile
@@ -47,10 +47,10 @@ def docs(out) -> dict:
 def tifffile_levels(path) -> list[np.ndarray]:
     """Each level's pixels as tifffile decodes the pages, grouped by the ImageType of their
     descriptions (the convention §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#3-images-and-channels>), as
+    <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#3-images-and-channels>), as
     `[c, y, x]` arrays: the channels stacked, or an RGB image's samples first. A level in
     strips whose last strip is short and whose compression is neither none nor LZW is not a
-    level (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#42-tiles-and-strips>)."""
+    level (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>)."""
     with tifffile.TiffFile(path) as tf:
         pages = [p for p in tf.pages if isinstance(p, tifffile.TiffPage)]
         assert len(pages) == len(tf.pages)  # pages, not frames (tifffile's default)
@@ -104,8 +104,8 @@ def test_levels_read_as_tifffile_decodes_them(path):
 
 
 def test_layout_of_the_fluorescence_scan():
-    """The convention §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#3-images-and-channels>
-    and §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image> on
+    """The convention §3 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#3-images-and-channels>
+    and §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image> on
     qptiff_fl_uint8_lzw.qptiff: three LZW channels with names (an entity decoded, a ScanProfile's
     Name not taken) and colors in omero, the pixel size from the resolution tags, the position
     from XPosition and YPosition, two tiled levels and one in strips of 16 rows whose last strip
@@ -197,7 +197,7 @@ def test_layout_of_an_rgb_scan_and_of_component_data():
 
 @pytest.mark.parametrize("path", QPTIFFS, ids=lambda p: p.name)
 def test_omero_windows_sample_the_coarsest_level(path):
-    """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#43-arrays>: each
+    """§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#43-arrays>: each
     channel's window is the one numpy computes from the coarsest level read through zarr-python
     (ir_helpers.omero_and_expected_windows), and a float channel without one has none."""
     omero, want = omero_and_expected_windows(path, "qptiff")
@@ -213,7 +213,7 @@ def test_windows_of_rgb_samples_are_the_type_range():
 
 
 def test_tiles_listed_in_the_strips_tables_are_the_same_levels(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#42-tiles-and-strips>:
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>:
     an IFD with TileWidth and TileLength is tiled, and its tiles are those of StripOffsets and
     StripByteCounts where it has neither TileOffsets nor TileByteCounts, as in the TIFF convention:
     the fluorescence scan whose every tiled IFD has its tables renamed to the strips' has the
@@ -291,7 +291,7 @@ def test_unknown_and_undescribed_images_are_ignored_and_96_dpi_is_no_pixel_size(
 
 
 def test_a_stream_past_its_tile_decodes_to_the_tile():
-    """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#41-data-types-and-codecs>:
+    """§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#41-data-types-and-codecs>:
     the first tile of qptiff_fl_lzw_narrow_eoi.qptiff ends with its end code one bit too narrow,
     as some Vectra scanners write (code 514 to a reader), so a whole-stream decode gives 1026
     bytes for a 1024-byte tile; the codec decodes into the chunk's size and gives the tile."""
@@ -323,7 +323,7 @@ def test_a_tiff_and_an_ndpi_are_not_qptiff():
 
 
 def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#42-tiles-and-strips>:
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>:
     the TIFF convention's limit on the padding of a short last strip applies to QPTIFF too."""
     path = tmp_path / "big.qptiff"
     desc = "<PerkinElmer-QPI-ImageDescription><ImageType>FullResolution</ImageType></PerkinElmer-QPI-ImageDescription>"
@@ -334,7 +334,7 @@ def test_padding_of_more_than_2_22_bytes_is_rejected(tmp_path):
 
 
 def test_a_level_that_cannot_be_padded_is_left_out_whatever_it_lacks(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#42-tiles-and-strips>:
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>:
     a reduced level in Deflate strips whose last strip is short is left out, however many bytes
     it lacks of its chunk (the limit on the padding is on strips that are padded)."""
     path = tmp_path / "dropped.qptiff"
@@ -353,7 +353,7 @@ def test_a_level_that_cannot_be_padded_is_left_out_whatever_it_lacks(tmp_path):
 
 
 def test_an_lzw_tail_that_would_read_more_than_2_24_bytes_is_rejected(tmp_path):
-    """§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#42-tiles-and-strips>:
+    """§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#42-tiles-and-strips>:
     the TIFF convention's limit on the bytes of a short last LZW strip read for its tail applies to
     QPTIFF too."""
     path = tmp_path / "long.qptiff"

@@ -1,5 +1,5 @@
-"""The N5 profile (spec/zarrify/n5.md, §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#8-n5-profile>).
+"""The N5 profile (formats/n5/spec.md, §8
+<https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#8-n5-profile>).
 
 Frozen at revision 25 (the last before N5 moved onto the IR), which its root records (the
 frozen Zarr v2 profile's StoreOutput declares it)."""
@@ -38,10 +38,10 @@ LAYOUT_KEYS = ("dimensions", "blockSize", "dataType", "compression", "compressio
 
 def blosc_codec(c: dict, typesize: int, shuffles: dict) -> dict:
     """The Zarr v3 blosc codec of an n5-blosc or numcodecs Blosc configuration
-    (spec/zarrify/n5.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#3-datasets>,
-    spec/zarrify/zarr2.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#31-compressors>)."""
+    (formats/n5/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>,
+    formats/zarr2/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>)."""
     cname, clevel, shuffle = c.get("cname"), as_int(c.get("clevel"), 0, 9), as_int(c.get("shuffle"))
     blocksize = as_int(c.get("blocksize", 0), 0, MAX_BLOCK)
     if cname not in BLOSC_NAMES:
@@ -65,8 +65,8 @@ LEVELS = {"gzip": (-1, 9, 6), "zstd": (-131072, 22, 3)}
 
 
 def level(t: str, compression: dict) -> int:
-    """The level of a gzip or zstd compression (spec/zarrify/n5.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#3-datasets>)."""
+    """The level of a gzip or zstd compression (formats/n5/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>)."""
     lo, hi, default = LEVELS[t]
     if "level" not in compression:
         return default
@@ -98,8 +98,8 @@ def compressor(compression: dict, b: int) -> tuple[dict | None, dict]:
 
 
 def dataset(path: str, doc: dict) -> dict:
-    """A dataset's zarr.json (spec/zarrify/n5.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#3-datasets>)."""
+    """A dataset's zarr.json (formats/n5/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>)."""
     dims, block, dtype = doc.get("dimensions"), doc.get("blockSize"), doc.get("dataType")
     if not isinstance(dims, list) or not 1 <= len(dims) <= 32 or any(as_int(d, 0) is None for d in dims):
         raise Rejected(f"{path}: dimensions {str(dims)[:80]} is not 1 to 32 sizes")
@@ -138,16 +138,16 @@ def dataset(path: str, doc: dict) -> dict:
         "chunk_key_encoding": {"name": "v2", "configuration": {"separator": "/"}},
         "fill_value": 0,
         "codecs": [{"name": "n5_default", "configuration": {"codecs": inner}}],
-        # The source metadata (spec/zarrify/n5.md §5
-        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>): the
+        # The source metadata (formats/n5/spec.md §5
+        # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#5-source-metadata>): the
         # document without its layout members, and what of those the zarr.json does not reproduce.
         "attributes": source_metadata({k: v for k, v in doc.items() if k not in LAYOUT_KEYS}, meta),
     }
 
 
 # ---------------------------------------------------------------- multiscales
-# (spec/zarrify/n5.md §4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#4-multiscale-images>)
+# (formats/n5/spec.md §4
+# <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#4-multiscale-images>)
 
 AXIS_TYPES = {"x": "space", "y": "space", "z": "space", "t": "time", "c": "channel"}
 
@@ -329,8 +329,8 @@ def virtualize_n5(store: Store) -> StoreOutput:
             candidates[""] = "candidate"
         elif key.endswith("/attributes.json"):
             candidates[key[: -len("/attributes.json")]] = "candidate"
-    # spec/zarrify/n5.md §2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>: classify from the
+    # formats/n5/spec.md §2
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>: classify from the
     # root down; a candidate's kind needs its document.
     docs: dict[str, dict] = {}
     kinds: dict[str, str] = {}
@@ -392,7 +392,7 @@ def virtualize_n5(store: Store) -> StoreOutput:
             continue
         ome, levels, axes = found
         if any(named.get(lv, axes) != list(axes) for lv in levels):
-            continue  # a level of an earlier image with other axis names (spec/zarrify/n5.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#4-multiscale-images>)
+            continue  # a level of an earlier image with other axis names (formats/n5/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#4-multiscale-images>)
         omes[g] = ome
         images.append({"path": g, "convention": convention})
         for lv in levels:
@@ -422,7 +422,7 @@ def virtualize_n5(store: Store) -> StoreOutput:
     chunks = find_chunks(objects, tests)
     out.chunks = [(k, n) for k, n in chunks if n > 0]
     # An empty chunk object has no entry: its key is listed with the empty objects (§6
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>).
     used = {join(p, "attributes.json") for p in nodes} | {k for k, n in chunks if n > 0}
     others = out.keep_objects(objects, used, [*nodes, *implicit], store.ignored)
     out.check_keys()

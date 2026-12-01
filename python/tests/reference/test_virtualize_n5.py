@@ -1,4 +1,4 @@
-"""The frozen Python N5 virtualizer (spec/zarrify/n5.md at revision 25,
+"""The frozen Python N5 virtualizer (formats/n5/spec.md at revision 25,
 conformance/zarrify/reference/refkv_reference/n5) on the synthetic stores.
 
 Equivalence with the IR path is checked by conformance/zarrify/compare.py, and
@@ -186,10 +186,10 @@ def test_virtualizes_the_synthetic_stores(tmp_path):
         else:
             got = flat(at(d, "coordinateTransformations", 1, "translation") for d in datasets)
             assert got == pytest.approx(flat(translations)), name
-    # Every node's attributes.json is its source metadata (spec/zarrify/n5.md §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>): the
+    # Every node's attributes.json is its source metadata (formats/n5/spec.md §5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#5-source-metadata>): the
     # attributes, and the version n5; nodes inside datasets and stray objects are other objects (§6
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>).
     _, out = virtualize(str(FIXTURES / "n5_hierarchy"), url=URL.format("n5_hierarchy"))
     assert isinstance(out, StoreOutput)
     assert out.docs["zarr.json"]["attributes"] == declare(
@@ -205,8 +205,8 @@ def test_virtualizes_the_synthetic_stores(tmp_path):
     # The missing block (1/0) and the empty one (2/0) have no entry.
     assert [k for k, _ in out.chunks if k.startswith("a/b/sparse/")] == ["a/b/sparse/0/0"]
     # The empty block's key is listed with the empty objects (§3.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>, §6
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#31-chunks>, §6
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>).
     assert at(out.docs["vzip_source/zarr.json"], "attributes", "vzip_virtualized", "n5") == {
         "empty": ["a/b/sparse/2/0"]}
     # Block keys follow the grid in N5 dimension order (two blocks along the second, two along the first).
@@ -249,8 +249,8 @@ def test_virtualizes_the_synthetic_stores(tmp_path):
     assert at(out.docs["blosc_u8/zarr.json"], "attributes", "vzip_virtualized", "n5") == {
         "metadata": {"compression": {"nthreads": 1}}}
     # A dataset nested in a dataset, a stray object and a README are kept whole
-    # (spec/zarrify/n5.md §6
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
+    # (formats/n5/spec.md §6
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>).
     url = URL.format("n5_objects")
     _, out = virtualize(str(FIXTURES / "n5_objects"), url=url)
     assert isinstance(out, StoreOutput)

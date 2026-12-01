@@ -70,7 +70,7 @@ packbits = "refkv.codecs.packbits:PackBitsCodec"
 
 # The data types refkv's archives name that zarr-python does not provide (src/refkv/zarr/dtypes.py):
 # zarr-extensions' bfloat16, float8, float6 and float4 types, and refkv.float8_e4m3fn
-# (spec/zarrify/safetensors.md, its data types: https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types),
+# (formats/safetensors/spec.md, its data types: https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types),
 # each an ml_dtypes type
 [project.entry-points."zarr.data_type"]
 # written by spec/tools/profiles.py (`just profiles`) from src/refkv/zarr/dtypes.py: edit those, not this

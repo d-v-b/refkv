@@ -1,5 +1,5 @@
-"""Writes the ImageJ hyperstack fixtures in fixtures/tiff/ (spec/zarrify/tiff.md §4.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>): stacks of one IFD a
+"""Writes the ImageJ hyperstack fixtures in fixtures/tiff/ (formats/tiff/spec.md §4.1
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>): stacks of one IFD a
 plane, and stacks in one IFD, whose planes after the first follow IFD 0's strips with no IFD of
 their own (ImageJ writes those over 4 GB; tifffile's `truncate`), with the description's lines that
 give their frames, slices and channels. The rejected ones have a line of the description changed in

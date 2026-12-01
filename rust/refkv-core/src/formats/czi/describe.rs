@@ -1,5 +1,5 @@
-//! The description of a CZI file (spec/zarrify/czi.md §7.10
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>): what the
+//! The description of a CZI file (formats/czi/spec.md §7.10
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>): what the
 //! parser found of the file's known structures, in CZI's own terms, beside the IR. It holds the
 //! file header, the segments the profile read, the subblock directory's entries with their
 //! dimension entries and, of each, its subblock's header, whether its copy of its entry agrees and
@@ -30,8 +30,8 @@ fn cstr_json(b: &[u8]) -> J {
     text_json(&b[..n])
 }
 
-/// An attachment entry's 128 bytes (spec/zarrify/czi.md §2.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#26-attachments>): its schema, and
+/// An attachment entry's 128 bytes (formats/czi/spec.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#26-attachments>): its schema, and
 /// of an `A1` entry its fields.
 pub(super) fn attachment_entry(e: &[u8]) -> J {
     let schema = text_json(&e[..2]);
@@ -48,8 +48,8 @@ pub(super) fn attachment_entry(e: &[u8]) -> J {
     })
 }
 
-/// The values the profile reads of the metadata XML (spec/zarrify/czi.md §2.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml>), as read.
+/// The values the profile reads of the metadata XML (formats/czi/spec.md §2.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#27-the-metadata-xml>), as read.
 fn values_json(v: &cxml::Values) -> J {
     let ch = |c: &cxml::Channel| {
         json!({"name": c.name, "color": c.color, "bits": c.bits, "low": c.low.map(float_json), "high": c.high.map(float_json)})
@@ -102,10 +102,10 @@ impl Czi {
         })
     }
 
-    /// Entry `i` (spec/zarrify/czi.md §2.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#23-the-subblock-directory>), with
-    /// its subblock's header where this file holds it (spec/zarrify/czi.md §2.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#24-subblocks>).
+    /// Entry `i` (formats/czi/spec.md §2.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#23-the-subblock-directory>), with
+    /// its subblock's header where this file holds it (formats/czi/spec.md §2.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#24-subblocks>).
     fn entry_json(&self, i: usize) -> J {
         let e = &self.entries[i];
         let b = self.entry_bytes(i);

@@ -1,4 +1,4 @@
-//! The Zarr v3 store format (src/formats/zarr3/mod.rs, src/formats/zarr3/project.rs; spec/zarrify/zarr3.md), in both
+//! The Zarr v3 store format (src/formats/zarr3/mod.rs, src/formats/zarr3/project.rs; formats/zarr3/spec.md), in both
 //! forms: one test over the fixture stores and zip files it accepts (their hierarchies' counts,
 //! the documents it writes, the references, the IR rebuilding every document read, or the zip
 //! file byte for byte, and the output referencing the source's bytes), and one test per rejected

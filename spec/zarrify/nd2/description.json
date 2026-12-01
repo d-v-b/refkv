@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2/description.json",
   "title": "The description of an ND2 file",
-  "description": "What the ND2 profile's parser returns beside the IR (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description): the members of the file's attributes and picture metadata as read, the experiment's loops as flattened, and the chunks the IR holds decoded. None of an output's decisions.",
+  "description": "What the ND2 profile's parser returns beside the IR (https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description): the members of the file's attributes and picture metadata as read, the experiment's loops as flattened, and the chunks the IR holds decoded. None of an output's decisions.",
   "type": "object",
   "required": ["attributes", "loops", "picture", "chunks"],
   "additionalProperties": false,
   "properties": {
     "attributes": {
-      "description": "SLxImageAttributes's members as the convention's metadata (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata) reads them, absent ones at their defaults.",
+      "description": "SLxImageAttributes's members as the convention's metadata (https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata) reads them, absent ones at their defaults.",
       "type": "object",
       "required": ["uiWidth", "uiHeight", "uiWidthBytes", "uiComp", "uiBpcInMemory", "uiBpcSignificant", "eCompression", "uiTileWidth", "uiTileHeight"],
       "additionalProperties": false,
@@ -25,7 +25,7 @@
       }
     },
     "loops": {
-      "description": "The experiment's loops, flattened by the convention's rules (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata): none without SLxExperiment.",
+      "description": "The experiment's loops, flattened by the convention's rules (https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata): none without SLxExperiment.",
       "type": "array",
       "items": {
         "type": "object",
@@ -62,7 +62,7 @@
       }
     },
     "picture": {
-      "description": "SLxPictureMetadata's members as the convention's metadata (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata) reads them, absent ones at their defaults (null without one); null where the chunk or the member is absent.",
+      "description": "SLxPictureMetadata's members as the convention's metadata (https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata) reads them, absent ones at their defaults (null without one); null where the chunk or the member is absent.",
       "oneOf": [
         {"type": "null"},
         {
@@ -107,7 +107,7 @@
       ]
     },
     "chunks": {
-      "description": "The chunks the IR holds decoded for the source metadata (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks), in the chunk map's order.",
+      "description": "The chunks the IR holds decoded for the source metadata (https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks), in the chunk map's order.",
       "type": "array",
       "items": {
         "type": "object",

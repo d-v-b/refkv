@@ -3,8 +3,8 @@ projection of a NumPy file written here, in Python, with the public tools of `re
 the coding routines (`refkv.routines`) alone, writes what `zarrify` writes for every NumPy
 fixture: the same source table, keys, documents, references, references to the source's bytes,
 declarations and placement, and it rejects the inputs `zarrify` rejects. So the tools carry every decision of the
-convention but its layout, which is what the projection below spells out: spec/zarrify/npy.md §4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#4-the-hierarchy>.
+convention but its layout, which is what the projection below spells out: formats/npy/spec.md §4
+<https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#4-the-hierarchy>.
 
 It uses neither `project` nor a copy of a built-in array: refkv's own output is made to raise
 while the projection runs."""
@@ -39,10 +39,10 @@ from refkv.zarrify import Rejected, zarrify
 FIXTURES = sorted(p for p in paths.of("npy").fixtures.iterdir()
                   if p.suffix in (".npy", ".npz"))
 # the most bytes of a chunk
-# (spec/zarrify/npy.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>)
+# (formats/npy/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>)
 CHUNK_BYTES = 1 << 20
 # the level the convention names for a deflated member's stream
-# (spec/zarrify/npy.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#43-the-arrays>)
+# (formats/npy/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#43-the-arrays>)
 GZIP_LEVEL = 6
 
 
@@ -72,7 +72,7 @@ def data_of(parsed: Parsed, position: dict[int, int], header: int) -> tuple[list
 
 
 def projected(parsed: Parsed) -> Written:
-    """A NumPy file's output as spec/zarrify/npy.md specifies it, from the parser's description,
+    """A NumPy file's output as formats/npy/spec.md specifies it, from the parser's description,
     the IR's stored arrays and the routines."""
     description: Any = parsed.description
     position = {a.element: k for k, a in enumerate(parsed.ir.stored_arrays().arrays)}

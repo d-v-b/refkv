@@ -1,4 +1,4 @@
-// CZI pixel types, compressions and codec headers (spec/zarrify/czi.md
+// CZI pixel types, compressions and codec headers (formats/czi/spec.md
 // §3.1–§3.2, spec/zarrify.md §13.4).
 
 import type { ByteReader } from "../legacy.ts";
@@ -56,7 +56,7 @@ export function bytesCodec(dataType: string): Record<string, unknown> {
     : { name: "bytes", configuration: { endian: "little" } };
 }
 
-/** The codecs after `transpose` (spec/zarrify/czi.md §3.1). */
+/** The codecs after `transpose` (formats/czi/spec.md §3.1). */
 export function codecChain(pixelType: number, compression: number, hilo: boolean): Record<string, unknown>[] {
   const dataType = PIXEL_TYPES[pixelType][1];
   if (compression === JPEG) return [{ name: "imagecodecs_jpeg" }];
@@ -176,7 +176,7 @@ export async function jpegxrSize(head: Head, pixelType: number): Promise<[number
 
 /** [coded width, coded height, hi-lo flag, header length] of a subblock whose
  * stored size is width x height and whose data is n bytes, or null when it has
- * no coded size (spec/zarrify/czi.md §3.2). */
+ * no coded size (formats/czi/spec.md §3.2). */
 export async function codedSize(
   pixelType: number, compression: number, width: number, height: number, n: number, head: Head,
 ): Promise<[number, number, boolean, number] | null> {

@@ -8,7 +8,7 @@ fixed them, and the working notes of the agents who wrote most of them.
 
 A format becomes a **profile**: the rules that turn one input into one Zarr v3
 hierarchy of references, and the **convention** that hierarchy follows. Both
-live in one document, `spec/zarrify/<p>.md`, where `<p>` is the profile's
+live in one document, `formats/<p>/spec.md`, where `<p>` is the profile's
 name. The work has seven parts:
 
 1. [Check that the format fits](#1-check-that-the-format-fits).
@@ -317,8 +317,8 @@ Use it when a file has many small units of one shape on a regular grid: frames, 
 - **It does not fix edge units.** An inner chunk decodes to the inner shape like any chunk.
 
 Who has decided: FLAC shards its frames, and TIFF its LZW, Deflate and zstd strips
-([tiff.md §4.5](../spec/zarrify/tiff.md#45-strips)). NWB declined, and Neuroglancer precomputed is past
-the payload limit ([precomputed](../spec/zarrify/precomputed.md)).
+([tiff.md §4.5](../formats/tiff/spec.md#45-strips)). NWB declined, and Neuroglancer precomputed is past
+the payload limit ([precomputed](../formats/precomputed/spec.md)).
 
 **Determinism.** See
 [zarrify §1.1](../spec/zarrify.md#11-output-and-equivalence) and
@@ -329,13 +329,13 @@ the payload limit ([precomputed](../spec/zarrify/precomputed.md)).
 
 ## 4. Write the document
 
-`spec/zarrify/<p>.md` has three parts (a dataset layout's, two: [docs/format-documents.md §1](format-documents.md#1-parts)),
+`formats/<p>/spec.md` has three parts (a dataset layout's, two: [docs/format-documents.md §1](format-documents.md#1-parts)),
 and reads alone: it includes nothing from another file.
-[nrrd.md](../spec/zarrify/nrrd.md) and [mrc.md](../spec/zarrify/mrc.md) are
+[nrrd.md](../formats/nrrd/spec.md) and [mrc.md](../formats/mrc/spec.md) are
 good models.
 
 - **The header line**: `Convention version: 0 · UUID: … · Schema: …`, then
-  `Changes: [changes/<p>/](changes/<p>/), one file per change.` and `Added <date>.`
+  `Changes: [changes/<p>/](../../spec/zarrify/changes/<p>/), one file per change.` and `Added <date>.`
   Each later change to the document is a new file,
   `spec/zarrify/changes/<p>/<date>-<slug>.md`, holding one paragraph: `Changed <date>: …`, or
   `Changed <date>, with no change to any output: …`. A file per change keeps two PRs on one
@@ -434,7 +434,7 @@ registry. Add a directory `src/formats/<m>/` (where `<m>` is the name with `-` a
   ([stored-array §6](../spec/stored-array.md#6-in-the-ir)). `src/formats/mrc/stored.rs`
   is a small model;
 - `schema.json`, the source model's JSON Schema, and its prose in
-  `design/source-models/<p>.md` (the format's document in `spec/zarrify/` has no
+  `design/source-models/<p>.md` (the format's document, `formats/<p>/spec.md`, has no
   section on the IR);
 And beside the directory, `tests/<m>.rs`, which includes the reject tests that `build.rs` generates
   from the reject table ([§6](#6-fixtures-tests-and-verification)).
@@ -557,7 +557,7 @@ reaches:
   from that call, wherever it is, and `just sections` fails until it is written;
 - the wasm export, for the browser;
 - a section in the profile's own document, as
-  [precomputed §6](../spec/zarrify/precomputed.md#6-the-codec-refkvprecomputed) is, or, for a
+  [precomputed §6](../formats/precomputed/spec.md#6-the-codec-refkvprecomputed) is, or, for a
   codec several profiles share, in each of their documents, as `refkv.stream` is in each
   document's section **Coded streams**.
 
@@ -592,7 +592,7 @@ show wrong pixels. WebKit and Chromium convert HEVC chroma nonlinearly, 57 to
 Use Zarr v3's own data types, or zarr-extensions' where one means the same thing.
 Check the semantics, as for a codec: zarr-extensions' `float8_e4m3` has infinities,
 and PyTorch's `float8_e4m3fn` doesn't, so safetensors defines
-[`refkv.float8_e4m3fn`](../spec/zarrify/safetensors.md#31-the-refkvfloat8_e4m3fn-data-type).
+[`refkv.float8_e4m3fn`](../formats/safetensors/spec.md#31-the-refkvfloat8_e4m3fn-data-type).
 A data type of refkv's own is named `refkv.<type>`, like a codec.
 
 safetensors ([#186](https://github.com/d-v-b/refkv/pull/186)) shows every place a

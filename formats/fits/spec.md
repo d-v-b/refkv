@@ -7,9 +7,9 @@ which files it accepts, is the FITS profile, [Part 2](#part-2-the-profile)
 below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `4b0d3a7e-1c52-4f6a-9b8e-2d7f0c6a1e93` ·
-Schema: [schema.json](fits/schema.json)
+Schema: [schema.json](../../spec/zarrify/fits/schema.json)
 
-Changes: [changes/fits/](changes/fits/), one file per change.
+Changes: [changes/fits/](../../spec/zarrify/changes/fits/), one file per change.
 
 Added 2026-10-24.
 
@@ -22,7 +22,7 @@ writes) with the `RICE_1`, `GZIP_1`, `GZIP_2` and `NOCOMPRESS` algorithms;
 [design/plans/fits.md](../../design/plans/fits.md).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -107,12 +107,12 @@ and `heap` arrays have no attributes. Its CMO is:
 |---|---|---|---|
 | `uuid` | string | required | `"4b0d3a7e-1c52-4f6a-9b8e-2d7f0c6a1e93"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-fits-v<N>/spec/zarrify/fits/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-fits-v<N>/spec/zarrify/fits.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/fits/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-fits-v<N>/formats/fits/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a FITS source zarrified by refkv, and the source's metadata"` |
 
 There are no other members. The convention's version is in the URLs, and changes as
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
 
 ## 2. HDUs and nodes
 
@@ -148,7 +148,7 @@ array's bytes alone:
 | codec, in the array's `codecs` | what it does in decoding |
 |---|---|
 | `{"name": "gzip", "configuration": {"level": 1}}`, or `{"name": "numcodecs.bz2", "configuration": {"level": 1}}` for bzip2 | decodes the file; decoding does not use the level |
-| `{"name": "refkv.skip", "configuration": {"length": k, "keep": n}}` ([npy §4.4](npy.md#44-the-refkvskip-codec)) | keeps the `n` bytes at `k` of that: `k` the array's first byte in the decoded file, `n` its bytes |
+| `{"name": "refkv.skip", "configuration": {"length": k, "keep": n}}` ([npy §4.4](../npy/spec.md#44-the-refkvskip-codec)) | keeps the `n` bytes at `k` of that: `k` the array's first byte in the decoded file, `n` its bytes |
 | the `bytes` codec of [§3.1](#31-the-array) or [§4](#4-tables) | decodes those bytes, as in an uncompressed file |
 
 `keep` is what several HDUs need, and any one image needs too: an array's data is followed by its padding to
@@ -166,7 +166,7 @@ carry: a compressed file with one is rejected ([§9.3](#93-checks)), and decompr
 leaves a `.fz` file this layout reads well.
 
 **What it costs a reader.** Reading any value of an array fetches the whole file and decodes it into
-memory, each time, as a gzip [NRRD](nrrd.md#42-the-gzip-encoding) and a deflated `.npz` member's reads do; and in a file of many HDUs, reading
+memory, each time, as a gzip [NRRD](../nrrd/spec.md#42-the-gzip-encoding) and a deflated `.npz` member's reads do; and in a file of many HDUs, reading
 each array does so again, since each chunk is the same stream. A reader that wants one chip of a
 large mosaic should decompress the file first. What the layout gives such a file is a Zarr
 hierarchy, its metadata in the archive without a read, and its values in any reader of Zarr.
@@ -238,7 +238,7 @@ whose table has `ZSCALE` and `ZZERO` columns is **quantized**: each tile's
 stream codes 32-bit integers `I`, and its values are `(I − R + 0.5) × ZSCALE
 + ZZERO` for the subtractive dithers (`ZQUANTIZ`), `I × ZSCALE + ZZERO`
 without one, in binary64 with each operation rounded
-([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), then the
+([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), then the
 array's type; `R` is the dither's random value, from cfitsio's table of
 10,000 values (the Park–Miller generator from seed 1, each value as a
 binary32), which tile `t` enters at `((t + ZDITHER0 − 1) mod 10000)` and
@@ -347,7 +347,7 @@ in the group's source metadata ([§5.2](#52-an-hdus-node)).
 ### 4.1 Rows as a struct
 
 A binary table's rows are an array of one `struct` element per row, the columns its fields, as
-the HDF5 convention presents a compound ([hdf5 §3.1](hdf5.md#31-data-types)). A chunk is whole
+the HDF5 convention presents a compound ([hdf5 §3.1](../hdf5/spec.md#31-data-types)). A chunk is whole
 rows of the file, big-endian, as an image's are; nothing is copied. A column's `TFORMn` is `rTa`:
 a repeat count `r` (1 when absent), a letter `T`, and text `a` that no field depends on.
 
@@ -649,7 +649,7 @@ gives some of it no Zarr expression:
 
 ### 9.1 Choosing the profile
 
-The input is a FITS file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the
+The input is a FITS file, which its **signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the
 precedence of [formats/fits/profile.json](../../formats/fits/profile.json)) chose, one of:
 
 - bytes 0–8 of `H` are `SIMPLE  =` and byte 29 is `T` (the fixed-format logical of the standard's
@@ -671,7 +671,7 @@ decoded size is needed before the first header, and the file holds the decoded f
 it can be trusted (gzip's is modulo 2^32 and per member, bzip2 has none): once to its end, keeping
 nothing, then along with the walk below, whose "file" is the decoded file, keeping only the
 windows. The output depends on the stream's structure and the headers, not on a value of the data
-([Structure only](../zarrify.md#12-input)). For each HDU in turn, from its first byte: a window of at most
+([Structure only](../../spec/zarrify.md#12-input)). For each HDU in turn, from its first byte: a window of at most
 2^16 bytes, extended by such windows until the header's `END` card is in
 it; the bytes of the window past the header are the next HDU's first bytes
 when they reach them. A header MUST end within 2^24 bytes of its first
@@ -752,7 +752,7 @@ a chunk of contiguous values with the chunk limit `2^20`: one range of
 source 0, followed for an edge chunk by its zero padding. Where
 [§13](#13-source-values-as-arrays) makes that padding a literal range, it is instead the range
 `(1, 0, p)` of the output's **zero data source**
-([spec/zarrify.md §1.2](../zarrify.md#12-input)), `p` the padding's
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), `p` the padding's
 bytes. Where [§13](#13-source-values-as-arrays) copies the chunk (when its reference, with the
 padding as a literal range, would not fit in a payload), the chunk is
 copied, with its padding. A table's `rows` are cut the same way, with an
@@ -837,7 +837,7 @@ summary, with these members:
 This section is not part of the convention: nothing it specifies is written in an output. A FITS
 parser returns, beside the IR, a **description** of the file: what it found of the source, for a
 projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)). It holds none of an output's
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). It holds none of an output's
 decisions: no Zarr data type, no struct of a table's rows, no chunk of a tile-compressed image.
 It is a JSON object with these members:
 
@@ -877,7 +877,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, every HDU's node ([§1](#1-declaration)). A node that declares it has, in its
@@ -918,11 +918,11 @@ headers hold for that node, translated by [§12](#12-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | required | `Z`, the file's size in bytes (a compressed file's, not the decoded file's), after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§14](#14-the-sources-bytes)) |
+| `size` | integer | required | `Z`, the file's size in bytes (a compressed file's, not the decoded file's), after `url` ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§14](#14-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -1020,7 +1020,7 @@ name: zarr-python's own (and its names for numcodecs' codecs), or refkv's own, w
 | `gzip` | zarr-python | zarr-python |  |
 | `numcodecs.bz2` | zarr-python | zarr-python |  |
 | `refkv.fits_tiles` | refkv | refkv | [§3.3](#33-tile-compressed-images) |
-| `refkv.skip` | refkv | refkv | [npy §4.4](npy.md#44-the-refkvskip-codec) |
+| `refkv.skip` | refkv | refkv | [npy §4.4](../npy/spec.md#44-the-refkvskip-codec) |
 
 refkv names a codec of its own only where none of the others decodes the chunks as the convention
 says (no other codec decodes a chunk of a tile-compressed image's tiles behind its prefix, nor keeps
@@ -1036,7 +1036,7 @@ through the `zarr.codecs` entry points.
   appear in the order they list them. A field the source does not have is absent (not `null`),
   unless [§5](#5-source-metadata) gives it `null` (a card a header does not have). The order of an
   object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -1047,7 +1047,7 @@ through the `zarr.codecs` entry points.
   | an array of values | `array of T` | an array, in order |
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -1095,9 +1095,9 @@ heap ([§4.3](#43-the-heap)) is bytes.
   The chunk at `(i_0, …, i_{a−1}, q, 0, …, 0)` is the `m × s_a` bytes, `m = min(c, n − q × c)`,
   that start `((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into
   the values; when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference
-  when the reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and
+  when the reference fits in a payload ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and
   otherwise the chunk is copied with its padding. (A profile may name that literal's bytes as a
-  range of its zero data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows,
+  range of its zero data source instead, as [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input) allows,
   and this one does, [§9.4](#94-chunks): the chunk is copied all the same when the reference, with
   the literal, would not fit.) An array of rank 0 is one chunk; an array with a size of 0 has no
   chunks, and the chunk shape `max(1, S[j])`.
@@ -1110,7 +1110,7 @@ copies them where it must: when the values are scattered, or when the convention
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the FITS Standard. A
-FITS source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)), a compressed file
+FITS source is a file ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), a compressed file
 ([§2.1](#21-a-compressed-file)) among them, whose bytes are then the compressed ones: the entry
 `refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its size,
 and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z`
@@ -1125,11 +1125,11 @@ is 0.
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the

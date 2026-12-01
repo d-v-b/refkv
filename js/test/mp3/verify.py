@@ -4,8 +4,8 @@ Each fixtures/mp3/*.mp3 is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). The array is read
 through the reference reader, zarr-python and the `refkv.stream` codec, and must equal
 ffmpeg's float decoder (through PyAV, the codec's own) decoding the audio frames in one
-pass, sample for sample (spec/zarrify/mp3.md §4.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>), and ffmpeg's
+pass, sample for sample (formats/mp3/spec.md §4.1
+<https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>), and ffmpeg's
 (fixtures/mp3/expected, written by the generator) within a few units where the generator
 stored it. The root's metadata must agree with the array, and the archive must reference the
 whole file under refkv_source, byte for byte (spec/zarrify.md §1.1

@@ -3,8 +3,8 @@
 Each fixtures/flac/*.flac is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). The array, sharded, is read
 through the reference reader, zarr-python's sharding codec and the `refkv.stream` codec, and
-must be the stream's samples (spec/zarrify/flac.md §4.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#43-the-samples>): where
+must be the stream's samples (formats/flac/spec.md §4.3
+<https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#43-the-samples>): where
 STREAMINFO records its MD5 and total (not 0, unknown), its MD5 of them, and, for 8, 16 and 24
 bits, libsndfile's decoding of the whole file (through soundfile), sample for sample; ffmpeg's
 demuxer and decoder (through PyAV), reading the file itself, must give them too. The root's

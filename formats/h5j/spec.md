@@ -8,9 +8,9 @@ them. The rules it shares with refkv's other conventions are stated for it in
 accepts, is the H5J profile, [Part 2](#part-2-the-profile) below.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `5bd31fac-d92d-452b-bcb6-15ca89c0f931` ·
-Schema: [schema.json](h5j/schema.json)
+Schema: [schema.json](../../spec/zarrify/h5j/schema.json)
 
-Changes: [changes/h5j/](changes/h5j/), one file per change.
+Changes: [changes/h5j/](../../spec/zarrify/changes/h5j/), one file per change.
 
 Added 2026-11-19.
 
@@ -23,7 +23,7 @@ arrays are the decoded stream, as every H5J reader gives it. The survey of publi
 design are in [design/plans/h5j.md](../../design/plans/h5j.md).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -82,31 +82,31 @@ The root and each channel's group declare the convention
 |---|---|---|---|
 | `uuid` | string | required | `"5bd31fac-d92d-452b-bcb6-15ca89c0f931"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-h5j-v<N>/spec/zarrify/h5j/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-h5j-v<N>/spec/zarrify/h5j.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/h5j/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-h5j-v<N>/formats/h5j/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a H5J source zarrified by refkv, and the source's metadata"` |
 
 There are no other members. The convention's version is in the URLs, and changes as
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
 
 ## 2. The source
 
-An H5J file is an HDF5 file ([hdf5.md](hdf5.md) reads it as one) with this layout, as the writers
+An H5J file is an HDF5 file ([hdf5.md](../hdf5/spec.md) reads it as one) with this layout, as the writers
 of the public files make it:
 
 | object | what it holds |
 |---|---|
 | the root group | the attributes `channel_spec` (a letter a channel: `s` signal, `r` reference), `unit` (`micron`), `voxel_size` (three numbers: x, y, z), `image_size` (three numbers: x, y, z), and others the writer adds (`objective`, `area`, `owner`, `sample_id`, `alignment_space`) |
 | `/Channels` | a group, with the integer attributes `width`, `height`, `frames`, `pad_right` and `pad_bottom`, each an array of one element |
-| `/Channels/Channel_<n>` | a channel: a contiguous dataset of one dimension of `uint8`, with the attribute `content_type` (`signal` or `reference`), whose bytes are a whole MP4 file ([mp4.md](mp4.md)) of one HEVC video track |
+| `/Channels/Channel_<n>` | a channel: a contiguous dataset of one dimension of `uint8`, with the attribute `content_type` (`signal` or `reference`), whose bytes are a whole MP4 file ([mp4.md](../mp4/spec.md)) of one HEVC video track |
 
 The MP4 file's offsets are from the start of the dataset's bytes, so a sample at offset `o` of the
 MP4 file is at `a + o` of the H5J file, `a` the dataset's address (with the base address,
-[hdf5.md §8.2](hdf5.md#82-reading)).
+[hdf5.md §8.2](../hdf5/spec.md#82-reading)).
 
 **The pictures.** The track's pictures are 4:0:0 (monochrome) HEVC of 8, 10 or 12 bits; the
 public files' are 12 bits, HEVC's range extensions profile. Picture `k` in presentation order
-([mp4.md §4.1](mp4.md#41-video-tracks)) is slice `z = k`, as the Fiji loader takes the decoder's
+([mp4.md §4.1](../mp4/spec.md#41-video-tracks)) is slice `z = k`, as the Fiji loader takes the decoder's
 pictures in the order it outputs them.
 
 **The padding.** An encoder codes a picture of a size that is a whole number of its blocks, so the
@@ -156,7 +156,7 @@ chunk `q` ([§8.4](#84-chunks)):
 |---|---|---|---|
 | `shape` | array of integer | required | `[N, H − pad_bottom, W − pad_right]` |
 | `data_type` | string | required | `"uint8"` when `D` is 8, `"uint16"` when it is 10 or 12 |
-| `chunk_grid` | object | required | when every `L_q` but the last is `L_0` and the last at most `L_0`, the regular grid of chunk shape `[L_0, H, W]`; otherwise the zarr-extensions `rectilinear` grid, exactly `{"name": "rectilinear", "configuration": {"kind": "inline", "chunk_shapes": [T, H, W]}}`, `T` written as [mp4.md §4.1](mp4.md#41-video-tracks) writes it |
+| `chunk_grid` | object | required | when every `L_q` but the last is `L_0` and the last at most `L_0`, the regular grid of chunk shape `[L_0, H, W]`; otherwise the zarr-extensions `rectilinear` grid, exactly `{"name": "rectilinear", "configuration": {"kind": "inline", "chunk_shapes": [T, H, W]}}`, `T` written as [mp4.md §4.1](../mp4/spec.md#41-video-tracks) writes it |
 | `codecs` | array of object | required | `[{"name": "refkv.stream", "configuration": {"format": "hevc", "setup": S, "plane": "y"}}]`, a [`StreamConfiguration`](#type-streamconfiguration), `S` the base64 of the payload of the sample entry's `hvcC` box |
 | `dimension_names` | array of string | required | `["z", "y", "x"]` |
 | `fill_value` | integer | required | `0` |
@@ -172,7 +172,7 @@ array's end along `y` and `x`, so a reader drops them, and no codec crops a pict
 ## 5. Source metadata
 
 The HDF5 attributes are written as the HDF5 convention writes them
-([hdf5.md §6](hdf5.md#6-attributes)). Everything else the file holds is in its bytes, which the
+([hdf5.md §6](../hdf5/spec.md#6-attributes)). Everything else the file holds is in its bytes, which the
 hierarchy references at `refkv_source/file` ([§14](#14-the-sources-bytes)).
 
 ### 5.1 The root
@@ -203,15 +203,15 @@ hierarchy references at `refkv_source/file` ([§14](#14-the-sources-bytes)).
 | `offset` | integer | required | where its dataset's bytes, the MP4 file, start in the H5J file |
 | `length` | integer | required | the dataset's bytes |
 | `attributes` | object | required | the dataset's attributes |
-| `brand` | object or null | required | the MP4 file's brands, as [mp4.md §5.1](mp4.md#51-the-root)'s `brand`, or null without an `ftyp` box |
+| `brand` | object or null | required | the MP4 file's brands, as [mp4.md §5.1](../mp4/spec.md#51-the-root)'s `brand`, or null without an `ftyp` box |
 | `movie_timescale` | integer | required | the MP4 file's `mvhd` box's timescale |
 | `movie_duration` | [`Integer`](#type-integer) | required | its `mvhd` box's duration |
-| `track` | object | required | the track, as [mp4.md §5.2](mp4.md#52-the-tracks) gives a video track's `id`, `codec`, `format`, `timescale`, `duration`, `edits`, `width`, `height`, `chroma` (`"4:0:0"`), `bit_depth`, `profile`, `level` and `sync_samples`, and `frames`, its pictures |
+| `track` | object | required | the track, as [mp4.md §5.2](../mp4/spec.md#52-the-tracks) gives a video track's `id`, `codec`, `format`, `timescale`, `duration`, `edits`, `width`, `height`, `chroma` (`"4:0:0"`), `bit_depth`, `profile`, `level` and `sync_samples`, and `frames`, its pictures |
 | `chunk_frames` | integer | required | `F` of [§8.4](#84-chunks) |
 
 ### 5.4 Equivalence
 
-Two outputs are equivalent as [spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)
+Two outputs are equivalent as [spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)
 says.
 
 ## 6. Example
@@ -249,13 +249,13 @@ This section is informative.
 
 ## 8. H5J profile
 
-The profile reads the file as the HDF5 profile does ([hdf5.md §8](hdf5.md#8-hdf5-profile)): every
+The profile reads the file as the HDF5 profile does ([hdf5.md §8](../hdf5/spec.md#8-hdf5-profile)): every
 check of that profile rejects an H5J file too. Then it reads each channel's MP4 file as the MP4
-profile does ([mp4.md §8](mp4.md#8-mp4-profile)), each read moved by the dataset's address.
+profile does ([mp4.md §8](../mp4/spec.md#8-mp4-profile)), each read moved by the dataset's address.
 
 ### 8.1 Choosing the profile
 
-The profile has no signature. The HDF5 profile chooses it ([hdf5.md §8.1](hdf5.md#81-choosing-the-profile);
+The profile has no signature. The HDF5 profile chooses it ([hdf5.md §8.1](../hdf5/spec.md#81-choosing-the-profile);
 its registry entry's `chosen_by` is `hdf5`): an HDF5 file that is not an Imaris file, whose root
 group has a link `Channels` (hard, or soft through hard links) to a group with at least one link,
 every one of them named `Channel_<n>` (`n` one to nine decimal digits), is taken for an H5J file. A
@@ -263,11 +263,11 @@ structure on that path that can't be read makes the file no H5J file. The names 
 channels confirm the choice: a file taken for an H5J file that fails one of the checks of
 [§8.3](#83-checks), as one with no channel to present does, is the HDF5 profile's, whose output it
 then has. A file named as the H5J
-profile's input ([spec/zarrify.md §1.7](../zarrify.md#17-named-inputs-and-layouts)) that is not an
+profile's input ([spec/zarrify.md §1.7](../../spec/zarrify.md#17-named-inputs-and-layouts)) that is not an
 H5J file is rejected: `not an H5J file: the root has no group Channels of links Channel_<n>`.
 
 The profile reads one file. The files an H5J file names, by external links or external storage
-([hdf5.md §8.6](hdf5.md#86-external-files)), are not read: the HDF5 profile's rules for a file
+([hdf5.md §8.6](../hdf5/spec.md#86-external-files)), are not read: the HDF5 profile's rules for a file
 whose siblings are not found apply. A store run of the HDF5 profile reads every file it reads as
 HDF5, an H5J file among them.
 
@@ -281,10 +281,10 @@ these holds, checked in this order; the first that holds is its **reason** ([§5
 - its storage is not contiguous (compact, chunked, external or not allocated);
 - the MP4 profile's parser rejects its bytes, read as a file, or finds that the file names other
   files: `its MP4 file: ` and the rejection, or `its MP4 file names other files`;
-- refkv's MP4 convention zarrifies none of its tracks ([mp4.md §8.2](mp4.md#82-tracks)):
+- refkv's MP4 convention zarrifies none of its tracks ([mp4.md §8.2](../mp4/spec.md#82-tracks)):
   `its MP4 file: ` and the rejection;
 - the MP4 file has other than one track;
-- the MP4 profile doesn't zarrify the track ([mp4.md §8.2](mp4.md#82-tracks)): its reason;
+- the MP4 profile doesn't zarrify the track ([mp4.md §8.2](../mp4/spec.md#82-tracks)): its reason;
 - the track is not H.264, HEVC, AV1 or VP9 video;
 - its pictures are not 4:0:0;
 - `/Channels`'s `pad_right` or `pad_bottom` is not one integer of at least 0;
@@ -304,7 +304,7 @@ H5J profile's input is rejected with the message.
 ### 8.4 Chunks
 
 A channel's chunks are those of the MP4 profile's `y` array of its track
-([mp4.md §4.1](mp4.md#41-video-tracks), [§8.3](mp4.md#83-chunks)): at most
+([mp4.md §4.1](../mp4/spec.md#41-video-tracks), [§8.3](../mp4/spec.md#83-chunks)): at most
 `F = min(256, max(1, floor(2^25 / (W × H × B))))` pictures (`B` the bytes of a sample), cut at the
 sync samples' presentation indexes, each chunk the `refkv.stream` chunk of its pictures and their
 lead-in, its frames ranges of the H5J file. The public files have one or two sync samples, so a
@@ -324,7 +324,7 @@ members:
 
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the parser returns a **description** of the file: the HDF5 profile's
-([hdf5.md §8.7](hdf5.md#87-the-description)), with one more member, `h5j`, whose `channels` are
+([hdf5.md §8.7](../hdf5/spec.md#87-the-description)), with one more member, `h5j`, whose `channels` are
 each channel `/Channels/Channel_<n>`, in order of `n`:
 
 | member | value |
@@ -333,7 +333,7 @@ each channel `/Channels/Channel_<n>`, in order of `n`:
 | `offset`, `length` | where its contiguous data is in the file, and its bytes |
 | `attributes` | its dataset's attributes, as the HDF5 hierarchy presents them |
 | `unread` | why its bytes are not read as an MP4 file (the first four reasons of [§8.2](#82-channels)), or null |
-| `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](mp4.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's
+| `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](../mp4/spec.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's
 ([design/source-models/h5j.md](../../design/source-models/h5j.md)), or null when `unread` is not |
 
 It holds none of an output's decisions: which channels are zarrified and each one's reason
@@ -351,7 +351,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, each channel's group ([§1](#1-declaration)). A node that declares it has, in its
@@ -392,11 +392,11 @@ holds for that node, translated by [§13](#13-source-metadata-as-json).
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the file |
-| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§14](#14-the-sources-bytes)) |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), [§14](#14-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -596,7 +596,7 @@ is still used).
 - **Names.** A field's member is named as the section names it, and members appear in the order
   the section lists them. A field the source does not have is absent (not `null`). The order of an
   object's members is not significant: producers compare JSON values
-  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), and a JavaScript producer
   cannot keep integer-like names in place.
 - **Values** become JSON by their kind, as the table says; this document names these types in its
   own tables:
@@ -613,7 +613,7 @@ is still used).
   source whose names are valid UTF-8 has no such names.
 
 Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
-strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+strings by their characters ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 
 An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
 that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
@@ -629,7 +629,7 @@ The hierarchy references the bytes it was made from, under `refkv_source`, and r
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by the format's own
 specification (HDF5's, and the MP4 file's of each channel). An H5J source is a file
-([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry `refkv_source/file` is a reference
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)): the entry `refkv_source/file` is a reference
 whose single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
 [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z` is 0.
 
@@ -642,11 +642,11 @@ whose single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins the reference's source
-([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
-gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)). A reader that reads any range of
 it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
 holds; but a size pin does not tell apart two files of one size. An archive made with checksums
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
 referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
 against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
 a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
@@ -718,4 +718,4 @@ ends extending that one's range. The bytes between two frames of the source are 
 decoder never sees them: one that looked for a run of frames to lock onto would drop the frames
 before them, and one that reset its state would decode the frame after them from nothing. The
 header holds the frames' sizes and positions, which are the source's structure, not its samples
-([spec/zarrify.md §1.2](../zarrify.md#12-input)).
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).

@@ -1,9 +1,9 @@
-"""The NRRD convention's source metadata (spec/zarrify/nrrd.md), for spec/generate_schemas.py."""
+"""The NRRD convention's source metadata (formats/nrrd/spec.md), for spec/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [{
     "type": "object",
     "description": "The root's: the header's magic, fields, key/value pairs and comments, and what the layout "
-                   "derives from them (spec/zarrify/nrrd.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#51-the-root>)",
+                   "derives from them (formats/nrrd/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#51-the-root>)",
     "properties": {
         "magic": {"enum": ["NRRD0001", "NRRD0002", "NRRD0003", "NRRD0004", "NRRD0005"]},
         "fields": {

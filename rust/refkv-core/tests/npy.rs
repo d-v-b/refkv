@@ -1,4 +1,4 @@
-//! The NumPy parser (src/npy; spec/zarrify/npy.md): every accepted fixture's IR rebuilds it and
+//! The NumPy parser (src/npy; formats/npy/spec.md): every accepted fixture's IR rebuilds it and
 //! presents its arrays, and one test per rejected fixture.
 
 mod common;

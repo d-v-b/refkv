@@ -1,7 +1,7 @@
 """The description of every accepted safetensors fixture, file and store
-(spec/zarrify/safetensors.md §8.5
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>, §9.7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#97-the-description>), compared
+(formats/safetensors/spec.md §8.5
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>, §9.7
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description>), compared
 with the safetensors library, the reference reader: the header's length, its `__metadata__`, and
 each tensor's name, dtype, shape and bytes (its `data_offsets` in the buffer) are what
 `safetensors.deserialize` and `safe_open` read, its other members what Python's `json` reads of the

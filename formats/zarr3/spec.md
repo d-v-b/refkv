@@ -9,16 +9,16 @@ profile, [Part 2](#part-2-the-profile) below. It covers the native Zarr inputs o
 `ZarrParser` and `ZippedZarrParser`.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `95203d0a-6586-426a-b920-3db2f4f1e97e` ·
-Schema: [schema.json](zarr3/schema.json)
+Schema: [schema.json](../../spec/zarrify/zarr3/schema.json)
 
-Changes: [changes/zarr3/](changes/zarr3/), one file per change.
+Changes: [changes/zarr3/](../../spec/zarrify/changes/zarr3/), one file per change.
 
 Added 2026-11-05.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -105,12 +105,12 @@ this and the other type tables), with no other members:
 |---|---|---|---|
 | `uuid` | string | required | `"95203d0a-6586-426a-b920-3db2f4f1e97e"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-zarr3-v<N>/spec/zarrify/zarr3/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr3-v<N>/spec/zarrify/zarr3.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/zarr3/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-zarr3-v<N>/formats/zarr3/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a Zarr v3 source zarrified by refkv, and the source's metadata"` |
 
 The convention's versions, its tags and the URLs at each, and what a reader does with a version it
-does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+does not know, are those of [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and
 versions**.
 
 ## 2. Nodes
@@ -132,7 +132,7 @@ v3 has no implicit groups; the output gives the node a document, as the Zarr v2 
 so that every reader can walk to the nodes below it. The source's bytes, which the hierarchy
 references ([§5](#5-other-objects)), say the store had none.) No other directory is a node.
 
-A node's `zarr.json` is read as JSON ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)).
+A node's `zarr.json` is read as JSON ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)).
 It MUST be an object with these members:
 
 | member | MUST be |
@@ -164,7 +164,7 @@ An array's `zarr.json` MUST have these members, or the array is not presented
 
 | member | value |
 |---|---|
-| `shape` | an array of `n` integers ([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)), `0 ≤ n ≤ 32`, each from 0 to 2^53 − 1 |
+| `shape` | an array of `n` integers ([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), `0 ≤ n ≤ 32`, each from 0 to 2^53 − 1 |
 | `chunk_grid` | a chunk grid of [§3.1](#31-chunk-grids-and-chunk-keys), for `n` dimensions |
 | `chunk_key_encoding` | a chunk key encoding of [§3.1](#31-chunk-grids-and-chunk-keys) |
 | `storage_transformers` | absent, or an empty array |
@@ -239,7 +239,7 @@ can leave, rather than read the fill value; `empty` records that the object was 
 chunk grid's chunks are the shards, and each shard object is a chunk object, referenced whole,
 with the codec and its index passing through. The inner chunks are not referenced one by one,
 which would need every shard's index read: the profile reads no chunk
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)). A reader that reads part of a shard
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads part of a shard
 (its index, then an inner chunk) asks the reference store for ranges of the shard's entry, which
 it reads as ranges of the shard's object, so partial reads stay exact. A shard of a sharded
 array is the same reference as any chunk; VirtualiZarr's `ZarrParser` references shards whole
@@ -250,12 +250,12 @@ too.
 
 | part | range | presence | value |
 |---|---|---|---|
-| the object | a listed store's source range `(i, 0, z)`, `i` the object's own `url` source ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)); a zip file's `(0, ds, z)`, the entry's data in the zip file ([§7.4](#74-the-zip-form)) | required | every byte of the object |
+| the object | a listed store's source range `(i, 0, z)`, `i` the object's own `url` source ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)); a zip file's `(0, ds, z)`, the entry's data in the zip file ([§7.4](#74-the-zip-form)) | required | every byte of the object |
 
 ### 3.3 Nodes that are not presented
 
 A node below the root whose `zarr.json` fails [§2](#2-nodes) or [§3](#3-arrays), is not JSON
-([spec/zarrify.md §1.6](../zarrify.md#16-json-documents)), or is too large or empty to read, is
+([spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)), or is too large or empty to read, is
 **not presented**: it has no `zarr.json`, and its reason, the rule it failed first, is in the
 root's source metadata ([`Zarr3Source`](#type-zarr3source)'s `not_presented`), in order of the
 nodes' paths. In the zip form, an array a chunk of which is compressed is not presented either
@@ -279,7 +279,7 @@ A root that fails is the whole store, and the input is rejected, with its reason
 The attributes of a Zarr v3 node are the target format's metadata already: OME-NGFF 0.5's `ome`,
 xarray's and CF's attributes, GeoZarr's conventions. So they stay in place, beside the
 declaration, as the HDF5 convention keeps an HDF5 object's
-([hdf5 §2.1](hdf5.md#21-declaration-and-attributes)), departing from
+([hdf5 §2.1](../hdf5/spec.md#21-declaration-and-attributes)), departing from
 [§8](#8-attributes) ("Nothing else"). Two attributes would collide
 with the declaration, and **move** into the source metadata:
 
@@ -310,7 +310,7 @@ the declaration (and without `C` in `zarr_conventions`), with `S.attributes` set
 other members are the output's; `consolidated_metadata` and the document's formatting (whitespace,
 member order within nested objects, how a number that is not an integer is spelled) are in the
 document, which is kept whole ([§5](#5-other-objects)). Members are copied as
-[spec/zarrify.md §1.6](../zarrify.md#16-json-documents) reads them, except that a number written
+[spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents) reads them, except that a number written
 as an integer (a JSON number with no fraction and no exponent) is kept exactly, every digit,
 beyond 2^53 − 1 too, as a `uint64` fill value of 18446744073709551615 needs; any other number is
 its binary64 value.
@@ -321,7 +321,7 @@ Everything else the store holds is in its bytes, which the hierarchy references 
 ## 5. Other objects
 
 An **other object** is an object of a listed store
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) whose size is not 0 and which is neither
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) whose size is not 0 and which is neither
 a node's `zarr.json` read ([§2](#2-nodes)) nor a chunk object of a presented array
 ([§3.2](#32-chunks)). Among them are READMEs, a Zarr v2 document (`.zgroup`, `.zarray`) beside
 the hierarchy, the `zarr.json` of a candidate that is not a node, the objects under an array that
@@ -335,13 +335,13 @@ its bytes are the object's. A zip file has no objects in the hierarchy: `refkv_s
 references the zip file whole, every object's bytes included
 ([§11](#11-the-sources-bytes)).
 
-**Empty objects and ignored keys** are as in [the Zarr v2 convention §5](zarr2.md#5-other-objects):
+**Empty objects and ignored keys** are as in [the Zarr v2 convention §5](../zarr2/spec.md#5-other-objects):
 a listed store's empty objects have no entry, and their keys are `refkv_source`'s member `empty`
 (a zip file's are in its bytes); the ignored keys, a listing's
-([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) or a zip file's
+([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) or a zip file's
 ([§7.4](#74-the-zip-form)), are `refkv_source`'s member `ignored`.
 
-**The group `refkv_source`** is as in [the Zarr v2 convention §5](zarr2.md#5-other-objects): when
+**The group `refkv_source`** is as in [the Zarr v2 convention §5](../zarr2/spec.md#5-other-objects): when
 its source metadata has a member, a child of the root that declares the convention with the source
 metadata [`Zarr3Listing`](#type-zarr3listing). A hierarchy that
 has a node, an implicit group included, at the path `refkv_source` or below it is rejected (`the
@@ -427,9 +427,9 @@ This section is informative.
 
 # Part 2. The profile
 
-The Zarr v3 profile of [spec/zarrify.md](../zarrify.md) is [§7](#7-zarr-v3-profile) of this
+The Zarr v3 profile of [spec/zarrify.md](../../spec/zarrify.md) is [§7](#7-zarr-v3-profile) of this
 document. What every profile's Part 2 shares is in
-[spec/zarrify.md, Profiles](../zarrify.md#profiles).
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles).
 
 ## 7. Zarr v3 profile
 
@@ -437,8 +437,8 @@ A Zarr v3 store is read in one of two forms:
 
 | form | input | `U` | its objects |
 |---|---|---|---|
-| **listed** | a store input ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)): a store URL, or a local directory with the URL it is served from or its own `file:` URL | the store URL, ending in `/` | the listing's ([spec/zarrify.md §1.5](../zarrify.md#15-listing-a-store)) |
-| **zipped** | a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)) | the zip file's URL | its entries ([§7.4](#74-the-zip-form)) |
+| **listed** | a store input ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)): a store URL, or a local directory with the URL it is served from or its own `file:` URL | the store URL, ending in `/` | the listing's ([spec/zarrify.md §1.5](../../spec/zarrify.md#15-listing-a-store)) |
+| **zipped** | a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)) | the zip file's URL | its entries ([§7.4](#74-the-zip-form)) |
 
 The two forms give the same hierarchy for the same store, but for `source.url`, the chunks'
 sources, the entries under `refkv_source` (a store's objects, or the zip file,
@@ -449,34 +449,34 @@ bytes.
 
 **Numbers.** The documents' integer literals are kept exactly where the convention copies them
 ([its §4](#4-source-metadata)), beyond 2^53 − 1 too, in place of
-[§1.6](../zarrify.md#16-json-documents)'s last paragraph; every number the convention uses (a
-size, a chunk shape) is its binary64 value, as [§1.6](../zarrify.md#16-json-documents) says.
+[§1.6](../../spec/zarrify.md#16-json-documents)'s last paragraph; every number the convention uses (a
+size, a chunk shape) is its binary64 value, as [§1.6](../../spec/zarrify.md#16-json-documents) says.
 
 ### 7.1 Choosing the profile
 
-**Listed form.** [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)'s table of root keys
+**Listed form.** [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)'s table of root keys
 chooses it by a root key `zarr.json`, after the rows of the other profiles' root keys. A store
 whose root has `.zarray` or `.zgroup` as well is read as Zarr v2, whose convention keeps the
-`zarr.json` as an other object ([zarr2.md §5](zarr2.md#5-other-objects)), as it did before this
+`zarr.json` as an other object ([zarr2.md §5](../zarr2/spec.md#5-other-objects)), as it did before this
 profile; zarr-python 3 would open such a store as Zarr v3, and a store that holds both versions
 is left to the version its existing profile reads. Every host chooses by one rule of the Rust core
 (`refkv_core::host::choose_profile`), from the registry's `store_run.root_keys`.
 
-**Zipped form.** The **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the
+**Zipped form.** The **signature** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), tested at the
 precedence of [formats/zarr3/profile.json](../../formats/zarr3/profile.json), after NumPy's `.npz` and before SAFE's
 zip form): bytes 0–3 of `H` are `50 4B 03 04`, a ZIP local file header, and its name (bytes from
 30, of the length in bytes 26–27, as far as `H` holds them) does not start with a segment ending
 in `.SAFE` followed by `/`. So a zip file is a SAFE product's when its first entry is under a
-`.SAFE` directory ([safe.md §8.1](safe.md#81-choosing-the-profile)), and this profile's otherwise.
+`.SAFE` directory ([safe.md §8.1](../safe/spec.md#81-choosing-the-profile)), and this profile's otherwise.
 zarr-python's `ZipStore` writes the root's `zarr.json` first; a zip file of a directory store
 made with `zip -r` names its entries under the store's directory, which this profile reads as a
 store whose root has no `zarr.json`, and rejects.
 
 ### 7.2 Reading
 
-**Listed form.** The store is listed ([§1.5](../zarrify.md#15-listing-a-store)), then every
+**Listed form.** The store is listed ([§1.5](../../spec/zarrify.md#15-listing-a-store)), then every
 candidate's `zarr.json` ([§2](#2-nodes)) that is neither empty nor larger than
-[§1.6](../zarrify.md#16-json-documents) allows is read whole, in one round, concurrently, each once; then the documents are checked from
+[§1.6](../../spec/zarrify.md#16-json-documents) allows is read whole, in one round, concurrently, each once; then the documents are checked from
 the root down. So a document that cannot be read is a failure even when another document read in
 the same round would reject the input. The `zarr.json` of a candidate below an array is read
 with the others, since which candidates are arrays is known only once they are read; it is then an
@@ -486,12 +486,12 @@ other object. No other object is read.
 
 Every chunk that the convention says is present ([§3.2](#32-chunks)) is an entry under its own
 key, referencing the whole chunk object: in the listed form through its own `url` source
-([§1.4](../zarrify.md#14-store-inputs)), in the zipped form as the range of the zip file its
+([§1.4](../../spec/zarrify.md#14-store-inputs)), in the zipped form as the range of the zip file its
 entry's data is ([§7.4](#74-the-zip-form)). A chunk object of size 0 has no entry.
 
 In the listed form every other object and every node's `zarr.json` of [§5](#5-other-objects) is
 referenced whole in the same way, by an entry under the key `refkv_source/objects/<k>`, as
-[the Zarr v2 profile](zarr2.md#72-chunks-and-other-objects) does; the sources are in ascending
+[the Zarr v2 profile](../zarr2/spec.md#72-chunks-and-other-objects) does; the sources are in ascending
 order of their entries' keys. In the zipped form `refkv_source/file` references the zip file whole,
 and the root's `source` gives its `size` ([the convention §11](#11-the-sources-bytes)).
 The keys of the empty objects (listed) and the ignored keys are the members `empty` and `ignored`
@@ -502,13 +502,13 @@ the chunks, not among the documents a reader fetches when it opens the archive
 ### 7.4 The zip form
 
 The file is a ZIP archive (PKWARE APPNOTE 6.3), read from its end as
-[the SAFE profile's zip form](safe.md#84-the-zip-form) reads one: its **end of central
+[the SAFE profile's zip form](../safe/spec.md#84-the-zip-form) reads one: its **end of central
 directory**, ZIP64 records and **central directory** by the same rules, with the same messages.
 Then:
 
 - **Names.** An entry's name is a key. A key that
-  [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs) ignores (empty, ending in `/`, with an
-  empty, `.` or `..` segment) is an **ignored entry**, recorded as [§1.4](../zarrify.md#14-store-inputs) records a listed key, with
+  [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs) ignores (empty, ending in `/`, with an
+  empty, `.` or `..` segment) is an **ignored entry**, recorded as [§1.4](../../spec/zarrify.md#14-store-inputs) records a listed key, with
   the entry's size `us` as its size: a directory entry of size 0 is not recorded. (Unlike SAFE,
   the store's root is the zip file's root, not a directory in it.)
 - **Superseded entries.** When several entries have one name, the last in the central directory
@@ -518,7 +518,7 @@ Then:
   candidates and the nodes are theirs, as in [§2](#2-nodes); a zip file whose root has no
   `zarr.json` is rejected (`not a Zarr v3 store: the root has no zarr.json`).
 - **Local headers.** For each object of size `us > 0`, the 30 bytes at its local header offset
-  `lho` are read as [the SAFE profile's](safe.md#84-the-zip-form) are: they MUST be a local file
+  `lho` are read as [the SAFE profile's](../safe/spec.md#84-the-zip-form) are: they MUST be a local file
   header, its data starts at `ds = lho + 30 + nn + ne` from the local header's own lengths, `ds + cs`
   MUST be at most the central directory's offset, and the objects' ranges `[lho, ds + cs)` MUST NOT
   overlap.
@@ -526,7 +526,7 @@ Then:
   has a compressed size other than its size`); its bytes are `[ds, ds + us)` of the file. An object
   of another method is not read and is not checked, but:
   - a node's `zarr.json` with method 8 (deflate), whose `cs` and `us` are each at most
-    [§1.6](../zarrify.md#16-json-documents)'s limit, is read whole and inflated: the raw deflate
+    [§1.6](../../spec/zarrify.md#16-json-documents)'s limit, is read whole and inflated: the raw deflate
     stream MUST end exactly at `cs` bytes and give exactly `us` bytes, whose CRC-32 MUST be the
     entry's, or the document cannot be read. The `us` of all of them together MUST be at most 2^27
     (`the deflated documents are larger than 2^27 bytes together`), checked before any is read;
@@ -549,8 +549,8 @@ them, so that a reference never rests on a presumption.)
 
 ### 7.5 Rejection
 
-The input is rejected when a rule of [§1.4](../zarrify.md#14-store-inputs)–[§1.6](../zarrify.md#16-json-documents)
-(listed form) or [§1.2](../zarrify.md#12-input) and [§7.4](#74-the-zip-form) (zipped form) fails,
+The input is rejected when a rule of [§1.4](../../spec/zarrify.md#14-store-inputs)–[§1.6](../../spec/zarrify.md#16-json-documents)
+(listed form) or [§1.2](../../spec/zarrify.md#12-input) and [§7.4](#74-the-zip-form) (zipped form) fails,
 and when the convention gives it no layout: wherever it says that the input is rejected, or that
 something MUST hold and it does not. A node below the root that fails its rules is left out
 instead ([the convention §3.3](#33-nodes-that-are-not-presented)). The rejection messages of the
@@ -561,7 +561,7 @@ roles are the source model's, [schema.json](../../rust/refkv-core/src/formats/za
 This section is not part of the convention: nothing it specifies is written in an output. The
 parser returns, beside the IR, a **description** of the store, listed or zipped: what it found of
 the source, for a projection to read with the IR and its stored arrays
-([spec/stored-array.md §7](../stored-array.md#7-the-formats)), which give each array's chunks. It
+([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)), which give each array's chunks. It
 holds none of an output's decisions: which candidates are nodes, which nodes are presented and why
 the others are not ([the convention §3.3](#33-nodes-that-are-not-presented)), an array the zip
 file compresses a chunk of ([§7.4](#74-the-zip-form)), and what the hierarchy writes of each node
@@ -617,7 +617,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
 convention, in an output refkv's profiles write. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below). A node
 that declares it has, in its attributes, the members of a
@@ -659,12 +659,12 @@ node, copied as [§10](#10-source-metadata-as-json) says.
 | member | type | presence | value |
 |---|---|---|---|
 | `url` | string | required | `U`, the URL of the source: of the zip file in the zipped form, and of the store, ending in `/`, in the listed form |
-| `size` | integer | optional | `Z`, the zip file's size in bytes, after `url`: present for a zip file, a file input ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and for no listed store ([§11](#11-the-sources-bytes)) |
+| `size` | integer | optional | `Z`, the zip file's size in bytes, after `url`: present for a zip file, a file input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)), and for no listed store ([§11](#11-the-sources-bytes)) |
 
 There are no other members. The property holds no time and nothing about the program that
 made the hierarchy, so that two conforming producers make equivalent
 hierarchies from the same source. A separate convention records the program, on the root
-only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+only: [spec/provenance.md](../../spec/provenance.md), whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
 `Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
@@ -693,7 +693,7 @@ collide with nor masquerade as the target formats' metadata. The convention depa
 other conventions in one point: a node's attributes are the source's own, kept in place beside the
 key, but for the two that would collide with the declaration, which move under it
 ([§4](#4-source-metadata)), as the HDF5 convention keeps an HDF5 object's
-([hdf5 §2.1](hdf5.md#21-declaration-and-attributes)).
+([hdf5 §2.1](../hdf5/spec.md#21-declaration-and-attributes)).
 
 ## 9. Arrays
 
@@ -721,13 +721,13 @@ no codec of its own: the codecs of the store's arrays pass through by any name
 The convention's source metadata is copied from the store's JSON documents
 ([§4](#4-source-metadata)), and from its listing ([§5](#5-other-objects)), not translated from
 the source's bytes. Members copied from a JSON document of the source are copied as JSON values,
-not translated: their numbers are read as [spec/zarrify.md §1.6](../zarrify.md#16-json-documents)
+not translated: their numbers are read as [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)
 says. A number written as an integer (no fraction or exponent) is copied exactly, every digit,
 even beyond 2^53 − 1, and written back so; any other number is its binary64 value. Where the
 convention uses a number in the layout, it uses the binary64 value.
 
 The order of an object's members is not significant: producers compare JSON values
-([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), numbers by their values (an
+([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)), numbers by their values (an
 integer exactly, every digit), strings by their characters, and a JavaScript producer cannot keep
 integer-like names in place.
 
@@ -747,8 +747,8 @@ The convention's hierarchy references the bytes it was made from, under `refkv_s
 records nothing of how a producer read them: no structure of the source beyond what the
 convention presents. A reader that wants a value the hierarchy does not present reads it from
 those bytes, by the Zarr v3 specification (and, for a zip file, the ZIP format's). Which entries
-hold them depends on the input ([spec/zarrify.md §1.2](../zarrify.md#12-input),
-[§1.4](../zarrify.md#14-store-inputs)):
+hold them depends on the input ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input),
+[§1.4](../../spec/zarrify.md#14-store-inputs)):
 
 - **A zip file**, the zipped form ([§7](#7-zarr-v3-profile)). The entry `refkv_source/file` is a
   reference whose single range is `(0, 0, Z)`, the whole file, `Z` its size, and the root's
@@ -758,7 +758,7 @@ hold them depends on the input ([spec/zarrify.md §1.2](../zarrify.md#12-input),
   chunk's entry does), is the entry `refkv_source/objects/<k>`, `k` its key escaped (below), a
   reference whose single range is the whole object. The keys of the objects of size 0 are the
   member `empty` of `refkv_source`'s source metadata ([§8](#8-attributes)), and the keys the
-  listing ignores and records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member
+  listing ignores and records ([spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs)) its member
   `ignored`, each in ascending order of their UTF-8 bytes, and each present only when it is not
   empty. So every object of the store is referenced whole, in one range, by an entry, or named in
   `empty`, and the listing is recovered from the hierarchy.
@@ -788,14 +788,14 @@ Zarr v2 reader then opens a node under `refkv_source/objects/`, and none opens o
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a zip file re-published under one name, an object of a store replaced. The source table pins each of
-these references' sources ([spec/refkv.md §5.1](../refkv.md#51-pins)): a file input's with its size,
+these references' sources ([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)): a file input's with its size,
 and its strong ETag when every response gave the same one ([spec/zarrify.md
-§1.2](../zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
-§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
+§1.2](../../spec/zarrify.md#12-input)); a store's objects with their sizes alone ([spec/zarrify.md
+§1.4](../../spec/zarrify.md#14-store-inputs)). A reader that reads any range of a pinned source, a chunk's
 or this entry's, fails rather than return the bytes of a source whose pin no longer holds; but a
 size pin does not tell apart two objects of one size. **An object pinned by its size alone and
 replaced by another of the same size is detected only in an archive made with checksums**
-([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
+([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each
 referenced range, `refkv_source/file`'s and each `refkv_source/objects/<k>`'s among them: reading
 that entry whole checks the whole file, or object, against the bytes the archive was made from,
 which a size pin does not, and which no ETag gives for a local file or for a server that sends none.

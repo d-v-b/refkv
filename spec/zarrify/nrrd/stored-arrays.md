@@ -1,13 +1,13 @@
 # NRRD: stored arrays
 
-What the NRRD parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the NRRD profile](../nrrd.md).
+What the NRRD parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the NRRD profile](../../../formats/nrrd/spec.md).
 
 A NRRD input is one stored array, the one its
 header declares, in the store IR the profile's run builds of the header file and, for a detached
 header, its data file. It is keyed by the header file's object (the header has no element of its
 own), with no index. The facts give the key: `array.declared_by` is the id of that object. Below,
 the NRRD definition is Teem's, which
-[zarrify/nrrd.md](../nrrd.md) cites.
+[zarrify/nrrd.md](../../../formats/nrrd/spec.md) cites.
 
 - **Declarations.** The line of the `type` field, then the line of the `endian` field where the
   header has one: each the element `lines/<i>`, which holds the field's identifier, its descriptor
@@ -16,7 +16,7 @@ the NRRD definition is Teem's, which
   outermost. `axes` gives the header's order, the storage axes reversed (`[2, 1, 0]` for three
   axes).
 - **`item_bits`** is eight times the bytes of one element of the `type` field's type
-  ([nrrd.md §3](../nrrd.md#3-data-types-and-encodings)).
+  ([nrrd.md §3](../../../formats/nrrd/spec.md#3-data-types-and-encodings)).
 - **The grid** is one unit of the whole array: each axis `Each` of its size, under `short`. Its
   row is the `data` element of the data's file, whole: the header file for an attached header, and
   for a detached one the data file, another object of the store. For the raw encoding the element

@@ -5,10 +5,10 @@ them) goes through the IR (`refkv.ir`): the Rust core's sans-IO parser of the fo
 its read planner (a file) or by the store's reads (`refkv.host.runs`; a Sentinel-2 SAFE product
 is either, a `.SAFE.zip` file or a `.SAFE` directory), projected to the convention's hierarchy
 by the Rust core, which references the source's bytes under `refkv_source`. A run may decide the profile itself: the
-core's TIFF parser finds NDPI (spec/zarrify/ndpi.md §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), and its
-Zarr v2 parser decides between Zarr v2 (spec/zarrify/zarr2.md) and OME-Zarr 0.4
-(spec/zarrify/ome-zarr.md).
+core's TIFF parser finds NDPI (formats/ndpi/spec.md §7
+<https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), and its
+Zarr v2 parser decides between Zarr v2 (formats/zarr2/spec.md) and OME-Zarr 0.4
+(formats/ome-zarr/spec.md).
 `refkv.host` holds the store machinery (§1.4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>–§1.6
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>).

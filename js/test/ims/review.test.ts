@@ -1,6 +1,6 @@
 // The source metadata node of the frozen TypeScript IMS zarrifier (revision 25) on the files of the
-// review (spec/zarrify/ims.md §5
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>);
+// review (formats/ims/spec.md §5
+// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
 // python/tests/reference/test_zarrify_ims.py has the same cases.
 
 import assert from "node:assert/strict";
@@ -12,7 +12,7 @@ import { fixtures } from "../../src/paths_node.ts";
 const FIXTURES = fixtures("ims");
 
 /**
- * The paths of the object table (spec/zarrify/ims.md §5.7
+ * The paths of the object table (formats/ims/spec.md §5.7
  * <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#57-the-object-table>).
  */
 function objects(docs: Map<string, Uint8Array>): string[] {
@@ -203,7 +203,7 @@ test("reads every chunk index", async () => {
 
 test("walks a time-lapse whole", async () => {
   // 57 objects of the image's tree and 8 others: within 100,000 + 5 per Data dataset
-  // (spec/zarrify/ims.md §5.1
+  // (formats/ims/spec.md §5.1
   // <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#51-the-tree>).
   const docs = await documents("ims_latest_timelapse.ims");
   for (const [k, v] of docs) {

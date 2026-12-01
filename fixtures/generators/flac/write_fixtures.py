@@ -1,6 +1,6 @@
 """Writes synthetic FLAC files to fixtures/flac/, covering the rules of the FLAC profile
-(spec/zarrify/flac.md §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#8-flac-profile>): mono and stereo,
+(formats/flac/spec.md §8
+<https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#8-flac-profile>): mono and stereo,
 8 to 32 bits per sample, every metadata block type, ID3v2 and ID3v1 tags, uncommon block sizes and
 sample rates, header codes that defer to STREAMINFO, streams of one frame and of several shards,
 and the inputs the profile rejects (`edge_reject_flac_*`).

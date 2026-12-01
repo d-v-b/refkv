@@ -11,21 +11,21 @@ its number, as 3.30 (grid definition template 30), and an octet by its number in
 from 1.
 
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c9bbe039-8dfa-49f9-a655-756f822a42d6` ·
-Schema: [schema.json](grib/schema.json)
+Schema: [schema.json](../../spec/zarrify/grib/schema.json)
 
-Changes: [changes/grib/](changes/grib/), one file per change.
+Changes: [changes/grib/](../../spec/zarrify/changes/grib/), one file per change.
 
 Added 2026-10-30.
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 Like MP3, HDF5 and NumPy, GRIB's fields are not images: the hierarchy holds no OME-NGFF metadata.
-As with [SAFE](safe.md), it is georeferenced with the GeoZarr conventions. The values stay in the
+As with [SAFE](../safe/spec.md), it is georeferenced with the GeoZarr conventions. The values stay in the
 file: each chunk is one field's message, decoded by the codec `refkv.grib`
 ([§3.4](#34-the-codec-refkvgrib)).
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
-RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic) (IEEE 754 binary64,
 correctly rounded). The convention is held to two requirements:
 
 1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
@@ -47,7 +47,7 @@ The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-docume
 |---|---|---|---|
 | `zarr.json` | group | [`GribRootGroup`](#type-gribrootgroup) | the root ([§3](#3-the-hierarchy)) |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"grib"`, `version` `0`, `source.url` the GRIB file's object URL ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"grib"`, `version` `0`, `source.url` the GRIB file's object URL ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)) |
 | `zarr.json#/attributes/refkv_zarrified/grib` | attribute | [`GribRoot`](#type-gribroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `grid<g>/zarr.json` | group | [`GribGridGroup`](#type-gribgridgroup) | grid `g`'s group, its georeferencing ([§4](#4-georeferencing)) |
 | `grid<g>/<variable>/zarr.json` | array | [`GribVariable`](#type-gribvariable) | a variable ([§3.1](#31-variables)) |
@@ -86,12 +86,12 @@ The root declares the convention
 |---|---|---|---|
 | `uuid` | string | required | `"c9bbe039-8dfa-49f9-a655-756f822a42d6"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-grib-v<N>/spec/zarrify/grib/schema.json"` |
-| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-grib-v<N>/spec/zarrify/grib.md"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/grib/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-grib-v<N>/formats/grib/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a GRIB source zarrified by refkv, and the source's metadata"` |
 
 There are no other members. The convention's version is in the URLs, and changes as
-[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+[spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**, says.
 
 ## 2. The source
 
@@ -301,13 +301,13 @@ its dimensions and the attributes above.
 
 A variable's name is its parameter's **short name**, then `_` and its level type's name (unless
 its first surface's type is 255), then `_` and its qualifier, if any, then, for a statistic, `_`, the process's name (code table
-4.10, by the table [grib/statistics.tsv](grib/statistics.tsv): `avg`, `accum`, `max`, `min`,
+4.10, by the table [grib/statistics.tsv](../../spec/zarrify/grib/statistics.tsv): `avg`, `accum`, `max`, `min`,
 `diff`, `rms`, `sd`, `cov`, `diffStartEnd`, `ratio`, `anomaly`, `sum`, else `stat<n>`) and its
 length (`<h>h`, `<m>min` or `<s>s`, the first that
 divides it), as `t_isobaric`, `tp_surface_accum6h`. A name an earlier variable or coordinate of
 the group has takes `_2`, `_3`, … .
 
-- **Short names** are those of the table [grib/parameters.tsv](grib/parameters.tsv), part of
+- **Short names** are those of the table [grib/parameters.tsv](../../spec/zarrify/grib/parameters.tsv), part of
   this convention, by the centre, the discipline, the category and the number (its columns
   `centre`, `discipline`, `category`, `number`, `short_name`, `name` and `units`, tab-separated,
   one row per parameter): the centre's own row (NCEP's, 7, and ECMWF's, 98, where ecCodes names
@@ -322,7 +322,7 @@ the group has takes `_2`, `_3`, … .
   percentile (4.6, 4.10: `p<percentile>`) or a derived forecast (4.2, 4.12, code table 4.7:
   `ensmean`, `enswmean`, `enssd`, `enssdn`, `ensspread`, `enslai`, `enscmean`, `ensiqr`, `ensmin`,
   `ensmax`, else `ens<code>`).
-- **Level types** are named by the table [grib/surfaces.tsv](grib/surfaces.tsv), part of this
+- **Level types** are named by the table [grib/surfaces.tsv](../../spec/zarrify/grib/surfaces.tsv), part of this
   convention, of code table 4.5 (its columns `centre`, `type`, `name` and `units`, the units
   empty for a type whose values have none): `surface`, `isobaric` (in Pa), `heightAboveGround`,
   `depthBelowLand`, and so on, the rows of centre 0 for every centre, and NCEP's local types,
@@ -444,7 +444,7 @@ The codec has no encoder.
 ## 4. Georeferencing
 
 A grid's group carries the GeoZarr `proj` and `spatial` conventions' members, as SAFE's
-resolution groups do ([spec/zarrify/safe.md §5](safe.md#5-georeferencing-geozarr)), but a reduced
+resolution groups do ([formats/safe/spec.md §5](../safe/spec.md#5-georeferencing-geozarr)), but a reduced
 grid's, which has `proj` alone, and a 3.101 grid's, which has neither.
 
 <a id="type-gribgridgroup"></a>**`GribGridGroup`**, its attributes:
@@ -462,7 +462,7 @@ grid's, which has `proj` alone, and a 3.101 grid's, which has neither.
 **The Lambert projection.** `(x0, y0)` is the Lambert conformal conic projection of the first
 point, (`La1`, `Lo1`), with its origin at (`Latin1`, `LoV`) (Snyder, *Map Projections: A
 Working Manual*, 1987, equations 15-1 to 15-10 and 14-15). It is computed in binary64
-([spec/zarrify.md §1.3](../zarrify.md#13-arithmetic)), each operation in the order written,
+([spec/zarrify.md §1.3](../../spec/zarrify.md#13-arithmetic)), each operation in the order written,
 with musl's `sin`, `cos`, `tan`, `log`, `pow` and `sqrt` (as the Rust crate `libm` 0.2
 implements them), so that every implementation computes the same bits. `π` is the binary64
 value nearest π, `r(d) = d × (π / 180)` (the quotient rounded first), and the angles are in
@@ -584,7 +584,7 @@ writes the layout of Part 1.
 ## 8. GRIB profile
 
 A GRIB file is a file read as a store
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)): the store URL is the GRIB
+([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)): the store URL is the GRIB
 file's directory, its objects are the GRIB file, the input, at its key, and the index files the
 run probes for beside it ([§8.2](#82-finding-the-messages)), and the root's `source.url` is the
 GRIB file's object URL.
@@ -592,7 +592,7 @@ GRIB file's object URL.
 ### 8.1 Choosing the profile
 
 A file whose first 4 bytes are `GRIB` and whose eighth is 2 is GRIB's (the registry's `sniff`
-order, [spec/zarrify.md §1.2](../zarrify.md#12-input)).
+order, [spec/zarrify.md §1.2](../../spec/zarrify.md#12-input)).
 
 ### 8.2 Finding the messages
 
@@ -612,7 +612,7 @@ section is longer), a message's length taking it to the next. Every
 message is read and checked ([§8.4](#84-checks-and-rejection)) whichever way it was found, so an
 index changes the reads and not the output, but for [§5.1](#51-the-root)'s `index` and the
 references to the index files. The index files are optional siblings
-([spec/zarrify.md §1.9](../zarrify.md#19-sources-beside-the-input)): one outside the input's scope is
+([spec/zarrify.md §1.9](../../spec/zarrify.md#19-sources-beside-the-input)): one outside the input's scope is
 absent.
 
 Bytes where a message is due that do not start with `GRIB` are padding: the bytes to the next
@@ -659,7 +659,7 @@ alone:
 
 The output's sources are the GRIB file's object URL, source 0, and the object URL of each index
 file that `refkv_source/objects/<k>` references, each with a `size` pin
-([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)).
+([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)).
 
 ### 8.6 Summary
 
@@ -672,8 +672,8 @@ run's counts.
 This section is not part of the convention: nothing it specifies is written in an output. Beside the
 IR, the store run's parser returns a **description** of the file: what it found of its messages and
 fields, in the terms of [§2](#2-the-source), for a projection to read with the IR and its stored
-arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
-[grib/description.json](grib/description.json). It holds none of an output's decisions: which fields
+arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)). Its JSON Schema is
+[grib/description.json](../../spec/zarrify/grib/description.json). It holds none of an output's decisions: which fields
 are presented, for the convention's reasons `packing`, `bitmap` and `values`
 ([§2.6](#26-what-is-not-presented)), how they make variables, their names and coordinates
 ([§3](#3-the-hierarchy)), and the root's source metadata ([§5.1](#51-the-root)) are the projection's.
@@ -707,7 +707,7 @@ A field is an object:
 | `bitmap` | section 6's indicator |
 | `single` | whether its message holds it alone |
 | `parts` | its sections 1 to 7 as a message of its own holds them, each `[offset, length]` in the file ([§8.5](#85-chunks)) |
-| `element`, `array`, `mask` | the key of its values' stored array, its message's element and its index among the arrays the message declares, and the index of the bitmap that says which points its values are, or null ([spec/stored-array.md §7](../stored-array.md#7-the-formats)) |
+| `element`, `array`, `mask` | the key of its values' stored array, its message's element and its index among the arrays the message declares, and the index of the bitmap that says which points its values are, or null ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)) |
 | `unread` | what of its grid or product the parser does not interpret, as [§2.6](#26-what-is-not-presented)'s reasons `grid_source`, `reduced`, `grid`, `grid_size`, `gaussian`, `earth`, `projection`, `product`, `statistic` or `time`; null where it interprets both |
 
 # Part 3. The convention's general rules
@@ -719,7 +719,7 @@ come after the profile so that the format's own rules come first.
 
 **Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
 convention, in an output refkv's profile writes. In an output a plugin wrote
-([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+([spec/layout.md](../../spec/layout.md)) the root is the plugin's, and a declaration a node of it holds,
 one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
 for. Any other node declares it when, and only when, the node has source metadata (below): in this
 convention, `refkv_source`, when an index file found is empty ([§1](#1-declaration)). A node that
@@ -760,12 +760,12 @@ and on any other node `{"grib": S}`. `N` is the convention's version, and `S` is
 
 | member | type | presence | value |
 |---|---|---|---|
-| `url` | string | required | `U`, the GRIB file's object URL ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores), [§8](#8-grib-profile)) |
+| `url` | string | required | `U`, the GRIB file's object URL ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores), [§8](#8-grib-profile)) |
 
 There are no other members: a file read as a store has no `size`
 ([§11](#11-the-sources-bytes)). The property holds no time and nothing about the program that made
 the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
-separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+separate convention records the program, on the root only: [spec/provenance.md](../../spec/provenance.md),
 whose member and CMO are not part of the output.
 
 **Other attributes.** A node's attributes MAY hold members of other conventions beside a
@@ -865,7 +865,7 @@ codecs to zarr-python through the `zarr.codecs` entry points.
 The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
 how a producer read them: no structure of the source beyond what the convention presents. A reader
 that wants a value the hierarchy does not present reads it from those bytes, by FM 92. A GRIB file
-is a file read as a store ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores),
+is a file read as a store ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores),
 [§8](#8-grib-profile)), whose objects are the files it found: the GRIB file and the index files
 probed for, read or not ([§8.2](#82-finding-the-messages)). Every object whose size `s` is not 0,
 and that no other entry of the hierarchy references whole (by a range of that object from 0, of `s`
@@ -895,12 +895,12 @@ and every other key is the object's. No Zarr v3 or Zarr v2 reader then opens a n
 
 **Checking the source** (informative). The source an archive references may change after it is made:
 a file re-published under one name. The source table pins each of these references' sources
-([spec/refkv.md §5.1](../refkv.md#51-pins)), the objects of the file read as a store, with their
-sizes alone ([spec/zarrify.md §1.8](../zarrify.md#18-files-read-as-stores)). A reader that reads any
+([spec/refkv.md §5.1](../../spec/refkv.md#51-pins)), the objects of the file read as a store, with their
+sizes alone ([spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores)). A reader that reads any
 range of one, a chunk's or this entry's, fails rather than return the bytes of an object whose pin
 no longer holds; but a size pin does not tell apart two objects of one size. **An object pinned by
 its size alone and replaced by another of the same size is detected only in an archive made with
-checksums** ([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**), which carries the
+checksums** ([spec/zarrify.md §1.2](../../spec/zarrify.md#12-input), **Checksums**), which carries the
 CRC-32C of each referenced range, each `refkv_source/objects/<k>`'s among them: reading that entry
 whole checks the whole file against the bytes the archive was made from, which a size pin does not.
 To detect such a replacement, make the archive with checksums.
@@ -952,7 +952,7 @@ the chunk shape `[min(n, 2^17)]` and the `dimension_names` `[d]`, and:
 | a chunk's bytes | its indexes, delta-coded, as little-endian `uint32`, in one gzip member |
 
 **Equivalence.** The coordinates are compared entry for entry with the rest of the hierarchy
-([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)): their values are the numbers
+([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)): their values are the numbers
 this convention computes, in binary64, from the header's values, with the operations it gives in
 their order, so that every producer writes the same values. A deflated (gzipped) coordinate chunk,
 an index's or a `float64` coordinate's ([§3.3](#33-coordinates)), is a place a producer compresses

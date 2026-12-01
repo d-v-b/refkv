@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "A group's: the root's or a Vgroup's (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#81-groups)",
+              "description": "A group's: the root's or a Vgroup's (https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#81-groups)",
               "properties": {
                 "ref": {
                   "type": "integer",
@@ -246,7 +246,7 @@
                 },
                 "unpresented": {
                   "type": "array",
-                  "description": "The members not presented, in the walk's order (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#84-what-is-not-presented)",
+                  "description": "The members not presented, in the walk's order (https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#84-what-is-not-presented)",
                   "items": {
                     "type": "object",
                     "properties": {
@@ -299,7 +299,7 @@
             },
             {
               "type": "object",
-              "description": "A dataset's (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#82-datasets)",
+              "description": "A dataset's (https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#82-datasets)",
               "properties": {
                 "ref": {
                   "type": "integer",
@@ -402,7 +402,7 @@
             },
             {
               "type": "object",
-              "description": "A table's, on its array or its group (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#82-datasets)",
+              "description": "A table's, on its array or its group (https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#82-datasets)",
               "properties": {
                 "ref": {
                   "type": "integer",
@@ -554,7 +554,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
@@ -595,7 +595,7 @@
         "count"
       ],
       "additionalProperties": false,
-      "description": "An attribute's field type and value count (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#81-groups)"
+      "description": "An attribute's field type and value count (https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#81-groups)"
     },
     "nodeProperty": {
       "type": "object",

@@ -1,10 +1,10 @@
-//! The NRRD image projection (spec/zarrify/nrrd.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#4-the-image>, the root's source
-//! metadata of §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#51-the-root>,
+//! The NRRD image projection (formats/nrrd/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#4-the-image>, the root's source
+//! metadata of §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#51-the-root>,
 //! and the chunks of the profile's §8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#85-chunks>) from a valid store
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>) from a valid store
 //! IR and the parser's description of the input (§8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>): one image
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>): one image
 //! at the root, whose array's chunks are ranges of the data's object. The projection makes every
 //! decision of the output itself: the Zarr data type, the axes, the scales, units, position and
 //! orientation, the channels, the chunks and the root's source metadata.
@@ -20,8 +20,8 @@ use crate::ir::refs::Refs;
 use crate::rules;
 use serde_json::{json, Map, Value as J};
 
-/// The most channels given display windows, as NIfTI's (spec/zarrify/nrrd.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#44-channels>).
+/// The most channels given display windows, as NIfTI's (formats/nrrd/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#44-channels>).
 const MAX_CHANNELS: u64 = 64;
 
 /// A length unit's symbol as conventions §5
@@ -68,8 +68,8 @@ fn str_at(v: &J, i: usize) -> Option<&str> {
     v.get(i).and_then(J::as_str)
 }
 
-/// The scales, units and translation of the image's axes (spec/zarrify/nrrd.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#43-scales-units-and-position>):
+/// The scales, units and translation of the image's axes (formats/nrrd/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#43-scales-units-and-position>):
 /// (scale by axis, unit by axis, the translation's `x`, `y`, `z` when the orientation is applied,
 /// and whether it is, when the header has space directions).
 #[allow(clippy::type_complexity)]
@@ -126,7 +126,7 @@ fn placement(a: &J, axes: &[&str]) -> (Map<String, J>, Map<String, J>, Option<[f
 }
 
 /// Each header axis's image axis (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>), in the header's
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), in the header's
 /// order: its role from its kind, or, of an unknown kind, from whether its space direction is `none`.
 fn header_axes(d: &J) -> crate::error::Res<Vec<&'static str>> {
     let kinds: Option<Vec<String>> = d["kinds"].as_array().map(|k| k.iter().map(|v| v.as_str().unwrap_or("").to_string()).collect());
@@ -135,7 +135,7 @@ fn header_axes(d: &J) -> crate::error::Res<Vec<&'static str>> {
 }
 
 /// The root's source metadata (§5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#51-the-root>), but `orientation`.
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#51-the-root>), but `orientation`.
 fn own(d: &J, data_type: &str, axes: &[&str]) -> Map<String, J> {
     let mut m = Map::new();
     for k in ["magic", "fields", "key_values", "comments"] {
@@ -159,7 +159,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let a = description;
     let nrrd_axes = header_axes(a)?;
     let sizes: Vec<u64> = arr(&a["sizes"]).iter().map(n).collect();
-    // the Zarr data type of the type (§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#3-data-types-and-encodings>)
+    // the Zarr data type of the type (§3 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#3-data-types-and-encodings>)
     let types = rules::of("nrrd").entry("types", a["type"].as_str().unwrap_or("")).ok_or_else(|| Error::internal("a type the schema does not name"))?;
     let data_type = types["dtype"].as_str().unwrap_or("uint8");
     let (item, encoding) = (n(&a["item"]), a["encoding"].as_str().unwrap_or("raw"));
@@ -168,7 +168,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let data_key = a["data_key"].as_str().unwrap_or("").to_string();
     let size_of = |x: &str| nrrd_axes.iter().position(|y| *y == x).map(|i| sizes[i]);
 
-    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>):
+    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>):
     // stored with the header's last axis outermost
     let axes = image_axes(size_of("t").is_some(), size_of("c").is_some(), size_of("z").is_some());
     let stored: Vec<&str> = nrrd_axes.iter().rev().copied().collect();
@@ -181,7 +181,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let tr = origin.map(|o| translation(&axes, o.map(|v| json!(v))));
     let mut ome = image_ome(&axes, &units, &[scales], None, tr.clone().map(|t| vec![t]).as_deref())?;
 
-    // channels (§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#44-channels>)
+    // channels (§4.4 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#44-channels>)
     let c = size_of("c").unwrap_or(1);
     let kind = nrrd_axes.iter().position(|x| *x == "c").and_then(|i| a["kinds"].get(i)).and_then(J::as_str).unwrap_or("");
     let colors = match kind {
@@ -226,7 +226,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let chunk_shape: Vec<u64> = axes.iter().map(|x| grid[pos(x)]).collect();
     out.json("0/zarr.json", &array_json(&shape, data_type, json!(chunk_shape), J::Array(codecs), &axes));
 
-    // the chunks (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#85-chunks>):
+    // the chunks (§8.5 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>):
     // ranges of the data's object, an edge chunk's padding a range of the zero data source, or
     // copied with it
     let count = chunks.len();

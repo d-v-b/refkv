@@ -1,13 +1,13 @@
-//! The netCDF3 projection (spec/zarrify/netcdf3.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#2-the-hierarchy>) from a
+//! The netCDF3 projection (formats/netcdf3/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#2-the-hierarchy>) from a
 //! valid IR and the parser's description of the file (§7.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>): the
+//! <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): the
 //! convention's decisions, which variables are nodes, the attributes presented, each array's data
 //! type, fill value, codecs and dimension names, are made here. A fixed-size variable's values are
 //! cut as conventions §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays> cuts
 //! contiguous values; a record variable is one chunk per record (§3.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#32-chunks>).
+//! <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#32-chunks>).
 
 use crate::error::Error;
 
@@ -20,8 +20,8 @@ use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashSet};
 
 const PROFILE: &str = "netcdf3";
-/// The chunk limit of a fixed-size variable (spec/zarrify/netcdf3.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#32-chunks>).
+/// The chunk limit of a fixed-size variable (formats/netcdf3/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#32-chunks>).
 const CHUNK_BYTES: u64 = 1 << 20;
 
 /// The names a variable may not take, and the attribute names the hierarchy writes itself.
@@ -57,8 +57,8 @@ fn type_of(v: &J) -> Option<Ty> {
     v.as_str().and_then(named)
 }
 
-/// A type's Zarr data type (spec/zarrify/netcdf3.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#31-data-types>).
+/// A type's Zarr data type (formats/netcdf3/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#31-data-types>).
 fn data_type(t: &Ty) -> J {
     let name = match t.name {
         "NC_BYTE" => "int8",
@@ -76,8 +76,8 @@ fn data_type(t: &Ty) -> J {
     json!(name)
 }
 
-/// A type's default fill value, netCDF-C's `NC_FILL_*`, as Zarr writes it (spec/zarrify/netcdf3.md
-/// §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#31-data-types>).
+/// A type's default fill value, netCDF-C's `NC_FILL_*`, as Zarr writes it (formats/netcdf3/spec.md
+/// §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#31-data-types>).
 fn default_fill(t: &Ty) -> J {
     // its bits as the type's big-endian bytes
     let bits: u64 = match t.name {
@@ -97,8 +97,8 @@ fn default_fill(t: &Ty) -> J {
     t.value(&bits.to_be_bytes()[8 - t.bytes as usize..])
 }
 
-/// Why a name is not a node's (spec/zarrify/netcdf3.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#2-the-hierarchy>), or the
+/// Why a name is not a node's (formats/netcdf3/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#2-the-hierarchy>), or the
 /// name; `name` a text value of the description, which is UTF-8 when it is a string.
 fn node_name(name: &J) -> Result<String, &'static str> {
     let s = name.as_str().ok_or("name")?;
@@ -112,8 +112,8 @@ fn node_name(name: &J) -> Result<String, &'static str> {
 }
 
 /// A variable's `_FillValue` in the form xarray's Zarr backend decodes for the variable's data type
-/// (spec/zarrify/netcdf3.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>): of a float
+/// (formats/netcdf3/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>): of a float
 /// variable, the base64 of the value as a little-endian binary64; of an integer variable, the
 /// integer; None for any other, which xarray's backend refuses.
 fn fill_attribute(a: &J, var: &Ty) -> Option<J> {
@@ -135,8 +135,8 @@ fn fill_attribute(a: &J, var: &Ty) -> Option<J> {
 }
 
 /// A node's attributes as presented, each one's type, and the reasons for those not presented
-/// (spec/zarrify/netcdf3.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>). `var`: of a
+/// (formats/netcdf3/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>). `var`: of a
 /// variable, its type, for `_FillValue`'s form.
 fn presented_attributes(attrs: &[J], var: Option<&Ty>) -> (Map<String, J>, Map<String, J>, Map<String, J>) {
     let (mut presented, mut types, mut not) = (Map::new(), Map::new(), Map::new());
@@ -165,8 +165,8 @@ fn presented_attributes(attrs: &[J], var: Option<&Ty>) -> (Map<String, J>, Map<S
     (presented, types, not)
 }
 
-/// The fill value of a variable of type `t` with attributes `attrs` (spec/zarrify/netcdf3.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#3-variables>): its first
+/// The fill value of a variable of type `t` with attributes `attrs` (formats/netcdf3/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#3-variables>): its first
 /// `_FillValue`, when that is one value of its type, else the type's default.
 fn fill_of(t: &Ty, attrs: &[J]) -> J {
     let Some(a) = attrs.iter().find(|a| a["name"] == "_FillValue") else { return default_fill(t) };
@@ -221,8 +221,8 @@ fn nodes(description: &J) -> crate::error::Res<(Vec<J>, J)> {
         }
         let begin = n(&v["begin"]);
         let store = if record {
-            // a record's values of it, its slice (spec/zarrify/netcdf3.md §7.2
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#72-reading>)
+            // a record's values of it, its slice (formats/netcdf3/spec.md §7.2
+            // <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>)
             let slice = shape.iter().skip(1).try_fold(t.bytes, |a, &d| a.checked_mul(d)).ok_or_else(|| Error::internal("a slice past 2^64 bytes"))?;
             json!({"kind": "records", "offset": begin, "stride": recsize, "length": slice, "records": records})
         } else {
@@ -314,8 +314,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     build(ir, &nodes, summary, url, copied, chunking.copy_threshold, None)
 }
 
-/// The netCDF3 convention's hierarchy of a file's description (spec/zarrify/netcdf3.md §7.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>): its
+/// The netCDF3 convention's hierarchy of a file's description (formats/netcdf3/spec.md §7.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): its
 /// nodes (`nodes`), and its documents and chunks as the projection writes them, but for the edge
 /// chunks it copies, which it gives apart, as ranges to copy: it reads nothing. The routine a
 /// layout calls for the convention's hierarchy (`refkv.build.netcdf3_hierarchy`).

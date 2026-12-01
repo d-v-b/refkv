@@ -1,5 +1,5 @@
-"""The DICOM store form (spec/zarrify/dicom.md §9
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#9-the-store-form>): series
+"""The DICOM store form (formats/dicom/spec.md §9
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#9-the-store-form>): series
 grouped, slices sorted and stacked, a slide's levels as multiscales, each file's hierarchy kept, and
 one test per thing that keeps a series apart. Every plane is compared with pydicom's reading of its
 file."""

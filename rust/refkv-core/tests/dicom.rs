@@ -1,4 +1,4 @@
-//! The DICOM parser (src/formats/dicom/; spec/zarrify/dicom.md): one test per rejected fixture, a
+//! The DICOM parser (src/formats/dicom/; formats/dicom/spec.md): one test per rejected fixture, a
 //! long fragment chain built here, and a range asked for and not fed.
 
 mod common;
@@ -89,8 +89,8 @@ fn rejects_a_dicom_range_asked_for_and_not_fed() {
     assert!(err(p.step()).to_string().ends_with("was asked for and not fed"));
 }
 
-/// Each accepted fixture's description (spec/zarrify/dicom.md §7.8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>) names its
+/// Each accepted fixture's description (formats/dicom/spec.md §7.8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>) names its
 /// stored arrays by their keys (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): `pixel_data` the
 /// top-level Pixel Data's element, `palette_tables` the lookup tables' elements, and `nested` each

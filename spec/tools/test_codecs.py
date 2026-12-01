@@ -1,4 +1,4 @@
-"""The tables of codec names in the format documents (each one's section **Arrays**, spec/zarrify/<p>.md):
+"""The tables of codec names in the format documents (each one's section **Arrays**, formats/<p>/spec.md):
 together they name every codec the Rust core writes, each with one Python package wherever it is
 named, and refkv's `zarr.codecs` entry points are their codecs of the package refkv; and each
 document's table names every codec the document names, so that it reads alone."""

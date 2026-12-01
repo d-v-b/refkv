@@ -1,8 +1,8 @@
 """The SAFE profile's band arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of a band file's storage, read off the image's description by the profile's rules
-(spec/zarrify/safe.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#4-arrays>
-and §8.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#86-chunks>), is what the
+(formats/safe/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#4-arrays>
+and §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>), is what the
 profile wrote, in the directory form and in the zip form.
 
 An array's description is found by its chunks' bytes: the one whose chunk map's rows hold the
@@ -74,8 +74,8 @@ def coding(rest: bytes, components: int) -> tuple[int, list[tuple[int, list[tupl
     """The layers; for each component its decomposition levels N and the precinct size exponents
     (PPx, PPy) of its resolutions 0 to N; and the components with a COC segment of their own:
     from the COD and COC segments of a main header's marker segments after SIZ (ISO/IEC 15444-1
-    A.6.1 and A.6.2; spec/zarrify/safe.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#83-band-files>)."""
+    A.6.1 and A.6.2; formats/safe/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#83-band-files>)."""
 
     def precincts(style: int, fields: bytes) -> tuple[int, list[tuple[int, int]]]:
         # the levels, the code-block sizes, style and transform, then a byte a resolution
@@ -102,8 +102,8 @@ def coding(rest: bytes, components: int) -> tuple[int, list[tuple[int, list[tupl
 def empty_packets(layers: int, components: list[tuple[int, list[tuple[int, int]]]], x: tuple[int, int],
                   y: tuple[int, int]) -> int:
     """The packets of a tile of the area `x` by `y`, each [start, end): one for each layer,
-    component, resolution and precinct (spec/zarrify/safe.md §8.6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#86-chunks>)."""
+    component, resolution and precinct (formats/safe/spec.md §8.6
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#86-chunks>)."""
 
     def across(z: tuple[int, int], d: int, e: int) -> int:
         first, last = math.ceil(z[0] / 2**d), math.ceil(z[1] / 2**d)

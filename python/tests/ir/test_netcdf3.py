@@ -1,5 +1,5 @@
-"""The netCDF3 profile (spec/zarrify/netcdf3.md
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md>) against netCDF-C, through
+"""The netCDF3 profile (formats/netcdf3/spec.md
+<https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md>) against netCDF-C, through
 netCDF4-python, and scipy's reader of CDF-1 and CDF-2: every variable of every accepted fixture
 (fixtures/netcdf3), and of files netCDF-C writes here in each of the three formats, is presented
 with the values, shape, data type, dimension names and attributes the readers read, and xarray

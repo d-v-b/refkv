@@ -1,11 +1,11 @@
-//! The safetensors profile's store form (spec/zarrify/safetensors.md §9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#9-the-store-form>): a
+//! The safetensors profile's store form (formats/safetensors/spec.md §9
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#9-the-store-form>): a
 //! store of safetensors files, such as a model's repository of shards, sans-IO. Each
 //! `.safetensors` object's header is read and checked as the file form reads it (`check`), and the
 //! object is described in place: its length, its header and its tensors' data are its elements,
 //! read at its URL, whether or not the hierarchy presents it. Beside the IR, the parser returns a
-//! description of the store (spec/zarrify/safetensors.md §9.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#97-the-description>), from
+//! description of the store (formats/safetensors/spec.md §9.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description>), from
 //! which the projection makes refkv's plan (`plan.rs`). Each `*.safetensors.index.json`, and each `config.json` beside a shard, is
 //! read whole as a JSON document and held. A shard whose header fails a check is described by the
 //! check's message, and the store is not rejected.
@@ -89,8 +89,8 @@ impl SafetensorsStore {
         })
     }
 
-    /// The shards' and documents' elements, the description of the store (spec/zarrify/safetensors.md
-    /// §9.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#97-the-description>),
+    /// The shards' and documents' elements, the description of the store (formats/safetensors/spec.md
+    /// §9.7 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description>),
     /// and, on the finished IR, the descriptions of every tensor whose shard's header passed its
     /// checks (spec/stored-array.md §7
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>). Every such

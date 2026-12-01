@@ -1,8 +1,8 @@
 """The NRRD profile's array against the stored array's description (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of the array's storage, read off the description by the profile's rules
-(spec/zarrify/nrrd.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>
-and §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#85-chunks>), is what the
+(formats/nrrd/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>
+and §8.5 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>), is what the
 profile wrote. Of the description the test derives
 
 - the array's shape and dimension names: the description's shape, its axes put in the image's order;
@@ -32,8 +32,8 @@ from test_nrrd_stored import FILES
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
 from refkv.ir.stored import Each, Source
 
-# the most bytes of a chunk of raw data (spec/zarrify/nrrd.md §4.1
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>)
+# the most bytes of a chunk of raw data (formats/nrrd/spec.md §4.1
+# <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>)
 CHUNK_BYTES = 1 << 17
 # the image's axes, in the order the profile writes those an input has
 IMAGE_AXES = "tczyx"

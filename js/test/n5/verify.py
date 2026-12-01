@@ -59,10 +59,10 @@ from refkv._narrow import ndarray
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run
 
-# The other objects' check is the Zarr v2 verifier's (spec/zarrify/n5.md §6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects> is
-# spec/zarrify/zarr2.md §5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+# The other objects' check is the Zarr v2 verifier's (formats/n5/spec.md §6
+# <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects> is
+# formats/zarr2/spec.md §5
+# <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
 _spec = importlib.util.spec_from_file_location("zarr2_verify", paths.of("zarr2").js_tests / "verify.py")
 assert _spec is not None
 assert _spec.loader is not None

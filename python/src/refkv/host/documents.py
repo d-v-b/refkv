@@ -29,7 +29,7 @@ def _float(s: str) -> float:
 
 
 def _int(s: str) -> int:
-    """An integer literal, kept exact (spec/zarrify/n5.md, zarr2, ome-zarr: copied values keep
+    """An integer literal, kept exact (formats/n5/spec.md, zarr2, ome-zarr: copied values keep
     every digit), and rejected when its binary64 value is infinite (§1.6
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>)."""
     try:

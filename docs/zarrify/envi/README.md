@@ -109,5 +109,5 @@ gives, restated in the test, since the VirtualiZarr release refkv locks predates
 `rust/refkv-core/tests/envi.rs` checks the layout and each rejection. GDAL's own ENVI test rasters
 are in the public corpus ([corpus_envi.txt](../../../conformance/zarrify/corpus_envi.txt)).
 
-- Profile: [spec/zarrify/envi.md](../../../spec/zarrify/envi.md#part-2-the-profile)
+- Profile: [formats/envi/spec.md](../../../formats/envi/spec.md#part-2-the-profile)
 - Core: [rust/refkv-core/src/formats/envi/mod.rs](../../../rust/refkv-core/src/formats/envi/mod.rs)

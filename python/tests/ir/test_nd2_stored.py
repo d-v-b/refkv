@@ -63,7 +63,7 @@ FRAME = re.compile(rb"ImageDataSeq\|(0|[1-9][0-9]*)!")
 DECLARING = (b"ImageAttributesLV!", b"ImageMetadataSeqLV|0!")
 # the frames nd2 counts of a file's loops, where it counts another number than the convention:
 # a time loop of periods with no `pPeriodValid` list, which the convention reads as every period
-# valid (spec/zarrify/nd2.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata>)
+# valid (formats/nd2/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata>)
 # and nd2 as none. The description's count is then compared with the file's `uiSequenceCount`.
 COUNTED_OTHERWISE = {"nd2_edge_validity.nd2": 1}
 

@@ -1,8 +1,8 @@
-"""The FITS convention's source metadata (spec/zarrify/fits.md), for
+"""The FITS convention's source metadata (formats/fits/spec.md), for
 spec/generate_schemas.py."""
 
-# The FITS convention's cards (spec/zarrify/fits.md §5.3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>): [keyword, value,
+# The FITS convention's cards (formats/fits/spec.md §5.3
+# <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>): [keyword, value,
 # comment] triples in header order, duplicates kept; null past the 65536-byte budget of a node's document.
 FITS_CARDS = {
     "description": "The header's cards, [keyword, value, comment] each, in order: a string, a logical, an integer "
@@ -34,7 +34,7 @@ FITS_STRING = {"type": ["string", "null"]}
 SCHEMA = {"anyOf": [
     {
         "type": "object",
-        "description": "The root's: the table of HDUs and the primary header's cards (spec/zarrify/fits.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#51-the-root>)",
+        "description": "The root's: the table of HDUs and the primary header's cards (formats/fits/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#51-the-root>)",
         "properties": {
             "hdus": {"type": "array", "items": {
                 "type": "object",
@@ -51,7 +51,7 @@ SCHEMA = {"anyOf": [
                     "data_bytes": {"type": "integer", "minimum": 0},
                     "compression": {"anyOf": [{"type": "null"}, {
                         "type": "object",
-                        "description": "A tile-compressed image's compression (spec/zarrify/fits.md §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>)",
+                        "description": "A tile-compressed image's compression (formats/fits/spec.md §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>)",
                         "properties": {
                             "type": {"enum": ["RICE_1", "GZIP_1", "GZIP_2", "NOCOMPRESS"]},
                             "parameters": {"type": "object",
@@ -78,7 +78,7 @@ SCHEMA = {"anyOf": [
             "cards": FITS_CARDS,
             "stream": {"anyOf": [{"type": "null"}, {
                 "type": "object",
-                "description": "A compressed file's compression (spec/zarrify/fits.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>)",
+                "description": "A compressed file's compression (formats/fits/spec.md §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>)",
                 "properties": {"method": {"enum": ["gzip", "bzip2"]}, "size": {"type": "integer", "minimum": 0}},
                 "required": ["method", "size"],
                 "additionalProperties": False,
@@ -103,7 +103,7 @@ SCHEMA = {"anyOf": [
                 "additionalProperties": False,
             }},
             "not_struct": {"description": "Why a table's rows are bytes, null when they are a struct "
-                                          "(spec/zarrify/fits.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#41-rows-as-a-struct>)",
+                                          "(formats/fits/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>)",
                            "enum": [None, "ascii", "form", "names", "empty", "width", "fields", "row_size"]},
         },
         "required": ["index", "cards"],

@@ -1,7 +1,7 @@
 # Implementation plan: the GRIB profile
 
-This plan adds a GRIB convention and profile (`spec/zarrify/grib.md`, Part 1
-and Part 2 of one document, as [fits.md](../../spec/zarrify/fits.md) is) and
+This plan adds a GRIB convention and profile (`formats/grib/spec.md`, Part 1
+and Part 2 of one document, as [fits.md](../../formats/fits/spec.md) is) and
 an array-to-bytes codec, `refkv.grib`, that decodes one GRIB message into one
 chunk. They are implemented in the Rust core and reached from Python, the
 browser, the CLI and the Neuroglancer fork, with fixtures, a verifier, a
@@ -20,8 +20,8 @@ this profile ([§11](#11-open-questions), item 8). It builds on this profile's
 output.
 
 **Status.** Implemented, but for the Neuroglancer fork and the demo (step 5):
-[spec/zarrify/grib.md](../../spec/zarrify/grib.md) and
-[grib §3.4](../../spec/zarrify/grib.md#34-the-codec-refkvgrib) state what was decided. The
+[formats/grib/spec.md](../../formats/grib/spec.md) and
+[grib §3.4](../../formats/grib/spec.md#34-the-codec-refkvgrib) state what was decided. The
 implementation departs from this plan in these places:
 
 - **Point order.** The codec keeps the file's row order and directions, normalizing only the
@@ -211,12 +211,12 @@ None specifies the decoding apart from its implementation.
   open data (`.grib2.bz2`) are compressed as whole files. Their messages
   have no byte ranges, so they are out of scope, as any compressed file is.
 
-## 2. The convention (Part 1 of `spec/zarrify/grib.md`)
+## 2. The convention (Part 1 of `formats/grib/spec.md`)
 
 ### 2.1 Declaration and layout
 
 The root declares the `grib` convention as every format's root does. As
-with [SAFE](../../spec/zarrify/safe.md), the hierarchy is not an OME-Zarr
+with [SAFE](../../formats/safe/spec.md), the hierarchy is not an OME-Zarr
 image: it is labeled arrays with GeoZarr georeferencing.
 
 - **Root:** holds the source metadata (`refkv_source`,
@@ -482,7 +482,7 @@ Because refkv's chunk is the same whole message, a gribberish decoder can
 still read refkv's references with a one-line change of codec name. The
 verifier does that ([§8](#8-verifier)).
 
-## 4. The profile (Part 2 of `spec/zarrify/grib.md`)
+## 4. The profile (Part 2 of `formats/grib/spec.md`)
 
 ### 4.1 Choosing the profile
 
@@ -659,7 +659,7 @@ keep them: NOAA's buckets, and ECMWF's AWS mirror
    entry point, the wasm export, `just ir-wasm`, `identical.py`.
 5. **Neuroglancer and the demo:** the fork's `refkv_grib` codec, and a GFS
    and an HRRR example on the demo page, viewed on the map.
-6. **Spec, schema, docs:** `spec/zarrify/grib.md`, the codec's section of
+6. **Spec, schema, docs:** `formats/grib/spec.md`, the codec's section of
    conventions.md, `just profiles`, `just sections`, the docs page.
 7. **Corpus run,** with the verifier, request counts and archive sizes
    recorded.
@@ -749,5 +749,5 @@ These are recommended answers. The convention states whatever is decided.
     **Decided** (after version 0): the first, hayro-jpeg2000, for the
     reversible 5/3 codestreams of up to 20 bits that RAP, CFSv2, GFS-Wave,
     GEFS-Wave and the NAM Puerto Rico and Hawaii nests write (JasPer, lossless,
-    at most 19 bits on 2026-10-29); [grib §3.4](../../spec/zarrify/grib.md#34-the-codec-refkvgrib) says why 9/7 is not
+    at most 19 bits on 2026-10-29); [grib §3.4](../../formats/grib/spec.md#34-the-codec-refkvgrib) says why 9/7 is not
     decoded.

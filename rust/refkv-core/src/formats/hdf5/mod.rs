@@ -1,6 +1,6 @@
-//! HDF5 metadata, read sans-IO (spec/zarrify/ims.md §7.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#71-hdf5-structures>–§7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#76-attributes>): the superblock,
+//! HDF5 metadata, read sans-IO (formats/ims/spec.md §7.1
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#71-hdf5-structures>–§7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>): the superblock,
 //! object headers and their messages, the links of groups (symbol tables, compact and dense
 //! links), version 1 and 2 B-trees, local, fractal and global heaps, attributes, datasets and
 //! their chunk indexes (version 1 B-tree, single chunk, implicit, fixed array, extensible array,
@@ -42,7 +42,7 @@ const USER_BLOCK_MIN: u64 = 512;
 const SUPERBLOCK_PROOF: u64 = 36;
 pub const UNDEFINED: u64 = u64::MAX;
 pub const MAX_SAFE: u64 = (1 << 53) - 1;
-/// Blocks of one object header (§7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#72-object-headers>).
+/// Blocks of one object header (§7.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#72-object-headers>).
 pub const MAX_BLOCKS: usize = 1000;
 pub const MAX_BTREE2_DEPTH: u64 = 16;
 /// The least a missed read asks for (a window, so that the structure's next bytes come with it).
@@ -53,8 +53,8 @@ pub const HINT_MAX: u64 = 1 << 16;
 /// table node's (leaf), a group node's (internal) and a chunk node's (indexed storage).
 pub const DEFAULT_K: (u64, u64, u64) = (4, 16, 32);
 
-// The filters a profile presents (spec/zarrify/hdf5.md §3.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#31-data-types>), by identifier.
+// The filters a profile presents (formats/hdf5/spec.md §3.1
+// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#31-data-types>), by identifier.
 pub const DEFLATE: u64 = 1;
 pub const SHUFFLE: u64 = 2;
 pub const FLETCHER32: u64 = 3;
@@ -66,7 +66,7 @@ pub const ZSTD: u64 = 32015;
 /// The bytes of a Fletcher32 checksum, after the rest of a chunk.
 pub const CHECKSUM: u64 = 4;
 
-// Message types (§7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#72-object-headers>).
+// Message types (§7.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#72-object-headers>).
 pub const NIL: u16 = 0x00;
 pub const DATASPACE: u16 = 0x01;
 pub const LINK_INFO: u16 = 0x02;
@@ -172,7 +172,7 @@ impl Src {
         self.store.get(at + self.base, n)
     }
 
-    /// The `n` bytes at `at`, which MUST lie within the file (§7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#71-hdf5-structures>).
+    /// The `n` bytes at `at`, which MUST lie within the file (§7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#71-hdf5-structures>).
     pub fn read(&mut self, at: u64, n: u64) -> R<Vec<u8>> {
         match at.checked_add(n) {
             Some(e) if e <= self.size => {}
@@ -420,7 +420,7 @@ pub enum Target {
     Other(u8, Option<Vec<u8>>),
 }
 
-/// A link message: (name, target) (§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#73-groups-and-links>).
+/// A link message: (name, target) (§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#73-groups-and-links>).
 pub fn parse_link(d: &[u8]) -> R<(Vec<u8>, Target)> {
     if le(d, 0, 1)? != 1 {
         return bad("unsupported link message version");
@@ -517,7 +517,7 @@ pub fn attribute_parts_at(d: &[u8]) -> R<AttrParts> {
     Ok(AttrParts { flags, name, datatype: (t, type_size), dataspace: (s, space_size), data })
 }
 
-/// An attribute's (datatype message, dimensions, data) (§7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#76-attributes>): its flag bits 0 and 1
+/// An attribute's (datatype message, dimensions, data) (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>): its flag bits 0 and 1
 /// clear, its dataspace not null, its data within the message.
 pub fn attribute_parts(d: &[u8]) -> R<(Vec<u8>, Vec<u64>, Vec<u8>)> {
     let (flags, name_size, type_size, space_size, mut p) = attribute_layout(d)?;
@@ -546,7 +546,7 @@ pub fn attribute_parts(d: &[u8]) -> R<(Vec<u8>, Vec<u64>, Vec<u8>)> {
     Ok((d[q as usize..(q + type_size) as usize].to_vec(), dims, d[p as usize..(p as u128 + n) as usize].to_vec()))
 }
 
-/// An attribute's (datatype, element count, data) (§7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#76-attributes>).
+/// An attribute's (datatype, element count, data) (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>).
 pub fn attribute_value(d: &[u8]) -> R<(Datatype, u128, Vec<u8>)> {
     let (t, dims, data) = attribute_parts(d)?;
     Ok((parse_datatype(&t)?, product(&dims), data))
@@ -565,7 +565,7 @@ pub struct Msg {
     pub data: Vec<u8>,
 }
 
-/// An object header (§7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#72-object-headers>): its blocks and messages, as the file lays them out.
+/// An object header (§7.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#72-object-headers>): its blocks and messages, as the file lays them out.
 #[derive(Debug, Clone)]
 pub struct Header {
     pub at: u64,
@@ -588,7 +588,7 @@ impl Header {
         self.msgs.iter().filter(|m| m.ty != CONTINUATION)
     }
 
-    /// The data of the one message of type `typ` (§7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#72-object-headers>).
+    /// The data of the one message of type `typ` (§7.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#72-object-headers>).
     pub fn message(&self, typ: u16, required: bool) -> R<Option<&[u8]>> {
         let found: Vec<&Msg> = self.messages().filter(|m| m.ty == typ).collect();
         if found.len() > 1 {
@@ -755,7 +755,7 @@ pub struct Chunks {
     pub parts: Vec<(&'static str, u64, u64)>,
 }
 
-/// A fractal heap's parameters (§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#74-version-2-b-trees-and-fractal-heaps>).
+/// A fractal heap's parameters (§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#74-version-2-b-trees-and-fractal-heaps>).
 #[derive(Debug, Clone)]
 pub struct Fheap {
     pub at: u64,
@@ -841,8 +841,8 @@ pub struct H5 {
     /// each fractal heap's blocks read: heap -> block -> (indirect, length)
     pub fh_blocks: HashMap<u64, BTreeMap<u64, (bool, u64)>>,
     /// read a symbol table entry of cache type 2 as a soft link (the HDF5 profile; the IMS
-    /// profile's subset has none, spec/zarrify/ims.md §7.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#73-groups-and-links>)
+    /// profile's subset has none, formats/ims/spec.md §7.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#73-groups-and-links>)
     pub symtab_soft: bool,
 }
 
@@ -881,7 +881,7 @@ impl H5 {
         self.src.read(at, n)
     }
 
-    // ---- the superblock (§7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#71-hdf5-structures>)
+    // ---- the superblock (§7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#71-hdf5-structures>)
 
     pub fn superblock(&mut self) -> R<Super> {
         if let Some(s) = &self.sb {
@@ -925,8 +925,8 @@ impl H5 {
 
     /// Takes the superblock's offset for the base address: 0 when the file starts with the
     /// signature, else the first of 512, 1024, 2048, … that holds a superblock of that base
-    /// address (spec/zarrify/hdf5.md §8.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#82-reading>). A replay
+    /// address (formats/hdf5/spec.md §8.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#82-reading>). A replay
     /// finds the signature at address 0 again.
     fn find_base(&mut self) -> R<()> {
         let head = self.read(0, 9.min(self.size()))?;
@@ -944,7 +944,7 @@ impl H5 {
         bad("not an HDF5 file")
     }
 
-    // ---- object headers (§7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#72-object-headers>)
+    // ---- object headers (§7.2 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#72-object-headers>)
 
     pub fn header(&mut self, at: u64) -> R<Rc<Header>> {
         if let Some(r) = memo_get(&self.headers, &at) {
@@ -1043,7 +1043,7 @@ impl H5 {
     }
 
     /// The datatype message of the committed datatype that a shared datatype message leads
-    /// to, and its object header (§7.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>).
+    /// to, and its object header (§7.9 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>).
     pub fn committed(&mut self, shared: &[u8]) -> R<(Vec<u8>, u64)> {
         let version = le(shared, 0, 1)?;
         let at = if version == 1 {
@@ -1073,7 +1073,7 @@ impl H5 {
         Ok((found[0].data.clone(), None))
     }
 
-    // ---- groups (§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#73-groups-and-links>)
+    // ---- groups (§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#73-groups-and-links>)
 
     pub fn links(&mut self, at: u64) -> R<Rc<Links>> {
         if let Some(r) = memo_get(&self.links, &at) {
@@ -1225,7 +1225,7 @@ impl H5 {
         Ok(Links { list, by_name, storage, created })
     }
 
-    /// The object header that the link `name` of a group leads to (§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#73-groups-and-links>).
+    /// The object header that the link `name` of a group leads to (§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#73-groups-and-links>).
     pub fn follow(&mut self, links: &Links, name: &[u8]) -> R<u64> {
         match links.get(name) {
             Some(Target::Hard(a)) => Ok(*a),
@@ -1320,7 +1320,7 @@ impl H5 {
         memo_put(&mut self.nodes1, (at, key_size), r)
     }
 
-    /// The version 1 B-tree at `at` (§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#73-groups-and-links>): its nodes, and its leaves' children with their
+    /// The version 1 B-tree at `at` (§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#73-groups-and-links>): its nodes, and its leaves' children with their
     /// keys (symbol table nodes for type 0, chunks for type 1).
     pub fn btree1(&mut self, at: u64, node_type: u8, key_size: u64) -> R<Bt1> {
         let mut out = Bt1::default();
@@ -1374,7 +1374,7 @@ impl H5 {
         acc.done()
     }
 
-    // ---- version 2 B-trees and fractal heaps (§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#74-version-2-b-trees-and-fractal-heaps>)
+    // ---- version 2 B-trees and fractal heaps (§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#74-version-2-b-trees-and-fractal-heaps>)
 
     /// The records of the version 2 B-tree at `at`, which MUST have type `typ` and a record
     /// size among `sizes`.
@@ -1509,7 +1509,7 @@ impl H5 {
     }
 
     /// The (address, size) of the object of the fractal heap at `heap` with this heap ID: one
-    /// run of the file (§7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#74-version-2-b-trees-and-fractal-heaps>).
+    /// run of the file (§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#74-version-2-b-trees-and-fractal-heaps>).
     pub fn fh_where(&mut self, heap: u64, id: &[u8]) -> R<(u64, u64)> {
         let fh = self.fheap(heap)?;
         if id.len() as u64 != fh.id_length {
@@ -1612,7 +1612,7 @@ impl H5 {
         bad("fractal heap offset outside the heap")
     }
 
-    // ---- attributes (§7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#76-attributes>)
+    // ---- attributes (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#76-attributes>)
 
     pub fn attributes(&mut self, at: u64) -> R<Rc<Attrs>> {
         if let Some(r) = memo_get(&self.attrs, &at) {
@@ -1683,10 +1683,10 @@ impl H5 {
         Ok(out)
     }
 
-    // ---- datasets (§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#75-datasets-and-chunks>, §7.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>)
+    // ---- datasets (§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>, §7.9 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>)
 
-    /// A dataset: a chunked one with a zero fill value (§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#75-datasets-and-chunks>), or, with `any_layout`, one of
-    /// any layout and fill value (§7.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>).
+    /// A dataset: a chunked one with a zero fill value (§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>), or, with `any_layout`, one of
+    /// any layout and fill value (§7.9 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>).
     pub fn dataset(&mut self, at: u64, any_layout: bool) -> R<Dataset> {
         let h = self.header(at)?;
         let space = parse_dataspace(h.message(DATASPACE, true)?.unwrap())?;
@@ -1857,7 +1857,7 @@ impl H5 {
         product(&ds.chunk).saturating_mul(ds.datatype.size as u128)
     }
 
-    /// The allocated chunks of the chunked dataset whose header is at `at` (§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#75-datasets-and-chunks>). A chunk's
+    /// The allocated chunks of the chunked dataset whose header is at `at` (§7.5 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>). A chunk's
     /// filter mask MUST be 0 unless `masks`; a partial edge chunk stored unfiltered has every
     /// filter's bit set. The index is parsed once, any masks allowed, and memoized by header
     /// (a dataset's two readings, `dataset(at, true)` and `dataset(at, false)`, agree on
@@ -2218,7 +2218,7 @@ impl H5 {
         Ok(())
     }
 
-    // ---- the global heap (§7.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>)
+    // ---- the global heap (§7.9 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>)
 
     pub fn collection(&mut self, at: u64) -> R<Rc<Collection>> {
         if let Some(r) = memo_get(&self.collections, &at) {

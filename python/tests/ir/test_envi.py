@@ -1,4 +1,4 @@
-"""The ENVI IR: the Rust parser and its schema, the image projection (spec/zarrify/envi.md) against
+"""The ENVI IR: the Rust parser and its schema, the image projection (formats/envi/spec.md) against
 NumPy's reading of every accepted input's data file and GDAL's reading of the raster, the chunks'
 byte ranges against VirtualiZarr's `ENVIParser`'s rule (restated here from its source,
 https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc68e6bded5e149/virtualizarr/parsers/envi.py:
@@ -135,8 +135,8 @@ def test_a_header_not_named_hdr_is_rejected(tmp_path):
 
 
 def test_a_data_file_outside_the_scope_is_absent(tmp_path):
-    """Every name the profile probes is optional (spec/zarrify/envi.md §8.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#83-the-data-file>): one outside
+    """Every name the profile probes is optional (formats/envi/spec.md §8.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#83-the-data-file>): one outside
     the scope is absent, without a request, and the next is probed."""
     shutil.copy(ENVI / "envi_bsq_uint8.hdr", tmp_path / "raster.hdr")
     for name in ("raster", "raster.dat"):

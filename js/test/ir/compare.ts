@@ -50,10 +50,10 @@ function integerForm(ref: unknown): bigint | undefined {
 
 /** Whether the member `key` of `ours` holds values whose format declares their integers' range:
  * a DICOM `IS` attribute's `Value`, and an ND2 XML variant's document, a chunk `CustomDataVar|...`
- * (spec/zarrify/dicom.md §5.2
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>,
- * spec/zarrify/nd2.md §5.1
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>). */
+ * (formats/dicom/spec.md §5.2
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>,
+ * formats/nd2/spec.md §5.1
+ * <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). */
 const rangedMember = (key: string, ours: Record<string, unknown>) =>
   (key === "Value" && ours.vr === "IS") || key.startsWith("CustomDataVar|");
 

@@ -1,4 +1,4 @@
-Changed 2026-11-23: at version 0 the convention's CMO ([§1](../../n5.md#1-declaration)) names the
+Changed 2026-11-23: at version 0 the convention's CMO ([§1](../../../../formats/n5/spec.md#1-declaration)) names the
 documentation site, `https://d-v-b.github.io/refkv/conventions/n5/` and
 `.../conventions/n5/schema.json`, in place of the development branch's files on GitHub, so that
 moving the repository's files breaks no archive's URLs

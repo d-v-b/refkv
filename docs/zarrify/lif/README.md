@@ -71,7 +71,7 @@ uv run refkv zarrify Schnecke.xlef schnecke.vzip --url https://example.org/snail
 **What is not read.** The images of a project in `Frame`s of TIFF, JPEG, PNG or BMP files are
 not presented; the root's `refkv_zarrified.lif.not_presented` lists each, with its reason. FLIM
 raw data (photon histograms) has no image; its block stays in the file.
-[spec/zarrify/lif.md §7.5](../../../spec/zarrify/lif.md#75-what-the-profile-does-not-read)
+[formats/lif/spec.md §7.5](../../../formats/lif/spec.md#75-what-the-profile-does-not-read)
 says so.
 
 ## Try it
@@ -142,7 +142,7 @@ Rejected:
   another case than the file has.
 - Bit-packed data, other data types, an image whose channels differ in type, and channels that
   are neither planar nor interleaved
-  ([spec §7.6](../../../spec/zarrify/lif.md#76-decisions)).
+  ([spec §7.6](../../../formats/lif/spec.md#76-decisions)).
 
 Kept but not presented: FLIM raw data, whose blocks stay in the file.
 

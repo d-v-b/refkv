@@ -1,5 +1,5 @@
 """Writes small HDF4 files to fixtures/hdf4/, covering the HDF4 convention and profile
-(spec/zarrify/hdf4.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md>), with
+(formats/hdf4/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md>), with
 pyhdf, the HDF4 library's Python binding, and the library itself through ctypes where pyhdf has
 no wrapper (`SDsetchunk`, `SDwritechunk`, `SDsetblocksize`, `SDwritedata` of a little-endian
 type):

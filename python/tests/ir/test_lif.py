@@ -1,4 +1,4 @@
-"""The LIF IR: the Rust parser and its schema, the image projection (spec/zarrify/lif.md)
+"""The LIF IR: the Rust parser and its schema, the image projection (formats/lif/spec.md)
 against liffile's reading of every synthetic LIF, LOF and LIFEXT file, the references to every file, and the
 bands of a plane past 2^24 bytes. LIF has no frozen Python reference: liffile is the independent reader. The
 inputs the profile rejects are conformance/zarrify/rejects/lif.json's (test_rejects.py)."""
@@ -70,8 +70,8 @@ def micrometers(dim: dict[str, str]) -> float:
 @pytest.mark.parametrize("path", LIFS, ids=lambda p: p.name)
 def test_matches_liffile_and_references_the_file(path, tmp_path):
     """Each image's fields are series whose arrays are liffile's data, in its type; their source
-    metadata is the XML's (spec/zarrify/lif.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>), their scales
+    metadata is the XML's (formats/lif/spec.md §5.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#52-the-images>), their scales
     the dimensions' steps and their windows the channels' resolutions; the IR covers the file, and
     the output references it whole."""
     out, root, _ = zarrified(path, tmp_path, "lif")
@@ -128,8 +128,8 @@ def test_matches_liffile_and_references_the_file(path, tmp_path):
 
 
 def test_a_lifext_file_presents_the_images_of_every_parent(tmp_path):
-    """Each `ChildrenOf` of a LIFEXT file (spec/zarrify/lif.md §2.6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#26-lifext-files>) gives images, each
+    """Each `ChildrenOf` of a LIFEXT file (formats/lif/spec.md §2.6
+    <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#26-lifext-files>) gives images, each
     with its parent's `MemoryBlockID`. liffile reads only the first, so the writer's arrays are the
     expected ones."""
     path = paths.of("lif").fixtures / "edge_lif_lifext_two_parents.lifext"
@@ -143,8 +143,8 @@ def test_a_lifext_file_presents_the_images_of_every_parent(tmp_path):
 
 
 def test_a_lof_reads_its_parts_not_its_pixels(tmp_path):
-    """A LOF's XML, after the data (spec/zarrify/lif.md §7.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#72-reading>), is read in one more
+    """A LOF's XML, after the data (formats/lif/spec.md §7.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#72-reading>), is read in one more
     read, of the file's end, however large the data is; the IR then covers the file."""
     big = tmp_path / "big.lof"
     big.write_bytes(Lof(Img("big", "xy", {"x": 2048, "y": 2048})).build())
@@ -181,7 +181,7 @@ def project_output(name: str) -> tuple[Output, zarr.Group]:
 def test_a_project_matches_liffile_and_references_every_file(name, paths, left_out):
     """A project's images are, in the order its documents name one another, each at its path in the
     element tree, with the element's attributes from its document and its array from its LOF
-    (spec/zarrify/lif.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>).
+    (formats/lif/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>).
     liffile, where it can read the project, gives the same arrays. Every file is referenced whole at
     the key it has, whatever case its name is written in, and is a source of the archive: a document
     under `refkv_source/objects/`, and a LOF by a chunk or there."""
@@ -227,7 +227,7 @@ def test_a_project_matches_liffile_and_references_every_file(name, paths, left_o
 
 def test_a_project_is_read_with_the_keys_its_files_have(tmp_path):
     """Names written in another case than the files have find them by listing the directories
-    (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>);
+    (formats/lif/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>);
     an output names the files as they are, in its sources and under refkv_source."""
     out, root = project_output("lif_xlef_lowercase.xlef")
     keys = set(out.sizes)
@@ -294,8 +294,8 @@ def test_over_http_an_absent_name_says_to_download_the_set(server):
 
 
 def test_a_file_run_of_a_document_starts_over_as_a_store_run():
-    """A document's bytes are the LIF profile's second signature (spec/zarrify/lif.md §7.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#71-detection>): a file run finds
+    """A document's bytes are the LIF profile's second signature (formats/lif/spec.md §7.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#71-detection>): a file run finds
     that it is one, and says so to the host."""
     with pytest.raises(NamesSiblingsError):
         _sync.run(parse_async(str(LIF / "lif_xlcf.xlcf")))
@@ -303,8 +303,8 @@ def test_a_file_run_of_a_document_starts_over_as_a_store_run():
 
 def test_bands_bound_a_chunk(tmp_path):
     """A band is the most rows, a divisor of the height, within 2^24 bytes, and for padded rows a
-    reference payload of at most 65519 bytes (spec/zarrify/lif.md §3.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#34-rows-and-bands>); the run
+    reference payload of at most 65519 bytes (formats/lif/spec.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#34-rows-and-bands>); the run
     reads the structure, not the pixels."""
     big = tmp_path / "big.lif"
     # 4097 rows of 4097 bytes: 16.8 MB, a plane past 2^24 bytes; 4097 = 17 x 241
@@ -322,8 +322,8 @@ def test_bands_bound_a_chunk(tmp_path):
 
 
 def test_the_walk_reads_the_blocks_the_xml_predicts(tmp_path):
-    """The blocks' headers are read at the offsets the XML's Memory elements predict (spec/zarrify/lif.md
-    §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#72-reading>): blocks in the
+    """The blocks' headers are read at the offsets the XML's Memory elements predict (formats/lif/spec.md
+    §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#72-reading>): blocks in the
     elements' order past the first read (64 KiB) take one round of requests, and each block the
     prediction misses (here a folder's empty one) one more; no pixel is read."""
     images = [Img(f"im{i}", "xy", {"x": 256, "y": 256}) for i in range(20)]

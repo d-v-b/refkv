@@ -1,8 +1,8 @@
 """The DICOM profile's arrays against the stored arrays' descriptions (spec/stored-array.md §7
 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): what the profile
 writes of a file's Pixel Data and of its lookup tables, read off their descriptions by the
-profile's rules (spec/zarrify/dicom.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>
-and §7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#76-chunk-references>),
+profile's rules (formats/dicom/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>
+and §7.6 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#76-chunk-references>),
 is what the profile wrote.
 
 Of the Pixel Data's description the test derives the array's whole document and every chunk:
