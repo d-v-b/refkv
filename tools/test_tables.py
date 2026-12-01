@@ -89,6 +89,16 @@ def test_an_empty_pair_before_a_block(monkeypatch):
 
 
 @pytest.mark.usefixtures("array_rs")
+def test_a_stray_marker():
+    """An open marker left without its close, before a block."""
+    old = HEADER + "| `zlib` | a stream | none | none | none | its bytes |"
+    text = "<!-- generated:codecs -->\nstray\n\n" + block("codecs", old)
+    _, problems = tables.derived({tables.STORED_ARRAY: text})
+    stray = "a marker of a generated table that is not one of a pair around a table"
+    assert problems == [f"{tables.STORED_ARRAY}:1: {stray}"]
+
+
+@pytest.mark.usefixtures("array_rs")
 def test_a_block_with_no_renderer():
     _, problems = tables.derived({"spec/x.md": block("nothing", "| a |")})
     assert problems == ["spec/x.md: no renderer of the block 'nothing' (tools/tables.py)"]

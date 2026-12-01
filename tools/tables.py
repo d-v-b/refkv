@@ -45,6 +45,8 @@ ROOT = paths.ROOT
 # one into the next block
 BLOCK = re.compile(r"(<!-- generated:([\w-]+) -->\n)(?:((?:(?!<!-- /?generated).)*?)\n)?(<!-- /generated -->)",
                    re.DOTALL)
+# a marker line, of a pair or not
+MARKER = re.compile(r"^<!-- (?:generated:[\w-]+|/generated) -->$", re.MULTILINE)
 STORED_ARRAY = paths.rel(paths.SPEC / "stored-array.md")
 ARRAY_RS = paths.rel(paths.CORE / "src" / "array.rs")
 
@@ -234,6 +236,12 @@ def _derived(texts: dict[str, str] | None) -> tuple[dict[str, str], list[str], l
         if len(found) == 1 and found[0].group(0) not in profiles.declaration(texts[doc]):
             problems.append(f"{doc}: its block 'cmo-type' is not in its declaration, its section 1")
     for path, text in texts.items():
+        paired = {i for m in BLOCK.finditer(text) for i in (m.start(1), m.start(4))}
+        stray = [m.start() for m in MARKER.finditer(text) if m.start() not in paired]
+        if stray:
+            problems.append(f"{path}:{text.count(chr(10), 0, stray[0]) + 1}: a marker of a generated table "
+                            "that is not one of a pair around a table")
+            continue
         if BLOCK.search(text) is None:
             continue
         try:
