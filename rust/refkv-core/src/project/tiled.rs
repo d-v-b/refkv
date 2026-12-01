@@ -6,7 +6,8 @@
 //! OME-NGFF object with the plan's translation at every level.
 
 use super::contiguous::Zeros;
-use super::{arr, key, n, obj, strs, translations, truthy, window, Copied};
+use super::{key, window, Copied};
+use crate::formats::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, QptiffPlan, TiffPlan};
 use crate::ir::Ir;
 use crate::out::{array_json, image_ome, rectilinear_array_json, tiff_codecs, transpose_codec, Out, Part};
 use crate::ir::refs::Refs;
@@ -16,30 +17,68 @@ use std::collections::HashMap;
 /// The longest channel name taken for a label.
 pub const MAX_NAME: usize = 256;
 
+/// What the projections of a TIFF's and a QPTIFF's levels read of refkv's plan of it: the
+/// samples' format, the axes, the levels, and an EER image's codec's bits.
+pub trait Image {
+    fn format(&self) -> &Format;
+    fn axes(&self) -> &[&'static str];
+    fn levels(&self) -> &[Level];
+    fn eer(&self) -> Option<&Eer> {
+        None
+    }
+}
+
+impl Image for TiffPlan {
+    fn format(&self) -> &Format {
+        &self.format
+    }
+    fn axes(&self) -> &[&'static str] {
+        &self.axes
+    }
+    fn levels(&self) -> &[Level] {
+        &self.levels
+    }
+    fn eer(&self) -> Option<&Eer> {
+        self.eer.as_ref()
+    }
+}
+
+impl Image for QptiffPlan {
+    fn format(&self) -> &Format {
+        &self.format
+    }
+    fn axes(&self) -> &[&'static str] {
+        &self.axes
+    }
+    fn levels(&self) -> &[Level] {
+        &self.levels
+    }
+}
+
 /// The data type of the samples (formats/tiff/spec.md §4.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
-pub fn data_type(planned: &J) -> crate::error::Res<String> {
-    crate::routines::tiff_data_type_of(n(&planned["sample_format"]), n(&planned["bits"]))
+pub fn data_type(f: &Format) -> crate::error::Res<String> {
+    crate::routines::tiff_data_type_of(f.sample_format, f.bits)
 }
 
 /// Whether the samples are packed, of 1 or 12 bits, so that their type's range is not theirs, and
 /// the core does not sample their windows (formats/tiff/spec.md §4.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
-pub fn packed(planned: &J) -> bool {
-    matches!(n(&planned["bits"]), 1 | 12)
+pub fn packed(f: &Format) -> bool {
+    matches!(f.bits, 1 | 12)
 }
 
 /// Whether a pixel's samples are interleaved (more than one, PlanarConfiguration 1): a chunk
 /// then holds them all.
-pub fn contig(planned: &J) -> bool {
-    n(&planned["spp"]) > 1 && n(&planned["planar"]) == 1
+pub fn contig(f: &Format) -> bool {
+    f.spp > 1 && f.planar == 1
 }
 
 /// A tile's coordinate along `c`: 0 for interleaved samples, the sample plane `s` for planar
 /// ones, else the channel `c` of its IFD.
-pub fn channel(planned: &J, s: u64, c: u64) -> u64 {
-    if n(&planned["spp"]) > 1 {
-        if contig(planned) { 0 } else { s }
+pub fn channel(f: &Format, s: u64, c: u64) -> u64 {
+    if f.spp > 1 {
+        if contig(f) { 0 } else { s }
     } else {
         c
     }
@@ -48,15 +87,16 @@ pub fn channel(planned: &J, s: u64, c: u64) -> u64 {
 /// The levels' arrays and chunks (every level's, or only level `only`'s), and their shapes:
 /// each level's zarr.json, of the shape and chunk shape `shape(level)`, then its chunks
 /// (`tiles(refs, index, level)`).
-pub fn arrays(ir: &Ir, planned: &J, url: &str, only: Option<usize>, shape: impl Fn(&J) -> (Vec<u64>, Vec<u64>),
-              mut tiles: impl FnMut(&mut Refs, usize, &J) -> crate::error::Res<()>) -> crate::error::Res<(Out, Vec<Vec<u64>>)> {
-    let axes = strs(&planned["axes"]);
+pub fn arrays(ir: &Ir, planned: &impl Image, url: &str, only: Option<usize>, shape: impl Fn(&Level) -> (Vec<u64>, Vec<u64>),
+              mut tiles: impl FnMut(&mut Refs, usize, &Level) -> crate::error::Res<()>) -> crate::error::Res<(Out, Vec<Vec<u64>>)> {
+    let f = planned.format();
+    let axes = planned.axes();
     // `x` in stored order: the last axis, or the one before the samples when they are interleaved
-    let x = axes.len() - if contig(planned) { 2 } else { 1 };
-    let samples = if contig(planned) { n(&planned["spp"]) } else { 1 };
-    let data_type = data_type(planned)?;
+    let x = axes.len() - if contig(f) { 2 } else { 1 };
+    let samples = if contig(f) { f.spp } else { 1 };
+    let data_type = data_type(f)?;
     let mut refs = Refs::new(ir, Out::new(url));
-    let levels = arr(&planned["levels"]);
+    let levels = planned.levels();
     let mut shapes = Vec::with_capacity(levels.len());
     for (li, lv) in levels.iter().enumerate() {
         if only.is_some_and(|l| l != li) {
@@ -65,19 +105,17 @@ pub fn arrays(ir: &Ir, planned: &J, url: &str, only: Option<usize>, shape: impl 
         let (shape, chunk) = shape(lv);
         // in the array's order, whose axes end `y`, `x` with the samples before them
         let (rows, columns) = (chunk[chunk.len() - 2], chunk[chunk.len() - 1]);
-        let mut codecs = if contig(planned) { vec![transpose_codec(&axes)] } else { vec![] };
-        if planned["eer"].is_object() {
-            let e = &planned["eer"];
-            codecs.push(json!({"name": "imagecodecs_eer", "configuration": {"shape": [rows, columns], "skipbits": e["skipbits"], "horzbits": e["horzbits"], "vertbits": e["vertbits"]}}));
+        let mut codecs = if contig(f) { vec![transpose_codec(axes)] } else { vec![] };
+        if let Some(e) = planned.eer() {
+            codecs.push(json!({"name": "imagecodecs_eer", "configuration": {"shape": [rows, columns], "skipbits": e.skipbits, "horzbits": e.horzbits, "vertbits": e.vertbits}}));
         } else {
-            codecs.extend(tiff_codecs(n(&planned["compression"]), n(&planned["predictor"]), n(&planned["bits"]), n(&planned["spp"]),
-                                      planned["little"].as_bool().unwrap_or(false), x, columns * samples));
+            codecs.extend(tiff_codecs(f.compression, f.predictor, f.bits, f.spp, f.little, x, columns * samples));
         }
         let codecs = J::Array(codecs);
-        let doc = if lv["rectilinear"].as_bool().unwrap_or(false) {
-            rectilinear_array_json(&shape, &data_type, &short_last_strip(&axes, &chunk, n(&lv["h"])), codecs.clone(), &axes)
+        let doc = if lv.rectilinear {
+            rectilinear_array_json(&shape, &data_type, &short_last_strip(axes, &chunk, lv.h), codecs.clone(), axes)
         } else {
-            array_json(&shape, &data_type, json!(chunk), codecs.clone(), &axes)
+            array_json(&shape, &data_type, json!(chunk), codecs.clone(), axes)
         };
         refs.out.json(&format!("{li}/zarr.json"), &doc);
         shapes.push(shape);
@@ -138,19 +176,15 @@ pub fn joined(refs: &mut Refs, prefix: &str, e: Option<u64>, per: u64, join: u64
     Ok(())
 }
 
-/// The rows of a level's chunk: a tile's or a strip's, or those of the strips it joins, at most
-/// the image's length.
-pub fn chunk_rows(lv: &J) -> u64 {
-    let (th, join) = (n(&lv["th"]), n(&lv["join"]));
-    if join > 1 { (th * join).min(n(&lv["h"])) } else { th }
-}
-
 /// The output's one zero data source (spec/zarrify.md §1.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>) of a TIFF's or QPTIFF's
 /// padded strips: as many zero bytes as the most any strip of the plan's levels is padded with.
-pub fn zero_source(planned: &J) -> Zeros {
-    let most = arr(&planned["levels"]).iter().flat_map(|lv| arr(&lv["pad"]["zeros"])).map(|p| n(&p["zeros"])).max();
-    Zeros::sized(most.unwrap_or(0))
+pub fn zero_source(levels: &[Level]) -> Zeros {
+    let zeros = levels.iter().flat_map(|lv| match &lv.pad {
+        Some(Pad::Zeros(pads)) => pads.as_slice(),
+        _ => &[],
+    });
+    Zeros::sized(zeros.map(|p| p.zeros).max().unwrap_or(0))
 }
 
 /// How a level's short last strip is padded to the chunk (formats/tiff/spec.md §4.5
@@ -166,22 +200,23 @@ pub struct Padding {
 impl Padding {
     /// The padding of level `lv` (none unless it is in strips and has a `pad`): its zero bytes a
     /// prefix of the output's zero data source `zeros` (`zero_source`).
-    pub fn of(refs: &mut Refs, lv: &J, zeros: &mut Zeros) -> crate::error::Res<Self> {
-        let strips = lv["strips"].as_bool().unwrap_or(false);
-        let pad = &lv["pad"];
-        let at = |p: &J| (n(&p["c"]), n(&p["k"]));
+    pub fn of(refs: &mut Refs, lv: &Level, zeros: &mut Zeros) -> crate::error::Res<Self> {
         let mut by_strip = HashMap::new();
-        for p in arr(&pad["zeros"]) {
-            by_strip.insert(at(p), zeros.range(&mut refs.out, n(&p["zeros"]))?);
+        let mut lzw = HashMap::new();
+        match &lv.pad {
+            Some(Pad::Zeros(pads)) => {
+                for p in pads {
+                    by_strip.insert((p.c as u64, p.k as u64), zeros.range(&mut refs.out, p.zeros)?);
+                }
+            }
+            // a strip without its tail (which the `strip_tail` role rejects) as strip 0 of plane 0
+            // with no tail, as the plan's JSON read
+            Some(Pad::Lzw(pads)) => {
+                lzw = pads.iter().map(|p| p.as_ref().map_or(((0, 0), (0, Vec::new())), |p| ((p.c as u64, p.k as u64), (p.prefix, p.tail.clone())))).collect();
+            }
+            None => {}
         }
-        Ok(Padding {
-            last: strips.then(|| n(&lv["h"]).div_ceil(n(&lv["th"])) - 1),
-            zeros: by_strip,
-            lzw: arr(&pad["lzw"])
-                .iter()
-                .map(|p| (at(p), (n(&p["prefix"]), arr(&p["tail"]).iter().map(|b| n(b) as u8).collect())))
-                .collect(),
-        })
+        Ok(Padding { last: lv.strips.then(|| lv.h.div_ceil(lv.th) - 1), zeros: by_strip, lzw })
     }
 
     /// The zero bytes after plane `p`'s strip `k`, the last of a joined chunk.
@@ -202,44 +237,52 @@ impl Padding {
     }
 }
 
-/// The source's ranges the windows sample (`samples`, of the coarsest level): their chunks'
-/// bytes, from that level's references (`arrays`), which the run reads after the parser.
-pub fn reads(ir: &Ir, planned: &J, samples: &[window::Sample], arrays: impl Fn(&Ir, &J, &str, Option<usize>) -> crate::error::Res<(Out, Vec<Vec<u64>>)>)
+/// The source's ranges the windows sample (`samples`, of the coarsest of `levels` levels): their
+/// chunks' bytes, from that level's references (`arrays(level)`), which the run reads after the
+/// parser.
+pub fn reads(levels: usize, samples: &[window::Sample], arrays: impl FnOnce(usize) -> crate::error::Res<(Out, Vec<Vec<u64>>)>)
              -> crate::error::Res<Vec<(u64, u64)>> {
     if samples.is_empty() {
         return Ok(Vec::new());
     }
-    let last = arr(&planned["levels"]).len() - 1;
-    Ok(window::reads(&arrays(ir, planned, "", Some(last))?.0, samples))
+    Ok(window::reads(&arrays(levels - 1)?.0, samples))
 }
 
 /// The windows `samples` give, decoded from the chunks of `out` whose bytes `copied` holds (a
 /// chunk the coarsest level's chunk shape, `chunk(level)`); none without samples.
-pub fn sampled(out: &Out, planned: &J, samples: &[window::Sample], chunk: impl Fn(&J) -> Vec<u64>, data_type: &str, copied: &Copied) -> Vec<Option<J>> {
-    match arr(&planned["levels"]).last() {
+pub fn sampled(out: &Out, planned: &impl Image, samples: &[window::Sample], chunk: impl Fn(&Level) -> Vec<u64>, data_type: &str, copied: &Copied)
+               -> Vec<Option<J>> {
+    match planned.levels().last() {
         Some(lv) if !samples.is_empty() => {
-            let size = chunk(lv).iter().product::<u64>() * (n(&planned["bits"]) / 8);
-            let little = planned["little"].as_bool().unwrap_or(false);
-            window::windows(out, samples, copied, n(&planned["compression"]), n(&planned["predictor"]), data_type, little, size)
+            let f = planned.format();
+            let size = chunk(lv).iter().product::<u64>() * (f.bits / 8);
+            window::windows(out, samples, copied, f.compression, f.predictor, data_type, f.little, size)
         }
         _ => Vec::new(),
     }
 }
 
-/// The image's OME-NGFF object: the plan's axes, units and scales, with the plan's translation
-/// at every level when it has one.
-pub fn ome(planned: &J, axes: &[&str], name: Option<&J>) -> crate::error::Res<J> {
-    let tr = &planned["translation"];
-    let trs = J::Array(if truthy(tr) { vec![tr.clone(); arr(&planned["levels"]).len()] } else { vec![] });
-    image_ome(axes, &obj(&planned["units"]), arr(&planned["scales"]), name, translations(&trs))
+/// A scale's or a translation's numbers, as the output writes them.
+fn coords(v: &[Coord]) -> J {
+    serde_json::to_value(v).unwrap_or(J::Null)
 }
 
-/// The root's source metadata: the byte order, and whether the file is a BigTIFF.
-pub fn own(planned: &J) -> J {
-    let little = planned["little"].as_bool().unwrap_or(false);
-    let mut own = json!({"byte_order": if little { "little" } else { "big" }, "bigtiff": planned["bigtiff"]});
-    if !planned["micromanager"].is_null() {
-        own["micromanager"] = planned["micromanager"].clone();
+/// The image's OME-NGFF object, of `levels` levels: the axes, the plan's units and scales, with
+/// the plan's translation at every level when it has one, and `name`.
+pub fn ome(axes: &[&str], g: &Geometry, levels: usize, name: Option<&str>) -> crate::error::Res<J> {
+    let trs: Vec<J> = g.translation.as_deref().map(|t| vec![coords(t); levels]).unwrap_or_default();
+    let units = g.units.iter().map(|(a, u)| (a.clone(), J::String(u.clone()))).collect();
+    let scales: Vec<J> = g.scales.iter().map(|s| coords(s)).collect();
+    let name = name.map(|n| J::String(n.to_string()));
+    image_ome(axes, &units, &scales, name.as_ref(), (!trs.is_empty()).then_some(trs.as_slice()))
+}
+
+/// The root's source metadata: the byte order, whether the file is a BigTIFF, and a Micro-Manager
+/// file's summary.
+pub fn own(f: &Format, micromanager: Option<&J>) -> J {
+    let mut own = json!({"byte_order": if f.little { "little" } else { "big" }, "bigtiff": f.bigtiff});
+    if let Some(m) = micromanager.filter(|m| !m.is_null()) {
+        own["micromanager"] = m.clone();
     }
     own
 }

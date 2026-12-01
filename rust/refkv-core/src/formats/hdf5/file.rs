@@ -31,8 +31,9 @@ use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::project::hdf5_nodes::{chunk_parts, ChunkPart};
 use crate::rules::{self, num, Rules, Vars};
-use crate::infra::text::{text_json, utf8_or_latin1};
-use serde_json::{json, Map, Value as J};
+use crate::infra::text::utf8_or_latin1;
+use super::description::{self as dsc, Attribute, Chunked, Description, DimensionList, DimensionScale, Filter, Group, Link, Masked, Object, Storage, StorageKind, Text, Values};
+use serde_json::{json, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc as Rc;
 
@@ -102,7 +103,7 @@ pub struct Hdf5 {
     /// each dataset whose elements or skipped chunks do not read, with why
     unread: HashMap<u64, String>,
     /// the description, once made
-    facts: Option<J>,
+    facts: Option<dsc::File>,
     /// the walk's room in elements, when a test sets it (else the schema's)
     pub room: Option<u64>,
     /// the strings counted toward the budget before the file's, when a test sets it (so that a
@@ -668,29 +669,28 @@ impl Hdf5 {
 
     /// The attributes of an object, in ascending byte order of their names: each one's name, and
     /// its datatype, dimensions and value, or that it is shared, or why it does not read.
-    fn attributes_description(&self, attrs: &super::Attrs) -> R<J> {
+    fn attributes_description(&self, attrs: &super::Attrs) -> R<Vec<Attribute>> {
         let mut list: Vec<&super::Attr> = attrs.list.iter().collect();
         list.sort_by(|a, b| a.name.cmp(&b.name));
         let mut out = Vec::with_capacity(list.len());
         for a in list {
             let name = utf8_or_latin1(&a.name);
-            let mut e = Map::new();
-            e.insert("name".into(), json!(name));
+            let mut e = Attribute { name: name.clone(), ..Attribute::default() };
             let r = (|| -> R<()> {
                 let parts = super::attribute_parts_at(&a.data)?;
                 if parts.flags & 3 != 0 {
-                    e.insert("shared".into(), json!(true));
+                    e.shared = Some(true);
                     return Ok(());
                 }
                 let d = &a.data;
                 let t = &d[parts.datatype.0 as usize..(parts.datatype.0 + parts.datatype.1) as usize];
                 let dt = types::parse(t)?;
-                e.insert("datatype".into(), describe(&dt));
-                e.insert("type".into(), json!(hex(t)));
+                e.datatype = Some(describe(&dt));
+                e.type_hex = Some(hex(t));
                 let space = super::parse_dataspace(&d[parts.dataspace.0 as usize..(parts.dataspace.0 + parts.dataspace.1) as usize])?;
                 let Some(dims) = space.dims else {
-                    e.insert("dims".into(), J::Null);
-                    e.insert("value".into(), J::Null);
+                    e.dims = Some(None);
+                    e.value = Some(J::Null);
                     return Ok(());
                 };
                 let n = super::product(&dims).saturating_mul(dt.size as u128);
@@ -698,13 +698,11 @@ impl Hdf5 {
                     return super::bad(format!("attribute {name}: its data runs past its message"));
                 }
                 let data = &d[parts.data as usize..(parts.data as u128 + n) as usize];
-                e.insert("dims".into(), json!(dims));
                 if super::product(&dims) == 1 {
-                    e.insert("data".into(), json!(hex(data)));
+                    e.data = Some(hex(data));
                 }
-                if let Some(v) = values_json(&dt, &dims, data, self) {
-                    e.insert("value".into(), v);
-                }
+                e.value = values_json(&dt, &dims, data, self);
+                e.dims = Some(Some(dims));
                 Ok(())
             })();
             if let Err(f) = r {
@@ -715,193 +713,177 @@ impl Hdf5 {
                     // its bytes were read with the header's: a bug
                     Fail::Miss => return Err(Fail::Bad(Error::internal("an attribute's message is not read"))),
                 };
-                e = Map::new();
-                e.insert("name".into(), json!(name));
-                e.insert("error".into(), json!(m.to_string()));
+                e = Attribute { name, error: Some(m.to_string()), ..Attribute::default() };
             }
-            out.push(J::Object(e));
+            out.push(e);
         }
-        Ok(J::Array(out))
+        Ok(out)
     }
 
     /// An object of the file as the description gives it: its address, the segments of its
     /// canonical path, its kind and attributes; a group's links; a dataset's datatype, dataspace,
     /// layout, filters, fill value, storage, dimension scale structures and decoded elements.
-    fn object_json(&mut self, at: u64, segs: &[Vec<u8>]) -> R<J> {
+    fn object_json(&mut self, at: u64, segs: &[Vec<u8>]) -> R<Object> {
         let h = self.h.header(at)?;
         let group = h.has(super::SYMBOL_TABLE) || h.has(super::LINK_INFO);
         let kind = if group {
-            "group"
+            dsc::Kind::Group
         } else if h.has(super::LAYOUT) {
-            "dataset"
+            dsc::Kind::Dataset
         } else if h.has(super::DATATYPE) {
-            "named_datatype"
+            dsc::Kind::NamedDatatype
         } else {
-            "object"
+            dsc::Kind::Object
         };
-        let mut o = Map::new();
-        o.insert("address".into(), json!(at));
-        o.insert("segments".into(), J::Array(segs.iter().map(|s| text_json(s)).collect()));
-        o.insert("kind".into(), json!(kind));
         let attrs = self.h.attributes(at)?;
-        o.insert("attributes".into(), self.attributes_description(&attrs)?);
+        let mut o = Object {
+            address: at, segments: segs.iter().map(|s| Text::of(s)).collect(), kind, attributes: self.attributes_description(&attrs)?,
+            group: None, dims: None, dataset: None, unread: None,
+        };
         if group {
             let links = self.h.links(at)?;
             let mut list: Vec<&(Vec<u8>, Target)> = links.list.iter().collect();
             list.sort_by(|a, b| a.0.cmp(&b.0));
-            let links_json: Vec<J> = list
+            let links_json: Vec<Link> = list
                 .into_iter()
                 .map(|(n, t)| match t {
-                    Target::Soft(p) => json!({"name": text_json(n), "soft": utf8_or_latin1(p)}),
-                    Target::Hard(a) => json!({"name": text_json(n), "hard": a}),
+                    Target::Soft(p) => Link::Soft { name: Text::of(n), soft: utf8_or_latin1(p) },
+                    Target::Hard(a) => Link::Hard { name: Text::of(n), hard: *a },
                     Target::Other(kind, value) => {
                         let (file, path) = match (kind, value) {
                             (&EXTERNAL, Some(v)) => external_value(v),
-                            _ => (J::Null, J::Null),
+                            _ => (None, None),
                         };
-                        json!({"name": text_json(n), "type": kind, "file": file, "path": path})
+                        Link::Other { name: Text::of(n), kind: *kind, file, path }
                     }
                 })
                 .collect();
-            o.insert("links".into(), J::Array(links_json));
-            if let Some(created) = &links.created {
-                o.insert("link_order".into(), J::Object(created.iter().map(|(n, c)| (utf8_or_latin1(n), json!(c))).collect()));
-            }
-        } else if kind == "dataset" {
+            // in creation order (names by their bytes where two share an index), not the map's
+            let link_order = links.created.as_ref().map(|created| {
+                let mut order: Vec<(&Vec<u8>, &u64)> = created.iter().collect();
+                order.sort_by_key(|&(n, c)| (*c, n.clone()));
+                order.into_iter().map(|(n, c)| (utf8_or_latin1(n), json!(c))).collect()
+            });
+            o.group = Some(Group { links: links_json, link_order });
+        } else if kind == dsc::Kind::Dataset {
             // its dimensions, from the dataspace message, whatever else of it reads
             let space = h.message(super::DATASPACE, true).and_then(|m| super::parse_dataspace(m.unwrap_or_default()));
-            if let Some(dims) = lenient(space)?.and_then(|s| s.dims) {
-                o.insert("dims".into(), json!(dims));
-            }
-            match self.dataset_json(at, &h, &attrs) {
-                Ok(d) => o.extend(d),
+            o.dims = lenient(space)?.and_then(|s| s.dims);
+            o.dataset = Some(match self.dataset_json(at, &h, &attrs) {
+                Ok(d) => Ok(Box::new(d)),
                 // a rejection is recorded; a bug fails the parse
-                Err(Fail::Bad(m)) if m.is_rejection() => {
-                    o.insert("error".into(), json!(m.to_string()));
-                }
+                Err(Fail::Bad(m)) if m.is_rejection() => Err(m.to_string()),
                 Err(Fail::Bad(m)) => return Err(Fail::Bad(m)),
                 Err(Fail::Miss) => return Err(Fail::Miss),
-            }
-            if let Some(m) = self.unread.get(&at) {
-                o.insert("unread".into(), json!(m));
-            }
+            });
+            o.unread = self.unread.get(&at).cloned();
         }
-        Ok(J::Object(o))
+        Ok(o)
     }
 
     /// What the description gives of the dataset at `at` beyond its attributes.
-    fn dataset_json(&mut self, at: u64, h: &super::Header, attrs: &super::Attrs) -> R<Map<String, J>> {
+    fn dataset_json(&mut self, at: u64, h: &super::Header, attrs: &super::Attrs) -> R<dsc::Dataset> {
         let base = self.h.src.base;
         let ds = self.h.dataset(at, true)?;
         let (type_message, _) = self.h.datatype(h)?;
         let dt = types::parse(&type_message)?;
-        let mut d = Map::new();
-        d.insert("datatype".into(), describe(&dt));
-        d.insert("type".into(), json!(hex(&type_message)));
-        d.insert("dims".into(), json!(ds.dims));
-        if let Some(m) = &ds.maxdims {
-            d.insert("maxdims".into(), J::Array(m.iter().map(|&v| if v == UNDEFINED { J::Null } else { json!(v) }).collect()));
-        }
-        d.insert("layout".into(), json!(match ds.layout {
-            Layout::Compact => "compact",
-            Layout::Contiguous => "contiguous",
-            Layout::Chunked => "chunked",
-            Layout::Null => "null",
-            Layout::Virtual => "virtual",
-        }));
-        d.insert("filters".into(), J::Array(ds.filters.iter().zip(&ds.client_data).map(|(f, cd)| json!({"id": f, "values": cd})).collect()));
-        if let Some(f) = &ds.fill {
-            d.insert("fill".into(), json!(hex(f)));
-        }
-        if h.has(EXTERNAL_FILES) {
+        let layout = match ds.layout {
+            Layout::Compact => dsc::Layout::Compact,
+            Layout::Contiguous => dsc::Layout::Contiguous,
+            Layout::Chunked => dsc::Layout::Chunked,
+            Layout::Null => dsc::Layout::Null,
+            Layout::Virtual => dsc::Layout::Virtual,
+        };
+        let external = if h.has(EXTERNAL_FILES) {
             let total = super::product(&ds.dims).saturating_mul(dt.size as u128);
-            let ranges = self.external_ranges(at, total).map(|r| J::Array(r.iter().map(|r| json!([r.0, r.1, r.2])).collect()));
-            d.insert("external".into(), ranges.unwrap_or(J::Null));
-        }
-        let storage = match ds.layout {
-            Layout::Compact => json!({"offset": base + ds.compact.0, "length": ds.compact.1.len()}),
+            Some(self.external_ranges(at, total))
+        } else {
+            None
+        };
+        let mut chunked = None;
+        let kind = match ds.layout {
+            Layout::Compact => StorageKind::Compact { offset: base + ds.compact.0, length: ds.compact.1.len() },
             Layout::Contiguous => {
                 let (address, length) = ds.contiguous;
-                let mut s = json!({"address": address, "length": length});
-                if let Some(a) = address {
-                    s["offset"] = json!(base + a);
-                    if a.checked_add(length).is_none_or(|e| e > self.h.size()) {
-                        s["outside"] = json!(true);
-                    }
-                }
-                s
+                let offset = address.map(|a| base + a);
+                let outside = address.filter(|&a| a.checked_add(length).is_none_or(|e| e > self.h.size())).map(|_| true);
+                StorageKind::Contiguous { address, length, offset, outside }
             }
             Layout::Chunked => {
-                d.insert("chunk".into(), json!(ds.chunk));
-                d.insert("grid".into(), json!(ds.grid));
-                d.insert("index".into(), json!(match ds.index {
-                    Some(Index::Btree1) => "btree1",
-                    Some(Index::Single) => "single",
-                    Some(Index::Implicit) => "implicit",
-                    Some(Index::Farray) => "fixed_array",
-                    Some(Index::Earray) => "extensible_array",
-                    Some(Index::Btree2) => "btree2",
-                    None => "none",
-                }));
-                d.insert("raw_edges".into(), json!(ds.raw_edges));
+                chunked = Some(Chunked {
+                    chunk: ds.chunk.clone(),
+                    grid: ds.grid.clone(),
+                    index: match ds.index {
+                        Some(Index::Btree1) => "btree1",
+                        Some(Index::Single) => "single",
+                        Some(Index::Implicit) => "implicit",
+                        Some(Index::Farray) => "fixed_array",
+                        Some(Index::Earray) => "extensible_array",
+                        Some(Index::Btree2) => "btree2",
+                        None => "none",
+                    },
+                    raw_edges: ds.raw_edges,
+                });
                 let ch = self.h.chunks(at, &ds, true)?;
                 let shortest = ch.list.iter().filter(|c| c.3 == 0).map(|c| c.2).min();
-                let masked: Vec<J> = ch
+                let masked: Vec<Masked> = ch
                     .list
                     .iter()
                     .filter(|c| c.3 != 0)
                     .map(|c| {
                         let idx = super::ravel(&c.0, &ds.grid);
-                        let mut m = json!({"index": idx as u64, "size": c.2, "mask": c.3});
-                        if let Some(adler) = self.adlers.get(&(at, idx)) {
-                            m["adler"] = json!(adler);
-                        }
-                        m
+                        Masked { index: idx as u64, size: c.2, mask: c.3, adler: self.adlers.get(&(at, idx)).copied() }
                     })
                     .collect();
-                json!({"count": ch.list.len(), "shortest": shortest, "masked": masked})
+                StorageKind::Chunked { count: ch.list.len(), shortest, masked }
             }
-            Layout::Null | Layout::Virtual => json!({}),
+            Layout::Null | Layout::Virtual => StorageKind::None {},
         };
-        d.insert("storage".into(), storage);
         // the dimension scale structures (HDF5's Dimension Scales): the dataset's `CLASS` and
         // `NAME` as fixed-length strings, and what its `DIMENSION_LIST` attaches to each axis
-        let mut scale = Map::new();
-        for name in ["CLASS", "NAME"] {
-            if let Some(t) = fixed_attribute(attrs, name.as_bytes()) {
-                scale.insert(name.into(), json!(utf8_or_latin1(&t)));
-            }
-        }
-        if !scale.is_empty() {
-            d.insert("dimension_scale".into(), J::Object(scale));
-        }
-        if let Some(a) = attrs.list.iter().find(|a| a.name == b"DIMENSION_LIST") {
-            d.insert("dimension_list".into(), self.dimension_list(&a.data, ds.dims.len()));
-        }
-        if let Some(b) = self.storage.get(&at) {
-            let values = match present(&dt) {
+        let scale = DimensionScale {
+            class: fixed_attribute(attrs, b"CLASS").map(|t| utf8_or_latin1(&t)),
+            name: fixed_attribute(attrs, b"NAME").map(|t| utf8_or_latin1(&t)),
+        };
+        let dimension_scale = (scale.class.is_some() || scale.name.is_some()).then_some(scale);
+        let dimension_list = attrs.list.iter().find(|a| a.name == b"DIMENSION_LIST").map(|a| self.dimension_list(&a.data, ds.dims.len()));
+        let values = match self.storage.get(&at) {
+            Some(b) => Some(match present(&dt) {
                 Ok(Present::Strings) => self.string_spans(at, b)?,
                 Ok(Present::Records(fields)) => match self.record_texts(at, &fields, b, dt.size) {
-                    Ok(texts) => json!({"elements": hex(b), "texts": texts}),
-                    Err(Fail::Bad(m)) => json!({"invalid": m.to_string()}),
+                    Ok(texts) => Values::Records { elements: hex(b), texts },
+                    Err(Fail::Bad(m)) => Values::Invalid { invalid: m.to_string() },
                     Err(Fail::Miss) => return Err(Fail::Miss),
                 },
-                _ => {
-                    let paths: Vec<J> = (0..b.len() / 8).map(|k| json!(self.paths.get(&le(b, 8 * k, 8).unwrap_or(UNDEFINED)).cloned().unwrap_or_default())).collect();
-                    json!({"paths": paths})
-                }
-            };
-            d.insert("values".into(), values);
-        }
-        Ok(d)
+                _ => Values::References {
+                    paths: (0..b.len() / 8).map(|k| self.paths.get(&le(b, 8 * k, 8).unwrap_or(UNDEFINED)).cloned().unwrap_or_default()).collect(),
+                },
+            }),
+            None => None,
+        };
+        Ok(dsc::Dataset {
+            datatype: describe(&dt),
+            type_hex: hex(&type_message),
+            dims: ds.dims.clone(),
+            maxdims: ds.maxdims.as_ref().map(|m| m.iter().map(|&v| (v != UNDEFINED).then_some(v)).collect()),
+            layout,
+            filters: ds.filters.iter().zip(&ds.client_data).map(|(f, cd)| Filter { id: *f, values: cd.clone() }).collect(),
+            fill: ds.fill.as_ref().map(|f| hex(f)),
+            external,
+            chunked,
+            storage: Storage { kind, element: None, object: None },
+            dimension_scale,
+            dimension_list,
+            values,
+        })
     }
 
     /// A `DIMENSION_LIST` attribute's message `data` of a dataset of `rank` axes: the count of
     /// scales it attaches to each entry (none when its data is not whole entries), and the scales
     /// of each axis by their addresses (none when it is not a list of object references of one
     /// entry an axis), an axis whose scales do not read none; or that it does not read.
-    fn dimension_list(&self, data: &[u8], rank: usize) -> J {
-        let Ok((t, dims, data)) = super::attribute_parts(data) else { return json!({"unread": true}) };
+    fn dimension_list(&self, data: &[u8], rank: usize) -> DimensionList {
+        let Ok((t, dims, data)) = super::attribute_parts(data) else { return DimensionList::Unread { unread: true } };
         let counts = (data.len() % 16 == 0).then(|| data.chunks(16).map(|e| u32::from_le_bytes([e[0], e[1], e[2], e[3]])).collect::<Vec<_>>());
         let attached = types::parse(&t).is_ok_and(|dt| {
             dt.size == 16 && matches!(&dt.kind, Kind::Vlen { string: false, base, .. } if matches!(base.kind, Kind::Reference { kind: 0 }))
@@ -911,24 +893,21 @@ impl Hdf5 {
                 .map(|k| {
                     let (n, c, i) = (le(&data, 16 * k, 4).unwrap_or(0), le(&data, 16 * k + 4, 8).unwrap_or(0), le(&data, 16 * k + 12, 4).unwrap_or(0));
                     if n == 0 {
-                        return json!([]);
+                        return Some(Vec::new());
                     }
-                    match self.heap(c, i) {
-                        Some(b) => J::Array(b.chunks_exact(8).map(|a| json!(u64::from_le_bytes(a.try_into().expect("8 bytes")))).collect()),
-                        None => J::Null,
-                    }
+                    self.heap(c, i).map(|b| b.chunks_exact(8).map(|a| u64::from_le_bytes(a.try_into().expect("8 bytes"))).collect())
                 })
                 .collect::<Vec<_>>()
         });
-        json!({"counts": counts, "scales": scales})
+        DimensionList::List { counts, scales }
     }
 
     /// The strings of a dataset of variable-length strings (its elements' bytes `b`): each one's
     /// (offset, length) in the file, (0, 0) for an empty one, and their count; or why one does not
     /// read.
-    fn string_spans(&self, at: u64, b: &[u8]) -> R<J> {
+    fn string_spans(&self, at: u64, b: &[u8]) -> R<Values> {
         let base = self.h.src.base;
-        let r = (|| -> R<Vec<J>> {
+        let r = (|| -> R<Vec<u64>> {
             let mut spans = Vec::with_capacity(b.len() / 8);
             for k in 0..b.len() / 16 {
                 let (n, c, i) = (le(b, 16 * k, 4)?, le(b, 16 * k + 4, 8)?, le(b, 16 * k + 12, 4)?);
@@ -942,14 +921,14 @@ impl Hdf5 {
                     }
                     (base + o + 16, n)
                 };
-                spans.push(json!(o));
-                spans.push(json!(len));
+                spans.push(o);
+                spans.push(len);
             }
             Ok(spans)
         })();
         match r {
-            Ok(spans) => Ok(json!({"spans": spans, "count": b.len() / 16})),
-            Err(Fail::Bad(m)) => Ok(json!({"invalid": m.to_string()})),
+            Ok(spans) => Ok(Values::Strings { spans, count: b.len() / 16 }),
+            Err(Fail::Bad(m)) => Ok(Values::Invalid { invalid: m.to_string() }),
             // the heaps were read before: a bug, not a reason to record
             Err(Fail::Miss) => Err(Fail::Bad(Error::internal("a string's heap is not read"))),
         }
@@ -958,7 +937,7 @@ impl Hdf5 {
     /// The texts of each string and reference member of a dataset of records (its elements' bytes
     /// `b`, `size` bytes each), by member in the order `fields` gives them, a fixed-size member's
     /// none: a string's text, a reference's path.
-    fn record_texts(&self, at: u64, fields: &[Field], b: &[u8], size: u64) -> R<J> {
+    fn record_texts(&self, at: u64, fields: &[Field], b: &[u8], size: u64) -> R<Vec<Vec<String>>> {
         let size = size as usize;
         let count = if size == 0 { 0 } else { b.len() / size };
         let mut out = Vec::with_capacity(fields.len());
@@ -986,12 +965,12 @@ impl Hdf5 {
                             }
                         }
                     };
-                    texts.push(json!(text));
+                    texts.push(text);
                 }
             }
-            out.push(J::Array(texts));
+            out.push(texts);
         }
-        Ok(J::Array(out))
+        Ok(out)
     }
 
     fn make_description(&mut self) -> R<()> {
@@ -1000,30 +979,25 @@ impl Hdf5 {
         for (at, segs) in self.order.clone() {
             objects.push(self.object_json(at, &segs)?);
         }
-        self.facts = Some(json!({"superblock": sb.version, "user_block": self.h.src.base, "objects": objects}));
+        self.facts = Some(dsc::File { superblock: sb.version, user_block: self.h.src.base, objects, h5j: None });
         Ok(())
     }
 
 
     // ---- the IR
 
-    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         if let Some(ims) = self.ims.take() {
-            return ims.finish();
+            let crate::parsed::Parsed { ir, description, stats } = ims.finish()?;
+            return Ok(crate::parsed::Parsed { ir, description: Description::Ims(Box::new(description)), stats });
         }
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
         let size = self.h.size();
-        let mut facts = self.facts.take().unwrap_or(J::Null);
+        let mut facts = self.facts.take().ok_or_else(|| Error::internal("no description"))?;
         // every dataset's storage is described, whatever the room: an output may present any of them
-        let must: HashSet<u64> = facts["objects"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|o| o["kind"] == "dataset")
-            .filter_map(|o| o["address"].as_u64())
-            .collect();
+        let must: HashSet<u64> = facts.objects.iter().filter(|o| o.kind == dsc::Kind::Dataset).map(|o| o.address).collect();
         let room = self.room.unwrap_or(self.limit("walk_elements") + size / self.limit("walk_bytes_per_element"));
         let inner = self.channels.as_ref().map(|c| c.inner()).unwrap_or_default();
         let mut e = Emit { ir: Ir::new(self.h.file_size()), h: &self.h, chunks_of: HashMap::new(), data_of: HashMap::new(), room, must, rec: Default::default(), inner, grafted: HashMap::new() };
@@ -1068,14 +1042,15 @@ impl Hdf5 {
             }
         }
         // each dataset's storage element: the struct of its chunks, or its contiguous data
-        for o in facts["objects"].as_array_mut().into_iter().flatten() {
-            let Some(at) = o["address"].as_u64().filter(|_| o["kind"] == "dataset") else { continue };
-            let el = match o["layout"].as_str() {
-                Some("chunked") => e.chunks_of.get(&at),
+        for o in facts.objects.iter_mut().filter(|o| o.kind == dsc::Kind::Dataset) {
+            let at = o.address;
+            let Some(Ok(d)) = o.dataset.as_mut() else { continue };
+            let el = match d.layout {
+                dsc::Layout::Chunked => e.chunks_of.get(&at),
                 _ => e.data_of.get(&at),
             };
-            if let (Some(&el), Some(storage)) = (el, o.get_mut("storage")) {
-                storage["element"] = json!(el);
+            if let Some(&el) = el {
+                d.storage.element = Some(el);
             }
         }
         let super::walk::Emit { mut ir, rec, data_of, grafted, .. } = e;
@@ -1085,10 +1060,10 @@ impl Hdf5 {
         let grafts = self.channels.as_ref().map(|c| c.grafts(&grafted)).unwrap_or_default();
         super::stored::describe(&mut ir, &mut self.h, &em, &self.visited, &self.slots, self.found.as_ref(), &grafts)?;
         if let Some(c) = &self.channels {
-            facts["h5j"] = c.description(&grafted)?;
+            facts.h5j = Some(c.description(&grafted)?);
         }
         let stats = crate::parsed::ParseStats::all(self.requests, self.requested, self.rounds);
-        Ok(crate::parsed::Parsed { ir, description: facts, stats })
+        Ok(crate::parsed::Parsed { ir, description: Description::Hdf5(Box::new(facts)), stats })
     }
 }
 
@@ -1145,10 +1120,10 @@ fn fixed_attribute(attrs: &super::Attrs, name: &[u8]) -> Option<Vec<u8>> {
 
 /// An external link's value: a version and flags byte, then the file's name and the object's
 /// path, each NUL-terminated.
-fn external_value(v: &[u8]) -> (J, J) {
+fn external_value(v: &[u8]) -> (Option<Text>, Option<Text>) {
     let mut parts = v.get(1..).unwrap_or(&[]).split(|&c| c == 0);
-    let file = parts.next().map_or(J::Null, crate::infra::text::text_json);
-    let path = parts.next().map_or(J::Null, crate::infra::text::text_json);
+    let file = parts.next().map(Text::of);
+    let path = parts.next().map(Text::of);
     (file, path)
 }
 
@@ -1246,7 +1221,7 @@ fn decodable(external: bool, ds: &Dataset, dt: &Dt) -> Option<Present> {
 }
 
 impl crate::Parser for Hdf5 {
-    type Description = J;
+    type Description = Description;
     fn new(size: u64) -> Self {
         Hdf5::new(size)
     }
@@ -1256,7 +1231,7 @@ impl crate::Parser for Hdf5 {
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         Hdf5::feed(self, offset, data)
     }
-    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Hdf5::finish(self)
     }
     fn found(&self) -> Option<&'static str> {
@@ -1275,7 +1250,7 @@ impl crate::Parser for Hdf5 {
 pub struct H5jParser(Hdf5);
 
 impl crate::Parser for H5jParser {
-    type Description = J;
+    type Description = Description;
     fn new(size: u64) -> Self {
         let mut h = Hdf5::new(size);
         h.h5j_required = true;
@@ -1287,7 +1262,7 @@ impl crate::Parser for H5jParser {
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         self.0.feed(offset, data)
     }
-    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         self.0.finish()
     }
     fn found(&self) -> Option<&'static str> {
@@ -1299,9 +1274,11 @@ impl crate::Parser for H5jParser {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
+    type Description = Description;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`) are refkv's plan, made by
+    /// `project` and `reads` themselves: a layout reads them as JSON (`project::hdf5::hierarchy`).
     type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
     /// The HDF5 signature at offset 0.
@@ -1315,14 +1292,14 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Hdf5>(size)
     }
-    fn project(&self, ir: &Ir, description: &J, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::hdf5::project(ir, description, url, copied, chunking)
     }
     /// The summary holds the parser's `rounds`.
     fn summary_counts(&self) -> &'static [crate::parsed::Count] {
         &[crate::parsed::Count::Rounds]
     }
-    fn reads(&self, ir: &Ir, description: &J, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         crate::project::hdf5::reads(ir, description, chunking)
     }
 }

@@ -16,6 +16,8 @@ use crate::ir::Ir;
 use crate::infra::json::{self, Jv};
 use crate::out::{Out, Part};
 use super::store::{canonical_index, check_key, declare, object_key};
+use super::zarr2_nodes::{Plan, PlannedKind};
+use crate::formats::zarr2::description::Description;
 use serde_json::{json, Value as J};
 use std::collections::{HashMap, HashSet};
 
@@ -46,8 +48,8 @@ pub fn is_chunk(rest: &str, grid: &[u64], sep: &str) -> bool {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>): its
 /// groups' `ome`, its levels' `dimension_names` and its OME-XML at its own key, and the
 /// OME-Zarr convention declared in place of the Zarr v2 one.
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    build(ir, description, url, true, &mut Vec::new())
+pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
+    build(ir, plan, url, true, &mut Vec::new())
 }
 
 /// The convention's hierarchy of the store as [`project`] writes it but for refkv's declarations
@@ -57,35 +59,32 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
 /// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>). The
 /// decisions are [`super::zarr2_nodes::hierarchy`]'s, the function the projection calls; a
 /// layout that presents the store otherwise calls this (`refkv.build.zarr_hierarchy`).
-pub fn hierarchy(ir: &Ir, description: &J) -> crate::error::Res<(Vec<J>, Out)> {
+pub fn hierarchy(ir: &Ir, description: &Description) -> crate::error::Res<(Vec<J>, Out)> {
     let mut nodes = Vec::new();
-    let out = build(ir, description, "", false, &mut nodes)?;
+    let out = build(ir, &super::zarr2_nodes::hierarchy(ir, description)?, "", false, &mut nodes)?;
     Ok((nodes, out))
 }
 
 /// The hierarchy, with refkv's declarations and the other objects where `declared`; each node
 /// (its path, kind and source metadata) added to `nodes`.
-fn build(ir: &Ir, description: &J, url: &str, declared: bool, nodes_out: &mut Vec<J>) -> crate::error::Res<Out> {
-    // the convention's decisions, of the parser's description (`zarr2_nodes.rs`)
-    let planned = &super::zarr2_nodes::hierarchy(ir, description)?;
-    let profile = planned["profile"].as_str().unwrap_or("zarr2");
+fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec<J>) -> crate::error::Res<Out> {
+    let profile = planned.profile.name();
     let mut out = Out::new(url);
-    let xml: HashSet<&str> = planned["xml"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
-    let nodes = planned["nodes"].as_array().cloned().unwrap_or_default();
-    let documents: HashSet<&str> = planned["documents"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
+    let xml: HashSet<&str> = planned.xml.iter().map(String::as_str).collect();
+    let documents: HashSet<&str> = planned.documents.iter().map(String::as_str).collect();
     let mut arrays: HashMap<String, (Vec<u64>, String, bool)> = HashMap::new();
     let (mut groups, mut narrays) = (0u64, 0u64);
-    for n in &nodes {
-        let path = n["path"].as_str().unwrap_or("");
-        let s = match n["s"].as_str() {
+    for n in &planned.nodes {
+        let path = n.path.as_str();
+        let s = match n.s.as_deref() {
             // S nests a document one level deeper than the document
             Some(t) => Some(json::parse_within(t.as_bytes(), json::MAX_DEPTH + 1)?.value),
             None => None,
         };
         let own = s.as_ref().map(Jv::text);
-        nodes_out.push(json!({"path": path, "kind": if n["kind"] == "array" { "array" } else { "group" }, "s": own}));
+        nodes_out.push(json!({"path": path, "kind": if matches!(n.kind, PlannedKind::Array { .. }) { "array" } else { "group" }, "s": own}));
         let mut attributes = if declared { declare(profile, path.is_empty().then_some(url), s) } else { Jv::obj(vec![]) };
-        if let Some(o) = n["ome"].as_str() {
+        if let Some(o) = n.ome.as_deref() {
             // an OME group's `ome` comes first, then the convention
             let mut a = Jv::obj(vec![("ome", json::parse_within(o.as_bytes(), json::MAX_DEPTH + 1)?.value)]);
             for (k, v) in attributes.members() {
@@ -93,13 +92,12 @@ fn build(ir: &Ir, description: &J, url: &str, declared: bool, nodes_out: &mut Ve
             }
             attributes = a;
         }
-        let doc = match n["kind"].as_str() {
-            Some("array") => {
+        let doc = match &n.kind {
+            PlannedKind::Array { zarr, sep, grid, trailing } => {
                 narrays += 1;
-                let grid = n["grid"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()).collect();
-                arrays.insert(path.to_string(), (grid, n["sep"].as_str().unwrap_or(".").to_string(), n["trailing"].as_bool().unwrap_or(false)));
-                let mut d = json::parse(n["zarr"].as_str().unwrap_or("").as_bytes())?.value;
-                if let Some(names) = n["dims"].as_str() {
+                arrays.insert(path.to_string(), (grid.clone(), sep.clone(), *trailing));
+                let mut d = json::parse(zarr.as_bytes())?.value;
+                if let Some(names) = n.dims.as_deref() {
                     d.set("dimension_names", json::parse(names.as_bytes())?.value);
                 }
                 d.set("attributes", attributes);
@@ -166,18 +164,13 @@ fn build(ir: &Ir, description: &J, url: &str, declared: bool, nodes_out: &mut Ve
     }
     out.summary = json!({"groups": groups, "arrays": narrays, "chunks": chunks, "emptyChunks": empty_chunks,
                          "objects": ir.objects, "otherObjects": others});
-    for k in ["notPresented", "notOme"] {
-        if !planned[k].is_null() {
-            out.summary[k] = planned[k].clone();
+    for (k, n) in [("notPresented", planned.not_presented), ("notOme", planned.not_ome)] {
+        if let Some(n) = n {
+            out.summary[k] = json!(n);
         }
     }
-    for (k, v) in planned["ome"].as_object().into_iter().flatten() {
+    for (k, v) in planned.ome.as_ref().and_then(J::as_object).into_iter().flatten() {
         out.summary[k] = v.clone();
     }
     Ok(out)
-}
-
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project(ir, description, url)
 }

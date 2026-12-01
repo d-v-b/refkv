@@ -27,6 +27,7 @@ use crate::error::Error;
 
 mod stored;
 mod describe;
+pub mod description;
 pub mod plan;
 pub mod cxml;
 pub mod coding;
@@ -42,7 +43,7 @@ use crate::run::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::sans;
 use crate::ir::types;
-use serde_json::{Value as J, json};
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 
 const HEADER: &str = "{id:cstr[16],allocated_size:<i8,used_size:<i8}";
@@ -268,7 +269,7 @@ pub struct Czi {
     /// the segments the walk found that nothing references: (offset, id, AllocatedSize, UsedSize)
     walk_found: Vec<(u64, String, i64, i64)>,
     /// the attachment directory's entries, as the description holds them
-    att_entries: Vec<J>,
+    att_entries: Vec<description::Attachment>,
     /// data forms by (pixel type, compression, form flag, coded width, coded height)
     forms: HashMap<(i32, i32, bool, u64, u64), String>,
     /// what the parse asked for
@@ -405,7 +406,7 @@ impl Czi {
     }
 
     /// The file's IR with its subblocks described, and its description, once its parse is done.
-    pub(crate) fn take_file(&mut self) -> Res<(Ir, J)> {
+    pub(crate) fn take_file(&mut self) -> Res<(Ir, description::Description)> {
         let description = self.description();
         let ir = std::mem::replace(&mut self.ir, Ir::new(0));
         let mut ir = sans::finish(self.phase == Phase::Done, ir, (), Default::default())?.ir;
@@ -1504,26 +1505,33 @@ impl Czi {
     /// The IR, finished (aliases and gaps) with its subblocks described (`czi/stored.rs`), and the
     /// description of the file (formats/czi/spec.md §7.10
     /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>), with the
-    /// run's counts; none of a run that ended for its file's siblings.
-    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
-        let facts = if self.walked { self.description() } else { J::Null };
+    /// run's counts. A run that ended for its file's siblings has none (its `Step::Beside` ends
+    /// the file run before it is finished).
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
+        if self.phase != Phase::Done {
+            return Err(Error::internal("the parse is not done"));
+        }
+        if !self.walked {
+            return Err(Error::internal("a run that ended for its file's siblings has no description"));
+        }
+        let facts = self.description();
         let ir = std::mem::replace(&mut self.ir, Ir::new(0));
-        let mut parsed = sans::finish(self.phase == Phase::Done, ir, facts, self.asked.stats())?;
+        let mut parsed = sans::finish(true, ir, facts, self.asked.stats())?;
         self.describe(&mut parsed.ir)?;
         Ok(parsed)
     }
 }
 
-crate::parser!(Czi);
+crate::parser!(Czi, description::Description);
 
 /// The CZI profile's file run (formats/czi/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
     }
     /// `ZISRAWFILE` and six NULs.
     fn detect(&self, head: &[u8]) -> bool {
@@ -1532,13 +1540,14 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Czi>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::czi::project(ir, description, url)
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::czi::project(ir, &plan, url)
     }
     /// Nothing to copy; refkv's plan is made here, so that an image its checks reject is rejected
     /// before the run is done (`czi::plan`).
-    fn reads(&self, _ir: &crate::ir::Ir, description: &serde_json::Value, _chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        plan::plan(description)?;
+    fn reads(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::run::FileProfile::plan(self, ir, description, chunking)?;
         Ok(Vec::new())
     }
 }
@@ -1552,17 +1561,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = description::SetDescription;
+    type Plan = plan::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &description::SetDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan_set(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &description::SetDescription, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::czi::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::czi::project_set(ir, &plan, url)
     }
 }

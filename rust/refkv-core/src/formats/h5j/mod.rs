@@ -15,8 +15,11 @@ use crate::ir::Ir;
 use crate::formats::mp4::Mp4;
 use crate::run::step::Step;
 use crate::rules::{self, num, text, Rules};
-use serde_json::{json, Value as J};
+use serde_json::Value as J;
 use std::collections::HashMap;
+
+pub mod description;
+use description::H5j;
 
 /// The group of the channels, and the prefix of a channel's name.
 pub const GROUP: &str = "Channels";
@@ -59,7 +62,7 @@ struct Channel {
     pending: Vec<(u64, u64)>,
     /// the parse of its MP4 file, once done: its IR and description; or why its bytes don't read
     /// as an MP4 file
-    parsed: Option<(Ir, J)>,
+    parsed: Option<(Ir, crate::formats::mp4::description::Description)>,
     unread: Option<String>,
 }
 
@@ -191,27 +194,26 @@ impl Channels {
 
     /// The channels as the description gives them, with each MP4 description's element ids
     /// those `remap` gives.
-    fn described(&self, remap: impl Fn(&Channel, u64) -> crate::error::Res<u64>) -> crate::error::Res<Vec<J>> {
+    fn described(&self, remap: impl Fn(&Channel, u32) -> crate::error::Res<u32>) -> crate::error::Res<Vec<description::Channel>> {
         let mut out = Vec::new();
         for c in &self.list {
             let mp4 = match &c.parsed {
                 Some((_, d)) => {
                     let mut d = d.clone();
-                    for t in d["tracks"].as_array_mut().into_iter().flatten() {
-                        for k in ["trak", "first"] {
-                            if let Some(e) = t["elements"][k].as_u64() {
-                                t["elements"][k] = json!(remap(c, e)?);
-                            }
+                    for t in d.tracks.iter_mut() {
+                        t.elements.trak = remap(c, t.elements.trak)?;
+                        if let Some(e) = t.elements.first {
+                            t.elements.first = Some(remap(c, e)?);
                         }
                     }
-                    d
+                    Some(d)
                 }
-                None => J::Null,
+                None => None,
             };
-            out.push(json!({
-                "name": c.name, "path": format!("{GROUP}/{}", c.name), "offset": c.offset, "length": c.length,
-                "attributes": c.attributes, "unread": c.unread, "mp4": mp4,
-            }));
+            out.push(description::Channel {
+                name: c.name.clone(), path: format!("{GROUP}/{}", c.name), offset: c.offset, length: c.length,
+                attributes: c.attributes.clone(), unread: c.unread.clone(), mp4,
+            });
         }
         Ok(out)
     }
@@ -226,8 +228,8 @@ impl Channels {
         let described = self.described(|_, e| Ok(e)).ok()?;
         // which channels are presented does not depend on the chunking
         let planned = crate::project::h5j::channels(&described, &self.pad, &crate::out::Chunking::default());
-        let presented = planned.iter().filter(|c| c["reason"].is_null()).count();
-        let reasons: Vec<String> = planned.iter().filter_map(|c| Some(format!("{}: {}", c["name"].as_str()?, c["reason"].as_str()?))).collect();
+        let presented = planned.iter().filter(|c| c.reason.is_none()).count();
+        let reasons: Vec<String> = planned.iter().filter_map(|c| Some(format!("{}: {}", c.name, c.reason.as_ref()?))).collect();
         self.rules.check("presented", rules::env([("presented", num(presented as f64)), ("reasons", text(&reasons.join("; ")))])).err()
     }
 
@@ -236,12 +238,12 @@ impl Channels {
     /// channel's name, dataset path, offset, length and attributes, and its MP4 file's description,
     /// its element ids the H5J IR's (`grafted` maps each MP4 IR's), or `unread`, why its bytes don't
     /// read as an MP4 file.
-    pub fn description(&self, grafted: &HashMap<u64, Vec<u32>>) -> crate::error::Res<J> {
+    pub fn description(&self, grafted: &HashMap<u64, Vec<u32>>) -> crate::error::Res<H5j> {
         let channels = self.described(|c, e| {
             let map = grafted.get(&c.header).ok_or_else(|| Error::internal("a channel's MP4 IR was not grafted"))?;
-            map.get(e as usize).map(|&x| x as u64).ok_or_else(|| Error::internal("a channel's element was not grafted"))
+            map.get(e as usize).copied().ok_or_else(|| Error::internal("a channel's element was not grafted"))
         })?;
-        Ok(json!({"channels": channels}))
+        Ok(H5j { channels })
     }
 }
 
@@ -250,16 +252,17 @@ impl Channels {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = crate::formats::hdf5::description::Description;
+    type Plan = crate::project::h5j::Plan;
+    fn plan(&self, _: &Ir, description: &Self::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::h5j::plan(description.file()?, chunking)
     }
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<crate::formats::hdf5::file::H5jParser>(size)
     }
-    fn project(&self, ir: &Ir, description: &J, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::h5j::project(ir, description, url, chunking)
+    fn project(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::h5j::project(ir, &plan, url)
     }
 }
 

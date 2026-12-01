@@ -10,31 +10,45 @@
 //! the IR.
 
 use super::adobe_marker;
-use serde_json::{json, Map, Value as J};
+use crate::formats::dicom::description::{Attributes, Description, Structure};
+use serde::Serialize;
 
-/// The decimals of an attribute of the description: each value, or None where it is no number.
-fn decimals(v: &J) -> Option<Vec<Option<f64>>> {
-    v.as_array().map(|a| a.iter().map(J::as_f64).collect())
+/// An end of the omero window: the stored values' range's, an integer, or the VOI window's
+/// mapped back through the rescale, a number.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum End {
+    Integer(i64),
+    Number(f64),
 }
 
-/// The omero window of the image (§4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>),
-/// from the attributes of a description, and whether its ends are finite: the stored values'
-/// range, and, of one sample, the VOI window mapped back through the rescale.
-pub fn window(a: &J) -> (J, bool) {
-    let int = |k: &str| a[k].as_u64().unwrap_or(0);
-    let (bits_stored, representation, spp) = (int("bits_stored"), int("pixel_representation"), int("samples_per_pixel"));
+/// The omero window (§4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>):
+/// the stored values' range, and where it starts and ends.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Window {
+    pub min: i64,
+    pub max: i64,
+    pub start: End,
+    pub end: End,
+}
+
+/// The omero window of the image, from the attributes of a description, and whether its ends are
+/// finite: the stored values' range, and, of one sample, the VOI window mapped back through the
+/// rescale.
+pub fn window(a: &Attributes) -> (Window, bool) {
+    let (bits_stored, representation, spp) = (a.bits_stored.unwrap_or(0), a.pixel_representation.unwrap_or(0), a.samples_per_pixel.unwrap_or(0));
     let (low, high): (i64, i64) = if representation == 0 {
         (0, (1i64 << bits_stored) - 1)
     } else {
         (-(1i64 << (bits_stored - 1)), (1i64 << (bits_stored - 1)) - 1)
     };
     let mut finite = true;
-    let mut window = json!({"min": low, "max": high, "start": low, "end": high});
+    let mut window = Window { min: low, max: high, start: End::Integer(low), end: End::Integer(high) };
     if spp == 1 {
-        let first = |k: &str| decimals(&a[k]).map(|v| v.first().copied().flatten());
-        if let (Some(Some(c)), Some(Some(w))) = (first("window_center"), first("window_width")) {
-            let k = first("rescale_intercept").unwrap_or(Some(0.0));
-            let s = first("rescale_slope").unwrap_or(Some(1.0));
+        let first = |v: &Option<Vec<Option<f64>>>| v.as_ref().map(|v| v.first().copied().flatten());
+        if let (Some(Some(c)), Some(Some(w))) = (first(&a.window_center), first(&a.window_width)) {
+            let k = first(&a.rescale_intercept).unwrap_or(Some(0.0));
+            let s = first(&a.rescale_slope).unwrap_or(Some(1.0));
             if let (true, Some(k), Some(s)) = (w >= 1.0, k, s) {
                 if s != 0.0 {
                     let (mut lo, mut hi) = ((c - w / 2.0 - k) / s, (c + w / 2.0 - k) / s);
@@ -42,8 +56,8 @@ pub fn window(a: &J) -> (J, bool) {
                         std::mem::swap(&mut lo, &mut hi);
                     }
                     finite = lo.is_finite() && hi.is_finite();
-                    window["start"] = json!(lo);
-                    window["end"] = json!(hi);
+                    window.start = End::Number(lo);
+                    window.end = End::Number(hi);
                 }
             }
         }
@@ -51,31 +65,59 @@ pub fn window(a: &J) -> (J, bool) {
     (window, finite)
 }
 
-/// refkv's plan of the image the description `d` describes: `whole_slide`, and its `across`, the
-/// tiles of a row; `frame_axis`; `axes`, `shape` and `chunk_shape`; `data_type`; `scale` and
-/// `units`; `window`; `count`, the stored elements the chunks reference; `planar`, whether a
-/// native frame's samples are planes; `layout`, how the frames are referenced (`native`, `eot` or
-/// `fragments`), and `bounds`, the fragments of each frame; and `adobe`, the color transform of a
-/// JPEG frame of three samples.
-pub fn plan(d: &J) -> J {
-    let a = &d["attributes"];
-    let int = |k: &str| a[k].as_u64();
-    let (spp, rows, columns) = (int("samples_per_pixel").unwrap_or(1), int("rows").unwrap_or(0), int("columns").unwrap_or(0));
-    let bits_allocated = int("bits_allocated").unwrap_or(8);
-    let n = a["number_of_frames"].as_f64().unwrap_or(1.0) as u64;
-    let codec = d["compression"].as_str().unwrap_or("native");
+/// How the frames are referenced: native frames, an Extended Offset Table's, or fragments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    Native,
+    Eot,
+    Fragments,
+}
+
+/// refkv's plan of the image a description describes: `whole_slide`, and its `across`, the tiles
+/// of a row; `frame_axis`; `axes`, `shape` and `chunk_shape`; `data_type`; `scale` and `units`
+/// (each axis's that has one, in the axes' order); `window`; `count`, the stored elements the
+/// chunks reference; `planar`, whether a native frame's samples are planes; `layout`, how the
+/// frames are referenced, and `bounds`, the fragments of each frame; and `adobe`, the color
+/// transform of a JPEG frame of three samples.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Plan {
+    pub whole_slide: bool,
+    pub across: u64,
+    pub frame_axis: &'static str,
+    pub axes: Vec<&'static str>,
+    pub shape: Vec<u64>,
+    pub chunk_shape: Vec<u64>,
+    pub data_type: String,
+    pub scale: Vec<f64>,
+    pub units: Vec<(&'static str, &'static str)>,
+    pub window: Window,
+    pub count: u64,
+    pub planar: bool,
+    pub layout: Layout,
+    pub bounds: Vec<u64>,
+    pub adobe: Option<u8>,
+}
+
+/// refkv's plan of the image the description `d` describes.
+pub fn plan(d: &Description) -> Plan {
+    let a = &d.attributes;
+    let (spp, rows, columns) = (a.samples_per_pixel.unwrap_or(1), a.rows.unwrap_or(0), a.columns.unwrap_or(0));
+    let bits_allocated = a.bits_allocated.unwrap_or(8);
+    let n = a.frames().unwrap_or(1.0) as u64;
+    let codec = d.compression;
     let native = codec == "native";
-    let photometric = a["photometric_interpretation"].as_str().unwrap_or("");
+    let photometric = a.photometric_interpretation.as_deref().unwrap_or("");
 
     // formats/dicom/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>
-    let whole_slide = a["sop_class_uid"].as_str() == super::rules().table("whole_slide").as_str();
-    let (width, height, across) = match (whole_slide, int("total_pixel_matrix_columns"), int("total_pixel_matrix_rows")) {
+    let whole_slide = a.sop_class_uid.as_deref() == super::rules().table("whole_slide").as_str();
+    let (width, height, across) = match (whole_slide, a.total_pixel_matrix_columns, a.total_pixel_matrix_rows) {
         (true, Some(w), Some(h)) => (w, h, w.div_ceil(columns.max(1))),
         _ => (columns, rows, 1),
     };
 
     // formats/dicom/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>
-    let pointer = a["frame_increment_pointer"].as_str();
+    let pointer = a.frame_increment_pointer.as_deref();
     let fa = if matches!(pointer, Some("00181063" | "00181065")) { "t" } else { "z" };
     let mut axes = Vec::new();
     if spp == 3 {
@@ -85,52 +127,56 @@ pub fn plan(d: &J) -> J {
         axes.push(fa);
     }
     axes.extend(["y", "x"]);
-    let spacing = decimals(&a["pixel_spacing"]);
-    let usable = spacing.as_ref().is_some_and(|s| s.len() == 2 && s.iter().all(|x| x.is_some_and(|x| x > 0.0)));
-    let step = decimals(&a["spacing_between_slices"]).and_then(|b| b.first().copied().flatten()).filter(|x| *x > 0.0);
-    let period = if pointer == Some("00181063") {
-        decimals(&a["frame_time"]).and_then(|t| t.first().copied().flatten()).filter(|x| *x > 0.0).map(|x| x / 1000.0)
-    } else {
-        None
-    };
+    let spacing = a.pixel_spacing.as_ref();
+    let usable = spacing.is_some_and(|s| s.len() == 2 && s.iter().all(|x| x.is_some_and(|x| x > 0.0)));
+    let first = |v: &Option<Vec<Option<f64>>>| v.as_ref().and_then(|b| b.first().copied().flatten()).filter(|x| *x > 0.0);
+    let step = first(&a.spacing_between_slices);
+    let period = if pointer == Some("00181063") { first(&a.frame_time).map(|x| x / 1000.0) } else { None };
     let scale_of = |x: &str| -> f64 {
         match x {
             "z" => step.unwrap_or(1.0),
             "t" => period.unwrap_or(1.0),
-            "y" if usable => spacing.as_ref().unwrap()[0].unwrap(),
-            "x" if usable => spacing.as_ref().unwrap()[1].unwrap(),
+            "y" if usable => spacing.unwrap()[0].unwrap(),
+            "x" if usable => spacing.unwrap()[1].unwrap(),
             _ => 1.0,
         }
     };
     let scale: Vec<f64> = axes.iter().map(|x| scale_of(x)).collect();
-    let mut units = Map::new();
-    for x in &axes {
-        let u = match *x {
+    let mut units = Vec::new();
+    for &x in &axes {
+        let u = match x {
             "z" if step.is_some() => "millimeter",
             "t" if period.is_some() => "second",
             "y" | "x" if usable => "millimeter",
             _ => continue,
         };
-        units.insert(x.to_string(), json!(u));
+        units.push((x, u));
     }
     let (window, _) = window(a);
 
     // the stored elements: native frames, or every 1-bit frame together, or encapsulated frames
-    let structure = &d["pixel_data"]["structure"];
-    let count = if native { structure["stored"].as_u64().unwrap_or(n) } else { n };
-    let planar = native && spp == 3 && int("planar_configuration") == Some(1);
+    let structure = &d.pixel_data.structure;
+    let count = match structure {
+        Structure::Native { stored, .. } if native => *stored,
+        _ => n,
+    };
+    let planar = native && spp == 3 && a.planar_configuration == Some(1);
     let frames_per_chunk = if count == 1 { n } else { 1 };
     let shape: Vec<u64> = axes.iter().map(|x| match *x { "c" => 3, "y" => height, "x" => width, _ => n }).collect();
     let chunk: Vec<u64> = axes.iter().map(|x| match *x { "c" => if planar { 1 } else { 3 }, "y" => rows, "x" => columns, _ => frames_per_chunk }).collect();
-    let signed = int("pixel_representation") == Some(1);
+    let signed = a.pixel_representation == Some(1);
     let data_type = if bits_allocated == 1 { "bool".to_string() } else { format!("{}int{}", if signed { "" } else { "u" }, bits_allocated) };
-    let layout = if native { "native" } else if !structure["extended_offset_table"].is_null() { "eot" } else { "fragments" };
-    json!({
-        "whole_slide": whole_slide, "across": across, "frame_axis": fa,
-        "axes": axes, "shape": shape, "chunk_shape": chunk, "data_type": data_type,
-        "scale": scale, "units": units, "window": window,
-        "count": count, "planar": planar, "layout": layout,
-        "bounds": if native { json!([]) } else { structure["bounds"].clone() },
-        "adobe": (codec == "jpeg" && spp == 3).then(|| adobe_marker(photometric)),
-    })
+    let (layout, bounds) = match structure {
+        _ if native => (Layout::Native, Vec::new()),
+        Structure::Encapsulated { extended_offset_table: Some(_), bounds, .. } => (Layout::Eot, bounds.clone()),
+        Structure::Encapsulated { bounds, .. } => (Layout::Fragments, bounds.clone()),
+        Structure::Native { .. } => (Layout::Fragments, Vec::new()),
+    };
+    Plan {
+        whole_slide, across, frame_axis: fa,
+        axes, shape, chunk_shape: chunk, data_type,
+        scale, units, window,
+        count, planar, layout, bounds,
+        adobe: (codec == "jpeg" && spp == 3).then(|| adobe_marker(photometric)),
+    }
 }

@@ -10,63 +10,172 @@
 
 use crate::formats::czi::coding;
 use crate::formats::czi::cxml;
+use crate::formats::czi::description::{Description, Entry, FileHeader, Part, SetDescription};
 use crate::ir::Res;
 use crate::rules::{self, Rules, flag, num};
+use serde::Serialize;
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashMap};
 
 const SERIES: &[u8] = b"SBHIRV";
 
-/// The plan of the image the description `d` describes: of a file, or of an image across files
-/// (its named file's description, with each part's in `files`). Its members are the projection's:
-/// `root`, `subblocks`, `images`, `tiles` and `values`.
-pub fn plan(d: &J) -> Res<J> {
-    let files: Vec<&J> = std::iter::once(d).chain(d["files"].as_array().into_iter().flatten().map(|f| &f["description"])).collect();
+/// A subblock form: (pixel type, compression, hi-lo packing or a JpgFile stream's being lossless).
+pub type Form = (i32, i32, bool);
+
+/// refkv's plan of a CZI image: the root's source metadata, the subblocks of the image's files,
+/// the images, the tile arrays, the XML's values the projection reads, and the named file's key
+/// of an image across files.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub root: Root,
+    pub subblocks: usize,
+    pub images: Vec<Image>,
+    pub tiles: Vec<Tile>,
+    /// the XML's values, each number that is not finite none
+    pub values: cxml::Values,
+    pub named_key: Option<String>,
+}
+
+/// The root's source metadata (formats/czi/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#51-the-root>): the file header's
+/// version, GUIDs, part and update flag, and of an image across files its parts' keys.
+#[derive(Clone, Debug, Serialize)]
+pub struct Root {
+    pub version: [i32; 2],
+    pub primary_file_guid: String,
+    pub file_guid: String,
+    pub file_part: i32,
+    pub update_pending: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<String>>,
+}
+
+/// An image (formats/czi/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>): its series' dimensions,
+/// its scene's name, its axes, the least t, c and z of its planes and the extent along each, its
+/// form and data type, its units, each level's scales and translation, and its levels.
+#[derive(Clone, Debug)]
+pub struct Image {
+    pub dims: Vec<(char, i64)>,
+    pub name: Option<String>,
+    pub axes: Vec<&'static str>,
+    pub lo: [i64; 3],
+    pub extent: [i64; 3],
+    pub form: Form,
+    pub dtype: &'static str,
+    /// each axis's that has one: x, y, z, then t
+    pub units: Vec<(&'static str, &'static str)>,
+    pub scales: Vec<Vec<f64>>,
+    pub translations: Vec<Vec<f64>>,
+    pub levels: Vec<LevelPlan>,
+}
+
+/// An image's level (formats/czi/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>): its array's
+/// shape and chunk lengths (each an integer or a rectilinear grid's run-length list), its factor,
+/// its grid of tiles, its row bands, its cells, and each cell's subblock's struct (`declared_by`,
+/// the key of its description).
+#[derive(Clone, Debug)]
+pub struct LevelPlan {
+    pub shape: Vec<i64>,
+    pub chunks: Vec<J>,
+    pub factor: i64,
+    pub grid: [i64; 2],
+    pub band: Band,
+    pub cells: Vec<Cell>,
+    pub declared_by: Vec<u32>,
+}
+
+/// A tile array (formats/czi/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>): its series' dimensions,
+/// position, logical and stored size, least planes and copy, its axes, form, data type, shape,
+/// chunk lengths and row bands, its members, and each member's subblock's struct.
+#[derive(Clone, Debug)]
+pub struct Tile {
+    pub dims: Vec<(char, i64)>,
+    pub x: i64,
+    pub y: i64,
+    pub size: [i64; 2],
+    pub stored_size: [i64; 2],
+    /// the least t, c and z
+    pub planes: [i64; 3],
+    pub copy: u64,
+    pub axes: Vec<&'static str>,
+    pub form: Form,
+    pub dtype: &'static str,
+    pub shape: Vec<i64>,
+    pub chunks: Vec<J>,
+    pub band: Band,
+    pub members: Vec<Cell>,
+    pub declared_by: Vec<u32>,
+}
+
+/// The row bands of a cell: the rows a band holds, and the bands a tile row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Band {
+    pub rows: u64,
+    pub per: u64,
+}
+
+/// A cell of an array: its pixels' element, its plane less the array's least, its column and row
+/// of tiles, and its stored size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cell {
+    pub el: u32,
+    pub t: i64,
+    pub c: i64,
+    pub z: i64,
+    pub col: i64,
+    pub row: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+/// The plan of the image a file's description describes.
+pub fn plan(d: &Description) -> Res<Plan> {
+    plan_of(d, &[])
+}
+
+/// The plan of an image across files (its named file's description, with each part's).
+pub fn plan_set(d: &SetDescription) -> Res<Plan> {
+    let mut plan = plan_of(&d.named, &d.files)?;
+    plan.root.parts = Some(d.files.iter().map(|f| f.key.clone()).collect());
+    plan.named_key = Some(d.named_key.clone());
+    Ok(plan)
+}
+
+/// The plan of the image of the named file `d` and its parts `parts`.
+fn plan_of(d: &Description, parts: &[Part]) -> Res<Plan> {
+    let files: Vec<&Description> = std::iter::once(d).chain(parts.iter().map(|f| &f.description)).collect();
     let mut ps = Vec::new();
     let mut index = 0;
     let mut subblocks = 0;
     for f in &files {
-        for e in f["entries"].as_array().into_iter().flatten() {
-            subblocks += usize::from(!e["subblock"].is_null());
+        for e in &f.entries {
+            subblocks += usize::from(e.subblock.is_some());
             if let Some(p) = placed(index, e) {
                 ps.push(p);
             }
             index += 1;
         }
     }
-    let mut plan = image(ps, subblocks, &values(&d["metadata"]["values"]), &d["file_header"], rules::of("czi"))?;
-    if let Some(files) = d["files"].as_array() {
-        plan["root"]["parts"] = J::Array(files.iter().map(|f| f["key"].clone()).collect());
-        plan["named_key"] = d["named_key"].clone();
-    }
-    Ok(plan)
+    let values = d.metadata.as_ref().map(|m| values(&m.values.0)).unwrap_or_default();
+    image(ps, subblocks, values, &d.file_header, rules::of("czi"))
 }
 
-/// The XML's values from the description's (none of an XML the profile does not read).
-fn values(v: &J) -> cxml::Values {
-    let f = |k: &str| v[k].as_f64();
-    let channel = |c: &J| cxml::Channel {
-        name: c["name"].as_str().map(str::to_string),
-        color: c["color"].as_str().map(str::to_string),
-        bits: c["bits"].as_u64(),
-        low: c["low"].as_f64(),
-        high: c["high"].as_f64(),
-    };
-    let list = |k: &str| v[k].as_array().into_iter().flatten().map(channel).collect();
+/// The XML's values as the plan reads them: each number that is not finite none.
+fn values(v: &cxml::Values) -> cxml::Values {
+    let f = |x: Option<f64>| x.filter(|x| x.is_finite());
+    let channel = |c: &cxml::Channel| cxml::Channel { name: c.name.clone(), color: c.color.clone(), bits: c.bits, low: f(c.low), high: f(c.high) };
     cxml::Values {
-        px: f("px"),
-        py: f("py"),
-        pz: f("pz"),
-        inc: f("inc"),
-        bits: v["bits"].as_u64(),
-        info: list("info"),
-        display: list("display"),
-        scenes: v["scenes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|s| Some((s["index"].as_u64()?, s["name"].as_str().map(str::to_string))))
-            .collect(),
+        px: f(v.px),
+        py: f(v.py),
+        pz: f(v.pz),
+        inc: f(v.inc),
+        bits: v.bits,
+        info: v.info.iter().map(channel).collect(),
+        display: v.display.iter().map(channel).collect(),
+        scenes: v.scenes.clone(),
         ..Default::default()
     }
 }
@@ -75,21 +184,19 @@ fn values(v: &J) -> cxml::Values {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>):
 /// an entry that read its subblock, whose copy agrees, whose stream is what the entry says, with
 /// its pixels' element.
-fn placed(index: usize, e: &J) -> Option<Placed> {
-    let s = &e["subblock"];
-    let (stream, el) = (&s["stream"], s["data"].as_u64()?);
-    if s["agrees"] != json!(true) || !stream.is_object() {
-        return None;
-    }
-    let dims: Vec<(u8, i64, i64, i64)> = e["dimensions"]
-        .as_array()?
+fn placed(index: usize, e: &Entry) -> Option<Placed> {
+    let s = e.subblock.as_ref()?;
+    let el = s.data?;
+    let stream = s.stream.filter(|_| s.agrees == Some(true))?;
+    let dims: Vec<(u8, i64, i64, i64)> = e
+        .dimensions
         .iter()
-        .map(|d| Some((*d["dimension"].as_str()?.as_bytes().first()?, d["start"].as_i64()?, d["size"].as_i64()?, d["stored_size"].as_i64()?)))
+        .map(|d| Some((*d.dimension.as_bytes().first()?, d.start as i64, d.size as i64, d.stored_size as i64)))
         .collect::<Option<_>>()?;
     let dim = |l: u8| dims.iter().find(|d| d.0 == l).map(|d| (d.1, d.2, d.3));
     let (x, y) = (dim(b'X')?, dim(b'Y')?);
     let st = |l: u8| dim(l).map_or(0, |d| d.0);
-    let flag = stream["lossless"].as_bool().unwrap_or(false) || stream["hilo"].as_bool().unwrap_or(false);
+    let flag = stream.lossless.unwrap_or(false) || stream.hilo.unwrap_or(false);
     Some(Placed {
         index,
         series: SERIES.iter().map(|&l| dim(l).map_or((0, 0), |d| (1, d.0))).collect(),
@@ -100,12 +207,12 @@ fn placed(index: usize, e: &J) -> Option<Placed> {
         hl: y.1,
         w: x.2,
         h: y.2,
-        cw: stream["width"].as_u64()?,
-        ch: stream["height"].as_u64()?,
-        form: (e["pixel_type"].as_i64()? as i32, e["compression"].as_i64()? as i32, flag),
+        cw: stream.width,
+        ch: stream.height,
+        form: (e.pixel_type, e.compression, flag),
         layer: layer(x.1, y.1, x.2, y.2),
-        el: el as u32,
-        key: s["element"].as_u64()? as u32,
+        el,
+        key: s.element?,
     })
 }
 
@@ -333,20 +440,19 @@ fn checked_extent(rules: &Rules, v: i128) -> Res<i128> {
     Ok(v)
 }
 
-
-fn dims_json(series: &[(u8, i64)]) -> serde_json::Map<String, J> {
-    SERIES
-        .iter()
-        .zip(series)
-        .filter(|(_, k)| k.0 == 1)
-        .map(|(l, k)| ((*l as char).to_string(), json!(k.1)))
-        .collect()
+/// A series' dimensions: each letter of `SERIES` the series has, with its start.
+fn dims_of(series: &[(u8, i64)]) -> Vec<(char, i64)> {
+    SERIES.iter().zip(series).filter(|(_, k)| k.0 == 1).map(|(l, k)| (*l as char, k.1)).collect()
 }
 
+/// An array's cell: its pixels' element, its plane less `lo`, its column and row, its stored size.
+fn cell(s: &Placed, lo: [i64; 3], col: i64, row: i64) -> Cell {
+    Cell { el: s.el, t: s.plane.0 - lo[0], c: s.plane.1 - lo[1], z: s.plane.2 - lo[2], col, row, w: s.w, h: s.h }
+}
 
 /// The image of the subblocks `ps` placed, of `subblocks` subblocks in all, with the named file's
 /// header and XML values.
-fn image(ps: Vec<Placed>, subblocks: usize, v: &cxml::Values, header: &J, rules: &Rules) -> Res<J> {
+fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader, rules: &Rules) -> Res<Plan> {
     let max_band = rules.limit("max_band") as u64;
     let floor = rules.limit("band_floor") as u64;
     // series, layers and levels (§3.3
@@ -391,25 +497,26 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: &cxml::Values, header: &J, rules:
     let um = 1.0 / 1e-6;
     let px = v.px.map(|x| x * um);
     let py = v.py.map(|x| x * um);
-    let mut images_json = Vec::new();
+    let mut images_out = Vec::new();
     for (key, levels) in &images {
         let (dtype, p, q) = coding::pixel_type(levels[0].form.0).unwrap();
         let planes: Vec<(i64, i64, i64)> = levels.iter().flat_map(|lv| lv.cells.iter().map(|c| ps[c.0].plane)).collect();
         let (axes, lo, extent) = plane_axes(&planes, p);
-        let dims = dims_json(key);
+        let dims = dims_of(key);
         let name = dims
-            .get("S")
-            .and_then(|s| v.scene(s.as_i64().unwrap()))
+            .iter()
+            .find(|d| d.0 == 'S')
+            .and_then(|s| v.scene(s.1))
             .filter(|n| !n.is_empty() && n.len() <= 256)
             .map(|n| n.to_string());
-        let mut units = serde_json::Map::new();
+        let mut units = Vec::new();
         for (a, has) in [("x", px.is_some()), ("y", py.is_some()), ("z", v.pz.is_some())] {
             if has {
-                units.insert(a.into(), json!("micrometer"));
+                units.push((a, "micrometer"));
             }
         }
         if v.inc.is_some() {
-            units.insert("t".into(), json!("second"));
+            units.push(("t", "second"));
         }
         let mut scales = Vec::new();
         let mut translations = Vec::new();
@@ -429,8 +536,8 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: &cxml::Values, header: &J, rules:
             let sy = (lv.origin.1 as f64 + (f - 1.0) / 2.0) * py.unwrap_or(1.0);
             let tr: Vec<f64> = axes.iter().map(|&a| if a == "x" { sx } else if a == "y" { sy } else { 0.0 }).collect();
             finite &= tr.iter().all(|t| t.is_finite());
-            scales.push(axes.iter().map(|&a| json!(one(a))).collect::<Vec<_>>());
-            translations.push(tr.into_iter().map(|t| json!(t)).collect::<Vec<_>>());
+            scales.push(axes.iter().map(|&a| one(a)).collect::<Vec<_>>());
+            translations.push(tr);
         }
         rules.check("translation", rules::env([("all_finite", flag(finite))]))?;
         let mut lvs = Vec::new();
@@ -451,31 +558,22 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: &cxml::Values, header: &J, rules:
                 "y" => y_len.clone(),
                 _ => x_len.clone(),
             };
-            let cells: Vec<J> = lv
-                .cells
-                .iter()
-                .map(|&(k, c, j)| {
-                    let s = &ps[k];
-                    json!([s.el, s.plane.0 - lo[0], s.plane.1 - lo[1], s.plane.2 - lo[2], c, j, s.w, s.h])
-                })
-                .collect();
-            // `declared_by`: each cell's subblock's struct, the key of its description
-            let keys: Vec<u32> = lv.cells.iter().map(|c| ps[c.0].key).collect();
-            lvs.push(json!({
-                "shape": axes.iter().map(|a| json!(size.iter().find(|x| x.0 == *a).unwrap().1 as i64)).collect::<Vec<_>>(),
-                "chunks": axes.iter().map(|a| lens(a)).collect::<Vec<_>>(),
-                "factor": lv.factor, "grid": [m, r],
-                "band": {"rows": rows, "per": per},
-                "cells": cells,
-                "declared_by": keys,
-            }));
+            lvs.push(LevelPlan {
+                shape: axes.iter().map(|a| size.iter().find(|x| x.0 == *a).unwrap().1 as i64).collect(),
+                chunks: axes.iter().map(|a| lens(a)).collect(),
+                factor: lv.factor,
+                grid: [m, r],
+                band: Band { rows, per },
+                cells: lv.cells.iter().map(|&(k, c, j)| cell(&ps[k], lo, c, j)).collect(),
+                // each cell's subblock's struct, the key of its description
+                declared_by: lv.cells.iter().map(|c| ps[c.0].key).collect(),
+            });
         }
-        images_json.push(json!({
-            "dims": dims, "name": name, "axes": axes, "lo": {"t": lo[0], "c": lo[1], "z": lo[2]},
-            "extent": {"t": extent[0], "c": extent[1], "z": extent[2]},
-            "form": [levels[0].form.0, levels[0].form.1, levels[0].form.2], "dtype": dtype,
-            "units": units, "scales": scales, "translations": translations, "levels": lvs,
-        }));
+        images_out.push(Image {
+            dims, name, axes, lo, extent,
+            form: levels[0].form, dtype,
+            units, scales, translations, levels: lvs,
+        });
     }
     // tiles, one array per tile position and copy (§4.4
     // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>)
@@ -496,7 +594,7 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: &cxml::Values, header: &J, rules:
         }
         groups.entry(key).or_default().push(k);
     }
-    let mut tiles_json = Vec::new();
+    let mut tiles_out = Vec::new();
     for key in &order {
         let members = &groups[key];
         let first = &ps[members[0]];
@@ -517,28 +615,39 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: &cxml::Values, header: &J, rules:
             "y" => y_len.clone(),
             _ => json!(first.cw),
         };
-        tiles_json.push(json!({
-            "dims": dims_json(&first.series), "x": first.x, "y": first.y, "size": [first.wl, first.hl],
-            "stored_size": [first.w, first.h], "planes": {"t": lo[0], "c": lo[1], "z": lo[2]}, "copy": key.1,
-            "axes": axes, "form": [first.form.0, first.form.1, first.form.2], "dtype": dtype,
-            "shape": axes.iter().map(|a| json!(size.iter().find(|x| x.0 == *a).unwrap().1 as i64)).collect::<Vec<_>>(),
-            "chunks": axes.iter().map(|a| lens(a)).collect::<Vec<_>>(),
-            "band": {"rows": rows, "per": per},
-            "members": members.iter().map(|&k| {
-                let s = &ps[k];
-                json!([s.el, s.plane.0 - lo[0], s.plane.1 - lo[1], s.plane.2 - lo[2], 0, 0, s.w, s.h])
-            }).collect::<Vec<_>>(),
-            // `declared_by`: each member's subblock's struct, the key of its description
-            "declared_by": members.iter().map(|&k| ps[k].key).collect::<Vec<_>>(),
-        }));
+        tiles_out.push(Tile {
+            dims: dims_of(&first.series),
+            x: first.x,
+            y: first.y,
+            size: [first.wl, first.hl],
+            stored_size: [first.w, first.h],
+            planes: lo,
+            copy: key.1,
+            shape: axes.iter().map(|a| size.iter().find(|x| x.0 == *a).unwrap().1 as i64).collect(),
+            chunks: axes.iter().map(|a| lens(a)).collect(),
+            axes,
+            form: first.form,
+            dtype,
+            band: Band { rows, per },
+            members: members.iter().map(|&k| cell(&ps[k], lo, 0, 0)).collect(),
+            // each member's subblock's struct, the key of its description
+            declared_by: members.iter().map(|&k| ps[k].key).collect(),
+        });
     }
     let h = header;
-    Ok(json!({
-        "root": {"version": [h["major"], h["minor"]], "primary_file_guid": h["primary_file_guid"], "file_guid": h["file_guid"],
-                 "file_part": h["file_part"], "update_pending": h["update_pending"]},
-        "subblocks": subblocks,
-        "images": images_json,
-        "tiles": tiles_json,
-        "values": v.to_json(),
-    }))
+    Ok(Plan {
+        root: Root {
+            version: [h.major, h.minor],
+            primary_file_guid: h.primary_file_guid.clone(),
+            file_guid: h.file_guid.clone(),
+            file_part: h.file_part,
+            update_pending: h.update_pending,
+            parts: None,
+        },
+        subblocks,
+        images: images_out,
+        tiles: tiles_out,
+        values: v,
+        named_key: None,
+    })
 }

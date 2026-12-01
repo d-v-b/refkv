@@ -618,11 +618,12 @@ mod tests {
         assert_eq!(run.finish().err(), Some(Error::internal("a file that names siblings has no file run's output")));
     }
 
-    /// A parser that is done at its first step, with an empty IR.
+    /// A parser that is done at its first step, with an empty IR, and the empty description of
+    /// the format the tests run (`Format::ALL[0]`, CZI's).
     struct Empty;
 
     impl Parser for Empty {
-        type Description = J;
+        type Description = crate::formats::czi::description::Description;
         fn new(_size: u64) -> Self {
             Empty
         }
@@ -630,8 +631,8 @@ mod tests {
             Ok(Step::Done)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
-        fn finish(self) -> crate::error::Res<Parsed<J>> {
-            Ok(Parsed { ir: Ir::default(), description: serde_json::json!({}), stats: ParseStats::default() })
+        fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
+            Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
         }
         fn found(&self) -> Option<&'static str> {
             None

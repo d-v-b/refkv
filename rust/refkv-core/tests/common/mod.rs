@@ -88,8 +88,10 @@ pub fn tiff_plan(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, ser
         }
     }
     let profile = if p.ndpi { "ndpi" } else if p.qptiff { "qptiff" } else { "tiff" };
-    let (ir, description) = p.finish()?.erase().into_json()?;
-    let plan = refkv_core::formats::tiff::plan::plan(profile, &description)?;
+    let parsed = p.finish()?;
+    let plan = refkv_core::formats::tiff::plan::plan(profile, &parsed.description)?;
+    let plan = serde_json::to_value(&plan).map_err(refkv_core::error::Error::internal)?;
+    let (ir, description) = parsed.erase().into_json()?;
     Ok((ir, description, plan))
 }
 

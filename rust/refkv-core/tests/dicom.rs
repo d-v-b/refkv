@@ -106,7 +106,9 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
         if name.contains("reject") || !name.ends_with(".dcm") {
             continue;
         }
-        let (ir, facts) = refkv_core::parse_bytes::<Dicom>(&std::fs::read(&p).unwrap()).unwrap();
+        let parsed = refkv_core::parse_typed::<Dicom>(&std::fs::read(&p).unwrap()).unwrap();
+        let planned = refkv_core::formats::dicom::plan::plan(&parsed.description);
+        let (ir, facts) = parsed.into_json_typed().unwrap();
         let s = &ir.stored;
         for decision in ["axes", "shape", "chunk_shape", "data_type", "scale", "units", "window", "declared_by", "stored"] {
             assert!(facts.get(decision).is_none(), "{name}: {decision}");
@@ -132,7 +134,7 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
         assert_eq!(named, described, "{name}");
         let k = s.arrays.iter().position(|a| a.element == key).unwrap();
         let rows = (0..s.map.len()).filter(|&r| s.map.array[r] == k as u32).count() as u64;
-        let units = if s.arrays[k].grid.is_some() { refkv_core::formats::dicom::plan::plan(&facts)["count"].as_u64().unwrap() } else { 0 };
+        let units = if s.arrays[k].grid.is_some() { planned.count } else { 0 };
         assert_eq!(rows, units, "{name}");
         cut += u64::from(units > 0);
         files += 1;

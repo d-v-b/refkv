@@ -27,9 +27,12 @@ use crate::rules::{self, Rules};
 use crate::run::sans::Asked;
 use crate::formats::hdf5::file::hex;
 use crate::infra::text::{text_json, utf8_or_latin1};
-use serde_json::{json, Value as J};
+use serde_json::Value as J;
 
+pub mod description;
 mod stored;
+
+use description::{Attribute, Description, Dimension, Elements, Text, Variable};
 
 const PROFILE: &str = "netcdf3";
 
@@ -420,14 +423,11 @@ fn attribute_json(a: &Attr) -> J {
 /// An attribute list as the description gives it (formats/netcdf3/spec.md §7.7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): each
 /// attribute's name, type, count and value, and the bytes of one of one value.
-fn attributes_json(attrs: &[Attr]) -> J {
-    J::Array(attrs.iter().map(|a| {
-        let mut o = json!({"name": text_json(&a.name), "type": ty(a.code).map_or("", |t| t.name), "count": a.count, "value": attribute_json(a)});
-        if a.count == 1 {
-            o["data"] = json!(hex(&a.raw));
-        }
-        o
-    }).collect())
+fn attributes_json(attrs: &[Attr]) -> Vec<Attribute> {
+    attrs.iter().map(|a| Attribute {
+        name: Text::of(&a.name), ty: ty(a.code).map_or("", |t| t.name), count: a.count, value: attribute_json(a),
+        data: (a.count == 1).then(|| hex(&a.raw)),
+    }).collect()
 }
 
 /// What a finished parse holds: the header, and where its variables are.
@@ -494,7 +494,7 @@ impl Netcdf3 {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): its
     /// dimensions, attributes and variables as the header gives them, with none of the output's
     /// decisions (a node's name, a data type, a fill value, a chunk), which the projection makes.
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let Some(Found { header: h, placed: p }) = self.found else { return Err(Error::internal("the parse is not done")) };
         let mut ir = Ir::new(self.size);
         let raw = self.fed.get(0, h.end).ok_or_else(|| Error::internal("the header was not read"))?;
@@ -534,29 +534,29 @@ impl Netcdf3 {
 /// The description of a file whose header `h` the IR's element `header` holds, its variables
 /// placed as `p` (formats/netcdf3/spec.md §7.7
 /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>).
-fn description(h: &Header, p: &Placed, header: u32) -> J {
-    let dimensions: Vec<J> = h.dims.iter().map(|d| json!({"name": text_json(&d.name), "length": d.len})).collect();
-    let variables: Vec<J> = h.vars.iter().zip(&p.layouts).map(|(v, l)| json!({
-        "name": text_json(&v.name), "dimensions": v.dims, "type": ty(v.code).map_or("", |t| t.name), "record": l.record,
-        "shape": l.shape, "begin": v.begin, "vsize": v.vsize, "attributes": attributes_json(&v.attrs),
-    })).collect();
-    json!({
-        "version": h.version, "numrecs": h.numrecs, "records": p.records, "recsize": p.recsize, "header": h.end,
-        "dimensions": dimensions, "attributes": attributes_json(&h.attrs), "variables": variables,
-        "elements": {"header": header},
-    })
+fn description(h: &Header, p: &Placed, header: u32) -> Description {
+    let dimensions = h.dims.iter().map(|d| Dimension { name: Text::of(&d.name), length: d.len }).collect();
+    let variables = h.vars.iter().zip(&p.layouts).map(|(v, l)| Variable {
+        name: Text::of(&v.name), dimensions: v.dims.clone(), ty: ty(v.code).map_or("", |t| t.name), record: l.record,
+        shape: l.shape.clone(), begin: v.begin, vsize: v.vsize, attributes: attributes_json(&v.attrs),
+    }).collect();
+    Description {
+        version: h.version, numrecs: h.numrecs, records: p.records, recsize: p.recsize, header: h.end,
+        dimensions, attributes: attributes_json(&h.attrs), variables,
+        elements: Elements { header },
+    }
 }
 
-crate::parser!(Netcdf3);
+crate::parser!(Netcdf3, Description);
 
 /// The netCDF3 profile's file run (formats/netcdf3/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = crate::project::netcdf3::Plan;
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::netcdf3::plan(description)
     }
     /// `CDF` and the version byte 1, 2 or 5 at byte 0.
     fn detect(&self, head: &[u8]) -> bool {
@@ -565,15 +565,17 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Netcdf3>(size)
     }
-    fn project(&self, ir: &Ir, description: &J, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::netcdf3::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::netcdf3::project(ir, &plan, url, copied, chunking)
     }
     /// The summary holds the parser's `rounds`.
     fn summary_counts(&self) -> &'static [crate::parsed::Count] {
         &[crate::parsed::Count::Rounds]
     }
-    fn reads(&self, ir: &Ir, description: &J, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::netcdf3::reads(ir, description, chunking)
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::netcdf3::reads(&plan, chunking)
     }
 }
 

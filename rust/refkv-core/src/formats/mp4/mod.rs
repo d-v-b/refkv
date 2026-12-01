@@ -26,6 +26,8 @@ use serde_json::{json, Value as J};
 
 mod stored;
 mod describe;
+pub mod description;
+use description::{Brand, Description};
 
 /// The first read, and the most bytes of a moov box (the schema's `max_moov`).
 const HEAD: u64 = 1 << 16;
@@ -382,7 +384,7 @@ pub struct Mp4 {
     fed: Fed,
     ir: Ir,
     rules: &'static Rules,
-    facts: J,
+    facts: Option<Description>,
     /// the position of the next top-level box, and the top-level boxes so far
     p: u64,
     tops: Vec<BoxRef>,
@@ -419,7 +421,7 @@ const TREX: &str = "{version:u1,flags:u1[3],track_id:>u4,default_sample_descript
 impl Mp4 {
     pub fn new(size: u64) -> Self {
         Mp4 {
-            size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mp4"), facts: J::Null,
+            size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mp4"), facts: None,
             p: 0, tops: Vec::new(), moov: None, ftyp: None, cur: None, tracks: Vec::new(), movie: (0, 0),
             moof_bytes: 0, trex: Vec::new(), moof: None, traf: None, trafs: Vec::new(), media: Vec::new(),
         }
@@ -1012,16 +1014,10 @@ impl Mp4 {
         let brand = self.ftyp.as_ref().map(|(_, f)| {
             let head = if uint(f, 0, 4, false) == 1 { 16 } else { 8 };
             let body = &f[head..];
-            json!({
-                "major": latin1(&body[0..4]), "minor": uint(body, 4, 4, false),
-                "compatible": body[8..].chunks_exact(4).map(latin1).collect::<Vec<_>>(),
-            })
+            Brand { major: latin1(&body[0..4]), minor: uint(body, 4, 4, false), compatible: body[8..].chunks_exact(4).map(latin1).collect() }
         });
         // the description (§8.5 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>)
-        let description = json!({
-            "brand": brand, "timescale": self.movie.0, "duration": int_json(self.movie.1 as i128), "tracks": described,
-        });
-        self.facts = description;
+        self.facts = Some(Description { brand, timescale: self.movie.0, duration: self.movie.1, tracks: described });
         Ok(())
     }
 
@@ -1193,9 +1189,10 @@ impl Mp4 {
     }
 
     /// The finished IR, with its tracks' samples described (`stored.rs`), and the description.
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let described = if self.phase == Phase::Done { Some(stored::described(&self.media)?) } else { None };
-        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.facts, Default::default())?;
+        let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
         if let Some((arrays, chains, map)) = described {
             parsed.ir.describe(arrays, chains, map)?;
         }
@@ -1607,17 +1604,17 @@ pub fn aac_config(asc: &[u8]) -> Option<Asc> {
     Some(Asc { aot, rate, channels, short, sbr_rate, ps })
 }
 
-crate::parser!(Mp4);
+crate::parser!(Mp4, Description);
 
 /// The MP4 profile's file run (formats/mp4/spec.md): the top-level box headers, then the moov
 /// box.
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = crate::project::mp4::Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::mp4::plan(description, chunking)
     }
     /// A box at offset 0 of one of the top-level types (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
@@ -1630,13 +1627,14 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::mp4::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::mp4::project(ir, description, &plan, url)
     }
     /// Nothing to copy; refkv's plan of the file (`project::mp4::plan`) is made here, so that a run
     /// rejects a file with no track to zarrify before it is done, as the profile's other checks do.
-    fn reads(&self, _ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::mp4::plan(description, chunking)?;
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::run::FileProfile::plan(self, ir, description, chunking)?;
         Ok(Vec::new())
     }
 }

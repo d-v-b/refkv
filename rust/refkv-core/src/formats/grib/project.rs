@@ -10,10 +10,9 @@
 use crate::error::Error;
 
 use super::vsi::object_url;
-use super::{arr, n, with_counts};
-use crate::formats::grib::meta::gaussian_latitude;
+use crate::formats::grib::description::{Description, Field};
+use crate::formats::grib::meta::{gaussian_latitude, Earth, GaussianRows, Grid, Projection, ReducedRows};
 use crate::formats::grib::names;
-use crate::ir::Ir;
 use crate::out::{array_json, convention, gzip_array, group_doc, root_property, Out, Part, CONVENTION_KEY};
 use crate::formats::safe::product::{proj_cmo, spatial_cmo};
 use serde_json::{json, Map, Value as J};
@@ -25,9 +24,51 @@ const PROFILE: &str = "grib";
 const COORD_CHUNK: u64 = 1 << 17;
 const DEGREE: &str = "ANGLEUNIT[\"degree\",0.0174532925199433]";
 
-/// A finite f64 of the description.
-fn f(v: &J) -> f64 {
-    v.as_f64().unwrap_or(f64::NAN)
+/// A float of the description as its JSON gives it: a non-finite one is null there.
+fn read(v: f64) -> Option<f64> {
+    v.is_finite().then_some(v)
+}
+
+/// A float of the description as the projection reads it: NaN for none, and for a non-finite one,
+/// which the description's JSON gives as null.
+fn f(v: Option<f64>) -> f64 {
+    v.and_then(read).unwrap_or(f64::NAN)
+}
+
+/// `f` of a value.
+fn nan(v: f64) -> f64 {
+    f(Some(v))
+}
+
+/// A field's value of its fixed surface `k`, as the description's JSON gives it (`read`).
+fn surface(x: &Field, k: usize) -> Option<f64> {
+    x.surfaces[k].1.and_then(read)
+}
+
+/// A grid's projection, each of its floats as the projection reads it (`nan`).
+fn projection_read(p: &Projection) -> Projection {
+    match *p {
+        Projection::LatLon { lat0, lon0, dlat, dlon } => Projection::LatLon { lat0: nan(lat0), lon0: nan(lon0), dlat: nan(dlat), dlon: nan(dlon) },
+        Projection::Rotated { lat0, lon0, dlat, dlon, pole_lat, pole_lon, angle } => Projection::Rotated {
+            lat0: nan(lat0), lon0: nan(lon0), dlat: nan(dlat), dlon: nan(dlon), pole_lat: nan(pole_lat), pole_lon: nan(pole_lon), angle: nan(angle),
+        },
+        Projection::Gaussian { lon0, dlon, rows } => Projection::Gaussian { lon0: nan(lon0), dlon: nan(dlon), rows },
+        Projection::Lambert { lat0, lon0, lad, lov, dx, dy, latin1, latin2, south } => Projection::Lambert {
+            lat0: nan(lat0), lon0: nan(lon0), lad: nan(lad), lov: nan(lov), dx: nan(dx), dy: nan(dy), latin1: nan(latin1), latin2: nan(latin2), south,
+        },
+        Projection::Polar { lat0, lon0, lad, lov, dx, dy, south } => Projection::Polar {
+            lat0: nan(lat0), lon0: nan(lon0), lad: nan(lad), lov: nan(lov), dx: nan(dx), dy: nan(dy), south,
+        },
+        Projection::Mercator { lat0, lon0, lad, dx, dy } => Projection::Mercator { lat0: nan(lat0), lon0: nan(lon0), lad: nan(lad), dx: nan(dx), dy: nan(dy) },
+        Projection::Reduced { rows, lon0, ref counts } => {
+            let rows = match rows {
+                ReducedRows::Regular { lat0, dlat } => ReducedRows::Regular { lat0: nan(lat0), dlat: nan(dlat) },
+                rows => rows,
+            };
+            Projection::Reduced { rows, lon0: nan(lon0), counts: counts.clone() }
+        }
+        Projection::Unstructured { grid, reference, uuid } => Projection::Unstructured { grid, reference, uuid },
+    }
 }
 
 /// A level value as an ordered key (its bits, NaN-free values compare as numbers).
@@ -68,7 +109,7 @@ fn level_name(centre: u64, first: u64, second: u64) -> (String, Option<&'static 
 /// A variable: the fields of one identity (formats/grib/spec.md §3.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#31-variables>).
 struct Variable<'a> {
-    fields: Vec<&'a J>,
+    fields: Vec<&'a Field>,
     name: String,
     level: Option<String>,
     member: bool,
@@ -77,15 +118,15 @@ struct Variable<'a> {
 /// The CRS's WKT2 (formats/grib/spec.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>), from a
 /// grid's description: its Earth and projection.
-fn wkt2(g: &J) -> Option<String> {
-    let e = &g["earth"];
-    let ellipsoid = if let Some(r) = e["radius"].as_f64() {
-        format!("ELLIPSOID[\"sphere\",{r},0,LENGTHUNIT[\"metre\",1]]")
-    } else {
-        format!("ELLIPSOID[\"ellipsoid\",{},{},LENGTHUNIT[\"metre\",1]]", e["a"].as_f64()?, e["inverse_flattening"].as_f64()?)
+fn wkt2(g: &Grid) -> Option<String> {
+    // a non-finite value, null in the description's JSON, gives no ellipsoid
+    let ellipsoid = match g.earth? {
+        Earth::Sphere(r) => format!("ELLIPSOID[\"sphere\",{},0,LENGTHUNIT[\"metre\",1]]", read(r)?),
+        Earth::Ellipsoid { a, inverse_flattening } => {
+            format!("ELLIPSOID[\"ellipsoid\",{},{},LENGTHUNIT[\"metre\",1]]", read(a)?, read(inverse_flattening)?)
+        }
     };
     let geog = format!("DATUM[\"GRIB\",{ellipsoid}],PRIMEM[\"Greenwich\",0,{DEGREE}]");
-    let p = &g["projection"];
     let par = |name: &str, v: f64, id: u32| format!("PARAMETER[\"{name}\",{v},{DEGREE},ID[\"EPSG\",{id}]]");
     let meters = |name: &str, id: u32| format!("PARAMETER[\"{name}\",0,LENGTHUNIT[\"metre\",1],ID[\"EPSG\",{id}]]");
     let projected = |method: &str, id: u32, parameters: String| {
@@ -95,56 +136,56 @@ fn wkt2(g: &J) -> Option<String> {
         )
     };
     let ellipsoidal = format!("CS[ellipsoidal,2],AXIS[\"latitude\",north,ORDER[1],{DEGREE}],AXIS[\"longitude\",east,ORDER[2],{DEGREE}]");
-    Some(match p["kind"].as_str()? {
-        "latlon" | "gaussian" | "reduced" => format!("GEOGCRS[\"GRIB\",{geog},{ellipsoidal}]"),
-        "rotated" => {
+    Some(match projection_read(g.projection.as_ref()?) {
+        Projection::LatLon { .. } | Projection::Gaussian { .. } | Projection::Reduced { .. } => format!("GEOGCRS[\"GRIB\",{geog},{ellipsoidal}]"),
+        Projection::Rotated { pole_lat, pole_lon, angle, .. } => {
             let par = |name: &str, v: f64| format!("PARAMETER[\"{name} (GRIB convention)\",{v},{DEGREE}]");
             format!(
                 "GEOGCRS[\"GRIB rotated\",BASEGEOGCRS[\"GRIB\",{geog}],DERIVINGCONVERSION[\"Pole rotation (GRIB convention)\",\
                  METHOD[\"Pole rotation (GRIB convention)\"],{},{},{}],{ellipsoidal}]",
-                par("Latitude of the southern pole", f(&p["pole_lat"])),
-                par("Longitude of the southern pole", lon180(f(&p["pole_lon"]))),
-                par("Axis rotation", f(&p["angle"])),
+                par("Latitude of the southern pole", pole_lat),
+                par("Longitude of the southern pole", lon180(pole_lon)),
+                par("Axis rotation", angle),
             )
         }
-        "lambert" => projected(
+        Projection::Lambert { lov, latin1, latin2, .. } => projected(
             "Lambert Conic Conformal (2SP)",
             9802,
             format!(
                 "{},{},{},{},{},{}",
-                par("Latitude of false origin", f(&p["latin1"]), 8821),
-                par("Longitude of false origin", lon180(f(&p["lov"])), 8822),
-                par("Latitude of 1st standard parallel", f(&p["latin1"]), 8823),
-                par("Latitude of 2nd standard parallel", f(&p["latin2"]), 8824),
+                par("Latitude of false origin", latin1, 8821),
+                par("Longitude of false origin", lon180(lov), 8822),
+                par("Latitude of 1st standard parallel", latin1, 8823),
+                par("Latitude of 2nd standard parallel", latin2, 8824),
                 meters("Easting at false origin", 8826),
                 meters("Northing at false origin", 8827),
             ),
         ),
-        "polar" => projected(
+        Projection::Polar { lad, lov, south, .. } => projected(
             "Polar Stereographic (variant B)",
             9829,
             format!(
                 "{},{},{},{}",
-                par("Latitude of standard parallel", f(&p["lad"]), 8832),
+                par("Latitude of standard parallel", lad, 8832),
                 // a south pole's `y` runs towards it along LoV (`polar`), so PROJ's along the meridian
                 // opposite
-                par("Longitude of origin", lon180(f(&p["lov"]) + if p["south"].as_bool().unwrap_or(false) { 180.0 } else { 0.0 }), 8833),
+                par("Longitude of origin", lon180(lov + if south { 180.0 } else { 0.0 }), 8833),
                 meters("False easting", 8806),
                 meters("False northing", 8807),
             ),
         ),
-        "mercator" => projected(
+        Projection::Mercator { lad, .. } => projected(
             "Mercator (variant B)",
             9805,
             format!(
                 "{},{},{},{}",
-                par("Latitude of 1st standard parallel", f(&p["lad"]), 8823),
+                par("Latitude of 1st standard parallel", lad, 8823),
                 par("Longitude of natural origin", 0.0, 8802),
                 meters("False easting", 8806),
                 meters("False northing", 8807),
             ),
         ),
-        _ => return None,
+        Projection::Unstructured { .. } => return None,
     })
 }
 
@@ -159,15 +200,16 @@ fn radians(d: f64) -> f64 {
 }
 
 /// An Earth's semi-major axis and eccentricity.
-fn axis_and_eccentricity(earth: &J) -> (f64, f64) {
-    match earth["radius"].as_f64() {
-        Some(radius) => (radius, 0.0),
-        None => {
-            let a = f(&earth["a"]);
-            let fl = 1.0 / f(&earth["inverse_flattening"]);
-            (a, libm::sqrt(fl * (2.0 - fl)))
-        }
-    }
+fn axis_and_eccentricity(earth: Option<&Earth>) -> (f64, f64) {
+    // each value as the description's JSON gives it (`read`): a sphere of a non-finite radius,
+    // like no Earth the profile models, has no axis
+    let (a, inverse_flattening) = match earth {
+        Some(&Earth::Sphere(radius)) if radius.is_finite() => return (radius, 0.0),
+        Some(&Earth::Ellipsoid { a, inverse_flattening }) => (nan(a), nan(inverse_flattening)),
+        Some(&Earth::Sphere(_)) | None => (f64::NAN, f64::NAN),
+    };
+    let fl = 1.0 / inverse_flattening;
+    (a, libm::sqrt(fl * (2.0 - fl)))
 }
 
 /// `m(x)` of formats/grib/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing> (Snyder's 14-15).
@@ -187,7 +229,7 @@ fn big_t(x: f64, e: f64) -> f64 {
 /// musl's libm functions (formats/grib/spec.md §4
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>), so that every
 /// host gets the same bits.
-pub fn lambert(lat: f64, lon: f64, latin1: f64, latin2: f64, lov: f64, earth: &J) -> (f64, f64) {
+pub fn lambert(lat: f64, lon: f64, latin1: f64, latin2: f64, lov: f64, earth: Option<&Earth>) -> (f64, f64) {
     use libm::{log, pow, sin};
     let (p, p1, p2) = (radians(lat), radians(latin1), radians(latin2));
     let (a, e) = axis_and_eccentricity(earth);
@@ -206,7 +248,7 @@ pub fn lambert(lat: f64, lon: f64, latin1: f64, latin2: f64, lov: f64, earth: &J
 /// degrees, true to scale at `lad`. Whichever the pole, `y` runs towards it along `lov` and `x` from
 /// it towards the meridian 90° east of `lov` as seen from above that pole, as NCEP's south-polar
 /// grids have it: Snyder's south pole with its central meridian at `lov + 180`.
-pub fn polar(lat: f64, lon: f64, lad: f64, lov: f64, south: bool, earth: &J) -> (f64, f64) {
+pub fn polar(lat: f64, lon: f64, lad: f64, lov: f64, south: bool, earth: Option<&Earth>) -> (f64, f64) {
     use libm::{pow, sqrt};
     let sign = if south { -1.0 } else { 1.0 };
     let (a, e) = axis_and_eccentricity(earth);
@@ -224,7 +266,7 @@ pub fn polar(lat: f64, lon: f64, lad: f64, lov: f64, south: bool, earth: &J) -> 
 /// The Mercator projection's forward map (Snyder, eqs. 7-6 and 7-7, with 14-15 and 15-9): the
 /// easting and northing in meters of a latitude and longitude in degrees, true to scale at `lad`,
 /// the central meridian Greenwich.
-pub fn mercator(lat: f64, lon: f64, lad: f64, earth: &J) -> (f64, f64) {
+pub fn mercator(lat: f64, lon: f64, lad: f64, earth: Option<&Earth>) -> (f64, f64) {
     let (a, e) = axis_and_eccentricity(earth);
     let k = a * big_m(radians(lad), e);
     (k * radians(lon180(lon)), -k * libm::log(big_t(radians(lat), e)))
@@ -248,9 +290,8 @@ struct Dimension {
 
 /// A grid's dimensions, each with its coordinate (y, then x; or one of points), and its affine
 /// transform, when it has one.
-fn axes(g: &J) -> (Vec<Dimension>, Option<J>) {
-    let p = &g["projection"];
-    let (ny, nx) = (n(&g["ny"]), n(&g["nx"]));
+fn axes(g: &Grid) -> (Vec<Dimension>, Option<J>) {
+    let (ny, nx) = (g.ny, g.nx);
     let regular = |y: (&'static str, f64, f64, &'static str, &'static str), x: (&'static str, f64, f64, &'static str, &'static str)| {
         (
             vec![
@@ -260,49 +301,45 @@ fn axes(g: &J) -> (Vec<Dimension>, Option<J>) {
             Some(json!([x.2, 0.0, x.1, 0.0, y.2, y.1])),
         )
     };
-    let projected = |(x0, y0): (f64, f64)| {
-        let (dx, dy) = (f(&p["dx"]), f(&p["dy"]));
+    let projected = |(x0, y0): (f64, f64), dx: f64, dy: f64| {
         regular(("y", y0, dy, "m", "projection_y_coordinate"), ("x", x0, dx, "m", "projection_x_coordinate"))
     };
-    let (lat0, lon0) = (f(&p["lat0"]), f(&p["lon0"]));
-    match p["kind"].as_str().unwrap_or("") {
-        "latlon" => regular(
-            ("latitude", lat0, f(&p["dlat"]), "degrees_north", "latitude"),
-            ("longitude", lon0, f(&p["dlon"]), "degrees_east", "longitude"),
+    let earth = g.earth.as_ref();
+    match g.projection.as_ref().map(projection_read) {
+        Some(Projection::LatLon { lat0, lon0, dlat, dlon }) => regular(
+            ("latitude", lat0, dlat, "degrees_north", "latitude"),
+            ("longitude", lon0, dlon, "degrees_east", "longitude"),
         ),
-        "rotated" => regular(
-            ("rlat", lat0, f(&p["dlat"]), "degrees", "grid_latitude"),
-            ("rlon", lon0, f(&p["dlon"]), "degrees", "grid_longitude"),
+        Some(Projection::Rotated { lat0, lon0, dlat, dlon, .. }) => regular(
+            ("rlat", lat0, dlat, "degrees", "grid_latitude"),
+            ("rlon", lon0, dlon, "degrees", "grid_longitude"),
         ),
-        "gaussian" => (
+        Some(Projection::Gaussian { lon0, dlon, ref rows }) => (
             vec![
-                Dimension { name: "latitude", len: ny, axis: Some((Axis::Listed(gaussian_rows(&p["rows"], ny)), "degrees_north", "latitude")) },
-                Dimension { name: "longitude", len: nx, axis: Some((Axis::Regular(lon0, f(&p["dlon"])), "degrees_east", "longitude")) },
+                Dimension { name: "latitude", len: ny, axis: Some((Axis::Listed(gaussian_rows(rows, ny)), "degrees_north", "latitude")) },
+                Dimension { name: "longitude", len: nx, axis: Some((Axis::Regular(lon0, dlon), "degrees_east", "longitude")) },
             ],
             None,
         ),
-        "lambert" => projected(lambert(lat0, lon0, f(&p["latin1"]), f(&p["latin2"]), f(&p["lov"]), &g["earth"])),
-        "polar" => projected(polar(lat0, lon0, f(&p["lad"]), f(&p["lov"]), p["south"].as_bool().unwrap_or(false), &g["earth"])),
-        "mercator" => projected(mercator(lat0, lon0, f(&p["lad"]), &g["earth"])),
-        _ => (vec![Dimension { name: "point", len: n(&g["points"]), axis: None }], None),
+        Some(Projection::Lambert { lat0, lon0, lad: _, lov, dx, dy, latin1, latin2, .. }) => projected(lambert(lat0, lon0, latin1, latin2, lov, earth), dx, dy),
+        Some(Projection::Polar { lat0, lon0, lad, lov, dx, dy, south }) => projected(polar(lat0, lon0, lad, lov, south, earth), dx, dy),
+        Some(Projection::Mercator { lat0, lon0, lad, dx, dy }) => projected(mercator(lat0, lon0, lad, earth), dx, dy),
+        _ => (vec![Dimension { name: "point", len: g.points, axis: None }], None),
     }
 }
 
 /// The latitudes of `count` rows of a Gaussian grid.
-fn gaussian_rows(rows: &J, count: u64) -> Vec<f64> {
-    let (parallels, first, step) = (n(&rows["parallels"]), n(&rows["first"]) as i64, rows["step"].as_i64().unwrap_or(1));
+fn gaussian_rows(rows: &GaussianRows, count: u64) -> Vec<f64> {
+    let (parallels, first, step) = (rows.parallels, rows.first as i64, rows.step);
     (0..count as i64).map(|j| gaussian_latitude(parallels, (first + j * step) as u64)).collect()
 }
 
 /// The latitude and longitude of each point of a reduced grid, in the file's order.
-fn reduced_positions(p: &J) -> (Vec<f64>, Vec<f64>) {
-    let counts: Vec<u64> = arr(&p["counts"]).iter().map(n).collect();
-    let rows = &p["rows"];
-    let lat: Vec<f64> = match rows.get("parallels") {
-        Some(_) => gaussian_rows(rows, counts.len() as u64),
-        None => (0..counts.len()).map(|j| f(&rows["lat0"]) + j as f64 * f(&rows["dlat"])).collect(),
+fn reduced_positions(rows: &ReducedRows, lon0: f64, counts: &[u64]) -> (Vec<f64>, Vec<f64>) {
+    let lat: Vec<f64> = match rows {
+        ReducedRows::Gaussian(rows) => gaussian_rows(rows, counts.len() as u64),
+        &ReducedRows::Regular { lat0, dlat } => (0..counts.len()).map(|j| lat0 + j as f64 * dlat).collect(),
     };
-    let lon0 = f(&p["lon0"]);
     let total = counts.iter().sum::<u64>() as usize;
     let (mut lats, mut lons) = (Vec::with_capacity(total), Vec::with_capacity(total));
     for (&c, &l) in counts.iter().zip(&lat) {
@@ -345,20 +382,19 @@ fn point_array(out: &mut Out, path: &str, values: &[f64], units: &str, standard:
 /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#85-chunks>): its message, when
 /// the message holds it alone; else a message of its own, made of its sections between a new
 /// section 0 and a `7777`.
-fn chunk_parts(field: &J, messages: &[J], key: &str) -> Vec<Part> {
-    let m = &messages[n(&field["message"]) as usize];
-    let (start, length) = (n(&m[0]), n(&m[1]));
-    if field["single"].as_bool().unwrap_or(true) {
+fn chunk_parts(field: &Field, messages: &[(u64, u64)], key: &str) -> Vec<Part> {
+    let (start, length) = messages[field.message];
+    if field.single {
         return vec![Part::Obj(key.to_string(), start, length)];
     }
-    let parts: Vec<(u64, u64)> = arr(&field["parts"]).iter().map(|p| (n(&p[0]), n(&p[1]))).collect();
+    let parts = &field.parts;
     let total = 16 + parts.iter().map(|p| p.1).sum::<u64>() + 4;
     let mut s0 = b"GRIB\0\0".to_vec();
-    s0.push(n(&field["discipline"]) as u8);
+    s0.push(field.discipline);
     s0.push(2);
     s0.extend_from_slice(&total.to_be_bytes());
     let mut out = vec![Part::Lit(s0)];
-    out.extend(parts.into_iter().map(|(o, len)| Part::Obj(key.to_string(), o, len)));
+    out.extend(parts.iter().map(|&(o, len)| Part::Obj(key.to_string(), o, len)));
     out.push(Part::Lit(b"7777".to_vec()));
     out
 }
@@ -369,88 +405,101 @@ fn chunk_parts(field: &J, messages: &[J], key: &str) -> Vec<Part> {
 /// interpret, else the convention's: a packing the codec does not decode, a predefined or missing
 /// bitmap, or values that are not its grid's points); the root's source metadata, `own`; and the
 /// summary's `counts`. A file with no field presented is rejected.
-pub fn plan(d: &J) -> crate::error::Res<J> {
+#[derive(Clone, Debug)]
+pub struct Plan {
+    /// each field's reason it is not presented, if any, in the description's order
+    pub reasons: Vec<Option<&'static str>>,
+    pub own: J,
+    pub counts: Map<String, J>,
+}
+
+/// refkv's plan of the file the description `d` describes.
+pub fn plan(d: &Description) -> crate::error::Res<Plan> {
     let rules = crate::rules::of(PROFILE);
-    let mut fields: Vec<J> = Vec::with_capacity(arr(&d["fields"]).len());
+    let mut reasons_of: Vec<Option<&'static str>> = Vec::with_capacity(d.fields.len());
     // whether a field before it in its message gave a bitmap, which indicator 254 reuses
-    let (mut message, mut had_bitmap) = (u64::MAX, false);
-    for x in arr(&d["fields"]) {
-        if n(&x["message"]) != message {
-            (message, had_bitmap) = (n(&x["message"]), false);
+    let (mut message, mut had_bitmap) = (usize::MAX, false);
+    for x in &d.fields {
+        if x.message != message {
+            (message, had_bitmap) = (x.message, false);
         }
-        let bitmap = n(&x["bitmap"]);
-        let points = n(&d["grids"][x["grid"].as_str().unwrap_or("")]["points"]);
-        let reason = x["unread"].as_str().or_else(|| {
-            if !crate::formats::grib::meta::DECODED.contains(&n(&x["packing"])) {
+        let bitmap = x.bitmap;
+        let points = d.grid(&x.grid).map_or(0, |g| g.points);
+        let reason = x.unread.or_else(|| {
+            if !crate::formats::grib::meta::DECODED.contains(&x.packing) {
                 Some("packing")
             } else if (1..=253).contains(&bitmap) || (bitmap == 254 && !had_bitmap) {
                 Some("bitmap")
-            } else if bitmap == 255 && n(&x["values"]) != points {
+            } else if bitmap == 255 && x.values != points {
                 Some("values")
             } else {
                 None
             }
         });
         had_bitmap |= bitmap == 0;
-        let mut f = x.clone();
-        if let Some(m) = f.as_object_mut() {
-            m.remove("unread");
-            if let Some(r) = reason {
-                m.insert("reason".into(), json!(r));
-            }
-        }
-        fields.push(f);
+        reasons_of.push(reason);
     }
-    let presented = fields.iter().filter(|f| f.get("reason").is_none()).count();
-    let reasons: BTreeSet<&str> = fields.iter().filter_map(|f| f["reason"].as_str()).collect();
+    let fields = &d.fields;
+    let presented = reasons_of.iter().filter(|r| r.is_none()).count();
+    let reasons: BTreeSet<&str> = reasons_of.iter().flatten().copied().collect();
     let reasons: Vec<&str> = reasons.into_iter().collect();
     let env = crate::rules::env([("count", crate::rules::num(presented as f64)), ("fields", crate::rules::num(fields.len() as f64)), ("reasons", crate::rules::text(&reasons.join(", ")))]);
     rules.check("fields", env)?;
-    let unpresented: Vec<J> = fields.iter().filter(|f| f.get("reason").is_some())
-        .map(|f| json!({"message": f["message"], "field": f["field"], "reason": f["reason"]})).collect();
-    let own = json!({"messages": arr(&d["messages"]).len(), "fields": fields.len(), "index": d["index_key"], "unpresented": unpresented});
-    Ok(json!({"fields": fields, "own": own, "counts": {"batches": d["reads"]["batches"]}}))
+    let unpresented: Vec<J> = fields.iter().zip(&reasons_of).filter_map(|(f, r)| r.map(|r| (f, r)))
+        .map(|(f, r)| json!({"message": f.message, "field": f.field, "reason": r})).collect();
+    let own = json!({"messages": d.messages.len(), "fields": fields.len(), "index": d.index_key, "unpresented": unpresented});
+    let mut counts = Map::new();
+    counts.insert("batches".into(), json!(d.reads.batches));
+    Ok(Plan { reasons: reasons_of, own, counts })
 }
 
 /// The projection of the file the description `d` describes, through refkv's plan ([`plan`]).
-pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
-    let planned = plan(d)?;
-    let file_key = d["file_key"].as_str().unwrap_or("").to_string();
+pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<Out> {
+    let file_key = d.file_key.clone();
     let file_url = object_url(url, &file_key);
-    let messages = arr(&d["messages"]);
-    let fields: Vec<&J> = arr(&planned["fields"]).iter().filter(|x| x.get("reason").is_none()).collect();
+    let messages = &d.messages;
+    let fields: Vec<&Field> = d.fields.iter().zip(&planned.reasons).filter(|(_, r)| r.is_none()).map(|(x, _)| x).collect();
     let mut out = Out::new(url);
     let mut prop = root_property(PROFILE, &file_url);
-    prop.insert(PROFILE.into(), planned["own"].clone());
+    prop.insert(PROFILE.into(), planned.own.clone());
     let mut root = Map::new();
     root.insert("zarr_conventions".into(), json!([convention(PROFILE)]));
     root.insert(CONVENTION_KEY.into(), J::Object(prop));
     out.json("zarr.json", &group_doc(root));
 
-    // the grids, in the order of their first fields
-    let mut grids: Vec<&str> = Vec::new();
-    for x in &fields {
-        let g = x["grid"].as_str().unwrap_or("");
-        if !grids.contains(&g) {
-            grids.push(g);
-        }
+    // the grids, in the order of their first fields, each with its fields in order (one pass: a
+    // file may have as many grids as fields)
+    let mut grids: Vec<(&str, Vec<&Field>)> = Vec::new();
+    let mut grid_at: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for &x in &fields {
+        let g = x.grid.as_str();
+        let k = *grid_at.entry(g).or_insert_with(|| {
+            grids.push((g, Vec::new()));
+            grids.len() - 1
+        });
+        grids[k].1.push(x);
     }
     let mut summary = Vec::new();
     let mut refs: Vec<(String, Vec<Part>)> = Vec::new();
-    for (gi, gkey) in grids.iter().enumerate() {
+    let grid_count = grids.len();
+    for (gi, (gkey, in_grid)) in grids.into_iter().enumerate() {
         let group = format!("grid{gi}");
-        let in_grid: Vec<&J> = fields.iter().copied().filter(|x| x["grid"].as_str() == Some(gkey)).collect();
-        let g = &d["grids"][*gkey];
+        let g = d.grid(gkey).ok_or_else(|| Error::internal("a field's grid is not described"))?;
         let (dimensions, transform) = axes(g);
-        let kind = g["projection"]["kind"].as_str().unwrap_or("");
-        let positions = (kind == "reduced").then(|| reduced_positions(&g["projection"]));
+        let positions = match &g.projection {
+            Some(p @ Projection::Reduced { .. }) => match projection_read(p) {
+                Projection::Reduced { rows, lon0, counts } => Some(reduced_positions(&rows, lon0, &counts)),
+                _ => None,
+            },
+            _ => None,
+        };
 
         // the variables, by identity, in the order of their first fields
         let mut order: Vec<String> = Vec::new();
-        let mut by: BTreeMap<String, Vec<&J>> = BTreeMap::new();
+        let mut by: BTreeMap<String, Vec<&Field>> = BTreeMap::new();
         for x in &in_grid {
-            let has = |k: usize| !x["surfaces"][k][1].is_null();
-            let id = format!("{}:{}{}", x["identity"].as_str().unwrap_or(""), has(0) as u8, has(1) as u8);
+            let has = |k: usize| surface(x, k).is_some();
+            let id = format!("{}:{}{}", x.identity, has(0) as u8, has(1) as u8);
             if !by.contains_key(&id) {
                 order.push(id.clone());
             }
@@ -464,12 +513,13 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
         // a field whose cell an earlier one of its identity holds goes to the next copy, an array
         // of its own (formats/grib/spec.md §3.1
         // <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#31-variables>)
-        let mut copies: Vec<Vec<&J>> = Vec::new();
+        let mut copies: Vec<Vec<&Field>> = Vec::new();
         for id in &order {
             let mut cells: BTreeMap<String, usize> = BTreeMap::new();
             let first = copies.len();
             for x in by.remove(id).unwrap_or_default() {
-                let cell = format!("{}|{}|{}|{}|{}", x["reference"], x["step"], x["surfaces"][0][1], x["surfaces"][1][1], x["member"]);
+                // each value as the description's JSON writes it
+                let cell = format!("{}|{}|{}|{}|{}", json!(x.reference), json!(x.step), json!(x.surfaces[0].1), json!(x.surfaces[1].1), json!(x.member));
                 let c = cells.entry(cell).or_insert(0);
                 if first + *c >= copies.len() {
                     copies.push(Vec::new());
@@ -481,20 +531,20 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
         let mut variables: Vec<Variable> = Vec::new();
         for fs in copies {
             let x = fs[0];
-            let centre = n(&x["centre"]);
-            let (d, c, num) = (n(&x["discipline"]) as u8, n(&x["category"]) as u8, n(&x["number"]) as u8);
+            let centre = x.centre;
+            let (d, c, num) = (x.discipline, x.category, x.number);
             let short = names::parameter(centre, d, c, num).map_or_else(|| format!("d{d}_c{c}_p{num}"), |p| p.0.to_string());
-            let (s1, s2) = (n(&x["surfaces"][0][0]), n(&x["surfaces"][1][0]));
+            let (s1, s2) = (x.surfaces[0].0 as u64, x.surfaces[1].0 as u64);
             let (lname, _) = level_name(centre, s1, s2);
             let mut base = if s1 == 255 { short } else { format!("{short}_{lname}") };
-            if let Some(q) = x["qualifier"].as_str() {
+            if let Some(q) = &x.qualifier {
                 base.push('_');
                 base.push_str(q);
             }
-            if let Some(s) = x["statistic"].as_array() {
+            if let Some((p, l)) = x.statistic {
                 base.push('_');
-                base.push_str(&names::statistic(n(&s[0]) as u8));
-                if let Some(l) = s[1].as_i64() {
+                base.push_str(&names::statistic(p));
+                if let Some(l) = l {
                     base.push_str(&duration(l));
                 }
             }
@@ -505,15 +555,15 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
                 k += 1;
             }
             taken.insert(name.clone());
-            let level = (!x["surfaces"][0][1].is_null()).then_some(lname);
-            let member = !x["member"].is_null();
+            let level = surface(x, 0).is_some().then_some(lname);
+            let member = x.member.is_some();
             variables.push(Variable { fields: fs, name, level, member });
         }
 
         // the group's dimension coordinates: the union of its fields' values
-        let times: Vec<i64> = in_grid.iter().filter_map(|x| x["reference"].as_i64()).collect::<BTreeSet<_>>().into_iter().collect();
-        let steps: Vec<i64> = in_grid.iter().filter_map(|x| x["step"].as_i64()).collect::<BTreeSet<_>>().into_iter().collect();
-        let members: Vec<u64> = in_grid.iter().filter_map(|x| x["member"].as_u64()).collect::<BTreeSet<_>>().into_iter().collect();
+        let times: Vec<i64> = in_grid.iter().map(|x| x.reference).collect::<BTreeSet<_>>().into_iter().collect();
+        let steps: Vec<i64> = in_grid.iter().filter_map(|x| x.step).collect::<BTreeSet<_>>().into_iter().collect();
+        let members: Vec<u64> = in_grid.iter().filter_map(|x| x.member.map(u64::from)).collect::<BTreeSet<_>>().into_iter().collect();
         let mut levels: BTreeMap<String, BTreeSet<(i128, i128)>> = BTreeMap::new();
         let mut level_values: BTreeMap<(i128, i128), (f64, f64)> = BTreeMap::new();
         let mut level_units: BTreeMap<String, Option<&str>> = BTreeMap::new();
@@ -521,7 +571,7 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
         for v in &variables {
             let Some(l) = &v.level else { continue };
             for x in &v.fields {
-                let (a, b) = (f(&x["surfaces"][0][1]), x["surfaces"][1][1].as_f64().unwrap_or(f64::NAN));
+                let (a, b) = (f(x.surfaces[0].1), f(x.surfaces[1].1));
                 let k = (level_key(a), level_key(b));
                 level_values.insert(k, (a, b));
                 levels.entry(l.clone()).or_default().insert(k);
@@ -530,7 +580,7 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
                 }
             }
             let x = v.fields[0];
-            level_units.insert(l.clone(), level_name(n(&x["centre"]), n(&x["surfaces"][0][0]), n(&x["surfaces"][1][0])).1);
+            level_units.insert(l.clone(), level_name(x.centre, x.surfaces[0].0 as u64, x.surfaces[1].0 as u64).1);
         }
         // a level dimension sorts by the first surface's value, then the second's
         let levels: BTreeMap<String, Vec<(i128, i128)>> = levels.into_iter().map(|(k, s)| {
@@ -543,14 +593,13 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
         let mut a = Map::new();
         let names: Vec<&str> = dimensions.iter().map(|d| d.name).collect();
         let lengths: Vec<u64> = dimensions.iter().map(|d| d.len).collect();
-        match kind {
-            "unstructured" => {
-                let p = &g["projection"];
-                a.insert("GRIB_numberOfGridUsed".into(), p["grid"].clone());
-                a.insert("GRIB_numberOfGridInReference".into(), p["reference"].clone());
-                a.insert("GRIB_uuidOfHGrid".into(), p["uuid"].clone());
+        match &g.projection {
+            Some(Projection::Unstructured { grid, reference, uuid }) => {
+                a.insert("GRIB_numberOfGridUsed".into(), json!(grid));
+                a.insert("GRIB_numberOfGridInReference".into(), json!(reference));
+                a.insert("GRIB_uuidOfHGrid".into(), json!(uuid.iter().map(|x| format!("{x:02x}")).collect::<String>()));
             }
-            "reduced" => {
+            Some(Projection::Reduced { .. }) => {
                 if let Some(w) = wkt2(g) {
                     a.insert("zarr_conventions".into(), json!([proj_cmo()]));
                     a.insert("proj:wkt2".into(), json!(w));
@@ -645,8 +694,8 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
             let dim_refs: Vec<&str> = dims.iter().map(String::as_str).collect();
             let mut doc = array_json(&shape, "float64", json!(chunk_shape), json!([{"name": "refkv.grib"}]), &dim_refs);
             doc["fill_value"] = json!("NaN");
-            let centre = n(&x["centre"]);
-            let (d, c, num) = (n(&x["discipline"]) as u8, n(&x["category"]) as u8, n(&x["number"]) as u8);
+            let centre = x.centre;
+            let (d, c, num) = (x.discipline, x.category, x.number);
             let mut attrs = Map::new();
             if let Some((_, long, units)) = names::parameter(centre, d, c, num) {
                 attrs.insert("long_name".into(), json!(long));
@@ -657,25 +706,25 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
             attrs.insert("GRIB_discipline".into(), json!(d));
             attrs.insert("GRIB_parameterCategory".into(), json!(c));
             attrs.insert("GRIB_parameterNumber".into(), json!(num));
-            attrs.insert("GRIB_productDefinitionTemplateNumber".into(), x["product"].clone());
-            attrs.insert("GRIB_typeOfFirstFixedSurface".into(), x["surfaces"][0][0].clone());
-            attrs.insert("GRIB_typeOfSecondFixedSurface".into(), x["surfaces"][1][0].clone());
-            if let Some(s) = x["statistic"].as_array() {
-                attrs.insert("GRIB_typeOfStatisticalProcessing".into(), s[0].clone());
-                attrs.insert("GRIB_lengthOfTimeRange".into(), s[1].clone());
+            attrs.insert("GRIB_productDefinitionTemplateNumber".into(), json!(x.product));
+            attrs.insert("GRIB_typeOfFirstFixedSurface".into(), json!(x.surfaces[0].0));
+            attrs.insert("GRIB_typeOfSecondFixedSurface".into(), json!(x.surfaces[1].0));
+            if let Some((p, l)) = x.statistic {
+                attrs.insert("GRIB_typeOfStatisticalProcessing".into(), json!(p));
+                attrs.insert("GRIB_lengthOfTimeRange".into(), json!(l));
             }
             doc["attributes"] = J::Object(attrs);
             out.json(&format!("{group}/{}/zarr.json", v.name), &doc);
             for x in &v.fields {
-                let t = times.binary_search(&x["reference"].as_i64().unwrap_or(0)).unwrap_or(0);
-                let s = steps.binary_search(&x["step"].as_i64().unwrap_or(0)).unwrap_or(0);
+                let t = times.binary_search(&x.reference).unwrap_or(0);
+                let s = steps.binary_search(&x.step.unwrap_or(0)).unwrap_or(0);
                 let mut coords = vec![t, s];
                 if let Some(l) = &v.level {
-                    let k = (level_key(f(&x["surfaces"][0][1])), level_key(x["surfaces"][1][1].as_f64().unwrap_or(f64::NAN)));
+                    let k = (level_key(f(x.surfaces[0].1)), level_key(f(x.surfaces[1].1)));
                     coords.push(levels[l].iter().position(|q| *q == k).unwrap_or(0));
                 }
                 if v.member {
-                    coords.push(members.binary_search(&x["member"].as_u64().unwrap_or(0)).unwrap_or(0));
+                    coords.push(members.binary_search(&x.member.map_or(0, u64::from)).unwrap_or(0));
                 }
                 coords.extend(lengths.iter().map(|_| 0));
                 let key = format!("{group}/{}/c/{}", v.name, coords.iter().map(|c| c.to_string()).collect::<Vec<_>>().join("/"));
@@ -685,7 +734,6 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
         }
     }
     let count = refs.len();
-    let _ = ir;
     for (k, p) in refs {
         if crate::out::payload_size(&p) > crate::out::MAX_PAYLOAD {
             return Err(Error::rejected(format!("{k}: a reference payload of more than {} bytes", crate::out::MAX_PAYLOAD)));
@@ -696,19 +744,16 @@ pub fn project(ir: &Ir, d: &J, url: &str) -> crate::error::Res<Out> {
         super::store::check_key(k)?;
     }
     let mut unpresented: BTreeMap<String, u64> = BTreeMap::new();
-    for x in arr(&planned["fields"]) {
-        if let Some(r) = x["reason"].as_str() {
-            *unpresented.entry(r.to_string()).or_default() += 1;
-        }
+    for r in planned.reasons.iter().flatten() {
+        *unpresented.entry(r.to_string()).or_default() += 1;
     }
-    out.summary = with_counts(json!({
-        "messages": messages.len(), "fields": arr(&d["fields"]).len(), "grids": grids.len(), "arrays": summary,
-        "chunks": count, "unpresented": unpresented, "index": d["index_key"],
-    }), &planned);
+    let mut summary = json!({
+        "messages": messages.len(), "fields": d.fields.len(), "grids": grid_count, "arrays": summary,
+        "chunks": count, "unpresented": unpresented, "index": d.index_key,
+    });
+    if let Some(m) = summary.as_object_mut() {
+        m.extend(planned.counts.clone());
+    }
+    out.summary = summary;
     Ok(out)
-}
-
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project(ir, description, url)
 }

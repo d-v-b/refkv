@@ -16,7 +16,8 @@ use crate::ir::*;
 use crate::formats::nifti::{chain_values, check_header, detect_pair, stored};
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{Value as J, json};
+use crate::formats::nifti::description::{Description, Elements};
+use serde_json::json;
 use std::collections::HashMap;
 
 /// The bytes of the header file read first.
@@ -50,6 +51,8 @@ pub struct NiftiPair {
     copies: Vec<(u64, u64)>,
     copied: Vec<(u64, u64, Vec<u8>)>,
     got: HashMap<(usize, u64), Vec<u8>>,
+    /// the keys the listing ignored, which the description carries (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 /// The image file's key of the header file `key`: `.hdr` as `.img`, in the same case, or None for another name.
@@ -86,6 +89,7 @@ impl NiftiPair {
             copies: Vec::new(),
             copied: Vec::new(),
             got: HashMap::new(),
+            ignored: Vec::new(),
         })
     }
 
@@ -128,7 +132,7 @@ impl NiftiPair {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), and the
     /// pair's description (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>);
     /// the edge chunks the run read go to the projection through `StoreParser::copied`.
-    fn emit(&mut self) -> Res<J> {
+    fn emit(&mut self) -> Res<Description> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let (header_file, image_file) = (self.elems[0], self.elems[1]);
         let (size, image_size) = (self.keys[0].1, self.keys[1].1);
@@ -136,13 +140,13 @@ impl NiftiPair {
         let length = h.raw.len() as u64;
         let header = ir.value(header_file, "header", NO_INDEX, &h.record_type(), 0, (0, length), Some(h.raw))?;
         let mut end = length;
-        let mut elements = json!({"header": header});
+        let mut extender_element = None;
         let mut extender_bytes = None;
         if size >= length + 4 {
             let extender = &self.head[length as usize..length as usize + 4];
             let extended = extender[0] != 0;
             extender_bytes = Some(extender.to_vec());
-            elements["extender"] = json!(ir.value(header_file, "extender", NO_INDEX, "u1[4]", 0, (length, 4), Some(extender))?);
+            extender_element = Some(ir.value(header_file, "extender", NO_INDEX, "u1[4]", 0, (length, 4), Some(extender))?);
             end = length + 4;
             if extended {
                 let mut k = 0;
@@ -175,11 +179,12 @@ impl NiftiPair {
         let described = stored::Voxels { key: header, header: Some(header), data: voxels, dims: std::mem::take(&mut self.dims), bits: self.bits, skip: None };
         let (arrays, chains, map) = stored::described(&described)?;
         ir.describe(arrays, chains, map)?;
-        elements["extensions"] = json!(crate::formats::nifti::extensions(&ir, header_file));
-        elements["voxels"] = json!(voxels);
+        let extensions = crate::formats::nifti::extensions(&ir, header_file);
+        let elements = Elements::Pair { header, extender: extender_element, extensions, voxels };
         let mut description = crate::formats::nifti::describe(&h, self.version, extender_bytes.as_deref(), (self.vox, self.total), elements, None);
-        description["header_key"] = json!(self.keys[0].0);
-        description["data_key"] = json!(self.keys[1].0);
+        description.header_key = Some(self.keys[0].0.clone());
+        description.data_key = Some(self.keys[1].0.clone());
+        description.ignored = std::mem::take(&mut self.ignored);
         self.ir = Some(ir);
         // the edge chunks the run read for the projection are apart (`StoreParser::copied`)
         Ok(description)
@@ -230,6 +235,10 @@ impl StoreParser for NiftiPair {
 
     fn feed(&mut self, object: usize, offset: u64, data: &[u8]) {
         self.got.insert((object, offset), data.to_vec());
+    }
+
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
     }
 
     fn found(&mut self, key: &str, index: usize, size: Option<u64>) -> Res<Option<u32>> {

@@ -10,57 +10,34 @@
 //! projection's.
 
 use super::*;
-use crate::infra::text::base64;
-use crate::infra::text::text_json;
+use super::description::{self as d, ByteOrder, Entry, Pairs};
 
-/// The description's form of a loaded value: integers as a list, a rational as `[numerator,
-/// denominator]` pairs, an ASCII value as a text value (up to its first NUL), and other bytes
-/// (JPEGTables) in base64.
-fn loaded_json(tag: u16, v: &Loaded) -> J {
-    match v {
-        Loaded::Ints(v) => json!(v),
-        Loaded::Pairs(p) => J::Array(p.iter().map(|&(a, b)| json!([a, b])).collect()),
-        Loaded::Bytes(b) if tag == 270 => text_json(b.split(|&c| c == 0).next().unwrap_or(&[])),
-        Loaded::Bytes(b) => J::String(base64(b)),
-    }
-}
-
-/// A list of (name, value) pairs as a JSON object, in order.
-fn pairs_json(p: &[(String, String)]) -> J {
-    J::Object(p.iter().map(|(k, v)| (k.clone(), J::String(v.clone()))).collect())
-}
-
-/// An NDPI tag's values as the description holds them.
-fn nv_json(v: &Nv) -> J {
-    match v {
-        Nv::Ints(v) => json!(v),
-        Nv::Signed(v) => json!(v),
-        Nv::Floats(v) => J::Array(v.iter().map(|&x| crate::project::float_json(x.to_bits(), 8, x)).collect()),
-        Nv::Rats(r) => J::Array(r.iter().map(|&(a, b)| json!([a, b])).collect()),
-    }
+/// A list of (name, value) pairs, in order.
+fn pairs(p: &[(String, String)]) -> Pairs {
+    Pairs(p.to_vec())
 }
 
 impl Tiff {
     /// The tags of the tree's IFDs whose values the description holds: the table's, but SubIFDs
     /// (which `subifds` holds), with the EER tags 65007 to 65009 where they are unsigned.
-    fn described_tags(&self, k: usize, m: &Vals) -> J {
+    fn described_tags(&self, k: usize, m: &Vals) -> Vec<Entry<Loaded>> {
         let f = &self.ifds[k];
         let mut tags: Vec<(u16, usize)> = f.first.iter().map(|(&t, &i)| (t, i)).collect();
         tags.sort_unstable_by_key(|x| x.1);
-        let mut out = serde_json::Map::new();
+        let mut out = Vec::new();
         for (tag, i) in tags {
             let e = &f.entries[i];
             let value = match m.get(&tag) {
-                Some(v) => loaded_json(tag, v),
+                Some(v) => v.clone(),
                 None if matches!(tag, 65007..=65009) && unsigned(e.typ) => match self.ints(e, true) {
-                    Some(v) => json!(v),
+                    Some(v) => Loaded::Ints(v),
                     None => continue,
                 },
                 None => continue,
             };
-            out.insert(tag.to_string(), json!({"type": e.typ, "count": e.count, "value": value}));
+            out.push(Entry { tag, typ: e.typ, count: e.count, value });
         }
-        J::Object(out)
+        out
     }
 
     /// The short last strips of the tree's IFDs in LZW strips, each cut where its rows end and
@@ -70,7 +47,7 @@ impl Tiff {
     /// pass `max_padding`, whose read would pass `eager_decode`, of no bytes or outside the file is
     /// left out, and so are the strips past the file's size in reads, in tree order. Asks for the
     /// bytes not read yet.
-    fn lzw_tails(&self, tree: &[usize], vals: &HashMap<usize, Vals>) -> Got<Vec<J>> {
+    fn lzw_tails(&self, tree: &[usize], vals: &HashMap<usize, Vals>) -> Got<Vec<d::LzwTail>> {
         let bytes = |x: u128| u64::try_from(x).unwrap_or(u64::MAX);
         let (max_padding, eager) = (self.rules.limit("max_padding") as u64, self.rules.limit("eager_decode") as u64);
         let mut need = Vec::new();
@@ -126,15 +103,11 @@ impl Tiff {
                     need.push((o, r));
                     continue;
                 };
-                let mut entry = json!({"ifd": i, "strip": j, "offset": o, "read": r});
-                match lzw::scan(b, target).and_then(|cut| lzw::tail(b, cut, missing)) {
-                    Ok((prefix, tail)) => {
-                        entry["prefix"] = json!(prefix);
-                        entry["tail"] = J::String(base64(&tail));
-                    }
-                    Err(e) => entry["problem"] = json!(e.to_string()),
-                }
-                out.push(entry);
+                let tail = match lzw::scan(b, target).and_then(|cut| lzw::tail(b, cut, missing)) {
+                    Ok((prefix, tail)) => d::Tail::Tail { prefix, tail },
+                    Err(e) => d::Tail::Problem { problem: e.to_string() },
+                };
+                out.push(d::LzwTail { ifd: i, strip: j, offset: o, read: r, tail });
             }
         }
         if need.is_empty() { Ok(out) } else { Err(Stop::Need(need)) }
@@ -143,7 +116,7 @@ impl Tiff {
     /// The description of a TIFF or QPTIFF (`describe`, but for an NDPI): its header, its tree's
     /// IFDs with their tags, and the structures it holds, once the bytes they need are read.
     /// `imagej` is the hyperstack the layout found, which the IR's planes follow.
-    pub(super) fn describe(&self, imagej: Option<&ImageJ>) -> Got<J> {
+    pub(super) fn describe(&self, imagej: Option<&ImageJ>) -> Got<Description> {
         if self.ndpi {
             return self.describe_ndpi();
         }
@@ -160,69 +133,66 @@ impl Tiff {
             }
             _ => None,
         };
-        let ifds: Vec<J> = tree
+        let ifds: Vec<d::TiffIfd> = tree
             .iter()
             .map(|&k| {
                 let f = &self.ifds[k];
-                let mut d = json!({
-                    "offset": f.offset,
-                    "element": f.el,
-                    "subifds": f.subs.iter().filter_map(|s| index.get(s)).collect::<Vec<_>>(),
-                    "tags": self.described_tags(k, &vals[&k]),
-                    "tiles": null,
-                    "strips": null,
-                });
-                if self.qptiff {
-                    d["qpi"] = text_of(k).as_deref().and_then(qpi_description).map_or(J::Null, |q| {
-                        json!({"image_type": q.image_type, "name": q.name, "color": q.color, "slide_id": q.slide_id})
-                    });
+                d::TiffIfd {
+                    offset: f.offset,
+                    element: f.el,
+                    subifds: f.subs.iter().filter_map(|s| index.get(s).copied()).collect(),
+                    tags: self.described_tags(k, &vals[&k]),
+                    tiles: None,
+                    strips: None,
+                    qpi: self.qptiff.then(|| text_of(k).as_deref().and_then(qpi_description)),
                 }
-                d
             })
             .collect();
-        let mut out = json!({
-            "byte_order": if self.le { "little" } else { "big" },
-            "bigtiff": self.big,
-            "size": self.size,
-            "chain": self.chain.iter().filter_map(|k| index.get(k)).collect::<Vec<_>>(),
-            "ifds": ifds,
-            "lzw_tails": tails,
-        });
+        let mut out = d::TiffFile {
+            byte_order: if self.le { ByteOrder::Little } else { ByteOrder::Big },
+            bigtiff: self.big,
+            size: self.size,
+            chain: self.chain.iter().filter_map(|k| index.get(k).copied()).collect(),
+            ifds,
+            lzw_tails: tails,
+            structures: None,
+        };
         if self.qptiff {
-            return Ok(out);
+            return Ok(Description::Tiff(Box::new(out)));
         }
         let description = self.chain.first().and_then(|&i0| text_of(i0));
         let ome = match description.as_deref() {
             Some(t) => read_ome(t, self.rules)?,
             None => None,
         };
-        out["ome"] = ome.as_ref().map_or(J::Null, |o| {
-            json!({
-                "uuid": o.uuid,
-                "name": o.name,
-                "pixels": pairs_json(&o.pixels),
-                "tiff_data": o.tiff_data.iter().enumerate().map(|(k, (a, file))| json!({
-                    "attributes": pairs_json(a), "file": file, "uuid": o.uuid_texts.get(&k),
-                })).collect::<Vec<_>>(),
-                "plane": o.plane.as_deref().map(pairs_json),
-                "channels": o.channels.iter().map(|c| pairs_json(c)).collect::<Vec<_>>(),
-            })
+        let described_ome = ome.as_ref().map(|o| d::Ome {
+            uuid: o.uuid.clone(),
+            name: o.name.clone(),
+            pixels: pairs(&o.pixels),
+            tiff_data: o
+                .tiff_data
+                .iter()
+                .enumerate()
+                .map(|(k, (a, file))| d::TiffData { attributes: pairs(a), file: file.clone(), uuid: o.uuid_texts.get(&k).cloned() })
+                .collect(),
+            plane: o.plane.as_deref().map(pairs),
+            channels: o.channels.iter().map(|c| pairs(c)).collect(),
         });
         let mm = if ome.is_none() && !self.chain.is_empty() { self.micromanager()? } else { None };
-        out["micromanager"] = mm.as_ref().map_or(J::Null, |m| {
-            json!({
-                "summary": m.summary,
-                "index_map": m.entries.iter().map(|e| [e.channel, e.slice, e.frame, e.position, e.ifd]).collect::<Vec<_>>(),
-            })
+        out.structures = Some(d::Structures {
+            ome: described_ome,
+            micromanager: mm,
+            imagej: imagej.map(|ij| d::ImageJ {
+                images: ij.images,
+                frames: ij.sizes.0,
+                channels: ij.sizes.1,
+                slices: ij.sizes.2,
+                plane_bytes: ij.plane_bytes,
+                planes: None,
+            }),
+            aperio: description.as_deref().and_then(aperio_fields).map(Pairs),
         });
-        out["imagej"] = imagej.map_or(J::Null, |ij| {
-            json!({
-                "images": ij.images, "frames": ij.sizes.0, "channels": ij.sizes.1, "slices": ij.sizes.2,
-                "plane_bytes": ij.plane_bytes, "planes": null,
-            })
-        });
-        out["aperio"] = description.as_deref().and_then(aperio_fields).map_or(J::Null, |f| pairs_json(&f));
-        Ok(out)
+        Ok(Description::Tiff(Box::new(out)))
     }
 
     /// The description of an NDPI (formats/ndpi/spec.md §7.1
@@ -230,38 +200,44 @@ impl Tiff {
     /// main chain's IFDs with the values of NDPI's table, and of each image with a Magnification
     /// above 0, its tiles with their high bytes, McuStarts with McuStartsHighBytes, its focal
     /// offset, its acquisition tags and its stream's header.
-    fn describe_ndpi(&self) -> Got<J> {
+    fn describe_ndpi(&self) -> Got<Description> {
         let mut need = Vec::new();
         let mut ifds = Vec::with_capacity(self.chain.len());
         for &k in &self.chain {
             let m = self.nload(k, None, &mut need, false)?;
             let f = &self.ifds[k];
-            let mut tags = serde_json::Map::new();
             let mut entries: Vec<(u16, usize)> = f.first.iter().map(|(&t, &i)| (t, i)).filter(|&(t, _)| m.contains_key(&t)).collect();
             entries.sort_unstable_by_key(|x| x.1);
-            for (tag, i) in entries {
-                let e = &f.entries[i];
-                tags.insert(tag.to_string(), json!({"type": e.typ, "count": e.count, "value": nv_json(&m[&tag])}));
-            }
-            let mut d = json!({"offset": f.offset, "element": f.el, "tags": tags, "tiles": null});
+            let tags = entries
+                .into_iter()
+                .map(|(tag, i)| {
+                    let e = &f.entries[i];
+                    Entry { tag, typ: e.typ, count: e.count, value: m[&tag].clone() }
+                })
+                .collect();
+            let mut ifd = d::NdpiIfd { offset: f.offset, element: f.el, tags, tiles: None, image: None, set_strips: None };
             let image = m.get(&65421).and_then(|v| v.first()).is_some_and(|x| x > 0.0);
             if image {
                 let (s0, n) = (Self::nint(&m, 273).unwrap_or(0), Self::nint(&m, 279).unwrap_or(0));
-                d["tile_tables"] = self.ndpi_tiles(k).map_or(J::Null, |t| {
-                    json!({"offsets": t.offsets, "byte_counts": t.counts, "high_tables_fit": t.matched})
-                });
+                let tile_tables =
+                    self.ndpi_tiles(k).map(|t| d::TileTables { offsets: t.offsets, byte_counts: t.counts, high_tables_fit: t.matched });
                 let starts = m.get(&65426).and_then(|v| v.ints()).map(|s| {
                     self.mcu_starts(k, s.to_vec(), m.get(&65432).and_then(|v| v.ints()))
                 });
-                d["mcu_starts"] = starts.as_ref().map_or(J::Null, |x| {
-                    json!({"starts": x.starts, "same_length": x.same_length, "high_word": x.high_word, "high_added": x.added})
-                });
-                d["elements"] = json!({"mcu_starts": self.ent_facts(k, 65426), "mcu_starts_high": self.ent_facts(k, 65432)});
-                d["focal_offset"] = json!(self.ndpi_focal(k, &mut need));
-                d["acquisition"] = J::Object(self.ndpi_acquisition(k, &mut need).0);
+                let elements = d::Elements { mcu_starts: self.ent_facts(k, 65426), mcu_starts_high: self.ent_facts(k, 65432) };
+                let focal_offset = self.ndpi_focal(k, &mut need);
+                let acquisition = self.ndpi_acquisition(k, &mut need).0;
+                // the Fluorescence refkv's plan labels a single channel with (formats/ndpi/spec.md §4
+                // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
+                let label = acquisition
+                    .get("Fluorescence")
+                    .and_then(|v| v.as_str())
+                    .filter(|t| !t.is_empty() && t.len() <= crate::project::MAX_NAME)
+                    .map(str::to_string);
                 // the stream's header: a JPEG XR stream's, a JPEG strip's before its first restart
                 // interval, or its frame header
                 let fits = (s0 as u128 + n as u128) <= self.size as u128;
+                let mut stream = None;
                 if Self::nint(&m, 259) == Some(ndpi::JPEGXR) {
                     let tiled = [322u16, 323].iter().all(|&t| Self::nint(&m, t).is_some_and(|v| v >= 1)) && f.has(324) && f.has(325);
                     let first = self.ndpi_first(k, &m, tiled).filter(|x| x.1 > 0);
@@ -275,65 +251,70 @@ impl Tiff {
                         },
                         None => None,
                     };
-                    d["jpegxr"] = json!({
-                        "first": first.map(|(o, c)| [o, c]),
-                        "header": header.map(|(format, w, h)| json!({"pixel_format": ndpi::hex(&format), "width": w, "height": h})),
+                    stream = Some(d::Stream::Jpegxr {
+                        first: first.map(|(o, c)| [o, c]),
+                        header: header.map(|(pixel_format, width, height)| d::XrHeader { pixel_format, width, height }),
                     });
                 } else if let Some(x) = starts.as_ref().filter(|x| x.same_length && x.high_word) {
                     let first = x.starts.first().copied().filter(|&f| f >= 2 && f <= n);
-                    d["jpeg_header"] = match first.filter(|_| fits) {
+                    stream = Some(d::Stream::JpegHeader(match first.filter(|_| fits) {
                         Some(f) => match self.heads.get(&(s0, f)) {
-                            Some(b) => J::String(base64(b)),
+                            Some(b) => Some(b.clone()),
                             None => {
                                 need.push((s0, f));
-                                J::Null
+                                None
                             }
                         },
-                        None => J::Null,
-                    };
+                        None => None,
+                    }));
                 } else if starts.is_none() && fits && n >= 4 {
-                    d["jpeg_frame"] = match self.ndpi_frame(s0, n) {
-                        Ok(f) => f.map_or(J::Null, |f| json!({"at": f.at, "height": f.height, "width": f.width, "mcu_width": f.mw, "mcu_height": f.mh})),
+                    stream = Some(d::Stream::JpegFrame(match self.ndpi_frame(s0, n) {
+                        Ok(f) => f.map(d::Frame),
                         Err(r) => {
                             need.push(r);
-                            J::Null
+                            None
                         }
-                    };
+                    }));
                 }
+                ifd.image = Some(d::NdpiImage { tile_tables, mcu_starts: starts, elements, focal_offset, acquisition, label, stream });
             }
-            ifds.push(d);
+            ifds.push(ifd);
         }
         if !need.is_empty() {
             return Err(Stop::Need(need));
         }
-        Ok(json!({"byte_order": "little", "bigtiff": false, "size": self.size, "ifds": ifds}))
+        Ok(Description::Ndpi(Box::new(d::NdpiFile { byte_order: ByteOrder::Little, bigtiff: false, size: self.size, ifds })))
     }
 
     /// The description with the IR's elements the layout's reads did not know yet: each IFD's
     /// `tiles` and `strips`, and an ImageJ hyperstack's planes.
-    pub(super) fn finished_description(&self) -> J {
-        let Some(mut d) = self.description.clone() else { return J::Null };
+    pub(super) fn finished_description(&self) -> Option<Description> {
+        let mut out = self.description.clone()?;
         let tree: Vec<usize> = if self.ndpi { self.chain.clone() } else { (0..self.ifds.len()).filter(|&k| self.ifds[k].tree).collect() };
-        if let Some(ifds) = d["ifds"].as_array_mut() {
-            for (e, &k) in ifds.iter_mut().zip(&tree) {
-                let (tiles, strips) = self.set.tiles.get(&k).copied().unwrap_or((None, None));
-                e["tiles"] = json!(tiles);
-                if !self.ndpi {
-                    e["strips"] = json!(strips);
+        let units = |k: usize| self.set.tiles.get(&k).copied().unwrap_or((None, None));
+        match &mut out {
+            Description::Tiff(t) => {
+                for (e, &k) in t.ifds.iter_mut().zip(&tree) {
+                    (e.tiles, e.strips) = units(k);
+                }
+                if let Some(ij) = t.structures.as_mut().and_then(|s| s.imagej.as_mut()) {
+                    // plane 0 is IFD 0's image; in one IFD, each later plane is its own struct,
+                    // whose strips are IFD 0's shifted
+                    let planes = self
+                        .imagej_planes
+                        .iter()
+                        .zip(&self.imagej_strips)
+                        .map(|((p, data), s)| d::ImageJPlane { element: *p, strips: *s, data: data.clone() })
+                        .collect();
+                    ij.planes = Some(planes);
+                }
+            }
+            Description::Ndpi(n) => {
+                for (e, &k) in n.ifds.iter_mut().zip(&tree) {
+                    e.tiles = units(k).0;
                 }
             }
         }
-        if d["imagej"].is_object() {
-            // plane 0 is IFD 0's image; in one IFD, each later plane is its own struct, whose
-            // strips are IFD 0's shifted
-            let planes: Vec<J> = self
-                .imagej_planes
-                .iter()
-                .zip(&self.imagej_strips)
-                .map(|((p, data), s)| json!({"element": p, "strips": s, "data": data}))
-                .collect();
-            d["imagej"]["planes"] = J::Array(planes);
-        }
-        d
+        Some(out)
     }
 }

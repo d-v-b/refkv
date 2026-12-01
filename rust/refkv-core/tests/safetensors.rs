@@ -3,6 +3,7 @@
 
 mod common;
 
+use refkv_core::formats::safetensors::description::{Description, StoreDescription};
 use refkv_core::formats::safetensors::plan::{plan, plan_store};
 use refkv_core::formats::safetensors::Safetensors;
 
@@ -14,9 +15,9 @@ fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
     let mut seen = 0;
     for path in names.iter().filter(|p| p.is_file() && !p.file_name().unwrap().to_str().unwrap().contains("reject")) {
         let data = std::fs::read(path).unwrap();
-        let (ir, description) = refkv_core::parse_bytes::<Safetensors>(&data).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        assert_eq!(common::rebuilt(&ir, &data), data, "{}", path.display());
-        assert!(plan(&description).unwrap()["arrays"].is_array(), "{}", path.display());
+        let parsed = refkv_core::parse_typed::<Safetensors>(&data).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(common::rebuilt(&parsed.ir, &data), data, "{}", path.display());
+        plan(&parsed.description).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         seen += 1;
     }
     assert!(seen > 10);
@@ -34,8 +35,9 @@ fn keyed(ir: &refkv_core::ir::Ir, key: u32, at: &str) -> Vec<usize> {
 /// A header's description (a file's, or a shard's in a store) against the stored arrays its
 /// `elements.header` keys: one for each tensor, at its position, of its shape, its one row its
 /// data's element where it has bytes; and each tensor refkv's plan presents gives its index and its
-/// element's bits. The tensors and the presented ones counted.
-fn check_header(ir: &refkv_core::ir::Ir, header: &serde_json::Value, at: &str) -> (usize, usize) {
+/// element's bits. The tensors and the presented ones counted. `typed` is `header` as its type.
+fn check_header(ir: &refkv_core::ir::Ir, typed: &Description, at: &str) -> (usize, usize) {
+    let header = &serde_json::to_value(typed).unwrap();
     let s = &ir.stored;
     let key = header["elements"]["header"].as_u64().unwrap_or_else(|| panic!("{at}: no header element")) as u32;
     assert_eq!(ir.path(key).rsplit('/').next(), Some("header"), "{at}");
@@ -49,10 +51,10 @@ fn check_header(ir: &refkv_core::ir::Ir, header: &serde_json::Value, at: &str) -
         let data: Vec<Option<u32>> = header["elements"]["tensors"][i].as_u64().map(|d| Some(d as u32)).into_iter().collect();
         assert_eq!(rows, data, "{at} {}", t["name"]);
     }
-    let arrays = plan(header).unwrap()["arrays"].as_array().unwrap().clone();
+    let arrays = plan(typed).unwrap().arrays;
     for a in &arrays {
-        let k = described[a["index"].as_u64().unwrap() as usize];
-        assert_eq!(s.arrays[k].item_bits, a["bits"].as_u64(), "{at} {}", a["path"]);
+        let k = described[a.index];
+        assert_eq!(s.arrays[k].item_bits, Some(a.bits), "{at} {}", a.path);
     }
     (tensors.len(), arrays.len())
 }
@@ -70,9 +72,10 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
         if !p.is_file() || name.contains("reject") {
             continue;
         }
-        let (ir, description) = refkv_core::parse_bytes::<Safetensors>(&std::fs::read(&p).unwrap()).unwrap();
-        assert_eq!(ir.path(description["elements"]["header"].as_u64().unwrap() as u32), "header", "{name}");
-        let (t, a) = check_header(&ir, &description, &name);
+        let parsed = refkv_core::parse_typed::<Safetensors>(&std::fs::read(&p).unwrap()).unwrap();
+        let ir = parsed.ir;
+        assert_eq!(ir.path(parsed.description.elements.header), "header", "{name}");
+        let (t, a) = check_header(&ir, &parsed.description, &name);
         assert_eq!(ir.stored.arrays.len(), t, "{name}");
         tensors += t;
         presented += a;
@@ -84,16 +87,19 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
 /// or not, its tensors keyed by its own `header`; a shard whose header fails a check has none.
 #[test]
 fn a_stores_description_names_each_shards_stored_arrays() {
-    use refkv_core::run::store::{run_store, StoreFormat};
+    use refkv_core::run::store::{run_store_parsed, StoreFormat};
     let (mut presented, mut unpresented, mut none) = (0, 0, 0);
     for store in ["st_store_model", "st_store_mixed"] {
         let files = common::walk(&common::fixtures_dir("safetensors").join(store));
         let data: Vec<&Vec<u8>> = files.values().collect();
         let listing = common::listing(&files);
-        let (ir, description, _, _) = run_store(StoreFormat::Safetensors, listing.clone(), &|k| data[k].clone()).unwrap();
-        let planned = plan_store(&description, &listing).unwrap();
+        let parsed = run_store_parsed(StoreFormat::Safetensors, listing.clone(), &|k| data[k].clone()).unwrap();
+        let ir = parsed.ir;
+        let typed: &StoreDescription = parsed.description.get().unwrap();
+        let description = serde_json::to_value(typed).unwrap();
+        let planned = plan_store(typed, &listing).unwrap();
         let mut described = 0;
-        for (shard, file) in description["shards"].as_array().unwrap().iter().zip(planned["own"]["files"].as_array().unwrap()) {
+        for ((shard, file), typed) in description["shards"].as_array().unwrap().iter().zip(planned.own["files"].as_array().unwrap()).zip(&typed.shards) {
             let name = shard["key"].as_str().unwrap();
             let at = format!("{store} {name}");
             assert_eq!(file["key"], shard["key"], "{at}");
@@ -103,7 +109,7 @@ fn a_stores_description_names_each_shards_stored_arrays() {
                 continue;
             }
             assert_eq!(ir.path(shard["header"]["elements"]["header"].as_u64().unwrap() as u32), format!("{name}/header"), "{at}");
-            described += check_header(&ir, &shard["header"], &at).0;
+            described += check_header(&ir, typed.header.as_ref().unwrap(), &at).0;
             if file["path"].is_string() { presented += 1 } else { unpresented += 1 }
         }
         assert_eq!(ir.stored.arrays.len(), described, "{store}");

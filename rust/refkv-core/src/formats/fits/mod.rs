@@ -27,8 +27,11 @@ use crate::ir::transform::Transform;
 use serde_json::{json, Value as J};
 use std::io::{Cursor, Read};
 
+pub mod description;
 mod stored;
 pub mod codec;
+
+use description::{Compression, Description, Descriptor, Elements, Hdu, HeapChunk, Kind, Parameters, Stream, Table};
 
 /// A FITS block, and a card.
 pub const BLOCK: u64 = 2880;
@@ -428,16 +431,28 @@ fn field_of(form: &str) -> Result<Option<Field>, &'static str> {
     Ok((field.count > 0).then_some(field))
 }
 
+/// A binary table's rows as a struct (§4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): its Zarr
+/// data type and fill value, whether a field has a byte order, and each column's field name (None:
+/// a column of no field).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowStruct {
+    pub data_type: J,
+    pub fill_value: J,
+    pub ordered: bool,
+    pub fields: Vec<Option<String>>,
+}
+
 /// A binary table's rows as a struct, or why they stay bytes (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): the first
 /// reason that holds, every column's form before any name.
-pub fn row_struct(cards: &[Card], forms: &[String], row_bytes: u64, max_fields: u64, max_row: u64) -> Result<J, &'static str> {
+pub fn row_struct(cards: &[Card], forms: &[String], row_bytes: u64, max_fields: u64, max_row: u64) -> Result<RowStruct, &'static str> {
     let columns = forms.iter().map(|form| field_of(form)).collect::<Result<Vec<_>, _>>()?;
-    let mut names: Vec<J> = Vec::with_capacity(forms.len());
+    let mut names: Vec<Option<String>> = Vec::with_capacity(forms.len());
     let mut taken = std::collections::HashSet::new();
     for (k, field) in columns.iter().enumerate() {
         if field.is_none() {
-            names.push(J::Null);
+            names.push(None);
             continue;
         }
         let name = match card(cards, &format!("TTYPE{}", k + 1)).map(|c| &c.value) {
@@ -447,7 +462,7 @@ pub fn row_struct(cards: &[Card], forms: &[String], row_bytes: u64, max_fields: 
         if !taken.insert(name.clone()) {
             return Err("names");
         }
-        names.push(json!(name));
+        names.push(Some(name));
     }
     let present = || columns.iter().flatten();
     if taken.is_empty() || row_bytes == 0 {
@@ -465,7 +480,7 @@ pub fn row_struct(cards: &[Card], forms: &[String], row_bytes: u64, max_fields: 
     let (mut fields, mut fills) = (Vec::new(), serde_json::Map::new());
     let mut ordered = false;
     for (field, name) in columns.iter().zip(&names) {
-        let (Some(field), Some(name)) = (field, name.as_str()) else { continue };
+        let (Some(field), Some(name)) = (field, name.as_deref()) else { continue };
         let (ty, fill) = field.written();
         fields.push(json!({"name": name, "data_type": ty}));
         fills.insert(name.to_string(), fill);
@@ -473,7 +488,7 @@ pub fn row_struct(cards: &[Card], forms: &[String], row_bytes: u64, max_fields: 
         // column's value is its characters
         ordered |= field.bytes > 1 && !field.one["name"].as_str().is_some_and(|n| n == "null_terminated_bytes");
     }
-    Ok(json!({"data_type": {"name": "struct", "configuration": {"fields": fields}}, "fill_value": fills, "ordered": ordered, "fields": names}))
+    Ok(RowStruct { data_type: json!({"name": "struct", "configuration": {"fields": fields}}), fill_value: J::Object(fills), ordered, fields: names })
 }
 
 // ---- the parser
@@ -554,7 +569,7 @@ pub struct Fits {
     index: u64,
     ir: Ir,
     rules: &'static Rules,
-    hdus: Vec<J>,
+    hdus: Vec<Hdu>,
     pending: Option<Pending>,
     table_buf: Option<Vec<u8>>,
 }
@@ -861,7 +876,7 @@ impl Fits {
         let total = total as u64;
         // tables (§9.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>):
         // BITPIX 8, NAXIS 2, TFIELDS and a TFORMn per column, the heap's place
-        let mut table = J::Null;
+        let mut table: Option<Table> = None;
         let mut comp: Option<Comp> = None;
         if kind == "table" {
             let tfields = self.mandatory_int(&cards, after + 2, "TFIELDS")?;
@@ -883,7 +898,7 @@ impl Fits {
             self.rules.check("heap", rules::env([("hdu", num(hdu)), ("theap", num(theap as f64)), ("rows", num(rows as f64)), ("pcount", num(pcount as f64))]))?;
             self.rules.check("ztable", rules::env([("hdu", num(hdu)), ("ztable", flag(Self::is_true(&cards, "ZTABLE")))]))?;
             let gap = theap as u64 - rows;
-            table = json!({"tfields": tfields, "tform": forms, "row_bytes": axes[0], "rows": axes[1], "theap": theap, "gap": gap, "heap": total - rows - gap});
+            table = Some(Table { tfields, tform: forms.clone(), row_bytes: axes[0], rows: axes[1], theap, gap, heap: total - rows - gap });
             if xtension == "BINTABLE" && Self::is_true(&cards, "ZIMAGE") {
                 self.rules.check("stream_tiles", rules::env([("hdu", num(hdu)), ("compressed", flag(self.decoded.is_some()))]))?;
                 self.rules.check("table_size", rules::env([("hdu", num(hdu)), ("bytes", num(rows as f64))]))?;
@@ -898,10 +913,10 @@ impl Fits {
         let s = self.ir.struct_(self.parent, "hdus/", self.index, space, Some((self.offset, hdu_end - self.offset)))?;
         let ty = format!("{{card:ascii[80]}}[{}]", header_bytes / CARD as u64);
         let header = self.ir.value(s, "header", NO_INDEX, &ty, space, (self.offset, header_bytes), Some(&self.fed.from(self.offset)[..header_bytes as usize]))?;
-        let mut elements = json!({"header": header});
+        let mut elements = Elements { header, ..Elements::default() };
         let empty = naxis == 0;
-        let (rows, gap, heap) = match table.as_object() {
-            Some(t) => (t["row_bytes"].as_u64().unwrap() * t["rows"].as_u64().unwrap(), t["gap"].as_u64().unwrap(), t["heap"].as_u64().unwrap()),
+        let (rows, gap, heap) = match &table {
+            Some(t) => (t.bytes(), t.gap, t.heap),
             None => (0, 0, 0),
         };
         if kind == "image" && total > 0 {
@@ -909,32 +924,32 @@ impl Fits {
             // its type as BITPIX gives it, not an output's data type, which is its projection's
             // (design/IR.md §2 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
             let form = json!({"geometry": {"bitpix": bitpix, "shape": shape}, "codec": {"endian": "big"}, "recipe": [["src", 0, null]]});
-            elements["data"] = json!(self.ir.data(s, "data", NO_INDEX, space, (data_offset, total), &form.to_string())?);
+            elements.data = Some(self.ir.data(s, "data", NO_INDEX, space, (data_offset, total), &form.to_string())?);
         } else if let Some(c) = &comp {
             // the main table (held once read), the gap; the heap's chunks follow the table
             let ty = Self::table_type(&c.columns, c.rows);
             if rows > 0 {
-                elements["table"] = json!(self.ir.value(s, "table", NO_INDEX, &ty, space, (data_offset, rows), None)?);
+                elements.table = Some(self.ir.value(s, "table", NO_INDEX, &ty, space, (data_offset, rows), None)?);
             }
             if gap > 0 {
-                elements["gap"] = json!(self.ir.value(s, "gap", NO_INDEX, &format!("bytes[{gap}]"), space, (data_offset + rows, gap), None)?);
+                elements.gap = Some(self.ir.value(s, "gap", NO_INDEX, &format!("bytes[{gap}]"), space, (data_offset + rows, gap), None)?);
             }
-        } else if kind == "table" {
+        } else if let (true, Some(t)) = (kind == "table", &table) {
             if rows > 0 {
-                let form = json!({"geometry": {"rows": table["rows"], "row_bytes": table["row_bytes"]}, "recipe": [["src", 0, null]]});
-                elements["rows"] = json!(self.ir.data(s, "rows", NO_INDEX, space, (data_offset, rows), &form.to_string())?);
+                let form = json!({"geometry": {"rows": t.rows, "row_bytes": t.row_bytes}, "recipe": [["src", 0, null]]});
+                elements.rows = Some(self.ir.data(s, "rows", NO_INDEX, space, (data_offset, rows), &form.to_string())?);
             }
             if gap > 0 {
-                elements["gap"] = json!(self.ir.value(s, "gap", NO_INDEX, &format!("bytes[{gap}]"), space, (data_offset + rows, gap), None)?);
+                elements.gap = Some(self.ir.value(s, "gap", NO_INDEX, &format!("bytes[{gap}]"), space, (data_offset + rows, gap), None)?);
             }
             if heap > 0 {
                 let form = json!({"geometry": {"bytes": heap}, "recipe": [["src", 0, null]]});
-                elements["heap"] = json!(self.ir.data(s, "heap", NO_INDEX, space, (data_offset + rows + gap, heap), &form.to_string())?);
+                elements.heap = Some(self.ir.data(s, "heap", NO_INDEX, space, (data_offset + rows + gap, heap), &form.to_string())?);
             }
         }
         let pad = hdu_end.saturating_sub(data_end);
         if pad > 0 {
-            elements["pad"] = json!(self.ir.value(s, "pad", NO_INDEX, &format!("bytes[{pad}]"), space, (data_end, pad), None)?);
+            elements.pad = Some(self.ir.value(s, "pad", NO_INDEX, &format!("bytes[{pad}]"), space, (data_end, pad), None)?);
         }
         let name = card(&cards, "EXTNAME").and_then(|c| match &c.value {
             Value::Str(s) => Some(s.trim().to_string()),
@@ -944,19 +959,25 @@ impl Fits {
             Value::Int(n) => Some(n as i64),
             _ => None,
         });
-        let kind_out = if empty { "empty" } else if comp.is_some() { "image" } else { kind };
-        self.hdus.push(json!({
-            "index": self.index, "type": if primary { "primary".to_string() } else { xtension.to_lowercase() },
-            "kind": kind_out, "offset": self.offset, "header_bytes": header_bytes,
-            "cards": records - 1, "data_offset": data_offset, "data_bytes": total, "pad": pad,
-            "bitpix": bitpix as i64, "naxis": axes, "pcount": pcount as i64, "gcount": gcount as i64,
-            "name": name, "version": version, "table": table, "compression": J::Null, "elements": elements,
-        }));
+        let kind_out = if empty {
+            Kind::Empty
+        } else if comp.is_some() || kind == "image" {
+            Kind::Image
+        } else {
+            Kind::Table
+        };
+        self.hdus.push(Hdu {
+            index: self.index, hdu_type: if primary { "primary".to_string() } else { xtension.to_lowercase() },
+            kind: kind_out, offset: self.offset, header_bytes,
+            cards: records - 1, data_offset, data_bytes: total, pad,
+            bitpix: bitpix as i64, naxis: axes, pcount: pcount as i64, gcount: gcount as i64,
+            name, version, table, compression: None, elements,
+        });
         if let Some(c) = comp {
             self.pending = Some(Pending {
                 hdu: self.hdus.len() - 1,
                 node: s,
-                table: elements["table"].as_u64().map_or(u32::MAX, |v| v as u32),
+                table: elements.table.unwrap_or(u32::MAX),
                 data_offset,
                 rows_bytes: rows,
                 heap_offset: data_offset + rows + gap,
@@ -1188,22 +1209,22 @@ impl Fits {
             } else {
                 None
             };
-            chunk_facts.push(json!({"coords": ch.coords, "first": ch.first, "count": ch.count, "element": element}));
+            chunk_facts.push(HeapChunk { coords: ch.coords.clone(), first: ch.first, count: ch.count, element });
         }
-        let h = &mut self.hdus[p.hdu];
-        h["compression"] = json!({
-            "type": c.codec, "parameters": {"BLOCKSIZE": c.blocksize, "BYTEPIX": c.bytepix}, "zbitpix": c.zbitpix,
-            "shape": c.shape, "tile": c.tile, "quantize": c.quantize, "dither_seed": c.dither_seed,
-            "zblank": c.zblank, "columns": {
-                "COMPRESSED_DATA": c.columns.compressed.map(|(at, q)| json!({"offset": at, "q": q})),
-                "GZIP_COMPRESSED_DATA": c.columns.gzip.map(|(at, q)| json!({"offset": at, "q": q})),
-                "ZSCALE": c.columns.zscale, "ZZERO": c.columns.zzero, "ZBLANK": c.columns.zblank,
+        let descriptor = |(offset, q): (u64, bool)| Descriptor { offset, q };
+        self.hdus[p.hdu].compression = Some(Compression {
+            codec: c.codec.clone(), parameters: Parameters { blocksize: c.blocksize, bytepix: c.bytepix }, zbitpix: c.zbitpix,
+            shape: c.shape.clone(), tile: c.tile.clone(), quantize: c.quantize.clone(), dither_seed: c.dither_seed,
+            zblank: c.zblank, columns: description::Columns {
+                compressed: c.columns.compressed.map(descriptor),
+                gzip: c.columns.gzip.map(descriptor),
+                zscale: c.columns.zscale, zzero: c.columns.zzero, zblank: c.columns.zblank,
             },
-            "row_bytes": c.columns.row_bytes, "rows": c.rows, "tiles": tiles.len(),
-            "present": tiles.iter().filter(|t| t.is_some()).count(),
+            row_bytes: c.columns.row_bytes, rows: c.rows, tiles: tiles.len(),
+            present: tiles.iter().filter(|t| t.is_some()).count(),
             // the heap's elements, one per chunk the projection cuts (`tile_cut`), which `stored.rs`
-            // reads to place each tile; the description leaves them out
-            "chunks": chunk_facts,
+            // reads to place each tile; the description's JSON leaves them out
+            chunks: chunk_facts,
         });
         Ok(())
     }
@@ -1213,16 +1234,15 @@ impl Fits {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#96-the-description>): each
     /// HDU as its header and the IR give it, with none of the output's decisions (a data type, a
     /// row's struct, the chunks of a tile-compressed image), which the projection makes.
-    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let described = if self.phase == Phase::Done { Some(stored::described(&self.ir, &self.hdus)?) } else { None };
-        let hdus: Vec<J> = self.hdus.iter().map(description).collect();
-        let mut facts = json!({"hdus": hdus});
+        let mut facts = Description { hdus: std::mem::take(&mut self.hdus), stream: None };
         if let Some(d) = &self.decoded {
             // the checker fills the source's gaps: this one, special records, is in the space
             if self.offset < self.size {
                 self.ir.add(GAP, self.parent, "gaps/", self.offset, "", self.space, Some((self.offset, self.size - self.offset)))?;
             }
-            facts["stream"] = json!({"method": method(d.transform), "length": d.length, "size": self.size});
+            facts.stream = Some(Stream { method: method(d.transform), length: d.length, size: self.size });
         }
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
         if let Some((arrays, chains, map)) = described {
@@ -1232,28 +1252,16 @@ impl Fits {
     }
 }
 
-crate::parser!(Fits);
-
-/// An HDU as the description gives it (§9.6
-/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#96-the-description>): the
-/// parser's record of it without the heap's chunk elements of a tile-compressed image, which
-/// `stored.rs` reads before the IR is finished and the projection finds in the IR.
-fn description(h: &J) -> J {
-    let mut h = h.clone();
-    if let Some(c) = h["compression"].as_object_mut() {
-        c.remove("chunks");
-    }
-    h
-}
+crate::parser!(Fits, Description);
 
 /// The FITS profile's file run (formats/fits/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = crate::project::fits::Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::fits::plan(ir, description, chunking)
     }
     /// `SIMPLE  =` and a fixed-format `T` in column 30 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
@@ -1262,11 +1270,12 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Fits>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::fits::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::fits::project(ir, description, plan, url, copied)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::fits::reads(ir, description, chunking)
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(crate::project::fits::reads(&crate::run::FileProfile::plan(self, ir, description, chunking)?))
     }
 }
 
@@ -1335,16 +1344,16 @@ mod tests {
             {"name": "n", "data_type": "int32"}, {"name": "o", "data_type": "int32"}]}});
         let bits = json!({"name": "struct", "configuration": {"fields": [
             {"name": "0", "data_type": "uint8"}, {"name": "1", "data_type": "uint8"}]}});
-        assert_eq!(row["data_type"], json!({"name": "struct", "configuration": {"fields": [
+        assert_eq!(row.data_type, json!({"name": "struct", "configuration": {"fields": [
             {"name": "flag", "data_type": "uint8"}, {"name": "bands", "data_type": two},
             {"name": "name", "data_type": text}, {"name": "var", "data_type": descriptor},
             {"name": "col6", "data_type": bits}]}}));
-        assert_eq!(row["fill_value"], json!({"flag": 0, "bands": {"0": 0.0, "1": 0.0}, "name": "", "var": {"n": 0, "o": 0}, "col6": {"0": 0, "1": 0}}));
-        assert_eq!(row["ordered"], json!(true));
+        assert_eq!(row.fill_value, json!({"flag": 0, "bands": {"0": 0.0, "1": 0.0}, "name": "", "var": {"n": 0, "o": 0}, "col6": {"0": 0, "1": 0}}));
+        assert!(row.ordered);
         // the zero-width column has no field
-        assert_eq!(row["fields"], json!(["flag", "bands", null, "name", "var", "col6"]));
+        assert_eq!(json!(row.fields), json!(["flag", "bands", null, "name", "var", "col6"]));
         // one-byte fields alone have no byte order
-        assert_eq!(row_struct(&[], &["2B".into(), "3A".into()], 5, 4096, 1 << 20).unwrap()["ordered"], json!(false));
+        assert!(!row_struct(&[], &["2B".into(), "3A".into()], 5, 4096, 1 << 20).unwrap().ordered);
     }
 
     #[test]

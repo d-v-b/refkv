@@ -23,8 +23,10 @@ use crate::ir::{Ir, Res};
 use crate::rules::{self, num, text, Vars};
 use crate::infra::json::{self, Doc, Jv};
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{json, Value as J};
+use description::{Description, Kind, Node};
 use std::collections::HashMap;
+
+pub mod description;
 
 const DOCUMENT: &str = "attributes.json";
 
@@ -52,6 +54,8 @@ pub struct N5 {
     docs: Vec<(usize, Doc)>,
     nodes: Vec<(String, bool)>,
     error: Option<Error>,
+    /// the recorded ignored keys (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 /// The parent directory of a path (`""` for a path of one segment).
@@ -110,6 +114,7 @@ impl N5 {
             docs: Vec::new(),
             nodes: Vec::new(),
             error: None,
+            ignored: Vec::new(),
         }
     }
 
@@ -203,8 +208,12 @@ impl StoreParser for N5 {
         self.got.insert(object, data.to_vec());
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
-        let N5 { mut ir, objects, docs, nodes, error, .. } = *self;
+        let N5 { mut ir, objects, docs, nodes, error, ignored, .. } = *self;
         if let Some(e) = error {
             return Err(e);
         }
@@ -214,19 +223,20 @@ impl StoreParser for N5 {
             json::hold(&mut ir, o, n, &doc.members)?;
         }
         crate::ir::check::finish(&mut ir)?;
-        Ok((ir, Box::new(description(&nodes, &docs))))
+        Ok((ir, Box::new(description(&nodes, &docs, ignored))))
     }
 }
 
 /// The description of a store whose nodes are `nodes` (each its path and whether it is a
-/// dataset), read in that order, `docs` their documents (formats/n5/spec.md §8.3
+/// dataset), read in that order, `docs` their documents, and `ignored` the recorded ignored
+/// keys (formats/n5/spec.md §8.3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#83-the-description>).
-fn description(nodes: &[(String, bool)], docs: &[(usize, Doc)]) -> J {
-    let nodes: Vec<J> = nodes.iter().zip(docs).map(|((path, dataset), (_, doc))| json!({
-        "path": path, "kind": if *dataset { "dataset" } else { "group" }, "json": doc.value.text(),
-    })).collect();
-    let documents: Vec<String> = nodes.iter().map(|n| document_key(n["path"].as_str().unwrap_or(""))).collect();
-    json!({"nodes": nodes, "documents": documents})
+fn description(nodes: &[(String, bool)], docs: &[(usize, Doc)], ignored: Vec<String>) -> Description {
+    let nodes: Vec<Node> = nodes.iter().zip(docs).map(|((path, dataset), (_, doc))| Node {
+        path: path.clone(), kind: if *dataset { Kind::Dataset } else { Kind::Group }, json: doc.value.text(),
+    }).collect();
+    let documents = nodes.iter().map(|n| document_key(&n.path)).collect();
+    Description { nodes, documents, ignored }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
@@ -238,17 +248,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = crate::project::n5::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::n5::plan(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::n5::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::n5::project(ir, plan, url)
     }
 }

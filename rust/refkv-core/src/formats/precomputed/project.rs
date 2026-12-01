@@ -15,6 +15,7 @@ use crate::ir::Ir;
 use crate::infra::json::{self, Jv};
 use crate::out::{omero_channel, omero_json, type_window, Out, Part};
 use crate::formats::precomputed::{read_scale, shard_box, Scale, DOCUMENT};
+use crate::formats::precomputed::description::Description;
 use crate::project::store::{check_key, declare, object_key};
 use serde_json::{json, Value as J};
 use std::collections::{BTreeSet, HashMap};
@@ -174,38 +175,59 @@ fn ome(scales: &[Scale], data_type: &str, channels: u64, image: bool) -> J {
     m
 }
 
-/// The precomputed hierarchy of a valid store IR and its description, outside `refkv_source`, and
-/// its references.
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    let src = ir.sources();
-    let listing: Vec<(String, u64)> = src.objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
-    let text = description["info"].as_str().ok_or_else(|| Error::internal("the description has no info"))?;
-    let info = json::parse(text.as_bytes()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
+/// refkv's plan of a precomputed store (formats/precomputed/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#3-scales>): `info` as
+/// parsed (the root's source metadata), its data type, channels and kind, and the scales the
+/// parser's rules present, full resolution first, each with its numbers, its member of `info`'s
+/// `scales` (its array's source metadata) and its index there; and the scales not presented,
+/// by index, with why.
+pub struct Plan {
+    info: Jv,
+    data_type: String,
+    channels: i64,
+    /// whether `info`'s `type` is `image`
+    image: bool,
+    scales: Vec<(Scale, Jv, usize)>,
+    not_presented: Vec<(usize, String)>,
+}
+
+/// refkv's plan of the store the description describes.
+pub fn plan(description: &Description) -> crate::error::Res<Plan> {
+    let info = json::parse(description.info.as_bytes()).map_err(|e| Error::internal(format!("info: {e}")))?.value;
     let data_type = info.get("data_type").and_then(Jv::as_str).unwrap_or("").to_string();
     let channels = info.get("num_channels").and_then(|v| v.int(1, 65535)).unwrap_or(1);
     let image = info.get("type").and_then(Jv::as_str) == Some("image");
 
     let mut scales: Vec<(Scale, Jv, usize)> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut not_presented: Vec<Jv> = Vec::new();
+    let mut not_presented: Vec<(usize, String)> = Vec::new();
     let empty = Vec::new();
     for (i, v) in info.get("scales").and_then(Jv::items).map(<[Jv]>::to_vec).unwrap_or(empty).into_iter().enumerate() {
         match read_scale(&v, &data_type, channels) {
             Ok(s) if seen.insert(s.key.clone()) => scales.push((s, v, i)),
-            Ok(s) => not_presented.push(Jv::obj(vec![("index", Jv::integer(i as i64)),
-                ("reason", Jv::str(&format!("its key {:?} is an earlier scale's", s.key)))])),
-            Err(reason) => not_presented.push(Jv::obj(vec![("index", Jv::integer(i as i64)), ("reason", Jv::str(&reason.to_string()))])),
+            Ok(s) => not_presented.push((i, format!("its key {:?} is an earlier scale's", s.key))),
+            Err(reason) => not_presented.push((i, reason.to_string())),
         }
     }
     // full resolution first, scales of one resolution in the document's order
     let volume = |s: &Scale| s.resolution.iter().product::<f64>();
     scales.sort_by(|a, b| volume(&a.0).total_cmp(&volume(&b.0)).then(a.2.cmp(&b.2)));
+    Ok(Plan { info, data_type, channels, image, scales, not_presented })
+}
+
+/// The precomputed hierarchy of a valid store IR and refkv's plan of it, outside `refkv_source`,
+/// and its references.
+pub fn project(ir: &Ir, plan: Plan, url: &str) -> crate::error::Res<Out> {
+    let Plan { info, data_type, channels, image, scales, not_presented } = plan;
+    let src = ir.sources();
+    let listing: Vec<(String, u64)> = src.objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
     let plain: Vec<Scale> = scales.iter().map(|s| s.0.clone()).collect();
 
     let mut out = Out::new(url);
     let mut own = Jv::obj(vec![("info", info.clone())]);
     if !not_presented.is_empty() {
-        own.set("not_presented", Jv::Arr(not_presented.clone()));
+        let records = not_presented.iter().map(|(i, reason)| Jv::obj(vec![("index", Jv::integer(*i as i64)), ("reason", Jv::str(reason))]));
+        own.set("not_presented", Jv::Arr(records.collect()));
     }
     let mut attrs = declare(PROFILE, Some(url), Some(own));
     if !plain.is_empty() {
@@ -276,9 +298,4 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
         "chunks": chunks, "emptyChunks": empty_chunks, "objects": listing.len(), "otherObjects": others,
     });
     Ok(out)
-}
-
-/// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
-    project(ir, description, url)
 }
