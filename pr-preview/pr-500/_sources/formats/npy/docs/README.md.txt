@@ -127,7 +127,7 @@ Rejected:
 
 ## How it's verified
 
-`python/tests/ir/test_npy.py` zarrifies every synthetic file and archive in
+`formats/npy/tests/test_npy.py` zarrifies every synthetic file and archive in
 [formats/npy/fixtures/](../fixtures/) (written by NumPy and `zipfile`,
 [formats/npy/generators/write_fixtures.py](../generators/write_fixtures.py))
 and compares every presented array with `np.load`'s, value for value, in its shape and data

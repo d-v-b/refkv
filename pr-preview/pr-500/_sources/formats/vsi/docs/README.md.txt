@@ -204,7 +204,7 @@ including inputs to reject) with their tile files, zarrifies them with
 the browser code, reads them back through `python/src/refkv` and
 zarr-python, and compares every stack with the pixels the generator wrote,
 and, when a JVM can be started, every level of every stack and the macro
-image with Bio-Formats (bioio-bioformats). `python/tests/ir/test_vsi.py`
+image with Bio-Formats (bioio-bioformats). `formats/vsi/tests/test_vsi.py`
 does the same through Python, and against Bio-Formats on the public samples
 when they are at hand. `compare.py` checks that the Python and browser
 outputs are equivalent on the synthetic slides and on the public slides of

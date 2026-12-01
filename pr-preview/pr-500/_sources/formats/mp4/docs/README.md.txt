@@ -204,7 +204,7 @@ through `python/src/refkv`, zarr-python and the `refkv.stream` codec, and
 compares it with ffmpeg's decoding of the file (through PyAV, whose demuxer
 reads the tables itself): every plane of every picture, the presentation
 times and every audio sample, exactly; the HEVC files, 8- and 10-bit, in
-MP4 and QuickTime, are x265's (`formats/mp4/generators/write_fixtures.py`). `python/tests/ir/test_mp4.py` does
+MP4 and QuickTime, are x265's (`formats/mp4/generators/write_fixtures.py`). `formats/mp4/tests/test_mp4.py` does
 the same through Python, also with chunks of 7 frames, so that every track
 has several chunks and lead-ins. AAC coded with noise substitution is
 compared by its level, since a chunk decodes its noise bands from a

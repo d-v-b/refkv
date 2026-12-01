@@ -625,7 +625,7 @@ its data (<a class="reference internal" href="../spec.html#id1"><span class="std
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_npy.py</span></code> zarrifies every synthetic file and archive in
+<p><code class="docutils literal notranslate"><span class="pre">formats/npy/tests/test_npy.py</span></code> zarrifies every synthetic file and archive in
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/npy/fixtures">formats/npy/fixtures/</a> (written by NumPy and <code class="docutils literal notranslate"><span class="pre">zipfile</span></code>,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/generators/write_fixtures.py">formats/npy/generators/write_fixtures.py</a>)
 and compares every presented array with <code class="docutils literal notranslate"><span class="pre">np.load</span></code>’s, value for value, in its shape and data

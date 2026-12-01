@@ -1209,19 +1209,26 @@ probe test that passed when both sides rejected
 </section>
 <section id="tests">
 <h3>Tests<a class="headerlink" href="#tests" title="Link to this heading">¶</a></h3>
-<p>Follow the house style in <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_&lt;p&gt;.py</span></code>: one test over the
+<p>A format’s Python tests are its own files, in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/</span></code>: <code class="docutils literal notranslate"><span class="pre">test_&lt;m&gt;.py</span></code> and
+<code class="docutils literal notranslate"><span class="pre">test_&lt;m&gt;_&lt;part&gt;.py</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;m&gt;</span></code> the format’s module name, its name with <code class="docutils literal notranslate"><span class="pre">-</span></code> as <code class="docutils literal notranslate"><span class="pre">_</span></code>), and any
+helper only they import. pytest collects them from there with the package’s tests, and puts
+the directory on <code class="docutils literal notranslate"><span class="pre">sys.path</span></code>, so a test module imports its neighbors by name (<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">test_&lt;m&gt;_stored</span> <span class="pre">import</span> <span class="pre">...</span></code>); <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code> adds the directory to pyrefly’s search path. Every
+test and helper module’s file name must be unique across the test directories
+(<code class="docutils literal notranslate"><span class="pre">python/tests/test_module_names.py</span></code> checks it): pytest imports each by its name alone. The
+helpers every format shares (<code class="docutils literal notranslate"><span class="pre">ir_helpers.py</span></code>, <code class="docutils literal notranslate"><span class="pre">described.py</span></code>) stay in <code class="docutils literal notranslate"><span class="pre">python/tests/ir/</span></code>.</p>
+<p>Follow the house style in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/test_&lt;m&gt;.py</span></code>: one test over the
 valid inputs, comparing every value, and one test per error case.</p>
 <ul class="simple">
 <li><p><strong>Test the projected chunk bytes, not only the parser’s description.</strong> The NDPI
 fix that read in-line values said this would have caught its first finding.</p></li>
 <li><p><strong>Compare the stored-array descriptions with the reference reader</strong>, in
-<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_&lt;p&gt;_stored.py</span></code>, with the helpers of
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/test_&lt;m&gt;_stored.py</span></code>, with the helpers of
 <code class="docutils literal notranslate"><span class="pre">python/tests/ir/described.py</span></code>: each description’s shape, element size, grid
 and chain, and its rows’ bytes, decoded through the chain, against the
 reader’s values. <code class="docutils literal notranslate"><span class="pre">test_mrc_stored.py</span></code> is a model.</p></li>
 <li><p><strong>Check that a new test fails on the old code.</strong> Several fixes say so: “run
 against the unfixed parser, both tests fail.”</p></li>
-<li><p><strong>Add a case table for the example layout <code class="docutils literal notranslate"><span class="pre">bare</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">python/tests/bare_cases/&lt;dir&gt;.json</span></code>:
+<li><p><strong>Add a case table for the example layout <code class="docutils literal notranslate"><span class="pre">bare</span></code></strong>, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/cases.json</span></code>:
 a fixture or two of the profile, each with the module its arrays need to decode, if any
 (<code class="docutils literal notranslate"><span class="pre">python/tests/test_example_bare.py</span></code> says the form, and fails for a profile with none).</p></li>
 <li><p><strong>A profile with a frozen reference that changes a fixture’s layout or verdict</strong> adds the fixture’s name to
@@ -1235,7 +1242,7 @@ a fixture or two of the profile, each with the module its arrays need to decode,
 value. For most, <code class="docutils literal notranslate"><span class="pre">js/test/&lt;p&gt;/verify.py</span></code> serves the fixtures over HTTP, zarrifies
 them with the browser code, reads them back through zarr-python, and compares them
 with the reader. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">&lt;p&gt;</span></code> runs it; CI does not, so run it before
-the PR. GRIB and HDF5 have no such script: <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_&lt;p&gt;.py</span></code> makes their
+the PR. GRIB and HDF5 have no such script: <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/tests/test_&lt;m&gt;.py</span></code> makes their
 comparison, in <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">test</span></code>, and <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> holds the browser code to the same
 output. The readers so far:</p>
 <div class="table-wrapper colwidths-auto docutils container">

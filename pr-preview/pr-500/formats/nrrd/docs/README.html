@@ -608,7 +608,7 @@ time or channel axes.</p></li>
 <p><code class="docutils literal notranslate"><span class="pre">js/test/nrrd/verify.py</span></code> zarrifies the synthetic inputs of <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/nrrd/fixtures">formats/nrrd/fixtures/</a>
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values, the axes, the scales and every header field with pynrrd’s reading.
-<code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_nrrd.py</span></code> does the same for the Python host, and
+<code class="docutils literal notranslate"><span class="pre">formats/nrrd/tests/test_nrrd.py</span></code> does the same for the Python host, and
 <code class="docutils literal notranslate"><span class="pre">rust/refkv-core/tests/nrrd.rs</span></code> checks the layout and each rejection.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/nrrd/spec.md</span></a></p></li>

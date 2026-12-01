@@ -701,7 +701,7 @@ through <code class="docutils literal notranslate"><span class="pre">python/src/
 compares it with ffmpeg’s decoding of the file (through PyAV, whose demuxer
 reads the tables itself): every plane of every picture, the presentation
 times and every audio sample, exactly; the HEVC files, 8- and 10-bit, in
-MP4 and QuickTime, are x265’s (<code class="docutils literal notranslate"><span class="pre">formats/mp4/generators/write_fixtures.py</span></code>). <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_mp4.py</span></code> does
+MP4 and QuickTime, are x265’s (<code class="docutils literal notranslate"><span class="pre">formats/mp4/generators/write_fixtures.py</span></code>). <code class="docutils literal notranslate"><span class="pre">formats/mp4/tests/test_mp4.py</span></code> does
 the same through Python, also with chunks of 7 frames, so that every track
 has several chunks and lead-ins. AAC coded with noise substitution is
 compared by its level, since a chunk decodes its noise bands from a

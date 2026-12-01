@@ -117,14 +117,14 @@ Rejected:
 
 ## How it's verified
 
-`python/tests/ir/test_h5j.py` zarrifies the synthetic files of
+`formats/h5j/tests/test_h5j.py` zarrifies the synthetic files of
 [formats/h5j/fixtures/](../fixtures/) (h5py around streams libx265 encodes,
 by [the generator](../generators/write_fixtures.py)) and
 compares every channel, voxel for voxel, with ffmpeg's decoding of its MP4
 file cropped by the padding, as the Fiji loader crops it, in chunks of the
 profile's size and of 7 slices; and every attribute with h5py. Four public
 files of the bucket (two and four channels, padded and not, one and two
-keyframes) match the same way. `python/tests/ir/test_h5j_stored.py` checks the
+keyframes) match the same way. `formats/h5j/tests/test_h5j_stored.py` checks the
 stored-array descriptions against h5py and ffmpeg's demuxer and decoder. The
 Rust tests check that every fixture's IR partitions the file (its leaves rebuild it byte for
 byte, [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)).

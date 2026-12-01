@@ -103,7 +103,7 @@ Rejected, each with a message that says why, as VirtualiZarr's `ENVIParser` reje
 `js/test/envi/verify.py` zarrifies the synthetic inputs of [formats/envi/fixtures/](../fixtures/)
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values with GDAL's ENVI driver's reading (through rasterio) and NumPy's reading of the
-data file, and every header field with GDAL's. `python/tests/ir/test_envi.py` does the same for the
+data file, and every header field with GDAL's. `formats/envi/tests/test_envi.py` does the same for the
 Python host and checks that the chunks are the byte ranges [`ENVIParser`'s source](https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc68e6bded5e149/virtualizarr/parsers/envi.py)
 gives, restated in the test, since the VirtualiZarr release refkv locks predates the parser;
 `rust/refkv-core/tests/envi.rs` checks the layout and each rejection. GDAL's own ENVI test rasters

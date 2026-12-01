@@ -168,7 +168,7 @@ Rejected:
 
 ## How it's verified
 
-`python/tests/ir/test_hdf5.py` zarrifies the synthetic HDF5 and NWB files of
+`formats/hdf5/tests/test_hdf5.py` zarrifies the synthetic HDF5 and NWB files of
 [formats/hdf5/fixtures/](../fixtures/) (written with h5py, h5netcdf and
 pynwb by
 [the generator](../generators/write_fixtures.py)) and

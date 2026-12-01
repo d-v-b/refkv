@@ -258,7 +258,7 @@ that the Python and browser outputs are equivalent on those files and on the
 [corpus.txt](../conformance/corpus.txt):
 pydicom's test files, four JPEG Lossless files from pydicom's pylibjpeg-data,
 and six whole-slide levels from the IDC, with JPEG, JPEG 2000 and native
-tiles. `python/tests/ir/test_dicom.py` compares the lossless JPEG fixtures'
+tiles. `formats/dicom/tests/test_dicom.py` compares the lossless JPEG fixtures'
 pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
 
 - Profile: [formats/dicom/spec.md](../../../formats/dicom/spec.md#part-2-the-profile)

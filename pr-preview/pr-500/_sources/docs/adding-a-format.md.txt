@@ -702,19 +702,28 @@ probe test that passed when both sides rejected
 
 ### Tests
 
-Follow the house style in `python/tests/ir/test_<p>.py`: one test over the
+A format's Python tests are its own files, in `formats/<p>/tests/`: `test_<m>.py` and
+`test_<m>_<part>.py` (`<m>` the format's module name, its name with `-` as `_`), and any
+helper only they import. pytest collects them from there with the package's tests, and puts
+the directory on `sys.path`, so a test module imports its neighbors by name (`from
+test_<m>_stored import ...`); `just profiles` adds the directory to pyrefly's search path. Every
+test and helper module's file name must be unique across the test directories
+(`python/tests/test_module_names.py` checks it): pytest imports each by its name alone. The
+helpers every format shares (`ir_helpers.py`, `described.py`) stay in `python/tests/ir/`.
+
+Follow the house style in `formats/<p>/tests/test_<m>.py`: one test over the
 valid inputs, comparing every value, and one test per error case.
 
 - **Test the projected chunk bytes, not only the parser's description.** The NDPI
   fix that read in-line values said this would have caught its first finding.
 - **Compare the stored-array descriptions with the reference reader**, in
-  `python/tests/ir/test_<p>_stored.py`, with the helpers of
+  `formats/<p>/tests/test_<m>_stored.py`, with the helpers of
   `python/tests/ir/described.py`: each description's shape, element size, grid
   and chain, and its rows' bytes, decoded through the chain, against the
   reader's values. `test_mrc_stored.py` is a model.
 - **Check that a new test fails on the old code.** Several fixes say so: "run
   against the unfixed parser, both tests fail."
-- **Add a case table for the example layout `bare`**, `python/tests/bare_cases/<dir>.json`:
+- **Add a case table for the example layout `bare`**, `formats/<p>/tests/cases.json`:
   a fixture or two of the profile, each with the module its arrays need to decode, if any
   (`python/tests/test_example_bare.py` says the form, and fails for a profile with none).
 - **A profile with a frozen reference that changes a fixture's layout or verdict** adds the fixture's name to
@@ -727,7 +736,7 @@ Every profile compares its output with the format's own library, value for
 value. For most, `js/test/<p>/verify.py` serves the fixtures over HTTP, zarrifies
 them with the browser code, reads them back through zarr-python, and compares them
 with the reader. `just verify-of <p>` runs it; CI does not, so run it before
-the PR. GRIB and HDF5 have no such script: `python/tests/ir/test_<p>.py` makes their
+the PR. GRIB and HDF5 have no such script: `formats/<p>/tests/test_<m>.py` makes their
 comparison, in `just test`, and `compare.py` holds the browser code to the same
 output. The readers so far:
 
