@@ -18,12 +18,12 @@ from virtualizarr import open_virtual_dataset
 from virtualizarr.parsers import HDFParser
 
 import refkv
-import refkv.zarrify
+import refkv.pipeline.parse
 from refkv import Concat, Policy, Range, ReferenceStore, Source
 from refkv.errors import ResolutionError
+from refkv.layouts import Layout, LayoutRejected
 from refkv.virtualizarr import RefkvParser, manifest_store
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.layouts import Layout, LayoutRejected
 
 GROUP = b'{"zarr_format": 3, "node_type": "group", "attributes": {"title": "kinds"}}'
 
@@ -245,13 +245,13 @@ def test_refkv_parser_reads_an_input_once(tmp_path, registry, monkeypatch):
         f.create_dataset("a", data=data)
     tifffile.imwrite(tmp_path / "a.tif", data, photometric="minisblack")
     parses: list[str] = []
-    parse = refkv.zarrify._parse_async
+    parse = refkv.pipeline.parse.parse_async
 
     async def counted(location, *args, **kwargs):
         parses.append(str(location))
         return await parse(location, *args, **kwargs)
 
-    monkeypatch.setattr(refkv.zarrify, "_parse_async", counted)
+    monkeypatch.setattr(refkv.pipeline.parse, "parse_async", counted)
     for name in ("a.h5", "a.tif"):
         parses.clear()
         result = RefkvParser()((tmp_path / name).as_uri(), registry)
@@ -274,13 +274,13 @@ def test_refkv_parser_gives_refkv_s_own_output_of_an_input_its_layout_refuses(tm
     with pytest.raises(LayoutRejected, match="BSCALE = 0"):
         zarrify(str(path), layout=Layout("refkv.virtualizarr"))
     parses: list[str] = []
-    parse = refkv.zarrify._parse_async
+    parse = refkv.pipeline.parse.parse_async
 
     async def counted(location, *args, **kwargs):
         parses.append(str(location))
         return await parse(location, *args, **kwargs)
 
-    monkeypatch.setattr(refkv.zarrify, "_parse_async", counted)
+    monkeypatch.setattr(refkv.pipeline.parse, "parse_async", counted)
     result = RefkvParser()(path.as_uri(), registry)
     assert len(parses) == 1
     own = RefkvParser(layout=None)(path.as_uri(), registry)

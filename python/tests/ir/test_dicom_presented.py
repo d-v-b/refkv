@@ -56,8 +56,8 @@ from test_dicom_stored import (
     saved,
 )
 
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, StoredArray, Value
-from refkv.zarrify.common import Output
 
 WHOLE_SLIDE = "1.2.840.10008.5.1.4.1.1.77.1.6"
 JPEG, RLE = "1.2.840.10008.1.2.4.50", "1.2.840.10008.1.2.5"
@@ -238,7 +238,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     descriptions, and what the comparison saw."""
     d = described(path)
     out = d.out
-    assert isinstance(out, Output), "a DICOM file is one file"
+    assert not out.store, "a DICOM file is one file"
     ds = pydicom.dcmread(path)
     said: list[str] = []
     seen: Counter = Counter()

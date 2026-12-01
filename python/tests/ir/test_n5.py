@@ -1,4 +1,4 @@
-"""N5 stores through the IR (refkv.zarrify → refkv.ir.store → rust/refkv-core/src/formats/n5/mod.rs;
+"""N5 stores through the IR (refkv.zarrify → refkv.host.runs → rust/refkv-core/src/formats/n5/mod.rs;
 spec/zarrify/n5.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md>). One test
 of the accepted fixture stores: the hierarchy outside refkv_source is the frozen reference's
 (conformance/zarrify/reference/refkv_reference/n5, revision 25), the references are each a
@@ -18,14 +18,14 @@ from xml.sax.saxutils import escape
 import paths
 import pytest
 from ir_helpers import LEGACY_SOURCE, as_current, current_names, unreferenced
+from outputs import store_run
+from outputs import zarrified as zarrify  # the profile output, not the store
 from refkv_reference import virtualize as frozen
 from refkv_reference._legacy_common import same
 from refkv_reference._legacy_store import StoreOutput
 from refkv_reference.revision import STORES_REVISION
 
-from refkv.ir.store import StoreIrOutput, zarrify_store
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 
 FIXTURES = paths.of("n5").fixtures
 STORES = sorted(p for p in FIXTURES.iterdir() if p.is_dir())
@@ -51,8 +51,8 @@ def test_accepted_stores_have_the_reference_hierarchy_and_reference_every_object
         assert isinstance(ref, StoreOutput), root.name
         fmt, out = zarrify(str(root), url=url)
         assert fmt == "n5", root.name
-        assert isinstance(out, StoreIrOutput), root.name
-        docs = {k: json.loads(v) for k, v in out.entries.items() if not k.startswith("refkv_source/")}
+        assert out.store, root.name
+        docs = {k: json.loads(v) for k, v in out.bytes_entries.items() if not k.startswith("refkv_source/")}
         want = current_names({k: v for k, v in ref.docs.items() if not k.startswith(LEGACY_SOURCE)})
         assert want["zarr.json"]["attributes"]["refkv_zarrified"].pop("revision") == STORES_REVISION
         assert same(docs, want), root.name
@@ -63,7 +63,7 @@ def test_accepted_stores_have_the_reference_hierarchy_and_reference_every_object
         assert out.sizes == {k: len(v) for k, v in stored.items()}, root.name
         assert unreferenced(out) == [], root.name
         nodes = [k for k in stored if k.endswith("attributes.json")
-                 and k.removesuffix("attributes.json") + "zarr.json" in out.entries]
+                 and k.removesuffix("attributes.json") + "zarr.json" in out.bytes_entries]
         assert len(nodes) >= 1, root.name
         for k in nodes:
             assert out.refs[f"refkv_source/objects/{k}"] == [("object", k, 0, len(stored[k]))], (root.name, k)
@@ -98,10 +98,10 @@ def test_ignored_keys_are_recorded_under_refkv_source():
         a, b = req.headers["Range"].removeprefix("bytes=").split("-")
         return R(objects[key][int(a):int(b) + 1])
 
-    out, _, _ = zarrify_store("http://h/b/s/", fmt="n5", opener=opener)
-    own = json.loads(out.entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["n5"]
+    out, _, _ = store_run("http://h/b/s/", fmt="n5", opener=opener)
+    own = json.loads(out.bytes_entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["n5"]
     assert own["ignored"] == ["a//0", "é/./x"]
-    assert "refkv_source/empty.json" not in out.entries
+    assert "refkv_source/empty.json" not in out.bytes_entries
     assert out.refs == {"0": [("object", "0", 0, 1)],
                         "refkv_source/objects/attributes.json": [("object", "attributes.json", 0, len(doc))]}
     assert own["empty"] == ["1"]
@@ -146,9 +146,9 @@ def test_hostile_stores_are_refused_or_zarrified_as_the_reference_does(n5_probes
         seen += 1
         if out is None:
             continue
-        assert isinstance(out, StoreIrOutput), root.name
+        assert out.store, root.name
         assert isinstance(ref, StoreOutput), root.name
-        docs = {k: json.loads(v) for k, v in out.entries.items() if not k.startswith("refkv_source/")}
+        docs = {k: json.loads(v) for k, v in out.bytes_entries.items() if not k.startswith("refkv_source/")}
         want = current_names({k: v for k, v in ref.docs.items() if not k.startswith(LEGACY_SOURCE)})
         del want["zarr.json"]["attributes"]["refkv_zarrified"]["revision"]
         assert same(docs, want), root.name
@@ -166,13 +166,13 @@ def test_under_a_root_dataset_the_other_objects_are_keys_of_refkv_source():
     block is listed as empty on refkv_source's source metadata."""
     for name in ("n5_root_dataset_objects", "n5_root_dataset_empty_block"):
         _, out = zarrify(str(FIXTURES / name), url=URL.format(name))
-        assert isinstance(out, StoreIrOutput), name
-        assert json.loads(out.entries["zarr.json"])["node_type"] == "array", name
-        assert [k for k in out.entries
+        assert out.store, name
+        assert json.loads(out.bytes_entries["zarr.json"])["node_type"] == "array", name
+        assert [k for k in out.bytes_entries
                 if k.endswith("zarr.json") and not k.startswith("refkv_source/")] == ["zarr.json"]
         assert out.sizes == {k: len(v) for k, v in files(FIXTURES / name).items()}, name
         assert unreferenced(out) == [], name
     _, out = zarrify(str(FIXTURES / "n5_root_dataset_objects"), url=URL.format("x"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     size = (FIXTURES / "n5_root_dataset_objects" / "README").stat().st_size
     assert out.refs["refkv_source/objects/README"] == [("object", "README", 0, size)]

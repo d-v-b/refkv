@@ -6,10 +6,10 @@ the header file named by the input and a detached header's data file, and a LAS 
 (spec/zarrify/lif.md §8
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#8-las-x-documents>).
 The Rust core's `vsi`, `nrrd` and `lif` store formats ask for those files by key
-(`refkv.ir.store.drive_store`'s probes) rather
+(`refkv.host.runs.drive_store`'s probes) rather
 than from a listing, since a plain web server cannot list a directory. The files are the objects
 of a store whose URL is the named file's directory, each read through a transport of its own
-(`refkv.ir.planner`: a mapped local file, an http(s) object under the reader policy, or an object
+(`refkv.host.planner`: a mapped local file, an http(s) object under the reader policy, or an object
 of a store the application registered); a probe opens the file, and an object that does not exist
 (a local file that is missing, an HTTP 404, a registered store's not-found error) is absent.
 """
@@ -24,9 +24,7 @@ from typing import override
 
 from refkv._rules import rule
 from refkv.errors import Rejected
-from refkv.host.stores import Store
-from refkv.host.urls import check_store_url, object_url
-from refkv.ir.planner import (
+from refkv.host.planner import (
     FileTransport,
     HttpTransport,
     ObjectTransport,
@@ -36,6 +34,8 @@ from refkv.ir.planner import (
     registered,
     url_scheme,
 )
+from refkv.host.stores import Store
+from refkv.host.urls import check_store_url, object_url
 from refkv.policy import Policy
 from refkv.reader import Resolver
 from refkv.uri import path_reference

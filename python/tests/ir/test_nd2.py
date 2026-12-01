@@ -10,12 +10,11 @@ import numpy as np
 import paths
 import pytest
 from ir_helpers import as_the_reference, assert_covers, assert_references_the_file
+from outputs import built_in, file_run, ir_of
 
 from refkv._narrow import integer
 from refkv.errors import ResolutionError
-from refkv.ir import parse
-from refkv.ir import zarrify as via_ir
-from refkv.ir.planner import FileTransport, HttpTransport
+from refkv.host.planner import FileTransport, HttpTransport
 from refkv.policy import Policy
 
 LOOPBACK = Policy(allow_private_hosts=True)  # the test servers are on 127.0.0.1
@@ -45,7 +44,8 @@ def test_a_file_of_many_records_is_zarrified(tmp_path):
         f.chunk(f"Extra{k}LV!", w.compressed(w.level("big", [w.lv(f"k{i}", 1) for i in range(records)])))
     path = tmp_path / "big.nd2"
     f.finish(path)
-    fmt, out, ir = via_ir(str(path))
+    fmt, out = built_in(str(path))
+    ir = ir_of(out)
     assert fmt == "nd2"
     data = path.read_bytes()
     assert_covers(ir, len(data))
@@ -53,7 +53,7 @@ def test_a_file_of_many_records_is_zarrified(tmp_path):
 
 
 def test_frames_fold_into_one_run():
-    _, _, ir = via_ir(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2"), "u")
+    ir = ir_of(built_in(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2"), "u")[1])
     frames = ir.children(integer(ir.child(0, "frames")))
     assert len(frames) == 1
     run = ir.run(frames[0])
@@ -173,8 +173,8 @@ def test_drive_reads_through_the_planner(server):
     _Ranges.data = nd2
     try:
         t = HttpTransport(server, LOOPBACK)
-        ir, facts, stats = parse("nd2", t, 4)
-        local = parse("nd2", FileTransport(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2")), 4)
+        ir, facts, stats = file_run("nd2", t, 4)
+        local = file_run("nd2", FileTransport(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2")), 4)
         assert ir.digest() == local[0].digest()
         assert facts == local[1]
         # the file is smaller than the request that opened it: every range is served from it

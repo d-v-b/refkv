@@ -1,5 +1,5 @@
 """refkv's error classes, in a module that imports none of refkv's packages, so that each of them
-(`refkv.ir`, `refkv.build`, `refkv.zarrify`) can raise and catch them.
+(`refkv.ir`, `refkv.host`, `refkv.build`, `refkv.zarrify`) can raise and catch them.
 
 The reader's errors are those of spec §6.4 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#64-errors>.
 Each is a ValueError, and its `cls` is the class's name as the spec gives it and readers

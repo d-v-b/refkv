@@ -1,4 +1,4 @@
-"""The example layout `refkv.example.xarray-v2` (python/src/refkv/zarrify/layouts/examples/xarray_v2.py):
+"""The example layout `refkv.example.xarray-v2` (python/src/refkv/layouts/examples/xarray_v2.py):
 HDF5 and NetCDF-4 files as Zarr v2 with consolidated metadata, opened by xarray and zarr and compared
 with what h5netcdf reads of the file and with the arrays of refkv's own output."""
 
@@ -20,10 +20,10 @@ import zarr
 
 import refkv.zarr
 from refkv.build import Written, project, read
+from refkv.layouts import Layout, LayoutRejected, LayoutUsageError
+from refkv.layouts.examples.xarray_v2 import XarrayV2
+from refkv.layouts.hierarchy import check
 from refkv.zarrify import zarrify
-from refkv.zarrify.layouts import Layout, LayoutRejected, LayoutUsageError
-from refkv.zarrify.layouts.examples.xarray_v2 import XarrayV2
-from refkv.zarrify.layouts.hierarchy import check
 
 HDF5 = paths.of("hdf5").fixtures
 
@@ -62,8 +62,8 @@ def netcdf(path: Path) -> Path:
 OUTPUT = """
 import sys
 from refkv.build import read, seal
-from refkv.zarrify.layouts import encode_entries
-from refkv.zarrify.layouts.examples.xarray_v2 import XarrayV2
+from refkv.layouts import encode_entries
+from refkv.layouts.examples.xarray_v2 import XarrayV2
 with read(sys.argv[1]) as p:
     store = seal(XarrayV2().write([p], XarrayV2().options({})), [p])
 sys.stdout.buffer.write(encode_entries(store.mapping) + "|".join(sorted(store.read_at_open)).encode())

@@ -6,7 +6,7 @@ zarrifies image files and stores, without Zarr. The extras add:
 - `zarr`: zarr-python, for `refkv.zarr`, which opens a reference store as a
   read-only zarr store (for zarr and xarray), and the codecs that archives of
   zarrified image files and stores use and zarr-python lacks
-  (`refkv.zarr.codecs`), which zarr finds through refkv's `zarr.codecs` entry
+  (`refkv.codecs`, and each format's own), which zarr finds through refkv's `zarr.codecs` entry
   points;
 - `images`: imagecodecs-zarr, whose codecs (the `imagecodecs_*` rows of the codec table of
   spec/conventions.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#3-arrays>)

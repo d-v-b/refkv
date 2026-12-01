@@ -165,17 +165,56 @@ def test_the_entry_points_are_the_modules():
     """python/pyproject.toml's entry-point tables name every codec, data type and layout the
     modules define, and nothing else."""
     text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
-    for group, (_, found) in profiles.ENTRY_POINTS.items():
+    for group in profiles.ENTRY_POINTS:
         table = text.split(f'[project.entry-points."{group}"]\n', 1)[1].split("\n\n", 1)[0]
         written = {line.split(" = ")[0].strip('"') for line in table.splitlines() if not line.startswith("#")}
-        assert written == {n for n, _ in found()} != set(), group
+        assert written == {n for n, _, _ in profiles.definitions(group)} != set(), group
+
+
+def _package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, modules: dict[str, str]) -> str:
+    """A package of `modules` (path under python/src: text) as profiles.py reads refkv's, and a
+    pyproject.toml of empty entry-point tables."""
+    src = tmp_path / "src"
+    for rel, text in modules.items():
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_text(text, encoding="utf-8")
+    monkeypatch.setattr(paths, "PYTHON_SRC", src)
+    monkeypatch.setattr(paths, "PACKAGE", src / "refkv")
+    monkeypatch.setattr(paths, "PYPROJECT", tmp_path / "pyproject.toml")
+    return "\n".join(f'[project.entry-points."{group}"]\n' for group in profiles.ENTRY_POINTS)
+
+
+def test_the_entry_points_are_found_wherever_their_modules_are(tmp_path, monkeypatch):
+    """A module that defines a codec, a data type or a layout defines its entry point anywhere in
+    the package, and each table names the module, or the directory that holds them all."""
+    text = _package(tmp_path, monkeypatch, {
+        "refkv/zarr/codecs/a.py": 'register_codec("refkv.a", ACodec)\n',
+        "refkv/formats/b/codecs.py": 'register_codec("refkv.b", BCodec)\nregister_codec(name, CCodec)\n',
+        "refkv/formats/b/types.py": 'class B:\n    _zarr_v3_name: ClassVar[str] = "b"\n',
+        "refkv/formats/b/__init__.py": 'class L:\n    name = "refkv.l"\n\n    def write(self): ...\n',
+        "refkv/formats/b/other.py": 'class M:\n    name = "m"\n\n\ndef f():\n    register_codec("x", X)\n',
+    })
+    g = profiles.GENERATED
+    assert profiles.pyproject(text) == "\n".join([
+        '[project.entry-points."zarr.codecs"]', f"{g} from src/refkv/: edit those, not this",
+        '"refkv.a" = "refkv.zarr.codecs.a:ACodec"', '"refkv.b" = "refkv.formats.b.codecs:BCodec"', "",
+        '[project.entry-points."zarr.data_type"]', f"{g} from src/refkv/formats/b/types.py: edit those, not this",
+        'b = "refkv.formats.b.types:B"', "",
+        '[project.entry-points."refkv.layouts"]', f"{g} from src/refkv/formats/b/__init__.py: edit those, not this",
+        '"refkv.l" = "refkv.formats.b:L"', ""])
+
+
+def test_an_entry_point_group_no_module_defines_is_an_error(tmp_path, monkeypatch):
+    text = _package(tmp_path, monkeypatch, {"refkv/zarr/codecs/a.py": 'register_codec("refkv.a", ACodec)\n'})
+    with pytest.raises(ValueError, match=r"zarr\.data_type: no module of .* defines an entry point"):
+        profiles.pyproject(text)
 
 
 def test_the_entry_points_end_where_the_table_does():
     """A table followed by another table, or by another's comment, with no blank line between keeps
     what follows it."""
     text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
-    last = '"refkv.virtualizarr" = "refkv.zarrify.layouts.virtualizarr:VirtualiZarr"\n'
+    last = '"refkv.virtualizarr" = "refkv.layouts.virtualizarr:VirtualiZarr"\n'
     for after in ("[tool.example]", "# the extras"):
         tight = text.replace(f"{last}\n", f"{last}{after}\n")
         assert tight != text
@@ -197,7 +236,7 @@ def test_an_entry_point_table_that_is_missing_is_an_error():
 
 def test_two_entry_points_of_one_name_are_an_error(monkeypatch):
     text = (ROOT / profiles.PYPROJECT).read_text(encoding="utf-8")
-    twice = {**profiles.ENTRY_POINTS, "zarr.codecs": ("x", lambda: [("a", "m:A"), ("a", "m:B")])}
+    twice = {**profiles.ENTRY_POINTS, "zarr.codecs": lambda _tree: [("a", "A"), ("a", "B")]}
     monkeypatch.setattr(profiles, "ENTRY_POINTS", twice)
     with pytest.raises(ValueError, match="share a name"):
         profiles.pyproject(text)

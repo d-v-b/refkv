@@ -7,7 +7,7 @@ floating-point types of machine learning that a safetensors file's tensors have
 - zarr-extensions' `bfloat16`, `float8_e5m2`, `float8_e4m3fnuz`, `float8_e5m2fnuz` and
   `float8_e8m0fnu`, read with the `bytes` codec;
 - zarr-extensions' `float4_e2m1fn`, `float6_e2m3fn` and `float6_e3m2fn`, one byte an element in
-  memory, which archives store packed (the `packbits` codec, `refkv.zarr.codecs.packbits`);
+  memory, which archives store packed (the `packbits` codec, `refkv.codecs.packbits`);
 - refkv's own `refkv.float8_e4m3fn` (spec/zarrify/safetensors.md §3.1
   <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#31-the-refkvfloat8_e4m3fn-data-type>),
   the E4M3 type without infinities that PyTorch's `float8_e4m3fn` is: zarr-extensions'

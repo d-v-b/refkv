@@ -171,5 +171,5 @@ only their frames.
 - Profile: [spec/zarrify/flac.md](../../../spec/zarrify/flac.md#part-2-the-profile)
 - Shards: [spec/zarrify.md §2.1](../../../spec/zarrify.md#21-virtual-shards)
 - Rust core: [rust/refkv-core/src/formats/flac/mod.rs](../../../rust/refkv-core/src/formats/flac/mod.rs)
-- Codec: [python/src/refkv/zarr/codecs/stream.py](../../../python/src/refkv/zarr/codecs/stream.py)
+- Codec: [python/src/refkv/codecs/stream.py](../../../python/src/refkv/codecs/stream.py)
 - Fixtures: [fixtures/flac/](../../../fixtures/flac/)

@@ -32,8 +32,8 @@ import pytest
 from described import Described, described
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, Source, StoredArray
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("ndpi").fixtures.iterdir() if p.suffix == ".ndpi" and "reject" not in p.name)
 SOF0, EOI = b"\xff\xc0", b"\xff\xd9"
@@ -191,7 +191,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     descriptions, and what the comparison saw."""
     d = described(path)
     out = d.out
-    assert isinstance(out, Output), "an NDPI is one file"
+    assert not out.store, "an NDPI is one file"
     said: list[str] = []
     seen: Counter = Counter()
     if d.stored.undescribed:

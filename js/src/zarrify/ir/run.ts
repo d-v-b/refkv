@@ -3,7 +3,7 @@
 // parser, read planner and image projection run in WebAssembly;
 // this host performs the requests a run asks for (`RangeSource`) and turns its
 // output (`Out::encode`) into the writer's archive description. The twin of
-// `new_run` and `drive` in python/src/refkv/ir/planner.py.
+// `new_run` and `drive` in python/src/refkv/host/planner.py.
 
 import type { Range, Source } from "../../protobuf.ts";
 import type { ArchiveDesc, EntryDesc } from "../../writer.ts";

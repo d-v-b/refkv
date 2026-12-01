@@ -52,21 +52,21 @@ Issues = "https://github.com/d-v-b/refkv/issues"
 refkv = "refkv.__main__:main"
 
 # The codecs refkv's archives name that zarr-python and imagecodecs-zarr do not provide
-# (src/refkv/zarr/codecs/), which zarr loads by name when it opens an array that names one, without
-# `import refkv.zarr`. A base install, without zarr, never loads them; a codec whose decoder needs
+# (src/refkv/codecs/, and a format's own, src/refkv/formats/<m>/codecs.py), which zarr loads by name
+# when it opens an array that names one, without `import refkv.zarr`. A base install, without zarr, never loads them; a codec whose decoder needs
 # another extra (refkv.tiff_lzw: images, refkv.stream: media, refkv.precomputed: images and
 # precomputed) names it when a chunk is decoded.
 [project.entry-points."zarr.codecs"]
-# written by spec/tools/profiles.py (`just profiles`) from src/refkv/zarr/codecs/: edit those, not this
-n5_default = "refkv.zarr.codecs.n5_default:N5DefaultCodec"
-packbits = "refkv.zarr.codecs.packbits:PackBitsCodec"
-"refkv.fits_tiles" = "refkv.zarr.codecs.fits_tiles:FitsTilesCodec"
-"refkv.grib" = "refkv.zarr.codecs.grib:GribCodec"
-"refkv.h5_bitshuffle" = "refkv.zarr.codecs.h5_bitshuffle:H5BitshuffleCodec"
-"refkv.precomputed" = "refkv.zarr.codecs.precomputed:PrecomputedCodec"
-"refkv.skip" = "refkv.zarr.codecs.skip:SkipCodec"
-"refkv.stream" = "refkv.zarr.codecs.stream:StreamCodec"
-"refkv.tiff_lzw" = "refkv.zarr.codecs.tiff_lzw:LzwCodec"
+# written by spec/tools/profiles.py (`just profiles`) from src/refkv/: edit those, not this
+n5_default = "refkv.formats.n5.codecs:N5DefaultCodec"
+packbits = "refkv.codecs.packbits:PackBitsCodec"
+"refkv.fits_tiles" = "refkv.formats.fits.codecs:FitsTilesCodec"
+"refkv.grib" = "refkv.formats.grib.codecs:GribCodec"
+"refkv.h5_bitshuffle" = "refkv.formats.hdf5.codecs:H5BitshuffleCodec"
+"refkv.precomputed" = "refkv.formats.precomputed.codecs:PrecomputedCodec"
+"refkv.skip" = "refkv.codecs.skip:SkipCodec"
+"refkv.stream" = "refkv.codecs.stream:StreamCodec"
+"refkv.tiff_lzw" = "refkv.codecs.tiff_lzw:LzwCodec"
 
 # The data types refkv's archives name that zarr-python does not provide (src/refkv/zarr/dtypes.py):
 # zarr-extensions' bfloat16, float8, float6 and float4 types, and refkv.float8_e4m3fn
@@ -84,16 +84,19 @@ float8_e5m2fnuz = "refkv.zarr.dtypes:Float8E5M2FNUZ"
 float8_e8m0fnu = "refkv.zarr.dtypes:Float8E8M0FNU"
 "refkv.float8_e4m3fn" = "refkv.zarr.dtypes:Float8E4M3FN"
 
-# The example layout plugins refkv ships (src/refkv/zarrify/layouts/examples; spec/layout.md:
-# https://github.com/d-v-b/refkv/blob/main/spec/layout.md), under refkv's own names
+# The layouts refkv ships (spec/layout.md: https://github.com/d-v-b/refkv/blob/main/spec/layout.md):
+# its own convention, `refkv.convention` (src/refkv/layouts/convention.py), which zarrify writes
+# unless a call names another, and the example plugins (src/refkv/layouts/examples), each under a
+# name of refkv's own
 [project.entry-points."refkv.layouts"]
-# written by spec/tools/profiles.py (`just profiles`) from src/refkv/zarrify/layouts/: edit those, not this
-"refkv.example.bare" = "refkv.zarrify.layouts.examples.bare:Bare"
-"refkv.example.hdf5-rechunk" = "refkv.zarrify.layouts.examples.hdf5_rechunk:Hdf5Rechunk"
-"refkv.example.ome-zarr-06" = "refkv.zarrify.layouts.examples.ome_zarr_06:OmeZarr06"
-"refkv.example.tiff-pages" = "refkv.zarrify.layouts.examples.tiff_pages:TiffPages"
-"refkv.example.xarray-v2" = "refkv.zarrify.layouts.examples.xarray_v2:XarrayV2"
-"refkv.virtualizarr" = "refkv.zarrify.layouts.virtualizarr:VirtualiZarr"
+# written by spec/tools/profiles.py (`just profiles`) from src/refkv/layouts/: edit those, not this
+"refkv.convention" = "refkv.layouts.convention:Convention"
+"refkv.example.bare" = "refkv.layouts.examples.bare:Bare"
+"refkv.example.hdf5-rechunk" = "refkv.layouts.examples.hdf5_rechunk:Hdf5Rechunk"
+"refkv.example.ome-zarr-06" = "refkv.layouts.examples.ome_zarr_06:OmeZarr06"
+"refkv.example.tiff-pages" = "refkv.layouts.examples.tiff_pages:TiffPages"
+"refkv.example.xarray-v2" = "refkv.layouts.examples.xarray_v2:XarrayV2"
+"refkv.virtualizarr" = "refkv.layouts.virtualizarr:VirtualiZarr"
 
 [project.optional-dependencies]
 # refkv.zarr: a reference store as a read-only zarr store, for zarr and xarray, and the codecs
@@ -129,7 +132,7 @@ precomputed = [
     "crackle-codec>=0.52.0",
     "fpzip>=1.2.5",
 ]
-# refkv.zarrify.layouts.hierarchy and the example layouts (refkv.zarrify.layouts.examples): the
+# refkv.layouts.hierarchy and the example layouts (refkv.layouts.examples): the
 # routines that build and check a plugin layout's Zarr documents, through zarr-metadata's models
 # of Zarr v2 and v3 metadata (docs/layout-plugins.md)
 layouts = [

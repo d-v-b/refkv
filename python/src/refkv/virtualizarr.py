@@ -36,13 +36,14 @@ from urllib.parse import unquote
 
 from refkv import _sync
 from refkv._extras import missing
+from refkv._modules import format_hooks
 from refkv.build import NoIrError, apply, project, read, seal
 from refkv.errors import ResolutionError
+from refkv.layouts import Layout, LayoutRejected, plan
 from refkv.pb import parts
+from refkv.profiles import SOURCE_NODE
 from refkv.uri import resolve as resolve_uri
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.common import SOURCE_NODE
-from refkv.zarrify.layouts import Layout, LayoutRejected, plan
 
 try:
     import zarr
@@ -66,7 +67,7 @@ __all__ = ["DEFAULT_LAYOUT", "RefkvParser", "manifest_store"]
 
 DEFAULT_LAYOUT: Layout | None = Layout("refkv.virtualizarr")
 """The layout `RefkvParser` zarrifies with when given none: `refkv.virtualizarr`
-(`refkv.zarrify.layouts.virtualizarr`), which presents a file as VirtualiZarr's own parsers
+(`refkv.layouts.virtualizarr`), which presents a file as VirtualiZarr's own parsers
 present it."""
 
 _METADATA_KEYS = frozenset({"zarr.json", ".zarray", ".zattrs", ".zgroup", ".zmetadata"})
@@ -83,15 +84,16 @@ class RefkvParser:
     - `skip_variables`: the names of arrays to leave out, at every level of the hierarchy.
     - `policy`: the `refkv.Policy` refkv reads `url` under, and that the chunks' sources must
       satisfy; None for the policy `refkv.zarrify.zarrify` gives the store it builds.
-    - `layout`: the `refkv.zarrify.layouts.Layout` to zarrify with; `DEFAULT_LAYOUT` when not
+    - `layout`: the `refkv.layouts.Layout` to zarrify with; `DEFAULT_LAYOUT` when not
       given, None for refkv's default layout. An input of a format the layout does not read, or
       one the layout refuses (a FITS image with `BSCALE = 0`), is written as refkv's own output
       instead, so that the parser takes any input refkv can zarrify. Either way the input is
       read once: both are projections of the one parse.
 
-    VirtualiZarr names an ENVI raster by its data file, refkv by its `.hdr` header: an input no
-    profile accepts is zarrified by the header beside it, found as `ENVIParser` finds it (the
-    input's name with `.hdr` added, then with its suffix replaced by `.hdr`), where there is one.
+    A VirtualiZarr parser may name an input by another file than refkv's profile does (an ENVI
+    raster by its data file, where refkv names it by its `.hdr` header): an input no profile accepts
+    is zarrified by the input beside it that a format's `virtualizarr_input` hook names, where one
+    does, with the input at `url` the one file of it that is read beside that one.
 
     refkv's references to the source's own bytes (the `refkv_source` group, spec/conventions.md
     §2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>) are the file,
@@ -117,12 +119,12 @@ class RefkvParser:
         except LayoutRejected:
             raise
         except Rejected:
-            header = _envi_header(url, registry)
-            if header is None:
+            beside = _beside(url, registry)
+            if beside is None:
                 raise
-            # the data file is the one at url: the profile probes others beside the header, and
-            # the scope keeps it from opening them
-            store = self._zarrify(header, registry, scope=url)
+            # the input at url is the file read: the profile probes others beside the one named,
+            # and the scope keeps it from opening them
+            store = self._zarrify(beside, registry, scope=url)
         # refkv_source is left out of the traversal, not converted and then dropped
         source = frozenset() if self.group else frozenset({SOURCE_NODE})
         return _sync.run(_manifest_store(store, registry, self.group, set(self.skip_variables or ()), source))
@@ -148,24 +150,13 @@ class RefkvParser:
             return seal(project(parsed).written, [parsed], info=info)
 
 
-def _envi_header(url: str, registry: ObjectStoreRegistry[Any]) -> str | None:
-    """The URL of the ENVI header beside the data file at `url`, as `ENVIParser` finds it: `url`
-    with `.hdr` added, else with its suffix replaced by `.hdr`; None where neither can be read
-    (a probe that fails for any reason, such as S3's 403 for a missing key without list rights,
-    is no header, as for `ENVIParser`) or the registry holds no store for `url`."""
-    head, _, name = url.rpartition("/")
-    stem = name.rpartition(".")[0]
-    candidates = [f"{url}.hdr"] + ([f"{head}/{stem}.hdr"] if stem else [])
-    for candidate in candidates:
-        try:
-            store, path = registry.resolve(candidate)
-        except ValueError:
-            return None
-        try:
-            store.head(path)
-        except Exception:  # noqa: BLE001, S112 (any failed probe is no header; the caller's Rejected stands)
-            continue
-        return candidate
+def _beside(url: str, registry: ObjectStoreRegistry[Any]) -> str | None:
+    """The input beside the one at `url`, which no profile accepts, that the first format's
+    `virtualizarr_input` hook (`refkv._modules.format_hooks`) names: what VirtualiZarr's parser of
+    that format reads for it; None where none names one."""
+    for hook in format_hooks("virtualizarr_input"):
+        if (found := hook(url, registry)) is not None:
+            return str(found)
     return None
 
 

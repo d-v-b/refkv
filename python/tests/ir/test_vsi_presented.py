@@ -61,7 +61,7 @@ from test_vsi_stored import (
 )
 
 from refkv._narrow import JSON, at, integer, mapping, string
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output
 from refkv.ir.stored import ElementPlace, Given, Source, StoredArray, Value
 
 type Piece = tuple[str, int, int] | bytes
@@ -78,7 +78,7 @@ ADOBE = b"\xff\xee\x00\x0eAdobe\x00\x64\x00\x00\x00\x00"
 SOI, EOI = b"\xff\xd8", b"\xff\xd9"
 
 
-def pieces(out: StoreIrOutput, parts: list) -> list[Piece]:
+def pieces(out: Output, parts: list) -> list[Piece]:
     """A reference's parts, those that are no range of a file joined where they meet."""
     got: list[Piece] = []
     for p in parts:
@@ -87,7 +87,7 @@ def pieces(out: StoreIrOutput, parts: list) -> list[Piece]:
         elif p[0] == "object":
             piece = (p[1], p[2], p[3])
         else:
-            piece = out.data[p[0] - 1][p[1]:p[1] + p[2]]
+            piece = {i: b for b, i in out.data.items()}[p[0]][p[1]:p[1] + p[2]]
         last = got[-1] if got else None
         if isinstance(piece, bytes) and isinstance(last, bytes):
             got[-1] = last + piece
@@ -280,7 +280,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     descriptions, and what the comparison saw."""
     slide = read_slide(path)
     d, out = slide.d, slide.d.out
-    assert isinstance(out, StoreIrOutput), "a slide is a store's objects"
+    assert out.store, "a slide is a store's objects"
     said: list[str] = []
     seen: Counter = Counter()
     if d.stored.undescribed:
@@ -291,7 +291,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     # the images: each group's arrays, by level, and their chunks
     docs: dict[int, dict[int, dict[str, JSON]]] = {}
     chunks: dict[int, dict[int, Chunks]] = {}
-    for key, v in out.entries.items():
+    for key, v in out.bytes_entries.items():
         image, _, rest = key.partition("/")
         level, _, name = rest.partition("/")
         if image.isdigit() and level.isdigit() and name == "zarr.json":

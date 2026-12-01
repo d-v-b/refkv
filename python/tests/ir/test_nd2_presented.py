@@ -32,13 +32,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 from described import Described, described
+from outputs import file_run
 from test_nd2_stored import FILES, file_place
 
 from refkv._narrow import JSON, at, boolean, integer, mapping, sequence, string
-from refkv.ir import parse
-from refkv.ir.planner import FileTransport
+from refkv.host.planner import FileTransport
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, StoredArray
-from refkv.zarrify.common import Output
 
 type Parts = list[tuple[int, int]]
 """a chunk's parts: (offset, length) of the file, in order"""
@@ -53,7 +53,7 @@ def lengths(a: StoredArray) -> tuple[int, ...]:
 def loops_of(path: Path) -> tuple[list[tuple[str, int, bool]], int]:
     """The loops the parser's description gives, each (kind, count, whether its index is flipped),
     and the element that keys the frames' description, the `ImageAttributesLV!` chunk."""
-    ir, description, _ = parse("nd2", FileTransport(str(path)), 4)
+    ir, description, _ = file_run("nd2", FileTransport(str(path)), 4)
     loops = [(string(at(x, "kind")), integer(at(x, "count")), "flip" in mapping(x) and boolean(at(x, "flip")))
              for x in sequence(description["loops"])]
     chunks = ir.child(0, "chunks")
@@ -134,7 +134,7 @@ def written(out: Output, prefix: str) -> tuple[dict[str, JSON], dict[str, Parts]
     for key, parts in out.refs.items():
         if key.startswith(f"{prefix}c/"):
             assert all(isinstance(p, tuple) and len(p) == 2 for p in parts), "ranges of the file alone"
-            chunks[key] = [(p[0], p[1]) for p in parts]
+            chunks[key] = [(p[0], p[1]) for p in parts if isinstance(p, tuple) and len(p) == 2]
     return members, chunks
 
 
@@ -144,7 +144,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     frames' description gives, and what the comparison saw."""
     d = described(path)
     out = d.out
-    assert isinstance(out, Output), "an ND2 is one file"
+    assert not out.store, "an ND2 is one file"
     seen: Counter = Counter()
     if d.stored.undescribed:
         return ("descriptions dropped for room",), seen

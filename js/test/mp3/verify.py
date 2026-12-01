@@ -31,7 +31,7 @@ sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import refkv.zarr  # a vzip archive as a zarr store
 from refkv._narrow import at, mapping, ndarray
-from refkv.ir import zarrify
+from refkv.build import read
 
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
@@ -44,8 +44,8 @@ def audio_frames(path: Path) -> list[bytes]:
     <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>) of the IR the
     Python binding parses from the file."""
     data = path.read_bytes()
-    _, _, ir = zarrify(str(path))
-    cols = ir.columns()
+    with read(str(path)) as parsed:
+        cols = parsed.ir.columns()
     kind = np.frombuffer(cols["kind"], np.uint8)
     start, length = np.frombuffer(cols["start"], "<u8"), np.frombuffer(cols["len"], "<u8")
     data_elements = np.flatnonzero(kind == 2)

@@ -21,12 +21,11 @@ from pathlib import Path
 import paths
 import pytest
 from jsonschema import Draft7Validator, Draft202012Validator
+from outputs import zarrified as zarrify  # the profile output, not the store
 
 from refkv._narrow import at, mapping, sequence, string
-from refkv.profiles import REGISTRY
+from refkv.profiles import CONVENTION_KEY, PROFILES, REGISTRY, UUIDS, convention
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
-from refkv.zarrify.common import CONVENTION_KEY, PROFILES, UUIDS, Output, convention
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference): `declare` and `same`
 sys.path.insert(0, str(paths.REFERENCE))
@@ -86,7 +85,7 @@ def python_docs(path: Path, url: str):
         return None
     if hasattr(out, "docs"):  # the zarr.json documents (not refkv_source/empty.json, which is not a node's)
         return fmt, {k: v for k, v in out.docs.items() if k.endswith("zarr.json")}
-    entries = out.bytes_entries if isinstance(out, Output) else out.entries  # a file's, or a store IR's
+    entries = out.bytes_entries  # a file's, or a store IR's
     return fmt, {k: json.loads(v) for k, v in entries.items() if k.endswith("zarr.json")}
 
 

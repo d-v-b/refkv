@@ -16,8 +16,8 @@ from zarr.core.metadata import ArrayV3Metadata
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
-from refkv.zarr.codecs import stream
-from refkv.zarr.codecs.stream import Planes, Shared, StreamCodec, stream_units
+from refkv.codecs import stream
+from refkv.codecs.stream import Planes, Shared, StreamCodec, stream_units
 
 FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.suffix in (".mp4", ".mov"))
 ACCEPTED = [p for p in FILES if "reject" not in p.name]
@@ -280,7 +280,7 @@ def test_hevc_leading_pictures_decode_from_the_irap_picture_before(tmp_path):
 
 def test_a_video_chunk_s_planes_decode_once(tmp_path, monkeypatch):
     """Reading a chunk's Y, U and V decodes it once: the codec keeps the planes not asked for
-    (refkv.zarr.codecs.stream); and the lead-in's pictures are dropped as the decoder gives
+    (refkv.codecs.stream); and the lead-in's pictures are dropped as the decoder gives
     them, never converted."""
     calls = []
     decode = stream.decode_chunk
@@ -452,7 +452,7 @@ def test_a_pcm_track_is_the_file_s_bytes(tmp_path):
     out, _root = zarrified(paths.of("mp4").fixtures / "mov_pcm_s16le_h264.mov", tmp_path)
     parts = out.refs["tracks/2/samples/c/0/0"]
     assert len(parts) > 1, "the video between the audio's chunks"
-    assert sum(p[1] for p in parts if isinstance(p, tuple)) == 8000 * 2
+    assert sum(p[1] for p in parts if isinstance(p, tuple) and len(p) == 2) == 8000 * 2
     meta = json.loads(out.bytes_entries["tracks/2/samples/zarr.json"])
     assert meta["chunk_grid"]["configuration"]["chunk_shape"] == [8000, 1]
     # a version 2 sound description's rate and channels are its own fields

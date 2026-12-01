@@ -22,15 +22,14 @@ from ir_helpers import (
     unreferenced,
     zarrified,
 )
+from outputs import built_in, ir_of
+from outputs import zarrified as zarrify_input
 from refkv_reference import _legacy_common, virtualize  # the frozen reference (ir_helpers)
 
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, integer
-from refkv.ir import zarrify as via_ir
-from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify_input
 
 NIIS = sorted(paths.of("nifti").fixtures.glob("*.nii"))
 
@@ -81,7 +80,7 @@ def test_edge_chunks_past_the_payload_are_copied_as_the_reference_copies_them(tm
             _, ref = virtualize(str(path), url)
         except Rejected:
             continue
-        _, out, _ = via_ir(str(path), url, chunking=_core.Chunking(copy_threshold=8))
+        _, out = built_in(str(path), url, chunking=_core.Chunking(copy_threshold=8))
         same_hierarchy(ref, out)  # the copied chunks' bytes included
         copied += sum(k.startswith("0/c/") for k in out.bytes_entries)
         data = path.read_bytes()
@@ -109,7 +108,8 @@ def probe(tmp_path, data: bytes):
     path = tmp_path / "p.nii"
     path.write_bytes(data)
     t = time.perf_counter()
-    _, out, ir = via_ir(str(path), "https://data.test/p.nii")
+    _, out = built_in(str(path), "https://data.test/p.nii")
+    ir = ir_of(out)
     seconds = time.perf_counter() - t
     ir.check()
     assert_references_the_file(out, data, tmp_path, "p.vzip")
@@ -149,7 +149,7 @@ def test_integers_past_2_53_are_exact_in_the_root(tmp_path):
     struct.pack_into("<qq", h, 224, edges[3], edges[4])
     path = tmp_path / "m.nii"
     path.write_bytes(bytes(h) + bytes(4) + bytes(8))
-    _, out, _ = via_ir(str(path), "https://data.test/m.nii")
+    _, out = built_in(str(path), "https://data.test/m.nii")
     header = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["nifti"]["header"]
     assert header["dim"][4:] == [2**53 - 1, -(2**53 - 1), 2**53, -(1 << 63)]
     assert (header["slice_start"], header["slice_end"]) == (-(2**53), 2**63 - 1)
@@ -162,7 +162,7 @@ def test_dimensions_past_the_file_are_rejected(tmp_path):
     path = tmp_path / "d.nii"
     path.write_bytes(nifti1(b"", 352, dims=(3, 32767, 32767, 32767)))
     with pytest.raises(Rejected, match="voxel data at 352 is outside"):
-        via_ir(str(path), "https://data.test/d.nii")
+        built_in(str(path), "https://data.test/d.nii")
 
 
 def test_a_large_extension_is_not_read(tmp_path):
@@ -172,7 +172,7 @@ def test_a_large_extension_is_not_read(tmp_path):
     data = nifti1(chain, 352 + big)
     path = tmp_path / "l.nii"
     path.write_bytes(data)
-    _, out, _ = via_ir(str(path), "https://data.test/l.nii")
+    _, out = built_in(str(path), "https://data.test/l.nii")
     assert integer(at(out.summary, "planner", "asked")) < 1 << 21
 
 
@@ -204,9 +204,9 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     _, ref = virtualize(str(path), url)
     ref.write(str(tmp_path / "ref.vzip"))
     del ref
-    _, out, _ = via_ir(str(path), url)
+    _, out = built_in(str(path), url)
     assert out.summary["chunks"] == z * y > 1 << 22
-    out.write(str(tmp_path / "ir.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "ir.vzip"))
     del out
     a = compare._zip_view(tmp_path / "ref.vzip")
     b = compare._zip_view(tmp_path / "ir.vzip")
@@ -230,7 +230,7 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     monkeypatch.undo()
     fmt, out = via_named(header)
     assert fmt == copied_fmt == "nifti"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     root = zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
     copied_root = zarr.open_group(refkv.zarr.store(copied_out.to_store()), mode="r", zarr_format=3)
     array = root.get_array("0")

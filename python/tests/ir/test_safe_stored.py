@@ -45,12 +45,12 @@ import jsonschema
 import numpy as np
 import paths
 import pytest
+from outputs import zarrified
 
 from refkv.ir import Ir, Kind
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, ElementPlace, Place, Source, Stored, StoredArray
-from refkv.zarrify import Rejected, _zarrify
-from refkv.zarrify.common import Output
+from refkv.zarrify import Rejected
 
 pa = pytest.importorskip("pyarrow")
 # rasterio runs in a process of its own (rasterio_process.py), so it is looked for here, and not
@@ -79,7 +79,7 @@ class Product:
     ir: Ir
     stored: Stored
     rows: dict[int, list[dict]]
-    out: Output | StoreIrOutput
+    out: Output
     keys: dict[int, str]
     files: dict[str | None, bytes]
 
@@ -114,8 +114,8 @@ class Product:
 def read_product(path: Path) -> Product:
     """The product at `path`, a `.SAFE` directory or a `.SAFE.zip` file, its descriptions'
     document checked against the schema."""
-    _, out = _zarrify(str(path), url=URL.format(path.name + "/" * path.is_dir()))
-    assert isinstance(out, (Output, StoreIrOutput))
+    _, out = zarrified(str(path), url=URL.format(path.name + "/" * path.is_dir()))
+    assert isinstance(out, Output)
     core = out.ir
     assert core is not None
     jsonschema.validate(json.loads(core.stored_arrays()), SCHEMA)

@@ -69,6 +69,7 @@ PYTHON = ROOT / "python"  # the refkv distribution
 PYPROJECT = PYTHON / "pyproject.toml"
 PYTHON_SRC = PYTHON / "src"
 PACKAGE = PYTHON_SRC / "refkv"
+PROFILE_CLASSES = PACKAGE / "pipeline" / "profile_classes.py"  # a class per profile: spec/tools/profiles.py's
 PYTHON_TESTS = PYTHON / "tests"
 JS = ROOT / "js"
 JS_TESTS = JS / "test"
@@ -100,6 +101,7 @@ TEMPLATES: dict[str, str] = {
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "core_tests": "rust/refkv-core/tests/{m}.rs",
     "binding": "rust/refkv-python/src/formats/{m}.rs",
+    "python": "python/src/refkv/formats/{m}",  # the Python package's modules of the format
     "js_tests": "js/test/{p}",
 }
 
@@ -140,6 +142,7 @@ class Format:
     source_model: Path
     core_tests: Path
     binding: Path
+    python: Path
     js_tests: Path
 
 

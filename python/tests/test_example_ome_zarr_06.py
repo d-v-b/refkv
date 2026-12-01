@@ -1,4 +1,4 @@
-"""The example layout `refkv.example.ome-zarr-06` (refkv.zarrify.layouts.examples.ome_zarr_06):
+"""The example layout `refkv.example.ome-zarr-06` (refkv.layouts.examples.ome_zarr_06):
 an OME-Zarr 0.6 image of TIFF, NDPI, QPTIFF and IMS files and of HDF5 datasets, checked with
 `check`, read back with zarr against refkv's own output and h5py, validated by ome-zarr-models' 0.6
 models, and written alike under another PYTHONHASHSEED; and each way its options or an input are
@@ -19,10 +19,10 @@ import zarr
 
 import refkv.zarr
 from refkv.build import Written, project, read, seal
+from refkv.layouts import SOURCE, Layout, LayoutRejected, encode_entries
+from refkv.layouts.examples.ome_zarr_06 import OmeZarr06
+from refkv.layouts.hierarchy import check
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.layouts import SOURCE, Layout, LayoutRejected, encode_entries
-from refkv.zarrify.layouts.examples.ome_zarr_06 import OmeZarr06
-from refkv.zarrify.layouts.hierarchy import check
 
 ALLOWED: frozenset[str] = frozenset()  # the check codes the module's docstring names: none
 
@@ -62,8 +62,8 @@ CASES: list[tuple[str, Json, bool]] = [
 SCRIPT = """
 import json, sys
 from refkv.build import read, seal
-from refkv.zarrify.layouts import encode_entries
-from refkv.zarrify.layouts.examples.ome_zarr_06 import OmeZarr06
+from refkv.layouts import encode_entries
+from refkv.layouts.examples.ome_zarr_06 import OmeZarr06
 
 plugin = OmeZarr06()
 out = []

@@ -1,4 +1,4 @@
-"""Neuroglancer precomputed volumes through the IR (refkv.zarrify → refkv.ir.store →
+"""Neuroglancer precomputed volumes through the IR (refkv.zarrify → refkv.host.runs →
 rust/refkv-core/src/formats/precomputed/mod.rs; spec/zarrify/precomputed.md
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md>), read back through
 zarr-python and the codec `refkv.precomputed`. One test over the accepted fixture stores, every
@@ -27,8 +27,8 @@ from zarr.core.metadata import ArrayV3Metadata
 
 import refkv
 from refkv._narrow import at, ndarray, sequence
+from refkv.formats.precomputed.codecs import PrecomputedChunkError, PrecomputedCodec, chunk_id, uncode
 from refkv.zarr import store as zarr_store
-from refkv.zarr.codecs.precomputed import PrecomputedChunkError, PrecomputedCodec, chunk_id, uncode
 from refkv.zarrify import zarrify_store
 
 if TYPE_CHECKING:

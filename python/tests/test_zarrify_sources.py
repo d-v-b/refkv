@@ -9,6 +9,7 @@ import pytest
 
 from refkv._narrow import string
 from refkv.host import WORKERS
+from refkv.pipeline.profile_classes import CLASSES
 from refkv.policy import Policy
 from refkv.profiles import REGISTRY
 from refkv.zarrify import (
@@ -26,7 +27,6 @@ from refkv.zarrify import (
     Zarr2Store,
     zarrify,
 )
-from refkv.zarrify.profile_classes import CLASSES
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy

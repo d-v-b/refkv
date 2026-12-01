@@ -41,7 +41,6 @@ from test_safetensors import TYPES
 from test_safetensors_stored import FILES, STORES, reached, read, written
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
-from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import Value
 
 # the chunk limit of spec/zarrify/safetensors.md §8.3
@@ -158,7 +157,7 @@ def derived(d: Described, k: int, seen: Counter) -> tuple[dict[str, JSON], dict[
 
 def entries(d: Described) -> dict[str, bytes]:
     """The output's entries of bytes."""
-    return d.out.entries if isinstance(d.out, StoreIrOutput) else d.out.bytes_entries
+    return d.out.bytes_entries
 
 
 def pieces(d: Described, key: str) -> list[Piece]:
@@ -176,8 +175,6 @@ def pieces(d: Described, key: str) -> list[Piece]:
             piece = (string(p[1]), integer(p[2]), integer(p[3]))
         elif len(p) == 2:
             piece = (None, p[0], p[1])
-        elif isinstance(out, StoreIrOutput):
-            piece = out.data[integer(p[0]) - 1][p[1]:p[1] + p[2]]
         elif p[0] == 0:
             piece = (None, p[1], p[2])
         else:
@@ -236,7 +233,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     root = json.loads(entries(d)["zarr.json"])
     # a shard's group, by its key: the root, for a file
     groups: dict[str | None, str | None] = {None: ""}
-    if isinstance(d.out, StoreIrOutput):
+    if d.out.store:
         files = [mapping(f) for f in sequence(at(root, "attributes", "refkv_zarrified", "safetensors", "files"))]
         groups = {string(f["key"]): f"{string(f['path'])}/" if "path" in f else None for f in files}
     presented: set[str] = set()

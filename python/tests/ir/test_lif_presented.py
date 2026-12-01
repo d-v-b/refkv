@@ -50,7 +50,6 @@ from test_lif_stored import (
 
 from refkv._narrow import JSON, at, mapping
 from refkv.ir.stored import Each
-from refkv.zarrify.common import Output
 
 # the most bytes of a band of rows, and of the references of a chunk (spec/zarrify/lif.md §3.4
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#34-rows-and-bands>)
@@ -257,7 +256,7 @@ def written_parts(inp: Input, parts: list) -> list:
     file input None; a part that is no such range is left as it is."""
     out = []
     for p in parts:
-        if isinstance(inp.d.out, Output):
+        if not inp.d.out.store:
             out.append((None, p[-2], p[-1]) if isinstance(p, tuple) and (len(p) == 2 or p[0] == 0) else p)
         else:
             out.append(tuple(p[1:]) if isinstance(p, tuple) and p[0] == "object" else p)
@@ -268,7 +267,7 @@ def check(inp: Input, project: bool, seen: Counter) -> list[str]:
     """What differs between the arrays the profile wrote of an input and what the input's
     descriptions give by the profile's rules."""
     d, out = inp.d, inp.d.out
-    entries = out.bytes_entries if isinstance(out, Output) else out.entries
+    entries = out.bytes_entries
     docs = {k: mapping(json.loads(v), k) for k, v in entries.items()
             if k.endswith("/0/zarr.json") and not k.startswith("refkv_source/")}
     refs = {k: written_parts(inp, parts) for k, parts in out.refs.items() if not k.startswith("refkv_source/")}
@@ -452,7 +451,7 @@ def test_an_image_with_no_grid_is_presented_from_its_declaration(tmp_path):
     assert {k: v for k, v in seen.items() if v} == {"files": 1, "images with no grid, of which nothing is derived": 1}
     inp = read_input(path)
     out = inp.d.out
-    assert isinstance(out, Output)
+    assert not out.store
     doc = json.loads(out.bytes_entries["0/0/zarr.json"])
     assert (doc["shape"], doc["dimension_names"]) == ([5, 3, 4], ["t", "y", "x"])
     chunks = {k: v for k, v in out.refs.items() if k.startswith("0/0/c/")}

@@ -8,10 +8,9 @@ import paths
 import pytest
 
 from refkv import _core, _sync
-from refkv.ir import drive, new_run, parse_async
-from refkv.ir import zarrify as via_ir
+from refkv.host.planner import FileTransport, drive, new_run, open_transport
+from refkv.host.runs import parse_async
 from refkv.ir.output import from_rust
-from refkv.ir.planner import FileTransport, open_transport
 
 
 def table(**edit):
@@ -141,8 +140,8 @@ def test_an_outputs_own_reads_count_for_its_etag_pin():
     assert _sync.run(parsed.output_async()).etag == '"a"'
     assert always.fetches > parse_fetches
 
-    _, out, _ = via_ir(path, transport=Tagged(parse_fetches))
-    assert out.etag is None
-    _, named, _ = via_ir(path, "https://example.invalid/a.tif", transport=Tagged(float("inf")))
-    assert named.etag is None  # the output names another URL than the one read
+    parsed = _sync.run(parse_async(path, transport=Tagged(parse_fetches)))
+    assert _sync.run(parsed.output_async()).etag is None
+    named = _sync.run(parse_async(path, "https://example.invalid/a.tif", transport=Tagged(float("inf"))))
+    assert _sync.run(named.output_async()).etag is None  # the output names another URL than the one read
 

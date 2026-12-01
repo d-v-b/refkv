@@ -1,4 +1,4 @@
-//! A file input through the Rust core (python/src/refkv/ir/__init__.py and planner.py): the format
+//! A file input through the Rust core (python/src/refkv/host/runs.py and planner.py): the format
 //! its first bytes give, a run of the format's parser driven by the read planner, its requests
 //! performed by the transport, and the output the core projects and mirrors.
 

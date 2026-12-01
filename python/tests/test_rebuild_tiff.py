@@ -21,8 +21,8 @@ import pytest
 
 from refkv import ReferenceStore
 from refkv.build import Parsed, Written, declaration, filled, ome_image, read, seal, source
+from refkv.layouts.hierarchy import group
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.layouts.hierarchy import group
 
 FIXTURES = sorted(p for d in ("tiff", "qptiff", "ndpi") for p in paths.of(d).fixtures.iterdir() if p.is_file())
 

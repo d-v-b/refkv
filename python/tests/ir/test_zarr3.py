@@ -21,12 +21,12 @@ import numpy as np
 import paths
 import pytest
 import zarr
+from outputs import zarrified as zarrify
 from zarr.storage import LocalStore
 
 import refkv.zarr
 from refkv._narrow import mapping, ndarray
 from refkv.policy import Policy
-from refkv.zarrify import _zarrify as zarrify
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
@@ -61,7 +61,7 @@ def test_the_arrays_read_as_zarr_python_reads_the_store(name, tmp_path):
     fmt, out = zarrify(url, policy=policy)
     assert fmt == "zarr3"
     got, want = refkv.zarr.store(out.to_store(policy=policy)), source(name, tmp_path)
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     with zipfile.ZipFile(tmp_path / "a.vzip") as z:
         paths = [n.removesuffix("zarr.json").rstrip("/") for n in z.namelist() if n.endswith("zarr.json")
                  and not n.startswith("refkv_source/") and json.loads(z.read(n))["node_type"] == "array"]

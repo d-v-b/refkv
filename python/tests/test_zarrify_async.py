@@ -10,9 +10,10 @@ import paths
 import pytest
 
 from refkv import _sync
-from refkv.ir import planner
+from refkv.host import planner
+from refkv.pipeline.parse import NOT_SUPPORTED
 from refkv.policy import Policy
-from refkv.zarrify import NOT_SUPPORTED, Rejected, zarrify, zarrify_async, zarrify_store, zarrify_store_async
+from refkv.zarrify import Rejected, zarrify, zarrify_async, zarrify_store, zarrify_store_async
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy

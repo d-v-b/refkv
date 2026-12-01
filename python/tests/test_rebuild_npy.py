@@ -1,8 +1,8 @@
 """The rebuild test of NumPy (the design of d-v-b/refkv#278, "Rebuilding refkv's own output"): a
 projection of a NumPy file written here, in Python, with the public tools of `refkv.build` and
-`refkv.zarrify.coding` alone, writes what `zarrify` writes for every NumPy fixture: the same
-source table, keys, documents, references, references to the source's bytes, declarations and
-placement, and it rejects the inputs `zarrify` rejects. So the tools carry every decision of the
+the coding routines (`refkv.routines`) alone, writes what `zarrify` writes for every NumPy
+fixture: the same source table, keys, documents, references, references to the source's bytes,
+declarations and placement, and it rejects the inputs `zarrify` rejects. So the tools carry every decision of the
 convention but its layout, which is what the projection below spells out: spec/zarrify/npy.md §4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#4-the-hierarchy>.
 
@@ -31,9 +31,10 @@ from refkv.build import (
     seal,
     source,
 )
+from refkv.formats.npy.routines import npy_array_type
+from refkv.layouts.hierarchy import group
+from refkv.routines.coding import gzip_codecs
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.coding import gzip_codecs, npy_array_type
-from refkv.zarrify.layouts.hierarchy import group
 
 FIXTURES = sorted(p for p in paths.of("npy").fixtures.iterdir()
                   if p.suffix in (".npy", ".npz"))

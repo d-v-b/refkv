@@ -23,16 +23,16 @@ import paths
 import pytest
 import zarr
 from ir_helpers import unreferenced
+from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
 from refkv.host import object_url
 from refkv.host.beside import VsiFiles, split_input
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output
 from refkv.policy import Policy
 from refkv.uri import path_reference
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
@@ -62,10 +62,10 @@ def as_tczyx(arr: np.ndarray, axes: JSON, samples: JSON) -> np.ndarray:
     return arr
 
 
-def zarrified(path: Path, url: str | None = None) -> tuple[StoreIrOutput, zarr.Group]:
+def zarrified(path: Path, url: str | None = None) -> tuple[Output, zarr.Group]:
     fmt, out = zarrify(str(path), url=url)
     assert fmt == "vsi"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
 
 
@@ -101,7 +101,7 @@ def test_slides_match_their_known_pixels_and_reference_every_file(path, tmp_path
     assert path.name in out.sizes
     assert out.sizes == {k: (path.parent / k).stat().st_size for k in out.sizes}
     assert unreferenced(out) == []
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
 def test_the_rgb_jpeg_slide_layout():
@@ -116,7 +116,8 @@ def test_the_rgb_jpeg_slide_layout():
     assert names == ["Overview", "20x_BF_01", "20x FocusMap", "macro image"]
     a = root.get_array("1/0")
     assert (a.shape, a.chunks, a.dtype, a.fill_value) == ((3, 200, 300), (3, 64, 64), np.uint8, 238)
-    assert [c["name"] for c in json.loads(out.entries["1/0/zarr.json"])["codecs"]] == ["transpose", "imagecodecs_jpeg"]
+    codecs = json.loads(out.bytes_entries["1/0/zarr.json"])["codecs"]
+    assert [c["name"] for c in codecs] == ["transpose", "imagecodecs_jpeg"]
     assert [root.get_array(f"1/{lv}").shape for lv in range(3)] == [(3, 200, 300), (3, 100, 150), (3, 50, 75)]
     assert "1/0/c/0/0/0" in out.refs
     assert "1/0/c/0/1/2" not in out.refs
@@ -156,7 +157,7 @@ def test_the_multidimensional_slide():
     out, root = zarrified(VSI / "vsi_raw_tzc.vsi")
     a = root.get_array("0/0")
     assert (a.shape, a.dtype, a.fill_value) == ((2, 2, 3, 30, 40), np.uint16, 4095)
-    assert json.loads(out.entries["0/0/zarr.json"])["dimension_names"] == ["t", "c", "z", "y", "x"]
+    assert json.loads(out.bytes_entries["0/0/zarr.json"])["dimension_names"] == ["t", "c", "z", "y", "x"]
     ms = mapping(at(root["0"].attrs, "ome", "multiscales", 0))
     assert [mapping(x)["name"] for x in sequence(ms["axes"])] == ["t", "c", "z", "y", "x"]
     assert at(ms, "datasets", 0, "coordinateTransformations", 0, "scale") == [1, 1, 0.2, 0.065, 0.065]
@@ -269,7 +270,7 @@ def test_a_slide_keeps_its_pyramid_when_an_ifd_image_is_left_out(name, tmp_path)
     assert np.array_equal(ndarray(root.get_array("0/0")[...]), want[0, 0, 0])
     assert out.sizes == {k: (VSI / k).stat().st_size for k in out.sizes}
     assert unreferenced(out) == []
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
 def test_a_slide_whose_one_image_is_left_out_has_no_image():
@@ -291,8 +292,8 @@ def test_png_and_bmp_tiles_are_chunks_of_their_codecs(name, codec, labels):
     `component_order` says the decoder gives red first; test_slides_match_their_known_pixels_and_reference_every_file
     reads every stack back through the codec."""
     out, root = zarrified(VSI / f"{name}.vsi")
-    assert [c["name"] for c in json.loads(out.entries["0/0/zarr.json"])["codecs"]] == ["transpose", codec]
-    assert [c["name"] for c in json.loads(out.entries["1/0/zarr.json"])["codecs"]] == [codec]
+    assert [c["name"] for c in json.loads(out.bytes_entries["0/0/zarr.json"])["codecs"]] == ["transpose", codec]
+    assert [c["name"] for c in json.loads(out.bytes_entries["1/0/zarr.json"])["codecs"]] == [codec]
     channels = sequence(at(root["0"].attrs, "ome", "omero", "channels"))
     assert [mapping(c)["label"] for c in channels] == labels
     assert at(root["0"].attrs, "refkv_zarrified", "vsi", "ets", "codec") == name.removeprefix("vsi_")
@@ -328,7 +329,7 @@ def test_a_local_input_without_a_url_names_its_files_by_path(tmp_path):
     d = path_reference(str(VSI))  # the path, percent-encoded on POSIX; a file: URI on Windows
     d = d if d.endswith("/") else d + "/"
     assert urls == [object_url(d, "_vsi_raw_bgr_/stack10000/frame_t.ets"), object_url(d, "vsi_raw_bgr.vsi")]
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
     policy = Policy(prefixes=(VSI.as_uri() + "/",))
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
     want = expected_array("vsi_raw_bgr", 10000)
@@ -352,11 +353,11 @@ def test_over_http_the_tile_files_are_probed_and_a_404_is_absent(server, tmp_pat
     policy = Policy(allow_private_hosts=True)
     fmt, out = zarrify(server + "vsi_raw_tzc.vsi", policy=policy)
     assert fmt == "vsi"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert set(out.sizes) == {"vsi_raw_tzc.vsi", "_vsi_raw_tzc_/stack1/frame_t_0.ets"}
     assert out.url == server
     assert out.summary["listingRequests"] == 1  # one file opened besides the .vsi
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
     assert at(g.attrs, "refkv_zarrified", "source") == {"url": server + "vsi_raw_tzc.vsi"}
     want = expected_array("vsi_raw_tzc", 1)

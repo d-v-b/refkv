@@ -45,7 +45,7 @@ class NoCodec(ValueError):  # noqa: N818 (the core's name)
     """No codec undoes the coding parameters a routine was given (`coding`)."""
 
 def coding(name: str, params: str) -> str:
-    """A coding routine of `refkv.zarrify.coding` (spec/layout.md
+    """A coding routine of `refkv.routines` (`refkv.routines.coding`, and each format's own) (spec/layout.md
     <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), or a host rule
     (rust/refkv-core/src/host): the routine `name` of the parameters `params` (JSON), its result as
     JSON. Raises NoCodec for parameters the format's section rejects, Rejected for an input a host

@@ -15,8 +15,8 @@ from obstore.store import LocalStore
 
 import refkv.zarr
 from refkv.errors import ResolutionError
+from refkv.layouts import Layout
 from refkv.zarrify import Rejected, Zarr3Store, zarrify
-from refkv.zarrify.layouts import Layout
 
 VALUES = np.arange(24, dtype="<i4").reshape(4, 6)
 

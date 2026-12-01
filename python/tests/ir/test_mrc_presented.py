@@ -46,8 +46,8 @@ from test_mrc_stored import header
 
 from refkv import _core
 from refkv._narrow import JSON, at, mapping
+from refkv.ir.output import Output
 from refkv.ir.stored import ElementPlace, StoredArray, Value
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("mrc").fixtures.iterdir() if "reject" not in p.name)
 HEADER = 1024
@@ -294,7 +294,7 @@ def compared(path: Path, threshold: int = PAYLOAD) -> tuple[tuple[str, ...], Cou
     description, and what the comparison saw; `threshold` is the run's payload limit."""
     d = described(path, _core.Chunking(copy_threshold=threshold))
     out = d.out
-    assert isinstance(out, Output), "an MRC file is one file"
+    assert not out.store, "an MRC file is one file"
     said: list[str] = []
     seen: Counter = Counter()
     if d.stored.undescribed:

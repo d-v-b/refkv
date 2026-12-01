@@ -1,4 +1,4 @@
-"""The example layout `refkv.example.hdf5-rechunk` (refkv.zarrify.layouts.examples.hdf5_rechunk):
+"""The example layout `refkv.example.hdf5-rechunk` (refkv.layouts.examples.hdf5_rechunk):
 contiguous HDF5 datasets re-tiled into the chunk shapes the options give, read back equal to
 h5py's values, and each way it refuses options or an input."""
 
@@ -16,10 +16,10 @@ import zarr
 
 import refkv.zarr
 from refkv.build import project, read, seal
+from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, encode_entries
+from refkv.layouts.examples.hdf5_rechunk import Hdf5Rechunk
+from refkv.layouts.hierarchy import check
 from refkv.zarrify import zarrify
-from refkv.zarrify.layouts import Layout, LayoutRejected, LayoutUsageError, encode_entries
-from refkv.zarrify.layouts.examples.hdf5_rechunk import Hdf5Rechunk
-from refkv.zarrify.layouts.hierarchy import check
 
 HDF5 = paths.of("hdf5").fixtures
 SOURCE = "refkv_source/"
@@ -162,8 +162,8 @@ def test_hdf5_rechunk_re_tiles_contiguous_datasets(generated, source, given, che
 DIGEST = """
 import hashlib, sys
 from refkv.build import read, seal
-from refkv.zarrify.layouts import encode_entries
-from refkv.zarrify.layouts.examples.hdf5_rechunk import Hdf5Rechunk
+from refkv.layouts import encode_entries
+from refkv.layouts.examples.hdf5_rechunk import Hdf5Rechunk
 p = Hdf5Rechunk()
 with read(sys.argv[1]) as parsed:
     out = seal(p.write([parsed], p.options({"default": [10, 10], "chunks": {"big": [128, 128]}})), [parsed])

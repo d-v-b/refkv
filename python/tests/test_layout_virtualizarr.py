@@ -1,4 +1,5 @@
-"""The layout `refkv.virtualizarr` (python/src/refkv/zarrify/layouts/virtualizarr/) against
+"""The layout `refkv.virtualizarr` (python/src/refkv/layouts/virtualizarr/, and each profile's
+writer, python/src/refkv/formats/<m>/virtualizarr.py) against
 VirtualiZarr's own parsers: over HDF5, netCDF-4, netCDF3, FITS, ENVI and zipped Zarr v3 files, every document is
 the one VirtualiZarr's `ManifestStore` serves but for the differences its profile's module's docstring keeps,
 every chunk reference is one of refkv's own output, and every array reads as VirtualiZarr's does;
@@ -42,10 +43,10 @@ from zarr.core.sync import sync
 import refkv._core
 import refkv.zarr
 from refkv.build import Parsed, Projected, Ref, Value, Written, project, read, seal
+from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
+from refkv.layouts.hierarchy import check
+from refkv.layouts.virtualizarr import VirtualiZarr, writers
 from refkv.zarrify import zarrify
-from refkv.zarrify.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
-from refkv.zarrify.layouts.hierarchy import check
-from refkv.zarrify.layouts.virtualizarr import VirtualiZarr
 
 # the FITS oracle's helpers are VirtualiZarr's private ones, of 2.8.0 on: refkv's floor, 2.7.3, which
 # CI's minimum-versions job installs, has neither
@@ -594,13 +595,15 @@ FITS_KINDS = ["fits/fits_mef_sci_err_dq.fits", "fits/fits_asciitable.fits", "fit
 # ---- the peer test (d-v-b/refkv#378, Acceptance): the layout is a peer of refkv's own projection
 
 OWN_OUTPUT = frozenset({"project", "project_async", "Projected", "plan"})  # refkv's own output, and its plan
-OWN_MODULES = frozenset({"refkv.build.project", "refkv._core"})
+OWN_MODULES = frozenset({"refkv.pipeline.project", "refkv._core"})
 
 
 def _layout_sources() -> list[Path]:
-    """The layout's source files: its module, or every module of its package."""
+    """The layout's source files: its module, or every module of its package, and each profile's
+    writer's module."""
     root = Path(sys.modules[VirtualiZarr.__module__].__file__ or "")
-    return sorted(root.parent.rglob("*.py")) if root.name == "__init__.py" else [root]
+    own = sorted(root.parent.rglob("*.py")) if root.name == "__init__.py" else [root]
+    return own + sorted(Path(sys.modules[w.__module__].__file__ or "") for w in writers().values())
 
 
 def _own_module(name: str) -> bool:
@@ -672,8 +675,8 @@ def test_a_fits_file_of_many_hdus_asks_for_its_description_once(monkeypatch):
 OUTPUT = """
 import sys
 from refkv.build import read, seal
-from refkv.zarrify.layouts import encode_entries
-from refkv.zarrify.layouts.virtualizarr import VirtualiZarr
+from refkv.layouts import encode_entries
+from refkv.layouts.virtualizarr import VirtualiZarr
 with read(sys.argv[1]) as parsed:
     store = seal(VirtualiZarr().write([parsed], {"nonfinite": "token"}), [parsed])
 sys.stdout.buffer.write(encode_entries(store.mapping) + "|".join(sorted(store.read_at_open)).encode())

@@ -61,7 +61,7 @@ def test_getsize_says_a_value_s_size_without_reading_a_source(tmp_path):
 
 
 def test_getsize_of_a_rewritten_document_is_its_rewritten_size(tmp_path):
-    """A `zarr.json` is rewritten when read (`_hdf5_floats`), so its size is not its entry's."""
+    """A `zarr.json` is rewritten when read (by the formats' `zarr_document` hooks), so its size is not its entry's."""
     (tmp_path / "src.bin").write_bytes(b"")
     doc = b'{"zarr_format": 3, "node_type": "group", "attributes": {"a": 1}}'
     zs = refkv.zarr.store(refkv.ReferenceStore({"zarr.json": doc}, []))

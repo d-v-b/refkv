@@ -17,11 +17,10 @@ import pytest
 import zarr
 from astropy.io import fits
 from ir_helpers import literal_padding, zarrified
+from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import ndarray
-from refkv.ir.store import StoreIrOutput
-from refkv.zarrify import _zarrify as zarrify
 
 
 def ramp(shape: tuple[int, ...]) -> np.ndarray:
@@ -90,10 +89,10 @@ def test_padding_is_a_range_of_one_zero_data_source(case, tmp_path):
     for key, want in arrays.items():
         assert np.array_equal(ndarray(root.get_array(key)[...]), want), key
     shared, literal = tmp_path / "shared.vzip", tmp_path / "literal.vzip"
-    out.write(str(shared))
+    out.to_store().save_vzip(str(shared))
     refs, data = literal_padding(out)
     assert data == []
-    dataclasses.replace(out, refs=refs, data={}).write(str(literal))
+    dataclasses.replace(out, refs=refs, data={}).to_store().save_vzip(str(literal))
     assert shared.stat().st_size + sum(paddings) - max(paddings) <= literal.stat().st_size
 
 
@@ -109,8 +108,8 @@ def test_nrrd_padding_is_a_range_of_one_zero_data_source(tmp_path):
     path.write_bytes(header.encode() + data.tobytes())
     fmt, out = zarrify(str(path))  # the archive names the file by its path, which it reads
     assert fmt == "nrrd"
-    assert isinstance(out, StoreIrOutput)
-    assert out.data == [bytes(4096)]
+    assert out.store
+    assert out.data == {bytes(4096): 1}
     padded = []
     for key, v in out.refs.items():
         if key.startswith("refkv_source/"):
@@ -126,7 +125,8 @@ def test_nrrd_padding_is_a_range_of_one_zero_data_source(tmp_path):
     root = zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
     assert np.array_equal(ndarray(root.get_array("0")[...]), data)
     shared, literal = tmp_path / "shared.vzip", tmp_path / "literal.vzip"
-    out.write(str(shared))
-    refs = {k: [bytes(p[2]) if p[:1] == (1,) else p for p in v] for k, v in out.refs.items()}
-    dataclasses.replace(out, refs=refs, data=[]).write(str(literal))
+    out.to_store().save_vzip(str(shared))
+    refs = {k: [bytes(p[2]) if isinstance(p, tuple) and len(p) == 3 and p[0] == 1 else p for p in v]
+            for k, v in out.refs.items()}
+    dataclasses.replace(out, refs=refs, data={}).to_store().save_vzip(str(literal))
     assert shared.stat().st_size + 7 * 4096 <= literal.stat().st_size

@@ -1,6 +1,5 @@
 """`refkv.zarrify.zarrify` returns a `refkv.ReferenceStore`, which reads in memory
-as its saved archive reads, and whose `save_vzip` writes the archive the profile output's
-own writer writes, byte for byte."""
+as its saved archive reads: the archive read back holds its source table and its values."""
 
 import shutil
 import subprocess
@@ -8,14 +7,15 @@ import sys
 
 import paths
 import pytest
+from outputs import zarrified
 
 import refkv
 from refkv.errors import ResolutionError
+from refkv.ir.output import reading_own_files, reference_store
 from refkv.pb import Range, Source
 from refkv.policy import Policy
 from refkv.uri import is_uri_reference
-from refkv.zarrify import _zarrify, zarrify
-from refkv.zarrify.common import Output, reading_own_files, reference_store
+from refkv.zarrify import zarrify
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
@@ -67,21 +67,22 @@ def test_zarrify_returns_the_store_it_saves(proxy, tmp_path, name, is_store, che
     location, policy = (proxy.local_store(name), LOOPBACK) if is_store else (str(paths.fixture(name)), None)
     store = zarrify(location, checksums=checksums, policy=policy)
     assert isinstance(store, refkv.ReferenceStore)
-    _, out = _zarrify(location, checksums=checksums, policy=policy)
+    _, out = zarrified(location, checksums=checksums, policy=policy)
     assert store.info == {"format": fmt, **out.summary}
 
     store.save_vzip(tmp_path / "new.vzip", policy=policy)
-    out.write(str(tmp_path / "old.vzip"))
-    assert (tmp_path / "new.vzip").read_bytes() == (tmp_path / "old.vzip").read_bytes()
-
     reading = policy or Policy(prefixes=(paths.fixture(name).parent.as_uri() + "/",))
     saved = refkv.open(str(tmp_path / "new.vzip"), policy=reading)
+    # the archive read back holds the store's source table and each key's value as the store
+    # encodes it, and reads as it reads
     keys = store.list()
     assert keys == saved.list()
     assert any(store.classify(k) == "reference" for k in keys)
     for k in keys:
         assert store.classify(k) == saved.classify(k), k
+        assert store.raw(k) == saved.raw(k), k
         assert store.get(k) == saved.get(k), k
+    assert saved.sources == tuple(store.sources)  # read as the archive opens, at its first use
 
 
 def test_a_local_input_is_named_by_its_percent_encoded_path(tmp_path, monkeypatch):
@@ -180,7 +181,7 @@ def test_reference_store_rejects_a_duplicate_key(entries):
         reference_store([ref] + ([] if entries else [ref]), entries, [Source(url="https://data.test/a")])
 
 
-@pytest.mark.parametrize("module", ["refkv.zarrify", "refkv.ir"])
+@pytest.mark.parametrize("module", ["refkv.zarrify"])
 def test_cli_refuses_to_save_sources_its_policy_refuses(tmp_path, module):
     out = tmp_path / "out.vzip"
     p = subprocess.run([sys.executable, "-m", module, str(paths.fixture("nifti/nifti_block_x_split.nii")),
@@ -190,7 +191,7 @@ def test_cli_refuses_to_save_sources_its_policy_refuses(tmp_path, module):
     assert not out.exists(), p.stderr
 
 
-@pytest.mark.parametrize("module", ["refkv.zarrify", "refkv.ir"])
+@pytest.mark.parametrize("module", ["refkv.zarrify"])
 def test_cli_refuses_to_read_an_input_its_policy_refuses(tmp_path, module):
     out = tmp_path / "out.vzip"
     p = subprocess.run([sys.executable, "-m", module, "http://127.0.0.1:9/x.nii", str(out)],
@@ -198,16 +199,3 @@ def test_cli_refuses_to_read_an_input_its_policy_refuses(tmp_path, module):
     assert p.returncode == 1, p.stderr
     assert p.stderr.startswith("error: "), p.stderr
     assert not out.exists(), p.stderr
-
-
-def test_a_failed_write_keeps_the_previous_file(tmp_path):
-    def unreadable(_url, _offset, _length):
-        raise OSError("unreadable")
-
-    path = tmp_path / "o.vzip"
-    path.write_bytes(b"previous")
-    out = Output("http://h/a.bin", refs={"a": [(0, 4)]}, checksum=unreadable)
-    with pytest.raises(OSError, match="unreadable"):
-        out.write(str(path))
-    assert path.read_bytes() == b"previous"
-    assert [p.name for p in tmp_path.iterdir()] == ["o.vzip"]

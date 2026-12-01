@@ -20,8 +20,7 @@ import sys
 from pathlib import Path
 
 from refkv._narrow import string
-from refkv.profiles import REGISTRY
-from refkv.zarrify.common import CONVENTION_KEY, PROFILES, convention
+from refkv.profiles import CONVENTION_KEY, PROFILES, REGISTRY, convention
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import paths

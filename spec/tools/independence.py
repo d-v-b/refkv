@@ -71,7 +71,7 @@ SHARED: dict[str, str] = {
     paths.rel(paths.CORE / "src" / "run" / "mod.rs"): "the run traits every parser implements",
     paths.rel(paths.CORE / "src" / "array.rs"): "the IR's array model",
     paths.rel(paths.CORE / "src" / "ir" / "mod.rs"): "the IR's element model",
-    paths.rel(paths.PACKAGE / "zarrify" / "profile_classes.py"):
+    paths.rel(paths.PROFILE_CLASSES):
         "written whole from the registry by `just profiles` (#378 item 10)",
 }
 

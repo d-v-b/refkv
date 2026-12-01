@@ -1,6 +1,6 @@
 //! The host's side of the read planner (design/ARCHITECTURE.md §3.5
 //! <https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#35-resources-and-io>): the I/O
-//! of a file input, as python/src/refkv/ir/planner.py performs it. The policy (what to request:
+//! of a file input, as python/src/refkv/host/planner.py performs it. The policy (what to request:
 //! coalescing by cost, the amplification cap, multi-range packing, the budget) is the Rust core's
 //! (`refkv_core::run::plan`); a transport only performs the requests a run asks for, and reports each
 //! one's bytes and time.

@@ -13,11 +13,11 @@ import paths
 import pydicom
 import pytest
 from ir_helpers import REVISED, as_the_reference, zarrified
+from outputs import built_in
 from pydicom.data import get_testdata_file
 from pydicom.encaps import generate_frames
 
 from refkv._narrow import at, integer, ndarray, sequence
-from refkv.ir import zarrify as via_ir
 
 
 def pydicom_file(name: str) -> Path:
@@ -68,7 +68,7 @@ def test_an_is_value_past_its_limits_is_its_text():
     """An IS value of more than 12 characters or outside -2^31 to 2^31 - 1 is no valid IS (PS3.5
     Table 6.2-1): its text, as a value that is no number is (spec/zarrify/dicom.md §5.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>)."""
-    _, out, _ = via_ir(str(paths.of("dicom").fixtures / "dicom_long_numbers.dcm"), "https://data.test/dicom_long_numbers.dcm")
+    _, out = built_in(str(paths.of("dicom").fixtures / "dicom_long_numbers.dcm"), "https://data.test/dicom_long_numbers.dcm")
     root = json.loads(out.bytes_entries["zarr.json"])
     assert at(root, "attributes", "refkv_zarrified", "dicom", "dataset", "00200012", "Value") == ["-" + "9" * 4999]
 
@@ -267,13 +267,13 @@ def test_identical_items_and_frames_fold_into_runs(probes, tmp_path):
 
 def test_a_value_past_the_scan_is_not_read(probes):
     # a 2 MiB private value before Pixel Data: skipped, not read
-    _, out, _ = via_ir(str(probes / "dicom_big_private.dcm"), "https://data.test/a.dcm")
+    _, out = built_in(str(probes / "dicom_big_private.dcm"), "https://data.test/a.dcm")
     assert integer(at(out.summary, "planner", "bytes")) < 300_000
 
 
 def test_a_basic_offset_table_predicts_the_fragments_in_one_batch(probes):
     # 20 fragments of 70,000 bytes: one batch with the table, a batch a fragment without
-    _, bot, _ = via_ir(str(probes / "dicom_chain_bot.dcm"), "https://data.test/a.dcm")
-    _, chain, _ = via_ir(str(probes / "dicom_chain_nobot.dcm"), "https://data.test/a.dcm")
+    _, bot = built_in(str(probes / "dicom_chain_bot.dcm"), "https://data.test/a.dcm")
+    _, chain = built_in(str(probes / "dicom_chain_nobot.dcm"), "https://data.test/a.dcm")
     assert integer(at(bot.summary, "planner", "batches")) < 8
     assert integer(at(chain.summary, "planner", "batches")) >= 20

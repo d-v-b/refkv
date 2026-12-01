@@ -43,7 +43,6 @@ from test_nifti_stored import header, voxels
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping
 from refkv.ir.stored import Value
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("nifti").fixtures.iterdir()
                if "reject" not in p.name and p.name.lower().endswith((".nii", ".nii.gz", ".hdr")))
@@ -108,7 +107,7 @@ def check(d: Described, copying: bool, seen: Counter) -> list[str]:
     """The array the profile wrote against the one description; `copying`, whether the run's
     payload is `SMALL_PAYLOAD`."""
     out = d.out
-    entries = out.bytes_entries if isinstance(out, Output) else out.entries
+    entries = out.bytes_entries
     arrays = [k for k, v in entries.items() if k.endswith("zarr.json") and not k.startswith("refkv_source/")
               and mapping(json.loads(v), k)["node_type"] == "array"]
     if arrays != ["0/zarr.json"] or len(d.stored.arrays) != 1 or len(d.rows.get(0, [])) != 1:
@@ -213,7 +212,7 @@ def check(d: Described, copying: bool, seen: Counter) -> list[str]:
             said.append(f"chunk {chunk_key} is {got if isinstance(got, list) else 'bytes'}, not {want[:4]}")
         seen["chunks"] += 1
     # the zero data source holds as many zeros as the most padding of a reference
-    data = sorted(out.data) if isinstance(out, Output) else list(out.data)
+    data = sorted(out.data)
     if data != ([bytes(most)] if most else []):
         said.append(f"data sources of {[len(b) for b in data]} bytes, and a padding of at most {most}")
     seen["arrays of color samples"] += color

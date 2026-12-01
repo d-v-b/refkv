@@ -8,8 +8,9 @@ from typing import override
 
 import pytest
 
+from refkv.pipeline.parse import NOT_SUPPORTED
 from refkv.policy import Policy
-from refkv.zarrify import NOT_SUPPORTED, Rejected, zarrify
+from refkv.zarrify import Rejected, zarrify
 
 BODY = b"not an image file " * 100
 

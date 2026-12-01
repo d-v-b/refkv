@@ -18,14 +18,13 @@ import paths
 import pytest
 import zarr
 from ir_helpers import unreferenced
+from outputs import zarrified as zarrify  # the profile output, not the store
 from zarr.storage import LocalStore
 
 import refkv.zarr
 from refkv._narrow import at, mapping, ndarray, sequence, string
 from refkv.host import object_url
-from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
@@ -161,7 +160,7 @@ def listing(out, tmp_path: Path) -> dict[str, tuple[int, str | None]]:
     references the object whole, or None for an empty one, which `refkv_source` lists as empty).
     Every object is one or the other, and the archive writes."""
     assert unreferenced(out) == []
-    out.write(str(tmp_path / "listing.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "listing.vzip"))
     whole = {(p[1], p[3]): k for k, parts in out.refs.items() for p in parts
              if isinstance(p, tuple) and len(p) == 4 and p[0] == "object" and p[2] == 0}
     return {k: (n, whole[k, n] if n else None) for k, n in out.sizes.items()}
@@ -170,7 +169,7 @@ def listing(out, tmp_path: Path) -> dict[str, tuple[int, str | None]]:
 def test_zarrifies_the_synthetic_stores(tmp_path):
     for name, (arrays, summary) in CASES.items():
         fmt, out = zarrify(str(FIXTURES / name), url=URL.format(name))
-        assert isinstance(out, StoreIrOutput)
+        assert out.store
         assert fmt == "zarr2", name
         assert {**out.summary, **summary} == out.summary, name
         for path, (dtype, codecs, sep, fill) in arrays.items():
@@ -184,12 +183,12 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     # Chunk keys follow each array's separator and grid (two chunks, with a partial edge chunk,
     # along the first axis in C order and along the second in F order).
     _, out = zarrify(str(FIXTURES / "zarr2_compressors"), url=URL.format("c"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert [k for k, _ in out.chunks if k.startswith(("raw_c/", "zstd_f_nested/"))] == [
         "raw_c/0.0", "raw_c/1.0", "zstd_f_nested/0/0/0", "zstd_f_nested/0/1/0"]
     # A missing chunk and an empty one have no entry.
     _, out = zarrify(str(FIXTURES / "zarr2_fill_values"), url=URL.format("f"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert [k for k, _ in out.chunks if k.startswith(("nan/", "inf/"))] == ["inf/1.0", "nan/1.0"]
     # The empty one is listed as empty (design/source-models/zarr2.md
     # <https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr2.md#elements>).
@@ -199,7 +198,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>), a node
     # document's name escaped with ~.
     _, out = zarrify(str(FIXTURES / "zarr2_hierarchy"), url=URL.format("h"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert [k for k, _ in out.chunks] == [
         "a/b/zero_d/0", "a/c/0/0", "a/c/1/0", "g/h/0", "refkv_source/objects/.zattrs", "refkv_source/objects/.zgroup~",
         "refkv_source/objects/.zmetadata", "refkv_source/objects/a/b/zero_d/.zarray~",
@@ -221,7 +220,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), so the store is
     # not read by the OME-Zarr profile.
     _, out = zarrify(str(FIXTURES / "zarr2_ome_attrs"), url=URL.format("o"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     for path in ("", "0", "0/labels", "0/labels/cells", "v03", "has_ome", "mixed", "dup_axes"):
         zattrs = json.loads((FIXTURES / "zarr2_ome_attrs" / path / ".zattrs").read_text())
         expected = declare({}, "zarr2", URL.format("o") if path == "" else None, {"attributes": zattrs})
@@ -229,7 +228,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     assert not any("dimension_names" in mapping(d, k) for k, d in out.docs.items() if not k.startswith("refkv_source/"))
     # Other conventions, a refkv declaration and a malformed zarr_conventions are all copied as they are.
     _, out = zarrify(str(FIXTURES / "zarr2_conventions"), url=URL.format("c"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     for path in ("", "x", "v", "bad"):
         zattrs = json.loads((FIXTURES / "zarr2_conventions" / path / ".zattrs").read_text())
         assert at(out.docs, key(path), "attributes") == declare({}, "zarr2", URL.format("c") if path == "" else None,
@@ -240,7 +239,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     # kept exact, and the members of .zarray and .zgroup the Zarr v3 metadata does not reproduce.
     url = URL.format("zarr2_source_metadata")
     _, out = zarrify(str(FIXTURES / "zarr2_source_metadata"), url=url)
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert at(out.docs, "zarr.json", "attributes") == declare({}, "zarr2", url, {
         "attributes": {"id": 18446744073709551615, "neg": -9007199254740993, "safe": 9007199254740991},
         "metadata": {"creator": {"name": "a writer"}}})
@@ -256,7 +255,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
         {}, "zarr2", None, {"metadata": {"fill_value": 18446744073709551616}})
     # The archive holds the integers' every digit, and the hex fill.
     archive = tmp_path / "s.vzip"
-    out.write(str(archive))
+    out.to_store().save_vzip(str(archive))
     with zipfile.ZipFile(archive) as z:
         assert b'"id":18446744073709551615,"neg":-9007199254740993' in z.read("zarr.json")
         assert b'"fill_value":"0x80000000"' in z.read("neg_zero_f4/zarr.json")
@@ -265,7 +264,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     # empty objects are listed as empty on refkv_source's source metadata.
     url = URL.format("zarr2_objects")
     _, out = zarrify(str(FIXTURES / "zarr2_objects"), url=url)
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     others = [".zgroup~", ".zmetadata", "OME/METADATA.ome.xml", "README.md", "a/.zarray~", "a/inner/.zgroup~",
               "a/notes.txt", "sub/.zattrs", "sub/b/.zarray~"]
     assert out.chunks == sorted([("a/0", 4), ("a/1", 4), ("sub/b/0", 2)] + [
@@ -278,7 +277,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     assert at(out.docs, "sub/zarr.json", "attributes") == {}
     # Escaping is one to one: one ~ more on each last segment that is a node document's name and ~s.
     _, out = zarrify(str(FIXTURES / "zarr2_node_names"), url=URL.format("n"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert {k: out.origins[k] for k, _ in out.chunks if k.startswith("refkv_source/")} == {
         "refkv_source/objects/.zgroup~": ".zgroup", "refkv_source/objects/a/.zarray~": "a/.zarray",
         "refkv_source/objects/zarr.json~": "zarr.json", "refkv_source/objects/zarr.json~~": "zarr.json~",
@@ -289,14 +288,14 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     assert (sizes["e"], sizes["g/e2"]) == ((0, None), (0, None))
     # A float fill written as an integer beyond 2^53 - 1 keeps its digits in M; F is its binary64 value.
     _, out = zarrify(str(FIXTURES / "zarr2_fill_float_int"), url=URL.format("i"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     m = {p: mapping(mapping(at(out.docs, key(p), "attributes")).get("refkv_zarrified", {})).get("zarr2")
          for p in ("h", "k", "s")}
     assert m == {"h": {"metadata": {"fill_value": 9007199254740993}},
                  "k": {"metadata": {"fill_value": -18446744073709551616}}, "s": None}
     assert [at(out.docs, key(p), "fill_value") for p in ("h", "k", "s")] == [2.0**53, -(2.0**64), 2**53 - 1]
     archive = tmp_path / "i.vzip"
-    out.write(str(archive))
+    out.to_store().save_vzip(str(archive))
     with zipfile.ZipFile(archive) as z:
         assert b'"fill_value":9007199254740993' in z.read("h/zarr.json")
 
@@ -307,7 +306,7 @@ def test_a_trailing_axis_adds_to_the_shape_and_the_chunk_keys():
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>): each chunk's entry
     has one more index than its object's key, but for a scalar's."""
     _, out = zarrify(str(FIXTURES / "zarr2_types"), url=URL.format("t"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     for path, shape, chunk_shape, entry, origin in (
             ("crs", [1], [1], "crs/0", "crs/0"),
             ("gage_id", [3, 15], [3, 15], "gage_id/0.0", "gage_id/0"),
@@ -333,7 +332,7 @@ def test_the_arrays_read_as_zarr_python_reads_the_zarr_v2_store(name, tmp_path):
     base = Proxy(FIXTURES, tmp_path).base
     policy = Policy(allow_private_hosts=True)
     _, out = zarrify(f"{base}f/{name}/", policy=policy)
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     root = zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
     copy = tmp_path / name
     (copy).mkdir()
@@ -371,7 +370,7 @@ def test_an_array_that_cannot_be_presented_is_left_out_and_recorded(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>)."""
     name = "zarr2_left_out"
     _, out = zarrify(str(FIXTURES / name), url=URL.format(name))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     left_out = sequence(at(out.docs, "zarr.json", "attributes", "refkv_zarrified", "zarr2", "not_presented"))
     reasons = {string(at(r, "path")): string(at(r, "reason")) for r in left_out}
     assert list(reasons) == sorted(reasons)
@@ -415,18 +414,18 @@ def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>)."""
     name = "zarr2/zarr2_root_array_objects"
     _, out = zarrify(str(paths.fixture(name)), url=f"https://data.test/{name}/")
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert at(out.docs, "zarr.json", "node_type") == "array"
     assert "refkv_source/objects/README.md" in {k for k, _ in out.chunks}
     # Empty objects, an empty chunk object among them, are listed as empty.
     name = "zarr2/zarr2_root_array_empty"
     _, out = zarrify(str(paths.fixture(name)), url=f"https://data.test/{name}/")
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     sizes = listing(out, tmp_path)
     assert (sizes["empty"], sizes["\u00e9mpty"]) == ((0, None), (0, None))
     assert "refkv_source/empty.json" not in out.docs
     name = "zarr2/zarr2_root_array_empty_chunk"
     _, out = zarrify(str(paths.fixture(name)), url=f"https://data.test/{name}/")
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert [k for k, _ in out.chunks] == ["0", "refkv_source/objects/.zarray~"]
     assert listing(out, tmp_path)["1"] == (0, None)

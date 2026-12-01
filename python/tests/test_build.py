@@ -11,6 +11,7 @@ import json
 import struct
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 import h5py
@@ -18,9 +19,11 @@ import numpy as np
 import paths
 import pytest
 import tifffile
+from helpers import accepted_fixtures
+from outputs import zarrified
 
 import refkv
-from refkv import _sync
+from refkv import ReferenceStore, _sync
 from refkv.build import (
     MAX_PAYLOAD,
     Array,
@@ -45,15 +48,15 @@ from refkv.build import (
     value,
 )
 from refkv.entries import _Counting
-from refkv.errors import RequestError, ResolutionError
+from refkv.errors import Rejected, RequestError, ResolutionError
+from refkv.ir.output import PAGE_SIZE
 from refkv.pb import Range
 from refkv.pb import parts as reference_parts
 from refkv.policy import Policy, crc32c, range_crc32c
 from refkv.zarrify import zarrify
-from refkv.zarrify.common import PAGE_SIZE
 
-# the module, which the package's `seal` function shadows as an attribute
-seal_module = importlib.import_module("refkv.build.seal")
+# the module of the function `refkv.build.seal`
+seal_module = importlib.import_module("refkv.pipeline.seal")
 
 # a fixture or two of each file profile (and files read as stores), and whether the call asks for checksums
 CASES = [
@@ -86,28 +89,114 @@ CASES = [
 ]
 
 
+def _resealed_differs(path: str, url: str | None, checksums: bool) -> list[str]:
+    """What differs between `seal` of `project`'s output of the input at `path` and the store
+    `zarrify` writes of it (none: the same), or the two outcomes, when either refuses it."""
+    try:
+        with read(path, url, checksums=checksums) as p:
+            pr = project(p)
+            store = seal(pr.written, [p])
+            assert pr.checksums is checksums
+    except Rejected as e:
+        resealed: ReferenceStore | str = f"Rejected: {e}"
+    else:
+        resealed = store
+    try:
+        built: ReferenceStore | str = zarrify(path, url, checksums=checksums)
+    except Rejected as e:
+        built = f"Rejected: {e}"
+    if isinstance(resealed, str) or isinstance(built, str):
+        return [] if resealed == built else [str(resealed), str(built)]
+    return [what for what, a, b in [
+        ("sources", resealed.sources, built.sources),
+        ("mapping", resealed.mapping, built.mapping),
+        ("read_at_open", sorted(resealed.read_at_open), sorted(built.read_at_open)),
+        ("compressed", sorted(resealed.compressed), sorted(built.compressed)),
+    ] if a != b]
+
+
 @pytest.mark.parametrize(("name", "checksums"), CASES, ids=[n for n, _ in CASES])
 def test_seal_of_the_built_in_output_reads_what_zarrify_writes(name, checksums):
     """`seal` of `project`'s output is the store `zarrify` writes: the same source table, numbered
     by the core's one rule for both, and the same entries, the values the built-in projection made
-    as values of the input's sources."""
+    as values of the input's sources, read at open and compressed alike."""
     path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
     url = f"https://example.invalid/{name}" if name.endswith("/") else None  # a local store needs one
-    with read(path, url, checksums=checksums) as p:
-        pr = project(p)
-        store = seal(pr.written, [p])
-        built = zarrify(path, url, checksums=checksums)
-        assert pr.checksums is checksums
-        assert store.sources == built.sources
-        assert store.mapping == built.mapping
-        assert sorted(store.read_at_open) == sorted(built.read_at_open)
+    assert _resealed_differs(path, url, checksums) == []
+
+
+def test_seal_of_the_built_in_output_reads_what_zarrify_writes_for_every_fixture():
+    """As above, for every fixture its profile accepts (`helpers.accepted_fixtures`; a store by its
+    own `file:` URL), without checksums: the whole corpus, so that the built-in output and the
+    re-sealed one cannot drift apart for an input no case above names. A fixture whose projection
+    refuses it (a TIFF predictor the convention does not read) is refused alike by both."""
+    differ = {paths.fixture_key(path): d for path, _ in accepted_fixtures()
+              if (d := _resealed_differs(str(path), None, False))}
+    assert len(accepted_fixtures()) > 1000
+    assert differ == {}
+
+
+@pytest.mark.parametrize(("name", "url"), [
+    ("tiff/strips_uint8.tif", None),
+    ("nrrd/nrrd_detached_raw.nhdr", None),  # a file read with the one beside it: a store run's output
+    ("zarr2/zarr2_codecs/", "https://example.invalid/zarr2_codecs/"),  # a store
+])
+def test_seal_makes_an_output_the_core_sealed_the_store_as_it_is(name, url):
+    """An output of the core's projection (the built-in layout's) is sealed as it is, with no
+    inputs and the `info` given, its url sources checked only when asked, and it reads under the
+    policy that reads the input's own files: each entry under `refkv_source/` is its file's bytes.
+    (`zarrify` returns this `seal` of the output, so it is no check of it; that the store is the
+    one `seal` makes of `project`'s values is
+    `test_seal_of_the_built_in_output_reads_what_zarrify_writes_for_every_fixture`'s.)"""
+    path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
+    fmt, out = zarrified(path, url)
+    assert seal_module.core_sealed(out)
+    info = {"format": fmt, **out.summary}
+    store = seal(out, [], info=info, check_sources=url is not None)
+    assert store.info == info
+    if url is None:  # a store's url names objects no server serves
+        source = [k for k in store.list() if k.startswith("refkv_source/")]
+        assert source
+        for k in source:
+            file = Path(path) if k == "refkv_source/file" else Path(path).with_name(k.rpartition("/")[2])
+            assert store.get(k) == file.read_bytes(), k
+
+
+def test_seal_refuses_inputs_beside_an_output_the_core_sealed():
+    path = str(paths.of("tiff").fixtures / "strips_uint8.tif")
+    _, out = zarrified(path)
+    with read(path) as p, pytest.raises(SealError) as e:
+        seal(out, [p])
+    assert e.value.code == "inputs"
+
+
+def test_seal_refuses_a_policy_that_is_not_a_policy_beside_an_output_the_core_sealed():
+    _, out = zarrified(str(paths.of("tiff").fixtures / "strips_uint8.tif"))
+    with pytest.raises(SealError, match=r"a policy is a refkv\.Policy, not str") as e:
+        seal(out, [], policy="x")  # type: ignore[arg-type]
+    assert e.value.code == "inputs"
+
+
+def test_seal_refuses_info_that_is_not_a_mapping_beside_an_output_the_core_sealed():
+    _, out = zarrified(str(paths.of("tiff").fixtures / "strips_uint8.tif"))
+    with pytest.raises(SealError, match="info is a mapping, not list") as e:
+        seal(out, [], info=[1])  # type: ignore[arg-type]
+    assert e.value.code == "inputs"
+
+
+def test_seal_checks_the_sources_of_an_output_the_core_sealed_when_asked():
+    _, out = zarrified(str(paths.of("tiff").fixtures / "strips_uint8.tif"), "http://127.0.0.1/a.tif")
+    assert seal(out, [], check_sources=False).sources[0].url == "http://127.0.0.1/a.tif"
+    with pytest.raises(SealError, match="the store's reader policy refuses a source") as e:
+        seal(out, [])
+    assert e.value.code == "inputs"
 
 
 def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):
     """The reference to a whole file (`refkv_source/file`) is read in pieces to checksum it, never
     in one read, and its checksum is the file's CRC-32C."""
     path = paths.of("tiff").fixtures / "strips_uint8.tif"
-    sealing = importlib.import_module("refkv.build.seal")  # the module: `refkv.build.seal` is its function
+    sealing = importlib.import_module("refkv.pipeline.seal")  # the module of the function `refkv.build.seal`
     monkeypatch.setattr(sealing, "range_crc32c", functools.partial(range_crc32c, block=1000))
     with read(str(path), checksums=True) as p:
         asked: list[int] = []

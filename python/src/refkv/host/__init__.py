@@ -2,8 +2,7 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>–§1.6
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>): the store
 machinery, one module per concern, whose names this package gathers. It sits below
-`refkv.zarrify` (whose `refkv.zarrify.store` re-exports it), so that `refkv.ir`'s store runs read
-stores without importing `refkv.zarrify`.
+`refkv.zarrify`, so that its runs (`runs`) read stores without importing `refkv.zarrify`.
 
 - The rules themselves are the Rust core's (rust/refkv-core/src/host), which `refkv._rules` gives
   by name; `urls`, `listing`, `stores` and `beside` give them Python's types and do the I/O.
@@ -16,11 +15,16 @@ stores without importing `refkv.zarrify`.
   documents, `open_store`, and the store profile a store's root keys select
   (`choose_profile`).
 - `http`: the readers' requests: retries, kept-alive connections and redirects.
-- `beside`: the files of a VSI or NRRD input, as a store the Rust core probes (`VsiFiles`);
-  not gathered here, since it reads through `refkv.ir.planner`.
+
+Not gathered here (each is imported as its module, `refkv.host.<name>`):
+
+- `planner`: the host's side of the read planner, the transports a file input is read through.
+- `beside`: the files of a VSI or NRRD input, as a store the Rust core probes (`VsiFiles`).
+- `inputs`: whether an input is a store (`is_store`), and the local path of a `file:` URL.
+- `runs`: the runs of the Rust core over a file (`parse_async`) or a store (`parse_store_async`).
 
 The Rust core parses every store format (rust/refkv-core/src/formats/: zarr2/, n5/, safe/, vsi/), driven
-by `refkv.ir.store`, and writes their outputs (`refkv.ir.store.StoreIrOutput`).
+by `runs`, and writes their outputs (`refkv.ir.output.Output`).
 """
 
 from __future__ import annotations

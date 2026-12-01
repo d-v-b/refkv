@@ -646,8 +646,8 @@ number of inputs and without a base, as a function of the core. `seal`:
 
 1. **Builds the source table** by first use over the references in key
    order (UTF-8), and within a reference in order of its parts, as a store
-   run numbers its output today (`StoreIrOutput._numbered` in
-   `python/src/refkv/ir/store.py`): the url sources first, then the data
+   run numbers its output today (`Output._numbered` in
+   `python/src/refkv/ir/output.py`): the url sources first, then the data
    sources (each distinct `Shared` and `Data` byte string, and the zero data
    source, as long as the most `Zeros` any value holds). With one input that
    is a plain file (not a store, and with one entry in `parsed.sources`),

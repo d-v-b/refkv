@@ -112,8 +112,11 @@ from vzip_impl.errors import VzError  # noqa: E402
 
 from refkv._narrow import mapping, sequence, string  # noqa: E402
 from refkv.pb import Concat, Range, Source, decode_source_table  # noqa: E402
-from refkv.profiles import REGISTRY  # noqa: E402
-from refkv.zarrify.common import CONVENTION_KEY, SOURCE_NODE  # noqa: E402
+from refkv.profiles import (  # noqa: E402
+    CONVENTION_KEY,
+    REGISTRY,
+    SOURCE_NODE,
+)
 
 IDR = "https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant/20210609-ftp-ome-tiffs/"
 BUILTIN = {

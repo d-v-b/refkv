@@ -10,10 +10,10 @@ from pathlib import Path
 
 import paths
 import pytest
+from outputs import zarrified as zarrify
 
 from refkv.host.beside import VsiFiles
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify
 
 NRRD = paths.of("nrrd").fixtures
 

@@ -21,8 +21,8 @@ import pytest
 
 from refkv import ReferenceStore, _core
 from refkv.build import Parsed, Written, declaration, filled, hdf5_hierarchy, read, seal, source
+from refkv.layouts.hierarchy import group
 from refkv.zarrify import Rejected, zarrify
-from refkv.zarrify.layouts.hierarchy import group
 
 FIXTURES = sorted(p for p in paths.of("hdf5").fixtures.iterdir()
                   if p.suffix in (".h5", ".nwb"))

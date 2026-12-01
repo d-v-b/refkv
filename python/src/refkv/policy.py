@@ -20,6 +20,8 @@ from refkv._extras import OBSTORE_HINT
 from refkv.errors import ResolutionError
 from refkv.uri import file_path, file_uri
 
+__all__ = ["Policy", "public_s3_url"]
+
 if sys.platform != "win32":
     import fcntl
 

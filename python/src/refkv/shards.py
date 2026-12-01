@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import operator
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
@@ -24,7 +25,6 @@ from typing import TYPE_CHECKING, Literal, cast
 import numpy as np
 
 from refkv._extras import missing
-from refkv._files import replacing
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -41,8 +41,10 @@ from zarr.core.buffer import Buffer
 from zarr.storage import MemoryStore
 
 from refkv.convert import _write_loadable, consolidate, read_at_open
-from refkv.pb import Range
-from refkv.vzip.archive import VZipWriter
+from refkv.pb import Concat, Range, Reference, Source
+from refkv.policy import Policy
+from refkv.refstore import ReferenceStore
+from refkv.vzip.names import RESERVED_PREFIX
 
 _MISSING = np.uint64(2**64 - 1)
 
@@ -85,6 +87,7 @@ def write_vzip_sharded(
     inline_index: bool = False,
     page_size: int | None = None,
     index_location: Literal["start", "end"] = "end",
+    policy: Policy | None = None,
 ) -> None:
     """Like `write_vzip`, but store each virtual variable as virtual shards; returns None.
 
@@ -102,9 +105,14 @@ def write_vzip_sharded(
     value is built to match: `[file] ++ [index]` for "end", `[index] ++ [file]`
     for "start" (with chunk offsets shifted past the index).
 
-    Unlike `write_vzip`, the archive's sources are not checked against a reader
-    policy: an archive the default reader refuses (an `s3://` source, say) is
-    written without complaint.
+    The archive is a `refkv.ReferenceStore`'s, written by `ReferenceStore.save_vzip`, as every
+    archive refkv writes is. `policy` is the reader policy its sources are checked against before
+    anything is written (default `Policy()`, the default reader's), as `save_vzip` checks them: a
+    source it refuses raises ResolutionError (a ValueError), and nothing is written. The default
+    refuses, among others, an `s3://` URL, an `http(s)` URL of a loopback or private host, and a
+    `file:` URL that names a host (a UNC path): see `refkv.Policy` and spec/refkv.md §6.7
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>. Pass the policy the
+    archive's readers will use, such as `Policy(schemes={"s3"})`.
 
     The archive replaces a file at `path` only once it is complete: a write that raises leaves
     that file as it was.
@@ -153,16 +161,24 @@ def write_vzip_sharded(
     update_attributes(group, vds.attrs, coords=vds.coords)
     consolidate(mem)
 
-    with replacing(path) as f, VZipWriter(f, page_size=page_size) as w:
-        for k, v in sorted(contents.items()):
-            w.add_bytes(k, v.to_bytes(), late=read_at_open(k, vds))
-        for k in sorted(refs):
-            url, end, index = refs[k]
-            if inline_index:
-                idx_range = Range(data=index)
-            else:
-                hidden = w.add_hidden(f"idx/{k}", index)
-                idx_range = Range(source=w.internal(hidden), length=len(index))
-            file_range = Range(source=w.url(url), offset=0, length=end)
-            at_start = index_location == "start"
-            w.add_ranges(k, [idx_range, file_range] if at_start else [file_range, idx_range])
+    # the store `save_vzip` writes as the archive is laid out: the bytes values, then each shard's
+    # hidden index (unless inline) and its reference, the sources in order of first use
+    mapping: dict[str, bytes | Reference] = {k: v.to_bytes() for k, v in sorted(contents.items())}
+    late = [k for k in mapping if read_at_open(k, vds)]
+    hidden: list[str] = []  # DEFLATE-compressed, read only when a shard is
+    sources: dict[Source, int] = {}
+    at_start = index_location == "start"
+    for k in sorted(refs):
+        url, end, index = refs[k]
+        if inline_index:
+            idx_range = Range(data=index)
+        else:
+            key = f"{RESERVED_PREFIX}idx/{k}"
+            mapping[key] = index
+            hidden.append(key)
+            idx_range = Range(source=sources.setdefault(Source(key=key), len(sources)), length=len(index))
+        file_range = Range(source=sources.setdefault(Source(url=url), len(sources)), offset=0, length=end)
+        mapping[k] = Concat((idx_range, file_range) if at_start else (file_range, idx_range))
+    store = ReferenceStore(mapping, list(sources), read_at_open=late, compressed=hidden)
+    # 0 writes no page index; a NumPy integer is an int, as it was to the writer
+    store.save_vzip(path, page_size=None if page_size is None else operator.index(page_size) or None, policy=policy)

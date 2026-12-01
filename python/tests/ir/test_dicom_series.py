@@ -17,10 +17,10 @@ from zarr.core.sync import sync
 import refkv.zarr
 from refkv._narrow import at, ndarray, sequence
 from refkv._sync import run
+from refkv.formats.dicom.store_form import zarrify_series_async
 from refkv.pb import Range
 from refkv.policy import crc32c
 from refkv.zarrify import DicomSource, Rejected, zarrify, zarrify_async, zarrify_store
-from refkv.zarrify.dicom_series import zarrify_series_async
 
 SERIES = paths.of("dicom_series").fixtures
 URL = "https://example.org/series/"
@@ -128,7 +128,7 @@ def test_references_every_object_no_instance_references(tmp_path):
 def test_rejects_a_store_of_more_objects_than_a_store_has(monkeypatch):
     """The store form holds to the limit of objects every store has (spec/zarrify.md §1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)."""
-    monkeypatch.setattr("refkv.zarrify.MAX_STORE_OBJECTS", 3)
+    monkeypatch.setattr("refkv.pipeline.parse.MAX_STORE_OBJECTS", 3)
     with pytest.raises(Rejected, match="budget: more than 3 objects"):
         zarrify(str(SERIES / "slices"), URL)
 

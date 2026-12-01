@@ -8,8 +8,16 @@ parsed, and writes exactly what the plugin returns. A plugin's layout is a proje
 file's IR, as refkv's own layout is: refkv builds no output of its own for a plugin, unless the
 plugin asks for it. The rules are [spec/layout.md](../spec/layout.md).
 
+refkv's own layout is registered beside the plugins, under the entry-point group `refkv.layouts`
+as `refkv.convention` ([refkv.layouts.convention](../python/src/refkv/layouts/convention.py)), and
+`zarrify` writes it unless a call names another layout: `Layout("refkv.convention")` writes the same
+output as naming none, its option `layouts` (`["image"]` or `["image", "dataset"]`) the call's
+`layouts=`. Unlike a plugin, it is given the parse itself, and writes the output the Rust core sealed
+as it projected it, which refkv makes the store as it is; so `refkv.build.apply`, which gives a
+plugin `Parsed` inputs, refuses it.
+
 refkv ships five plugins as examples, in
-[refkv.zarrify.layouts.examples](../python/src/refkv/zarrify/layouts/examples/): `bare`,
+[refkv.layouts.examples](../python/src/refkv/layouts/examples/): `bare`,
 `ome_zarr_06`, `tiff_pages`, `hdf5_rechunk` and `xarray_v2`. Each imports only refkv's public API,
 so the quickest start is to copy the one closest to what you want into a package of your own.
 
@@ -28,7 +36,8 @@ python -m refkv.zarrify ophys.nwb out.vzip --layout refkv.example.ome-zarr-06 \
 Beside the examples, refkv supports one layout, which it keeps working from release to release:
 
 - **`refkv.virtualizarr`**
-  ([refkv.zarrify.layouts.virtualizarr](../python/src/refkv/zarrify/layouts/virtualizarr/))
+  ([refkv.layouts.virtualizarr](../python/src/refkv/layouts/virtualizarr/), with each profile's
+  writer in its format's package, `refkv.formats.<m>.virtualizarr`)
   presents an HDF5, netCDF-4, netCDF3, FITS, ENVI, Zarr v2 or zipped Zarr v3 file as
   VirtualiZarr's own parsers (`HDFParser`, `NetCDF3Parser`, `FITSParser`, `ENVIParser`,
   `ZarrParser`, `ZippedZarrParser`) present it, so that code that selects variables and reads
@@ -107,10 +116,12 @@ A notebook or a test can skip the entry point: `Layout(Bare())`.
   `pr.entries("refkv_source/")` keeps the references to the source's bytes, from which a reader
   reads what the output does not present; `pr.elements(path)` says which IR elements an array's chunks read. refkv makes this
   output the first time a plugin asks, and not at all for one that never does.
-- **The routines** of `refkv.zarrify.coding` turn a format's coding parameters into the codecs and
-  data type refkv writes, by the code refkv's profiles call: `tiff_codecs(tiff_tags(parsed, i),
-  ...)` gives a TIFF IFD's codecs, predictors and packed samples included, so that a plugin does
-  not redo the step most likely to go silently wrong.
+- **The coding routines** turn a format's coding parameters into the codecs and data type refkv
+  writes, by the code refkv's profiles call: each format's in its routines module
+  (`refkv.formats.<m>.routines`), and those formats share, with `NoCodec`, in
+  `refkv.routines.coding`. `tiff_codecs(tiff_tags(parsed, i), ...)`
+  (`refkv.formats.tiff.routines`) gives a TIFF IFD's codecs, predictors and packed samples
+  included, so that a plugin does not redo the step most likely to go silently wrong.
 
 Every reference refkv writes is checked to lie within a source refkv opened.
 
@@ -124,7 +135,7 @@ and every Zarr document in it is read at open.
 refkv seals what a plugin returns (`refkv.build.seal`): it writes the output only when every key
 is one the archive can hold and every reference reads bytes of the inputs' sources, within them,
 with a payload a reader takes; anything else, a Zarr v3 document that is not one included, is the
-plugin's to get right. `check(output, inputs)`, in `refkv.zarrify.layouts.hierarchy`, is how a
+plugin's to get right. `check(output, inputs)`, in `refkv.layouts.hierarchy`, is how a
 plugin's tests find out: it returns `Problem(key, code, message)` for what `zarrify` refuses (the
 first problem `seal` finds, under its code: `key`, `value`, `range`, `payload`, `checksums`,
 `inputs`, `open`, `archive`) and for what a reader would trip on (`document`, `orphan`, `chunk`,
@@ -137,7 +148,7 @@ builds its output from the description alone gives none. A test reads a file wit
 
 ```python
 from refkv.build import read
-from refkv.zarrify.layouts.hierarchy import check
+from refkv.layouts.hierarchy import check
 
 
 def test_bare():

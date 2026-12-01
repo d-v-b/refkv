@@ -21,12 +21,14 @@ from email.message import Message
 from pathlib import Path
 from typing import Literal, Protocol, override
 
+from refkv._modules import format_hooks
 from refkv._narrow import JSON, integer, string
 from refkv._rules import DEFAULTS, rule
 from refkv.errors import Rejected
 from refkv.host.documents import MAX_DOCUMENT, parse_json
 from refkv.host.http import _retry, _ThreadConnections, follow
 from refkv.host.listing import next_link, parse_hub_revision, parse_hub_tree, parse_listing
+from refkv.host.planner import UA, Objects, registered
 from refkv.host.urls import (
     HubRepo,
     check_directory_url,
@@ -38,7 +40,6 @@ from refkv.host.urls import (
     listing_url,
     object_url,
 )
-from refkv.ir.planner import UA, Objects, registered
 from refkv.policy import Policy
 from refkv.reader import Resolver, _send
 
@@ -183,7 +184,7 @@ class Store:
 
     def probe(self, key: str) -> int | None:
         """The size of the object `key` when the store has it, else None: the answer to a run's
-        probe (`refkv.ir.store.drive_store`). A listed store has the objects it listed."""
+        probe (`refkv.host.runs.drive_store`). A listed store has the objects it listed."""
         return self.objects.get(key)
 
     def found_key(self, key: str) -> str:
@@ -587,11 +588,13 @@ def open_store(location: str, url: str | None = None, *, max_objects: int | None
 def choose_profile(store: Store) -> str:
     """The store profile that the keys select (§1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): the core's rule,
-    from the registry's `store_run.root_keys`; failing that, in this binding alone, the DICOM
-    profile's store form for a store with a key that ends in `.dcm`, which the core does not run."""
+    from the registry's `store_run.root_keys`; failing that, in this binding alone, the first a
+    format's `store_profile` hook gives (`refkv._modules.format_hooks`), for a store form the core
+    does not run."""
     try:
         return string(rule("choose_profile", keys=list(store.objects)), "profile")
     except Rejected:
-        if any(k.endswith(".dcm") for k in store.objects):
-            return "dicom"
+        for hook in format_hooks("store_profile"):
+            if (profile := hook(store.objects)) is not None:
+                return string(profile, "profile")
         raise

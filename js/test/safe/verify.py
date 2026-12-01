@@ -5,7 +5,7 @@ proxy with its S3 listing, or a `.SAFE.zip` file) is zarrified by the
 shipped Python code (`python -m refkv.zarrify`, the Rust core natively) and
 by the browser code (js/conformance/zarrify.ts, under Node, the core as
 wasm32). Each archive is opened through
-refkv.zarr and zarr-python (with refkv.zarr.codecs' imagecodecs_jpeg2k), and:
+refkv.zarr and zarr-python (with imagecodecs-zarr's imagecodecs_jpeg2k), and:
 
 - every band array, read whole, must equal its band file as rasterio's
   JP2OpenJPEG driver (GDAL, OpenJPEG) decodes it;

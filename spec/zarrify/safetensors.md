@@ -331,7 +331,7 @@ This section is informative.
   its shards: the index, which the store form checks and keeps, says which shard holds each.
 - **Readers of the data types.** zarr-python 3.4 has no `bfloat16`, `float8_*`, `float4_*` or
   `float6_*` data types, and no `packbits` codec: refkv's zarr extra registers them, through
-  `ml_dtypes` (`refkv.zarr.dtypes`, `refkv.zarr.codecs.packbits`). TensorStore 0.1.86 reads
+  `ml_dtypes` (`refkv.zarr.dtypes`, `refkv.codecs.packbits`). TensorStore 0.1.86 reads
   `bfloat16`, the `float8_*` types of zarr-extensions and `float4_e2m1fn` with the `bytes` codec,
   but not `refkv.float8_e4m3fn` (it names that type `float8_e4m3fn`), the `float6_*` types, or
   `packbits`. A tensor's data type is also in the root's source metadata, as the file names it.

@@ -16,10 +16,11 @@ import jsonschema
 import numpy as np
 import paths
 import pytest
+from outputs import file_run
 
 from refkv._narrow import mapping, sequence
-from refkv.ir import Ir, parse
-from refkv.ir.planner import open_transport
+from refkv.host.planner import open_transport
+from refkv.ir import Ir
 from refkv.ir.stored import (
     Codec,
     Each,
@@ -78,7 +79,7 @@ def numpy_header(f) -> Header | None:
 def described(path: Path) -> tuple[Ir, Stored, dict]:
     """The IR of the NumPy file at `path`, its stored arrays (their document checked against the
     schema), and its facts."""
-    core, facts, _ = parse("npy", open_transport(str(path)))
+    core, facts, _ = file_run("npy", open_transport(str(path)))
     jsonschema.validate(json.loads(core.stored_arrays()), SCHEMA)
     ir = Ir(core)
     return ir, ir.stored_arrays(), facts

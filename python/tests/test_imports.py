@@ -22,12 +22,18 @@ from pathlib import Path
 import paths
 import pytest
 
+sys.path.insert(0, str(paths.SPEC_TOOLS))
+import profiles
+
 SRC = paths.PACKAGE
 
-ZARR_MODULES = {"zarr/__init__.py", "zarr/dtypes.py", "convert.py", "shards.py", "virtualizarr.py"} | {
-    p.relative_to(SRC).as_posix() for p in (SRC / "zarr" / "codecs").glob("*.py")}
-"""The modules that may import zarr, relative to the package: the adapter, its data types and
-codecs, and the VirtualiZarr conversions."""
+ZARR_MODULES = ({p.relative_to(SRC).as_posix() for p in (SRC / "zarr").rglob("*.py")}
+                | {path.relative_to(SRC).as_posix() for _, path, _ in profiles.definitions("zarr.codecs")}
+                | {"convert.py", "shards.py", "virtualizarr.py"})
+"""The modules that may import zarr, relative to the package: the adapter, `refkv.zarr` and its
+submodules (its data types among them), whose import imports it; each module that registers a
+codec, wherever it is, as spec/tools/profiles.py finds them for their entry points; and the
+VirtualiZarr conversions."""
 
 
 def imports_of(module: str, source: str) -> list[int]:
@@ -163,51 +169,25 @@ def test_importing_refkv_imports_no_zip_code():
     assert out.stdout.strip() == "['refkv.vzip', 'refkv.vzip.names']", out.stdout
 
 
-@pytest.mark.parametrize("first", ["refkv.ir", "refkv.ir.store", "refkv.zarrify", "refkv.zarrify.common",
-                                   "refkv.zarrify.layouts", "refkv.build", "refkv.build.parsed",
-                                   "refkv.build.seal", "refkv.build.plugin", "refkv.zarrify.layouts.examples.bare"])
-def test_each_side_of_the_zarrify_and_build_cycle_imports_first(first):
-    """refkv.zarrify gives a plugin layout its input through refkv.build, which reads inputs with
-    refkv.zarrify's parse, and both use refkv.ir: each of them can be the first module of them a
-    process imports."""
-    code = f"import {first}, refkv.ir, refkv.zarrify, refkv.build; print(refkv.build.apply.__name__)"
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
-    assert (out.returncode, out.stdout.strip()) == (0, "apply"), out.stderr
-
-
-
 @pytest.mark.parametrize("module", ["refkv.errors", "refkv.profiles", "refkv.entries", "refkv.ir", "refkv.ir.output",
-                                    "refkv.ir.planner", "refkv.ir.stored", "refkv.ir.store",
-                                    "refkv.host", "refkv.host.beside"])
+                                    "refkv.ir.stored", "refkv.host", "refkv.host.planner",
+                                    "refkv.host.beside", "refkv.host.inputs", "refkv.host.runs",
+                                    "refkv.pipeline.parse"])
 def test_the_layers_below_zarrify_import_without_it(module):
-    """The errors, the profile registry, the rules of an output's entries, the host of the Rust
-    core (refkv.ir) and the store readers (refkv.host) import nothing of refkv.zarrify, which builds
-    on them: no cycle runs through them."""
-    code = f"import sys, {module}; print(sorted(n for n in sys.modules if n.startswith('refkv.zarrify')))"
+    """The errors, the profile registry, the rules of an output's entries, the IR (refkv.ir), the
+    host of the Rust core (refkv.host: its store readers, read planner and runs) and the parse stage
+    (refkv.pipeline.parse) import nothing of refkv.zarrify or refkv.build, which build on them, when
+    they are imported: test_layering.py reads the same of their sources."""
+    code = (f"import sys, {module}; "
+            "print(sorted(n for n in sys.modules if n.startswith(('refkv.zarrify', 'refkv.build'))))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]", out.stdout
 
 
-@pytest.mark.parametrize(("old", "new"), [("refkv.zarrify.store", "refkv.host"),
-                                          ("refkv.zarrify.profiles", "refkv.profiles")])
-def test_a_moved_module_s_names_import_from_its_old_path(old, new):
-    """A module that moved below refkv.zarrify (d-v-b/refkv#459) leaves its public names, those of
-    its `__all__`, importable from where they were, as the same objects."""
-    moved, kept = importlib.import_module(new), importlib.import_module(old)
-    assert moved.__all__
-    assert set(kept.__all__) == set(moved.__all__)
-    assert all(getattr(kept, name) is getattr(moved, name) for name in moved.__all__)
-
-
 def test_moved_names_import_from_their_old_modules():
-    """The names refkv.zarrify.common and refkv.zarrify.layouts gave that moved below
-    refkv.zarrify (d-v-b/refkv#459) are still theirs, as the same objects."""
-    common, layouts = (importlib.import_module(f"refkv.zarrify.{m}") for m in ("common", "layouts"))
-    moved = {"Rejected": "errors", "Output": "ir.output", "Part": "ir.output", "PAGE_SIZE": "ir.output",
-             "reference_store": "ir.output", "reading_own_files": "ir.output", "MAX_PAYLOAD": "entries",
-             "UA": "ir.planner", "EtagLog": "ir.planner", "STRONG_ETAG": "ir.planner"}
-    for name, home in moved.items():
-        assert getattr(common, name) is getattr(importlib.import_module(f"refkv.{home}"), name), name
+    """The names the layouts' package (refkv.layouts) gave that moved to refkv.entries
+    (d-v-b/refkv#459) are still its own, as the same objects."""
+    layouts = importlib.import_module("refkv.layouts")
     entries = importlib.import_module("refkv.entries")
     for name in ("MAX_PAYLOAD", "SOURCE", "chunk_coords", "chunk_key", "dump"):
         assert getattr(layouts, name) is getattr(entries, name), name

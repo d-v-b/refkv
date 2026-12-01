@@ -10,11 +10,11 @@ import paths
 import pytest
 import tifffile
 import zarr
+from outputs import built_in, ir_of
 
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
-from refkv.ir import zarrify as via_ir
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected, zarrify
 
@@ -42,7 +42,7 @@ SOURCE_FILE = "refkv_source/file"
 def assert_references_the_file(out, data: bytes, tmp_path, name: str = "a.vzip") -> None:
     """`out` references `data`, the file it was made from, whole at `refkv_source/file` (one range
     of source 0), its root records the file's size, and its archive writes to `tmp_path / name`."""
-    out.write(str(tmp_path / name))
+    out.to_store().save_vzip(str(tmp_path / name))
     assert out.refs.get(SOURCE_FILE) == ([(0, len(data))] if data else None)
     root = json.loads(out.bytes_entries["zarr.json"])
     assert root["attributes"]["refkv_zarrified"]["source"]["size"] == len(data)
@@ -56,7 +56,7 @@ def unreferenced(out) -> list[str]:
     order of their keys."""
     whole = {(p[1], p[3]) for parts in out.refs.values() for p in parts
              if isinstance(p, tuple) and len(p) == 4 and p[0] == "object" and p[2] == 0}
-    docs = {k: json.loads(v) for k, v in out.entries.items() if k in ("zarr.json", "refkv_source/zarr.json")}
+    docs = {k: json.loads(v) for k, v in out.bytes_entries.items() if k in ("zarr.json", "refkv_source/zarr.json")}
     profile = docs.get("zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get("profile")
     own = docs.get("refkv_source/zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get(profile, {})
     empty = set(own.get("empty", []))
@@ -73,7 +73,8 @@ def zarrified(path, tmp_path, fmt: str, url: str | None = None, chunking: _core.
     """(the output, the hierarchy's root group, read in memory from the output, the IR) of the
     file at `path`, which the IR reads as `fmt`, cut as `chunking` says (default: the
     convention's); the IR is valid and covers the file, and the output references it whole."""
-    fmt_read, out, ir = via_ir(str(path), url, chunking=chunking)
+    fmt_read, out = built_in(str(path), url, chunking=chunking)
+    ir = ir_of(out)
     assert fmt_read == fmt
     data = path.read_bytes()
     assert_covers(ir, len(data))
@@ -91,7 +92,7 @@ def as_the_reference(path, tmp_path, fmt: str, *, same_message: bool = False, na
         _, ref = reference(str(path), url)
     except Rejected as e:
         with pytest.raises(Rejected) as got:
-            via_ir(str(path), url, fmt=fmt if named else None)
+            built_in(str(path), url, fmt=fmt if named else None)
         if same_message:
             assert str(got.value) == str(e)  # noqa: PT017 (the reference's message, not the one raised here)
         return None

@@ -2,7 +2,7 @@
 `refkv.build`): the archive's limits, the node of the source's bytes, the documents a Zarr reader parses
 and how zarrify writes them, chunk keys, and refkv's declarations on a node. A module of its own
 below `refkv.zarrify` (d-v-b/refkv#459), so that `refkv.build` reads them without importing
-it; `refkv.zarrify.layouts` re-exports the public ones."""
+it; `refkv.layouts` re-exports the public ones."""
 
 from __future__ import annotations
 

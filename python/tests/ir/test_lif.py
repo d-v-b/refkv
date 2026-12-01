@@ -14,17 +14,17 @@ import paths
 import pytest
 import zarr
 from ir_helpers import unreferenced, zarrified
+from outputs import zarrified as zarrify
 
 import refkv.zarr
+from refkv import _sync
 from refkv._narrow import at, integer, mapping, ndarray, number, sequence, string
 from refkv.host import object_url
 from refkv.host.beside import VsiFiles, folded, found_key
-from refkv.ir import NamesSiblingsError
-from refkv.ir import zarrify as via_ir
-from refkv.ir.store import StoreIrOutput
+from refkv.host.runs import NamesSiblingsError, parse_async
+from refkv.ir.output import Output
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
@@ -169,11 +169,11 @@ PROJECTS = [
 ]
 
 
-def project_output(name: str) -> tuple[StoreIrOutput, zarr.Group]:
+def project_output(name: str) -> tuple[Output, zarr.Group]:
     fmt, out = zarrify(str(LIF / name))
     policy = None
     assert fmt == "lif"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
 
 
@@ -243,7 +243,7 @@ def test_a_project_is_read_with_the_keys_its_files_have(tmp_path):
         (other / k).parent.mkdir(parents=True, exist_ok=True)
         (other / k).write_bytes((LIF / k).read_bytes())
     _, moved = zarrify(str(other / "lif_xlef_lowercase.xlef"), url="https://data.test/set/lif_xlef_lowercase.xlef")
-    assert isinstance(moved, StoreIrOutput)
+    assert moved.store
     assert set(moved.sizes) == keys
 
 
@@ -298,7 +298,7 @@ def test_a_file_run_of_a_document_starts_over_as_a_store_run():
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#71-detection>): a file run finds
     that it is one, and says so to the host."""
     with pytest.raises(NamesSiblingsError):
-        via_ir(str(LIF / "lif_xlcf.xlcf"))
+        _sync.run(parse_async(str(LIF / "lif_xlcf.xlcf")))
 
 
 def test_bands_bound_a_chunk(tmp_path):

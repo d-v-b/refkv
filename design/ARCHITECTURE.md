@@ -308,7 +308,7 @@ ends at "readable".
   gives the ranges of each step, never single reads in loops, and the planner
   coalesces them with a gap cost model calibrated from the first requests, detects
   sequential walks and reads ahead, and counts its requests and bytes. Each host does
-  the I/O ([planner.py](../python/src/refkv/ir/planner.py),
+  the I/O ([planner.py](../python/src/refkv/host/planner.py),
   [source.ts](../js/src/zarrify/ir/source.ts),
   [transport.rs](../rust/refkv-cli/src/transport.rs)): it limits concurrency (by
   default 8 in Python, 6 in browsers), and retries with backoff and `Retry-After`.

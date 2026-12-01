@@ -65,7 +65,6 @@ from test_grib_stored import (
 )
 
 from refkv._narrow import at, integer, mapping, sequence, string
-from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import ElementPlace, StoredArray
 
 # the data representation templates `refkv.grib` decodes (spec/zarrify/grib.md §2.5
@@ -162,8 +161,8 @@ def check(d: Described, seen: Counter) -> list[str]:
     """What differs between the chunks the profile wrote of a file and what the file's
     descriptions give by the profile's rules."""
     out = d.out
-    assert isinstance(out, StoreIrOutput), "a GRIB file is read as a store"
-    root = mapping(json.loads(out.entries["zarr.json"]))
+    assert out.store, "a GRIB file is read as a store"
+    root = mapping(json.loads(out.bytes_entries["zarr.json"]))
     said = []
     # the fields the output says it does not present: (message, field) and the reason
     listed = {(integer(u["message"]), integer(u["field"])): string(u["reason"])
@@ -206,7 +205,7 @@ def check(d: Described, seen: Counter) -> list[str]:
             key = keys.pop()
             # the chunk's array: its codecs, and its chunk's shape, 1 but along the grid
             array, _, coords = key.partition("/c/")
-            doc = mapping(json.loads(out.entries[f"{array}/zarr.json"]))
+            doc = mapping(json.loads(out.bytes_entries[f"{array}/zarr.json"]))
             grid = grid_of(d, a, seen)
             shape = [integer(x) for x in sequence(at(doc["chunk_grid"], "configuration", "chunk_shape"))]
             if grid is None or shape != [1] * (len(shape) - len(grid)) + grid:

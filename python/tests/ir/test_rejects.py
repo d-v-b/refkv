@@ -1,7 +1,7 @@
 """Every format's rejected inputs, from one table per fixture directory,
 conformance/zarrify/rejects/<dir>.json, which rust/refkv-core/build.rs also turns into the Rust
 tests (one per case): each input in fixtures/<dir> is rejected by the Python host
-(`refkv.zarrify._zarrify`, a file by its first bytes or a store by its objects), with a
+(`outputs.zarrified`, a file by its first bytes or a store by its objects), with a
 message that holds the table's, or the case's `host` message where the host rejects it before
 the profile is reached; and every fixture named as rejected is in its table."""
 
@@ -9,11 +9,11 @@ import json
 
 import paths
 import pytest
+from outputs import zarrified as zarrify
 
+from refkv.pipeline.profile_classes import CLASSES
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify
 from refkv.zarrify import zarrify as zarrify_named
-from refkv.zarrify.profile_classes import CLASSES
 
 # each rejection table, by the fixture directory it lists
 TABLES = paths.each("rejects")

@@ -18,7 +18,7 @@ from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
-from refkv.ir import planner
+from refkv.host import planner
 
 FILES = sorted(p for p in paths.of("h5j").fixtures.iterdir() if "reject" not in p.name)
 

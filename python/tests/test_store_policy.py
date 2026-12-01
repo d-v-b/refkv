@@ -17,11 +17,11 @@ from xml.sax.saxutils import escape
 
 import paths
 import pytest
+from outputs import zarrified_store as zarrify_store  # the profile output, not the store
 
 import refkv.reader
 from refkv.errors import ResolutionError
 from refkv.policy import Policy
-from refkv.zarrify import _zarrify_store as zarrify_store  # the profile output, not the store
 
 ROOT = paths.ROOT
 STORE = paths.of("zarr2").fixtures / "zarr2_hierarchy"

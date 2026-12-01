@@ -3,7 +3,7 @@
 // the caller can read itself (`readerSource`), and an http(s)
 // object read under the reader policy of spec/refkv.md §6.7
 // <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy> (`openHttpSource`),
-// the twin of `HttpTransport` in python/src/refkv/ir/planner.py.
+// the twin of `HttpTransport` in python/src/refkv/host/planner.py.
 
 import { checkAddress, checkPolicy, type Policy, RefkvError } from "../../archive.ts";
 import { EtagLog, HttpResolutionError, noResponse } from "../../http.ts";

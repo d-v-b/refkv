@@ -17,6 +17,7 @@ from typing import override
 import paths
 import pytest
 
+import refkv.pipeline.parse
 from refkv.host import (
     HttpStore,
     ListingFailed,
@@ -29,7 +30,7 @@ from refkv.host import (
 )
 from refkv.pb import Range, decode_source_table
 from refkv.vzip.archive import VZipWriter
-from refkv.zarrify import Rejected
+from refkv.zarrify import Rejected, zarrify
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference), and the store
 # hierarchy and output they share
@@ -373,3 +374,24 @@ def test_a_failed_write_keeps_the_previous_file(tmp_path):
         out.write(str(path))
     assert path.read_bytes() == b"previous"
     assert [p.name for p in tmp_path.iterdir()] == ["o.vzip"]
+
+
+def test_a_failed_store_form_lookup_closes_the_listed_store(monkeypatch):
+    """When importing the profile's store form fails, the store already listed is closed."""
+    closed: list[bool] = []
+
+    def opened(*args, **kwargs):
+        store = open_store(*args, **kwargs)
+        close = store.close
+        monkeypatch.setattr(store, "close", lambda: closed.append(True) or close())
+        return store
+
+    def unimportable(fmt, name):
+        raise ImportError(f"no {name} for {fmt}")
+
+    monkeypatch.setattr(refkv.pipeline.parse, "open_store", opened)
+    monkeypatch.setattr(refkv.pipeline.parse, "format_module", unimportable)
+    root = paths.of("zarr2").fixtures / "zarr2_codecs"
+    with pytest.raises(ImportError, match="no store_form for zarr2"):
+        zarrify(f"{root}/", "https://example.invalid/zarr2_codecs/")
+    assert closed
