@@ -26,14 +26,14 @@ from unittest import mock
 
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 import tifffile
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Each, ElementPlace, Source, StoredArray, Value
 
-FILES = sorted(p for p in (FIXTURES / "ndpi").iterdir() if p.suffix == ".ndpi" and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("ndpi").fixtures.iterdir() if p.suffix == ".ndpi" and "reject" not in p.name)
 # the tags that declare what an image's elements are, after the header's byte order
 DECLARING = (258, 262, 320, 338, 339, 529, 530, 532)
 JPEG, JPEGXR = 7, 22610

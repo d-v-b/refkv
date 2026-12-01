@@ -17,14 +17,14 @@ from typing import Any
 
 import av
 import jsonschema
+import paths
 import pytest
 import soundfile
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "flac").glob("*.flac") if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "flac" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("flac").fixtures.glob("*.flac") if "reject" not in p.name)
+SCHEMA = json.loads(paths.of("flac").description.read_text())
 # RFC 9639 §8.1: the metadata block types by number
 BLOCKS = ["STREAMINFO", "PADDING", "APPLICATION", "SEEKTABLE", "VORBIS_COMMENT", "CUESHEET", "PICTURE"]
 # libsndfile's subtypes by bits a sample (it reads 8, 16 and 24 only)
@@ -162,7 +162,7 @@ def test_the_fixtures_reach_every_case():
 
 
 def test_the_description_holds_no_decision():
-    d, _, _ = described(FIXTURES / "flac" / "flac_blocks.flac")
+    d, _, _ = described(paths.of("flac").fixtures / "flac_blocks.flac")
     assert not DECISIONS & set(d)
     assert set(d["elements"]) == {"frames", "streaminfo", "id3v1", "pictures"}
     assert not any("element" in p for p in d["pictures"])

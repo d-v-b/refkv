@@ -11,9 +11,10 @@ from pathlib import Path
 from types import ModuleType
 
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT, unreferenced
+from ir_helpers import unreferenced
 
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray
@@ -24,15 +25,15 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
 
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-CZI = FIXTURES / "czi"
+CZI = paths.of("czi").fixtures
 
 
 def czi_generator() -> ModuleType:
     """The CZI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`."""
-    spec = spec_from_file_location("czi_write_fixtures", ROOT / "fixtures" / "generators" / "czi" / "write_fixtures.py")
+    spec = spec_from_file_location("czi_write_fixtures", paths.of("czi").generators / "write_fixtures.py")
     assert spec is not None
     assert spec.loader is not None
     module = module_from_spec(spec)

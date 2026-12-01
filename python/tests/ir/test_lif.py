@@ -10,9 +10,10 @@ from pathlib import Path
 
 import liffile
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT, unreferenced, zarrified
+from ir_helpers import unreferenced, zarrified
 
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray, number, sequence, string
@@ -25,20 +26,20 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
 
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-sys.path.insert(0, str(ROOT / "fixtures" / "generators" / "lif"))
+sys.path.insert(0, str(paths.of("lif").generators))
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
 from write_fixtures import Img, Lif, Lof, accepted_lifext  # the fixtures' writer, for a file too large to commit
 
-LIFS = sorted(p for s in ("lif", "lof", "lifext") for p in (FIXTURES / "lif").glob(f"lif_*.{s}"))
+LIFS = sorted(p for s in ("lif", "lof", "lifext") for p in paths.of("lif").fixtures.glob(f"lif_*.{s}"))
 
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
     """The fixtures served over HTTP by the harness proxy: the directory's URL, ending in `/`."""
-    return Proxy(FIXTURES / "lif", tmp_path_factory.mktemp("cache")).base + "f/"
+    return Proxy(paths.of("lif").fixtures, tmp_path_factory.mktemp("cache")).base + "f/"
 # liffile's dimension codes as axes; any other is a field dimension
 AXIS = {"T": "t", "C": "c", "S": "c", "Z": "z", "Y": "y", "X": "x"}
 
@@ -131,7 +132,7 @@ def test_a_lifext_file_presents_the_images_of_every_parent(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#26-lifext-files>) gives images, each
     with its parent's `MemoryBlockID`. liffile reads only the first, so the writer's arrays are the
     expected ones."""
-    path = FIXTURES / "lif" / "edge_lif_lifext_two_parents.lifext"
+    path = paths.of("lif").fixtures / "edge_lif_lifext_two_parents.lifext"
     _, root, _ = zarrified(path, tmp_path, "lif")
     lifext = accepted_lifext()["edge_lif_lifext_two_parents"]
     for s, (parent, im) in enumerate((parent, im) for parent, images in lifext.children.items() for im in images):
@@ -154,7 +155,7 @@ def test_a_lof_reads_its_parts_not_its_pixels(tmp_path):
         assert np.array_equal(ndarray(root.get_array("0/0")[...]), f.images[0].asarray())
 
 
-LIF = FIXTURES / "lif"
+LIF = paths.of("lif").fixtures
 # each accepted project: its named file, its images' paths, and those it does not present
 PROJECTS = [
     ("lif_xlef_tree.xlef", [["lif_xlef_tree", "Series1"], ["lif_xlef_tree", "Group A", "Series 2"]], 0),
@@ -308,7 +309,7 @@ def test_bands_bound_a_chunk(tmp_path):
     big = tmp_path / "big.lif"
     # 4097 rows of 4097 bytes: 16.8 MB, a plane past 2^24 bytes; 4097 = 17 x 241
     big.write_bytes(Lif("big.lif", [Img("big", "xy", {"x": 4097, "y": 4097})]).build())
-    cases = [(big, [241, 4097], 17), (FIXTURES / "lif" / "lif_rgb_padded_tall.lif", [3, 4096, 2], 4)]
+    cases = [(big, [241, 4097], 17), (paths.of("lif").fixtures / "lif_rgb_padded_tall.lif", [3, 4096, 2], 4)]
     for path, chunk_shape, chunks in cases:
         out, root, _ = zarrified(path, tmp_path, "lif")
         doc = json.loads(out.bytes_entries["0/0/zarr.json"])

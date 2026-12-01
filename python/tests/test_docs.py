@@ -2,9 +2,9 @@
 
 import re
 import runpy
-from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import tifffile
 import zarr
@@ -12,7 +12,7 @@ import zarr
 import refkv.zarr
 from refkv.zarrify import zarrify
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+DOCS = paths.DOCS
 INCLUDE = re.compile(r"<!-- include: (\S+) -->\n```\w*\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 

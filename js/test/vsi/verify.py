@@ -24,15 +24,16 @@ from pathlib import Path
 import numpy as np
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import at, mapping, ndarray  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve, store_source_problems  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import at, mapping, ndarray
+
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, store_source_problems
 
 
 def as_tczyx(arr: np.ndarray, axes: list[str], samples: int) -> np.ndarray:
@@ -50,7 +51,7 @@ def bioformats():
     try:
         from bioio_bioformats import Reader  # noqa: PLC0415 (optional, and it starts a JVM)
 
-        Reader(str(ROOT / "fixtures" / "vsi" / "vsi_no_stacks.vsi"))
+        Reader(str(paths.of("vsi").fixtures / "vsi_no_stacks.vsi"))
     except Exception:  # noqa: BLE001
         return None
     return Reader
@@ -121,4 +122,4 @@ def main(fixtures: Path, use_bioformats: bool) -> int:
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    sys.exit(main(Path(args[0]) if args else ROOT / "fixtures" / "vsi", "--no-bioformats" not in sys.argv))
+    sys.exit(main(Path(args[0]) if args else paths.of("vsi").fixtures, "--no-bioformats" not in sys.argv))

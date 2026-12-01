@@ -35,9 +35,9 @@ from functools import cache
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 from test_nifti_stored import header, voxels
 
 from refkv import _core
@@ -45,7 +45,7 @@ from refkv._narrow import JSON, at, integer, mapping
 from refkv.ir.stored import Value
 from refkv.zarrify.common import Output
 
-FILES = sorted(p for p in (FIXTURES / "nifti").iterdir()
+FILES = sorted(p for p in paths.of("nifti").fixtures.iterdir()
                if "reject" not in p.name and p.name.lower().endswith((".nii", ".nii.gz", ".hdr")))
 # the most bytes of a chunk of the image, and the level the profile writes of a gzip codec
 LIMIT, GZIP_LEVEL = 1 << 17, 6

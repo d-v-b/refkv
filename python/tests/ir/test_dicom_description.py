@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import pydicom
 import pytest
-from ir_helpers import FIXTURES, ROOT
 from pydicom.dataset import Dataset
 from pydicom.multival import MultiValue
 from pydicom.uid import UID
@@ -26,8 +26,8 @@ from test_dicom_stored import NATIVE, PIXEL_DATA, Image, fragments, held
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "dicom").glob("*.dcm") if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "dicom" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("dicom").fixtures.glob("*.dcm") if "reject" not in p.name)
+SCHEMA = json.loads(paths.of("dicom").description.read_text())
 # members a description never has: the output's decisions (spec/zarrify/dicom.md §7.8
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>)
 DECISIONS = {"axes", "shape", "chunk_shape", "data_type", "scale", "units", "window", "whole_slide", "across",

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 from zarr.storage import LocalStore
@@ -22,7 +23,7 @@ try:
 except (ImportError, RuntimeError):  # no eccodes library for this platform
     eccodes = None
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "grib"
+FIXTURES = paths.of("grib").fixtures
 
 # the fixtures the codec rejects (the tests below)
 ERRORS = {"grib_reject_truncated", "grib_reject_end"}

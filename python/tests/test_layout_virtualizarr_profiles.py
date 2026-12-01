@@ -3,15 +3,13 @@
 
 import importlib
 import pkgutil
-from pathlib import Path
 
+import paths
 import pytest
 
 from refkv.build import read
 from refkv.zarrify.layouts import virtualizarr
 from refkv.zarrify.layouts.virtualizarr import WRITERS, VirtualiZarr
-
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 
 
 def test_profiles() -> None:
@@ -26,6 +24,6 @@ def test_profiles() -> None:
 
 def test_unpresented_profile() -> None:
     """An input of a profile no module is named for is a ValueError."""
-    npy = next(p for p in sorted((FIXTURES / "npy").iterdir()) if p.suffix == ".npy")
+    npy = next(p for p in sorted(paths.of("npy").fixtures.iterdir()) if p.suffix == ".npy")
     with read(str(npy)) as parsed, pytest.raises(ValueError, match=r"refkv\.virtualizarr presents no npy input"):
         VirtualiZarr().write([parsed], {"nonfinite": "token"})

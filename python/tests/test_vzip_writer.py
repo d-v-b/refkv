@@ -10,15 +10,15 @@ import sys
 import zlib
 from pathlib import Path
 
+import paths
 import pytest
 
 import refkv.vzip.archive
 from refkv.pb import Range, Source
 from refkv.zarrify import zarrify
 
-ROOT = Path(__file__).parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
-from python_writer import VZipWriter as PyVZipWriter  # noqa: E402 (the reference writer)
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+from python_writer import VZipWriter as PyVZipWriter  # the reference writer
 
 
 def checksum(url: str, offset: int, length: int) -> int:
@@ -86,7 +86,7 @@ def one_input_per_profile() -> list[str]:
     """The first input of the outputs corpus (conformance/outputs/manifests) whose output each
     profile gives, by the profile its record names: an input of every profile, named by no list."""
     first: dict[str, str] = {}
-    for m in sorted((ROOT / "conformance" / "outputs" / "manifests").glob("*.jsonl")):
+    for m in paths.each("manifest").values():
         for line in m.read_text().splitlines():
             record = json.loads(line)
             if "error" not in record["plain"]:
@@ -96,7 +96,7 @@ def one_input_per_profile() -> list[str]:
 
 @pytest.mark.parametrize("fixture", one_input_per_profile())
 def test_a_zarrified_archive_is_the_python_writer_s(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fixture: str):
-    path = ROOT / "fixtures" / fixture
+    path = paths.fixture(fixture)
     url = f"https://data.example/{fixture}" if fixture.endswith("/") else None
     store = zarrify(str(path), url)
     store.save_vzip(tmp_path / "rust.vzip")

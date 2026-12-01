@@ -12,9 +12,10 @@ from pathlib import Path
 
 import nrrd
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT, unreferenced
+from ir_helpers import unreferenced
 
 import refkv.zarr
 from refkv import _core
@@ -25,10 +26,10 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
 
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-NRRD = FIXTURES / "nrrd"
+NRRD = paths.of("nrrd").fixtures
 INPUTS = sorted(p for p in NRRD.iterdir() if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)
 URL = "https://data.test/nrrd/{}"
 pytestmark = pytest.mark.filterwarnings("ignore:Duplicate header field")

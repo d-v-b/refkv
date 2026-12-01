@@ -3,10 +3,10 @@ both directories are on sys.path)."""
 
 import json
 import sys
-from pathlib import Path
 from typing import Any
 
 import numpy as np
+import paths
 import pytest
 import tifffile
 import zarr
@@ -18,23 +18,21 @@ from refkv.ir import zarrify as via_ir
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected, zarrify
 
-FIXTURES = Path(__file__).parents[3] / "fixtures"
-ROOT = Path(__file__).parents[3]
 # the frozen reference twins the IR is compared against (refkv_reference)
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify" / "reference"))
-sys.path.append(str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.REFERENCE))
+sys.path.append(str(paths.ZARRIFY_CONFORMANCE))
 # The frozen reference's digit strings of integers past 2^53 - 1, which the shipped code writes as
 # exact JSON integers (compare.py's exact_integers).
-from exact_integers import exact_integers  # noqa: E402
-from refkv_reference import virtualize as reference  # noqa: E402  (the frozen reference)
-from refkv_reference.legacy import SOURCE_NODE as LEGACY_NODE  # noqa: E402
-from refkv_reference.legacy import current_names  # noqa: E402  (a frozen twin's documents with the current names)
-from refkv_reference.revision import DICOM_REVISION, IMS_REVISION, REVISION_25  # noqa: E402
-from refkv_reference.revision import REVISION as FROZEN  # noqa: E402
+from exact_integers import exact_integers
+from refkv_reference import virtualize as reference  # the frozen reference
+from refkv_reference.legacy import SOURCE_NODE as LEGACY_NODE
+from refkv_reference.legacy import current_names  # a frozen twin's documents with the current names
+from refkv_reference.revision import DICOM_REVISION, IMS_REVISION, REVISION_25
+from refkv_reference.revision import REVISION as FROZEN
 
 # The fixtures whose layout the profile changed after the freeze, which the frozen reference
 # does not give (conformance/zarrify/revised/README.md, compare.py's REVISED).
-from revised_fixtures import REVISED as REVISED  # noqa: E402, PLC0414 (the test modules import it from here)
+from revised_fixtures import REVISED as REVISED  # noqa: PLC0414 (the test modules import it from here)
 
 # The entry that references a file input's bytes whole (spec/zarrify.md §1.1
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).

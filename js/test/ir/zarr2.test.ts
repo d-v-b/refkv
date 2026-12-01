@@ -19,8 +19,9 @@ import { StoreError } from "../../src/zarrify/store.ts";
 import type { ArchiveDesc } from "../../src/writer.ts";
 import { REVISED } from "../revised.ts";
 import { unreferenced } from "./compare.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/zarr2/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("zarr2"));
 
 /** The entries outside refkv_source/ (the frozen twin's, given `legacy`, outside its vzip_source/,
  * its documents read with the current names): documents parsed (the frozen root's revision read

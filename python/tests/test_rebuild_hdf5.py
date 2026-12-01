@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import paths
 import pytest
 
 from refkv import ReferenceStore, _core
@@ -23,7 +24,7 @@ from refkv.build import Parsed, Written, declaration, filled, hdf5_hierarchy, re
 from refkv.zarrify import Rejected, zarrify
 from refkv.zarrify.layouts.hierarchy import group
 
-FIXTURES = sorted(p for p in (Path(__file__).resolve().parents[2] / "fixtures" / "hdf5").iterdir()
+FIXTURES = sorted(p for p in paths.of("hdf5").fixtures.iterdir()
                   if p.suffix in (".h5", ".nwb"))
 
 

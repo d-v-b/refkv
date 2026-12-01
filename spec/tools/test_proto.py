@@ -6,12 +6,16 @@ those of the ZIP binding alone (spec/bindings/vzip.md §12
 <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#12-page-index-optional>)."""
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-PROTO = ROOT / "spec" / "proto"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+PROTO = paths.SPEC / "proto"
 # each schema file, the document that defines it, and the heading whose first proto block it is
 SCHEMAS = [
     ("refkv.proto", "spec/refkv.md", "## Appendix A: Complete schema"),

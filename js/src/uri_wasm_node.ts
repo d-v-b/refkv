@@ -3,8 +3,9 @@
 // $REFKV_URI_WASM names.
 
 import { readFileSync } from "node:fs";
+import { shared } from "./paths_node.ts";
 
-const at = process.env.REFKV_URI_WASM || new URL("../../rust/target/web/refkv_uri.wasm", import.meta.url);
+const at = process.env.REFKV_URI_WASM || shared("target", "web", "refkv_uri.wasm");
 
 let bytes: Uint8Array;
 try {

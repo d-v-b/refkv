@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 from ir_helpers import unreferenced
@@ -26,11 +27,11 @@ from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 from refkv_reference._legacy_common import declare  # the shipped names, as the Python twin wrote them
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "zarr2"
+FIXTURES = paths.of("zarr2").fixtures
 URL = "https://data.test/zarr2/{}/"
 
 LE = {"name": "bytes", "configuration": {"endian": "little"}}
@@ -329,9 +330,9 @@ def test_a_trailing_axis_adds_to_the_shape_and_the_chunk_keys():
 def test_the_arrays_read_as_zarr_python_reads_the_zarr_v2_store(name, tmp_path):
     """Each array, through the core's Zarr v3 hierarchy and zarr-python's codecs, against
     zarr-python's own Zarr v2 reading of the store."""
-    base = Proxy(FIXTURES.parent, tmp_path).base
+    base = Proxy(FIXTURES, tmp_path).base
     policy = Policy(allow_private_hosts=True)
-    _, out = zarrify(f"{base}f/zarr2/{name}/", policy=policy)
+    _, out = zarrify(f"{base}f/{name}/", policy=policy)
     assert isinstance(out, StoreIrOutput)
     root = zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
     copy = tmp_path / name
@@ -413,19 +414,19 @@ def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     refkv_source/ (spec/zarrify/zarr2.md §5
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>)."""
     name = "zarr2/zarr2_root_array_objects"
-    _, out = zarrify(str(FIXTURES.parent / name), url=f"https://data.test/{name}/")
+    _, out = zarrify(str(paths.fixture(name)), url=f"https://data.test/{name}/")
     assert isinstance(out, StoreIrOutput)
     assert at(out.docs, "zarr.json", "node_type") == "array"
     assert "refkv_source/objects/README.md" in {k for k, _ in out.chunks}
     # Empty objects, an empty chunk object among them, are listed as empty.
     name = "zarr2/zarr2_root_array_empty"
-    _, out = zarrify(str(FIXTURES.parent / name), url=f"https://data.test/{name}/")
+    _, out = zarrify(str(paths.fixture(name)), url=f"https://data.test/{name}/")
     assert isinstance(out, StoreIrOutput)
     sizes = listing(out, tmp_path)
     assert (sizes["empty"], sizes["\u00e9mpty"]) == ((0, None), (0, None))
     assert "refkv_source/empty.json" not in out.docs
     name = "zarr2/zarr2_root_array_empty_chunk"
-    _, out = zarrify(str(FIXTURES.parent / name), url=f"https://data.test/{name}/")
+    _, out = zarrify(str(paths.fixture(name)), url=f"https://data.test/{name}/")
     assert isinstance(out, StoreIrOutput)
     assert [k for k, _ in out.chunks] == ["0", "refkv_source/objects/.zarray~"]
     assert listing(out, tmp_path)["1"] == (0, None)

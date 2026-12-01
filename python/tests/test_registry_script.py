@@ -1,12 +1,12 @@
 """python/tools/registry.py: the profile registry, staged in python/formats/ for the sdist."""
 
 import importlib.util
-from pathlib import Path
 
+import paths
 import pytest
 
 _spec = importlib.util.spec_from_file_location(
-    "refkv_registry_script", Path(__file__).resolve().parents[1] / "tools" / "registry.py")
+    "refkv_registry_script", paths.PYTHON / "tools" / "registry.py")
 assert _spec is not None
 assert _spec.loader is not None
 registry = importlib.util.module_from_spec(_spec)
