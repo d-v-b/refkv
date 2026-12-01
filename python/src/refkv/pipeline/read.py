@@ -19,7 +19,7 @@ import threading
 import warnings
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, TypeVar, cast, overload
+from typing import Any, Self, TypeVar, Unpack, cast, overload
 
 from refkv import Range, ReferenceStore, Source, _core, _sync
 from refkv import open as open_archive
@@ -32,16 +32,14 @@ from refkv.ir import Ir, Kind
 from refkv.ir.output import Output, reading_own_files
 from refkv.ir.store import StoreIrOutput
 from refkv.pipeline import parse as stage
+from refkv.pipeline.options import Options, ReadOptions, keywords
 from refkv.policy import Policy
 from refkv.profiles import CONVENTION_KEY, PROFILES
-from refkv.reader import Registry, Resolver
+from refkv.reader import Resolver
 from refkv.uri import is_url, path_reference
 from refkv.uri import resolve as resolve_reference
 
 from .values import Part, Ref, Shared, Value
-
-if TYPE_CHECKING:
-    from refkv.host.beside import Scope
 
 __all__ = ["NoIrError", "Parsed", "read", "read_async"]
 
@@ -49,7 +47,6 @@ _V = TypeVar("_V")
 
 STRUCT, VALUE, DATA, DERIVED, ALIAS, GAP, OBJECT = (Kind.STRUCT, Kind.VALUE, Kind.DATA, Kind.DERIVED, Kind.ALIAS,
                                                     Kind.GAP, Kind.OBJECT)
-MAX_BYTES = 64 << 20  # the default bound on what `Parsed.bytes` reads from sources
 
 
 class Parsed:
@@ -61,8 +58,7 @@ class Parsed:
     read(...) as p:` or `async with await read_async(...) as p:`, or call `close()`: one that is
     collected unclosed releases the input then, with a `ResourceWarning`."""
 
-    def __init__(self, parse: stage.Parse, location: str, *, policy: Policy | None,
-                 registry: Resolver, checksums: bool, max_bytes: int, registry_given: Registry | None = None,
+    def __init__(self, parse: stage.Parse, location: str, options: Options, resolver: Resolver,
                  read_base: str | None = None) -> None:
         run = parse.parse
         if run is None:  # a store form's, joined from its files' outputs (`read` refuses it before)
@@ -80,9 +76,10 @@ class Parsed:
         self._location = location
         #: the URL an output names the input by: the one `read` was given, else where it read
         self.url: str = run.url
-        self.policy = policy
-        self.registry = registry
-        self.registry_given = registry_given
+        self.policy = options.policy
+        self.registry = resolver
+        # the registry `read` was given, which `seal` reads the sources with unless given its own
+        self.registry_given = options.registry
         # a store's objects are read under this URL, where `read` opened them (the URL the output names
         # them by, `out.url`, may be another, given as `url`)
         # where the sources are read, made absolute now: a relative path is the working directory's
@@ -91,8 +88,8 @@ class Parsed:
         base = read_base if read_base is not None else run.url
         self._read_base = base if "://" in base or base.startswith("/") or _drive(base) else cwd + base
         self._file_place = location if "://" in location else path_reference(str(Path(location).absolute()))
-        self.checksums = checksums
-        self.max_bytes = max_bytes
+        self.checksums = options.checksums
+        self.max_bytes = options.max_bytes
         self._read = 0  # bytes `bytes` has read from sources
         self._ir = Ir(run.ir)
         self._source = run.source  # what makes the references to the source's bytes, kept past `close`
@@ -579,34 +576,37 @@ def _fetched(ranges: list[tuple[int, int, int]], gap: int = MERGE_GAP) -> int:
     return sum(b - a for _, a, b in _runs(ranges, gap))
 
 
-async def read_async(location: str | os.PathLike[str], url: str | None = None, *, policy: Policy | None = None,
-                     registry: Registry | None = None, checksums: bool = False,
-                     max_bytes: int = MAX_BYTES, scope: Scope | None = None,
-                     chunking: _core.Chunking | None = None) -> Parsed:
+async def read_async(location: str | os.PathLike[str], url: str | None = None,
+                     **opts: Unpack[ReadOptions]) -> Parsed:
     """The input at `location` read as `zarrify` reads it (the same sniffing, siblings, pins, reader
-    policy and object stores), as a `Parsed`. `scope` and `chunking` are `zarrify`'s: what a file
-    input may read besides itself, and how refkv's convention cuts it (`Parsed.chunking`). Raises
+    policy and object stores), as a `Parsed`. `url`, `policy`, `registry`, `checksums`, `scope` and
+    `chunking` are `zarrify`'s: `scope` what a file input may read besides itself, and `chunking`
+    how refkv's convention cuts it (`Parsed.chunking`); `max_bytes` bounds what `Parsed.bytes`
+    reads (default `MAX_BYTES`). The defaults are `refkv.pipeline.options.Options`'. Raises
     `Rejected` as `zarrify` does, and `NoIrError` (a ValueError) for an input whose run keeps no IR
     (a store of DICOM files)."""
+    return await read_options_async(location, Options(url=url, **keywords("read_async", ReadOptions.__optional_keys__,
+                                                                         opts)))
+
+
+async def read_options_async(location: str | os.PathLike[str], options: Options) -> Parsed:
+    """`read_async`, with its options as one."""
     location = os.fspath(location)
-    resolver = Resolver(registry)
+    resolver = Resolver(options.registry)
     # the built-in output, if asked for, is only built from: `seal` holds what is written to the limits
-    parse = await stage.parse_async(location, url, checksums=checksums, policy=policy, registry=resolver,
-                                    written=False, scope=scope, chunking=chunking)
+    parse = await stage.parse_async(location, dataclasses.replace(options, registry=resolver), written=False)
     if parse.formed is not None:
         raise NoIrError(f"{location}: its run keeps no IR, so refkv.build cannot read it")
     # a `file:` URL, read as its path
-    return await parsed_async(parse, local_path(location, policy), url, policy=policy, registry=registry,
-                              resolver=resolver, checksums=checksums, max_bytes=max_bytes, scope=scope)
+    return await parsed_async(parse, local_path(location, options.policy), options, resolver)
 
 
-async def parsed_async(parse: stage.Parse, location: str, url: str | None, *, policy: Policy | None,
-                       registry: Registry | None, resolver: Resolver, checksums: bool,
-                       max_bytes: int = MAX_BYTES, scope: Scope | None = None) -> Parsed:
-    """The `Parsed` of a parse (`refkv.pipeline.parse`) made of the input at `location` (named `url`),
-    which it closes with it: for `read`, and for `zarrify` with a plugin layout, which parses
-    with its own options. `scope` is the scope the input was parsed with."""
+async def parsed_async(parse: stage.Parse, location: str, options: Options, resolver: Resolver) -> Parsed:
+    """The `Parsed` of a parse (`refkv.pipeline.parse`) made of the input at `location` with `options`
+    (its `registry` the one the call was given, read with `resolver`), which it closes with it: for
+    `read`, and for `zarrify` with a plugin layout, which parses with its own options."""
     run = parse.parse
+    url = options.url
     read_base = None
     try:
         if isinstance(run, StoreParse) and url is not None and is_store(location):
@@ -615,24 +615,21 @@ async def parsed_async(parse: stage.Parse, location: str, url: str | None, *, po
             read_base = read_base if read_base.endswith("/") else read_base + "/"
         elif isinstance(run, StoreParse) and url is not None:
             # a file read as a store, its objects found beside it: read again as `read` opened them
-            local = await stage.parse_async(location, None, policy=policy, registry=resolver, fmt=parse.fmt,
-                                            scope=scope, chunking=run.chunking)
+            again = Options(profile=parse.fmt, policy=options.policy, registry=resolver, scope=options.scope,
+                            chunking=run.chunking)
+            local = await stage.parse_async(location, again)
             there = local.parse
             local.close()  # read for where its objects lie, and their sizes
             if not isinstance(there, StoreParse) or sorted(there.sizes.items()) != sorted(run.sizes.items()):
                 raise ValueError(f"{location}: its objects, read at {location} and named under {url}, differ")  # noqa: TRY301
             read_base = there.url
-        return Parsed(parse, location, policy=policy, registry=resolver, checksums=checksums, max_bytes=max_bytes,
-                      registry_given=registry, read_base=read_base)
+        return Parsed(parse, location, options, resolver, read_base=read_base)
     except BaseException:
         parse.close()
         raise
 
 
-async def read_source_async(archive: str | os.PathLike[str], *, policy: Policy | None = None,
-                            registry: Registry | None = None, checksums: bool = False,
-                            max_bytes: int = MAX_BYTES, scope: Scope | None = None,
-                            chunking: _core.Chunking | None = None) -> Parsed:
+async def read_source_async(archive: str | os.PathLike[str], **opts: Unpack[ReadOptions]) -> Parsed:
     """The source an archive refkv wrote was made from, read again as `read` reads it: for the
     metadata its convention does not present, which the archive does not hold but references the
     bytes of (spec/conventions.md §8
@@ -646,7 +643,8 @@ async def read_source_async(archive: str | os.PathLike[str], *, policy: Policy |
     whose root declares no refkv convention, and what `read` raises; `policy`, `registry`, `checksums`,
     `max_bytes`, `scope` and `chunking` are `read`'s, and `policy` and `registry` open the archive
     too."""
-    store = open_archive(os.fspath(archive), policy=policy or Policy(), registry=registry)
+    options = Options(**keywords("read_source_async", ReadOptions.__optional_keys__, opts))
+    store = open_archive(os.fspath(archive), policy=options.policy or Policy(), registry=options.registry)
     root = await store.get_async("zarr.json")
     try:
         prop = json.loads(root if root is not None else b"null")["attributes"][CONVENTION_KEY]
@@ -660,8 +658,7 @@ async def read_source_async(archive: str | os.PathLike[str], *, policy: Policy |
     else:
         where = resolve_reference(store.url, given)
     named = given if is_url(given) else None  # a relative URL names the file as read here
-    parsed = await read_async(where, named, policy=policy, registry=registry, checksums=checksums,
-                              max_bytes=max_bytes, scope=scope, chunking=chunking)
+    parsed = await read_options_async(where, dataclasses.replace(options, url=named))
     if size is not None and parsed.sources[0].size != size:
         parsed.close()
         raise ResolutionError(f"{where} is {parsed.sources[0].size} bytes, not the {size} the archive's root records: "
@@ -669,17 +666,13 @@ async def read_source_async(archive: str | os.PathLike[str], *, policy: Policy |
     return parsed
 
 
-def read_source(archive: str | os.PathLike[str], *, policy: Policy | None = None, registry: Registry | None = None,
-                checksums: bool = False, max_bytes: int = MAX_BYTES, scope: Scope | None = None,
-                chunking: _core.Chunking | None = None) -> Parsed:
+def read_source(archive: str | os.PathLike[str], **opts: Unpack[ReadOptions]) -> Parsed:
     """`read_source_async`, the caller's thread waiting for it."""
-    return _sync.run(read_source_async(archive, policy=policy, registry=registry, checksums=checksums,
-                                       max_bytes=max_bytes, scope=scope, chunking=chunking))
+    keywords("read_source", ReadOptions.__optional_keys__, opts)
+    return _sync.run(read_source_async(archive, **opts))
 
 
-def read(location: str | os.PathLike[str], url: str | None = None, *, policy: Policy | None = None,
-         registry: Registry | None = None, checksums: bool = False, max_bytes: int = MAX_BYTES,
-         scope: Scope | None = None, chunking: _core.Chunking | None = None) -> Parsed:
+def read(location: str | os.PathLike[str], url: str | None = None, **opts: Unpack[ReadOptions]) -> Parsed:
     """`read_async`, the caller's thread waiting for it."""
-    return _sync.run(read_async(location, url, policy=policy, registry=registry, checksums=checksums,
-                                max_bytes=max_bytes, scope=scope, chunking=chunking))
+    keywords("read", ReadOptions.__optional_keys__, opts)
+    return _sync.run(read_async(location, url, **opts))

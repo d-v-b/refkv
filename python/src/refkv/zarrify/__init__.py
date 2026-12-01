@@ -64,15 +64,16 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import threading
 from collections.abc import Callable, Iterable
+from typing import Unpack
 
 from refkv import _sync
 from refkv._core import Chunking
 from refkv.errors import Failed, Rejected
-from refkv.host import WORKERS, ListingFailed, StoreLimit
-from refkv.host.beside import Scope
+from refkv.host import ListingFailed, StoreLimit
 from refkv.host.inputs import local_path
 from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
@@ -88,11 +89,11 @@ from refkv.layouts import (
 from refkv.layouts.apply import apply
 from refkv.pipeline import parse as stage
 from refkv.pipeline import profile_classes
-from refkv.pipeline.options import Dataset, Image, Source, Store
+from refkv.pipeline.options import Dataset, Image, Options, Source, Store, StoreOptions, ZarrifyOptions, keywords
 from refkv.pipeline.profile_classes import *  # noqa: F403 (one class per profile: profile_classes.__all__)
 from refkv.pipeline.read import parsed_async
 from refkv.policy import Policy
-from refkv.reader import Registry, Resolver
+from refkv.reader import Resolver
 from refkv.refstore import ReferenceStore
 
 __all__ = ["Chunking", "Dataset", "Failed", "Image", "Layout", "ListingFailed", "Rejected", "Source", "Store",
@@ -100,66 +101,46 @@ __all__ = ["Chunking", "Dataset", "Failed", "Image", "Layout", "ListingFailed", 
 __all__ += profile_classes.__all__  # the source and store classes, one per profile
 
 
-async def _zarrify_store_async(location: str, url: str | None = None, *, max_objects: int | None = None,
-                               checksums: bool = False, workers: int = WORKERS, policy: Policy | None = None,
-                               fmt: str | None = None,
-                               layouts: Iterable[Image | Dataset] | None = None,
-                               registry: Resolver | None = None, written: bool = True,
-                               chunking: Chunking | None = None) -> tuple[str, StoreIrOutput | stage.Formed]:
-    """`refkv.pipeline.parse.parse_store_async`, and the built-in output of what it parsed (a store
-    form's, which it made)."""
-    parsed = await stage.parse_store_async(location, url, max_objects=max_objects, checksums=checksums,
-                                           workers=workers, policy=policy, fmt=fmt, layouts=layouts,
-                                           registry=registry, written=written, chunking=chunking)
-    if parsed.formed is not None:
-        return parsed.fmt, parsed.formed
-    out = await parsed.output_async(written)
-    if isinstance(out, Output):
-        raise TypeError("internal: a store run gave a file's output")
-    return parsed.fmt, out
+# a source's or store's read options, which a call names beside it with any value but None in this
+# order, raising TypeError
+SOURCE_OPTIONS = ("url", "checksums", "policy", "connections", "byte_cost", "workers", "scope", "registry")
 
 
-def _zarrify_store(location: str, url: str | None = None, *, max_objects: int | None = None,
-                   checksums: bool = False, workers: int = WORKERS, policy: Policy | None = None,
-                   fmt: str | None = None,
-                   layouts: Iterable[Image | Dataset] | None = None,
-                   chunking: Chunking | None = None) -> tuple[str, StoreIrOutput]:
-    """`_zarrify_store_async`, the caller's thread waiting for it (`refkv._sync.run`), for a
-    store the core reads: a store form's store is joined in `zarrify_async`'s path alone."""
-    fmt, out = _sync.run(_zarrify_store_async(location, url, max_objects=max_objects, checksums=checksums,
-                                              workers=workers, policy=policy, fmt=fmt, layouts=layouts,
-                                              chunking=chunking))
-    if not isinstance(out, StoreIrOutput):
-        raise TypeError(f"{out.noun} has no IR output: zarrify it with zarrify_store")
-    return fmt, out
-
-
-async def _zarrify_async(location: str, url: str | None = None, *, checksums: bool = False,
-                         policy: Policy | None = None, connections: int | None = None,
-                         byte_cost: float | None = None, workers: int = WORKERS, fmt: str | None = None,
-                         layouts: Iterable[Image | Dataset] | None = None, scope: Scope | None = None,
-                         registry: Resolver | None = None, written: bool = True,
-                         chunking: Chunking | None = None) -> tuple[str, Output | StoreIrOutput | stage.Formed]:
+async def _zarrify_options_async(location: str, options: Options, *,
+                                 layouts: Iterable[Image | Dataset] | None = None,
+                                 written: bool = True) -> tuple[str, Output | StoreIrOutput | stage.Formed]:
     """`refkv.pipeline.parse.parse_async`, and the built-in output of what it parsed (a store
     form's, which it made): (format, output)."""
-    parsed = await stage.parse_async(location, url, checksums=checksums, policy=policy, connections=connections,
-                                     byte_cost=byte_cost, workers=workers, fmt=fmt, layouts=layouts, scope=scope,
-                                     registry=registry, written=written, chunking=chunking)
+    parsed = await stage.parse_async(location, options, layouts=layouts, written=written)
     if parsed.formed is not None:
         return parsed.fmt, parsed.formed
     return parsed.fmt, await parsed.output_async(written)
 
 
-def _zarrify(location: str, url: str | None = None, *, checksums: bool = False,
-             policy: Policy | None = None, connections: int | None = None,
-             byte_cost: float | None = None, workers: int = WORKERS, fmt: str | None = None,
+def _zarrify_store(location: str, url: str | None = None, *, fmt: str | None = None,
+                   layouts: Iterable[Image | Dataset] | None = None,
+                   **opts: Unpack[StoreOptions]) -> tuple[str, StoreIrOutput]:
+    """The built-in output of the store at `location`, the caller's thread waiting for it
+    (`refkv._sync.run`), for a store the core reads: a store form's store is joined in
+    `zarrify_async`'s path alone."""
+    options = Options(url=url, profile=fmt, store=True, **keywords("_zarrify_store", StoreOptions.__optional_keys__,
+                                                                  opts))
+    fmt, out = _sync.run(_zarrify_options_async(location, options, layouts=layouts))
+    if isinstance(out, Output):
+        raise TypeError("internal: a store run gave a file's output")
+    if not isinstance(out, StoreIrOutput):
+        raise TypeError(f"{out.noun} has no IR output: zarrify it with zarrify_store")
+    return fmt, out
+
+
+def _zarrify(location: str, url: str | None = None, *, fmt: str | None = None,
              layouts: Iterable[Image | Dataset] | None = None,
-             scope: Scope | None = None, chunking: Chunking | None = None) -> tuple[str, Output | StoreIrOutput]:
-    """`_zarrify_async`, the caller's thread waiting for it (`refkv._sync.run`), for an input the
-    core reads: a store form's store is joined in `zarrify_async`'s path alone."""
-    fmt, out = _sync.run(_zarrify_async(location, url, checksums=checksums, policy=policy, connections=connections,
-                                        byte_cost=byte_cost, workers=workers, fmt=fmt, layouts=layouts,
-                                        scope=scope, chunking=chunking))
+             **opts: Unpack[ZarrifyOptions]) -> tuple[str, Output | StoreIrOutput]:
+    """The built-in output of the input at `location`, the caller's thread waiting for it
+    (`refkv._sync.run`), for an input the core reads: a store form's store is joined in
+    `zarrify_async`'s path alone."""
+    options = Options(url=url, profile=fmt, **keywords("_zarrify", ZarrifyOptions.__optional_keys__, opts))
+    fmt, out = _sync.run(_zarrify_options_async(location, options, layouts=layouts))
     if not isinstance(out, (Output, StoreIrOutput)):
         raise TypeError(f"{out.noun} has no IR output: zarrify it with zarrify")
     return fmt, out
@@ -177,11 +158,11 @@ async def _built_in(parse: stage.Parse, policy: Policy | None, registry: Resolve
     return await _on_own_thread(store)
 
 
-async def _laid_out(planned: Planned, parse: stage.Parse, location: str, url: str | None, *,
-                    policy: Policy | None, registry: Registry | None, resolver: Resolver, checksums: bool,
-                    scope: Scope | None = None) -> ReferenceStore:
+async def _laid_out(planned: Planned, parse: stage.Parse, location: str, options: Options,
+                    resolver: Resolver) -> ReferenceStore:
     """The output the plugin layout `planned` writes of a parsed input (spec/layout.md
-    <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>): the input as `refkv.build.read`
+    <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), parsed with `options` (its
+    `registry` the call's, read with `resolver`): the input as `refkv.build.read`
     gives it, the plugin's `write` on a thread of its own, and its output sealed
     (`refkv.layouts.apply.apply`). No output of refkv's own is built, unless the plugin asks for
     it. The input is closed when the plugin's output is made."""
@@ -189,8 +170,7 @@ async def _laid_out(planned: Planned, parse: stage.Parse, location: str, url: st
         raise LayoutRejected(f"{planned.name}: {parse.formed.noun} has no IR for a plugin layout: "
                              "name one of its files")
     # a `file:` URL, read as its path
-    parsed = await parsed_async(parse, local_path(location, policy), url, policy=policy,
-                                registry=registry, resolver=resolver, checksums=checksums, scope=scope)
+    parsed = await parsed_async(parse, local_path(location, options.policy), options, resolver)
     try:
         info = {"format": parsed.profile, "elements": len(parsed.ir)}
         return await _on_own_thread(functools.partial(apply, planned, [parsed], info=info))
@@ -239,13 +219,9 @@ def _planned(layout: object, layouts: object) -> Planned | None:
     return plan(layout)
 
 
-async def zarrify_async(location: str | Source | Store, url: str | None = None, *, checksums: bool | None = None,
-                        policy: Policy | None = None, connections: int | None = None,
-                        byte_cost: float | None = None, workers: int | None = None,
-                        layouts: Iterable[Image | Dataset] | None = None,
-                        scope: Scope | None = None,
-                        registry: Registry | None = None, layout: Layout | None = None,
-                        chunking: Chunking | None = None) -> ReferenceStore:
+async def zarrify_async(location: str | Source | Store, url: str | None = None, *,
+                        layout: Layout | None = None, layouts: Iterable[Image | Dataset] | None = None,
+                        **opts: Unpack[ZarrifyOptions]) -> ReferenceStore:
     """The file at `location` (a local path or `file:` URL, an http(s) URL, or a URL under a
     prefix of `registry`), by its first bytes, or
     the store at `location` (a URL ending in `/`, or a local directory by its path or `file:`
@@ -324,6 +300,10 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       shard); by default, the convention's. Another is for tests, so that small files reach the
       cases large ones do, and its output is not the convention's.
 
+    `url` and the options besides `layout` and `layouts` (`ZarrifyOptions`) are one
+    `refkv.pipeline.options.Options` once given, which the pipeline's stages read; None is each
+    one's default, and a keyword `zarrify` does not take raises `TypeError`, as Python does.
+
     `location` may instead be a source or store class's instance, such as
     `TiffSource(url)` or `Zarr2Store(url)` (`refkv.pipeline.options`), which names the profile,
     so that the input is not tested for one, and holds the read options: `url`,
@@ -356,58 +336,38 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
     - `refkv.layouts.LayoutUsageError` (a `ValueError`), `LayoutRejected` (a
       `Rejected`) and `LayoutFailed`: a plugin layout asked for wrongly, refused for this
       input, or failed."""
+    given = keywords("zarrify_async", ZarrifyOptions.__optional_keys__, opts)
     planned = await _on_own_thread(_planned, layout, layouts)
     if isinstance(location, (Source, Store)):
-        given = {"url": url, "checksums": checksums, "policy": policy, "connections": connections,
-                 "byte_cost": byte_cost, "workers": workers, "scope": scope, "registry": registry}
-        if any(v is not None for v in given.values()):
-            options = ", ".join(k for k, v in given.items() if v is not None)
-            raise TypeError(f"{options}: a source's read options are its own, {type(location).__name__}(location, ...)")
-        source = location
-        resolver = Resolver(source.registry)
-        if isinstance(source, Store):
-            where, scoped, parsing = source.store_url, None, stage.parse_store_async(
-                source.store_url, source.url, max_objects=source.max_objects, checksums=source.checksums,
-                workers=source.workers, policy=source.policy, fmt=source.profile, layouts=layouts,
-                registry=resolver, written=planned is None, chunking=chunking)
-        else:
-            where, scoped, parsing = source.location, source.scope, stage.parse_async(
-                source.location, source.url, checksums=source.checksums, policy=source.policy,
-                connections=source.connections, byte_cost=source.byte_cost, fmt=source.profile, layouts=layouts,
-                scope=source.scope, registry=resolver, written=planned is None, chunking=chunking)
-        if planned is not None:
-            return await _laid_out(planned, await parsing, where, source.url, policy=source.policy,
-                                   registry=source.registry, resolver=resolver, checksums=bool(source.checksums),
-                                   scope=scoped)
-        return await _built_in(await parsing, source.policy, resolver)
-    resolver = Resolver(registry)
-    parsing = stage.parse_async(location, url, checksums=bool(checksums), policy=policy, connections=connections,
-                           byte_cost=byte_cost, workers=WORKERS if workers is None else workers, layouts=layouts,
-                           scope=scope, registry=resolver, written=planned is None, chunking=chunking)
+        beside = {"url": url, **given}
+        if named := [k for k in SOURCE_OPTIONS if beside.get(k) is not None]:
+            raise TypeError(f"{', '.join(named)}: a source's read options are its own, "
+                            f"{type(location).__name__}(location, ...)")
+        options = dataclasses.replace(location.options(), chunking=given.get("chunking"))
+        where = location.store_url if isinstance(location, Store) else location.location
+    else:
+        options = Options(url=url, **{k: v for k, v in given.items() if v is not None})
+        options, where = dataclasses.replace(options, checksums=bool(options.checksums)), location
+    resolver = Resolver(options.registry)
+    parse = await stage.parse_async(where, dataclasses.replace(options, registry=resolver), layouts=layouts,
+                                    written=planned is None)
     if planned is not None:
-        return await _laid_out(planned, await parsing, location, url, policy=policy, registry=registry,
-                               resolver=resolver, checksums=bool(checksums), scope=scope)
-    return await _built_in(await parsing, policy, resolver)
+        return await _laid_out(planned, parse, where, options, resolver)
+    return await _built_in(parse, options.policy, resolver)
 
 
-def zarrify(location: str | Source | Store, url: str | None = None, *, checksums: bool | None = None,
-            policy: Policy | None = None, connections: int | None = None,
-            byte_cost: float | None = None, workers: int | None = None,
-            layouts: Iterable[Image | Dataset] | None = None, scope: Scope | None = None,
-            registry: Registry | None = None, layout: Layout | None = None,
-            chunking: Chunking | None = None) -> ReferenceStore:
+def zarrify(location: str | Source | Store, url: str | None = None, *, layout: Layout | None = None,
+            layouts: Iterable[Image | Dataset] | None = None, **opts: Unpack[ZarrifyOptions]) -> ReferenceStore:
     """`zarrify_async`, the caller's thread waiting for it: the same arguments, result and errors.
     Called from a coroutine on refkv's own event loop, it raises RuntimeError (await
     `zarrify_async` there)."""
-    return _sync.run(zarrify_async(location, url, checksums=checksums, policy=policy, connections=connections,
-                                   byte_cost=byte_cost, workers=workers, layouts=layouts, scope=scope,
-                                   registry=registry, layout=layout, chunking=chunking))
+    keywords("zarrify", ZarrifyOptions.__optional_keys__, opts)
+    return _sync.run(zarrify_async(location, url, layout=layout, layouts=layouts, **opts))
 
 
-async def zarrify_store_async(location: str, url: str | None = None, *, max_objects: int | None = None,
-                              checksums: bool = False, workers: int = WORKERS, policy: Policy | None = None,
+async def zarrify_store_async(location: str, url: str | None = None, *,
                               layouts: Iterable[Image | Dataset] | None = None,
-                              registry: Registry | None = None, chunking: Chunking | None = None) -> ReferenceStore:
+                              **opts: Unpack[StoreOptions]) -> ReferenceStore:
     """The store at `location` (§1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), zarrified: what
     `zarrify_async` does for a store, with the same `url` (a local directory's own `file:` URL
@@ -415,21 +375,20 @@ async def zarrify_store_async(location: str, url: str | None = None, *, max_obje
     `checksums`, `policy`, `workers`, `layouts`, `registry` and `chunking`, and the same errors; `max_objects` caps how
     many objects the store may list (beyond it, `StoreLimit`). `workers`, `max_objects` and
     `policy` apply to a store at an http(s) URL: a local directory is read one document at a
-    time, without them."""
-    resolver = Resolver(registry)
-    fmt, out = await _zarrify_store_async(location, url, max_objects=max_objects, checksums=checksums,
-                                          workers=workers, policy=policy, layouts=layouts, registry=resolver,
-                                          chunking=chunking)
-    return await asyncio.to_thread(out.to_store, policy=policy, registry=resolver,
+    time, without them. The defaults are `refkv.pipeline.options.Options`' (`StoreOptions`)."""
+    options = Options(url=url, store=True, **keywords("zarrify_store_async", StoreOptions.__optional_keys__, opts))
+    resolver = Resolver(options.registry)
+    fmt, out = await _zarrify_options_async(location, dataclasses.replace(options, registry=resolver),
+                                            layouts=layouts)
+    if isinstance(out, Output):
+        raise TypeError("internal: a store run gave a file's output")
+    return await asyncio.to_thread(out.to_store, policy=options.policy, registry=resolver,
                                    info={"format": fmt, **out.summary})
 
 
-def zarrify_store(location: str, url: str | None = None, *, max_objects: int | None = None,
-                  checksums: bool = False, workers: int = WORKERS, policy: Policy | None = None,
-                  layouts: Iterable[Image | Dataset] | None = None, registry: Registry | None = None,
-                  chunking: Chunking | None = None) -> ReferenceStore:
+def zarrify_store(location: str, url: str | None = None, *, layouts: Iterable[Image | Dataset] | None = None,
+                  **opts: Unpack[StoreOptions]) -> ReferenceStore:
     """`zarrify_store_async`, the caller's thread waiting for it, as `zarrify` waits for
     `zarrify_async`."""
-    return _sync.run(zarrify_store_async(location, url, max_objects=max_objects, checksums=checksums,
-                                         workers=workers, policy=policy, layouts=layouts, registry=registry,
-                                         chunking=chunking))
+    keywords("zarrify_store", StoreOptions.__optional_keys__, opts)
+    return _sync.run(zarrify_store_async(location, url, layouts=layouts, **opts))

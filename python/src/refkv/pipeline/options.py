@@ -1,4 +1,5 @@
-"""Inputs named by their profile, and the layouts a hierarchy holds (spec/zarrify.md §1.7
+"""The options a call reads an input with (`Options`), inputs named by their profile, and the layouts a
+hierarchy holds (spec/zarrify.md §1.7
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>), as a call
 names them (`refkv.zarrify` gives them).
 
@@ -13,6 +14,12 @@ profile's own message, and holds the input's read options:
     zarrify(Zarr2Store("https://example.org/data.zarr"))  # a store, though its URL has no "/"
     zarrify(MrcSource("emd.map"), layouts=[Image()])      # the image, without the dataset
 
+`Options` is every option a read or a zarrify takes, one value that the pipeline's stages are
+given: `zarrify` and `refkv.build.read` build one of the keywords they are called with (each
+function the ones it accepts, `ZarrifyOptions`, `StoreOptions` and `ReadOptions`), and a source or
+store class gives one of its own (`Source.options()`, `Store.options()`). A layout's own options
+(`layout=`, `layouts=`) are not in it.
+
 `Source` and `Store` are the classes' bases. There is one class per profile of the registry
 (formats/*/profile.json), in `refkv.pipeline.profile_classes`, which spec/tools/profiles.py writes
 from it (`just profiles`): `<Name>Source` for a file profile (`TiffSource`, `Mp4Source`,
@@ -24,11 +31,12 @@ core's projection takes for them.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar, TypedDict
 from urllib.parse import urlsplit
 
+from refkv._core import Chunking
 from refkv._narrow import string
 from refkv.host import WORKERS
 from refkv.host.beside import Scope
@@ -37,7 +45,91 @@ from refkv.policy import Policy
 from refkv.profiles import REGISTRY
 from refkv.reader import Registry
 
-__all__ = ["DATASET_LAYOUTS", "Dataset", "Image", "Source", "Store", "layout_names"]
+__all__ = ["DATASET_LAYOUTS", "MAX_BYTES", "Dataset", "Image", "Options", "ReadOptions", "Source", "Store",
+           "StoreOptions", "ZarrifyOptions", "keywords", "layout_names"]
+
+MAX_BYTES = 64 << 20  # the default bound on what `refkv.build.Parsed.bytes` reads from sources
+
+
+@dataclass(frozen=True)
+class Options:
+    """Every option a read or a zarrify takes (`refkv.zarrify.zarrify_async` and
+    `refkv.build.read_async` say what each does), as the pipeline's stages are given them:
+
+    - `url`: the URL the output names the input by (default: where it is read).
+    - `profile`: the profile the input is read by, its first bytes or root keys untested (default:
+      the one they select).
+    - `checksums`: each range of a url source carries the CRC-32C of its bytes.
+    - `policy`: the reader policy the input is read under (default `Policy()`).
+    - `registry`: the application's object stores by URL prefix (a stage is given the
+      `Resolver` its caller made of them, so that one is used throughout).
+    - `connections`, `byte_cost`: a file's requests at a time, and the seconds the read planner
+      charges a byte fetched beyond those asked (defaults: the planner's).
+    - `scope`: what a file input may read besides itself (default: its directory).
+    - `workers`: how many of a store's documents are read at a time.
+    - `max_objects`: the most objects a store may list.
+    - `store`: the input is a store, though its location does not say so (`zarrify_store`, a
+      store class).
+    - `chunking`: how refkv's convention cuts the source (default: the convention's).
+    - `max_bytes`: the most `refkv.build.Parsed.bytes` reads from sources."""
+
+    url: str | None = None
+    profile: str | None = None
+    checksums: bool = False
+    policy: Policy | None = field(default=None, compare=False)
+    registry: Registry | None = field(default=None, compare=False)
+    connections: int | None = None
+    byte_cost: float | None = None
+    scope: Scope | None = field(default=None, compare=False)
+    workers: int = WORKERS
+    max_objects: int | None = None
+    store: bool = False
+    chunking: Chunking | None = None
+    max_bytes: int = MAX_BYTES
+
+
+class ZarrifyOptions(TypedDict, total=False):
+    """The options `refkv.zarrify.zarrify` takes as keywords (None: the default)."""
+
+    checksums: bool | None
+    policy: Policy | None
+    connections: int | None
+    byte_cost: float | None
+    workers: int | None
+    scope: Scope | None
+    registry: Registry | None
+    chunking: Chunking | None
+
+
+class StoreOptions(TypedDict, total=False):
+    """The options `refkv.zarrify.zarrify_store` takes as keywords."""
+
+    max_objects: int | None
+    checksums: bool
+    workers: int
+    policy: Policy | None
+    registry: Registry | None
+    chunking: Chunking | None
+
+
+class ReadOptions(TypedDict, total=False):
+    """The options `refkv.build.read` and `refkv.build.read_source` take as keywords."""
+
+    policy: Policy | None
+    registry: Registry | None
+    checksums: bool
+    max_bytes: int
+    scope: Scope | None
+    chunking: Chunking | None
+
+
+def keywords(call: str, accepted: frozenset[str], given: Mapping[str, object]) -> dict[str, Any]:
+    """`given`, the keywords `call` was called with, each one of `accepted` (a `TypedDict`'s keys):
+    else the `TypeError` Python raises for a keyword a function does not take."""
+    for name in given:
+        if name not in accepted:
+            raise TypeError(f"{call}() got an unexpected keyword argument '{name}'")
+    return dict(given)
 
 
 @dataclass(frozen=True)
@@ -67,6 +159,12 @@ class Source:
     byte_cost: float | None = None
     scope: Scope | None = field(default=None, compare=False)
     registry: Registry | None = field(default=None, compare=False)
+
+    def options(self) -> Options:
+        """The options the file is read with: its own, and its profile."""
+        return Options(url=self.url, profile=self.profile, checksums=bool(self.checksums), policy=self.policy,
+                       registry=self.registry, connections=self.connections, byte_cost=self.byte_cost,
+                       scope=self.scope)
 
 
 @dataclass(frozen=True)
@@ -102,6 +200,11 @@ class Store:
             return self.location
         u = urlsplit(self.location)
         return u._replace(path=u.path if u.path.endswith("/") else u.path + "/").geturl()
+
+    def options(self) -> Options:
+        """The options the store is read with: its own, its profile, and that it is a store."""
+        return Options(url=self.url, profile=self.profile, checksums=bool(self.checksums), policy=self.policy,
+                       registry=self.registry, workers=self.workers, max_objects=self.max_objects, store=True)
 
 
 @dataclass(frozen=True)

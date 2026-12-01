@@ -27,8 +27,9 @@ from refkv._core import Chunking
 from refkv.entries import MAX_PAYLOAD
 from refkv.layouts.apply import apply
 from refkv.pipeline.convention import declaration, filled, grid, gzip_member, source
+from refkv.pipeline.options import MAX_BYTES
 from refkv.pipeline.project import Projected, project, project_async
-from refkv.pipeline.read import MAX_BYTES, NoIrError, Parsed, read, read_async, read_source, read_source_async
+from refkv.pipeline.read import NoIrError, Parsed, read, read_async, read_source, read_source_async
 from refkv.pipeline.seal import CODES, SealError, seal
 from refkv.pipeline.stored import stored_array, zarr_codecs
 from refkv.pipeline.values import (

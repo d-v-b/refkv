@@ -5,7 +5,9 @@
 `parse_async` reads a file by its first bytes (or by the file profile it is given), or a store
 (`parse_store_async`) by its root's keys; a file whose profile reads the files beside it is a store
 run over them (`parse_beside_async`). The core's run (`refkv.host.runs`) holds the IR; the built-in
-output is made of it when asked for (`Parse.output_async`).
+output is made of it when asked for (`Parse.output_async`). Each is given the call's options as one
+`refkv.pipeline.options.Options`, its `registry` the `Resolver` the caller reads the output's
+sources with.
 
 A store profile that the core does not run is a store form, a format's own code that joins the
 outputs of the store's files: the `store_form` module of the profile's package
@@ -20,12 +22,11 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, Protocol
 
-from refkv._core import Chunking
 from refkv._modules import format_hooks, format_module
 from refkv.errors import Rejected
-from refkv.host import WORKERS, choose_profile, hub_endpoint, hub_page, object_urls, open_store
 from refkv.host import Store as Listed
-from refkv.host.beside import Scope, VsiFiles, scope_keys
+from refkv.host import choose_profile, hub_endpoint, hub_page, object_urls, open_store
+from refkv.host.beside import VsiFiles, scope_keys
 from refkv.host.inputs import is_store, local_path
 from refkv.host.planner import Transport, open_transport
 from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, sniffed
@@ -33,7 +34,7 @@ from refkv.host.runs import parse_async as file_run_async
 from refkv.host.runs import parse_store_async as store_run_async
 from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
-from refkv.pipeline.options import Dataset, Image, layout_names
+from refkv.pipeline.options import Dataset, Image, Options, layout_names
 from refkv.policy import Policy, range_crc32c
 from refkv.profiles import BESIDE, CASE, ON_DEMAND, STORE_RUN
 from refkv.reader import Registry, Resolver
@@ -109,25 +110,30 @@ def _no_store_layouts(layouts: Iterable[Image | Dataset] | None, fmt: str) -> No
         raise NotImplementedError(f"{fmt}: a store profile writes no dataset layout yet")
 
 
-async def parse_store_async(location: str, url: str | None = None, *, max_objects: int | None = None,
-                            checksums: bool = False, workers: int = WORKERS, policy: Policy | None = None,
-                            fmt: str | None = None,
-                            layouts: Iterable[Image | Dataset] | None = None,
-                            registry: Resolver | None = None, written: bool = True,
-                            chunking: Chunking | None = None) -> Parse:
+def _resolver(registry: Registry | None) -> Resolver | None:
+    """The `Resolver` of an `Options`' `registry`: the one its caller made, which reads the output's
+    sources too, else one made here."""
+    return registry if registry is None or isinstance(registry, Resolver) else Resolver(registry)
+
+
+async def parse_store_async(location: str, options: Options, *,
+                            layouts: Iterable[Image | Dataset] | None = None, written: bool = True) -> Parse:
     """The store at `location` parsed (§1.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), its documents
-    read by up to `workers` requests at a time; with `checksums`, the output's ranges
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), with `options`: its
+    documents read by up to `workers` requests at a time; with `checksums`, the output's ranges
     carry the CRC-32C of their bytes (spec/refkv.md §4.2
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>). A store at an http(s) URL
-    is listed and read under the reader policy `policy` (default: `Policy()`), and one under a
-    prefix of `registry` with the store registered for it. The store
-    profile is `fmt`, when given, else the one its root keys select (§1.7
+    is listed and read under the reader policy `policy` (default: `Policy()`), at most
+    `max_objects` objects, and one under a prefix of `registry` with the store registered for it.
+    The store profile is `profile`, when given, else the one its root keys select (§1.7
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>);
     `layouts` the layouts it writes (`refkv.pipeline.options.layout_names`). A store of a store
     form's profile, which is joined from its files' outputs and keeps no IR, is its output already
     (`Parse.formed`, made for `written`). `chunking`: how the run cuts the store's arrays
     (default: the convention's)."""
+    url, checksums, policy, chunking = options.url, options.checksums, options.policy, options.chunking
+    registry = _resolver(options.registry)
+    fmt = options.profile
     location = local_path(location, policy)
     if fmt is not None:
         _no_store_layouts(layouts, fmt)  # before the store is listed
@@ -135,7 +141,7 @@ async def parse_store_async(location: str, url: str | None = None, *, max_object
 
     def listed() -> tuple[Listed, str]:
         """The store listed, and its profile; on a thread, whose connections are closed after."""
-        store = open_store(location, url, max_objects=max_objects, workers=workers, policy=policy,
+        store = open_store(location, url, max_objects=options.max_objects, workers=options.workers, policy=policy,
                            registry=registry)
         try:
             return store, named or choose_profile(store)
@@ -150,15 +156,16 @@ async def parse_store_async(location: str, url: str | None = None, *, max_object
     if form is not None:
         async def zarrify_file(where: str, named: str | None, profile: str) -> ReferenceStore:
             """The file at `where` (named `named`) of the store, zarrified by the profile `profile`."""
-            parsed = await parse_async(where, named, checksums=checksums, policy=policy, fmt=profile,
-                                       registry=registry, written=written, chunking=chunking)
+            each = Options(url=named, profile=profile, checksums=checksums, policy=policy, registry=registry,
+                           chunking=chunking)
+            parsed = await parse_async(where, each, written=written)
             out = await parsed.output_async(written)
             return await asyncio.to_thread(out.to_store, policy=policy, registry=registry,
                                            info={"format": parsed.fmt, **out.summary})
 
         try:
             formed = await form.store_form(store, location, url, zarrify_file, max_objects=MAX_STORE_OBJECTS,
-                                           checksums=checksums, workers=workers)
+                                           checksums=checksums, workers=options.workers)
         finally:
             store.close()
         return Parse.of_form(fmt, formed)
@@ -194,43 +201,37 @@ def store_output(parsed: StoreParse, store: Listed,
     return output
 
 
-async def parse_beside_async(fmt: str, location: str, url: str | None, transport: Transport, *,
-                             checksums: bool = False, policy: Policy | None = None,
-                             connections: int | None = None,
-                             scope: list[str] | None = None, registry: Resolver | None = None,
-                             chunking: Chunking | None = None) -> Parse:
+async def parse_beside_async(fmt: str, location: str, transport: Transport, options: Options,
+                             within: list[str] | None = None) -> Parse:
     """The parse of the input at `location` of a profile of `BESIDE`, a file (opened as
-    `transport`) read with the files beside it: a VSI slide's `.vsi` file, whose tile files lie
+    `transport`) read with the files beside it, with `options`: a VSI slide's `.vsi` file, whose tile files lie
     beside it (spec/zarrify/vsi.md §9.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>), or a NRRD
     header file, whose data file a detached header names (spec/zarrify/nrrd.md §8.3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>): a store
     run of the core's `fmt` format over the files, probed as the run asks for them
-    (`refkv.host.beside.VsiFiles`). `url`, when given, is the URL of the named file's
-    directory (ending in `/`), the store URL the output's object URLs are made from. `scope`, when
-    given, the keys of the input's scope (§1.9
+    (`refkv.host.beside.VsiFiles`), `connections` of them at a time. Its `url`, when given, is the
+    URL of the named file's directory (ending in `/`), the store URL the output's object URLs are
+    made from. `within`, when given, the keys of the input's scope (§1.9
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>,
-    **Scope**; `scope_keys`): no file outside it is opened. `chunking` is the run's (default: the
-    convention's)."""
+    **Scope**; `scope_keys`): no file outside it is opened. Its `chunking` is the run's (default:
+    the convention's)."""
     title, noun = BESIDE[fmt]
-    store = VsiFiles(location, url, policy=policy, workers=connections, transport=transport, title=title, noun=noun,
-                     case=fmt in CASE, registry=registry)
+    store = VsiFiles(location, options.url, policy=options.policy, workers=options.connections, transport=transport,
+                     title=title, noun=noun, case=fmt in CASE, registry=_resolver(options.registry))
     try:
-        parsed = await store_run_async(store, fmt, scope=scope, chunking=chunking)
+        parsed = await store_run_async(store, fmt, scope=within, chunking=options.chunking)
     finally:
         store.close()
-    return Parse(fmt, parsed, store_output(parsed, store, checksums), store.close_files)
+    return Parse(fmt, parsed, store_output(parsed, store, options.checksums), store.close_files)
 
 
-async def parse_async(location: str, url: str | None = None, *, checksums: bool = False,
-                      policy: Policy | None = None, connections: int | None = None,
-                      byte_cost: float | None = None, workers: int = WORKERS, fmt: str | None = None,
-                      layouts: Iterable[Image | Dataset] | None = None, scope: Scope | None = None,
-                      registry: Resolver | None = None, written: bool = True,
-                      chunking: Chunking | None = None) -> Parse:
+async def parse_async(location: str, options: Options, *,
+                      layouts: Iterable[Image | Dataset] | None = None, written: bool = True) -> Parse:
     """The parse (`Parse`) of the file at `location`, by its first bytes, or of
-    the store at `location` (a URL ending in `/`, or a directory); for the file at `location`
-    by the file profile `fmt`, when given, its first bytes untested (§1.7
+    the store at `location` (a URL ending in `/`, or a directory, or any location with `store`:
+    `parse_store_async`), with `options`; for the file at `location`
+    by the file profile `profile`, when given, its first bytes untested (§1.7
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>).
 
     Source 0 pins the file's size, and its ETag when every response gave the
@@ -255,11 +256,13 @@ async def parse_async(location: str, url: str | None = None, *, checksums: bool 
     The options that are an output's (`checksums`, `layouts`) are kept for the parse's
     `output_async`, which takes `written`; a store of a store form's profile, which keeps no IR, is
     its output already (`Parse.formed`, made for `written`)."""
-    if fmt is None and is_store(location):
+    url, checksums, policy, scope, fmt = options.url, options.checksums, options.policy, options.scope, options.profile
+    if options.store or (fmt is None and is_store(location)):
         if scope is not None:
             raise ValueError("a store input reads the objects its listing gives: scope is for a file input")
-        return await parse_store_async(location, url, checksums=checksums, workers=workers, policy=policy,
-                                       layouts=layouts, registry=registry, written=written, chunking=chunking)
+        return await parse_store_async(location, options, layouts=layouts, written=written)
+    registry = _resolver(options.registry)
+    options = dataclasses.replace(options, registry=registry)  # one Resolver, for the files beside it too
     within = None if scope is None else scope_keys(location, scope)
     location = local_path(location, policy)  # a `file:` URL, read as its path (its scope keys are the same)
     # a Hub tree's web page (§1.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>)
@@ -274,14 +277,12 @@ async def parse_async(location: str, url: str | None = None, *, checksums: bool 
             raise Rejected(NOT_SUPPORTED)
         names = layout_names(layouts, fmt)
     if fmt in BESIDE and fmt not in ON_DEMAND:
-        return await parse_beside_async(fmt, location, url, transport, checksums=checksums, policy=policy,
-                                        connections=connections, scope=within, registry=registry, chunking=chunking)
+        return await parse_beside_async(fmt, location, transport, options, within)
     try:
-        parsed = await file_run_async(location, url, transport=transport, connections=connections,
-                                      byte_cost=byte_cost, fmt=fmt, chunking=chunking)
+        parsed = await file_run_async(location, url, transport=transport, connections=options.connections,
+                                      byte_cost=options.byte_cost, fmt=fmt, chunking=options.chunking)
     except NamesSiblingsError as e:
-        return await parse_beside_async(e.args[0], location, url, transport, checksums=checksums, policy=policy,
-                                        connections=connections, scope=within, registry=registry, chunking=chunking)
+        return await parse_beside_async(e.args[0], location, transport, options, within)
 
     async def output(written: bool) -> Output:
         out = await parsed.output_async(layouts=names, checksums=checksums, written=written)
