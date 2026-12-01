@@ -123,7 +123,7 @@ by hand where it cannot write a case,
 [formats/safetensors/generators/write_fixtures.py](../generators/write_fixtures.py))
 and compares every tensor with the library's reading (`safetensors.deserialize`), bit for bit,
 in its shape and data type; it checks the names it leaves out and their reasons, the groups, the
-chunk shapes and each data type's codecs. `js/test/safetensors/verify.py` does the same for the
+chunk shapes and each data type's codecs. `formats/safetensors/js/verify.py` does the same for the
 browser code. The inputs the profile rejects are listed with their messages in
 [formats/safetensors/conformance/rejects.json](../conformance/rejects.json).
 

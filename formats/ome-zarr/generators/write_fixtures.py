@@ -19,7 +19,7 @@ one field, and arrays with no chunk.
 
 Arrays and chunks are written by formats/zarr2/generators/write_fixtures.py's helpers,
 as zarr-python 2 writes them; documents are written here by hand.
-js/test/ome-zarr/verify.py checks every accepted store with ome-zarr-models
+formats/ome-zarr/js/verify.py checks every accepted store with ome-zarr-models
 (0.4) and zarr-python's Zarr v2 reader.
 
 Usage: uv run python formats/ome-zarr/generators/write_fixtures.py

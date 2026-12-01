@@ -184,7 +184,7 @@ Rejected:
 
 ## How it's verified
 
-`js/test/fits/verify.py` zarrifies the synthetic FITS files (including
+`formats/fits/js/verify.py` zarrifies the synthetic FITS files (including
 inputs to reject) with the browser code, reads them back through
 `python/src/refkv` and zarr-python, and compares every HDU's values and
 cards with astropy's. `formats/fits/tests/test_fits.py` does the same through

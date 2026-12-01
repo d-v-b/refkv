@@ -26,7 +26,7 @@ Every IFD has Software `PerkinElmer-QPI` and a `PerkinElmer-QPI-ImageDescription
   predictor, which `imagecodecs_floatpred` undoes.
 - `edge_reject_qptiff_*.qptiff`: inputs the profile rejects.
 
-Pixels are checked against tifffile by js/test/qptiff/verify.py.
+Pixels are checked against tifffile by formats/qptiff/js/verify.py.
 
 Usage: uv run python formats/qptiff/generators/write_fixtures.py
 """

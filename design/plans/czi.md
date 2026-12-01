@@ -179,7 +179,7 @@ Rejected: one fixture per rejection test of §3, named `czi_reject_<case>`.
 
 ## 5. Verifier
 
-`js/test/czi/verify.py` serves the fixtures over local HTTP, runs the
+`formats/czi/js/verify.py` serves the fixtures over local HTTP, runs the
 browser virtualizer under Node, opens every archive with `VZipStore` and
 zarr-python (with `refkv.codecs` and rectilinear enabled), and checks:
 

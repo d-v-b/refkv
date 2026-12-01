@@ -184,7 +184,7 @@ Notes:
 
 ## How it's verified
 
-`js/test/n5/verify.py` zarrifies the synthetic N5 stores in
+`formats/n5/js/verify.py` zarrifies the synthetic N5 stores in
 [formats/n5/fixtures/](../fixtures/) (including stores to
 reject) with the browser code, and compares every array, read through
 `python/src/refkv` and zarr-python's `n5_default`, with an independent block reader

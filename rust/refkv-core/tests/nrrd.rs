@@ -1,7 +1,7 @@
 //! The NRRD parser (src/formats/nrrd/mod.rs; formats/nrrd/spec.md): every input it accepts is a valid store
 //! IR whose objects (the header file and a detached header's data file, described in place)
 //! rebuild from their leaves, and whose output references the source's bytes; its arrays are laid out as the convention says (the values are checked against pynrrd by
-//! formats/nrrd/tests/test_nrrd.py and js/test/nrrd/verify.py); and one test per rejected fixture
+//! formats/nrrd/tests/test_nrrd.py and formats/nrrd/js/verify.py); and one test per rejected fixture
 //! (each the role the schema names), the run driven as a host drives it, its probe answered from
 //! the fixture directory.
 

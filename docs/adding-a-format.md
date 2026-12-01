@@ -733,7 +733,7 @@ valid inputs, comparing every value, and one test per error case.
 ### Verification against an independent reader
 
 Every profile compares its output with the format's own library, value for
-value. For most, `js/test/<p>/verify.py` serves the fixtures over HTTP, zarrifies
+value. For most, `formats/<p>/js/verify.py` serves the fixtures over HTTP, zarrifies
 them with the browser code, reads them back through zarr-python, and compares them
 with the reader. `just verify-of <p>` runs it; CI does not, so run it before
 the PR. GRIB and HDF5 have no such script: `formats/<p>/tests/test_<m>.py` makes their
@@ -906,7 +906,7 @@ one, the PR names each output it changes.
 just verify-of <p>
 ```
 
-`just verify-of` needs `js/test/<p>/verify.py`. For a profile without one, such as
+`just verify-of` needs `formats/<p>/js/verify.py`. For a profile without one, such as
 GRIB or HDF5, `just test` runs the comparison instead.
 
 Stale builds gave agents false results more than once:

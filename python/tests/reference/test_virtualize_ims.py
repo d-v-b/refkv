@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixel correctness by
-js/test/ims/verify.py.
+formats/ims/js/verify.py.
 """
 
 import itertools
@@ -212,7 +212,7 @@ I32 = {"class": "integer", "size": 4, "order": "little", "signed": True}
 def test_describe_type():
     """Each datatype class's description (formats/ims/spec.md §5.2
     <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#52-datatypes>);
-    js/test/ims/source.test.ts has the same cases."""
+    formats/ims/js/source.test.ts has the same cases."""
     cases = [
         ([0x10, 0, 0, 0, 2, 0, 0, 0, 0, 0, 16, 0], {"class": "integer", "size": 2, "order": "little", "signed": False}),
         ([0x10, 0x09, 0, 0, 4, 0, 0, 0, 0, 0, 32, 0], {"class": "integer", "size": 4, "order": "big", "signed": True}),
@@ -256,7 +256,7 @@ def test_source_node_holds_the_hdf5_tree():
     """Groups, datasets, links and named datatypes of the HDF5 file under vzip_source/hdf5
     (formats/ims/spec.md §5
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    js/test/ims/verify.py checks every value against h5py."""
+    formats/ims/js/verify.py checks every value against h5py."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_reconstruction.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -309,7 +309,7 @@ def test_source_node_keeps_what_the_review_found():
     storage and links, null dataspaces, fill values, names and the attribute
     budget (formats/ims/spec.md §5
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    js/test/ims/verify.py rebuilds them all."""
+    formats/ims/js/verify.py rebuilds them all."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_review.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -422,7 +422,7 @@ def test_source_node_keeps_what_the_second_review_found():
     datasets with variable-length members, filters, region references, virtual datasets
     and NaNs (formats/ims/spec.md §5
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    js/test/ims/verify.py rebuilds them all."""
+    formats/ims/js/verify.py rebuilds them all."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_review2.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -508,7 +508,7 @@ def test_source_node_keeps_what_the_third_review_found():
     the root lists (formats/ims/spec.md §4
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>, §5
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    js/test/ims/verify.py rebuilds them all, and js/test/ims/review.test.ts has the same cases."""
+    formats/ims/js/verify.py rebuilds them all, and formats/ims/js/review.test.ts has the same cases."""
     path = FIXTURES / "ims_latest_review3.ims"
     raw = path.read_bytes()
     _, out = virtualize(str(path), url="https://data.test/x")
@@ -624,7 +624,7 @@ def test_source_node_reads_every_chunk_index():
     """Extensible arrays, version 2 B-trees, implicit and fixed array indexes at maximum
     dimensions (formats/ims/spec.md §7.5
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>);
-    js/test/ims/verify.py compares the data with h5py."""
+    formats/ims/js/verify.py compares the data with h5py."""
     _, out = virtualize(str(FIXTURES / "ims_latest_indexes.ims"), url="https://data.test/x")
     assert isinstance(out, Output)
     group = json.loads(out.bytes_entries["vzip_source/hdf5/Indexes/zarr.json"])
@@ -641,7 +641,7 @@ def test_source_node_reads_every_chunk_index():
 def test_json_text():
     """The JSON text whose size a document's budget counts (formats/ims/spec.md §5.6
     <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#56-documents>);
-    js/test/ims/source.test.ts has the same cases."""
+    formats/ims/js/source.test.ts has the same cases."""
     cases = [
         (None, "null"), (True, "true"), (0, "0"), (-0.0, "0"), (2.0, "2"), (1.5, "1.5"), (1e-7, "1e-7"),
         (0.000001, "0.000001"), (1e20, "100000000000000000000"), (1e21, "1e+21"), (-1.25e-300, "-1.25e-300"),
@@ -658,7 +658,7 @@ def test_json_text():
 def test_parse_selection():
     """Serialized selections of each type and version (formats/ims/spec.md §7.9
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>);
-    js/test/ims/source.test.ts has the same cases."""
+    formats/ims/js/source.test.ts has the same cases."""
     u32 = lambda *v: b"".join(x.to_bytes(4, "little") for x in v)  # noqa: E731
     u64 = lambda *v: b"".join(x.to_bytes(8, "little") for x in v)  # noqa: E731
     cases = [

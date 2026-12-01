@@ -5,7 +5,7 @@ listed as empty on `refkv_source`'s source metadata.
 
 Equivalence with the frozen reference (python/tests/reference/test_zarrify_zarr2.py) and the
 browser zarrifier is checked by tools/compare.py, and pixel correctness against
-zarr-python's Zarr v2 reader by js/test/zarr2/verify.py.
+zarr-python's Zarr v2 reader by formats/zarr2/js/verify.py.
 """
 
 import json

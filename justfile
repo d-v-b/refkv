@@ -280,13 +280,13 @@ examples-standalone dir="examples-out":
     if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
 
 # Check the browser zarrifier's pixels against an independent reader, for every format that has
-# one: every js/test/<format>/verify.py (each says which reader it needs)
+# one: every formats/<format>/js/verify.py (each says which reader it needs)
 verify:
     #!/usr/bin/env bash
     set -euo pipefail
     for v in $({{paths}} js_tests '*')/verify.py; do uv run python "$v"; done
 
-# Check one format's pixels: js/test/<format>/verify.py
+# Check one format's pixels: formats/<format>/js/verify.py
 verify-of format:
     uv run python "$({{paths}} js_tests {{format}})/verify.py"
 

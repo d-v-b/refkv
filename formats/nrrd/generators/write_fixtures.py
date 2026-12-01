@@ -6,7 +6,7 @@ directory below, orientation (axis-aligned, oblique), kinds (color, a list axis,
 pairs and comments, chunking, and the inputs the profile rejects (`nrrd_reject_*`).
 
 Most headers are written line by line here, so that every field is exactly what the case needs;
-one file is written by pynrrd, as real files are. js/test/nrrd/verify.py compares each accepted
+one file is written by pynrrd, as real files are. formats/nrrd/js/verify.py compares each accepted
 input's zarrification with pynrrd's reading of it.
 
 Usage: uv run python formats/nrrd/generators/write_fixtures.py

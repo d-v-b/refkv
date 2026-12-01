@@ -614,7 +614,7 @@ as CZI's `czi_big_plane` is.
 
 ## 7. Verifier
 
-`js/test/fits/verify.py` serves the fixtures over local HTTP, runs the
+`formats/fits/js/verify.py` serves the fixtures over local HTTP, runs the
 browser virtualizer under Node, opens every archive through the reference
 reader and zarr-python with `refkv.zarr` (the `refkv.fits_tiles` codec
 registered), and checks:

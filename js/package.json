@@ -27,7 +27,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --test \"test/**/*.test.ts\" \"../formats/*/js/*.test.ts\"",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {

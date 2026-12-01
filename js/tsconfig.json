@@ -19,5 +19,5 @@
       "zarrita": ["./node_modules/zarrita"]
     }
   },
-  "include": ["src", "test", "conformance", "../demo", "../conformance/zarrify/reference/ts"]
+  "include": ["src", "test", "conformance", "../formats/*/js", "../demo", "../conformance/zarrify/reference/ts"]
 }

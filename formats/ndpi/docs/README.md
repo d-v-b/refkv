@@ -221,7 +221,7 @@ requests.
 
 ## How it's verified
 
-`js/test/ndpi/verify.py` zarrifies the synthetic NDPI files (including
+`formats/ndpi/js/verify.py` zarrifies the synthetic NDPI files (including
 inputs to reject) with the browser code, reads every level back through `python/src/refkv`
 and zarr-python, compares the pixels with tifffile. `compare.py` checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference's outside `refkv_source`, on

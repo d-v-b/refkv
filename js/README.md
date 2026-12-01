@@ -232,10 +232,10 @@ limit of this implementation, [spec/zarrify.md Appendix A](../spec/zarrify.md#ap
 ## Tests
 
 ```bash
-node --test js/test/                                        # unit tests
+node --test "js/test/**/*.test.ts" "formats/*/js/*.test.ts"  # unit tests (`just js::test`)
 uv run python js/conformance/run_write.py /tmp/vzip-write   # the kit's write cases
 just verify                                                 # every format's fixtures vs an independent reader
-uv run python js/test/<format>/verify.py                    # one format's (`just verify-of <format>`)
+uv run python formats/<format>/js/verify.py                 # one format's (`just verify-of <format>`)
 uv run python tools/compare.py /tmp/vcmp    # reference vs Python vs browser zarrifier
 node demo/e2e.mjs <image file url> <out dir>             # demo + Neuroglancer, and a shared archive, in Chromium
 node demo/e2e_examples.mjs <out dir> [example id …]      # every demo example, with its viewer

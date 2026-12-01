@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixel correctness by
-js/test/nd2/verify.py.
+formats/nd2/js/verify.py.
 """
 
 import sys

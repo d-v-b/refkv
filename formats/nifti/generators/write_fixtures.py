@@ -7,7 +7,7 @@ profile rejects (`nifti_reject_*`).
 
 Most files are packed field by field here, so that every header value is
 exactly what the case needs; a few are written by nibabel, as real files are.
-js/test/nifti/verify.py compares each accepted file's zarrification with
+formats/nifti/js/verify.py compares each accepted file's zarrification with
 nibabel's reading of it.
 
 Usage: uv run python formats/nifti/generators/write_fixtures.py

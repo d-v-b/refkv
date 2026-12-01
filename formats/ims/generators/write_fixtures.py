@@ -10,7 +10,7 @@ pyramids, time points and channels, dimensions padded to whole chunks,
 unallocated chunks, and absolute soft links (Imaris 10); and the inputs it
 rejects (`ims_reject_*`).
 
-js/test/ims/verify.py checks the zarrified files against h5py.
+formats/ims/js/verify.py checks the zarrified files against h5py.
 
 Usage: uv run python formats/ims/generators/write_fixtures.py
 """

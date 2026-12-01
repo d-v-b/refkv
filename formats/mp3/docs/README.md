@@ -171,7 +171,7 @@ bitrates, and files whose frames change sample rate, version or channel count.
 
 ## How it's verified
 
-`js/test/mp3/verify.py` zarrifies the synthetic MP3 files (including
+`formats/mp3/js/verify.py` zarrifies the synthetic MP3 files (including
 inputs to reject) with the browser code, reads them back through
 `python/src/refkv`, zarr-python and the `refkv.stream` codec, and compares
 every sample with its decoder's decoding of the whole stream (exactly) and

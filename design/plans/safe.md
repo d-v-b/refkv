@@ -235,7 +235,7 @@ fixtures' own tiles (the check `pltcheck.py` made), and of `zipdir` on
 zips written by Python's `zipfile` (stored, deflated, ZIP64 forced by
 `force_zip64=True`).
 
-**TypeScript** (`js/test/safe/safe.test.ts`): the same output table and
+**TypeScript** (`formats/safe/js/safe.test.ts`): the same output table and
 rejections, run under `node --test`.
 
 ## 4. Fixtures
@@ -312,7 +312,7 @@ breaks it):
 
 ## 5. Verifier
 
-`js/test/safe/verify.py`, like the other profiles' verifiers. It
+`formats/safe/js/verify.py`, like the other profiles' verifiers. It
 virtualizes each fixture (served by the harness proxy with its S3 listing,
 and the zips as files) with the browser code
 (`js/conformance/zarrify.ts`) and the Python one, opens each archive

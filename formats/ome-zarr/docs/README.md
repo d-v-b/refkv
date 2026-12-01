@@ -160,7 +160,7 @@ not migrated: the Zarr v2 profile keeps its attributes, unchanged, under
 
 ## How it's verified
 
-`js/test/ome-zarr/verify.py` zarrifies the synthetic OME-Zarr 0.4 stores in
+`formats/ome-zarr/js/verify.py` zarrifies the synthetic OME-Zarr 0.4 stores in
 [formats/ome-zarr/fixtures/](../fixtures/)
 (including stores to reject) with the browser code, validates every accepted
 input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the

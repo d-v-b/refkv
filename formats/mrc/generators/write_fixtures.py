@@ -6,7 +6,7 @@ sizes, origins, display windows, extended headers, chunking, and the inputs the 
 rejects (`mrc_reject_*`).
 
 Most files are packed field by field here, so that every header value is exactly what the
-case needs; a few are written by mrcfile, as real files are. js/test/mrc/verify.py
+case needs; a few are written by mrcfile, as real files are. formats/mrc/js/verify.py
 compares each accepted file's zarrification with mrcfile's reading of it.
 
 Usage: uv run python formats/mrc/generators/write_fixtures.py

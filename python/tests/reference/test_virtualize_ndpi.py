@@ -2,7 +2,7 @@
 header parser and the data sources that hold the header.
 
 Whole files are checked by tools/compare.py and
-js/test/ndpi/verify.py.
+formats/ndpi/js/verify.py.
 """
 
 import base64

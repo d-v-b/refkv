@@ -9,7 +9,7 @@ undefined length before the pixel data, and the inputs the profile rejects
 
 The files are written with pydicom; JPEG, lossless JPEG and JPEG 2000 frames
 are encoded with imagecodecs (lossless JPEG with libjpeg-turbo's lossless
-mode). js/test/dicom/verify.py checks the zarrified pixels against pydicom
+mode). formats/dicom/js/verify.py checks the zarrified pixels against pydicom
 (and imagecodecs, for the encapsulated frames).
 
 Usage: uv run python formats/dicom/generators/write_fixtures.py

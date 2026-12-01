@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixel correctness against pydicom by
-js/test/dicom/verify.py.
+formats/dicom/js/verify.py.
 """
 
 import sys
@@ -320,7 +320,7 @@ def test_the_source_metadata_keeps_what_the_file_holds():
     duplicates, values under a multibyte
     character set, the preamble, large values as arrays (or on vzip_source),
     per-frame values gathered by frame, and the bytes of the pixel data that no
-    frame holds. js/test/dicom/verify.py checks the values against pydicom."""
+    frame holds. formats/dicom/js/verify.py checks the values against pydicom."""
     root, _, docs = _source("dicom_duplicates.dcm")
     dataset = root["dataset"]
     assert dataset["00100010"]["Value"] == [{"Alphabetic": "First^Name"}]

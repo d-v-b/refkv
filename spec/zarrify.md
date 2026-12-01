@@ -1152,7 +1152,7 @@ runs): the synthetic stores as directories of the model repository
 `f/fixtures`, and remote Hub repositories forwarded from `https://huggingface.co`.
 
 Pixel correctness is checked separately, against an independent reader of
-the format, by `js/test/<profile>/verify.py`, whose docstring names the
+the format, by `formats/<profile>/js/verify.py`, whose docstring names the
 reader and what it compares (the format's README, `formats/<profile>/docs/README.md`,
 says so too).
 

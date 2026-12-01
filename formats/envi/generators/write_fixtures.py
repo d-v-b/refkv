@@ -7,7 +7,7 @@ CRLF line ends, and the inputs the profile rejects (`envi_reject_*`).
 
 Each input is a header file `<name>.hdr` and its data file beside it. The headers are written
 line by line here, so that every field is exactly what the case needs; the data is NumPy's bytes
-of distinct values in the header's interleave and byte order. js/test/envi/verify.py and
+of distinct values in the header's interleave and byte order. formats/envi/js/verify.py and
 formats/envi/tests/test_envi.py compare each accepted input's zarrification with NumPy's reading of
 its data file, and with GDAL's.
 

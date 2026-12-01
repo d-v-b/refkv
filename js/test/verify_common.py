@@ -1,4 +1,4 @@
-"""What the js/test/<format>/verify.py scripts share: the reader policy their archives are opened
+"""What the formats/<format>/js/verify.py scripts share: the reader policy their archives are opened
 under, the loop that zarrifies each fixture with the browser code under Node and checks it, and the
 check of the references to the source's bytes every archive holds under `refkv_source`
 (spec/zarrify.md §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>,

@@ -250,7 +250,7 @@ slides with several focal planes or optical paths.
 
 ## How it's verified
 
-`js/test/dicom/verify.py` zarrifies 81 synthetic DICOM files (including
+`formats/dicom/js/verify.py` zarrifies 81 synthetic DICOM files (including
 inputs to reject) with the browser code, reads them back through `python/src/refkv`
 and zarr-python, and compares the pixels with pydicom. `compare.py` checks
 that the Python and browser outputs are equivalent on those files and on the
