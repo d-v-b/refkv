@@ -15,6 +15,7 @@ pub mod host;
 pub mod infra;
 pub mod ir;
 pub mod out;
+pub mod parsed;
 pub mod project;
 pub mod routines;
 pub mod rules;
@@ -25,14 +26,16 @@ pub mod zarr_stored;
 pub mod wasm;
 
 /// A sans-IO parser: `step` gives the next batch of ranges to read (or done),
-/// `feed` gives one range's bytes, `finish` the IR and the parser's description of the source (each
-/// profile's in its document's section "The description"), with the parser's counts
-/// (`requests`, `requested`, `rounds`), which the run takes apart (`run::parse_counts`).
+/// `feed` gives one range's bytes, `finish` the IR, the parser's description of the source (its
+/// format's own type, `Description`; each profile's in its document's section "The
+/// description"), and the parser's counts (`parsed::ParseStats`).
 pub trait Parser {
+    /// The format's description, which `finish` gives and the format's projection reads.
+    type Description: parsed::Description;
     fn new(size: u64) -> Self;
     fn step(&mut self) -> crate::error::Res<run::step::Step>;
     fn feed(&mut self, offset: u64, data: Vec<u8>);
-    fn finish(self) -> crate::error::Res<(ir::Ir, serde_json::Value)>;
+    fn finish(self) -> crate::error::Res<parsed::Parsed<Self::Description>>;
     /// The profile the parser found the file to be, when the parser decides it (the TIFF
     /// parser's: TIFF, NDPI or QPTIFF); else None, and the run keeps its format.
     fn found(&self) -> Option<&'static str> {
@@ -40,11 +43,16 @@ pub trait Parser {
     }
 }
 
-/// `Parser` for a parser whose inherent methods are the trait's (`crate::parser!(Nd2);`, in the
-/// parser's module).
+/// `Parser` for a parser whose inherent methods are the trait's, of the description `$d`
+/// (`crate::parser!(Nd2, Description);`, in the parser's module; a parser whose description has
+/// no type of its own yet gives none, and its description is JSON).
 macro_rules! parser {
     ($t:ty) => {
+        $crate::parser!($t, serde_json::Value);
+    };
+    ($t:ty, $d:ty) => {
         impl $crate::Parser for $t {
+            type Description = $d;
             fn new(size: u64) -> Self {
                 <$t>::new(size)
             }
@@ -54,7 +62,7 @@ macro_rules! parser {
             fn feed(&mut self, offset: u64, data: Vec<u8>) {
                 <$t>::feed(self, offset, data)
             }
-            fn finish(self) -> crate::error::Res<($crate::ir::Ir, serde_json::Value)> {
+            fn finish(self) -> crate::error::Res<$crate::parsed::Parsed<$d>> {
                 <$t>::finish(self)
             }
         }
@@ -63,7 +71,7 @@ macro_rules! parser {
 pub(crate) use parser;
 
 /// Runs a parser over bytes in memory (tests, tools).
-pub fn parse_bytes<P: Parser>(data: &[u8]) -> crate::error::Res<(ir::Ir, serde_json::Value)> {
+pub fn parse_typed<P: Parser>(data: &[u8]) -> crate::error::Res<parsed::Parsed<P::Description>> {
     let mut p = P::new(data.len() as u64);
     loop {
         match p.step()? {
@@ -77,4 +85,10 @@ pub fn parse_bytes<P: Parser>(data: &[u8]) -> crate::error::Res<(ir::Ir, serde_j
         }
     }
     p.finish()
+}
+
+/// `parse_typed`, with the description as JSON and the parser's counts among its members
+/// (`parsed::Parsed::into_json`), as the tests and tools read it.
+pub fn parse_bytes<P: Parser>(data: &[u8]) -> crate::error::Res<(ir::Ir, serde_json::Value)> {
+    parse_typed::<P>(data)?.erase().into_json()
 }

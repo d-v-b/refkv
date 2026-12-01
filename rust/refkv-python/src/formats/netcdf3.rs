@@ -12,7 +12,7 @@ use std::sync::Arc;
 #[pyclass(name = "Netcdf3", module = "refkv._core", frozen)]
 pub struct PyNetcdf3 {
     ir: Arc<Ir>,
-    description: Arc<serde_json::Value>,
+    description: refkv_core::run::Shared,
     chunking: refkv_core::out::Chunking,
 }
 
@@ -24,7 +24,7 @@ impl PyNetcdf3 {
     #[allow(clippy::type_complexity)]
     fn hierarchy<'py>(&self, py: Python<'py>) -> PyResult<(String, Bound<'py, PyAny>, Vec<(String, u64, u64, u64)>)> {
         let (nodes, out, copies) = py
-            .detach(|| refkv_core::project::netcdf3::hierarchy(&self.ir, &self.description, &self.chunking))
+            .detach(|| refkv_core::project::netcdf3::hierarchy(&self.ir, self.description.get()?, &self.chunking))
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?, copies))
     }

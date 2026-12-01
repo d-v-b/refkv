@@ -11,7 +11,7 @@
 //!   `both`), each with its module's `Profile` (`crate::run::FileProfile`), and the order in
 //!   which a file's first bytes are tested (the registry's `sniff`, ties by name);
 //! - `store_formats.rs`, included by src/run/store.rs: `StoreFormat`, one variant per profile with a
-//!   `store_run`, each with its module's store parser and projection, and `StoreFormat::CHOSEN`, the
+//!   `store_run`, each with its module's `Store` (`crate::run::store::StoreProfile`), and `StoreFormat::CHOSEN`, the
 //!   keys that choose a store's format (the registry's `store_run.root_keys`), in their precedence
 //!   order, which the hosts' `choose_profile` reads;
 //! - `registry.rs`, included by src/out.rs: the registry's entries, by name;
@@ -117,13 +117,9 @@ fn store_formats(all: &[Entry]) -> String {
         };
         writeln!(text, "        (StoreFormat::{}, {by}),", e.variant()).unwrap();
     }
-    text.push_str("    ];\n\n    fn parser(self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn StoreParser>> {\n        match self {\n");
+    text.push_str("    ];\n\n    /// The profile's half of a store run: its module's `Store`.\n    pub fn store_profile(self) -> &'static dyn AnyStoreProfile {\n        match self {\n");
     for (e, _) in &runs {
-        writeln!(text, "            StoreFormat::{} => crate::formats::{}::store_parser(ir, objects, keys, chunking),", e.variant(), e.module()).unwrap();
-    }
-    text.push_str("        }\n    }\n\n    fn project(self, ir: &Ir, description: &J, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {\n        match self {\n");
-    for (e, _) in &runs {
-        writeln!(text, "            StoreFormat::{} => crate::project::{}::store_project(ir, description, url, copied, chunking),", e.variant(), e.module()).unwrap();
+        writeln!(text, "            StoreFormat::{} => &crate::formats::{}::Store,", e.variant(), e.module()).unwrap();
     }
     text.push_str("        }\n    }\n}\n");
     text
@@ -226,7 +222,7 @@ fn main() {
     for e in &files {
         writeln!(formats, "            Format::{} => {:?},", e.variant(), e.name).unwrap();
     }
-    formats.push_str("        }\n    }\n\n    /// The profile's half of a file run: its module's `Profile`.\n    pub fn profile(self) -> &'static dyn FileProfile {\n        match self {\n");
+    formats.push_str("        }\n    }\n\n    /// The profile's half of a file run: its module's `Profile`.\n    pub fn profile(self) -> &'static dyn AnyProfile {\n        match self {\n");
     for e in &files {
         writeln!(formats, "            Format::{} => &crate::formats::{}::Profile,", e.variant(), e.module()).unwrap();
     }

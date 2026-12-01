@@ -8,7 +8,7 @@ mod common;
 
 use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::path::{Path, PathBuf};
-use refkv_core::run::store::{run_store, store_output, StoreFormat};
+use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat};
 
 /// The store in `dir`: its files, and the output of the store and its IR, or its rejection.
 type Zarrified = (std::collections::BTreeMap<String, Vec<u8>>, refkv_core::error::Res<(refkv_core::out::Out, refkv_core::ir::Ir)>);
@@ -16,8 +16,8 @@ type Zarrified = (std::collections::BTreeMap<String, Vec<u8>>, refkv_core::error
 fn zarrified(dir: &Path) -> Zarrified {
     let files = walk(dir);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let r = run_store(StoreFormat::Zarr2, listing(&files), &|k| bytes[k].clone()).and_then(|(ir, facts, stats, read)| {
-        Ok((store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://example.org/s/", false)?, ir))
+    let r = run_store_parsed(StoreFormat::Zarr2, listing(&files), &|k| bytes[k].clone()).and_then(|p| {
+        Ok((p.output("https://example.org/s/", false)?, p.ir))
     });
     (files, r)
 }
@@ -107,8 +107,8 @@ fn output_of(objects: &[(String, Vec<u8>)]) -> (Result<refkv_core::out::Out, Str
     let by: std::collections::HashMap<&str, &Vec<u8>> = objects.iter().map(|(k, b)| (k.as_str(), b)).collect();
     let k2 = keys.clone();
     let t = std::time::Instant::now();
-    let r = run_store(StoreFormat::Zarr2, keys, &|k| by[k2[k].0.as_str()].clone())
-        .and_then(|(ir, facts, stats, read)| store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://example.org/s/", false))
+    let r = run_store_parsed(StoreFormat::Zarr2, keys, &|k| by[k2[k].0.as_str()].clone())
+        .and_then(|p| p.output("https://example.org/s/", false))
         .map_err(String::from);
     (r, t.elapsed())
 }

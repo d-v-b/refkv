@@ -45,8 +45,9 @@ fn run_with_facts(key: &str, mut files: BTreeMap<String, Vec<u8>>) -> refkv_core
             run.complete(k, q.spans.iter().map(|&(a, b)| data[a as usize..b as usize].to_vec()).collect())?;
         }
     }
-    let (ir, facts, stats, read) = run.finish()?;
-    let out = refkv_core::run::store::store_output(StoreFormat::Nrrd, &ir, &facts, stats, &read, "https://example.org/nrrd/", false)?;
+    let parsed = run.finish()?;
+    let out = parsed.output("https://example.org/nrrd/", false)?;
+    let (ir, facts, _, _) = parsed.into_json()?;
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
     files.retain(|k, _| objects.contains(k));
     Ok(((out, ir, files), facts))

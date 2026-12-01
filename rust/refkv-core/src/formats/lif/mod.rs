@@ -693,9 +693,7 @@ impl Lif {
             described.push(describe::image(im, block));
         }
         self.emit()?;
-        let mut facts = self.describe(described);
-        self.asked.put(&mut facts);
-        self.facts = facts;
+        self.facts = self.describe(described);
         Ok(())
     }
 
@@ -757,10 +755,11 @@ impl Lif {
     /// The finished IR, with its images described (`stored.rs`), and the description, each image's
     /// with `declared_by`, the key of its stored array: the element of the XML that declares it, and
     /// its index among the images that XML declares.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, mut facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let stats = self.asked.stats();
+        let crate::parsed::Parsed { mut ir, description: mut facts, .. } = sans::finish(self.phase == Phase::Done, self.ir, self.facts, stats)?;
         let Some(images) = facts["images"].as_array_mut().filter(|i| !i.is_empty()) else {
-            return Ok((ir, facts));
+            return Ok(crate::parsed::Parsed { ir, description: facts, stats });
         };
         let key = stored::declaring(&ir).ok_or_else(|| Error::internal("no element holds the XML of the images"))?;
         // null of an image with no stored array, which refkv's plan rejects
@@ -773,7 +772,7 @@ impl Lif {
         let limit = (1u64 << 22).saturating_add(self.size.saturating_mul(4));
         let (arrays, chains, map) = stored::described(&ir, key, &self.reached, limit)?;
         ir.describe(arrays, chains, map)?;
-        Ok((ir, facts))
+        Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
 }
 
@@ -855,6 +854,11 @@ fn read_image(t: &Tree, n: u32) -> Image {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// The test value at byte 0 and the magic byte at byte 8 (`detect`), or a LAS X document
     /// (`crate::formats::lif::xlef::detect`), whose file run finds that it is one and starts over as a store run.
     fn detect(&self, head: &[u8]) -> bool {
@@ -876,4 +880,23 @@ impl crate::run::FileProfile for Profile {
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
     Ok(Box::new(crate::formats::lif::xlef::Xlef::new(ir, objects, keys)?))
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::lif::store_project(ir, description, url, copied, chunking)
+    }
 }

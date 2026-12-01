@@ -19,6 +19,7 @@
 
 use crate::error::Error;
 
+pub mod description;
 pub mod header;
 
 use crate::array::{AxisUnits, Chain, ChunkMap, Edge, Grid, Place, Row, StoredArray};
@@ -30,8 +31,9 @@ use crate::run::step::Step;
 use crate::rules::{self, Rules, flag, int, num, text};
 use crate::run::sans::{self, Asked};
 use crate::infra::zip::{self, DEFLATE_FORM};
+use description::{Description, Own, PresentedArray};
 use header::{Dtype, Header};
-use serde_json::{Map, Value as J, json};
+use serde_json::{Value as J, json};
 use std::collections::HashSet;
 
 pub const MAGIC: &[u8; 6] = b"\x93NUMPY";
@@ -262,12 +264,9 @@ impl Array {
     /// array's description (its `header` element), which gives its shape and its data. A deflated
     /// member's `header` and data are elements of what its stream inflates to; its `deflate` is
     /// what its central directory entry says of that: its CRC-32 and its size.
-    fn entry(&self, path: &str, stored: Option<u32>, deflated: Option<&zip::Entry>) -> J {
-        let mut f = json!({"path": path, "header": self.text(), "stored": stored});
-        if let Some(e) = deflated {
-            f["deflate"] = json!({"crc": e.crc, "size": e.us});
-        }
-        f
+    fn entry(&self, path: &str, stored: Option<u32>, deflated: Option<&zip::Entry>) -> PresentedArray {
+        let deflate = deflated.map(|e| description::Deflate { crc: e.crc, size: e.us });
+        PresentedArray { path: path.to_string(), header: self.text(), stored, deflate }
     }
 
     /// The form of a deflated member's derived element, once its header was read (conventions
@@ -383,7 +382,7 @@ pub struct Npy {
     ir: Ir,
     rules: &'static Rules,
     asked: Asked,
-    facts: J,
+    facts: Option<Description>,
     array: Option<Array>,
     end: zip::End,
     entries: Vec<zip::Entry>,
@@ -400,7 +399,7 @@ impl Npy {
     pub fn new(size: u64) -> Self {
         Npy {
             size, phase: Phase::Start, fed: Fed::new(Overlap::MergeKeep), ir: Ir::new(size), rules: rules::of("npy"),
-            asked: Asked::default(), facts: J::Null, array: None, end: zip::End::default(), entries: Vec::new(),
+            asked: Asked::default(), facts: None, array: None, end: zip::End::default(), entries: Vec::new(),
             members: Vec::new(), tail: Vec::new(), cd: Vec::new(), record: None, locator: None, reached: Vec::new(),
         }
     }
@@ -571,7 +570,7 @@ impl Npy {
             let (_, reached) = a.emit(&mut self.ir, 0, 0)?;
             arrays.push(a.entry("array", reached.as_ref().map(|r| r.header), None));
             self.reached.extend(reached);
-            json!({"kind": "npy", "array": a.header_json()})
+            Own::Npy { array: a.header_json() }
         } else {
             let raw = zip::Records { tail: &self.tail, cd: &self.cd, record: self.record.as_deref(), locator: self.locator.as_deref() };
             zip::emit_records(&mut self.ir, self.size, &self.end, &self.entries, &raw)?;
@@ -607,55 +606,55 @@ impl Npy {
                         }
                     }
                 }
-                let mut j = Map::new();
-                j.insert("name".into(), json!(e.name));
-                j.insert("method".into(), json!(e.method));
-                j.insert("size".into(), json!(e.us));
-                j.insert("compressed_size".into(), json!(e.cs));
+                let mut j = description::Member {
+                    name: e.name.clone(), method: e.method, size: e.us, compressed_size: e.cs, path: None, reason: None, header: None,
+                };
                 match (&m.path, m.reason) {
                     (Some(p), None) => {
-                        j.insert("path".into(), json!(p));
+                        j.path = Some(p.clone());
                         arrays.push(m.array.as_ref().unwrap().entry(p, key, (e.method == 8).then_some(e)));
                     }
                     (_, r) => {
                         let r = r.unwrap_or("header");
-                        j.insert("reason".into(), json!(r));
+                        j.reason = Some(r);
                         let short: String = e.name.chars().take(200).collect();
                         reasons.push(format!("{short} ({r})"));
                     }
                 }
-                if let Some(h) = m.array.as_ref().and_then(Array::header_json) {
-                    j.insert("header".into(), h);
-                }
-                members.push(J::Object(j));
+                j.header = m.array.as_ref().and_then(Array::header_json);
+                members.push(j);
             }
             self.rules.check("arrays", rules::env([("count", num(arrays.len() as f64)), ("reasons", text(&reasons.join(", ")))]))?;
-            json!({"kind": "npz", "members": members})
+            Own::Npz { members }
         };
         // the description: the source metadata (`own`), and the arrays presented. It holds none
         // of the output's decisions but those: a data type, a chunk and a codec are the plan's
         // (formats/npy/project.rs), from the header's text and the stored arrays
-        let mut facts = json!({"own": own, "arrays": arrays});
-        self.asked.put(&mut facts);
-        self.facts = facts;
+        self.facts = Some(Description { own, arrays });
         Ok(Step::Done)
     }
 
     /// The finished IR, with the arrays it reaches described, and the facts.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
+        let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
         let (arrays, chains, map) = described(&self.reached)?;
-        ir.describe(arrays, chains, map)?;
-        Ok((ir, facts))
+        parsed.ir.describe(arrays, chains, map)?;
+        Ok(parsed)
     }
 }
 
-crate::parser!(Npy);
+crate::parser!(Npy, Description);
 
 /// The NumPy profile's file run (formats/npy/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = Description;
+    type Plan = crate::project::npy::Plan;
+    fn plan(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::npy::plan(ir, description, chunking)
+    }
     /// `\x93NUMPY` at byte 0, or a ZIP local header naming a `.npy` member (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -663,10 +662,11 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Npy>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::npy::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::npy::project(ir, description, plan, url, copied)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::npy::reads(ir, description, chunking)
+    fn reads(&self, ir: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        Ok(crate::project::npy::reads(&crate::run::FileProfile::plan(self, ir, description, chunking)?))
     }
 }

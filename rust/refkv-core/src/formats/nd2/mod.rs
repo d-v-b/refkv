@@ -950,7 +950,7 @@ impl Nd2 {
 
     /// The IR, finished (aliases and gaps), with its frames described (`stored.rs`), and the
     /// parser's description of the file.
-    pub fn finish(mut self) -> crate::error::Res<(Ir, serde_json::Value)> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<serde_json::Value>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -980,9 +980,8 @@ impl Nd2 {
                 .map(|&(k, e, spent)| serde_json::json!({"name": crate::infra::text::text_json(&self.chunks[k].0), "element": e, "records": spent}))
                 .collect(),
         );
-        facts["requests"] = serde_json::json!(self.requests);
-        facts["requested"] = serde_json::json!(self.requested);
-        Ok((self.ir, facts))
+        let stats = crate::parsed::ParseStats { requests: Some(self.requests), requested: Some(self.requested), rounds: None };
+        Ok(crate::parsed::Parsed { ir: self.ir, description: facts, stats })
     }
 }
 
@@ -1029,6 +1028,11 @@ crate::parser!(Nd2);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// The chunk magic `DA CE BE 0A`.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && head[..4] == [0xda, 0xce, 0xbe, 0x0a]

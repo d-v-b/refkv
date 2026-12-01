@@ -17,6 +17,7 @@ use crate::run::step::Step;
 use crate::out::{Chunking, Out};
 use crate::run::plan::{Planner, Request};
 use crate::project::Copied;
+use crate::parsed::{AnyDescription, Count, ParseStats, Parsed};
 use crate::Parser;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -57,9 +58,20 @@ impl Format {
 }
 
 /// A file profile's half of a run, which its module declares as `pub struct Profile` (and
-/// `Format::profile` names): its signature, its parser, how the planner answers it, and its
-/// projection. The run and the hosts dispatch on nothing else.
-pub trait FileProfile: Sync {
+/// `Format::profile` names, as an [`AnyProfile`]): its signature, its parser, how the planner
+/// answers it, and refkv's convention's projection, with the types they hand each other: the
+/// parser's description of the source (`Description`) and the convention's decisions made from
+/// it (`Plan`). The run and the hosts dispatch on nothing else.
+///
+/// The trait has the two halves #459's step 10c separates: the format (its signature, parser and
+/// `Description`) and refkv's layout of it (`Plan`, `plan`, `reads`, `project`).
+pub trait FileProfile: Sync + 'static {
+    /// What the parser finds of a source, which the projection reads (the design of
+    /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
+    /// description").
+    type Description: crate::parsed::Description;
+    /// refkv's convention's decisions of a source, made from its IR and description alone.
+    type Plan;
     /// Whether a file's first bytes (up to 552 of them) are the profile's signature; asked only
     /// of a profile the registry gives a `sniff` precedence.
     fn detect(&self, head: &[u8]) -> bool {
@@ -78,46 +90,92 @@ pub trait FileProfile: Sync {
         let _ = inflated;
         false
     }
-    /// A parser of a file of `size` bytes.
+    /// A parser of a file of `size` bytes, whose description is `Self::Description` (or that of
+    /// the profile it finds the file to be, `Parser::found`).
     fn parser(&self, size: u64) -> AnyParser;
     /// Whether the parser takes whole responses (it finds each range in them), rather than
     /// exactly the ranges it asked for.
     fn whole(&self) -> bool {
         true
     }
+    /// refkv's plan of the source, with `chunking`.
+    fn plan(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> crate::error::Res<Self::Plan>;
     /// The image projection: today's hierarchy, without `refkv_source`, from the IR and the
-    /// parser's description of the source (the design of d-v-b/refkv#278, "The description",
-    /// each profile's in its document's section "The description"). `copied` holds the bytes of
-    /// the ranges `reads` gives, which `reads` gave for the same `chunking`.
-    fn project(&self, ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out>;
+    /// parser's description of the source. `copied` holds the bytes of the ranges `reads` gives,
+    /// which `reads` gave for the same `chunking`.
+    fn project(&self, ir: &Ir, description: &Self::Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out>;
     /// `project`, with the layouts the output writes beside the image (None: every one), for a
     /// profile whose projection writes some.
-    fn project_layouts(&self, ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Option<&[String]>,
+    fn project_layouts(&self, ir: &Ir, description: &Self::Description, url: &str, copied: &Copied, layouts: Option<&[String]>,
                        chunking: &Chunking) -> crate::error::Res<Out> {
         let _ = layouts;
         self.project(ir, description, url, copied, chunking)
     }
     /// The source's ranges the projection with `chunking` copies into the archive or decodes,
     /// which the run reads after the parser: a projection reads nothing itself.
-    fn reads(&self, ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+    fn reads(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         let _ = (ir, description, chunking);
         Ok(Vec::new())
     }
-    /// The parser's counts (`requests`, `requested`, `rounds`) the output's summary holds, after
-    /// the projection's members.
-    fn summary_counts(&self) -> &'static [&'static str] {
+    /// The parser's counts the output's summary holds, after the projection's members.
+    fn summary_counts(&self) -> &'static [Count] {
         &[]
+    }
+}
+
+/// A [`FileProfile`] of any format, which `Format::profile` gives: its description is held as
+/// any format's, and taken as the profile's own type again where the profile reads it.
+pub trait AnyProfile: Sync {
+    fn detect(&self, head: &[u8]) -> bool;
+    fn detect_late(&self, head: &[u8]) -> bool;
+    fn detect_gzipped(&self, inflated: &[u8]) -> bool;
+    fn parser(&self, size: u64) -> AnyParser;
+    fn whole(&self) -> bool;
+    fn project_layouts(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, layouts: Option<&[String]>,
+                       chunking: &Chunking) -> crate::error::Res<Out>;
+    fn reads(&self, ir: &Ir, description: &dyn AnyDescription, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>>;
+    fn summary_counts(&self) -> &'static [Count];
+}
+
+impl<P: FileProfile> AnyProfile for P {
+    fn detect(&self, head: &[u8]) -> bool {
+        FileProfile::detect(self, head)
+    }
+    fn detect_late(&self, head: &[u8]) -> bool {
+        FileProfile::detect_late(self, head)
+    }
+    fn detect_gzipped(&self, inflated: &[u8]) -> bool {
+        FileProfile::detect_gzipped(self, inflated)
+    }
+    fn parser(&self, size: u64) -> AnyParser {
+        FileProfile::parser(self, size)
+    }
+    fn whole(&self) -> bool {
+        FileProfile::whole(self)
+    }
+    fn project_layouts(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, layouts: Option<&[String]>,
+                       chunking: &Chunking) -> crate::error::Res<Out> {
+        FileProfile::project_layouts(self, ir, description.get()?, url, copied, layouts, chunking)
+    }
+    fn reads(&self, ir: &Ir, description: &dyn AnyDescription, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        FileProfile::reads(self, ir, description.get()?, chunking)
+    }
+    fn summary_counts(&self) -> &'static [Count] {
+        FileProfile::summary_counts(self)
     }
 }
 
 /// A file run's parser, of any format.
 pub struct AnyParser(Box<dyn Parse>);
 
+/// A parse whose description is held as any format's.
+pub type AnyParsed = Parsed<Box<dyn AnyDescription>>;
+
 /// `Parser`, as a trait object (a run is sent between threads: the Python host releases the GIL).
 trait Parse: Send + Sync {
     fn step(&mut self) -> crate::error::Res<Step>;
     fn feed(&mut self, o: u64, b: Vec<u8>);
-    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, J)>;
+    fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed>;
     fn found(&self) -> Option<&'static str>;
 }
 
@@ -128,8 +186,8 @@ impl<P: Parser + Send + Sync> Parse for P {
     fn feed(&mut self, o: u64, b: Vec<u8>) {
         Parser::feed(self, o, b)
     }
-    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, J)> {
-        Parser::finish(*self)
+    fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed> {
+        Parser::finish(*self).map(Parsed::erase)
     }
     fn found(&self) -> Option<&'static str> {
         Parser::found(self)
@@ -144,7 +202,7 @@ impl Parse for Refused {
         Err(Error::rejected(self.0))
     }
     fn feed(&mut self, _: u64, _: Vec<u8>) {}
-    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, J)> {
+    fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed> {
         Err(Error::rejected(self.0))
     }
     fn found(&self) -> Option<&'static str> {
@@ -170,7 +228,7 @@ impl AnyParser {
     pub fn feed(&mut self, o: u64, b: Vec<u8>) {
         self.0.feed(o, b)
     }
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(self) -> crate::error::Res<AnyParsed> {
         self.0.finish()
     }
     /// The profile the parser found the file to be, if it decides it (`Parser::found`).
@@ -179,12 +237,15 @@ impl AnyParser {
     }
 }
 
+/// A run's description, shared with the hosts that hold it while the run is used elsewhere.
+pub type Shared = Arc<dyn AnyDescription>;
+
 pub struct Run {
     pub format: Format,
     parser: Option<AnyParser>,
     /// the parser's IR and description, and its counts, once it is done. The IR is shared once
     /// the run is done (`parsed`), and not changed after
-    parsed: Option<(Arc<Ir>, Arc<serde_json::Value>, serde_json::Value)>,
+    parsed: Option<(Arc<Ir>, Shared, ParseStats)>,
     /// the source's ranges the projection copies or samples (`project::reads`), read after the
     /// parser, and their bytes
     copies: Vec<(u64, u64)>,
@@ -281,9 +342,8 @@ impl Run {
                     if let Some(found) = p.found() {
                         self.format = Format::from_name(found).ok_or_else(|| Error::internal("a parser found no file profile"))?;
                     }
-                    let (ir, mut description) = p.finish()?;
-                    let counts = parse_counts(&mut description);
-                    self.parsed = Some((Arc::new(ir), Arc::new(description), counts));
+                    let Parsed { ir, description, stats } = p.finish()?;
+                    self.parsed = Some((Arc::new(ir), Arc::from(description), stats));
                     return self.read_copies();
                 }
             }
@@ -304,7 +364,7 @@ impl Run {
     /// copies none.
     fn begin_copies(&mut self) -> Res<bool> {
         let (ir, description, _) = self.parsed.as_ref().ok_or_else(|| Error::internal("no IR"))?;
-        let mut ranges = crate::project::reads(self.format, ir, description, &self.chunking)?;
+        let mut ranges = crate::project::reads(self.format, ir, &**description, &self.chunking)?;
         ranges.sort_unstable();
         ranges.dedup();
         if ranges.is_empty() {
@@ -346,7 +406,7 @@ impl Run {
     }
 
     /// The IR and the description of a run that is done, shared: the IR is not changed after.
-    pub fn parsed(&self) -> Res<(&Arc<Ir>, &serde_json::Value)> {
+    pub fn parsed(&self) -> Res<(&Arc<Ir>, &dyn AnyDescription)> {
         if !self.done && !self.projecting {
             return Err(Error::Internal("the run is not done".into()));
         }
@@ -356,9 +416,9 @@ impl Run {
         self.parsed.as_ref().map(|(ir, description, _)| (ir, &**description)).ok_or_else(|| Error::internal("no IR"))
     }
 
-    /// The profile's description of the source, without the run's own counts.
+    /// The profile's description of the source as JSON, without the parser's counts: a host's.
     pub fn description(&self) -> Res<serde_json::Value> {
-        Ok(self.parsed()?.1.clone())
+        self.parsed()?.1.to_json()
     }
 
     /// The planner's counts: the summary's `planner`.
@@ -396,13 +456,13 @@ impl Run {
         self.planner.complete(k, data, seconds)
     }
 
-    /// The IR, the description and the planner's counts, with the parser's (`parser`).
+    /// The IR, the description as JSON and the planner's counts, with the parser's (`parser`):
+    /// a host's.
     pub fn finish(self) -> Res<(Ir, serde_json::Value, serde_json::Value)> {
-        self.finished().map(|f| {
-            let mut stats = f.stats;
-            stats["parser"] = f.counts;
-            (f.ir, f.description, stats)
-        })
+        let f = self.finished()?;
+        let mut stats = f.stats;
+        stats["parser"] = f.counts.to_json();
+        Ok((f.ir, f.description.to_json()?, stats))
     }
 
     /// `finish`, with the parser's counts and the bytes of the ranges the projection copies.
@@ -422,20 +482,27 @@ impl Run {
         }
         let stats = self.stats();
         let (ir, description, counts) = self.parsed.ok_or_else(|| Error::internal("no IR"))?;
-        let description = Arc::try_unwrap(description).unwrap_or_else(|shared| (*shared).clone());
         let ir = Arc::try_unwrap(ir).unwrap_or_else(|shared| (*shared).clone());
-        Ok(Finished { ir, description, counts, stats, copied: self.copied })
+        Ok(Finished { format: self.format, ir, description, counts, stats, copied: self.copied })
     }
 }
 
-/// A finished file run: the IR, the parser's description and its counts (`parse_counts`), the
+/// A finished file run of `format`: the IR, the parser's description and its counts, the
 /// planner's counts, and the bytes of the ranges the projection copies.
 pub struct Finished {
+    pub format: Format,
     pub ir: Ir,
-    pub description: serde_json::Value,
-    pub counts: serde_json::Value,
+    pub description: Shared,
+    pub counts: ParseStats,
     pub stats: serde_json::Value,
     pub copied: crate::project::Copied,
+}
+
+impl Finished {
+    /// The output (`output`), made with `options`.
+    pub fn output(&self, url: &str, options: &Options) -> Res<crate::out::Out> {
+        output(self.format, &self.ir, &*self.description, &self.counts, self.stats.clone(), url, &self.copied, options)
+    }
 }
 
 /// What an output is made with besides the parse: the layouts written beside the image (None:
@@ -450,20 +517,6 @@ pub struct Options<'a> {
     pub chunking: Chunking,
 }
 
-/// The parser's own counts (`requests`, `requested`, `rounds`), which a parser returns with its
-/// description: removed from `description`, and returned.
-pub fn parse_counts(description: &mut serde_json::Value) -> serde_json::Value {
-    let mut counts = serde_json::Map::new();
-    if let Some(m) = description.as_object_mut() {
-        for count in ["requests", "requested", "rounds"] {
-            if let Some(v) = m.remove(count) {
-                counts.insert(count.into(), v);
-            }
-        }
-    }
-    serde_json::Value::Object(counts)
-}
-
 /// The output of a parse: the image projection of `format` from the IR and the description, its
 /// arrays sharded as it asked (`shard::apply_all`; ranges adjacent across inner chunks joined
 /// unless `options.checksums`: the host records checksums), the references to the source's bytes
@@ -474,20 +527,20 @@ pub fn parse_counts(description: &mut serde_json::Value) -> serde_json::Value {
 /// another from (`refkv.build.read`, a plugin's base) is not held to the payload limit with
 /// checksums, which the output it writes is.
 #[allow(clippy::too_many_arguments)]
-pub fn output(format: Format, ir: &Ir, description: &serde_json::Value, counts: &serde_json::Value, stats: serde_json::Value,
+pub fn output(format: Format, ir: &Ir, description: &dyn AnyDescription, counts: &ParseStats, stats: serde_json::Value,
               url: &str, copied: &crate::project::Copied, options: &Options) -> Res<crate::out::Out> {
     let Options { layouts, checksums, written, chunking } = *options;
     let mut out = crate::project::project(format, ir, description, url, copied, layouts, &chunking)?;
     crate::run::shard::apply_all(&mut out, !checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
         for &k in format.profile().summary_counts() {
-            m.insert(k.into(), counts[k].clone());
+            m.insert(k.name().into(), counts.get(k).map_or(J::Null, J::from));
         }
         m.insert("format".into(), format.name().into());
         m.insert("planner".into(), stats);
         m.insert("elements".into(), ir.len().into());
     }
-    crate::run::source::write(&mut out, ir, description, format.name())?;
+    crate::run::source::write(&mut out, ir, &description.unlisted(), format.name())?;
     crate::run::seal::out(&mut out, Some(ir.size), &Default::default(), checksums && written)?;
     Ok(out)
 }
@@ -495,7 +548,7 @@ pub fn output(format: Format, ir: &Ir, description: &serde_json::Value, counts: 
 impl Run {
     /// The IR and the description of a run that is done, shared with the run, for a host that
     /// uses them while the run is used elsewhere.
-    pub fn shared(&self) -> Res<(Arc<Ir>, Arc<serde_json::Value>)> {
+    pub fn shared(&self) -> Res<(Arc<Ir>, Shared)> {
         self.parsed()?;
         self.parsed.as_ref().map(|(ir, description, _)| (Arc::clone(ir), Arc::clone(description))).ok_or_else(|| Error::internal("no IR"))
     }
@@ -503,15 +556,24 @@ impl Run {
     /// Finishes and projects: the output (`output`), for a host that records the
     /// ranges' checksums when `checksums`.
     pub fn into_output(self, url: &str, checksums: bool) -> Res<crate::out::Out> {
-        let (format, chunking) = (self.format, self.chunking);
-        let f = self.finish_copied()?;
-        let options = Options { layouts: None, checksums, written: true, chunking };
-        output(format, &f.ir, &f.description, &f.counts, f.stats, url, &f.copied, &options)
+        let options = Options { layouts: None, checksums, written: true, chunking: self.chunking };
+        self.finish_copied()?.output(url, &options)
     }
 }
 
-/// Runs a format's parser over bytes in memory through the planner (tests, tools).
+/// Runs a format's parser over bytes in memory through the planner (tests, tools): the IR, the
+/// description as JSON and the planner's counts, with the parser's (`Run::finish`).
 pub fn run_bytes(format: Format, data: &[u8]) -> Res<(Ir, serde_json::Value, serde_json::Value)> {
+    run_in_memory(format, data)?.finish()
+}
+
+/// `run_bytes`, finished with the bytes the projection copies, for an output (`Finished::output`).
+pub fn run_finished(format: Format, data: &[u8]) -> Res<Finished> {
+    run_in_memory(format, data)?.finish_copied()
+}
+
+/// A run of `format` over bytes in memory, done.
+fn run_in_memory(format: Format, data: &[u8]) -> Res<Run> {
     let mut r = Run::new(format, data.len() as u64, false, 4);
     while let Some(reqs) = r.poll()? {
         for (k, q) in reqs.iter().enumerate() {
@@ -519,7 +581,7 @@ pub fn run_bytes(format: Format, data: &[u8]) -> Res<(Ir, serde_json::Value, ser
             r.complete(k, Some(parts), 0.0)?;
         }
     }
-    r.finish()
+    Ok(r)
 }
 
 #[cfg(test)]
@@ -530,6 +592,7 @@ mod tests {
     struct NamesSiblings;
 
     impl Parser for NamesSiblings {
+        type Description = J;
         fn new(_size: u64) -> Self {
             NamesSiblings
         }
@@ -537,7 +600,7 @@ mod tests {
             Ok(Step::Beside)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
-        fn finish(self) -> crate::error::Res<(Ir, J)> {
+        fn finish(self) -> crate::error::Res<Parsed<J>> {
             Err(Error::rejected("not reached"))
         }
         fn found(&self) -> Option<&'static str> {
@@ -559,6 +622,7 @@ mod tests {
     struct Empty;
 
     impl Parser for Empty {
+        type Description = J;
         fn new(_size: u64) -> Self {
             Empty
         }
@@ -566,8 +630,8 @@ mod tests {
             Ok(Step::Done)
         }
         fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
-        fn finish(self) -> crate::error::Res<(Ir, J)> {
-            Ok((Ir::default(), serde_json::json!({})))
+        fn finish(self) -> crate::error::Res<Parsed<J>> {
+            Ok(Parsed { ir: Ir::default(), description: serde_json::json!({}), stats: ParseStats::default() })
         }
         fn found(&self) -> Option<&'static str> {
             None

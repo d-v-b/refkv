@@ -58,12 +58,3 @@ def probes(tmp_path_factory: pytest.TempPathFactory) -> Path:
                    cwd=paths.ROOT, check=True, capture_output=True)
     return out
 
-
-# The modules whose tests start a JVM (bioio-bioformats'), which run last: on x86-64 Linux, h5py's
-# writes crash a process in which a JVM runs, so no test that writes HDF5 runs after one starts.
-# Each by its file name, wherever its directory is.
-JVM = ("test_vsi.py", "test_vsi_stored.py", "test_virtualize_ome_zarr.py")
-
-
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    items.sort(key=lambda item: item.path.name in JVM)  # stable: the order is otherwise kept

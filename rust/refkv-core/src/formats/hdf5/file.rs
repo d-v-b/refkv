@@ -1007,7 +1007,7 @@ impl Hdf5 {
 
     // ---- the IR
 
-    pub fn finish(mut self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         if let Some(ims) = self.ims.take() {
             return ims.finish();
         }
@@ -1087,10 +1087,8 @@ impl Hdf5 {
         if let Some(c) = &self.channels {
             facts["h5j"] = c.description(&grafted)?;
         }
-        facts["requests"] = json!(self.requests);
-        facts["requested"] = json!(self.requested);
-        facts["rounds"] = json!(self.rounds);
-        Ok((ir, facts))
+        let stats = crate::parsed::ParseStats::all(self.requests, self.requested, self.rounds);
+        Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
 }
 
@@ -1248,6 +1246,7 @@ fn decodable(external: bool, ds: &Dataset, dt: &Dt) -> Option<Present> {
 }
 
 impl crate::Parser for Hdf5 {
+    type Description = J;
     fn new(size: u64) -> Self {
         Hdf5::new(size)
     }
@@ -1257,7 +1256,7 @@ impl crate::Parser for Hdf5 {
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         Hdf5::feed(self, offset, data)
     }
-    fn finish(self) -> crate::error::Res<(Ir, J)> {
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         Hdf5::finish(self)
     }
     fn found(&self) -> Option<&'static str> {
@@ -1276,6 +1275,7 @@ impl crate::Parser for Hdf5 {
 pub struct H5jParser(Hdf5);
 
 impl crate::Parser for H5jParser {
+    type Description = J;
     fn new(size: u64) -> Self {
         let mut h = Hdf5::new(size);
         h.h5j_required = true;
@@ -1287,7 +1287,7 @@ impl crate::Parser for H5jParser {
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         self.0.feed(offset, data)
     }
-    fn finish(self) -> crate::error::Res<(Ir, J)> {
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         self.0.finish()
     }
     fn found(&self) -> Option<&'static str> {
@@ -1299,6 +1299,11 @@ impl crate::Parser for H5jParser {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// The HDF5 signature at offset 0.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 8 && &head[..8] == super::SIGNATURE
@@ -1314,8 +1319,8 @@ impl crate::run::FileProfile for Profile {
         crate::project::hdf5::project(ir, description, url, copied, chunking)
     }
     /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [&'static str] {
-        &["rounds"]
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
     }
     fn reads(&self, ir: &Ir, description: &J, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         crate::project::hdf5::reads(ir, description, chunking)

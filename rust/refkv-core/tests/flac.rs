@@ -22,7 +22,7 @@ fn reads(data: &[u8]) -> (Vec<(u64, u64)>, refkv_core::ir::Ir) {
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
     }
-    (asked, p.finish().unwrap().0)
+    (asked, p.finish().unwrap().ir)
 }
 
 /// A file whose 1 MiB picture lies between STREAMINFO and a padding block before the frames
@@ -88,7 +88,7 @@ fn windowed(data: &[u8], window: u64) -> (refkv_core::ir::Ir, serde_json::Value,
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
     }
-    let (ir, mut facts) = p.finish().unwrap();
+    let (ir, mut facts) = p.finish().unwrap().erase().into_json().unwrap();
     // the reads' counts differ with the window; the rest must not
     for k in ["requests", "requested", "rounds"] {
         facts[k] = serde_json::Value::Null;

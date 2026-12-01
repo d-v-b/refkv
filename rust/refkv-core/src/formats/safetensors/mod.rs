@@ -336,9 +336,8 @@ impl Safetensors {
                     Some(raw) => {
                         let header = check(self.rules, size, n, raw.to_vec())?;
                         self.phase = Phase::Done;
-                        let (mut description, reached) = header.emit(self.rules, &mut self.ir, 0)?;
+                        let (description, reached) = header.emit(self.rules, &mut self.ir, 0)?;
                         self.reached = Some(reached);
-                        self.asked.put(&mut description);
                         self.description = description;
                         return Ok(Step::Done);
                     }
@@ -357,11 +356,11 @@ impl Safetensors {
     /// (formats/safetensors/spec.md §8.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>),
     /// from which the projection makes refkv's plan (`plan.rs`).
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, description) = sans::finish(self.phase == Phase::Done, self.ir, self.description)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.description, self.asked.stats())?;
         let (arrays, chains, map) = stored::described(self.reached.as_slice())?;
-        ir.describe(arrays, chains, map)?;
-        Ok((ir, description))
+        parsed.ir.describe(arrays, chains, map)?;
+        Ok(parsed)
     }
 }
 
@@ -371,6 +370,11 @@ crate::parser!(Safetensors);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// A header length, then `{"` (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -420,5 +424,24 @@ mod tests {
     fn the_number_token_is_refused() {
         let e = parse_header(r#"{"t":{"$serde_json::private::Number":"0.5"}}"#).err().unwrap();
         assert!(e.to_string().contains("$serde_json::private::Number"), "{e}");
+    }
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::safetensors::store_project(ir, description, url, copied, chunking)
     }
 }

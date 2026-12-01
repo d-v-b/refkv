@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use refkv_core::ir::check::check;
 use refkv_core::out::Out;
-use refkv_core::run::store::{store_output, StoreFormat};
+use refkv_core::run::store::StoreFormat;
 
 fn fixtures() -> PathBuf {
     common::fixtures_dir("n5")
@@ -24,8 +24,8 @@ fn zarrify(files: &BTreeMap<String, Vec<u8>>, ignored: &[&str]) -> refkv_core::e
     let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::N5, keys, 4)?;
     r.ignore(ignored.iter().map(|s| s.to_string()).collect(), Vec::new())?;
     drive(&mut r, &bytes)?;
-    let (ir, facts, stats, read) = r.finish()?;
-    Ok((store_output(StoreFormat::N5, &ir, &facts, stats, &read, "https://example.org/c.n5/", false)?, ir))
+    let parsed = r.finish()?;
+    Ok((parsed.output("https://example.org/c.n5/", false)?, parsed.ir))
 }
 
 fn entry(out: &Out) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {

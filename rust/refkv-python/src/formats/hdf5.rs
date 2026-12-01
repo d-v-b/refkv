@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[pyclass(name = "Hdf5", module = "refkv._core", frozen)]
 pub struct PyHdf5 {
     ir: Arc<Ir>,
-    description: Arc<serde_json::Value>,
+    description: refkv_core::run::Shared,
     store: bool,
     chunking: refkv_core::out::Chunking,
 }
@@ -26,14 +26,14 @@ impl PyHdf5 {
     #[allow(clippy::type_complexity)]
     fn hierarchy<'py>(&self, py: Python<'py>) -> PyResult<(String, Bound<'py, PyAny>, Vec<(String, u64, u64, u64)>)> {
         let (nodes, out, copies) = py
-            .detach(|| refkv_core::project::hdf5::hierarchy(&self.ir, &self.description, self.store, &self.chunking))
+            .detach(|| refkv_core::project::hdf5::hierarchy(&self.ir, self.description.get()?, self.store, &self.chunking))
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?, copies))
     }
     /// The key of the file a store run was named by, whose object URL the hierarchy's root names
     /// as its source; None for a file run.
     fn named_key(&self) -> Option<String> {
-        self.description["named_key"].as_str().filter(|_| self.store).map(str::to_string)
+        self.description.named_key().filter(|_| self.store).map(str::to_string)
     }
 }
 
