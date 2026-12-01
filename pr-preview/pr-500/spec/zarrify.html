@@ -1949,7 +1949,7 @@ clarification, a table that states what refkv already wrote). After the pointer 
 <code class="docutils literal notranslate"><span class="pre">Added</span> <span class="pre">&lt;date&gt;.</span></code>, or, for a document that predates its changelog, points to the log of the
 revisions of VIRTUALIZE.md, this document’s earlier name, which records its changes up to
 2026-10-21. A change to a document’s text outside its changelog (but for the blocks
-generated from the registry) adds a file, which <code class="docutils literal notranslate"><span class="pre">spec/tools/changelog.py</span></code> checks. A
+generated from the registry) adds a file, which <code class="docutils literal notranslate"><span class="pre">tools/changelog.py</span></code> checks. A
 <strong>profile revision</strong> is a profile’s document as of a change’s date: two zarrifiers conform to
 the same profile revision (<a class="reference internal" href="#output-and-equivalence">§1.1</a>) when they follow the document
 as of the same date. This document’s own changes, and those of
@@ -1996,7 +1996,7 @@ profile’s document records its own changes.</p>
 private, link-local and special hosts, and requests through a proxy, unless the application
 allows private hosts or unchecked proxies (the same settings, and <code class="docutils literal notranslate"><span class="pre">--allow-private-hosts</span></code> on
 their command lines).</p>
-<p><code class="docutils literal notranslate"><span class="pre">conformance/zarrify/compare.py</span></code> runs implementations on a corpus and
+<p><code class="docutils literal notranslate"><span class="pre">tools/compare.py</span></code> runs implementations on a corpus and
 compares their outputs by <a class="reference internal" href="#output-and-equivalence">§1.1</a> (<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/HARNESS.md</span></code>
 describes the command an implementation provides). The corpus has:</p>
 <ul class="simple">
@@ -2009,7 +2009,7 @@ a store profile’s one directory per store);</p></li>
 <code class="docutils literal notranslate"><span class="pre">conformance/zarrify/corpus_&lt;profile&gt;.txt</span></code> (NDPI’s in TIFF’s), each
 file saying where its inputs come from.</p></li>
 </ul>
-<p>The harness’s proxy (<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/proxy.py</span></code>) serves the synthetic
+<p>The harness’s proxy (<code class="docutils literal notranslate"><span class="pre">tools/proxy.py</span></code>) serves the synthetic
 stores, and forwards remote ones, with the listing operation of <a class="reference internal" href="#listing-a-store">§1.5</a>. It
 is a Hub endpoint too, under <code class="docutils literal notranslate"><span class="pre">hub/</span></code> (<code class="docutils literal notranslate"><span class="pre">HF_ENDPOINT</span></code>, for the zarrifiers it
 runs): the synthetic stores as directories of the model repository
@@ -2022,7 +2022,7 @@ so too).</p>
 it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention’s
 JSON Schema (<code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;p&gt;/schema.json</span></code>, written by
-<code class="docutils literal notranslate"><span class="pre">spec/generate_schemas.py</span></code>), and checks that every node with source
+<code class="docutils literal notranslate"><span class="pre">tools/generate_schemas.py</span></code>), and checks that every node with source
 metadata declares it. After each merge to <code class="docutils literal notranslate"><span class="pre">main</span></code>, the workflow <code class="docutils literal notranslate"><span class="pre">tag-conventions</span></code>
 (<code class="docutils literal notranslate"><span class="pre">.github/workflows/tag-conventions.yml</span></code>; <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">tag-conventions</span></code> does the same by hand, without
 pushing) creates the <code class="docutils literal notranslate"><span class="pre">zarrify-&lt;p&gt;-v&lt;N&gt;</span></code> tags that the convention URLs name, from version 1 on, each
@@ -2030,7 +2030,7 @@ at the merge that set its version, reading the versions from the registry; at ve
 (<a class="reference internal" href="conventions.html#conventions"><span class="std std-ref">conventions §1</span></a>). Every pull request checks that a tagged
 convention whose outputs changed since its tag (the manifests’ digests,
 <code class="docutils literal notranslate"><span class="pre">conformance/outputs/manifests/</span></code>, at the tag and now) has a raised version
-(<code class="docutils literal notranslate"><span class="pre">spec/tools/versions.py</span> <span class="pre">check</span></code>, part of <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code>). A rejection counts as one output,
+(<code class="docutils literal notranslate"><span class="pre">tools/versions.py</span> <span class="pre">check</span></code>, part of <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code>). A rejection counts as one output,
 whatever its message.</p>
 <p>Only the TIFF and ND2 profiles have been through the independent
 implementation rounds (revisions 1 to 4); every profile added since

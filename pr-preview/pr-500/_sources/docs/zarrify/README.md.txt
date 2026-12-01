@@ -471,7 +471,7 @@ pins the sources (above). Each convention has a JSON Schema next to it,
 
 ## The implementations agree
 
-`conformance/zarrify/compare.py` runs three zarrifiers on synthetic
+`tools/compare.py` runs three zarrifiers on synthetic
 files of every profile (including inputs each must reject) and on the public
 files and stores listed in
 [conformance/zarrify/](../../conformance/zarrify/) (`corpus_*.txt`),

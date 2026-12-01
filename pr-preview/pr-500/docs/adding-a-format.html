@@ -856,7 +856,7 @@ Version 0 until release. A draft names what it covers and links its plan.</p></l
 <ul>
 <li><p>the unnumbered <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Layout</span></code> table of entries;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">1.</span> <span class="pre">Declaration</span></code>, with the exact convention metadata object, which
-<code class="docutils literal notranslate"><span class="pre">spec/tools/profiles.py</span> <span class="pre">check</span></code> compares with the registry;</p></li>
+<code class="docutils literal notranslate"><span class="pre">tools/profiles.py</span> <span class="pre">check</span></code> compares with the registry;</p></li>
 <li><p>the source’s fields (a table of field, offset, type and meaning);</p></li>
 <li><p>data types;</p></li>
 <li><p>the arrays;</p></li>
@@ -888,7 +888,7 @@ lists, for each rule, the documents that state it.</p></li>
 “§n” (<a class="reference internal" href="format-documents.html"><span class="std std-doc">docs/format-documents.md</span></a>); <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code> fails CI on one. Cite other standards with their name, as in “ITU-T
 H.265 §7.4.2”.</p>
 <p>Write the schema module, <code class="docutils literal notranslate"><span class="pre">spec/source_metadata/&lt;p&gt;.py</span></code>, alongside the
-document. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">spec/generate_schemas.py</span></code> writes
+document. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">tools/generate_schemas.py</span></code> writes
 <code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;p&gt;/schema.json</span></code> from it.</p>
 <p>Write <code class="docutils literal notranslate"><span class="pre">spec/zarrify/&lt;p&gt;/stored-arrays.md</span></code>
 (<a class="reference internal" href="../spec/stored-array.html#the-formats"><span class="std std-ref">stored-array §7</span></a>). It names the
@@ -905,7 +905,7 @@ yet, or that the parser describes nothing yet.
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nrrd/profile.json">formats/nrrd/profile.json</a>, to
 <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/profile.json</span></code>:</p>
 <ul class="simple">
-<li><p>Keep its fourteen members in <code class="docutils literal notranslate"><span class="pre">FIELDS</span></code> order (<code class="docutils literal notranslate"><span class="pre">spec/tools/profiles.py</span></code>, whose docstring says
+<li><p>Keep its fourteen members in <code class="docutils literal notranslate"><span class="pre">FIELDS</span></code> order (<code class="docutils literal notranslate"><span class="pre">tools/profiles.py</span></code>, whose docstring says
 what each holds).</p></li>
 <li><p>Give it a fresh UUID and version 0.</p></li>
 <li><p>Set <code class="docutils literal notranslate"><span class="pre">reference</span></code> to <code class="docutils literal notranslate"><span class="pre">null</span></code>, since there is no frozen twin.</p></li>
@@ -921,7 +921,7 @@ and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">
 <code class="docutils literal notranslate"><span class="pre">docs/zarrify/README.md</span></code>, the stored arrays of every format and the index of
 descriptions are not committed: the documentation site renders them from the
 registry and your format’s own files when it is built (<code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">docs</span></code>,
-<code class="docutils literal notranslate"><span class="pre">spec/tools/blocks.py</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">tools/blocks.py</span></code>).</p>
 <p>This registry exists because adding a format used to touch about fifteen
 shared files and renumber spec sections. FITS was renumbered twice
 through merge conflicts (<a class="reference external" href="https://github.com/d-v-b/refkv/pull/85">#85</a>,
@@ -1076,7 +1076,7 @@ document’s section <strong>Coded streams</strong>.</p></li>
 <p>Every codec an archive of the format may name, refkv’s own or another package’s, is a row of the
 table of codec names in the document’s section <strong>Arrays</strong>, sorted by name; a codec the profile
 decodes chunks with also gets a row of that section’s table of codecs and their JSON forms.
-<code class="docutils literal notranslate"><span class="pre">spec/tools/test_codecs.py</span></code> fails when the Rust core writes a codec name no document’s table has,
+<code class="docutils literal notranslate"><span class="pre">tools/test_codecs.py</span></code> fails when the Rust core writes a codec name no document’s table has,
 when two documents give a codec different packages, when a document names a codec its own table
 lacks, or when refkv’s <code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code> entry points and the tables’ codecs of the package refkv
 differ.</p>
@@ -1157,7 +1157,7 @@ other store profiles;</p></li>
 <code class="docutils literal notranslate"><span class="pre">rust/refkv-cli/src/main.rs</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">conformance/zarrify/reference/ts/store.ts</span></code>, which uses the shipped chooser, so must
 refuse a profile the frozen reference never had;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">STORE_FORMATS</span></code> in <code class="docutils literal notranslate"><span class="pre">conformance/zarrify/mutate.py</span></code>, to mutate its stores.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">STORE_FORMATS</span></code> in <code class="docutils literal notranslate"><span class="pre">tools/mutate.py</span></code>, to mutate its stores.</p></li>
 </ul>
 <p>Each directory under <code class="docutils literal notranslate"><span class="pre">fixtures/&lt;p&gt;/</span></code> is one store, and <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> finds them through
 the registry. It also lists each store profile’s largest fixture store the Hugging
@@ -1335,7 +1335,7 @@ after.</p></li>
 <code class="docutils literal notranslate"><span class="pre">url|name|no-ref|ends-sha256=…</span></code> line each.</p>
 <ul class="simple">
 <li><p>Record the fingerprints with
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">conformance/zarrify/corpus_hash.py</span> <span class="pre">record</span></code>. 31 inputs added
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">python</span> <span class="pre">tools/corpus_hash.py</span> <span class="pre">record</span></code>. 31 inputs added
 with seven profiles had none, and the nightly’s fingerprint check failed on
 every run until <a class="reference external" href="https://github.com/d-v-b/refkv/pull/138">#138</a>.</p></li>
 <li><p>Pin URLs to a commit or version.</p></li>
@@ -1391,7 +1391,7 @@ values against Python.</p></li>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>just<span class="w"> </span>profiles
 </pre></div>
 </div>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>spec/generate_schemas.py
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>tools/generate_schemas.py
 </pre></div>
 </div>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>just<span class="w"> </span>fixtures-of<span class="w"> </span>&lt;p&gt;

@@ -1083,7 +1083,7 @@ clarification, a table that states what refkv already wrote). After the pointer 
 `Added <date>.`, or, for a document that predates its changelog, points to the log of the
 revisions of VIRTUALIZE.md, this document's earlier name, which records its changes up to
 2026-10-21. A change to a document's text outside its changelog (but for the blocks
-generated from the registry) adds a file, which `spec/tools/changelog.py` checks. A
+generated from the registry) adds a file, which `tools/changelog.py` checks. A
 **profile revision** is a profile's document as of a change's date: two zarrifiers conform to
 the same profile revision ([§1.1](#11-output-and-equivalence)) when they follow the document
 as of the same date. This document's own changes, and those of
@@ -1133,7 +1133,7 @@ private, link-local and special hosts, and requests through a proxy, unless the 
 allows private hosts or unchecked proxies (the same settings, and `--allow-private-hosts` on
 their command lines).
 
-`conformance/zarrify/compare.py` runs implementations on a corpus and
+`tools/compare.py` runs implementations on a corpus and
 compares their outputs by [§1.1](#11-output-and-equivalence) (`conformance/zarrify/HARNESS.md`
 describes the command an implementation provides). The corpus has:
 - the synthetic files and stores in `fixtures/<profile>/`, including inputs
@@ -1145,7 +1145,7 @@ describes the command an implementation provides). The corpus has:
   `conformance/zarrify/corpus_<profile>.txt` (NDPI's in TIFF's), each
   file saying where its inputs come from.
 
-The harness's proxy (`conformance/zarrify/proxy.py`) serves the synthetic
+The harness's proxy (`tools/proxy.py`) serves the synthetic
 stores, and forwards remote ones, with the listing operation of [§1.5](#15-listing-a-store). It
 is a Hub endpoint too, under `hub/` (`HF_ENDPOINT`, for the zarrifiers it
 runs): the synthetic stores as directories of the model repository
@@ -1160,7 +1160,7 @@ The conventions of [conventions §2](conventions.md#2-attributes) are checked by
 it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention's
 JSON Schema (`spec/zarrify/<p>/schema.json`, written by
-`spec/generate_schemas.py`), and checks that every node with source
+`tools/generate_schemas.py`), and checks that every node with source
 metadata declares it. After each merge to `main`, the workflow `tag-conventions`
 (`.github/workflows/tag-conventions.yml`; `just tag-conventions` does the same by hand, without
 pushing) creates the `zarrify-<p>-v<N>` tags that the convention URLs name, from version 1 on, each
@@ -1168,7 +1168,7 @@ at the merge that set its version, reading the versions from the registry; at ve
 ([conventions §1](conventions.md#1-conventions)). Every pull request checks that a tagged
 convention whose outputs changed since its tag (the manifests' digests,
 `conformance/outputs/manifests/`, at the tag and now) has a raised version
-(`spec/tools/versions.py check`, part of `just sections`). A rejection counts as one output,
+(`tools/versions.py check`, part of `just sections`). A rejection counts as one output,
 whatever its message.
 
 Only the TIFF and ND2 profiles have been through the independent
