@@ -35,7 +35,7 @@ BEFORE: dict[str, str | bytes] = {
     "data/b.txt": "b\n",
     "CHANGELOG.md": "notes/mrc.md\n",
     "docs-site/moved.json": '{"older/page": "notes/mrc#a", '
-                            '"split/page": {"to": "notes/mrc", "else": "https://e.org/x"}, '
+                            '"split/page": {"to": "notes/mrc", "else": "https://e.org/x", "anchors": {"a-1": "a1"}}, '
                             '"split2/page": {"to": "README", "else": "notes/mrc"}}\n',
     "data/a.bin": b"\0notes/mrc.md data/b.txt",  # a binary file
 }
@@ -119,7 +119,8 @@ def test_relink(tmp_path: Path):
     # the moved document's old page redirects to its new one, as does a page that redirected to it (by its
     # `to`, where it names two pages); a document the site does not render has no page to redirect to
     assert json.loads(read("docs-site/moved.json")) == {"notes/mrc": "fmt/mrc/spec", "older/page": "fmt/mrc/spec#a",
-                                                        "split/page": {"to": "fmt/mrc/spec", "else": "https://e.org/x"},
+                                                        "split/page": {"to": "fmt/mrc/spec", "else": "https://e.org/x",
+                                                                       "anchors": {"a-1": "a1"}},
                                                         "split2/page": {"to": "README", "else": "fmt/mrc/spec"}}
     # a second run changes nothing
     snapshot = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and ".git" not in p.parts}
@@ -226,10 +227,13 @@ def test_site_pages():
     assert not pages(f"{paths.rel(paths.DOCS_SITE)}/_build/x.md")
 
 
-def test_redirects_not_an_object():
+@pytest.mark.parametrize("text", ["[]", '{"a": 1}', '{"a": {"to": "b"}}', '{"a": {"to": "b", "else": "c", "x": "d"}}',
+                                  '{"a": {"to": "b", "else": "c", "anchors": 1}}',
+                                  '{"a": {"to": "b", "else": "c", "anchors": {"d": 1}}}'])
+def test_redirects_not_an_object(text: str):
     moves = relink.Moves({}, {}, frozenset(), frozenset())
     with pytest.raises(relink.RelinkError, match="not an object of old docname to new"):
-        relink.add_redirects("[]", moves, rendered)
+        relink.add_redirects(text, moves, rendered)
 
 
 def test_main_bad_placeholder(capsys: pytest.CaptureFixture[str]):

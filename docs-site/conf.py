@@ -44,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import blocks
 import paths
 import profiles
+import relink
 import sections
 
 ROOT = paths.ROOT
@@ -296,43 +297,49 @@ def convention_page(name: str) -> str:
 # goes to `to`; any other goes to `else`, with its fragment: a GitHub page there finds a heading by
 # GitHub's anchor, which the site gave each heading too, but not by the site's other id for it (the
 # `¶` link's, docutils', which differs where the heading has dots or dashes), so where `else` is a
-# Markdown file of the repository at a tag, a fragment that is a heading's docutils id there becomes
-# its GitHub anchor (`renamed`), and any other goes unchanged.
+# Markdown file of the repository at a tag, the entry's `anchors` maps each heading's docutils id
+# there to its GitHub anchor, where they differ, and any other fragment goes unchanged. A file at a tag
+# never changes, so its map is committed with the entry, written once by `renamed` (whose test checks
+# it against the tag where the clone has it), and the build reads no tag: CI builds the site from a
+# clone without them.
 MOVED = paths.DOCS_SITE / "moved.json"
 URL = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 
-def moved() -> dict[str, str | dict[str, str]]:
-    """`MOVED`'s entries."""
+def moved() -> dict[str, Any]:
+    """`MOVED`'s entries: each a page, or two with, optionally, `anchors` (`relink.is_redirect`)."""
     entries = json.loads(MOVED.read_text(encoding="utf-8"))
-    if not isinstance(entries, dict) or not all(
-            isinstance(v, str) or (isinstance(v, dict) and v.keys() == {"to", "else"}
-                                   and all(isinstance(w, str) for w in v.values()))
-            for v in entries.values()):
-        raise ExtensionError(f'{paths.rel(MOVED)}: not an object of strings and of {{"to", "else"}} strings')
+    if not isinstance(entries, dict) or not all(relink.is_redirect(v) for v in entries.values()):
+        raise ExtensionError(f'{paths.rel(MOVED)}: not an object of strings and of {{"to", "else"}} strings '
+                             'with, optionally, "anchors", an object of strings')
     return entries
 
 
-def renamed(url: str) -> dict[str, str]:
+def renamed(url: str) -> dict[str, str] | None:
     """For a URL of a Markdown file of the repository at a tag (`<REPO>/blob/<tag>/<path>`, a tag
     of any number of `/`-separated parts), each heading's id on a page of the site (the `¶` link's,
     which a link to the heading on the site names too) and its anchor on GitHub, where they differ:
-    none for any other URL, or where this clone lacks the tag (a clone made without its tags builds
-    the site all the same). MyST, parsing the file as the site does, gives both, so that neither is
-    computed here: a section's first id, docutils' (`id<n>` for a repeated title, as Sphinx's), and
-    its `slug`, GitHub's."""
-    parts = url.removeprefix(f"{REPO}/blob/").split("/") if url.startswith(f"{REPO}/blob/") else []
+    an entry's `anchors` of `MOVED`. None where this clone has no tag the URL names (a clone made
+    without its tags), and none for a URL of no Markdown file at a tag. MyST, parsing the file as the site
+    does, gives both, so that neither is computed here: a section's first id, docutils' (`id<n>` for
+    a repeated title, as Sphinx's), and its `slug`, GitHub's. The build does not call it: it reads
+    the committed map."""
+    if not url.startswith(f"{REPO}/blob/"):
+        return {}
+    parts = url.removeprefix(f"{REPO}/blob/").split("/")
     for i in range(1, len(parts)):
         tag, doc = "/".join(parts[:i]), "/".join(parts[i:])
+        if not sections.tagged(tag):
+            continue
         text = sections.tagged_text(tag, doc) if doc.endswith(".md") else None
         if text is None:
-            continue
+            return {}  # no such file at the tag: `sections.py check` reports a link to it
         doctree = publish_doctree(text, parser=MystParser(), settings_overrides={
             "myst_heading_anchors": myst_heading_anchors, "myst_enable_extensions": myst_enable_extensions,
             "auto_id_prefix": "id", "report_level": 5, "halt_level": 5, "warning_stream": False})
         return {section["ids"][0]: section["slug"] for section in doctree.findall(nodes.section)
                 if section["ids"] and section.get("slug") and section["ids"][0] != section["slug"]}
-    return {}
+    return None
 
 
 def publish_moved(app: Sphinx, exception: Exception | None) -> None:
@@ -373,7 +380,7 @@ def publish_moved(app: Sphinx, exception: Exception | None) -> None:
                 errors.append(f"{key}: its other page {other} is not a page of the site")
                 continue
             fallback = (other if URL.match(other) else f"{docname_of(other)}.html",
-                        ids(out / f"{docname_of(base)}.html"), renamed(other))
+                        ids(out / f"{docname_of(base)}.html"), value.get("anchors", {}))
         redirect(out, f"{old}.html", target, "refkv: page moved", "This page moved to", fallback)
     if errors:
         raise ExtensionError(f"{paths.rel(MOVED)}: " + "; ".join(errors))

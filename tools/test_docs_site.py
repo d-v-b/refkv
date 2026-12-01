@@ -111,9 +111,9 @@ LOG = """# Log
 """
 
 
-def test_a_redirect_to_a_file_at_a_tag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    # `else`, a Markdown file at a tag (of two parts): a fragment that is one of its headings' docutils id becomes
-    # the heading's GitHub anchor; any other, or every one where the clone lacks the tag, goes unchanged
+def test_the_anchors_of_a_file_at_a_tag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # `renamed`, which writes an entry's `anchors`: for a Markdown file at a tag (of two parts), each heading's
+    # docutils id and its GitHub anchor, where they differ; None where the clone lacks the tag
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "d").mkdir()
@@ -123,39 +123,61 @@ def test_a_redirect_to_a_file_at_a_tag(tmp_path: Path, monkeypatch: pytest.Monke
     for args in (["init", "-q"], ["add", "d/log.md"], ["commit", "-q", "-m", "log"], ["tag", "history/t-r1"]):
         subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True)
     monkeypatch.setattr(conf.sections, "ROOT", repo)
-    at_tag, absent = f"{conf.REPO}/blob/history/t-r1/d/log.md", f"{conf.REPO}/blob/history/t-r9/d/log.md"
     # a repeated title's id is Sphinx's `id<n>`; Round 1's, `round-1-spec-r1-r2`, the first to take it, is
     # Round 1's though it is the last heading's GitHub anchor (whose id is then `id3`)
-    d81, g81 = "revision-8-1-credit-for-prior-work-editorial", "revision-81-credit-for-prior-work-editorial"
-    assert conf.renamed(at_tag) == {d81: g81, "round-2-spec-r2-r3": "round-2-spec-r2--r3",
-                                    "revision-8-2-x": "revision-82-x", "id1": "revision-82-x-1",
-                                    "round-1-spec-r1-r2": "round-1-spec-r1--r2", "id2": "round-1-spec-r1--r2-1",
-                                    "id3": "round-1-spec-r1-r2", "snake-case-and-a-link": "snake_case-and-a-link"}
-    for url in (absent, f"{conf.REPO}/blob/history/t-r1/d/gone.md", "https://e.org/log.md", "top"):
+    assert conf.renamed(f"{conf.REPO}/blob/history/t-r1/d/log.md") == ANCHORS
+    assert conf.renamed(f"{conf.REPO}/blob/history/t-r9/d/log.md") is None
+    for url in (f"{conf.REPO}/blob/history/t-r1/d/gone.md", "https://e.org/log.md", "top"):
         assert conf.renamed(url) == {}
-    out = tmp_path / "out"
-    out.mkdir()
-    (out / "new.html").write_text('<section id="kept"></section>', encoding="utf-8")
-    monkeypatch.setattr(conf, "moved", lambda: {"old": {"to": "new", "else": at_tag},
-                                                "old2": {"to": "new", "else": absent}})
-    conf.publish_moved(app(out, {"new"}), None)
-    assert "var r" not in script(out / "old2.html")
+
+
+D81, G81 = "revision-8-1-credit-for-prior-work-editorial", "revision-81-credit-for-prior-work-editorial"
+ANCHORS = {D81: G81, "round-2-spec-r2-r3": "round-2-spec-r2--r3", "revision-8-2-x": "revision-82-x",
+           "id1": "revision-82-x-1", "round-1-spec-r1-r2": "round-1-spec-r1--r2", "id2": "round-1-spec-r1--r2-1",
+           "id3": "round-1-spec-r1-r2", "snake-case-and-a-link": "snake_case-and-a-link"}
+
+
+def test_a_redirect_to_a_file_at_a_tag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # `else`, a file at a tag: a fragment that its entry's `anchors` names becomes that anchor; any other, or every
+    # one where the entry has none, goes unchanged. The build reads no tag: here there is no repository at all
+    monkeypatch.setattr(conf.sections, "ROOT", tmp_path / "none")
+    at_tag = f"{conf.REPO}/blob/history/t-r1/d/log.md"
+    (tmp_path / "new.html").write_text('<section id="kept"></section>', encoding="utf-8")
+    monkeypatch.setattr(conf, "moved", lambda: {"old": {"to": "new", "else": at_tag, "anchors": ANCHORS},
+                                                "old2": {"to": "new", "else": at_tag}})
+    conf.publish_moved(app(tmp_path, {"new"}), None)
+    assert "var r" not in script(tmp_path / "old2.html")
     node = shutil.which("node")
     if node is None:
         return
     for page, hash_, want in [
             ("old", "", "new.html"), ("old", "#kept", "new.html#kept"),
-            ("old", f"#{d81}", f"{at_tag}#{g81}"),
+            ("old", f"#{D81}", f"{at_tag}#{G81}"),
             ("old", "#round-2-spec-r2-r3", f"{at_tag}#round-2-spec-r2--r3"),
             ("old", "#round-1-spec-r1-r2", f"{at_tag}#round-1-spec-r1--r2"),
             ("old", "#round%2D2-spec-r2-r3", f"{at_tag}#round-2-spec-r2--r3"),
             ("old", "#id2", f"{at_tag}#round-1-spec-r1--r2-1"),
-            ("old", f"#{g81}", f"{at_tag}#{g81}"),
+            ("old", f"#{G81}", f"{at_tag}#{G81}"),
             ("old", "#plain", f"{at_tag}#plain"), ("old", "#constructor", f"{at_tag}#constructor"),
-            ("old2", f"#{d81}", f"{absent}#{d81}")]:
+            ("old2", f"#{D81}", f"{at_tag}#{D81}")]:
         run = f"var location = {{hash: {json.dumps(hash_)}, replace: (u) => console.log(u)}};\n"
-        run += script(out / f"{page}.html")
+        run += script(tmp_path / f"{page}.html")
         assert subprocess.run([node, "-e", run], check=True, capture_output=True, text=True).stdout == want + "\n"
+
+
+def test_the_committed_anchors():
+    # each entry's committed `anchors` is what `renamed` makes of its `else`, checked where this clone has the tag
+    absent = []
+    for key, value in conf.moved().items():
+        if isinstance(value, str):
+            continue
+        want = conf.renamed(value["else"])
+        if want is None:
+            absent.append(key)
+            continue
+        assert value.get("anchors", {}) == want, key
+    if absent:
+        pytest.skip(f"this clone has no tag that the `else` of {', '.join(absent)} names: fetch the tags")
 
 
 def test_a_redirect_to_two_pages_whose_page_is_a_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -178,7 +200,10 @@ def test_a_redirect_to_two_pages_whose_other_is_not_on_the_site(tmp_path: Path, 
         conf.publish_moved(app(tmp_path, {"top"}), None)
 
 
-@pytest.mark.parametrize("entry", [3, {"to": "top"}, {"to": "top", "else": "x", "also": "y"}, {"to": 1, "else": "x"}])
+@pytest.mark.parametrize("entry", [
+    3, {"to": "top"}, {"to": "top", "else": "x", "also": "y"}, {"to": 1, "else": "x"}, {"anchors": {}, "else": "x"},
+    {"to": "top", "else": "x", "anchors": 3}, {"to": "top", "else": "x", "anchors": ["a"]},
+    {"to": "top", "else": "x", "anchors": {"a": 1}}, {"to": "top", "else": "x", "anchors": {"": "b"}}])
 def test_an_entry_that_is_no_redirect(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: object):
     (tmp_path / "moved.json").write_text(json.dumps({"old": entry}), encoding="utf-8")
     monkeypatch.setattr(conf, "MOVED", tmp_path / "moved.json")
