@@ -166,7 +166,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/grib.json (build.rs)
+// one test per case of formats/grib/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_grib.rs"));
 
 /// Every `grib_reject_*` fixture has a test above.
@@ -176,7 +176,7 @@ fn every_reject_fixture_has_a_test() {
     for e in std::fs::read_dir(fixtures()).unwrap() {
         let name = e.unwrap().file_name().to_str().unwrap().to_string();
         if name.contains("_reject_") {
-            assert!(src.contains(&format!("{name:?}")), "{name} has no case in conformance/zarrify/rejects/grib.json");
+            assert!(src.contains(&format!("{name:?}")), "{name} has no case in formats/grib/conformance/rejects.json");
         }
     }
 }

@@ -8,7 +8,7 @@ use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::formats::hdf5::Hdf5;
 use refkv_core::Parser;
 
-// one test per case of conformance/zarrify/rejects/hdf5.json (build.rs), each the message its check
+// one test per case of formats/hdf5/conformance/rejects.json (build.rs), each the message its check
 // gives: the parser's, or, for a dataset whose elements do not read, the hierarchy's that presents it
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {

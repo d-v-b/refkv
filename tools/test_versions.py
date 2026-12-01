@@ -1,7 +1,11 @@
 """A tagged convention's version follows its output (versions.py): one test of the inputs that
 change no tagged convention, and one per way an output changes under an unraised version."""
 
-import paths
+import functools
+import json
+import subprocess
+from pathlib import Path
+
 import pytest
 import versions
 
@@ -65,8 +69,42 @@ def test_a_tagged_conventions_rejection_that_now_fails():
 def test_a_tag_without_manifests():
     """A tag whose tree holds no manifest (git failed, or the directory moved) fails the check."""
     found = run({"tiff": 1}, {"zarrify-tiff-v1": {}}, {"tiff/a.tif": rec("tiff/a.tif")})
-    assert found == [(f"tiff: zarrify-tiff-v1 holds no manifest at {paths.rel(paths.MANIFESTS)}, "
+    assert found == [(f"tiff: zarrify-tiff-v1 holds no manifest at {versions.MANIFESTS}, "
                       "so its outputs cannot be compared")]
+
+
+def test_the_check_against_a_tag_in_a_repository(tmp_path: Path):
+    """The check reads a tag's manifests from git, each file of its tree at a manifest's template
+    or a group's (`paths.matches`), and nothing else; tag-conventions.yml makes the first tag only
+    after a merge, so a scratch repository stands in for this one."""
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                        "-c", "tag.gpgsign=false", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    def write(rel: str, *recs: dict) -> None:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
+
+    series = rec("dicom_series/s/", {**OK, "profile": "dicom"})
+    git("init", "-q")
+    write("formats/tiff/conformance/manifest.jsonl", rec("tiff/a.tif"))
+    write("formats/dicom/conformance/series.jsonl", series)
+    write("formats/tiff/fixtures/x.jsonl", rec("tiff/not-a-manifest.tif"))  # a fixture, not a manifest
+    write("formats/tiff/conformance/other.jsonl", rec("tiff/not-one-either.tif"))
+    git("add", "-A")
+    git("commit", "-q", "-m", "manifests")
+    git("tag", "-a", "zarrify-tiff-v1", "-m", "v1")
+    git("tag", "-a", "zarrify-dicom-v1", "-m", "v1")
+
+    tagged = functools.partial(versions._tagged, root=tmp_path)
+    manifest_at = functools.partial(versions._manifest_at, root=tmp_path)
+    assert manifest_at("zarrify-tiff-v1") == {"tiff/a.tif": rec("tiff/a.tif"), "dicom_series/s/": series}
+    assert not tagged("zarrify-nd2-v1")
+    head = {"tiff/a.tif": rec("tiff/a.tif", {**OK, "layout": "changed"}), "dicom_series/s/": series}
+    found = versions.problems({"tiff": 1, "dicom": 1, "nd2": 1}, tagged, manifest_at, head)
+    assert [m.split(":")[0] for m in found] == ["tiff"]
+    assert versions.problems({"tiff": 1}, tagged, manifest_at, {**head, "tiff/a.tif": rec("tiff/a.tif")}) == []
+    assert manifest_at("no-such-tag") == {}  # which `problems` reports (test_a_tag_without_manifests)
 
 
 def test_a_tagged_convention_no_input_declares():

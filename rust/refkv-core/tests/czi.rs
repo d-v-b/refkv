@@ -7,7 +7,7 @@ use common::{fixture, fixtures_dir};
 use refkv_core::formats::czi::Czi;
 use refkv_core::parse_bytes;
 
-// one test per case of conformance/zarrify/rejects/czi.json (build.rs), each the message its check
+// one test per case of formats/czi/conformance/rejects.json (build.rs), each the message its check
 // gives: the parser's, or that of refkv's plan of the image (`czi::plan`)
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {

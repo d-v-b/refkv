@@ -72,7 +72,7 @@ uv run formats/flac/docs/example.py
 
 A file of the IETF CELLAR working group's FLAC decoder testbench (CC0), 24-bit
 stereo at 96 kHz, from
-[corpus_flac.txt](../../../conformance/zarrify/corpus_flac.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify "https://raw.githubusercontent.com/ietf-wg-cellar/flac-test-files/main/subset/28%20-%20high%20resolution%20audio%2C%20default%20settings.flac" hires.vzip

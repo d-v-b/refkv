@@ -6,7 +6,7 @@ mod common;
 use refkv_core::formats::mrc::Mrc;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/mrc.json (build.rs), each the message its check gives
+// one test per case of formats/mrc/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Mrc, concat!("mrc/", $input), $msg);

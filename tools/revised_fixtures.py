@@ -1,5 +1,5 @@
 """The fixtures whose layout or verdict their profile changed after the freeze
-(conformance/zarrify/revised/README.md)."""
+(conformance/zarrify/REVISED.md)."""
 
 from pathlib import Path
 

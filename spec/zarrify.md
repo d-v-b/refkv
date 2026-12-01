@@ -1142,7 +1142,7 @@ describes the command an implementation provides). The corpus has:
   a store profile's one directory per store);
 - the 205 OME-TIFFs of IDR idr0096;
 - public files and stores of every profile, listed in
-  `conformance/zarrify/corpus_<profile>.txt` (NDPI's in TIFF's), each
+  `formats/<profile>/conformance/corpus.txt` (NDPI's in TIFF's), each
   file saying where its inputs come from.
 
 The harness's proxy (`tools/proxy.py`) serves the synthetic
@@ -1167,7 +1167,7 @@ pushing) creates the `zarrify-<p>-v<N>` tags that the convention URLs name, from
 at the merge that set its version, reading the versions from the registry; at version 0 the URLs name the documentation site
 ([conventions §1](conventions.md#1-conventions)). Every pull request checks that a tagged
 convention whose outputs changed since its tag (the manifests' digests,
-`conformance/outputs/manifests/`, at the tag and now) has a raised version
+each `formats/<p>/conformance/manifest.jsonl`, at the tag and now) has a raised version
 (`tools/versions.py check`, part of `just sections`). A rejection counts as one output,
 whatever its message.
 

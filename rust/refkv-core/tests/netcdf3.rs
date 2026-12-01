@@ -9,7 +9,7 @@ use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::formats::netcdf3::{named, Netcdf3};
 use refkv_core::parse_bytes;
 
-// one test per case of conformance/zarrify/rejects/netcdf3.json (build.rs), each the message its check gives
+// one test per case of formats/netcdf3/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Netcdf3, concat!("netcdf3/", $input), $msg);

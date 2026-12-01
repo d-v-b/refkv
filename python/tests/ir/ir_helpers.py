@@ -30,7 +30,7 @@ from refkv_reference.revision import DICOM_REVISION, IMS_REVISION, REVISION_25
 from refkv_reference.revision import REVISION as FROZEN
 
 # The fixtures whose layout the profile changed after the freeze, which the frozen reference
-# does not give (conformance/zarrify/revised/README.md, compare.py's REVISED).
+# does not give (conformance/zarrify/REVISED.md, compare.py's REVISED).
 from revised_fixtures import REVISED as REVISED  # noqa: PLC0414 (the test modules import it from here)
 
 # The entry that references a file input's bytes whole (spec/zarrify.md §1.1

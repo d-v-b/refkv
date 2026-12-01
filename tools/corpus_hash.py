@@ -1,4 +1,4 @@
-"""Fingerprints of the corpus inputs (conformance/zarrify/corpus_*.txt), so that an input that
+"""Fingerprints of the corpus inputs (formats/*/conformance/corpus.txt), so that an input that
 changed upstream is found as such, rather than read as a divergence or a new rejection.
 
 A corpus line is `url|name[|py-only][|<fingerprint>]`, and the fingerprint is
@@ -90,7 +90,7 @@ def main(argv: list[str]) -> int:
     cache_only = {argv[i + 1] for i, a in enumerate(argv) if a == "--cache-only"}
     upstream = Upstream(CACHE)
     bad = unavailable = 0
-    for path in paths.each("corpus").values():
+    for p, path in paths.each("corpus").items():
         lines = path.read_text().split("\n")
         for j, line in enumerate(lines):
             if not line or line.startswith("#"):
@@ -99,19 +99,19 @@ def main(argv: list[str]) -> int:
             try:
                 new = fingerprint(upstream, url, urllib.parse.urlsplit(url).hostname in cache_only)
             except NotCachedError:
-                print(f"{path.name} {name}: not cached (host {urllib.parse.urlsplit(url).hostname} is --cache-only)")
+                print(f"{p} {name}: not cached (host {urllib.parse.urlsplit(url).hostname} is --cache-only)")
                 bad += mode == "check" and old is None
                 continue
             except Exception as e:  # noqa: BLE001
                 if upstream_failure(e) is not None:
-                    print(f"{path.name} {name}: unavailable: {type(e).__name__}: {e}")
+                    print(f"{p} {name}: unavailable: {type(e).__name__}: {e}")
                     unavailable += 1
                     continue
-                print(f"{path.name} {name}: unreadable: {type(e).__name__}: {e}")
+                print(f"{p} {name}: unreadable: {type(e).__name__}: {e}")
                 bad += 1
                 continue
             if new != old:
-                print(f"{path.name} {name}: {old or 'no fingerprint'} -> {new}")
+                print(f"{p} {name}: {old or 'no fingerprint'} -> {new}")
                 bad += mode == "check"
                 lines[j] = "|".join([url, name, *flags, new])
         if mode == "record":

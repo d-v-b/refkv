@@ -126,7 +126,7 @@ def main() -> None:
     raster("envi_single", bands=1, lines=1, samples=1, code=14,
            fields=["samples = 1", "lines = 1", "bands = 1", "data type = 14", "interleave = BIL"])
 
-    # rejected inputs (conformance/zarrify/rejects/envi.json)
+    # rejected inputs (formats/envi/conformance/rejects.json)
     raster("envi_reject_file_type", fields=["samples = 5", "lines = 4", "bands = 3", "data type = 2",
                                             "interleave = bsq", "file type = ENVI Spectral Library"])
     raster("envi_reject_framed", extra=("major frame offsets = {0, 8}",))

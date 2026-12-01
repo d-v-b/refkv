@@ -2,7 +2,7 @@
 <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#93-checks>) to formats/hdf4/fixtures/:
 each `hdf4_reject_*` is the committed `hdf4_small.hdf` or `hdf4_layouts.hdf` (write_fixtures.py)
 with a few bytes patched, so that it breaks one check, the first its message names. The patches need no HDF4
-library, so this runs everywhere and gives the same bytes. conformance/zarrify/rejects/hdf4.json
+library, so this runs everywhere and gives the same bytes. formats/hdf4/conformance/rejects.json
 lists each with its message.
 
 Usage: uv run python formats/hdf4/generators/write_rejects.py

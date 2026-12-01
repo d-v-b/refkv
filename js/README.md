@@ -252,7 +252,7 @@ node demo/e2e_examples.mjs <out dir> [example id …]      # every demo example,
   a format added since the core, such as MRC, does not have; `py`, the
   Python command; `web`, this code under Node) on the synthetic files, every
   OME-TIFF of IDR idr0096 and the public files of every format
-  (`conformance/zarrify/corpus_*.txt`), and compares their outputs
+  (`formats/*/conformance/corpus.txt`), and compares their outputs
   ([HARNESS.md](../conformance/zarrify/HARNESS.md)).
 - The verify scripts and `compare.py` serve fixtures from 127.0.0.1, so they
   run the zarrifiers with private hosts allowed.

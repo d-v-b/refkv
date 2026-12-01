@@ -1193,7 +1193,7 @@ block holds several tile headers only when the tiles are small (masks,
 mostly empty tiles). The output is about 3100–3300 chunk entries, 10–40 data
 sources (main header rests and edge tails), and the product's 60–150 other entries.
 
-Measured on the 14 accepted products of `corpus_safe.txt` (revision 26,
+Measured on the 14 accepted products of `formats/safe/conformance/corpus.txt` (revision 26,
 through the harness's caching proxy): a product in the directory form takes
 346–3217 range requests and 5.3–22 MB of reads (the reads after a small
 tile-part fetch a 64 KiB block, which holds the next headers; after a larger

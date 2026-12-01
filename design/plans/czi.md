@@ -208,7 +208,7 @@ sample of subblocks per file, to bound downloads).
 
 ## 6. Corpus
 
-`conformance/zarrify/corpus_czi.txt`, `url|name`. Every URL below was
+`formats/czi/conformance/corpus.txt`, `url|name`. Every URL below was
 checked on 2026-10-08 to answer a `Range: bytes=0-15` request with `206` and
 the `ZISRAWFILE` magic. Licenses: CC-BY-4.0 unless noted.
 

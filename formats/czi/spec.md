@@ -1114,7 +1114,7 @@ The layout uses two things that are not in every Zarr reader:
 
 ### 7.8 Measured cost
 
-On the public corpus (`conformance/zarrify/corpus_czi.txt`, 24 files
+On the public corpus (`formats/czi/conformance/corpus.txt`, 24 files
 of 1 MB to 2.1 GB), the Python reference makes about one range request per
 subblock (2 KiB at its segment, which holds its header, and usually its
 metadata and codec header; ranges less than 16 KiB apart are merged into
@@ -1152,7 +1152,7 @@ whose Size is their StoredSize (a pyramid's are not):
 
 XML that gives neither says nothing, and no such file is short, whatever is missing. The entries of
 the master and of the parts read so far all count. On the 24 files of the public corpus
-(`conformance/zarrify/corpus_czi.txt`) the one file this finds short is the master of a set of four,
+(`formats/czi/conformance/corpus.txt`) the one file this finds short is the master of a set of four,
 `Image_1_2023_08_18__14_32_31_964.czi` of [Zenodo record 19047136](https://zenodo.org/records/19047136),
 whose XML gives `SizeM` 4 and whose directory has M 0.
 

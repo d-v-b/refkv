@@ -82,7 +82,7 @@ uv run formats/mp4/docs/example.py
 
 *About Bananas* (1935), from the Prelinger Archives on the Internet Archive
 (public domain, 46 MB), from
-[corpus_mp4.txt](../../../conformance/zarrify/corpus_mp4.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://archive.org/download/AboutBan1935/AboutBan1935_512kb.mp4 bananas.vzip

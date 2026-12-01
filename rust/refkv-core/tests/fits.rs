@@ -7,7 +7,7 @@ use refkv_core::formats::fits::Fits;
 // FITS (formats/fits/spec.md §9.3
 // <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>): one per rejected
 // fixture, each the message its check gives.
-// one test per case of conformance/zarrify/rejects/fits.json (build.rs), each the message its check gives
+// one test per case of formats/fits/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Fits, concat!("fits/", $input), $msg);

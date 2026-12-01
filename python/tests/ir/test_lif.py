@@ -1,7 +1,7 @@
 """The LIF IR: the Rust parser and its schema, the image projection (formats/lif/spec.md)
 against liffile's reading of every synthetic LIF, LOF and LIFEXT file, the references to every file, and the
 bands of a plane past 2^24 bytes. LIF has no frozen Python reference: liffile is the independent reader. The
-inputs the profile rejects are conformance/zarrify/rejects/lif.json's (test_rejects.py)."""
+inputs the profile rejects are formats/lif/conformance/rejects.json's (test_rejects.py)."""
 
 import json
 import math

@@ -15,7 +15,7 @@ def test_paths():
     assert all(paths.of(p).profile.is_file() for p in paths.names())
     tiff, ome = paths.of("tiff"), paths.of("ome-zarr")
     assert paths.rel(tiff.spec) == "formats/tiff/spec.md"
-    assert paths.rel(ome.corpus) == "conformance/zarrify/corpus_ome_zarr.txt"
+    assert paths.rel(ome.corpus) == "formats/ome-zarr/conformance/corpus.txt"
     assert paths.rel(ome.core) == "rust/refkv-core/src/formats/ome_zarr"
     assert paths.rel(ome.python) == "python/src/refkv/formats/ome_zarr"
     assert paths.template("core", "*") == "rust/refkv-core/src/formats/*"
@@ -35,14 +35,21 @@ def test_paths():
     assert paths.owner("formats/tiff/changes/x.md") == ("changes", "tiff")
     assert paths.owner("rust/refkv-core/src/formats/ome_zarr/mod.rs") == ("core", "ome-zarr")
     assert paths.owner("python/src/refkv/formats/ome_zarr/codecs.py") == ("python", "ome-zarr")
-    assert paths.owner("conformance/outputs/manifests/dicom_series.jsonl") == ("manifest", "dicom_series")
+    assert paths.owner("formats/dicom/conformance/series.jsonl") == ("manifest", "dicom_series")
     assert paths.owner("spec/changes/zarrify/x.md") is None
     assert paths.owner("spec/zarrify.md") is None
     assert paths.owner("formats/tiff/spec.md", kinds=("docs",)) is None
     # each existing file of a kind, by name, through `{p}` or `{m}`
     assert paths.each("corpus")["ome-zarr"] == ome.corpus
     assert paths.each("core")["ome-zarr"] == ome.core
-    assert "dicom_series" in paths.each("manifest")
+    assert paths.each("manifest")["dicom_series"] == paths.ROOT / "formats/dicom/conformance/series.jsonl"
+    # whether a path is of a kind, by its template or a group's, of a format or not
+    assert paths.matches("manifest", "formats/tiff/conformance/manifest.jsonl")
+    assert paths.matches("manifest", "formats/gone/conformance/manifest.jsonl")
+    assert paths.matches("manifest", "formats/dicom/conformance/series.jsonl")
+    assert not paths.matches("manifest", "formats/tiff/conformance/series.jsonl")
+    assert not paths.matches("manifest", "formats/tiff/conformance/manifest.jsonl.orig")
+    assert not paths.matches("manifest", "formats/a/b/conformance/manifest.jsonl")
     assert set(paths.each("profile")) == set(paths.names())
     # paths.json is the templates and shared locations, as `just profiles` writes it
     assert paths.PATHS_JSON.read_text(encoding="utf-8") == paths.as_json()
@@ -107,8 +114,8 @@ def test_unknown_kind():
 
 def test_main(capsys: pytest.CaptureFixture[str]):
     assert paths.main(["paths.py", "corpus", "ome-zarr"]) == 0
-    assert paths.main(["paths.py", "manifests"]) == 0
-    assert capsys.readouterr().out == "conformance/zarrify/corpus_ome_zarr.txt\nconformance/outputs/manifests\n"
+    assert paths.main(["paths.py", "phkv_fixtures"]) == 0
+    assert capsys.readouterr().out == "formats/ome-zarr/conformance/corpus.txt\nconformance/phkv/fixtures\n"
     assert paths.main(["paths.py", "each"]) == 0
     each = json.loads(capsys.readouterr().out)
     assert each == {kind: [[name, paths.rel(path)] for name, path in paths.each(kind).items()]

@@ -74,7 +74,7 @@ uv run formats/vsi/docs/example.py
 ```
 
 Evident's brightfield sample from the OME sample images, from
-[corpus_vsi.txt](../../../conformance/zarrify/corpus_vsi.txt): a label,
+[corpus.txt](../conformance/corpus.txt): a label,
 an overview and two 20× scans of 16589 × 14663 pixels, JPEG tiles, 7 levels
 each. The `.vsi` URL names the slide; the tile files are read from
 `_Image_V4.1_BF_/` beside it, by name:
@@ -208,7 +208,7 @@ image with Bio-Formats (bioio-bioformats). `python/tests/ir/test_vsi.py`
 does the same through Python, and against Bio-Formats on the public samples
 when they are at hand. `compare.py` checks that the Python and browser
 outputs are equivalent on the synthetic slides and on the public slides of
-[corpus_vsi.txt](../../../conformance/zarrify/corpus_vsi.txt).
+[corpus.txt](../conformance/corpus.txt).
 
 - Profile: [formats/vsi/spec.md](../../../formats/vsi/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/vsi/](../../../rust/refkv-core/src/formats/vsi/)

@@ -46,8 +46,8 @@ keeps every file of the product. A CZI file becomes a bioformats2raw layout
 of OME-Zarr 0.5 images, one per series (scene, block, ...), whose chunks are
 the file's subblocks (uncompressed, JPEG, JPEG XR or zstd); subblocks that
 are in no pyramid level of an image are kept as tile arrays under `tiles/`.
-Their public test inputs are listed in [corpus_safe.txt](../../conformance/zarrify/corpus_safe.txt) and
-[corpus_czi.txt](../../conformance/zarrify/corpus_czi.txt).
+Their public test inputs are listed in [SAFE's corpus.txt](../../formats/safe/conformance/corpus.txt) and
+[CZI's corpus.txt](../../formats/czi/conformance/corpus.txt).
 
 **Numbers in these pages.** The outputs, timings, request counts and archive
 sizes quoted in the format pages were measured at spec/zarrify.md revision 16
@@ -474,7 +474,7 @@ pins the sources (above). Each convention has a JSON Schema next to it,
 `tools/compare.py` runs three zarrifiers on synthetic
 files of every profile (including inputs each must reject) and on the public
 files and stores listed in
-[conformance/zarrify/](../../conformance/zarrify/) (`corpus_*.txt`),
+each format's `formats/<p>/conformance/corpus.txt`,
 and checks that their outputs are equivalent ([spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence)):
 
 - `ref`, the reference (`conformance/zarrify/reference/cli.py`): the

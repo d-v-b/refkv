@@ -52,7 +52,7 @@ uv run formats/ome-zarr/docs/example.py
 ```
 
 An IDR image with a label image (idr0062, 1475 objects; CC BY 4.0), from
-[corpus_ome_zarr.txt](../../../conformance/zarrify/corpus_ome_zarr.txt).
+[corpus.txt](../conformance/corpus.txt).
 Note the trailing `/`:
 
 ```bash
@@ -167,7 +167,7 @@ input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the
 `ome-zarr-models` package, and compares every array with zarr-python's Zarr
 v2 reader. `compare.py` checks that the Python and browser outputs are
 equivalent on those stores and on the 15 IDR stores of
-[corpus_ome_zarr.txt](../../../conformance/zarrify/corpus_ome_zarr.txt)
+[corpus.txt](../conformance/corpus.txt)
 (images, labels, plates and a bioformats2raw plate; the 102114-object plate
 with the Python command only).
 

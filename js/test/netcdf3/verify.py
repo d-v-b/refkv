@@ -1,7 +1,7 @@
 """Checks the browser netCDF3 zarrifier's output against netCDF-C, through netCDF4-python.
 
 Each formats/netcdf3/fixtures/*.nc, or each netCDF3 file of a directory given (a corpus, such as the files
-conformance/zarrify/corpus_netcdf3.txt lists), is served over local HTTP and zarrified by
+formats/netcdf3/conformance/corpus.txt lists), is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every variable must be presented with
 the values, shape, data type, dimension names and attributes netCDF-C reads
 (python/tests/ir/netcdf3_oracle.py), and the archive must reference the whole file under

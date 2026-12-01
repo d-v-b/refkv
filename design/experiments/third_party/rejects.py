@@ -1,6 +1,6 @@
 """What third-party readers do with the inputs refkv's profiles reject (design/THIRD_PARTY_READERS.md).
 
-For each fixture that `conformance/zarrify/rejects/<format>.json` lists, the format's package
+For each fixture that `formats/<format>/conformance/rejects.json` lists, the format's package
 opens it and lists its chunks as a package-backed path would:
 
 - `tiff`: tifffile, every series and level written as references with `write_fsspec` (a level
@@ -88,7 +88,7 @@ def main() -> None:
     logging.disable(logging.CRITICAL)
     warnings.simplefilter("ignore")
     for fmt in sys.argv[1:] or list(READERS):
-        cases = json.loads((ROOT / "conformance/zarrify/rejects" / f"{fmt}.json").read_text())["cases"]
+        cases = json.loads((ROOT / "formats" / fmt / "conformance/rejects.json").read_text())["cases"]
         ok = 0
         print(f"\n| {fmt} fixture | the profile's rejection | the package |\n|---|---|---|")
         for case in cases:

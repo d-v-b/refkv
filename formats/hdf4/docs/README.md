@@ -154,7 +154,7 @@ has no wrapper, the HDF4 library itself, by
 compares every dataset and table with what the HDF4 library reads through pyhdf:
 values, shape, dimension names, fields and attributes. `just verify-of hdf4`
 does the same through the browser code; given a directory, it checks the files of
-[corpus_hdf4.txt](../../../conformance/zarrify/corpus_hdf4.txt): all 103
+[corpus.txt](../conformance/corpus.txt): all 103
 datasets of GDAL's 7 HDF4 samples and MO36's `Calibration` table, and every SD
 dataset and table of the HDF4 library's test files that pyhdf reads, match. The Rust tests check that every
 fixture's IR partitions the file (its leaves rebuild it byte for byte,

@@ -1,5 +1,5 @@
 // The fixtures whose layout or verdict their profile changed after the freeze, which the frozen
-// reference does not give (conformance/zarrify/revised/README.md): each format's list, where it
+// reference does not give (conformance/zarrify/REVISED.md): each format's list, where it
 // has one.
 
 import fs from "node:fs";

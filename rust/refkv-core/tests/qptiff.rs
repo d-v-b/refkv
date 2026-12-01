@@ -6,7 +6,7 @@ mod common;
 use common::fixture;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/qptiff.json (build.rs), each the message its check gives
+// one test per case of formats/qptiff/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject_tiff!($name, concat!("qptiff/", $input), $msg);

@@ -20,7 +20,7 @@ the store's empty objects, and none listed as ignored (formats/zarr2/spec.md §5
 
 With `--remote <store URL> <array path>`, a public store is zarrified
 directly and that array is compared with zarr-python reading the Zarr v2
-array over HTTP (the pixel check of conformance/zarrify/corpus_zarr2.txt).
+array over HTTP (the pixel check of formats/zarr2/conformance/corpus.txt).
 
 Usage: uv run python js/test/zarr2/verify.py [<store dir> ...]
        uv run python js/test/zarr2/verify.py --remote <store URL> <array path>

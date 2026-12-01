@@ -1,7 +1,7 @@
 """A CZI image across numbered files (formats/czi/spec.md §7.9
 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>): each input's array
 read back through zarr-python, its sources and the references to its files, from a local directory and over HTTP. The
-rejections are in conformance/zarrify/rejects/czi.json."""
+rejections are in formats/czi/conformance/rejects.json."""
 
 from __future__ import annotations
 

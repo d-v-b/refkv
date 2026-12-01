@@ -31,7 +31,7 @@ DICOMS = sorted(paths.of("dicom").fixtures.glob("*.dcm"))
 LOSSLESS = [p for p in DICOMS if p.name.startswith("dicom_ljpeg_")]
 RLE = [p for p in DICOMS if p.name.startswith("dicom_rle_")]
 # pydicom's package's own RLE files, mono and RGB, 8, 16 and 32 bits, one and several frames (the
-# others it downloads, as it does the corpus's: conformance/zarrify/corpus_dicom.txt)
+# others it downloads, as it does the corpus's: formats/dicom/conformance/corpus.txt)
 RLE_TESTDATA = [pydicom_file(name) for name in (
     "MR_small_RLE.dcm", "SC_rgb_rle.dcm", "SC_rgb_rle_2frame.dcm", "SC_rgb_rle_16bit_2frame.dcm",
     "SC_rgb_rle_32bit_2frame.dcm")]
@@ -45,7 +45,7 @@ PALETTE_TESTDATA = [pydicom_file("examples_palette.dcm")]
 YBR_FULL = [p for p in DICOMS if p.name.startswith("dicom_ybr_full_")
             or p.name in ("dicom_rle_ybr_full.dcm", "dicom_jpegls_ybr_full.dcm")]
 # and the one 1-bit segmentation pydicom's package holds; the others, frames off bytes among them,
-# which pydicom downloads, are in the corpus (conformance/zarrify/corpus_dicom.txt)
+# which pydicom downloads, are in the corpus (formats/dicom/conformance/corpus.txt)
 ONE_BIT = [*(p for p in DICOMS if p.name.startswith("dicom_bits1_")), pydicom_file("liver_1frame.dcm")]
 PROBES = ["dicom_big_private.dcm", "dicom_chain_bot.dcm", "dicom_chain_nobot.dcm", "dicom_deep_defined.dcm",
           "dicom_eot_many.dcm", "dicom_fragments_many.dcm", "dicom_frames_many.dcm", "dicom_items_distinct.dcm",

@@ -3,8 +3,9 @@ against a committed manifest, so that a change to an output shows in the change 
 
 The Python and the browser implementations run one core, and most profiles have no independent
 reference implementation (conformance/zarrify/HARNESS.md), so neither comparison sees a change to
-how the core builds an output. This one does: `conformance/outputs/manifests/<dir>.jsonl` holds,
-for each input of the fixture directory `<dir>` (tools/paths.py), with and without checksums,
+how the core builds an output. This one does: the manifest of a fixture directory `<dir>`
+(tools/paths.py's `manifest`: `formats/<dir>/conformance/manifest.jsonl`, or its group's beside
+its format's) holds, for each of the directory's inputs, with and without checksums,
 digests of the output's parts, or the error that refuses the input. A change that alters an output
 alters the manifest, and its diff names the inputs and the parts.
 
@@ -38,7 +39,7 @@ that format's file. A line of it is one input's record, a JSON object:
   the string `"plain"` where the two results are equal (a refused input's).
 
     uv run python tools/digest.py            # check: exit 1 if any record differs
-    uv run python tools/digest.py --update   # rewrite the manifest
+    uv run python tools/digest.py --update   # rewrite the manifests
     uv run python tools/digest.py --keys formats/npy/fixtures/x.npy
                                                            # one input's entries, a line each, to
                                                            # diff between two checkouts
@@ -249,17 +250,16 @@ def run(args: argparse.Namespace, key: str) -> int:
 
     now = records(inputs(), args.jobs)
     want = texts(now)
-    rel = paths.rel(paths.MANIFESTS)
+    have = committed()
     if args.update:
-        for stale in set(committed()) - set(want):
+        for stale in set(have) - set(want):
             paths.of(stale).manifest.unlink()
         for g, text in want.items():
-            paths.of(g).manifest.parent.mkdir(exist_ok=True)
+            paths.of(g).manifest.parent.mkdir(parents=True, exist_ok=True)
             paths.of(g).manifest.write_text(text, encoding="utf-8")
-        print(f"wrote {len(now)} records to {len(want)} files in {rel}")
+        print(f"wrote {len(now)} records to {len(want)} manifests")
         return 0
 
-    have = committed()
     if have == want:
         print(f"{len(now)} inputs: every output is the manifest's")
         return 0
@@ -271,7 +271,7 @@ def run(args: argparse.Namespace, key: str) -> int:
         if found:
             changed += 1
             print(f"{name}\n  " + "\n  ".join(found))
-    print(f"\n{changed} of {len(now)} inputs differ from {rel}. If the change is "
+    print(f"\n{changed} of {len(now)} inputs differ from the manifests. If the change is "
           "meant, run `just outputs-update` and commit the manifest; `--keys INPUT` on two checkouts "
           "shows which entries changed.", file=sys.stderr)
     return 1

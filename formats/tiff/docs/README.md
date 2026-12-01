@@ -110,7 +110,7 @@ requests) and `elements` (the size of the file's IR), shown as `…` here:
 their values were not measured again.
 
 An OME-TIFF from IDR study idr0096 (487 MB, 9 levels, JPEG 2000 tiles; CC BY
-4.0), from the [corpus](../../../conformance/zarrify/corpus_tiff.txt)'s
+4.0), from the [corpus](../conformance/corpus.txt)'s
 idr0096 set:
 
 ```bash
@@ -318,7 +318,7 @@ code (the Rust core as WebAssembly), reads every level back through
 `python/src/refkv` and zarr-python, and compares it with tifffile. `compare.py` compares three zarrifiers
 ([overview](../../../docs/zarrify/README.md#the-implementations-agree)) on the 73 synthetic
 files (including inputs to reject), the 205 OME-TIFFs of idr0096 and the 4
-SVS slides of [corpus_tiff.txt](../../../conformance/zarrify/corpus_tiff.txt):
+SVS slides of [corpus.txt](../conformance/corpus.txt):
 the Python and browser hosts of the core must write the same archive,
 `refkv_source` included, and both must match, outside `refkv_source`, the
 frozen reference: the Python TIFF profile refkv shipped before the core.

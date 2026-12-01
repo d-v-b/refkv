@@ -75,7 +75,7 @@ the safetensors profile; refkv 0.2.0 does not):
 uv run formats/safetensors/docs/example.py
 ```
 
-An 8-bit checkpoint, from [corpus_safetensors.txt](../../../conformance/zarrify/corpus_safetensors.txt):
+An 8-bit checkpoint, from [corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://huggingface.co/RedHatAI/Qwen2.5-0.5B-Instruct-FP8-dynamic/resolve/67c5c3a4f39629d3653b715527f363d86929841e/model.safetensors qwen-fp8.vzip
@@ -125,7 +125,7 @@ and compares every tensor with the library's reading (`safetensors.deserialize`)
 in its shape and data type; it checks the names it leaves out and their reasons, the groups, the
 chunk shapes and each data type's codecs. `js/test/safetensors/verify.py` does the same for the
 browser code. The inputs the profile rejects are listed with their messages in
-[conformance/zarrify/rejects/safetensors.json](../../../conformance/zarrify/rejects/safetensors.json).
+[formats/safetensors/conformance/rejects.json](../conformance/rejects.json).
 
 - Profile: [formats/safetensors/spec.md](../../../formats/safetensors/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/safetensors/mod.rs](../../../rust/refkv-core/src/formats/safetensors/mod.rs),

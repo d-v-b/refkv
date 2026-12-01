@@ -83,7 +83,7 @@ def test_a_refused_bulk_item_keeps_the_checksums_of_later_sources():
 
 
 def one_input_per_profile() -> list[str]:
-    """The first input of the outputs corpus (conformance/outputs/manifests) whose output each
+    """The first input of the outputs corpus (the manifests, formats/*/conformance/) whose output each
     profile gives, by the profile its record names: an input of every profile, named by no list."""
     first: dict[str, str] = {}
     for m in paths.each("manifest").values():

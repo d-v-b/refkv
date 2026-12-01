@@ -3,7 +3,7 @@
 stack (formats/tiff/spec.md §7.5
 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>): each input's
 array read back through zarr-python, its sources and the references to its files, from a local
-directory and over HTTP. The rejections are in conformance/zarrify/rejects/tiff.json."""
+directory and over HTTP. The rejections are in formats/tiff/conformance/rejects.json."""
 
 from __future__ import annotations
 

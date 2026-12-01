@@ -142,7 +142,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/safe.json (build.rs)
+// one test per case of formats/safe/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_safe.rs"));
 
 #[test]

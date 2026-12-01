@@ -8,7 +8,7 @@ use refkv_core::out::Part;
 use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
 
-// one test per case of conformance/zarrify/rejects/nifti.json (build.rs), each the message its check gives:
+// one test per case of formats/nifti/conformance/rejects.json (build.rs), each the message its check gives:
 // a file's by its parser, a header-and-image pair's by a store run, the file beside it found in the directory
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {

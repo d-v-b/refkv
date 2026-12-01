@@ -6,7 +6,7 @@ use refkv_core::error::Error;
 use refkv_core::formats::mp4::Mp4;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/mp4.json (build.rs), each the message its check gives
+// one test per case of formats/mp4/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         #[test]

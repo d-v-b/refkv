@@ -107,7 +107,7 @@ data file, and every header field with GDAL's. `python/tests/ir/test_envi.py` do
 Python host and checks that the chunks are the byte ranges [`ENVIParser`'s source](https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc68e6bded5e149/virtualizarr/parsers/envi.py)
 gives, restated in the test, since the VirtualiZarr release refkv locks predates the parser;
 `rust/refkv-core/tests/envi.rs` checks the layout and each rejection. GDAL's own ENVI test rasters
-are in the public corpus ([corpus_envi.txt](../../../conformance/zarrify/corpus_envi.txt)).
+are in the public corpus ([corpus.txt](../conformance/corpus.txt)).
 
 - Profile: [formats/envi/spec.md](../../../formats/envi/spec.md#part-2-the-profile)
 - Core: [rust/refkv-core/src/formats/envi/mod.rs](../../../rust/refkv-core/src/formats/envi/mod.rs)

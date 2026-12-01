@@ -4,7 +4,7 @@ mod common;
 
 use refkv_core::formats::flac::Flac;
 
-// one test per case of conformance/zarrify/rejects/flac.json (build.rs), each the message its check gives
+// one test per case of formats/flac/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Flac, concat!("flac/", $input), $msg);

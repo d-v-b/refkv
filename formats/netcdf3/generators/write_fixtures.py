@@ -5,7 +5,7 @@ variables in order, each from a multiple of 4, then the records), and the inputs
 smallest file that breaks one check. A writer of its own, from the format specification, needs no
 netCDF library, so it runs everywhere and gives the same bytes; python/tests/ir/test_netcdf3.py
 reads every accepted fixture with netCDF4-python and scipy, and also zarrifies files netCDF-C wrote.
-conformance/zarrify/rejects/netcdf3.json lists each rejected input with its message.
+formats/netcdf3/conformance/rejects.json lists each rejected input with its message.
 
 Usage: uv run python formats/netcdf3/generators/write_fixtures.py
 """

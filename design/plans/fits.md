@@ -632,7 +632,7 @@ registered), and checks:
 
 ## 8. Corpus
 
-`conformance/zarrify/corpus_fits.txt`, each `no-ref` (no frozen
+`formats/fits/conformance/corpus.txt`, each `no-ref` (no frozen
 reference), compared py with web, over HTTP ranges:
 
 | file | URL | why |
@@ -695,7 +695,7 @@ stress cases for `--quick`-less runs, readable by header walk alone.
 6. **Hosts:** Python detection, browser detection and codec, CLI;
    `just ir-wasm`, `identical.py`, the verifier.
 7. **Registry, spec, schema, docs, demo**, `just sections`.
-8. **Corpus run** (`just compare` on `corpus_fits.txt`), the Neuroglancer
+8. **Corpus run** (`just compare` on `formats/fits/conformance/corpus.txt`), the Neuroglancer
    fork's codec, and the demo's `.fz` example.
 
 Steps 1–2 are a working profile for every uncompressed archive (HST, JWST,

@@ -692,7 +692,7 @@ A struct-based writer can also make the malformed files that rejections need.
 
 **Name rejected inputs `<p>_reject_<case>`**, or `unsupported_*` or
 `edge_reject_*` ([HARNESS.md](../conformance/zarrify/HARNESS.md)). List each
-in `conformance/zarrify/rejects/<p>.json` with its exact message. The table
+in `formats/<p>/conformance/rejects.json` with its exact message. The table
 lives outside the fixture directory because generators rewrite it whole.
 `build.rs` makes a Rust test of each case, and `python/tests/ir/test_rejects.py`
 checks each one, including that every rejected fixture is listed. A test
@@ -718,8 +718,8 @@ valid inputs, comparing every value, and one test per error case.
   a fixture or two of the profile, each with the module its arrays need to decode, if any
   (`python/tests/test_example_bare.py` says the form, and fails for a profile with none).
 - **A profile with a frozen reference that changes a fixture's layout or verdict** adds the fixture's name to
-  `conformance/zarrify/revised/<p>.txt`, in sorted order, and says why in the file's top comment. See
-  [its README](../conformance/zarrify/revised/README.md).
+  `formats/<p>/conformance/revised.txt`, in sorted order, and says why in the file's top comment. See
+  [REVISED.md](../conformance/zarrify/REVISED.md).
 
 ### Verification against an independent reader
 
@@ -774,7 +774,7 @@ Add the reader to the root `pyproject.toml`'s `dev` group, then run `uv lock`.
 
 ### The public corpus
 
-List public inputs in `conformance/zarrify/corpus_<m>.txt`, one
+List public inputs in `formats/<p>/conformance/corpus.txt`, one
 `url|name|no-ref|ends-sha256=…` line each.
 - Record the fingerprints with
   `uv run python tools/corpus_hash.py record`. 31 inputs added
@@ -883,6 +883,15 @@ just cli-test
 ```bash
 just cli-identical
 ```
+
+```bash
+just outputs-check
+```
+
+`just outputs-check` compares every output with the committed manifests
+(`tools/digest.py`). A new format's inputs have no records yet: `just outputs-update` writes its
+manifest, `formats/<p>/conformance/manifest.jsonl`, which the PR commits. For a format that has
+one, the PR names each output it changes.
 
 ```bash
 just verify-of <p>

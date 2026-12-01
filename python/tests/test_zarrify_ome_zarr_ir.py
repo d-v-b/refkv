@@ -23,7 +23,7 @@ from refkv_reference import virtualize as reference
 from refkv_reference.legacy import SOURCE_NODE as LEGACY_NODE
 from refkv_reference.legacy import StoreOutput, current_names
 
-# The stores whose verdict the profile changed after the freeze (conformance/zarrify/revised/README.md).
+# The stores whose verdict the profile changed after the freeze (conformance/zarrify/REVISED.md).
 from revised_fixtures import REVISED
 
 FIXTURES = paths.of("ome-zarr").fixtures

@@ -83,7 +83,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/ome-zarr.json (build.rs)
+// one test per case of formats/ome-zarr/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_ome_zarr.rs"));
 
 #[test]

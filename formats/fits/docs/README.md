@@ -89,7 +89,7 @@ uv run formats/fits/docs/example.py
 
 A Legacy Surveys brick (DR10, `g` band): 3600 × 3600 float32, RICE
 compressed in 100 × 100 tiles with subtractive dithering, 11 MB, from
-[corpus_fits.txt](../../../conformance/zarrify/corpus_fits.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr10/south/coadd/000/0001m002/legacysurvey-0001m002-image-g.fits.fz brick.vzip
@@ -192,7 +192,7 @@ Python, and the Rust core's tests check the RICE decoder and the
 dequantizer against streams and values astropy's codec produced.
 `compare.py` checks that the Python and browser outputs are equivalent on
 those files and on the public files of
-[corpus_fits.txt](../../../conformance/zarrify/corpus_fits.txt).
+[corpus.txt](../conformance/corpus.txt).
 
 - Convention and profile: [formats/fits/spec.md](../../../formats/fits/spec.md)
 - Rust core: [rust/refkv-core/src/formats/fits/mod.rs](../../../rust/refkv-core/src/formats/fits/mod.rs), the codec [rust/refkv-core/src/formats/fits/codec.rs](../../../rust/refkv-core/src/formats/fits/codec.rs)

@@ -176,7 +176,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/precomputed.json (build.rs)
+// one test per case of formats/precomputed/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_precomputed.rs"));
 
 #[test]

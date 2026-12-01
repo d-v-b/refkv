@@ -5,7 +5,7 @@ https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc
 the VirtualiZarr this project locks predates the parser), the references to both files, and
 the host's side: the data file probed beside the header, from a local directory and over HTTP, where a
 missing file is a 404. ENVI has no frozen Python reference; rust/refkv-core/tests/envi.rs checks the
-layout's details, and conformance/zarrify/rejects/envi.json each rejection's message."""
+layout's details, and formats/envi/conformance/rejects.json each rejection's message."""
 
 from __future__ import annotations
 

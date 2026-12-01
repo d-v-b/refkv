@@ -639,7 +639,7 @@ It is never a runtime one.
 
 ## 9. Corpus
 
-`conformance/zarrify/corpus_grib.txt`, one file per feed of
+`formats/grib/conformance/corpus.txt`, one file per feed of
 [§1.2](#12-what-public-files-hold), pinned by URL. The operational buckets
 keep only recent runs, so the corpus names files from the archives that
 keep them: NOAA's buckets, and ECMWF's AWS mirror

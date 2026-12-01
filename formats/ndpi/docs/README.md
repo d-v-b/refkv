@@ -87,7 +87,7 @@ uv run formats/ndpi/docs/example.py
 ```
 
 OpenSlide's CMU-1.ndpi (198 MB, CC0), from
-[corpus_tiff.txt](../../../conformance/zarrify/corpus_tiff.txt):
+[TIFF's corpus.txt](../../tiff/conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://openslide.cs.cmu.edu/download/openslide-testdata/Hamamatsu/CMU-1.ndpi CMU-1.vzip
@@ -155,7 +155,7 @@ Supported:
 - JPEG XR levels, tiled or in a single strip, of 8- or 16-bit gray or RGB, with tile offsets
   above 4 GiB (their high bytes). For example, the two NanoZoomer C13210 slides of
   [OME's sample images](https://downloads.openmicroscopy.org/images/Hamamatsu-NDPI/hamamatsu/)
-  (in [corpus_tiff.txt](../../../conformance/zarrify/corpus_tiff.txt)) zarrify in about 3 s over
+  (in [TIFF's corpus.txt](../../tiff/conformance/corpus.txt)) zarrify in about 3 s over
   HTTPS.
 
 Rejected:
@@ -226,7 +226,7 @@ inputs to reject) with the browser code, reads every level back through `python/
 and zarr-python, compares the pixels with tifffile. `compare.py` checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference's outside `refkv_source`, on
 those files and on the 3 NDPI slides of
-[corpus_tiff.txt](../../../conformance/zarrify/corpus_tiff.txt), among
+[TIFF's corpus.txt](../../tiff/conformance/corpus.txt), among
 them the 6.9 GB Hamamatsu-1.ndpi.
 
 - Profile: [formats/ndpi/spec.md](../../../formats/ndpi/spec.md#part-2-the-profile), which builds on

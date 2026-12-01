@@ -158,7 +158,7 @@ def test_a_file_of_no_channel_to_present_is_the_hdf5_profiles(name, tmp_path):
     """A file the HDF5 profile takes for an H5J file, by its names, with no channel to present is the
     HDF5 profile's, its channels arrays of bytes (formats/h5j/spec.md §8.3
     <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>); named as the H5J
-    profile's input, it is rejected (conformance/zarrify/rejects/h5j.json)."""
+    profile's input, it is rejected (formats/h5j/conformance/rejects.json)."""
     path = paths.of("h5j").fixtures / name
     _out, root, _ir = shared_zarrified(path, tmp_path, "hdf5")
     with h5py.File(path, "r") as f:

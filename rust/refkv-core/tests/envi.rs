@@ -186,7 +186,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/envi.json (build.rs)
+// one test per case of formats/envi/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_envi.rs"));
 
 /// Each accepted fixture's description names its array's stored description by the key, the

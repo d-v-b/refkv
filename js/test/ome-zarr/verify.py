@@ -20,7 +20,7 @@ code, run under Node). Then:
 With `--remote <store URL> [<array path> ...]`, a public OME-Zarr 0.4 store
 is zarrified directly, every output group is validated with the 0.5
 models, and each named array is compared with zarr-python reading the Zarr v2
-array over HTTP (the checks of conformance/zarrify/corpus_ome_zarr.txt).
+array over HTTP (the checks of formats/ome-zarr/conformance/corpus.txt).
 
 Usage: uv run python js/test/ome-zarr/verify.py [<store dir> ...]
        uv run python js/test/ome-zarr/verify.py --remote <store URL> [<array path> ...]

@@ -79,7 +79,7 @@ uv run formats/nifti/docs/example.py
 ```
 
 SPM's `avg152T1.nii` template (903 KB, GPL-2.0), from
-[corpus_nifti.txt](../../../conformance/zarrify/corpus_nifti.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://raw.githubusercontent.com/spm/spm/main/canonical/avg152T1.nii avg152T1.vzip
@@ -182,7 +182,7 @@ inputs to reject) with the browser code, reads them back through `python/src/ref
 and zarr-python, and compares the values with nibabel's unscaled data.
 `compare.py` checks that the Python and browser outputs are equivalent on
 those files and on the 12 public files of
-[corpus_nifti.txt](../../../conformance/zarrify/corpus_nifti.txt)
+[corpus.txt](../conformance/corpus.txt)
 (nibabel's and NiiVue's test data, SPM templates and dcm2niix regression
 data).
 

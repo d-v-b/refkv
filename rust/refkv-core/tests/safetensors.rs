@@ -111,7 +111,7 @@ fn a_stores_description_names_each_shards_stored_arrays() {
     assert_eq!((presented, unpresented, none), (5, 1, 1));
 }
 
-// one test per case of conformance/zarrify/rejects/safetensors.json (build.rs), each the message its check gives
+// one test per case of formats/safetensors/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Safetensors, concat!("safetensors/", $input), $msg);

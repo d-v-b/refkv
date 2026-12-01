@@ -49,7 +49,7 @@ so it runs on its own, with refkv from PyPI:
 uv run formats/nrrd/docs/example.py
 ```
 
-pynrrd's test volume (MIT), from [corpus_nrrd.txt](../../../conformance/zarrify/corpus_nrrd.txt):
+pynrrd's test volume (MIT), from [corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://raw.githubusercontent.com/mhe/pynrrd/96bf87b78bde03987c09346ceffe0bb85a8f4214/nrrd/tests/data/BallBinary30x30x30_gz.nrrd ball.vzip

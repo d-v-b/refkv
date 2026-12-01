@@ -910,7 +910,7 @@ with `refkv.zarr` and checks:
 
 ## 9. Corpus
 
-`conformance/zarrify/corpus_hdf5.txt`, each entry `no-ref`, compared py with
+`formats/hdf5/conformance/corpus.txt`, each entry `no-ref`, compared py with
 web over HTTP ranges, from DANDI's public bucket (DANDI's dandisets are CC-BY
 4.0 unless their metadata says otherwise, to record per entry):
 
@@ -924,7 +924,7 @@ web over HTTP ranges, from DANDI's public bucket (DANDI's dandisets are CC-BY
 | 000728 `sub-491604967_ses-501343881-StimC_behavior+image+ophys.nwb` (183 MB) | `https://dandiarchive.s3.amazonaws.com/blobs/0a5/f64/0a5f6405-d361-4d9e-8fde-8ca00be0f3b4` | Allen Brain Observatory, the dandiset whose metadata h5py timed out on (the surveyed file was not recorded; this is its smallest file): the rounds measurement |
 | an OISST netCDF-4 day | the NOAA bucket of [docs/virtual-datasets.md](../../docs/virtual-datasets.md) | shuffle + deflate, dimension scales: the generic profile on a non-NWB file |
 
-The IMS corpus (`corpus_ims.txt`) is re-run under the new selection, and its
+The IMS corpus (`formats/ims/conformance/corpus.txt`) is re-run under the new selection, and its
 outputs MUST NOT change. The URLs are DANDI's content-addressed blob URLs,
 which do not change when a dandiset is republished. Each entry is pinned by
 `ends-sha256`, as the IMS corpus is.

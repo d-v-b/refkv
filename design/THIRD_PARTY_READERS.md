@@ -109,7 +109,7 @@ What the numbers say:
 
 ## What the packages accept
 
-The profiles' rejected inputs (`conformance/zarrify/rejects/<format>.json`, one fixture per
+The profiles' rejected inputs (`formats/<format>/conformance/rejects.json`, one fixture per
 rejection) show what a package-backed path would do differently
 ([`experiments/third_party/rejects.py`](experiments/third_party/rejects.py) runs each
 package over them). tifffile opened 28 of the

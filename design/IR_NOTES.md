@@ -1987,7 +1987,7 @@ files and mutants before `ims_latest_global_heaps.ims` was added), and on the
 process each, Python at 8 connections; the IR reads 20.8 MB where the
 reference reads 47.9 MB, and its archives are 26.2 MB against 26.8 MB.)
 
-**Corpus** (`corpus_ims.txt` and the demo's S-BIAD1759 file, through the
+**Corpus** (`formats/ims/conformance/corpus.txt` and the demo's S-BIAD1759 file, through the
 caching proxy, at most 6 upstream connections in all; `ref`, `py` and `web`
 with the mirror checks):
 

@@ -12,8 +12,8 @@ entries (the manifests' `entries`, `layout` and `source` digests), its source ta
 the profile it declares, and whether the input is rejected (or fails, which is not a rejection),
 by the exception's name. A rejection's message, the order of the entries, their placement and the
 summary are not the output, so they are not compared. The
-manifests (conformance/outputs/manifests/, written by tools/digest.py) hold those
-digests for each input, so the check builds nothing: it reads the manifests at the tag and in the
+manifests (each fixture directory's, at tools/paths.py's `manifest`, written by tools/digest.py)
+hold those digests for each input, so the check builds nothing: it reads the manifests at the tag and in the
 working tree. An input counts for the convention its output declares at either revision, or,
 refused at both, for its fixture directory's. Inputs that only one manifest holds are new or gone,
 and change no convention. Version 0 is a draft, which promises nothing, and is never tagged; a
@@ -44,13 +44,14 @@ import json
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
 from typing import Any
 
 import paths
 import profiles
 
 ROOT = paths.ROOT
-MANIFESTS = paths.rel(paths.MANIFESTS)
+MANIFESTS = paths.TEMPLATES["manifest"].replace("{p}", "<dir>")  # where a fixture directory's manifest is
 # the members of a manifest's result that are the output (spec/zarrify.md §1.1
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>); the others are the writer's
 OUTPUT = ("profile", "entries", "layout", "source", "sources", "error")
@@ -148,23 +149,26 @@ def problems(versions: Mapping[str, int], tagged: Callable[[str], bool],
     return out
 
 
-def _git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
+def _git(*args: str, root: Path = ROOT) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
 
 
-def _tagged(t: str) -> bool:
-    return _git("rev-parse", "-q", "--verify", f"refs/tags/{t}").returncode == 0
+def _tagged(t: str, root: Path = ROOT) -> bool:
+    return _git("rev-parse", "-q", "--verify", f"refs/tags/{t}", root=root).returncode == 0
 
 
-def _manifest_at(rev: str) -> dict[str, Record]:
-    # the manifests as `rev` laid them out, which is the current layout until a move changes it; a
-    # move of the manifests reads each revision's own layout here
-    names = _git("ls-tree", "--name-only", f"{rev}:{MANIFESTS}").stdout.split()
-    return records([_git("show", f"{rev}:{MANIFESTS}/{n}").stdout for n in names if n.endswith(".jsonl")])
+def _manifest_at(rev: str, root: Path = ROOT) -> dict[str, Record]:
+    """The records of every manifest in the tree of `rev`: each file there that is a manifest by
+    today's templates (`paths.matches`). Every tag of a convention has that layout, since none was
+    made before the manifests moved to their formats' homes; a later move of them reads each
+    revision's own layout here."""
+    listed = _git("ls-tree", "-r", "--name-only", "-z", rev, root=root).stdout.split("\0")
+    return records([_git("show", f"{rev}:{n}", root=root).stdout
+                    for n in sorted(listed) if paths.matches("manifest", n)])
 
 
 def _head() -> dict[str, Record]:
-    return records([p.read_text(encoding="utf-8") for p in sorted(ROOT.glob(paths.template("manifest", "*")))])
+    return records([p.read_text(encoding="utf-8") for p in paths.each("manifest").values()])
 
 
 def _run(*args: str) -> str:

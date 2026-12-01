@@ -8,7 +8,7 @@ use refkv_core::ir::check;
 use refkv_core::formats::dicom::Dicom;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/dicom.json (build.rs), each the message its check gives
+// one test per case of formats/dicom/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Dicom, concat!("dicom/", $input), $msg);

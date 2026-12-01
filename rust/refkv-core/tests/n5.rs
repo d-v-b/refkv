@@ -99,7 +99,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/n5.json (build.rs)
+// one test per case of formats/n5/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_n5.rs"));
 
 #[test]

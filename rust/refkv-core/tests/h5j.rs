@@ -7,7 +7,7 @@ use common::{fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::formats::hdf5::file::H5jParser;
 
-// one test per case of conformance/zarrify/rejects/h5j.json (build.rs), each the message its check gives
+// one test per case of formats/h5j/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, H5jParser, concat!("h5j/", $input), $msg);

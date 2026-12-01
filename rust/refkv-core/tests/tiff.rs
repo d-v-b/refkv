@@ -9,7 +9,7 @@ use refkv_core::parse_bytes;
 use refkv_core::formats::tiff::Tiff;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/tiff.json (build.rs), each the message its check gives
+// one test per case of formats/tiff/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject_tiff!($name, concat!("tiff/", $input), $msg);

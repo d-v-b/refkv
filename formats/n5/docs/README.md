@@ -61,7 +61,7 @@ uv run formats/n5/docs/example.py
 
 A segmentation from OpenOrganelle's HeLa-2 dataset, a COSEM multiscale group
 of 5 levels and 1612 blocks (CC BY 4.0), from
-[corpus_n5.txt](../../../conformance/zarrify/corpus_n5.txt). Note the
+[corpus.txt](../conformance/corpus.txt). Note the
 trailing `/`, which makes the URL a store:
 
 ```bash
@@ -190,7 +190,7 @@ reject) with the browser code, and compares every array, read through
 `python/src/refkv` and zarr-python's `n5_default`, with an independent block reader
 in the script and with `zarr-n5`. `compare.py` checks that the Python and
 browser outputs, and the frozen reference's outside `refkv_source`, are equivalent on those stores and on the 7 OpenOrganelle
-stores of [corpus_n5.txt](../../../conformance/zarrify/corpus_n5.txt)
+stores of [corpus.txt](../conformance/corpus.txt)
 (the full-resolution level with the Python command only).
 
 - Profile: [formats/n5/spec.md](../../../formats/n5/spec.md#part-2-the-profile)

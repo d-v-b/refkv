@@ -84,7 +84,7 @@ uv run formats/hdf5/docs/example.py
 ```
 
 Dandiset 000054, a two-photon session (NWB 2.9.0, 81 MB, every dataset
-contiguous), from [corpus_hdf5.txt](../../../conformance/zarrify/corpus_hdf5.txt):
+contiguous), from [corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://dandiarchive.s3.amazonaws.com/blobs/5ca/ea3/5caea343-caf7-4914-aa51-6379f9524c3b ophys.vzip
@@ -178,7 +178,7 @@ file read by `NWBHDF5IO`. The Rust tests check that every fixture's IR
 partitions the file (its leaves rebuild it byte for byte,
 [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)); `test_zarrify_conventions.py` checks that the browser
 implementation's output is the same. The public files of
-[corpus_hdf5.txt](../../../conformance/zarrify/corpus_hdf5.txt) were checked
+[corpus.txt](../conformance/corpus.txt) were checked
 against h5py the same way.
 
 - Convention and profile: [formats/hdf5/spec.md](../../../formats/hdf5/spec.md)

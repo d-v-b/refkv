@@ -87,7 +87,7 @@ uv run formats/mrc/docs/example.py
 ```
 
 An EMDB map from mrcfile's test data (EMD-3197, 20 × 20 × 20 voxels, CC0),
-from [corpus_mrc.txt](../../../conformance/zarrify/corpus_mrc.txt):
+from [corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://raw.githubusercontent.com/ccpem/mrcfile/64b0fb9ce0d921b902a06fe94d43e8d642b33d7d/tests/test_data/EMD-3197.map emd_3197.vzip
@@ -210,7 +210,7 @@ inputs to reject) with the browser code, reads them back through
 header field with mrcfile's. `python/tests/ir/test_mrc.py` does the same
 through Python. `compare.py` checks that the Python and browser outputs are
 equivalent on those files and on the public files of
-[corpus_mrc.txt](../../../conformance/zarrify/corpus_mrc.txt).
+[corpus.txt](../conformance/corpus.txt).
 
 - Profile: [formats/mrc/spec.md](../../../formats/mrc/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/mrc/mod.rs](../../../rust/refkv-core/src/formats/mrc/mod.rs)

@@ -118,8 +118,8 @@ The synthetic files of the fixture directories, one per profile of the registry
 such as `formats/dicom/series`: tools/paths.py; a file profile's files have its suffixes, a
 store profile's directory holds one directory per store), are good first inputs. Their names say what they
 exercise, and `unsupported_*`, `edge_reject_*` and `<profile>_reject_*`
-inputs must be rejected. `conformance/zarrify/rejects/<directory>.json` lists
-each rejected input of the fixture directory `<directory>` with the start of the message the
+inputs must be rejected. A profile's `formats/<p>/conformance/rejects.json` lists
+each rejected input of its fixture directory with the start of the message the
 reference implementation gives for it; an implementation need not give the same
 message. To serve the inputs the way the harness does, run:
 
@@ -153,7 +153,7 @@ include:
 `<p>` of the registry whose kind is `store` or `both`. `compare.py --local` compares only the
 repository's own fixtures, as CI does. `--large` adds the corpus
 inputs marked `py-only`, which every implementation but the browser's runs. A mutant of a
-fixture in [`revised/`](revised/README.md) compares as its fixture does: without the frozen reference.
+fixture in [`REVISED.md`](REVISED.md) compares as its fixture does: without the frozen reference.
 
 When a remote server does not serve an input (a timeout, a reset connection, an HTTP error
 after the proxy's retries, or a 404 for the input itself), the proxy answers the request
@@ -179,7 +179,7 @@ with the first's:
   (its registry entry's `reference` is null, formats/*/profile.json) was
   never implemented outside the core, so it has no reference: its inputs
   (`no-ref` in the corpus) compare `py` with `web` alone. So do the fixtures whose
-  layout or verdict a profile changed after the freeze ([`revised/`](revised/README.md)), the stores
+  layout or verdict a profile changed after the freeze ([`REVISED.md`](REVISED.md)), the stores
   listed the Hub's way, and an input the reference rejects that the others zarrify
   with a profile it never had.
 - `py`: `python -m refkv.zarrify --allow-private-hosts`.
@@ -264,7 +264,7 @@ number, the names the reference keeps (below), those members, that `omero`, the 
 form, those integers, the source's size, DICOM's bulk data, and the sources no compared entry
 uses, with the order of the url sources (above). A
 profile added since (such as MRC) has no reference, and compares `py` with `web` alone, as
-does a fixture of [`revised/`](revised/README.md).
+does a fixture of [`REVISED.md`](REVISED.md).
 
 **Stores, since revision 26,** are on the core too (its `zarr2`, `n5` and `safe` store
 formats), and compared as TIFF, ND2 and CZI are. `ref` runs the frozen store dispatch

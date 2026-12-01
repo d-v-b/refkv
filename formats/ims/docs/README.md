@@ -56,7 +56,7 @@ uv run formats/ims/docs/example.py
 
 `retina_large.ims` from the OME sample images (47 MB, 4 levels, 2 channels,
 deflate; CC BY 4.0), from
-[corpus_ims.txt](../../../conformance/zarrify/corpus_ims.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://downloads.openmicroscopy.org/images/Imaris-IMS/eliana/retina_large.ims retina.vzip
@@ -167,7 +167,7 @@ size).
 `compare.py` checks that the Python and browser outputs are identical, and
 equivalent outside `refkv_source` to the frozen reference (the Python
 profile of revision 25), on those files and on the 21 public files of
-[corpus_ims.txt](../../../conformance/zarrify/corpus_ims.txt), one of
+[corpus.txt](../conformance/corpus.txt), one of
 which must be rejected (a scene file).
 
 - Profile: [formats/ims/spec.md](../../../formats/ims/spec.md#part-2-the-profile)

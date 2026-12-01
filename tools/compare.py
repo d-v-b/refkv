@@ -11,7 +11,7 @@ served with the S3 listing of spec/zarrify.md §1.5
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>), the synthetic SAFE
 products in formats/safe/fixtures/ (directories, and .SAFE.zip files), the
 synthetic CZI files in formats/czi/fixtures/, the 205 OME-TIFFs of IDR
-idr0096, and the public files and stores in conformance/zarrify/corpus_*.txt. For each input, all
+idr0096, and the public files and stores in formats/*/conformance/corpus.txt. For each input, all
 implementations must either reject it (exit status 3) or produce equivalent
 outputs; outputs are compared with the reference implementation's (the first
 one).
@@ -102,7 +102,7 @@ from refkv_reference._legacy_common import same
 
 # The fixtures (by file or store name) whose layout or verdict the profile changed after the
 # freeze, which the frozen reference does not give: they and their mutants compare py with web
-# alone (conformance/zarrify/revised/<format>.txt says which, and why).
+# alone (formats/<format>/conformance/revised.txt says which, and why).
 from revised_fixtures import REVISED
 from validate import validate
 from vzip_impl import reader as strict_reader
@@ -642,7 +642,7 @@ def corpus(proxy: Proxy, tree: paths.FixtureTree, quick: bool, local_only: bool,
                urllib.request.urlopen(IDR, timeout=60).read().decode())
     tiffs = sorted(set(re.findall(r'href="([^"?/][^"]*\.ome\.tiff)"', listing)))
     items += [(f"idr-{i:03d}", proxy.remote(IDR + n)) for i, n in enumerate(tiffs[:3] if quick else tiffs)]
-    # each profile's public inputs, conformance/zarrify/corpus_<m>.txt (NDPI's are in TIFF's), named <p>-<name>
+    # each profile's public inputs, formats/<p>/conformance/corpus.txt (NDPI's are in TIFF's), named <p>-<name>
     for e in REGISTRY:
         corpus_file = paths.of(string(e["name"])).corpus
         if not corpus_file.is_file():

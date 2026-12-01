@@ -21,7 +21,7 @@ must reference every object of the store whole, byte for byte, and list the empt
 
 With `--remote <store URL> <array path>`, a public store is zarrified
 directly and that array is compared with `read_n5` reading the blocks over
-HTTP (the pixel check of conformance/zarrify/corpus_n5.txt).
+HTTP (the pixel check of formats/n5/conformance/corpus.txt).
 
 Usage: uv run python js/test/n5/verify.py [<store dir> ...]
        uv run python js/test/n5/verify.py --remote <store URL> <array path>

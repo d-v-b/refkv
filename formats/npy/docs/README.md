@@ -64,7 +64,7 @@ uv run formats/npy/docs/example.py
 ```
 
 A `.npy` file from NumPy's own test data, written by Python 2 on 64-bit Windows, from
-[corpus_npy.txt](../../../conformance/zarrify/corpus_npy.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://raw.githubusercontent.com/numpy/numpy/2f7fe64b8b6d7591dd208942f1cc74473d5db4cb/numpy/lib/tests/data/win64python2.npy win64python2.vzip
@@ -133,7 +133,7 @@ Rejected:
 and compares every presented array with `np.load`'s, value for value, in its shape and data
 type; it checks the members an archive leaves out and their reasons, the chunk shapes, and the
 copied edge chunks. `js/test/npy/verify.py` does the same for the browser code. The inputs the profile rejects are listed with their messages in
-[conformance/zarrify/rejects/npy.json](../../../conformance/zarrify/rejects/npy.json).
+[formats/npy/conformance/rejects.json](../conformance/rejects.json).
 
 - Profile: [formats/npy/spec.md](../../../formats/npy/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/npy/](../../../rust/refkv-core/src/formats/npy/)

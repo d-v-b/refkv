@@ -350,13 +350,13 @@ checks:
 listed bands (default: the 60 m bands, about 1–3 MB each), so a corpus run
 does not download gigabytes.
 
-`tools/compare.py` gains `corpus_safe.txt` (prefix
+`tools/compare.py` gains `formats/safe/conformance/corpus.txt` (prefix
 `safe-`) and the zip fixtures. The proxy needs no change for the directory
 form: it already serves fixtures with the S3 listing.
 
 ## 6. Corpus
 
-`conformance/zarrify/corpus_safe.txt`. Every directory URL below was
+`formats/safe/conformance/corpus.txt`. Every directory URL below was
 listed with `ListObjectsV2` through vzip's own `store.py` (1 request each),
 had all its image files present, served range requests, and had every tile
 of its B01 (60 m) band rebuilt as a standalone codestream and compared with

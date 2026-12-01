@@ -63,7 +63,7 @@ uv run formats/zarr2/docs/example.py
 
 OpenOrganelle's HeLa-2 FIB-SEM at its lowest resolution, one array of 24
 blosc chunks (CC BY 4.0), from
-[corpus_zarr2.txt](../../../conformance/zarrify/corpus_zarr2.txt). Note
+[corpus.txt](../conformance/corpus.txt). Note
 the trailing `/`:
 
 ```bash
@@ -195,7 +195,7 @@ stores to reject) with the browser code and compares every array, read
 through `python/src/refkv` and zarr-python, with zarr-python's own Zarr v2 reader.
 `compare.py` checks that the Python and browser outputs are equivalent on
 those stores and on the 6 OpenOrganelle stores of
-[corpus_zarr2.txt](../../../conformance/zarrify/corpus_zarr2.txt).
+[corpus.txt](../conformance/corpus.txt).
 
 - Profile: [formats/zarr2/spec.md](../../../formats/zarr2/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/zarr2/mod.rs](../../../rust/refkv-core/src/formats/zarr2/mod.rs) (the parser) and

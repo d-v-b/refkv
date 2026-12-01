@@ -488,7 +488,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/vsi.json (build.rs)
+// one test per case of formats/vsi/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_vsi.rs"));
 
 /// Every `vsi_reject_*` fixture has a test above.

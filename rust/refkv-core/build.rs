@@ -252,6 +252,13 @@ fn main() {
                              ("store_formats.rs".into(), store_formats),
                              ("registry.rs".into(), registry), ("schemas.rs".into(), schema)];
     generated.extend(rejects(&root.join("../..")));
+    // a table removed: its file goes, so that no test reads its cases
+    for e in std::fs::read_dir(&out).unwrap() {
+        let name = e.unwrap().file_name().into_string().unwrap_or_default();
+        if name.starts_with("rejects_") && name.ends_with(".rs") && !generated.iter().any(|(n, _)| *n == name) {
+            std::fs::remove_file(out.join(&name)).unwrap();
+        }
+    }
     for (name, text) in generated {
         let path = out.join(name);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
@@ -264,6 +271,11 @@ fn main() {
 /// template `rejects`, `<dir>` its `{p}` with `-` as `_`): a `reject!` line per case, the test's
 /// name, the input (relative to the fixture directory) and the message, as string literals. None
 /// without tools/paths.json: the sdist holds the crates and the registry alone.
+///
+/// Each table is watched, not the directory that holds it, which Cargo would watch to its last
+/// file (a format's home: its fixtures). So a table added is read at the next change of src/ or of a
+/// profile, as a layout's profile is; it comes with the format's checks, in src/, and until then a
+/// test's `include!` of it fails to build. A table removed takes its file from `OUT_DIR` (`main`).
 fn rejects(repo: &Path) -> Vec<(String, String)> {
     let paths = repo.join("tools/paths.json");
     let Ok(text) = std::fs::read_to_string(&paths) else { return Vec::new() };
@@ -299,7 +311,11 @@ fn each(repo: &Path, template: &str) -> Vec<(String, PathBuf)> {
     let parent = repo.join(parts[..i].join("/"));
     let rest = parts[i + 1..].join("/");
     let Ok(entries) = std::fs::read_dir(&parent) else { return Vec::new() };
-    println!("cargo::rerun-if-changed={}", parent.display()); // a file added or removed
+    if rest.is_empty() {
+        // the directory of the files alone, where one added shows; a directory above them (formats/)
+        // would be watched to its last file, each format's fixtures with it
+        println!("cargo::rerun-if-changed={}", parent.display());
+    }
     let mut found = Vec::new();
     for e in entries {
         let Ok(name) = e.unwrap().file_name().into_string() else { continue };

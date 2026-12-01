@@ -18,7 +18,6 @@
     "reference": "conformance/zarrify/reference",
     "vzip_conformance": "conformance/vzip",
     "impls": "conformance/impls",
-    "manifests": "conformance/outputs/manifests",
     "rust": "rust",
     "core": "rust/refkv-core",
     "core_formats": "rust/refkv-core/src/formats",
@@ -52,10 +51,10 @@
     "demo": "formats/{p}/demo.html",
     "fixtures": "formats/{p}/fixtures",
     "generators": "formats/{p}/generators",
-    "corpus": "conformance/zarrify/corpus_{m}.txt",
-    "rejects": "conformance/zarrify/rejects/{p}.json",
-    "revised": "conformance/zarrify/revised/{p}.txt",
-    "manifest": "conformance/outputs/manifests/{p}.jsonl",
+    "corpus": "formats/{p}/conformance/corpus.txt",
+    "rejects": "formats/{p}/conformance/rejects.json",
+    "revised": "formats/{p}/conformance/revised.txt",
+    "manifest": "formats/{p}/conformance/manifest.jsonl",
     "core": "rust/refkv-core/src/formats/{m}",
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "core_tests": "rust/refkv-core/tests/{m}.rs",
@@ -70,6 +69,7 @@
     ]
   },
   "group_templates": {
-    "fixtures": "formats/{p}/{g}"
+    "fixtures": "formats/{p}/{g}",
+    "manifest": "formats/{p}/conformance/{g}.jsonl"
   }
 }

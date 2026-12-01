@@ -365,7 +365,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/nrrd.json (build.rs)
+// one test per case of formats/nrrd/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_nrrd.rs"));
 
 /// Each accepted fixture's description (formats/nrrd/spec.md §8.7

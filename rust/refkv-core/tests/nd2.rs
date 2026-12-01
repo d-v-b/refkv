@@ -4,7 +4,7 @@ mod common;
 
 use refkv_core::formats::nd2::Nd2;
 
-// one test per case of conformance/zarrify/rejects/nd2.json (build.rs), each the message its check gives
+// one test per case of formats/nd2/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Nd2, concat!("nd2/", $input), $msg);

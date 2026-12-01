@@ -136,7 +136,7 @@ attributes. It then opens each with xarray, from the file and from the archive,
 and compares the datasets. `python/tests/ir/test_netcdf3_stored.py` compares the
 stored-array descriptions with netCDF-C's values. `just verify-of netcdf3` does
 the same through the browser code; given a directory, it checks the files of
-[corpus_netcdf3.txt](../../../conformance/zarrify/corpus_netcdf3.txt): netCDF-C's
+[corpus.txt](../conformance/corpus.txt): netCDF-C's
 own test files, scipy's, and xarray's tutorial datasets, every variable of which
 matches. The Rust tests rebuild every accepted fixture from its IR, and cut and
 corrupt two of them byte by byte without a panic.

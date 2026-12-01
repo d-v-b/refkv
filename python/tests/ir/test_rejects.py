@@ -1,5 +1,5 @@
 """Every format's rejected inputs, from one table per fixture directory,
-conformance/zarrify/rejects/<dir>.json, which rust/refkv-core/build.rs also turns into the Rust
+formats/<dir>/conformance/rejects.json, which rust/refkv-core/build.rs also turns into the Rust
 tests (one per case): each input of the fixture directory `<dir>` is rejected by the Python host
 (`outputs.zarrified`, a file by its first bytes or a store by its objects), with a
 message that holds the table's, or the case's `host` message where the host rejects it before

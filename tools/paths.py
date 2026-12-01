@@ -52,11 +52,10 @@ PROPOSALS = DESIGN / "proposals"
 HISTORY_TAGS = DESIGN / "HISTORY.md"  # the tags of the records of past states
 CONFORMANCE = ROOT / "conformance"
 PHKV_FIXTURES = CONFORMANCE / "phkv" / "fixtures"  # the phkv binding's stores the readers' tests read
-ZARRIFY_CONFORMANCE = CONFORMANCE / "zarrify"  # the data of the comparison with the frozen reference (tools/compare.py)
+ZARRIFY_CONFORMANCE = CONFORMANCE / "zarrify"  # the comparison with the frozen reference (HARNESS.md, REVISED.md)
 REFERENCE = ZARRIFY_CONFORMANCE / "reference"  # the frozen reference implementation
 VZIP_CONFORMANCE = CONFORMANCE / "vzip"
 IMPLS = CONFORMANCE / "impls"
-MANIFESTS = CONFORMANCE / "outputs" / "manifests"
 RUST = ROOT / "rust"
 CORE = RUST / "refkv-core"  # the Rust core
 CORE_FORMATS = CORE / "src" / "formats"
@@ -92,10 +91,10 @@ TEMPLATES: dict[str, str] = {
     "demo": "formats/{p}/demo.html",  # its examples on the demo page (js/build.mjs)
     "fixtures": "formats/{p}/fixtures",  # {p}: a fixture directory
     "generators": "formats/{p}/generators",  # write_*.py, and the files they read
-    "corpus": "conformance/zarrify/corpus_{m}.txt",
-    "rejects": "conformance/zarrify/rejects/{p}.json",
-    "revised": "conformance/zarrify/revised/{p}.txt",
-    "manifest": "conformance/outputs/manifests/{p}.jsonl",  # {p}: a fixture directory
+    "corpus": "formats/{p}/conformance/corpus.txt",  # its public inputs (tools/compare.py, tools/corpus_hash.py)
+    "rejects": "formats/{p}/conformance/rejects.json",  # its rejected inputs, with their messages
+    "revised": "formats/{p}/conformance/revised.txt",  # its fixtures the frozen reference does not give
+    "manifest": "formats/{p}/conformance/manifest.jsonl",  # {p}: a fixture directory (tools/digest.py)
     "core": "rust/refkv-core/src/formats/{m}",  # mod.rs, project.rs and the format's other modules
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "core_tests": "rust/refkv-core/tests/{m}.rs",
@@ -112,7 +111,7 @@ GROUPS: dict[str, tuple[str, str]] = {"dicom_series": ("dicom", "series")}
 # Where a group's file of a kind is, for each kind whose `{p}` is a fixture directory and whose
 # group's file is not the template's with the group's name for `{p}`: `{p}` and `{m}` are its
 # format's, `{g}` its name in its format's home.
-GROUP_TEMPLATES: dict[str, str] = {"fixtures": "formats/{p}/{g}"}
+GROUP_TEMPLATES: dict[str, str] = {"fixtures": "formats/{p}/{g}", "manifest": "formats/{p}/conformance/{g}.jsonl"}
 
 
 # Each format's files the documentation site renders (docs-site/conf.py's `include_patterns`), which
@@ -202,6 +201,12 @@ def each(kind: str, root: Path = ROOT) -> dict[str, Path]:
             found[_name(m)] = path
     found |= {g: root / template(kind, g) for g in GROUPS if (root / template(kind, g)).exists()}
     return dict(sorted(found.items(), key=lambda item: item[1]))
+
+
+def matches(kind: str, rel: str) -> bool:
+    """Whether the root-relative path `rel` is a path of `kind`: a match of its template, a
+    format's or not (as `each` finds them), or a group's (`GROUPS`)."""
+    return re.fullmatch(_pattern(kind, "[^/]+"), rel) is not None or rel in {template(kind, g) for g in GROUPS}
 
 
 def rendered(root: Path = ROOT) -> list[Path]:

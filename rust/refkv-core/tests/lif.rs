@@ -59,7 +59,7 @@ fn rejection(input: &str) -> String {
     result.err().unwrap_or_else(|| panic!("{input} was accepted")).to_string()
 }
 
-// one test per case of conformance/zarrify/rejects/lif.json (build.rs), each the message its check gives
+// one test per case of formats/lif/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         #[test]

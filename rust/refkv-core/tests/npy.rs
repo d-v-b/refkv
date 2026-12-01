@@ -232,7 +232,7 @@ fn an_array_of_no_elements_projects_whatever_its_other_axes() {
     }
 }
 
-// one test per case of conformance/zarrify/rejects/npy.json (build.rs), each the message its check gives
+// one test per case of formats/npy/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Npy, concat!("npy/", $input), $msg);
