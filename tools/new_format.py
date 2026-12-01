@@ -18,8 +18,9 @@ It refuses a name longer than `LONGEST`; a name the registry would refuse (`prof
 name whose words join as an existing format's do, as its classes are named); a name whose module
 (`<m>`) Rust or Python cannot import, that names a crate the core or the bindings import (`crates`),
 that a fixture group has (`paths.GROUPS`), that a module of the core already has where the format's
-are mounted beside it, or whose test modules (`test_<m>.py`, `test_<m>_*.py`) would share a name with
-a module of the tests (`paths.directories_of_tests`); and a format any of whose homes or files exist.
+are mounted beside it, or for which a module of the tests (`paths.directories_of_tests`) already is
+`test_<m>.py` or has the prefix `test_<m>_`, the names the tests give a format's modules, even where
+none of the new format's would share its name; and a format any of whose homes or files exist.
 
 A dataset layout (a registry entry of kind `layout`, such as `mrc-dataset`) has no Rust module:
 remove its directory.
@@ -116,11 +117,13 @@ def refusal(p: str, root: Path = paths.ROOT) -> str | None:
     for d in (paths.rel(paths.CORE / "src" / "project"), Path(paths.template("core_tests", p)).parent.as_posix()):
         if (root / d / f"{m}.rs").exists() or (root / d / m).is_dir():
             return f"{p}: its module's name, {m!r}, is a module's in {d}"
-    # its test modules, test_<m>.py and test_<m>_*.py, beside every other module of the tests
+    # the names of its test modules, test_<m>.py and test_<m>_*.py, reserved for it among every module of
+    # the tests: a module of another with the prefix is refused though none of its own shares its name
     if taken := [f.relative_to(root).as_posix()
                  for d in paths.directories_of_tests(root) for f in sorted(d.glob(f"test_{m}*.py"))
                  if f.stem == f"test_{m}" or f.stem.startswith(f"test_{m}_")]:
-        return f"{p}: its test modules would share a name with a module of the tests ({', '.join(taken)})"
+        return (f"{p}: a module of the tests already is test_{m}.py or has the prefix test_{m}_, which the tests"
+                f" reserve for the format's own ({', '.join(taken)})")
     if found := [t for kind in paths.TEMPLATES if (root / (t := paths.template(kind, p))).exists()]:
         return f"{p}: the format exists ({', '.join(found)})"
     return None
@@ -151,8 +154,8 @@ def main(argv: list[str], root: Path = paths.ROOT) -> int:
     print("".join(f"  {d}/\n" for d in made), end="")
     print(f"next: {GUIDE}, in order, beginning with the registry entry, {paths.template('profile', p)}")
     print(f"({GUIDE}#51-the-registry), then `just profiles`. Where each kind of file goes:")
-    print(f"  uv run --no-project python tools/paths.py <kind> {p}")
-    print(f"  kinds: {', '.join(paths.TEMPLATES)}")
+    width = max(map(len, paths.TEMPLATES))
+    print("".join(f"  {kind + ':':<{width + 1}} {paths.template(kind, p)}\n" for kind in paths.TEMPLATES), end="")
     return 0
 
 

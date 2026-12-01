@@ -25,6 +25,9 @@ def test_new_format(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "formats/other/fixtures/" in out
     assert paths.template("profile", "other") in out
+    # every kind, those outside the format's two homes too
+    for kind in paths.TEMPLATES:
+        assert re.search(rf"^  {kind}: +{re.escape(paths.template(kind, 'other'))}$", out, re.MULTILINE)
     assert (tmp_path / "formats/other/tests").is_dir()
 
 
@@ -90,7 +93,7 @@ def test_new_format_refuses_a_name_whose_test_modules_another_has(tmp_path: Path
     planted.parent.mkdir(parents=True)
     planted.touch()
     before = _tree(tmp_path)
-    with pytest.raises(ValueError, match=re.escape(f"would share a name with a module of the tests ({module})")):
+    with pytest.raises(ValueError, match=re.escape(f"reserve for the format's own ({module})")):
         new_format.create(name, tmp_path)
     assert _tree(tmp_path) == before
 

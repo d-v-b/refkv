@@ -531,8 +531,10 @@ to be rendered too, in step 12 of #459.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or, once it exists, to `families/`) changes that code too,
-and its diff shows it; review judges whether the generalization is right. No CI check enforces the
-layout.
+and its diff shows it; review judges whether the generalization is right. CI checks that each
+format's required files are where the templates put them (`tools/test_profiles.py`), that a
+registry entry is in its own format's directory (`profiles.load`), and that the generated files are
+current; no check stops a format's PR from editing shared code, which review judges.
 
 **When it changes.** The layout follows from what refkv is for, and is revisited when the
 package's purpose changes, and only then: not to suit one format, nor because a step of work
