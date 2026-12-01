@@ -519,7 +519,7 @@ The translation:
   endian, as its items are read in implicit VR little endian (below). The dictionary is
   [rust/refkv-core/src/formats/dicom/dictionary.json](../../rust/refkv-core/src/formats/dicom/dictionary.json)
   (PS3.6 as pydicom 3.0.2 ships it, written by
-  [generate_dictionary.py](../../spec/zarrify/dicom/generate_dictionary.py)); it is normative, and a
+  [generate_dictionary.py](data/generate_dictionary.py)); it is normative, and a
   new edition of it is a new version of this convention. A tag's VR is,
   by the first row that applies:
 

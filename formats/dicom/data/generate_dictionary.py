@@ -3,7 +3,7 @@ the DICOM convention applies to elements whose VR the file does not state
 (formats/dicom/spec.md §5
 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
 
-    uv run python spec/zarrify/dicom/generate_dictionary.py
+    uv run python formats/dicom/data/generate_dictionary.py
 
 The table is PS3.6's registry of data elements as pydicom ships it: for each
 VR, its tags as one string of 8-digit uppercase hexadecimal tags in ascending

@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 FORMATS = ROOT / "formats"  # one directory per format: formats/<p>/
 SPEC = ROOT / "spec"
-ZARRIFY = SPEC / "zarrify"  # the format documents' other files (stored arrays, schemas, changes)
+ZARRIFY = SPEC / "zarrify"  # the format documents' changes, and GRIB's tables (tools/grib_names.py)
 ZARRIFY_HUB = SPEC / "zarrify.md"  # the document that indexes them
 CONVENTIONS_HUB = SPEC / "conventions.md"
 CHANGES = ZARRIFY / "changes"  # changes/<p>/, and the hubs' changes/zarrify/ and changes/conventions/
@@ -82,7 +82,7 @@ PATHS_JSON = TOOLS / "paths.json"
 TEMPLATES: dict[str, str] = {
     "profile": "formats/{p}/profile.json",  # its registry entry
     "spec": "formats/{p}/spec.md",  # its format document
-    "spec_dir": "spec/zarrify/{p}",  # the document's files, and the format's data tables
+    "data": "formats/{p}/data",  # the files the document names as data: tables, their generators, copied schemas
     "stored_arrays": "formats/{p}/stored-arrays.md",
     "description": "formats/{p}/description.json",
     "schema": "formats/{p}/schema.json",  # its source metadata's JSON Schema
@@ -110,7 +110,7 @@ TEMPLATES: dict[str, str] = {
 # kind, the kind's file (""), or the Markdown below the kind's directory that the pattern matches, in
 # Sphinx's form (`**` crosses directories). A format's other files (its plans, its fixtures' READMEs)
 # are not pages.
-RENDERED: dict[str, str] = {"spec": "", "stored_arrays": "", "docs": "/**.md", "changes": "/*.md"}
+RENDERED: dict[str, str] = {"spec": "", "stored_arrays": "", "docs": "/**.md", "changes": "/*.md", "data": "/**.md"}
 
 
 def module(p: str) -> str:
@@ -131,7 +131,7 @@ class Format:
     name: str
     profile: Path
     spec: Path
-    spec_dir: Path
+    data: Path
     stored_arrays: Path
     description: Path
     schema: Path

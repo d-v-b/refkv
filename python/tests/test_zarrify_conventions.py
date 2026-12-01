@@ -39,7 +39,7 @@ FILES = {string(e["name"]): [f"*{s}" for s in sequence(e["suffixes"])] for e in 
 STORES = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
 # The GeoZarr members a SAFE node may hold (formats/safe/spec.md §5
 # <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#5-georeferencing-geozarr>), each
-# validated by its own convention's schema (spec/zarrify/safe/geozarr/).
+# validated by its own convention's schema (formats/safe/data/geozarr/).
 GEOZARR = {"proj:": "proj", "spatial:": "spatial", "multiscales": "multiscales"}
 # The CF attributes a dataset layout's variables may carry (spec/conventions.md §9
 # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), on the nodes
@@ -54,7 +54,7 @@ GRIB_ATTRS = {"units", "long_name", "standard_name", "calendar", "coordinates", 
 GRIB_GRID_ATTRS = {"GRIB_numberOfGridUsed", "GRIB_numberOfGridInReference", "GRIB_uuidOfHGrid"}
 
 def geozarr_schema(name: str) -> Draft7Validator:
-    path = paths.of("safe").spec_dir / "geozarr" / f"{name}.schema.json"
+    path = paths.of("safe").data / "geozarr" / f"{name}.schema.json"
     return Draft7Validator(json.loads(path.read_text()))
 
 

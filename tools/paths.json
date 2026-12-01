@@ -44,7 +44,7 @@
   "templates": {
     "profile": "formats/{p}/profile.json",
     "spec": "formats/{p}/spec.md",
-    "spec_dir": "spec/zarrify/{p}",
+    "data": "formats/{p}/data",
     "stored_arrays": "formats/{p}/stored-arrays.md",
     "description": "formats/{p}/description.json",
     "schema": "formats/{p}/schema.json",

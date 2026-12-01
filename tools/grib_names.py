@@ -34,7 +34,9 @@ except ImportError:
     eccodes = None
 
 ROOT = paths.ROOT
-TABLE = paths.of("grib").spec_dir / "parameters.tsv"
+# GRIB's data, which stays in spec/zarrify/grib/ while the Rust core's tests read it there by path
+# (rust/refkv-core/src/formats/grib/names.rs); then it is paths.of("grib").data, as each format's data
+TABLE = paths.ZARRIFY / "grib" / "parameters.tsv"
 OUT = paths.of("grib").core / "names_table.rs"
 COLUMNS = ["centre", "discipline", "category", "number", "short_name", "name", "units"]
 ECCODES = "2.50.0"

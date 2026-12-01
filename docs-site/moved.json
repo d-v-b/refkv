@@ -88,6 +88,7 @@
   "spec/zarrify/qptiff": "formats/qptiff/spec",
   "spec/zarrify/qptiff/stored-arrays": "formats/qptiff/stored-arrays",
   "spec/zarrify/safe": "formats/safe/spec",
+  "spec/zarrify/safe/geozarr/README": "formats/safe/data/geozarr/README",
   "spec/zarrify/safe/stored-arrays": "formats/safe/stored-arrays",
   "spec/zarrify/safetensors": "formats/safetensors/spec",
   "spec/zarrify/safetensors/stored-arrays": "formats/safetensors/stored-arrays",
