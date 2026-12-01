@@ -30,13 +30,16 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import sys
 from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).parent
-OUT = HERE.parents[1] / "ome-zarr"
-_spec = importlib.util.spec_from_file_location("zarr2_fixtures", HERE.parent / "zarr2" / "write_fixtures.py")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("ome-zarr").fixtures
+_spec = importlib.util.spec_from_file_location("zarr2_fixtures", paths.of("zarr2").generators / "write_fixtures.py")
 assert _spec is not None  # a .py file's
 assert _spec.loader is not None
 z2 = importlib.util.module_from_spec(_spec)

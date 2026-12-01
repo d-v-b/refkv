@@ -5,14 +5,13 @@ way it refuses."""
 import shutil
 from pathlib import Path
 
+import paths
 import pytest
 
 from refkv import ReferenceStore
 from refkv.build import read, read_source
 from refkv.errors import ResolutionError
 from refkv.zarrify import zarrify
-
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 
 
 @pytest.mark.parametrize("given", ["tiff/strips_tcyx_uint16_lzw.ome.tif", "zarr2/zarr2_objects/",
@@ -22,7 +21,7 @@ def test_an_archives_source_is_read_again_as_read_reads_it(tmp_path, monkeypatch
     the root's `source.url`), each resolved against the archive's place: the IR is the one `read`
     gives of the source, of the same sources (named by the place they were read at, since the
     archive's names are relative)."""
-    source = FIXTURES / given.rstrip("/")
+    source = paths.fixture(given.rstrip("/"))
     if not source.exists():
         raise AssertionError(f"no fixture {given}")
     copy = tmp_path / source.name
@@ -42,7 +41,7 @@ def test_an_archives_source_is_read_again_as_read_reads_it(tmp_path, monkeypatch
 
 
 def test_a_file_that_changed_since_the_archive_is_refused(tmp_path, monkeypatch):
-    shutil.copy(FIXTURES / "tiff" / "strips_tcyx_uint16_lzw.ome.tif", tmp_path / "a.tif")
+    shutil.copy(paths.of("tiff").fixtures / "strips_tcyx_uint16_lzw.ome.tif", tmp_path / "a.tif")
     monkeypatch.chdir(tmp_path)
     zarrify("a.tif").save_vzip("out.vzip")
     with open("a.tif", "ab") as f:

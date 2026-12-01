@@ -20,15 +20,15 @@ from typing import Any
 import jsonschema
 import nibabel as nib
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 from nibabel.spatialimages import HeaderDataError
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "nifti").iterdir()
+FILES = sorted(p for p in paths.of("nifti").fixtures.iterdir()
                if "reject" not in p.name and p.name.lower().endswith((".nii", ".nii.gz", ".hdr")))
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "nifti" / "description.json").read_text())
+SCHEMA = json.loads(paths.of("nifti").description.read_text())
 # members a description never has: the output's decisions (spec/zarrify/nifti.md §7.6
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>)
 DECISIONS = {"data_type", "axes", "scale", "affine", "translation", "chunks", "grid", "own", "declared_by",

@@ -36,13 +36,14 @@ from unittest import mock
 
 import nrrd
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Each, ElementPlace, Source
 
-FILES = sorted(p for p in (FIXTURES / "nrrd").iterdir() if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("nrrd").fixtures.iterdir()
+               if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)
 # what pynrrd raises of data it does not read: its own error, zlib's, and NumPy's of bytes that
 # are no whole elements
 REFUSALS = (nrrd.NRRDError, zlib.error, ValueError)

@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { ImageError } from "../../../conformance/zarrify/reference/ts/legacy.ts";
 import { virtualizeImage } from "../../../conformance/zarrify/reference/ts/index.ts";
 import { NiftiError } from "../../../conformance/zarrify/reference/ts/nifti/virtualize.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = new URL("../../../fixtures/nifti/", import.meta.url);
+const FIXTURES = fixtures("nifti");
 
 async function zarrify(name: string) {
   const bytes = new Uint8Array(fs.readFileSync(new URL(name, FIXTURES)));

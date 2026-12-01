@@ -18,19 +18,24 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]
-REGISTRY = HERE.parent / "formats"
-STAGED = HERE / "formats"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+REGISTRY = paths.FORMATS
+# the copy: python/ holds the registry where the root does
+STAGED = paths.PYTHON / paths.rel(REGISTRY)
+# each entry, from the registry's directory
+ENTRY = Path(paths.template("profile", "*")).relative_to(paths.rel(REGISTRY)).as_posix()
 
 
 def stage() -> int:
     """Copy each formats/<p>/profile.json into python/formats/<p>/; the number copied."""
     shutil.rmtree(STAGED, ignore_errors=True)
-    entries = sorted(REGISTRY.glob("*/profile.json"))
+    entries = sorted(REGISTRY.glob(ENTRY))
     if not entries:
         raise SystemExit(f"no registry entry in {REGISTRY}")
     for entry in entries:
-        target = STAGED / entry.parent.name / entry.name
+        target = STAGED / entry.relative_to(REGISTRY)
         target.parent.mkdir(parents=True)
         shutil.copyfile(entry, target)
     return len(entries)

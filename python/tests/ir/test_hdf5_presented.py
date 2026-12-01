@@ -23,16 +23,16 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
 from refkv.ir.stored import Each, Given, Source, StoredArray, Value
 from refkv.zarrify.common import Output
 
-FILES = sorted(p for p in (FIXTURES / "hdf5").iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 # the registered filter id each codec the IR names stands for (spec/stored-array.md §3.2
 # <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#32-the-list>)
 FILTER = {"zlib": 1, "shuffle": 2, "h5_fletcher32": 3, "h5_szip": 4, "h5_nbit": 5, "h5_scaleoffset": 6,

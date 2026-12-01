@@ -13,6 +13,7 @@ import h5netcdf
 import h5py
 import imagecodecs.numcodecs
 import numpy as np
+import paths
 import pytest
 import xarray as xr
 import zarr
@@ -24,8 +25,7 @@ from refkv.zarrify.layouts import Layout, LayoutRejected, LayoutUsageError
 from refkv.zarrify.layouts.examples.xarray_v2 import XarrayV2
 from refkv.zarrify.layouts.hierarchy import check
 
-ROOT = Path(__file__).resolve().parents[2]
-HDF5 = ROOT / "fixtures" / "hdf5"
+HDF5 = paths.of("hdf5").fixtures
 
 imagecodecs.numcodecs.register_codecs(verbose=False)  # Zarr v2 reads imagecodecs_lzf only once registered
 

@@ -3,9 +3,10 @@
 // file $REFKV_CORE_WASM names.
 
 import fs from "node:fs/promises";
+import { shared } from "../../paths_node.ts";
 
 /** The default location of the module: rust/refkv-core/wasm/build.sh's output. */
-export const WASM_URL = new URL("../../../../rust/target/web/refkv_core.wasm", import.meta.url);
+export const WASM_URL = shared("target", "web", "refkv_core.wasm");
 
 let url: string | URL | undefined;
 

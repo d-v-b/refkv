@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import struct
+import sys
 import zlib
 from pathlib import Path
 
@@ -19,7 +20,10 @@ import numpy as np
 import tifffile
 from PIL import Image
 
-OUT = Path(__file__).parents[2] / "tiff"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("tiff").fixtures
 SHORT, LONG, UNDEFINED = 3, 4, 7
 
 

@@ -10,8 +10,8 @@ included, is conformance/zarrify/compare.py's.
 import json
 import shutil
 import sys
-from pathlib import Path
 
+import paths
 import pytest
 
 from refkv.ir.store import StoreIrOutput
@@ -19,8 +19,8 @@ from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 from refkv.zarrify.common import CONVENTION_KEY
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify" / "reference"))
-sys.path.append(str(Path(__file__).parents[2] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.REFERENCE))
+sys.path.append(str(paths.ZARRIFY_CONFORMANCE))
 from refkv_reference import virtualize as reference
 from refkv_reference.legacy import SOURCE_NODE as LEGACY_NODE
 from refkv_reference.legacy import StoreOutput, current_names
@@ -28,7 +28,7 @@ from refkv_reference.legacy import StoreOutput, current_names
 # The stores whose verdict the profile changed after the freeze (conformance/zarrify/revised/README.md).
 from revised_fixtures import REVISED
 
-FIXTURES = Path(__file__).parents[2] / "fixtures" / "ome-zarr"
+FIXTURES = paths.of("ome-zarr").fixtures
 URL = "https://data.test/ome-zarr/{}/"
 STORES = sorted(p for p in FIXTURES.iterdir() if p.is_dir())
 
@@ -112,7 +112,7 @@ def test_a_rejection_names_the_profile_the_store_was_decided_to_be(tmp_path):
         zarrify(str(store), URL.format("c"))
     assert e.value.format == "ome-zarr"
     with pytest.raises(Rejected) as e:
-        zarrify(str(FIXTURES.parent / "zarr2" / "zarr2_reject_dtype_object"), "https://data.test/z/")
+        zarrify(str(paths.fixture("zarr2/zarr2_reject_dtype_object")), "https://data.test/z/")
     assert e.value.format == "zarr2"
 
 

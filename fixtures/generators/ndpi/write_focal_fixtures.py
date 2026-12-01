@@ -29,6 +29,7 @@ Usage: uv run python fixtures/generators/ndpi/write_focal_fixtures.py
 from __future__ import annotations
 
 import struct
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +39,10 @@ import numpy as np
 from write_fixtures import Ndpi  # pyrefly: ignore[missing-import]
 from write_jpegxr_fixtures import ACQUISITION, jxr, strip, tiled, tiles  # pyrefly: ignore[missing-import]
 
-OUT = Path(__file__).parents[2] / "ndpi"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("ndpi").fixtures
 SHORT, LONG, SSHORT, SLONG, FLOAT = 3, 4, 8, 9, 11
 Z = 65424  # ZOffsetFromSlideCenter
 

@@ -21,15 +21,16 @@ from pathlib import Path
 
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "python" / "tests" / "ir"))
-from hdf4_oracle import UNPRESENTED, nodes, own, problems  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402
+sys.path.insert(0, str(paths.PYTHON_TESTS / "ir"))
+from hdf4_oracle import UNPRESENTED, nodes, own, problems
 
-sys.path.insert(0, str(HERE.parent))
-from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
+import refkv.zarr
+
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 
 def problems_of(path: Path, out: Path, corpus: bool) -> tuple[list[str], str]:
@@ -48,4 +49,4 @@ def main(directory: Path, corpus: bool) -> int:
 
 if __name__ == "__main__":
     given = len(sys.argv) > 1
-    sys.exit(main(Path(sys.argv[1]) if given else ROOT / "fixtures" / "hdf4", corpus=given))
+    sys.exit(main(Path(sys.argv[1]) if given else paths.of("hdf4").fixtures, corpus=given))

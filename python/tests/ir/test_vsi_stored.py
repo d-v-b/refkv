@@ -47,18 +47,18 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 
+import bioformats_process
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 import tifffile
 from described import Described, described
-from ir_helpers import FIXTURES, ROOT
-from test_vsi import bioformats
 
 from refkv.ir import Kind
 from refkv.ir.stored import Codec, Each, ElementPlace, Given, Place, Source, StoredArray, Value
 
-VSI = FIXTURES / "vsi"
+VSI = paths.of("vsi").fixtures
 FILES = sorted(p for p in VSI.glob("*.vsi") if "reject" not in p.name)
 
 type Range = tuple[str, int, int]
@@ -67,7 +67,7 @@ type Range = tuple[str, int, int]
 
 def vsi_generator() -> ModuleType:
     """The VSI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`."""
-    spec = spec_from_file_location("vsi_write_fixtures", ROOT / "fixtures" / "generators" / "vsi" / "write_fixtures.py")
+    spec = spec_from_file_location("vsi_write_fixtures", paths.of("vsi").generators / "write_fixtures.py")
     assert spec is not None
     assert spec.loader is not None
     module = module_from_spec(spec)
@@ -929,31 +929,24 @@ def check_scene(slide: Slide, v: Volume, planes: dict[int, np.ndarray], seen: Co
     return said
 
 
-def read_by_bioformats(path: Path, reader: type, seen: Counter) -> list[str]:
+def read_by_bioformats(path: Path, seen: Counter) -> list[str]:
     """What differs between the tiles of the slide at `path`, decoded through their chains, and
-    the pixels Bio-Formats reads of it."""
+    the pixels Bio-Formats reads of it, in its process (bioformats_process.py)."""
     slide = read_slide(path)
-    try:
-        r = reader(str(path))
-    except Exception:  # noqa: BLE001  (whatever Bio-Formats raises of a file it does not read)
+    found = volumes(slide, path)
+    scenes = bioformats_process.read(path, pixels=range(len(found)))
+    if scenes is None:
         seen["slides Bio-Formats refuses"] += 1
         return []
     seen["slides Bio-Formats reads"] += 1
-    found = volumes(slide, path)
-    scenes = list(r.scenes or ())
     # its scenes are the stacks with a tile file, in the tree's order, and then the macro image
-    if [s.lower() for s in scenes[:len(found)]] != [v.stack.name.lower() for v in found]:
-        return [f"Bio-Formats' scenes {scenes}, the tile files' stacks {[v.stack.name for v in found]}"]
+    names = [s["name"] for s in scenes]
+    if [n.lower() for n in names[:len(found)]] != [v.stack.name.lower() for v in found]:
+        return [f"Bio-Formats' scenes {names}, the tile files' stacks {[v.stack.name for v in found]}"]
     said = []
     for scene, v in zip(scenes, found, strict=False):
-        r.set_scene(scene)
-        r.set_resolution_level(0)  # the level stays set across scenes
-        planes = {}
-        for level in r.resolution_levels:
-            r.set_resolution_level(level)
-            planes[level] = r.get_image_data("TCZYXS" if "S" in str(r.dims) else "TCZYX")
         seen["stacks Bio-Formats reads"] += 1
-        said += [f"{path.name}: {v.key}: {s}" for s in check_scene(slide, v, planes, seen)]
+        said += [f"{path.name}: {v.key}: {s}" for s in check_scene(slide, v, scene["levels"], seen)]
     return said
 
 
@@ -963,11 +956,10 @@ def test_tiles_decode_to_the_pixels_bioformats_reads_at_their_places():
     what Bio-Formats read: 242 of the fixtures' 288 tiles. It refuses three slides (the one of
     every raw pixel type, the one of the metadata's edges, and one whose macro image has no
     columns), and reads every level after the first smaller than the level's tiles reach."""
-    reader = bioformats()
-    if reader is None:
+    if not bioformats_process.available():
         pytest.skip("Bio-Formats is not available (bioio-bioformats needs a JVM and Maven)")
     seen: Counter = Counter()
-    said = [s for path in FILES for s in read_by_bioformats(path, reader, seen)]
+    said = [s for path in FILES for s in read_by_bioformats(path, seen)]
     assert said == []
     assert {k: v for k, v in seen.items() if v} == {
         "slides Bio-Formats reads": 22,

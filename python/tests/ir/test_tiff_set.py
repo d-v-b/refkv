@@ -11,9 +11,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT, unreferenced
+from ir_helpers import unreferenced
 
 import refkv.zarr
 from refkv._narrow import at, integer, ndarray, sequence
@@ -22,8 +23,8 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
 
-sys.path.insert(0, str(ROOT / "fixtures" / "generators" / "tiff"))
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.of("tiff").generators))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
 import write_set_fixtures
 from proxy import Proxy
@@ -31,7 +32,7 @@ from proxy import Proxy
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
 from write_set_fixtures import plane
 
-TIFF = FIXTURES / "tiff"
+TIFF = paths.of("tiff").fixtures
 ALL_OF_IT = np.stack([plane(k) for k in range(8)]).reshape(2, 2, 2, 8, 16).transpose(0, 2, 1, 3, 4)  # (t, c, z, y, x)
 
 

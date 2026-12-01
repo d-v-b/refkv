@@ -1,8 +1,14 @@
 """A tagged convention's version follows its output (versions.py): one test of the inputs that
 change no tagged convention, and one per way an output changes under an unraised version."""
 
+import sys
+from pathlib import Path
+
 import pytest
 import versions
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 
 OK = {"profile": "tiff", "entries": 3, "layout": "a", "source": "b", "sources": "c", "order": "d",
       "placement": "e", "summary": "f"}
@@ -63,7 +69,7 @@ def test_a_tagged_conventions_rejection_that_now_fails():
 def test_a_tag_without_manifests():
     """A tag whose tree holds no manifest (git failed, or the directory moved) fails the check."""
     found = run({"tiff": 1}, {"zarrify-tiff-v1": {}}, {"tiff/a.tif": rec("tiff/a.tif")})
-    assert found == [("tiff: zarrify-tiff-v1 holds no manifest at conformance/outputs/manifests, "
+    assert found == [(f"tiff: zarrify-tiff-v1 holds no manifest at {paths.rel(paths.MANIFESTS)}, "
                       "so its outputs cannot be compared")]
 
 

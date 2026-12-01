@@ -15,16 +15,16 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import pytest
 import safetensors
-from ir_helpers import FIXTURES, ROOT
 from safetensors import safe_open
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "safetensors").iterdir() if p.is_file() and "reject" not in p.name)
-STORES = sorted(p for p in (FIXTURES / "safetensors").iterdir() if p.is_dir())
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "safetensors" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
+STORES = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_dir())
+SCHEMA = json.loads(paths.of("safetensors").description.read_text())
 STORE_SCHEMA = {**SCHEMA, "$ref": "#/$defs/store"}
 
 
@@ -116,11 +116,11 @@ def test_a_parsed_safetensors_file_describes_every_tensor_and_no_decision():
     """`Parsed.description` of a safetensors file holds every tensor of the header, those the
     hierarchy does not present among them, and none of the hierarchy's decisions: no path, reason,
     Zarr data type, fill value, group or source metadata."""
-    with read(FIXTURES / "safetensors" / "st_names.safetensors") as parsed:
+    with read(paths.of("safetensors").fixtures / "st_names.safetensors") as parsed:
         d: Any = parsed.description
     assert set(d) == {"header_length", "metadata", "tensors", "elements"}
     decisions = {"path", "reason", "data_type", "fill", "groups", "own"}
     assert not any(decisions & set(t) for t in d["tensors"])
-    raw = (FIXTURES / "safetensors" / "st_names.safetensors").read_bytes()
+    raw = (paths.of("safetensors").fixtures / "st_names.safetensors").read_bytes()
     written = json.loads(raw[8:8 + struct.unpack("<Q", raw[:8])[0]])
     assert len(d["tensors"]) == len(written) - ("__metadata__" in written)

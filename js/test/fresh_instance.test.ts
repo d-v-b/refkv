@@ -6,12 +6,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 import { zarrifyToArchive } from "../src/embed.ts";
+import { fixture } from "../src/paths_node.ts";
 import { splitVsiUrl } from "../src/zarrify/ir/vsi.ts";
 
-const FIXTURES = new URL("../../fixtures/", import.meta.url);
-
 test("a scoped zarrifyToArchive instantiates the core before the scope rule", async () => {
-  const bytes = new Uint8Array(fs.readFileSync(new URL("nifti/nifti_block_x_split.nii", FIXTURES)));
+  const bytes = new Uint8Array(fs.readFileSync(fixture("nifti/nifti_block_x_split.nii")));
   const url = "https://data.test/nifti/nifti_block_x_split.nii";
   const z = await zarrifyToArchive({ url, size: bytes.length, read: async (o, n) => bytes.slice(o, o + n) }, { scope: [url] });
   assert.equal(z.format, "nifti");
