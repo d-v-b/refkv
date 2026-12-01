@@ -60,7 +60,7 @@ pub struct Structures {
 /// An IFD of the tree: where it is, its element, its SubIFDs (by index in `ifds`), the values of
 /// the tags the profile reads (written as an object by tag number, in the IFD's order), its
 /// `tiles` and `strips` elements (null until the parse is done, and where it has none), and, of
-/// a QPTIFF, its QPI description (null where it has none).
+/// a refined file, the member its refinement adds (QPTIFF's `qpi`, its QPI description).
 #[derive(Clone, Debug, Serialize)]
 pub struct TiffIfd {
     pub offset: u64,
@@ -70,8 +70,24 @@ pub struct TiffIfd {
     pub tags: Vec<Entry<Loaded>>,
     pub tiles: Option<u32>,
     pub strips: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub qpi: Option<Option<Qpi>>,
+    #[serde(flatten)]
+    pub refined: IfdMember,
+}
+
+/// The member a refinement adds to an IFD's description (`refine::Refine::ifd_member`), by its
+/// name, with the refinement's own description of the IFD, null where it has none; no member of
+/// a TIFF's IFD.
+#[derive(Clone, Debug, Default)]
+pub struct IfdMember(pub Option<(&'static str, Option<crate::parsed::Refined>)>);
+
+impl Serialize for IfdMember {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut m = s.serialize_map(Some(self.0.is_some() as usize))?;
+        if let Some((name, value)) = &self.0 {
+            m.serialize_entry(name, value)?;
+        }
+        m.end()
+    }
 }
 
 /// An IFD's entry of a tag the description holds: its field type, count and value (a TIFF's
@@ -283,17 +299,6 @@ pub struct ImageJPlane {
     pub element: u32,
     pub strips: u32,
     pub data: Vec<u32>,
-}
-
-/// What a `PerkinElmer-QPI-ImageDescription` says (`qpi_description`): the root element's direct
-/// children ImageType, Name, Color and SlideID (the first of each), references decoded and
-/// white space trimmed.
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct Qpi {
-    pub image_type: Option<String>,
-    pub name: Option<String>,
-    pub color: Option<String>,
-    pub slide_id: Option<String>,
 }
 
 /// An NDPI: its header (little-endian, never BigTIFF) and its main chain's IFDs.

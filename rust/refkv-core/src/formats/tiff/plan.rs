@@ -22,6 +22,7 @@ use crate::error::Error;
 
 use super::description::{Description, EntryElements, FileSet, LzwTail, NdpiIfd, NdpiImage, Pairs, Stream, Structures, Tail, TiffFile, TiffIfd};
 use super::*;
+use crate::formats::qptiff::Qpi;
 use serde::{Serialize, Serializer};
 
 // ---- the plan's types. Each serializes to the JSON the plan was before it had a type, member
@@ -560,7 +561,7 @@ impl<'a> PIfd<'a> {
     /// A QPTIFF IFD's QPI description, as the description holds it.
     fn qpi(&self) -> Option<&'a Qpi> {
         match self.d {
-            IfdOf::Tiff(f) => f.qpi.as_ref()?.as_ref(),
+            IfdOf::Tiff(f) => f.refined.0.as_ref()?.1.as_ref()?.get::<Qpi>().ok(),
             IfdOf::Ndpi(_) => None,
         }
     }
@@ -572,7 +573,8 @@ pub(super) struct Src<'a> {
     pub le: bool,
     pub big: bool,
     pub size: u64,
-    pub qptiff: bool,
+    /// the refinement of the profile, if it is one (`refine.rs`), whose tables the plan reads
+    refinement: Option<&'static dyn super::Refine>,
     pub ifds: Vec<PIfd<'a>>,
     pub chain: Vec<usize>,
     /// a TIFF's description (None of an NDPI's)
@@ -600,7 +602,7 @@ impl<'a> Src<'a> {
             le: le == super::description::ByteOrder::Little,
             big,
             size,
-            qptiff: profile == "qptiff",
+            refinement: crate::formats::refinements::TIFF.iter().find(|r| r.0 == profile).map(|r| r.1),
             ifds,
             chain,
             tiff,
@@ -632,7 +634,7 @@ impl<'a> Src<'a> {
 
     /// A tag of the table whose values the layout reads for every IFD it uses.
     fn used(&self, tag: u16) -> bool {
-        if self.qptiff { QPTIFF_TABLE.contains(&tag) && tag != 270 && tag != 330 } else { is_used(tag) }
+        self.refinement.map_or(is_used(tag), |r| r.used(tag))
     }
 
     /// An entry's integers (the first only, with `first`), as the profile reads them; None for a
@@ -745,7 +747,7 @@ impl<'a> Src<'a> {
         let mut out = NVals::new();
         for (tag, e) in &self.ifds[k].tags {
             let tag = *tag;
-            if !NDPI_TABLE.contains(&tag) || only.is_some_and(|o| !o.contains(&tag)) {
+            if !self.refinement.is_some_and(|r| r.table(tag)) || only.is_some_and(|o| !o.contains(&tag)) {
                 continue;
             }
             let v = match e.typ {

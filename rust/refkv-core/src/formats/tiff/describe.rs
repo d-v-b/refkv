@@ -117,7 +117,7 @@ impl Tiff {
     /// IFDs with their tags, and the structures it holds, once the bytes they need are read.
     /// `imagej` is the hyperstack the layout found, which the IR's planes follow.
     pub(super) fn describe(&self, imagej: Option<&ImageJ>) -> Got<Description> {
-        if self.ndpi {
+        if self.high.is_some() {
             return self.describe_ndpi();
         }
         let tree: Vec<usize> = (0..self.ifds.len()).filter(|&k| self.ifds[k].tree).collect();
@@ -144,7 +144,7 @@ impl Tiff {
                     tags: self.described_tags(k, &vals[&k]),
                     tiles: None,
                     strips: None,
-                    qpi: self.qptiff.then(|| text_of(k).as_deref().and_then(qpi_description)),
+                    refined: d::IfdMember(self.refinement().and_then(|r| Some((r.ifd_member()?, r.describe_ifd(text_of(k).as_deref()))))),
                 }
             })
             .collect();
@@ -157,7 +157,7 @@ impl Tiff {
             lzw_tails: tails,
             structures: None,
         };
-        if self.qptiff {
+        if self.refined.is_some() {
             return Ok(Description::Tiff(Box::new(out)));
         }
         let description = self.chain.first().and_then(|&i0| text_of(i0));
@@ -290,7 +290,7 @@ impl Tiff {
     /// `tiles` and `strips`, and an ImageJ hyperstack's planes.
     pub(super) fn finished_description(&self) -> Option<Description> {
         let mut out = self.description.clone()?;
-        let tree: Vec<usize> = if self.ndpi { self.chain.clone() } else { (0..self.ifds.len()).filter(|&k| self.ifds[k].tree).collect() };
+        let tree: Vec<usize> = if self.chain_only() { self.chain.clone() } else { (0..self.ifds.len()).filter(|&k| self.ifds[k].tree).collect() };
         let units = |k: usize| self.set.tiles.get(&k).copied().unwrap_or((None, None));
         match &mut out {
             Description::Tiff(t) => {

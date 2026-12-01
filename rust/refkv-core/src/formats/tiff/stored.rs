@@ -129,7 +129,7 @@ impl Fields for Read<'_> {
         Place::Element { element: self.0.order_el, member: None, range: None }
     }
     fn format(&self) -> &'static str {
-        if self.0.ndpi { "ndpi" } else { "tiff" }
+        self.0.refinement().and_then(|r| r.codecs()).unwrap_or("tiff")
     }
 }
 
@@ -463,7 +463,7 @@ impl Tiff {
     /// image's intervals: the strip is then one unit, as a TIFF's.
     fn intervals_of_image(&self, k: usize, im: &Image) -> Option<(Chain, (Grid, Vec<Row>))> {
         let f = &self.ifds[k];
-        let cut = self.ndpi && im.compression == 7 && im.bits == Some(8) && im.planar == 1 && im.depth == 1 && im.w > 0 && im.h > 0;
+        let cut = self.high.is_some() && im.compression == 7 && im.bits == Some(8) && im.planar == 1 && im.depth == 1 && im.w > 0 && im.h > 0;
         if !cut || f.has(347) || (f.has(322) && f.has(323)) {
             return None;
         }

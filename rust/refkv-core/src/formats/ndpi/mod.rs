@@ -9,6 +9,7 @@
 //! (`Grid::new`); the projection (`formats/ndpi/project.rs`) writes the chunks (`Grid::parts`). Both
 //! use the code here, so the payload the parser checks is the one the projection writes.
 
+use crate::formats::tiff::refine::{self, Claim, HighWords, Ifds};
 use crate::infra::fed::Word;
 use crate::ir::Ir;
 use crate::out::{payload_size, Part};
@@ -989,5 +990,68 @@ mod tests {
         let hd = header(&h, crate::rules::of("ndpi")).unwrap();
         let g = Grid::new(0, 60, 65536, 8, h, hd, vec![40], &Part::Data(1, 0, 2), &Part::Data(2, 0, 10), crate::rules::of("ndpi"));
         assert_eq!(g.unwrap_err(), crate::error::Error::rejected("an NDPI chunk would be 65536 pixels wide, more than 65535"));
+    }
+}
+
+// ---- the refinement of TIFF (formats/ndpi/spec.md §7
+// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
+
+/// The tags of NDPI's table (formats/ndpi/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>), and the tags
+/// NDPI adds to TIFF's layout tags (the tile tables' high bytes, McuStarts and
+/// McuStartsHighBytes).
+pub(crate) const TABLE: [u16; 23] = [
+    256, 257, 258, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 324, 325, 65324, 65325, 65420, 65421, 65422, 65423,
+    65426, 65432,
+];
+const SCALARS: [u16; 16] = [256, 257, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 65420, 65421, 65422, 65423];
+const LAYOUT: [u16; 4] = [65324, 65325, 65426, 65432];
+/// NDPI's IFD layout: TileOffsets' and TileByteCounts' high tables (OffsetHighBytes and
+/// ByteCountHighBytes), and the tags whose values are the 32-bit values they store (those two,
+/// and McuStartsHighBytes).
+static HIGH_WORDS: HighWords = HighWords { tile_tables: [65324, 65325], stored: &[65324, 65325, 65432] };
+
+/// The NDPI refinement of TIFF (its registry `chosen_by` is `tiff`): a little-endian magic-42
+/// TIFF whose IFD at the u64 at bytes 4–11 has tag 65420, read in the layout with high words.
+pub struct Refinement;
+
+impl crate::formats::tiff::Refine for Refinement {
+    /// The NDPI test (§7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>):
+    /// the IFD at V, the u64 at bytes 4–11, of a little-endian classic TIFF, has tag 65420. Asks
+    /// for a window at V, then for the IFD's entries the window did not hold.
+    fn claims_header(&self, h: &refine::Header<'_>) -> Claim {
+        if h.head.len() < 12 || h.head[..4] != *b"II*\0" {
+            return Claim::No;
+        }
+        let v = u64::at(h.head, 4, true);
+        if v < 16 || v.checked_add(2).is_none_or(|e| e > h.size) {
+            return Claim::No;
+        }
+        let Some(c) = h.fed.get(v, 2) else { return Claim::Need(vec![h.window(v)]) };
+        let n = u16::at(c, 0, true) as u64;
+        if v + 2 + 12 * n > h.size {
+            return Claim::No;
+        }
+        let Some(e) = h.fed.get(v + 2, 12 * n) else { return Claim::Need(vec![(v + 2, 12 * n)]) };
+        if (0..n as usize).any(|i| u16::at(e, 12 * i, true) == 65420) { Claim::Yes } else { Claim::No }
+    }
+    fn ifds(&self) -> Ifds {
+        Ifds::HighWords(&HIGH_WORDS)
+    }
+    fn table(&self, tag: u16) -> bool {
+        TABLE.contains(&tag)
+    }
+    /// NDPI's table holds neither ImageDescription nor SubIFDs.
+    fn used(&self, tag: u16) -> bool {
+        TABLE.contains(&tag)
+    }
+    fn scalar(&self, tag: u16) -> bool {
+        SCALARS.contains(&tag)
+    }
+    fn layout_tags(&self) -> &'static [u16] {
+        &LAYOUT
+    }
+    fn codecs(&self) -> Option<&'static str> {
+        Some("ndpi")
     }
 }
