@@ -28,8 +28,9 @@ import posixpath
 import re
 import shutil
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
@@ -177,14 +178,14 @@ def conventions() -> dict[str, tuple[str, Path]]:
 
 # A page that sends its reader to `href` (relative to the page, or absolute), keeping the fragment
 # of the URL it was reached by, else `href`'s own: a meta refresh alone would lose it. `{title}` and
-# `{message}` are HTML, `{script}` the URL and the fragment as JavaScript strings (`redirect`).
+# `{message}` are HTML, `{script}` JavaScript that sends the reader on (`redirect`).
 REDIRECT = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>{title}</title>
 <link rel="canonical" href="{href}">
-<script>location.replace({script});</script>
+<script>{script}</script>
 <noscript><meta http-equiv="refresh" content="0; url={href}"></noscript>
 </head>
 <body><p>{message} <a href="{href}">{href}</a>.</p></body>
@@ -192,23 +193,55 @@ REDIRECT = """<!DOCTYPE html>
 """
 
 
-def redirect(out: Path, page: str, target: str, title: str, message: str) -> None:
+def redirect(out: Path, page: str, target: str, title: str, message: str,
+             fallback: tuple[str, list[str]] | None = None) -> None:
     """Write `page` (a path of the site, ending in .html) to the site's output `out`: a redirect to
-    `target`, an absolute URL or a path of the site, either with a fragment or none."""
+    `target`, an absolute URL or a path of the site, either with a fragment or none, keeping the
+    reader's fragment. With `fallback`, (a URL or a path of the site, with no fragment, and the
+    fragments `target` keeps), a reader's fragment that is not one of those goes to the fallback
+    instead, with the fragment (the page without a script goes to `target`)."""
     base, hash_, fragment = target.partition("#")
     if not URL.match(target):
         base = posixpath.relpath(base, posixpath.dirname(page) or ".")
         target = base + hash_ + fragment
-    script = f"{js(base)} + (location.hash || {js(hash_ + fragment)})"
+    script = f"location.replace({js(base)} + (location.hash || {js(hash_ + fragment)}));"
+    if fallback is not None:
+        other, kept = fallback
+        if not URL.match(other):
+            other = posixpath.relpath(other, posixpath.dirname(page) or ".")
+        script = ("var h = location.hash, id = h.slice(1);\n"
+                  "try { id = decodeURIComponent(id); } catch (e) {}\n"
+                  f"location.replace(!h || {js(kept)}.indexOf(id) >= 0 ? {js(base)} + (h || {js(hash_ + fragment)})"
+                  f" : {js(other)} + h);")
     path = out / page
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(REDIRECT.format(title=title, message=message, href=html.escape(target), script=script),
                     encoding="utf-8")
 
 
-def js(text: str) -> str:
-    """`text` as a JavaScript string in an HTML <script>."""
-    return json.dumps(text).replace("</", "<\\/")
+def js(value: str | list[str]) -> str:
+    """`value`, a string or a list of them, as JavaScript in an HTML <script>."""
+    return json.dumps(value).replace("</", "<\\/")
+
+
+class Ids(HTMLParser):
+    """The `id`s of an HTML page's elements: the fragments a link to it may name."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ids: set[str] = set()
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.ids.update(v for k, v in attrs if k == "id" and v)
+
+
+def ids(page: Path) -> list[str]:
+    """The `id`s of the HTML page `page`, sorted."""
+    parser = Ids()
+    parser.feed(page.read_text(encoding="utf-8"))
+    parser.close()
+    return sorted(parser.ids)
 
 
 def publish_conventions(app: Sphinx, exception: Exception | None) -> None:
@@ -247,41 +280,65 @@ def convention_page(name: str) -> str:
 # The pages that moved: each old page's docname (or its Markdown's path) and where it went, a
 # docname (or path) of the site or an absolute URL, either with a #fragment. A move adds its pages
 # here, so that a link to an old page, a section of it included, still finds it (`publish_moved`).
+# A page whose sections went two ways, some to a page of the site and the rest elsewhere (a log
+# whose old entries are kept at a tag), names both: {"to": <a page of the site>, "else": <a URL or
+# page, with no fragment>}. A link with no fragment, or one the built page `to` has an `id` for,
+# goes to `to`; any other goes to `else`, with its fragment.
 MOVED = paths.DOCS_SITE / "moved.json"
 URL = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 
-def moved() -> dict[str, str]:
+def moved() -> dict[str, str | dict[str, str]]:
     """`MOVED`'s entries."""
     entries = json.loads(MOVED.read_text(encoding="utf-8"))
-    if not isinstance(entries, dict) or not all(isinstance(v, str) for v in entries.values()):
-        raise ExtensionError(f"{paths.rel(MOVED)}: not an object of strings")
+    if not isinstance(entries, dict) or not all(
+            isinstance(v, str) or (isinstance(v, dict) and v.keys() == {"to", "else"}
+                                   and all(isinstance(w, str) for w in v.values()))
+            for v in entries.values()):
+        raise ExtensionError(f'{paths.rel(MOVED)}: not an object of strings and of {{"to", "else"}} strings')
     return entries
 
 
 def publish_moved(app: Sphinx, exception: Exception | None) -> None:
     """Write a page at each old page's path of `MOVED` that sends its reader to the new one, or fail
     the build: on an old page that is not a normal path, is given twice or is a page of the site (a
-    document, one Sphinx makes, a convention's or an extra file), or a new one that is not a page."""
+    document, one Sphinx makes, a convention's or an extra file), or a new one that is not a page
+    (and of an entry that names two, a `to` that is not a page of the site, or an `else` that is
+    not a page or has a fragment). An entry that names two keeps, for `to`, the `id`s of its built
+    page, read here, so that no list of them is kept by hand."""
     if exception is not None or app.builder.format != "html":
         return
     made = {"genindex", "search"} | {index[0] for index in getattr(app.builder, "domain_indices", [])}
     taken = (set(app.env.found_docs) | made | {convention_page(n) for n in conventions()}
              | {p.relative_to(DOCS_EXTRA).with_suffix("").as_posix() for p in DOCS_EXTRA.rglob("*.html")})
+    out = Path(app.outdir)
     errors = []
-    for key, new in moved().items():
+    for key, value in moved().items():
         old = docname_of(key)
+        new = value if isinstance(value, str) else value["to"]
         base, hash_, fragment = new.partition("#")
         if (not old or old.startswith("/") or "#" in old or posixpath.normpath(old) != old
                 or old.split("/")[0] == ".." or old in taken):
             errors.append(f"{key}: not a free page of the site")
             continue
         taken.add(old)
-        if not URL.match(new) and docname_of(base) not in app.env.found_docs:
+        if (URL.match(new) and isinstance(value, dict)) or (
+                not URL.match(new) and docname_of(base) not in app.env.found_docs):
             errors.append(f"{key}: its new page {base} is not a page of the site")
-        else:
-            target = new if URL.match(new) else f"{docname_of(base)}.html{hash_}{fragment}"
-            redirect(Path(app.outdir), f"{old}.html", target, "refkv: page moved", "This page moved to")
+            continue
+        target = new if URL.match(new) else f"{docname_of(base)}.html{hash_}{fragment}"
+        fallback = None
+        if isinstance(value, dict):
+            other = value["else"]
+            if "#" in other:
+                errors.append(f"{key}: its other page {other} has a fragment, where the reader's goes")
+                continue
+            if not URL.match(other) and docname_of(other) not in app.env.found_docs:
+                errors.append(f"{key}: its other page {other} is not a page of the site")
+                continue
+            fallback = (other if URL.match(other) else f"{docname_of(other)}.html",
+                        ids(out / f"{docname_of(base)}.html"))
+        redirect(out, f"{old}.html", target, "refkv: page moved", "This page moved to", fallback)
     if errors:
         raise ExtensionError(f"{paths.rel(MOVED)}: " + "; ".join(errors))
 

@@ -136,7 +136,8 @@ def test_a_tagged_cmo_names_its_files_where_the_templates_put_them():
     for e in profiles.load():
         p, tag = e["name"], f"zarrify-{e['name']}-v3"
         cmo = profiles.cmo({**e, "version": 3})
-        assert cmo["schema_url"] == f"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{tag}/{paths.template('schema', p)}"
+        raw = "https://raw.githubusercontent.com/d-v-b/refkv/refs/tags"
+        assert cmo["schema_url"] == f"{raw}/{tag}/{paths.template('schema', p)}"
         assert cmo["spec_url"] == f"https://github.com/d-v-b/refkv/blob/{tag}/{paths.template('spec', p)}"
 
 

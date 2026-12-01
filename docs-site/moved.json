@@ -41,7 +41,10 @@
   "spec/history/archive/HARNESS.r7": "https://github.com/d-v-b/refkv/blob/history/vzip-harness-r7/conformance/HARNESS.md",
   "spec/history/archive/HARNESS.r8": "https://github.com/d-v-b/refkv/blob/history/vzip-harness-r8/conformance/HARNESS.md",
   "spec/history/archive/HARNESS.r9": "https://github.com/d-v-b/refkv/blob/history/vzip-harness-r9/spec/history/archive/HARNESS.r9.md",
-  "spec/history/archive/REVISIONS": "spec/REVISIONS",
+  "spec/history/archive/REVISIONS": {
+    "to": "spec/REVISIONS",
+    "else": "https://github.com/d-v-b/refkv/blob/history/vzip-revisions/spec/history/archive/REVISIONS.md"
+  },
   "spec/history/archive/SPEC.r1": "https://github.com/d-v-b/refkv/blob/history/vzip-spec-r1/spec/history/archive/SPEC.r1.md",
   "spec/history/archive/SPEC.r10": "https://github.com/d-v-b/refkv/blob/history/vzip-spec-r10/spec/archive.md",
   "spec/history/archive/SPEC.r10.1": "https://github.com/d-v-b/refkv/blob/history/vzip-spec-r10.1/spec/archive.md",

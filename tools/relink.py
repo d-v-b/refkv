@@ -356,17 +356,23 @@ def add_redirects(text: str | None, moves: Moves, pages: Callable[[str], bool]) 
         moved = json.loads("{}" if text is None else text)
     except json.JSONDecodeError as e:
         raise RelinkError(f"{MOVED}: not JSON ({e})") from e
-    if not (isinstance(moved, dict) and all(isinstance(v, str) for v in moved.values())):
+    if not (isinstance(moved, dict) and all(
+            isinstance(v, str) or (isinstance(v, dict) and isinstance(v.get("to"), str)) for v in moved.values())):
         raise RelinkError(f"{MOVED}: not an object of old docname to new")
     now = {o.removesuffix(".md"): n.removesuffix(".md") for o, n in moves.files.items()
            if o.endswith(".md") and n.endswith(".md") and pages(n)}
     gone = {o.removesuffix(".md"): n for o, n in moves.files.items() if o.endswith(".md") and o not in moves.new}
-    targets = {k: v.partition("#") for k, v in moved.items()}  # each redirect's page, and its fragment
+    # each redirect's page, and its fragment: an entry that names two pages (`{"to", "else"}`) by its `to`
+    targets = {k: (v if isinstance(v, str) else v["to"]).partition("#") for k, v in moved.items()}
     if lost := sorted((k, page) for k, (page, _, _) in targets.items() if page in gone and page not in now):
         k, page = lost[0]
         raise RelinkError(f"{MOVED}: {k} redirects to {page}, which moves to {gone[page]}, a path the site does "
                           "not render: change or drop that redirect")
-    redirects = {k: now.get(page, page) + hash_ + fragment for k, (page, hash_, fragment) in targets.items()} | now
+    redirects: dict[str, str | dict[str, str]] = {}
+    for k, (page, hash_, fragment) in targets.items():
+        to = now.get(page, page) + hash_ + fragment
+        redirects[k] = to if isinstance(moved[k], str) else {**moved[k], "to": to}
+    redirects |= now
     return json.dumps({k: v for k, v in sorted(redirects.items()) if f"{k}.md" not in moves.new}, indent=2) + "\n"
 
 

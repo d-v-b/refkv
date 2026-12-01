@@ -1,7 +1,10 @@
 """The documentation site's redirects (docs-site/conf.py's `redirect` and `publish_moved`)."""
 
 import importlib.util
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -44,6 +47,71 @@ def test_redirects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert sent_to(tmp_path / "a" / "old.html") == ("../b/new.html#sec", '"../b/new.html" + (location.hash || "#sec")')
     assert sent_to(tmp_path / "a" / "c" / "old2.html") == ("../../top.html", '"../../top.html" + (location.hash || "")')
     assert sent_to(tmp_path / "x.html") == ("https://e.org/p#q", '"https://e.org/p" + (location.hash || "#q")')
+
+
+def script(page: Path) -> str:
+    """A redirect page's script."""
+    m = re.search(r"<script>(.*)</script>", page.read_text(encoding="utf-8"), re.DOTALL)
+    assert m is not None
+    return m.group(1)
+
+
+def test_a_redirect_to_two_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # the page `to` keeps the fragments its built page has an id for, read from its HTML; the rest go to `else`,
+    # an absolute URL or a page of the site
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b" / "new.html").write_text('<section id="kept"><h1>K</h1><span id="caf\u00e9"></span></section>'
+                                             '<p id="">x</p><br id="also"/>', encoding="utf-8")
+    monkeypatch.setattr(conf, "moved", lambda: {"a/old": {"to": "b/new", "else": "https://e.org/log.md"},
+                                                "a/c/old2": {"to": "b/new#kept", "else": "top"}})
+    conf.publish_moved(app(tmp_path, {"b/new", "top"}), None)
+    old, old2 = tmp_path / "a" / "old.html", tmp_path / "a" / "c" / "old2.html"
+    assert sent_to(old)[0] == "../b/new.html"  # without a script, the page `to`
+    assert sent_to(old2)[0] == "../../b/new.html#kept"
+    kept = json.dumps(["also", "caf\u00e9", "kept"])
+    assert script(old) == ('var h = location.hash, id = h.slice(1);\n'
+                           'try { id = decodeURIComponent(id); } catch (e) {}\n'
+                           f'location.replace(!h || {kept}.indexOf(id) >= 0 ? "../b/new.html" + (h || "")'
+                           ' : "https://e.org/log.md" + h);')
+    node = shutil.which("node")
+    if node is None:
+        return
+    for page, hash_, want in [(old, "", "../b/new.html"), (old, "#kept", "../b/new.html#kept"),
+                              (old, "#caf%C3%A9", "../b/new.html#caf%C3%A9"), (old, "#gone", "https://e.org/log.md#gone"),
+                              (old, "#%E0", "https://e.org/log.md#%E0"),
+                              (old2, "", "../../b/new.html#kept"), (old2, "#also", "../../b/new.html#also"),
+                              (old2, "#gone", "../../top.html#gone")]:
+        run = f"var location = {{hash: {json.dumps(hash_)}, replace: (u) => console.log(u)}};\n{script(page)}"
+        assert subprocess.run([node, "-e", run], check=True, capture_output=True, text=True).stdout == want + "\n"
+
+
+def test_a_redirect_to_two_pages_whose_page_is_a_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(conf, "moved", lambda: {"old": {"to": "https://e.org/p", "else": "top"}})
+    with pytest.raises(ExtensionError, match=re.escape("its new page https://e.org/p is not a page of the site")):
+        conf.publish_moved(app(tmp_path, {"top"}), None)
+
+
+def test_a_redirect_to_two_pages_whose_other_has_a_fragment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    (tmp_path / "top.html").write_text("", encoding="utf-8")
+    monkeypatch.setattr(conf, "moved", lambda: {"old": {"to": "top", "else": "https://e.org/p#x"}})
+    with pytest.raises(ExtensionError, match=re.escape("its other page https://e.org/p#x has a fragment")):
+        conf.publish_moved(app(tmp_path, {"top"}), None)
+
+
+def test_a_redirect_to_two_pages_whose_other_is_not_on_the_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    (tmp_path / "top.html").write_text("", encoding="utf-8")
+    monkeypatch.setattr(conf, "moved", lambda: {"old": {"to": "top", "else": "gone"}})
+    with pytest.raises(ExtensionError, match="its other page gone is not a page of the site"):
+        conf.publish_moved(app(tmp_path, {"top"}), None)
+
+
+@pytest.mark.parametrize("entry", [3, {"to": "top"}, {"to": "top", "else": "x", "also": "y"}, {"to": 1, "else": "x"}])
+def test_an_entry_that_is_no_redirect(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: object):
+    (tmp_path / "moved.json").write_text(json.dumps({"old": entry}), encoding="utf-8")
+    monkeypatch.setattr(conf, "MOVED", tmp_path / "moved.json")
+    monkeypatch.setattr(conf.paths, "rel", lambda path: path.name)
+    with pytest.raises(ExtensionError, match="not an object of strings"):
+        conf.moved()
 
 
 @pytest.mark.parametrize("old", ["top", "./top", "search", "a/../top", "dir/"])
