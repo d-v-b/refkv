@@ -153,7 +153,7 @@ impl Channels {
                     Ok(Step::Read(_) | Step::Done) => {
                         let parser = c.parser.take().expect("a parse in progress");
                         match parser.finish() {
-                            Ok(p) => c.parsed = Some(p),
+                            Ok(p) => c.parsed = Some((p.ir, p.description)),
                             Err(m) => c.unread = Some(format!("its MP4 file: {m}")),
                         }
                         break;
@@ -250,6 +250,11 @@ impl Channels {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<crate::formats::hdf5::file::H5jParser>(size)
     }

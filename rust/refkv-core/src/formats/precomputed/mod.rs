@@ -18,7 +18,7 @@ use crate::ir::{Ir, Res};
 use crate::infra::json::{self, Doc, Jv};
 use crate::rules::{self, num, text, Vars};
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{json, Value as J};
+use serde_json::json;
 
 pub const DOCUMENT: &str = "info";
 
@@ -279,7 +279,7 @@ impl StoreParser for Precomputed {
         self.got = Some(data.to_vec());
     }
 
-    fn finish(self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         let Precomputed { mut ir, objects, info, doc, error, .. } = *self;
         if let Some(e) = error {
             return Err(e);
@@ -290,11 +290,30 @@ impl StoreParser for Precomputed {
         let n = ir.len[o as usize];
         json::hold(&mut ir, o, n, &doc.members)?;
         crate::ir::check::finish(&mut ir)?;
-        Ok((ir, json!({"info": doc.value.text(), "documents": [DOCUMENT]})))
+        Ok((ir, Box::new(json!({"info": doc.value.text(), "documents": [DOCUMENT]}))))
     }
 }
 
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
     Ok(Box::new(Precomputed::new(ir, objects, keys)))
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::precomputed::store_project(ir, description, url, copied, chunking)
+    }
 }

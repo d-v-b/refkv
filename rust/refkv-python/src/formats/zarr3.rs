@@ -12,7 +12,7 @@ use std::sync::Arc;
 #[pyclass(name = "Zarr", module = "refkv._core", frozen)]
 pub struct PyZarr {
     pub(crate) ir: Arc<Ir>,
-    pub(crate) description: Arc<serde_json::Value>,
+    pub(crate) description: refkv_core::run::Shared,
     /// 3 for a Zarr v3 store, else 2 (Zarr v2's, and OME-Zarr's, which it reads)
     pub(crate) version: u8,
 }
@@ -26,9 +26,9 @@ impl PyZarr {
     fn hierarchy<'py>(&self, py: Python<'py>) -> PyResult<(String, Bound<'py, PyAny>)> {
         let (nodes, out) = py
             .detach(|| if self.version == 3 {
-                refkv_core::project::zarr3::hierarchy(&self.ir, &self.description)
+                refkv_core::project::zarr3::hierarchy(&self.ir, self.description.get()?)
             } else {
-                refkv_core::project::zarr2::hierarchy(&self.ir, &self.description)
+                refkv_core::project::zarr2::hierarchy(&self.ir, self.description.get()?)
             })
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?))

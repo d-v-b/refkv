@@ -153,12 +153,12 @@ impl StoreParser for Hdf5Store {
         Ok(Some(e))
     }
 
-    fn finish(self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.stage != Stage::Done {
             return Err(Error::internal("the parse is not done"));
         }
         let Hdf5Store { mut ir, keys, elems, named, followers, .. } = *self;
-        let (named_ir, mut facts) = named.finish()?;
+        let crate::parsed::Parsed { ir: named_ir, description: mut facts, .. } = named.finish()?;
         ir.describe_in_place(elems[0])?;
         let map = ir.graft(&named_ir, elems[0])?;
         placed(&mut facts, &map, elems[0]);
@@ -166,23 +166,15 @@ impl StoreParser for Hdf5Store {
         files.insert(keys[0].0.clone(), facts);
         for f in followers {
             let Some(parser) = f.parser.filter(|p| !p.is_ims()) else { continue };
-            let Ok((file_ir, mut file)) = parser.finish() else { continue };
+            let Ok(crate::parsed::Parsed { ir: file_ir, description: mut file, .. }) = parser.finish() else { continue };
             ir.describe_in_place(elems[f.object])?;
             let map = ir.graft(&file_ir, elems[f.object])?;
             placed(&mut file, &map, elems[f.object]);
             files.insert(keys[f.object].0.clone(), file);
         }
         // the projection presents the named file's hierarchy with what its links name
-        // (`crate::project::hdf5::project_store`)
-        // each file's description, without its parse's counts (the named file's rounds reach the
-        // summary through `StoreParser::counts`)
-        for d in files.values_mut() {
-            if let Some(m) = d.as_object_mut() {
-                for count in ["requests", "requested", "rounds"] {
-                    m.remove(count);
-                }
-            }
-        }
+        // (`crate::project::hdf5::project_store`); each file's parse's counts are its own (the
+        // named file's rounds reach the summary through `StoreParser::counts`)
         let mut out = Map::new();
         out.insert("named_key".into(), json!(keys[0].0));
         out.insert("siblings".into(), json!(keys[1..].iter().map(|k| &k.0).collect::<Vec<_>>()));
@@ -190,7 +182,7 @@ impl StoreParser for Hdf5Store {
         let description = J::Object(out);
         ir.sort_values();
         crate::ir::check::finish(&mut ir)?;
-        Ok((ir, description))
+        Ok((ir, Box::new(description)))
     }
 
     /// The named file's read rounds, which the summary holds (spec/zarrify/hdf5.md §8.5

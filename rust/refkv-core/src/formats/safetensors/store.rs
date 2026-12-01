@@ -206,12 +206,12 @@ impl StoreParser for SafetensorsStore {
         self.fed.entry(object).or_insert_with(|| Fed::new(Overlap::MergeKeep)).feed(offset, data.to_vec());
     }
 
-    fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
         let description = self.emit()?;
-        Ok((self.ir.take().ok_or_else(|| Error::internal("no IR"))?, description))
+        Ok((self.ir.take().ok_or_else(|| Error::internal("no IR"))?, Box::new(description)))
     }
 
     fn profile(&self) -> Option<&'static str> {

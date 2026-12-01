@@ -13,6 +13,7 @@
 use crate::error::{Error, Res};
 use crate::ir::Ir;
 use crate::out::{declare, group_doc, root_property, to_text, Out, Part, CONVENTION_KEY, SOURCE_NODE};
+use crate::parsed::Unlisted;
 use crate::project::store::object_key;
 use serde_json::{json, Map, Value as J};
 use std::collections::HashSet;
@@ -27,7 +28,7 @@ const MEMBERS: [&str; 3] = ["empty_dirs", "empty", "ignored"];
 /// read as a store, the keys its listing holds that no reference names, under `profile`'s
 /// convention (the output's, which for a store may be the description's: OME-Zarr for a Zarr v2
 /// store that declares OME-NGFF 0.4).
-pub fn write(out: &mut Out, ir: &Ir, description: &J, profile: &str) -> Res<()> {
+pub fn write(out: &mut Out, ir: &Ir, unlisted: &Unlisted, profile: &str) -> Res<()> {
     let mut empty = Vec::new();
     if ir.store {
         // the objects some entry already references whole: one of its ranges is the whole object
@@ -55,13 +56,10 @@ pub fn write(out: &mut Out, ir: &Ir, description: &J, profile: &str) -> Res<()> 
         sized(out, profile, ir.size)?;
     }
     empty.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
-    let strings = |m: &str| -> Vec<String> {
-        description[m].as_array().into_iter().flatten().filter_map(J::as_str).map(str::to_string).collect()
-    };
-    let mut ignored = strings("ignored");
+    let mut ignored = unlisted.ignored.clone();
     ignored.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
     let mut members = Map::new();
-    for (m, v) in MEMBERS.into_iter().zip([strings("empty_dirs"), empty, ignored]) {
+    for (m, v) in MEMBERS.into_iter().zip([unlisted.empty_dirs.clone(), empty, ignored]) {
         if !v.is_empty() {
             members.insert(m.into(), json!(v));
         }

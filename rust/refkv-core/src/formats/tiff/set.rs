@@ -106,7 +106,8 @@ impl TiffSet {
         files.push(self.named.take().ok_or_else(|| Error::internal("no named file"))?);
         files.append(&mut self.siblings);
         for f in files {
-            self.parsed.push(f.parser.finish()?);
+            let parsed = f.parser.finish()?;
+            self.parsed.push((parsed.ir, parsed.description));
         }
         Ok(())
     }
@@ -126,11 +127,6 @@ impl TiffSet {
             ir.describe_in_place(e)?;
             let at = ir.graft(&file, e)?;
             remap(&mut d, &at);
-            if let Some(m) = d.as_object_mut() {
-                for count in ["requests", "requested", "rounds"] {
-                    m.remove(count);
-                }
-            }
             if k == 0 {
                 facts = d;
             } else {
@@ -139,7 +135,7 @@ impl TiffSet {
         }
         facts["named_key"] = json!(self.named_key);
         facts["files"] = J::Array(files);
-        let (ir, facts) = crate::run::sans::finish(true, ir, facts)?;
+        let crate::parsed::Parsed { ir, description: facts, .. } = crate::run::sans::finish(true, ir, facts, Default::default())?;
         let sources = ir.sources();
         let mut asked = Vec::new();
         let mut ranges = crate::project::tiff::set_reads(&ir, &facts)?;
@@ -251,12 +247,12 @@ impl StoreParser for TiffSet {
         Ok(Some(e))
     }
 
-    fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
         let (ir, description) = self.finished.take().ok_or_else(|| Error::internal("the files were not joined"))?;
-        Ok((ir, description))
+        Ok((ir, Box::new(description)))
     }
 
     /// The bytes the image's windows sample (spec/zarrify/tiff.md §7.4

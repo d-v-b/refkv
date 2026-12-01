@@ -12,6 +12,7 @@
 
 use crate::error::Error;
 
+pub mod description;
 mod stored;
 use crate::expr::V;
 use crate::infra::fed::{Fed, Overlap, Word};
@@ -21,6 +22,8 @@ use crate::out::int_json;
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::sans::{self, Asked};
 use crate::infra::text::text_json;
+use description::{Block as BlockOf, BlockType, Description, Elements, SeekTable};
+use crate::formats::mp3::description::Id3v2;
 use serde_json::{json, Value as J};
 
 /// The first read, and the most a metadata read asks for beyond what it needs.
@@ -219,15 +222,6 @@ impl StreamInfo {
             md5,
         }
     }
-
-    pub fn json(&self) -> J {
-        let md5: String = self.md5.iter().map(|b| format!("{b:02x}")).collect();
-        json!({
-            "min_block_size": self.min_block, "max_block_size": self.max_block, "min_frame_size": self.min_frame,
-            "max_frame_size": self.max_frame, "sample_rate": self.rate, "channels": self.channels,
-            "bits_per_sample": self.bits, "total_samples": self.total, "md5": md5,
-        })
-    }
 }
 
 /// A reader of a metadata block's body: Err when it ends early.
@@ -398,7 +392,7 @@ pub struct Flac {
     a: u64,
     /// where the frames end: the file's end, or the ID3v1 tag's start
     e: u64,
-    id3v2: Vec<J>,
+    id3v2: Vec<Id3v2>,
     /// the ID3v1 tag's offset and bytes
     id3v1: Option<(u64, Vec<u8>)>,
     /// the next metadata block's offset, and the blocks so far
@@ -406,9 +400,11 @@ pub struct Flac {
     blocks: Vec<Block>,
     info: Option<StreamInfo>,
     info_value: u32,
-    meta: J,
+    seek_table: Option<SeekTable>,
+    vorbis_comment: Option<J>,
     cuesheets: Vec<J>,
-    pictures: Vec<J>,
+    /// each picture's fields, and its data's element (None: a picture of no data)
+    pictures: Vec<(J, Option<u32>)>,
     applications: Vec<J>,
     /// where the frames start
     f0: u64,
@@ -419,7 +415,7 @@ pub struct Flac {
     units: Vec<(u32, u64)>,
     /// the bytes of frames a round reads
     window: u64,
-    facts: J,
+    facts: Option<Description>,
 }
 
 impl Flac {
@@ -427,8 +423,8 @@ impl Flac {
         Flac {
             size, phase: Phase::Start, fed: Fed::new(Overlap::MergeNew), asked: Asked::default(), ir: Ir::new(size),
             rules: rules::of("flac"), a: 0, e: size, id3v2: Vec::new(), id3v1: None, m: 0, blocks: Vec::new(), info: None,
-            info_value: 0, meta: json!({}), cuesheets: Vec::new(), pictures: Vec::new(), applications: Vec::new(), f0: 0, scan: None,
-            frames: Vec::new(), units: Vec::new(), window: WINDOW, facts: J::Null,
+            info_value: 0, seek_table: None, vorbis_comment: None, cuesheets: Vec::new(), pictures: Vec::new(), applications: Vec::new(), f0: 0, scan: None,
+            frames: Vec::new(), units: Vec::new(), window: WINDOW, facts: None,
         }
     }
 
@@ -502,7 +498,7 @@ impl Flac {
                 if footer {
                     self.ir.value(tag, "footer", NO_INDEX, "bytes[10]", 0, (p + 10 + size, 10), None)?;
                 }
-                self.id3v2.push(json!({"version": [h[3], h[4]], "flags": h[5], "size": size, "footer": footer}));
+                self.id3v2.push(Id3v2 { version: [h[3], h[4]], flags: h[5], size, footer });
                 self.a += total;
                 return Ok(None);
             }
@@ -604,13 +600,13 @@ impl Flac {
                     self.ir.value(s, "seek_points", NO_INDEX, &format!("{SEEK_POINT_TYPE}[{n}]"), 0, (body, len), Some(&b))?;
                 }
                 let placeholders = (0..n as usize).filter(|&i| u64::be_at(&b, 18 * i) == u64::MAX).count();
-                self.meta["seek_table"] = json!({"points": n as usize - placeholders, "placeholders": placeholders});
+                self.seek_table = Some(SeekTable { points: n as usize - placeholders, placeholders });
             }
             4 => {
                 let v = vorbis_json(&b);
                 self.rules.check("vorbis_comment", rules::env([("at", num(m as f64)), ("valid", flag(v.is_ok()))]))?;
                 self.ir.value(s, "vorbis_comment", NO_INDEX, &bytes(len), 0, (body, len), None)?;
-                self.meta["vorbis_comment"] = v.unwrap_or(J::Null);
+                self.vorbis_comment = v.ok();
             }
             5 => {
                 let v = cuesheet_json(&b);
@@ -621,13 +617,10 @@ impl Flac {
             6 => {
                 let v = picture_fields(&b, len);
                 self.rules.check("picture", rules::env([("at", num(m as f64)), ("valid", flag(v.is_ok()))]))?;
-                let (fields, n, mut j) = v.map_err(|_| Error::internal("a picture's fields"))?;
+                let (fields, n, j) = v.map_err(|_| Error::internal("a picture's fields"))?;
                 self.ir.value(s, "fields", NO_INDEX, &bytes(fields), 0, (body, fields), None)?;
-                if n > 0 {
-                    let d = self.ir.value(s, "data", NO_INDEX, &bytes(n), 0, (body + fields, n), None)?;
-                    j["element"] = json!(d);
-                }
-                self.pictures.push(j);
+                let data = if n > 0 { Some(self.ir.value(s, "data", NO_INDEX, &bytes(n), 0, (body + fields, n), None)?) } else { None };
+                self.pictures.push((j, data));
             }
             2 => {
                 self.ir.value(s, "id", NO_INDEX, "ascii[4]", 0, (body, 4), Some(&b))?;
@@ -796,43 +789,36 @@ impl Flac {
             }
         }
         let id3v1 = match &self.id3v1 {
-            Some((o, b)) => json!(self.ir.value(0, "id3v1", NO_INDEX, ID3V1_TYPE, 0, (*o, 128), Some(b))?),
-            None => J::Null,
+            Some((o, b)) => Some(self.ir.value(0, "id3v1", NO_INDEX, ID3V1_TYPE, 0, (*o, 128), Some(b))?),
+            None => None,
         };
-        let blocks: Vec<J> = self.blocks.iter().map(|b| {
-            json!({"type": BLOCKS.get(b.kind as usize).map_or(json!(b.kind), |n| json!(n)), "size": b.len})
+        let blocks = self.blocks.iter().map(|b| BlockOf {
+            kind: BLOCKS.get(b.kind as usize).map_or(BlockType::Number(b.kind), |n| BlockType::Named(n)),
+            size: b.len,
         }).collect();
         // the description (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#84-the-description>)
-        let pictures: Vec<J> = self.pictures.iter().map(|p| {
-            let mut p = p.clone();
-            if let Some(m) = p.as_object_mut() {
-                m.remove("element");
-            }
-            p
-        }).collect();
-        let mut description = json!({
-            "streaminfo": si.json(), "frames": self.frames.len(), "block_size": self.frames[0].2, "samples": samples,
-            "blocks": blocks, "seek_table": self.meta["seek_table"].clone(), "vorbis_comment": self.meta["vorbis_comment"].clone(),
-            "cuesheets": self.cuesheets, "pictures": pictures, "applications": self.applications, "id3v2": self.id3v2,
-            "id3v1": self.id3v1.as_ref().map_or(J::Null, |(_, b)| crate::formats::mp3::id3v1_json(b)),
-            "elements": {
-                "frames": first, "streaminfo": self.info_value, "id3v1": id3v1,
-                "pictures": self.pictures.iter().map(|p| p["element"].clone()).collect::<Vec<_>>(),
+        self.facts = Some(Description {
+            streaminfo: (&si).into(), frames: self.frames.len(), block_size: self.frames[0].2, samples,
+            blocks, seek_table: self.seek_table.clone(), vorbis_comment: self.vorbis_comment.clone(),
+            cuesheets: self.cuesheets.clone(), pictures: self.pictures.iter().map(|p| p.0.clone()).collect(),
+            applications: self.applications.clone(), id3v2: self.id3v2.clone(),
+            id3v1: self.id3v1.as_ref().map(|(_, b)| crate::formats::mp3::id3v1_json(b)),
+            elements: Elements {
+                frames: first, streaminfo: self.info_value, id3v1, pictures: self.pictures.iter().map(|p| p.1).collect(),
             },
         });
-        self.asked.put(&mut description);
-        self.facts = description;
         Ok(())
     }
 
     /// The finished IR, with its samples described (`stored.rs`), and the description.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
+        let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
         if let Some(si) = self.info {
             let (arrays, chains, map) = stored::described(self.info_value, si.channels, si.bits, &self.units)?;
-            ir.describe(arrays, chains, map)?;
+            parsed.ir.describe(arrays, chains, map)?;
         }
-        Ok((ir, facts))
+        Ok(parsed)
     }
 }
 
@@ -845,12 +831,17 @@ pub fn data_type(bits: u64) -> &'static str {
     }
 }
 
-crate::parser!(Flac);
+crate::parser!(Flac, Description);
 
 /// The FLAC profile's file run (spec/zarrify/flac.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = Description;
+    type Plan = crate::project::flac::Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::flac::plan(description, chunking)
+    }
     /// `fLaC`, after the ID3v2 tags at the start (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -862,7 +853,8 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::flac::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::flac::project(ir, description, &plan, url)
     }
 }

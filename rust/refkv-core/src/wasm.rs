@@ -127,8 +127,9 @@ fn step_out(r: crate::error::Res<Step>) -> i64 {
     }
 }
 
-fn finish_out(r: crate::error::Res<(crate::ir::Ir, serde_json::Value)>) -> i64 {
-    match r {
+fn finish_out(r: crate::error::Res<crate::run::AnyParsed>) -> i64 {
+    // the description as JSON, with the parser's counts among its members, as the harness reads it
+    match r.and_then(crate::parsed::Parsed::into_json) {
         Ok((ir, description)) => {
             let out = serde_json::json!({
                 "elements": ir.len(),

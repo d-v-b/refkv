@@ -498,7 +498,7 @@ impl Safe {
         }
     }
 
-    pub fn finish(mut self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -511,7 +511,7 @@ impl Safe {
         let (arrays, chains, map) = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         let elements: Vec<u32> = reached.iter().map(|r| r.codestream).collect();
-        Ok((ir, self.description(&elements)))
+        Ok(crate::parsed::Parsed { ir, description: self.description(&elements), stats: Default::default() })
     }
 
     // ---- the IR
@@ -670,8 +670,8 @@ impl StoreParser for Safe {
         self.listed_dirs = folders.to_vec();
     }
 
-    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, J)> {
-        Safe::finish(*self)
+    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
+        Safe::finish(*self).map(|p| (p.ir, Box::new(p.description) as Box<dyn crate::parsed::AnyDescription>))
     }
 }
 
@@ -681,6 +681,11 @@ crate::parser!(Safe);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// A zip local file header: any zip file is taken for a SAFE product's zip form, which
     /// then rejects one that is not (spec/zarrify/safe.md §8.1
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#81-choosing-the-profile>).
@@ -716,5 +721,24 @@ mod tests {
         m.sort();
         assert_eq!(m, vec!["AUX_DATA_$folder$", "a_$folder$", "x/_$folder$"]);
         assert_eq!(e, vec!["AUX_DATA", "a/c", "q", "x/"]);
+    }
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::safe::store_project(ir, description, url, copied, chunking)
     }
 }

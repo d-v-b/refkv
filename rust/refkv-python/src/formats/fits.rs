@@ -13,7 +13,7 @@ use std::sync::Arc;
 #[pyclass(name = "Fits", module = "refkv._core", frozen)]
 pub struct PyFits {
     ir: Arc<Ir>,
-    description: Arc<serde_json::Value>,
+    description: refkv_core::run::Shared,
     heaps: std::sync::OnceLock<refkv_core::project::fits::Heaps>,
     chunking: refkv_core::out::Chunking,
 }
@@ -28,7 +28,7 @@ impl PyFits {
     fn arrays<'py>(&self, py: Python<'py>, index: u64) -> PyResult<Vec<(String, String, Vec<(Vec<u64>, Vec<Bound<'py, PyAny>>)>)>> {
         let arrays = py.detach(|| {
             let heaps = self.heaps.get_or_init(|| refkv_core::project::fits::Heaps::of(&self.ir));
-            refkv_core::project::fits::hdu_arrays(&self.ir, &self.description, index, heaps, &self.chunking)
+            refkv_core::project::fits::hdu_arrays(&self.ir, self.description.get()?, index, heaps, &self.chunking)
         }).map_err(|e| PyValueError::new_err(e.to_string()))?;
         arrays.into_iter().map(|a| {
             let chunks = a.chunks.iter().map(|(coords, pieces)| {
@@ -40,7 +40,7 @@ impl PyFits {
     /// The cards of HDU `index` as the FITS convention writes them (`project::fits::hdu_cards`):
     /// JSON, each `[keyword, value, comment]`. ValueError for no HDU `index`.
     fn cards(&self, py: Python<'_>, index: u64) -> PyResult<String> {
-        let cards = py.detach(|| refkv_core::project::fits::hdu_cards(&self.ir, &self.description, index)).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let cards = py.detach(|| self.description.get().and_then(|d| refkv_core::project::fits::hdu_cards(&self.ir, d, index))).map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(refkv_core::out::to_text(&cards))
     }
 }

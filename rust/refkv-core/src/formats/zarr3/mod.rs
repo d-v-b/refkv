@@ -234,7 +234,7 @@ impl StoreParser for Zarr3Store {
         self.got.insert(object, data.to_vec());
     }
 
-    fn finish(self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         let mut docs: HashMap<String, crate::error::Res<Vec<u8>>> = self.unread.iter().map(|(p, w)| (p.clone(), Err(Error::Rejected(w.clone())))).collect();
         for (p, k) in &self.docs {
             let b = self.got.get(k).cloned().ok_or_else(|| Error::internal(format!("{} was not read", self.keys[*k].0)))?;
@@ -261,7 +261,7 @@ impl StoreParser for Zarr3Store {
             Some((p.to_string(), c, Row { ranges: Some(vec![(Some(key.clone()), 0, *n)]), ..Row::default() }))
         }).collect();
         describe(&mut ir, &layouts, &element, &element, units)?;
-        Ok((ir, description))
+        Ok((ir, Box::new(description)))
     }
 }
 
@@ -512,7 +512,7 @@ impl Zarr3Zip {
         }
     }
 
-    pub fn finish(self) -> Res<(Ir, J)> {
+    pub fn finish(self) -> Res<crate::parsed::Parsed<J>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -566,7 +566,7 @@ impl Zarr3Zip {
         let element: HashMap<String, u32> = layouts.keys().filter_map(|p| Some((p.clone(), entries.get(doc_key(p).as_str())?.0))).collect();
         let document: HashMap<String, u32> = layouts.keys().filter_map(|p| Some((p.clone(), entries.get(doc_key(p).as_str())?.1?))).collect();
         describe(&mut ir, &layouts, &element, &document, units)?;
-        Ok((ir, description))
+        Ok(crate::parsed::Parsed { ir, description, stats: Default::default() })
     }
 
     /// The file IR: the zip file's records, and each object that is not empty, its local header
@@ -630,6 +630,11 @@ pub fn is_zipped(head: &[u8]) -> bool {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     fn detect(&self, head: &[u8]) -> bool {
         is_zipped(head)
     }
@@ -642,5 +647,24 @@ impl crate::run::FileProfile for Profile {
     }
     fn project(&self, ir: &Ir, description: &J, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> Res<crate::out::Out> {
         crate::project::zarr3::project(ir, description, url)
+    }
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::zarr3::store_project(ir, description, url, copied, chunking)
     }
 }

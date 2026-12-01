@@ -2446,16 +2446,15 @@ impl Tiff {
     }
 
     /// The finished IR, with the images its IFDs declare described (`stored.rs`), and the facts.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         let described = if self.phase == Phase::Done { Some(self.described()?) } else { None };
         // what the parser returns beside the IR is its description of the file
-        let mut facts = self.finished_description();
-        self.asked.put(&mut facts);
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, facts)?;
+        let facts = self.finished_description();
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
         if let Some((arrays, chains, map)) = described {
-            ir.describe(arrays, chains, map)?;
+            parsed.ir.describe(arrays, chains, map)?;
         }
-        Ok((ir, facts))
+        Ok(parsed)
     }
 }
 
@@ -2826,6 +2825,7 @@ impl Tiff {
 }
 
 impl crate::Parser for Tiff {
+    type Description = J;
     fn new(size: u64) -> Self {
         Tiff::new(size)
     }
@@ -2835,7 +2835,7 @@ impl crate::Parser for Tiff {
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         Tiff::feed(self, offset, data)
     }
-    fn finish(self) -> crate::error::Res<(crate::ir::Ir, serde_json::Value)> {
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         Tiff::finish(self)
     }
     fn found(&self) -> Option<&'static str> {
@@ -2854,6 +2854,11 @@ impl crate::Parser for Tiff {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// A TIFF or BigTIFF header, in either byte order.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 4 && [b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"].iter().any(|m| head[..4] == m[..])
@@ -2909,5 +2914,24 @@ mod tests {
             shard_strips(&mut levels, bits, spp, planar, compression);
             assert_eq!(levels[0].shard, want, "{w} x {h}, {th} rows, compression {compression}");
         }
+    }
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::tiff::store_project(ir, description, url, copied, chunking)
     }
 }

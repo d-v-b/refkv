@@ -737,7 +737,7 @@ impl Ims {
 
     // ---- the IR
 
-    pub fn finish(mut self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -823,10 +823,8 @@ impl Ims {
         let mut facts = self.facts.take().unwrap_or(J::Null);
         facts["data"] = J::Array(data);
         facts["objects"] = json!(order.len());
-        facts["requests"] = json!(self.requests);
-        facts["requested"] = json!(self.requested);
-        facts["rounds"] = json!(self.rounds);
-        Ok((ir, facts))
+        let stats = crate::parsed::ParseStats::all(self.requests, self.requested, self.rounds);
+        Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
 }
 
@@ -838,6 +836,11 @@ crate::parser!(Ims);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// The HDF5 signature.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 8 && &head[..8] == crate::formats::hdf5::SIGNATURE
