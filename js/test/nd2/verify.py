@@ -23,14 +23,16 @@ import numpy as np
 import zarr
 from nd2._readers import ModernReader
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+FIXTURES = paths.of("nd2").fixtures
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, ndarray, sequence, string  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_problems  # noqa: E402
 
 
@@ -145,8 +147,8 @@ def check(nd2: Path, out: Path, _) -> tuple[list, str]:
 
 
 def main() -> int:
-    paths = sorted((ROOT / "fixtures" / "nd2").glob("nd2_*.nd2"))
-    return run(paths, check, url=serve(paths), width=34, failure_tail=1500)
+    files = sorted(FIXTURES.glob("nd2_*.nd2"))
+    return run(files, check, url=serve(files), width=34, failure_tail=1500)
 
 
 if __name__ == "__main__":

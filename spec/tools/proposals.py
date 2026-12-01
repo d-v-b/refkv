@@ -21,8 +21,11 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-PROPOSALS = ROOT / "design" / "proposals"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+PROPOSALS = paths.PROPOSALS
 
 FORM = "Status (YYYY-MM-DD): "
 STATUS = re.compile(r"Status \((\d{4}-\d{2}-\d{2})\): \S")
@@ -51,10 +54,10 @@ def problem_of(name: str, text: str) -> str | None:
 
 
 def check() -> list[str]:
-    paths = sorted(PROPOSALS.glob("*.md"))
-    if not paths:
+    files = sorted(PROPOSALS.glob("*.md"))
+    if not files:
         return [f"{PROPOSALS.relative_to(ROOT).as_posix()}/: no proposals"]
-    found = (problem_of(p.stem, p.read_text(encoding="utf-8")) for p in paths)
+    found = (problem_of(p.stem, p.read_text(encoding="utf-8")) for p in files)
     return [f for f in found if f is not None]
 
 

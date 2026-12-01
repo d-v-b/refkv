@@ -7,8 +7,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar, override
 
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT, as_the_reference, assert_covers, assert_references_the_file
+from ir_helpers import as_the_reference, assert_covers, assert_references_the_file
 
 from refkv._narrow import integer
 from refkv.errors import ResolutionError
@@ -18,7 +19,7 @@ from refkv.ir.planner import FileTransport, HttpTransport
 from refkv.policy import Policy
 
 LOOPBACK = Policy(allow_private_hosts=True)  # the test servers are on 127.0.0.1
-ND2S = sorted((FIXTURES / "nd2").glob("*.nd2"))
+ND2S = sorted(paths.of("nd2").fixtures.glob("*.nd2"))
 
 
 @pytest.mark.parametrize("path", ND2S, ids=lambda p: p.name)
@@ -29,7 +30,7 @@ def test_projects_as_today_and_rebuilds(path, tmp_path):
 def test_a_file_of_many_records_is_zarrified(tmp_path):
     """More than a million LV records, in 40 compressed chunks: the IR is valid and covers the
     file, and the output references it whole."""
-    writer = ROOT / "fixtures" / "generators" / "nd2" / "write_fixtures.py"
+    writer = paths.of("nd2").generators / "write_fixtures.py"
     spec = importlib.util.spec_from_file_location("nd2_fixtures", writer)
     assert spec is not None
     assert spec.loader is not None
@@ -52,7 +53,7 @@ def test_a_file_of_many_records_is_zarrified(tmp_path):
 
 
 def test_frames_fold_into_one_run():
-    _, _, ir = via_ir(str(FIXTURES / "nd2" / "nd2_tz_uint16.nd2"), "u")
+    _, _, ir = via_ir(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2"), "u")
     frames = ir.children(integer(ir.child(0, "frames")))
     assert len(frames) == 1
     run = ir.run(frames[0])
@@ -168,12 +169,12 @@ def test_transport_refuses_a_private_host_by_default(server):
 
 def test_drive_reads_through_the_planner(server):
     """A run over the server: each batch's bytes as asked, the planner's counts."""
-    nd2 = (FIXTURES / "nd2" / "nd2_tz_uint16.nd2").read_bytes()
+    nd2 = (paths.of("nd2").fixtures / "nd2_tz_uint16.nd2").read_bytes()
     _Ranges.data = nd2
     try:
         t = HttpTransport(server, LOOPBACK)
         ir, facts, stats = parse("nd2", t, 4)
-        local = parse("nd2", FileTransport(str(FIXTURES / "nd2" / "nd2_tz_uint16.nd2")), 4)
+        local = parse("nd2", FileTransport(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2")), 4)
         assert ir.digest() == local[0].digest()
         assert facts == local[1]
         # the file is smaller than the request that opened it: every range is served from it

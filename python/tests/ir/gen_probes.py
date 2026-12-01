@@ -11,7 +11,10 @@ import struct
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "fixtures/generators/czi")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))  # run as a script, outside pytest
+import paths
+
+sys.path.insert(0, str(paths.of("czi").generators))
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
 from write_fixtures import Att, Czi, Sb, plane, segment, time_stamps
 

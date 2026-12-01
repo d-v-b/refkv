@@ -7,6 +7,11 @@ mod python
 mod js
 mod impls "conformance/impls"
 
+# Where the repository keeps each kind of file (tools/paths.py): `<kind> <format>` prints a format's
+# path, relative to the root, `<kind> '*'` the glob of every format's, and `<name>` a shared
+# location. It needs only the standard library, so it syncs no environment
+paths := "uv run --no-project python tools/paths.py"
+
 idr_tiff := "https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant/20210609-ftp-ome-tiffs/4000_d11_m5_LT_2%20(20x_01).ome.tiff"
 
 [private]
@@ -31,8 +36,8 @@ ir-build:
 ir-wasm:
     rust/refkv-core/wasm/build.sh
     node rust/refkv-core/wasm/run.mjs $(uv run python spec/tools/profiles.py sample)
-    node rust/refkv-core/wasm/store.mjs fixtures/zarr2/zarr2_hierarchy > /dev/null
-    node rust/refkv-core/wasm/store.mjs --format n5 fixtures/n5/n5_cosem > /dev/null
+    node rust/refkv-core/wasm/store.mjs "$({{paths}} fixtures zarr2)/zarr2_hierarchy" > /dev/null
+    node rust/refkv-core/wasm/store.mjs --format n5 "$({{paths}} fixtures n5)/n5_cosem" > /dev/null
 
 # Test the IR core (Rust) and its Python host (after ir-build)
 ir-test *args: ir-rust-test ir-build
@@ -107,9 +112,10 @@ outputs-update: ir-build
 # that what derives from the profile registry (formats/*/profile.json) is current; and that each
 # format document's changelog is in spec/zarrify.md's form, and, with a base (`just sections
 # origin/main`), records every change to the document since it (spec/tools/changelog.py); and that
-# every proposal in design/proposals/ has a dated status line (spec/tools/proposals.py)
+# every proposal in design/proposals/ has a dated status line (spec/tools/proposals.py); and test
+# the repository's paths (tools/paths.py)
 sections base="":
-    uv run pytest -q spec/tools
+    uv run pytest -q spec/tools tools
     uv run python spec/tools/sections.py check
     uv run python spec/tools/profiles.py check
     uv run python spec/tools/blocks.py check
@@ -197,20 +203,22 @@ conformance-phkv out="conformance/results/phkv":
 fixtures:
     #!/usr/bin/env bash
     set -euo pipefail
-    for g in fixtures/generators/*/write_*.py; do
+    for g in $({{paths}} generators '*')/write_*.py; do
         if grep -q '^# fixtures: on demand' "$g"; then continue; fi
         uv run python "$g"
     done
 
 # Regenerate one format's fixtures: fixtures/generators/<format>/write_*.py
 fixtures-of format:
-    for g in fixtures/generators/{{format}}/write_*.py; do uv run python "$g"; done
+    for g in "$({{paths}} generators {{format}})"/write_*.py; do uv run python "$g"; done
 
 # Regenerate the fixtures twice and check that both runs give the same bytes, and the committed ones
 fixtures-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    sums() { (cd fixtures && find . -path ./generators -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256); }
+    fixtures="$({{paths}} fixtures '*')"  # every fixture directory, and the generators'
+    generators="$({{paths}} generators '*')"
+    sums() { find $fixtures -path "$generators" -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; }
     just fixtures > /dev/null
     first="$(sums)"
     sleep 2  # past a one-second timestamp
@@ -220,9 +228,9 @@ fixtures-check:
         echo "fixtures-check: two runs of the generators differ" >&2
         exit 1
     fi
-    git diff --exit-code --stat -- fixtures
-    if [ -n "$(git status --porcelain -- fixtures)" ]; then
-        git status --short -- fixtures >&2
+    git diff --exit-code --stat -- "$fixtures"
+    if [ -n "$(git status --porcelain -- "$fixtures")" ]; then
+        git status --short -- "$fixtures" >&2
         echo "fixtures-check: the generators' output differs from the committed fixtures" >&2
         exit 1
     fi
@@ -232,9 +240,10 @@ fixtures-check:
 schemas-check:
     #!/usr/bin/env bash
     set -euo pipefail
+    schemas="$({{paths}} schema '*')"
     uv run python spec/generate_schemas.py > /dev/null
-    if [ -n "$(git status --porcelain -- spec/zarrify)" ]; then
-        git status --short -- spec/zarrify >&2
+    if [ -n "$(git status --porcelain -- "$schemas")" ]; then
+        git status --short -- "$schemas" >&2
         echo "schemas-check: spec/generate_schemas.py's output differs from the committed schemas" >&2
         exit 1
     fi
@@ -246,9 +255,10 @@ examples dir="examples-out": ir-build
     #!/usr/bin/env bash
     set -euo pipefail
     root="$PWD"
+    docs="$({{paths}} docs '*')"
     mkdir -p "{{dir}}" && cd "{{dir}}"
     failed=()  # every example runs; the recipe fails after, naming the ones that failed
-    for f in "$root"/docs/zarrify/*/example.py; do
+    for f in "$root"/$docs/example.py; do
         echo "== $f"
         MPLBACKEND=Agg uv run --project "$root" --with matplotlib python "$f" || failed+=("$f")
     done
@@ -261,9 +271,10 @@ examples-standalone dir="examples-out":
     #!/usr/bin/env bash
     set -euo pipefail
     root="$PWD"
+    docs="$({{paths}} docs '*')"
     mkdir -p "{{dir}}" && cd "{{dir}}"
     failed=()  # every example runs; the recipe fails after, naming the ones that failed
-    for f in "$root"/docs/zarrify/*/example.py; do
+    for f in "$root"/$docs/example.py; do
         echo "== $f"
         MPLBACKEND=Agg uv run --script "$f" || failed+=("$f")
     done
@@ -274,11 +285,11 @@ examples-standalone dir="examples-out":
 verify:
     #!/usr/bin/env bash
     set -euo pipefail
-    for v in js/test/*/verify.py; do uv run python "$v"; done
+    for v in $({{paths}} js_tests '*')/verify.py; do uv run python "$v"; done
 
 # Check one format's pixels: js/test/<format>/verify.py
 verify-of format:
-    uv run python js/test/{{format}}/verify.py
+    uv run python "$({{paths}} js_tests {{format}})/verify.py"
 
 # Store one virtual dataset as kerchunk JSON, kerchunk Parquet, Icechunk and vzip, and read each over HTTP (see design/comparison/README.md)
 compare-formats *args:
@@ -319,7 +330,7 @@ archives: archives-nd2 archives-idr
 
 # Zarrify the public ND2 files of the corpus into design/experiments/out/nd2
 archives-nd2:
-    grep -v '^#' conformance/zarrify/corpus_nd2.txt | grep . | while IFS='|' read -r url name _; do \
+    grep -v '^#' "$({{paths}} corpus nd2)" | grep . | while IFS='|' read -r url name _; do \
         uv run python -m refkv.zarrify "$url" "design/experiments/out/nd2/$name.vzip"; \
     done
 

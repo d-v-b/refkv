@@ -54,12 +54,13 @@ import zarr
 from pyproj import CRS
 from zarr.core.buffer import default_buffer_prototype
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 # the frozen SAFE twin's zip reader and http reader, for reading remote zip files' entries
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify" / "reference"))
+sys.path.insert(0, str(paths.REFERENCE))
 from proxy import Proxy  # noqa: E402
 from refkv_reference._legacy_common import http_reader  # noqa: E402
 from refkv_reference.safe import zipdir  # noqa: E402
@@ -69,13 +70,13 @@ from refkv._narrow import ndarray  # noqa: E402
 from refkv.host import object_url, open_store  # noqa: E402
 from refkv.pb import decode_source_table  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, source_problems, store_source_problems  # noqa: E402
 
 
 def run(impl: str, url: str, out: Path) -> subprocess.CompletedProcess:
     cmd = (["uv", "run", "python", "-m", "refkv.zarrify", "--allow-private-hosts"] if impl == "py"
-           else ["node", str(ROOT / "js" / "conformance" / "zarrify.ts"), "--allow-private-hosts"])
+           else ["node", str(paths.JS_CONFORMANCE / "zarrify.ts"), "--allow-private-hosts"])
     return subprocess.run([*cmd, url, str(out)], capture_output=True, text=True, cwd=ROOT, check=False)
 
 
@@ -230,12 +231,12 @@ def check_rebuild(item: Path, product: dict[str, bytes], out: Path, docs: dict, 
 
 
 def fixtures(argv: list[str], impls: list[str]) -> int:
-    items = [Path(a) for a in argv] or sorted(p for p in (FIXTURES / "safe").iterdir())
-    proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
+    items = [Path(a) for a in argv] or sorted(p for p in paths.of("safe").fixtures.iterdir())
+    proxy = Proxy(paths.fixture_tree(), Path(tempfile.mkdtemp()))
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         for item in items:
-            rel = item.resolve().relative_to(FIXTURES.resolve()).as_posix()
+            rel = paths.fixture_key(item.resolve())
             url = proxy.local_store(rel) if item.is_dir() else proxy.local(rel)
             for impl in impls:
                 out = Path(tmp) / f"{item.name}.{impl}.vzip"
@@ -305,7 +306,7 @@ def remote(url: str, only: list[str], impls: list[str]) -> int:
     if not url.endswith("/"):
         # A zip file is read through the harness proxy, which retries and caches its blocks: the
         # many range requests of the reads below otherwise meet dropped connections at some hosts.
-        url = Proxy(FIXTURES, Path("/tmp/vzip-proxy-cache")).remote(url)  # noqa: S108 (the proxy cache, kept between runs)
+        url = Proxy(paths.fixture_tree(), Path("/tmp/vzip-proxy-cache")).remote(url)  # noqa: S108 (the proxy cache, kept between runs)
     with tempfile.TemporaryDirectory() as tmp:
         for impl in impls:
             out = Path(tmp) / f"remote.{impl}.vzip"

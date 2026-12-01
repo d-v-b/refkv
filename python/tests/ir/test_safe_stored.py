@@ -43,8 +43,8 @@ from pathlib import Path
 import imagecodecs
 import jsonschema
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.ir import Ir, Kind
 from refkv.ir.store import StoreIrOutput
@@ -59,8 +59,8 @@ pa = pytest.importorskip("pyarrow")
 if importlib.util.find_spec("rasterio") is None:
     pytest.skip("rasterio is not installed", allow_module_level=True)
 
-INPUTS = sorted(p for p in (FIXTURES / "safe").iterdir() if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "stored-array.json").read_text())
+INPUTS = sorted(p for p in paths.of("safe").fixtures.iterdir() if "reject" not in p.name)
+SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
 URL = "https://data.test/safe/{}"
 METADATA = ("MTD_MSIL1C.xml", "MTD_MSIL2A.xml")
 RASTERIO = Path(__file__).with_name("rasterio_process.py")
@@ -515,7 +515,7 @@ def with_long_boxes(jp2: bytes) -> bytes:
 def write_product(to: Path, sizes: dict[int, tuple[int, int]], bands: dict[str, bytes]) -> Path:
     """A product at `to`, a directory: a fixture's, with the rows and columns of its tile
     geocoding's resolutions set to `sizes` and its four band files, by band name, to `bands`."""
-    shutil.copytree(FIXTURES / "safe" / "safe_metadata_gaps", to)
+    shutil.copytree(paths.of("safe").fixtures / "safe_metadata_gaps", to)
     (tile_metadata,) = to.glob("GRANULE/*/MTD_TL.xml")
     text = tile_metadata.read_text()
     for resolution, (rows, columns) in sizes.items():
@@ -594,11 +594,11 @@ def test_a_band_file_with_a_tlm_marker_is_refused_and_not_described_whole():
     does not walk: the product is refused, as before, and its image is not described as one unit
     in a `jpeg2k` chain."""
     with pytest.raises(Rejected, match="a band file's main header has a TLM marker"):
-        read_product(FIXTURES / "safe" / "safe_reject_tlm")
+        read_product(paths.of("safe").fixtures / "safe_reject_tlm")
 
 
 def test_a_band_file_of_two_tile_parts_a_tile_is_refused_and_not_described_whole():
     """A codestream with a tile in two tile-parts is one the parser does not walk: the product is
     refused, as before, and no unit is described that the parser did not locate."""
     with pytest.raises(Rejected, match="a band file's tile 0 has more than one tile-part"):
-        read_product(FIXTURES / "safe" / "safe_reject_two_tile_parts")
+        read_product(paths.of("safe").fixtures / "safe_reject_two_tile_parts")

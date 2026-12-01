@@ -17,12 +17,16 @@ from __future__ import annotations
 import gzip
 import math
 import struct
+import sys
 from pathlib import Path
 
 import mrcfile
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "mrc"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("mrc").fixtures
 
 # Offset and struct format of the header fields (spec/zarrify/mrc.md §2
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#2-the-header>).

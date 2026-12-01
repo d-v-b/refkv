@@ -14,8 +14,8 @@ from pathlib import Path
 
 import jsonschema
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 
 from refkv._narrow import mapping, sequence
 from refkv.ir import Ir, parse
@@ -37,8 +37,8 @@ from refkv.ir.stored import (
     read,
 )
 
-SCHEMA = json.loads((ROOT / "spec" / "stored-array.json").read_text())
-NPY = sorted(p for p in (FIXTURES / "npy").iterdir() if "reject" not in p.name)
+SCHEMA = json.loads((paths.SPEC / "stored-array.json").read_text())
+NPY = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
 # NumPy warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 PYTHON2 = "ignore:Reading `.npy` or `.npz` file required additional header parsing"
 

@@ -32,6 +32,7 @@ Usage: uv run python fixtures/generators/ndpi/write_jpegxr_fixtures.py
 from __future__ import annotations
 
 import struct
+import sys
 from pathlib import Path
 from typing import cast
 
@@ -42,7 +43,10 @@ import numpy as np
 # generator directory has a write_fixtures module
 from write_fixtures import Ndpi  # pyrefly: ignore[missing-import]
 
-OUT = Path(__file__).parents[2] / "ndpi"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("ndpi").fixtures
 JPEGXR = 22610  # Hamamatsu's Compression for JPEG XR (tifffile's JPEGXR_NDPI)
 ASCII, SHORT, LONG, RATIONAL, SLONG, FLOAT = 2, 3, 4, 5, 9, 11
 rng = np.random.default_rng(123)

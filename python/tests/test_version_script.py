@@ -1,12 +1,12 @@
 """python/tools/version.py: the version from git tags, and its PEP 440 spelling."""
 
 import importlib.util
-from pathlib import Path
 
+import paths
 import pytest
 
 _spec = importlib.util.spec_from_file_location(
-    "refkv_version_script", Path(__file__).resolve().parents[1] / "tools" / "version.py")
+    "refkv_version_script", paths.PYTHON / "tools" / "version.py")
 assert _spec is not None
 assert _spec.loader is not None
 version = importlib.util.module_from_spec(_spec)

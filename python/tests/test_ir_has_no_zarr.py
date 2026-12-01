@@ -43,8 +43,9 @@ from functools import cache
 from typing import Any
 
 import numcodecs.registry
+import paths
 import pytest
-from helpers import FIXTURES, accepted_fixtures
+from helpers import accepted_fixtures
 from zarr.core.dtype import data_type_registry, get_data_type_from_json
 from zarr.registry import get_codec_class
 
@@ -170,7 +171,7 @@ def offending() -> dict[str, dict[str, list[str]]]:
     empty list for none)."""
     out: dict[str, dict[str, list[str]]] = defaultdict(dict)
     for path, p in accepted_fixtures():
-        out[p.profile][str(path.relative_to(FIXTURES))] = problems(p)
+        out[p.profile][paths.fixture_key(path)] = problems(p)
     return out
 
 

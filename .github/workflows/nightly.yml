@@ -79,9 +79,10 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Run the examples
         run: |
+          docs="$(uv run --no-project python tools/paths.py docs '*')"  # every format's (tools/paths.py)
           mkdir -p examples-out && cd examples-out
           failed=()
-          for f in ../docs/zarrify/*/example.py; do
+          for f in ../$docs/example.py; do
             echo "== $f"
             MPLBACKEND=Agg uv run --script "$f" || failed+=("$f")
           done

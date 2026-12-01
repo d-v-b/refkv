@@ -4,10 +4,13 @@ named, and refkv's `zarr.codecs` entry points are their codecs of the package re
 document's table names every codec the document names, so that it reads alone."""
 
 import re
+import sys
 import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
 HEADER = "| codec | whose name | its Python package |"  # and, in most documents, `specified in |`
 # the core's strings of a codec name's form that name no codec: the chunk map's schema metadata key
 # (spec/stored-array.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#41-the-arrow-schema>)
@@ -15,7 +18,7 @@ NOT_CODECS = {"refkv.chunk_map"}
 
 
 def documents() -> dict[str, str]:
-    return {p.stem: p.read_text(encoding="utf-8") for p in sorted((ROOT / "spec" / "zarrify").glob("*.md"))}
+    return {name: p.read_text(encoding="utf-8") for name, p in paths.each("spec").items()}
 
 
 def tables() -> dict[str, dict[str, str]]:
@@ -38,11 +41,11 @@ def test_the_tables_name_every_codec_refkv_writes_and_provides():
             known = names.setdefault(codec, package)
             assert known == package, f"{doc}: {codec} is of {package}, elsewhere {known}"
     core = set()
-    for path in (ROOT / "rust" / "refkv-core" / "src").rglob("*.rs"):
+    for path in (paths.CORE / "src").rglob("*.rs"):
         core |= set(re.findall(r'"(imagecodecs_\w+|numcodecs\.\w+|refkv\.\w+)"', path.read_text(encoding="utf-8")))
     core -= NOT_CODECS
     assert core <= set(names), core - set(names)
-    pyproject = tomllib.loads((ROOT / "python" / "pyproject.toml").read_text(encoding="utf-8"))
+    pyproject = tomllib.loads(paths.PYPROJECT.read_text(encoding="utf-8"))
     assert set(pyproject["project"]["entry-points"]["zarr.codecs"]) == {n for n, p in names.items() if p == "refkv"}
 
 

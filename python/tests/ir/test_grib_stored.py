@@ -52,9 +52,9 @@ from pathlib import Path
 
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Codec, Each, ElementPlace, Given, Listed, Source, StoredArray, Value
 
@@ -63,7 +63,7 @@ try:
 except (ImportError, RuntimeError):  # no ecCodes library for this platform
     pytest.skip("no ecCodes library", allow_module_level=True)
 
-GRIB = FIXTURES / "grib"
+GRIB = paths.of("grib").fixtures
 FILES = sorted(p for p in GRIB.glob("*.grib2") if "reject" not in p.name)
 MISSING = 1e300  # ecCodes' missing value while reading: no field holds it
 # the grid templates whose rows the parser reads

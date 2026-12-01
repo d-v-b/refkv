@@ -25,17 +25,16 @@ import numpy as np
 import zarr
 from astropy.io import fits
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store, with the refkv.fits_tiles codec)
-from refkv._narrow import at, mapping, ndarray, sequence  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-sys.path.insert(0, str(HERE.parent))
+import refkv.zarr  # a vzip archive as a zarr store, with the refkv.fits_tiles codec
+from refkv._narrow import at, mapping, ndarray, sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 # a nameless column is valid FITS, which astropy cannot open (python/tests/ir/test_fits.py reads it)
 NOT_READ_BY_ASTROPY = {"fits_bintable_unnamed.fits"}
@@ -128,7 +127,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
                 if hdu.header.get("ZIMAGE"):
                     if same is not None:
                         ref, absent = same
-                        with fits.open(ROOT / "fixtures" / "fits" / f"{ref}.fits",
+                        with fits.open(paths.of("fits").fixtures / f"{ref}.fits",
                                        do_not_scale_image_data=True) as other:
                             want = one_hdu(other, 1).data.copy()
                         if absent is not None:
@@ -169,4 +168,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "fits"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("fits").fixtures))

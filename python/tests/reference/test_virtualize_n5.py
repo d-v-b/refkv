@@ -9,6 +9,8 @@ js/test/n5/verify.py.
 import sys
 from pathlib import Path
 
+import paths
+
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
 sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify" / "reference"))
 
@@ -27,7 +29,7 @@ from refkv.zarrify import Rejected
 
 # the frozen profile's root records revision 25
 declare = partial(declare_now, revision=STORES_REVISION)
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "n5"
+FIXTURES = paths.of("n5").fixtures
 URL = "https://data.test/n5/{}/"
 
 T = lambda n: {"name": "transpose", "configuration": {"order": list(range(n - 1, -1, -1))}}  # noqa: E731

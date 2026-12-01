@@ -11,10 +11,10 @@ import hashlib
 import json
 
 import numpy as np
+import paths
 import pytest
 import soundfile
 import zarr
-from ir_helpers import FIXTURES
 from ir_helpers import zarrified as shared_zarrified
 
 import refkv
@@ -27,7 +27,7 @@ from refkv.vzip.archive import parse_central_directory, parse_tail
 from refkv.zarr.codecs.stream import STREAM_FORMATS, StreamCodec, stream_units
 from refkv.zarrify import _zarrify
 
-FLACS = sorted((FIXTURES / "flac").glob("*.flac"))
+FLACS = sorted(paths.of("flac").fixtures.glob("*.flac"))
 ACCEPTED = [p for p in FLACS if "reject" not in p.name]
 SOUNDFILE_BITS = (8, 16, 24)
 
@@ -106,7 +106,7 @@ def test_zarrifies_the_synthetic_files(tmp_path, shard_frames):
     STREAMINFO's and which libsndfile's decoding gives; each shard's reference, a stream header
     and a frame's range per frame, then its index; the pictures' arrays, their bytes."""
     for name, (summary, members) in CASES.items():
-        path = FIXTURES / "flac" / f"{name}.flac"
+        path = paths.of("flac").fixtures / f"{name}.flac"
         out, root, _ = zarrified(path, tmp_path, shard_frames)
         assert {**out.summary, **summary} == out.summary, name
         meta = mapping(at(root.attrs, "refkv_zarrified", "flac"))
@@ -178,7 +178,7 @@ def test_a_read_of_a_few_samples_reads_their_frames(tmp_path):
     """Reading 7 samples of frame 500 of flac_many_frames.flac (frames of 16 samples) reads the
     archive's reference and that frame's bytes, one request; 20 frames, one request of their
     bytes: the shard index tells zarr's sharding codec where they are."""
-    path = (FIXTURES / "flac" / "flac_many_frames.flac").resolve()
+    path = (paths.of("flac").fixtures / "flac_many_frames.flac").resolve()
     out, _, ir = zarrified(path, tmp_path)
     out.write(str(tmp_path / "a.vzip"))
     # frames' (offset, length), from the IR's data elements
@@ -217,7 +217,7 @@ def test_checksums_keep_each_frame_its_own_range(tmp_path):
     never joined to the next frame's: a stream header lies between them, spec/zarrify.md §2.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>), and each range
     of source 0 carries the CRC-32C of its bytes."""
-    path = FIXTURES / "flac" / "flac_blocks.flac"
+    path = paths.of("flac").fixtures / "flac_blocks.flac"
     _, plain = _zarrify(str(path), "https://data.test/a.flac")
     _, checked = _zarrify(str(path), "https://data.test/a.flac", checksums=True)
     assert plain.refs == checked.refs
@@ -244,5 +244,5 @@ def test_the_flac_decoder_rejects_a_setup_without_its_marker():
 
 
 def test_the_root_names_the_profile(tmp_path):
-    _, root, _ = zarrified(FIXTURES / "flac" / "flac_mono_16.flac", tmp_path)
+    _, root, _ = zarrified(paths.of("flac").fixtures / "flac_mono_16.flac", tmp_path)
     assert string(at(root.attrs, "refkv_zarrified", "profile")) == "flac"

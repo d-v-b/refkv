@@ -9,19 +9,19 @@ import sys
 import zipfile
 from pathlib import Path
 
+import paths
 import pytest
 
-ROOT = Path(__file__).parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
-import compare  # noqa: E402
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
+import compare
 
-from refkv._narrow import string  # noqa: E402
-from refkv.pb import Range, Source  # noqa: E402
+from refkv._narrow import string
+from refkv.pb import Range, Source
 
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
-from python_writer import VZipWriter  # noqa: E402 (the reference writer, whose test hooks build broken archives)
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+from python_writer import VZipWriter  # the reference writer, whose test hooks build broken archives
 
-from refkv.zarrify.common import convention  # noqa: E402
+from refkv.zarrify.common import convention
 
 URL = "https://data.test/image.tif"
 

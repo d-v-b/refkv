@@ -15,13 +15,17 @@ from __future__ import annotations
 import math
 import shutil
 import struct
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "netcdf3"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("netcdf3").fixtures
 
 # nc_type codes and their big-endian NumPy types
 BYTE, CHAR, SHORT, INT, FLOAT, DOUBLE, UBYTE, USHORT, UINT, INT64, UINT64 = range(1, 12)

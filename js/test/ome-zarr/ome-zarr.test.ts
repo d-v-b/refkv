@@ -6,8 +6,9 @@ import { directoryStore } from "../../conformance/directory_store.ts";
 import { zarrifyStore } from "../../src/zarrify/index.ts";
 import { StoreError } from "../../src/zarrify/store.ts";
 import { unreferenced } from "../ir/compare.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/ome-zarr/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("ome-zarr"));
 
 async function zarrify(name: string) {
   return zarrifyStore(directoryStore(FIXTURES + name, `https://data.test/ome-zarr/${name}/`));

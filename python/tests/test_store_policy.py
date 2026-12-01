@@ -12,10 +12,10 @@ import sys
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
+import paths
 import pytest
 
 import refkv.reader
@@ -23,8 +23,8 @@ from refkv.errors import ResolutionError
 from refkv.policy import Policy
 from refkv.zarrify import _zarrify_store as zarrify_store  # the profile output, not the store
 
-ROOT = Path(__file__).parents[2]
-STORE = ROOT / "fixtures" / "zarr2" / "zarr2_hierarchy"
+ROOT = paths.ROOT
+STORE = paths.of("zarr2").fixtures / "zarr2_hierarchy"
 OBJECTS = {p.relative_to(STORE).as_posix(): p.read_bytes() for p in STORE.rglob("*") if p.is_file()}
 
 

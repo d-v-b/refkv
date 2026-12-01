@@ -19,6 +19,7 @@ Usage: uv run python fixtures/generators/tiff/write_jpeg_fixtures.py
 from __future__ import annotations
 
 import struct
+import sys
 from pathlib import Path
 from typing import cast
 
@@ -30,7 +31,10 @@ import tifffile
 # generator directory has a write_fixtures module
 from write_edge_fixtures import LONG, SHORT, UNDEFINED, Tiff  # pyrefly: ignore[missing-import]
 
-OUT = Path(__file__).parents[2] / "tiff"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("tiff").fixtures
 rng = np.random.default_rng(7)
 
 

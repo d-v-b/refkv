@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import struct
+import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -34,7 +35,10 @@ from pynwb.file import Subject
 from pynwb.image import ImageSeries
 from pynwb.ophys import Fluorescence, ImageSegmentation, OpticalChannel, RoiResponseSeries
 
-OUT = Path(__file__).parents[2] / "hdf5"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("hdf5").fixtures
 
 # Reproducible files: HDF5 stamps an object's header with its creation time unless its creation
 # property list says not to; every group and dataset creation list made through h5py.h5p.create

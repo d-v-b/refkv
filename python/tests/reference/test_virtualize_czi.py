@@ -10,6 +10,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import paths
+
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
 sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify" / "reference"))
 
@@ -30,8 +32,7 @@ from refkv_reference.legacy import Output
 
 from refkv.zarrify import Rejected
 
-ROOT = Path(__file__).parents[3]
-FIXTURES = ROOT / "fixtures" / "czi"
+FIXTURES = paths.of("czi").fixtures
 WIC = bytes.fromhex("24C3DD6F034EFE4BB1853D77768DC9")
 
 
@@ -307,7 +308,7 @@ def test_every_reject_fixture_has_a_test():
 @pytest.fixture(scope="module")
 def big(tmp_path_factory):
     d = tmp_path_factory.mktemp("czi_big")
-    subprocess.run([sys.executable, str(ROOT / "fixtures" / "generators" / "czi" / "write_fixtures.py"), "--big",
+    subprocess.run([sys.executable, str(paths.of("czi").generators / "write_fixtures.py"), "--big",
                     str(d)], check=True)
     return d
 

@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import { virtualizeImage as referenceImage } from "../../../conformance/zarrify/reference/ts/index.ts";
 import { RefkvError } from "../../src/archive.ts";
 import { HttpResolutionError } from "../../src/http.ts";
+import * as paths from "../../src/paths_node.ts";
 import { blockReader, ImageError } from "../../src/zarrify/common.ts";
 import { irFormat, zarrifyImage, zarrifySource } from "../../src/zarrify/index.ts";
 import { REGISTRY } from "../../src/zarrify/profiles.ts";
@@ -20,8 +21,7 @@ import { IMS_REVISION, REVISION as FROZEN_REVISION } from "../../../conformance/
 import { exactIntegers, hierarchy } from "./compare.ts";
 import { REVISED } from "../revised.ts";
 
-const FIXTURES = new URL("../../../fixtures/", import.meta.url);
-const fixture = (path: string) => new Uint8Array(fs.readFileSync(new URL(path, FIXTURES)));
+const fixture = (path: string) => new Uint8Array(fs.readFileSync(paths.fixture(path)));
 const ETAG = '"fixture-1"';
 
 // ---- a local server of the fixtures: single ranges, and several ranges as
@@ -89,7 +89,7 @@ after(() => {
 });
 
 const IR_FIXTURES = ["tiff", "nd2", "czi", "nifti", "ims"].flatMap((dir) =>
-  fs.readdirSync(new URL(dir, FIXTURES), { withFileTypes: true })
+  fs.readdirSync(paths.fixtures(dir), { withFileTypes: true })
     .filter((e) => e.isFile() && !e.name.endsWith(".npz") && !REVISED.has(e.name))
     .map((e) => e.name).sort().map((n) => `${dir}/${n}`));
 

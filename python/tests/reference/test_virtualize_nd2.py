@@ -8,6 +8,8 @@ js/test/nd2/verify.py.
 import sys
 from pathlib import Path
 
+import paths
+
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
 sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify" / "reference"))
 
@@ -28,7 +30,7 @@ from refkv_reference.nd2.virtualize import flatten_experiment
 
 from refkv.zarrify import Rejected
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "nd2"
+FIXTURES = paths.of("nd2").fixtures
 
 
 def test_virtualizes_the_synthetic_files():

@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 import zarr.core.dtype
@@ -29,7 +30,6 @@ from refkv.reader import ReferenceReader
 from refkv.zarr.codecs.n5_default import N5BlockError
 from refkv.zarrify import zarrify, zarrify_store
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 CODECS = Path(refkv.zarr.codecs.__file__).parent
 
 # For every codec an archive of refkv's names, a fixture whose zarrified array (at the path given)
@@ -125,7 +125,7 @@ def _codec_names(codecs: list[dict[str, object]]) -> set[str]:
 def _zarrified(fixture: str, tmp_path: Path) -> ReferenceReader:
     """The fixture zarrified; a store's archive, whose objects are at an https URL, read from
     the fixtures through a registry."""
-    path = FIXTURES / fixture
+    path = paths.fixture(fixture)
     if not path.is_dir():
         return zarrify(str(path))
     zarrify_store(str(path), f"https://example.test/{path.name}/").save_vzip(str(tmp_path / f"{path.name}.vzip"))
@@ -199,7 +199,8 @@ def test_zarr_n5s_n5_default_reads_what_refkvs_does(tmp_path):
     with both installed may choose either (docs/zarrify/n5/README.md)."""
     pytest.importorskip("zarr_n5")
     arrays, refused = 0, set()
-    for store in sorted(p for p in (FIXTURES / "n5").iterdir() if p.is_dir() and not p.name.startswith("n5_reject")):
+    stores = sorted(p for p in paths.of("n5").fixtures.iterdir() if p.is_dir() and not p.name.startswith("n5_reject"))
+    for store in stores:
         reader = _zarrified(f"n5/{store.name}", tmp_path)
         for key in reader.list():
             doc = json.loads(reader.get(key) or b"{}") if key.endswith("zarr.json") else {}

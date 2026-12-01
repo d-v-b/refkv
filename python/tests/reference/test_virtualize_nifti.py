@@ -10,6 +10,7 @@ import struct
 import sys
 from pathlib import Path
 
+import paths
 import pytest
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
@@ -20,7 +21,7 @@ from refkv_reference.legacy import Output
 
 from refkv.zarrify import Rejected
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "nifti"
+FIXTURES = paths.of("nifti").fixtures
 
 MM = "millimeter"
 # fixture: (summary members, [(axis, unit)], scale, translation, `nifti` attribute, first omero window,

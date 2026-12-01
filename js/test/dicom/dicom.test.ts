@@ -3,8 +3,9 @@ import fs from "node:fs";
 import { test } from "node:test";
 import { DicomError } from "../../../conformance/zarrify/reference/ts/dicom/virtualize.ts";
 import { virtualizeImage } from "../../../conformance/zarrify/reference/ts/index.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = new URL("../../../fixtures/dicom/", import.meta.url);
+const FIXTURES = fixtures("dicom");
 
 async function zarrify(name: string) {
   const bytes = new Uint8Array(fs.readFileSync(new URL(name, FIXTURES)));

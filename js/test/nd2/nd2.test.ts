@@ -7,8 +7,9 @@ import { gridCut } from "../../../conformance/zarrify/reference/ts/nd2/source.ts
 import { blockReader, planGrid } from "../../../conformance/zarrify/reference/ts/legacy.ts";
 import { decodeLV, LVError, TooLargeError } from "../../../conformance/zarrify/reference/ts/nd2/lv.ts";
 import { deflateSync } from "node:zlib";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = new URL("../../../fixtures/nd2/", import.meta.url);
+const FIXTURES = fixtures("nd2");
 
 async function zarrify(name: string) {
   const bytes = new Uint8Array(fs.readFileSync(new URL(name, FIXTURES)));
