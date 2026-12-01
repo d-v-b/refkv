@@ -130,7 +130,9 @@ pub trait Layout: Sync {
 /// A layout of the registry (kind `layout`): written beside refkv's convention, into its
 /// hierarchy (conventions §9
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), for the
-/// formats it is of. Its module declares it as `pub struct Layout`, which `BESIDE` names.
+/// formats it is of. Its module declares it as `pub struct Layout`, which `BESIDE` names. Its
+/// `reads` are read by a file run only: a store run's parser reads what refkv's convention copies
+/// (`StoreParser::copied`), and nothing for a layout beside it, until d-v-b/refkv#459's step 11.
 pub trait Beside: Sync {
     /// The group it writes under the hierarchy's root, by which an output's `layouts` names it
     /// and the root declares it (conventions §2
@@ -174,7 +176,8 @@ fn beside<'a>(origin: Origin, selected: Option<&'a [String]>) -> impl Iterator<I
 
 /// The source's ranges a run reads after its parser, of a parse every layout of it admits (else
 /// the first refusal): refkv's convention's, and those of each layout of the registry of its
-/// format, which any output of the run may hold.
+/// format, which any output of the run may hold. The run does not know which layouts an output
+/// will name, so a layout of the registry that refuses the parse refuses the run, named or not.
 pub fn reads(input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
     Refkv.admit(input, chunking)?;
     let mut ranges = Refkv.reads(input, chunking)?;
