@@ -35,7 +35,7 @@ fn nload(t: &Tiff, k: usize, only: Option<&[u16]>, need: &mut Vec<(u64, u64)>, c
     for e in t.ifds()[k].fields().filter(|e| t.table(e.tag) && only.is_none_or(|o| o.contains(&e.tag))) {
         let tag = e.tag;
         let z = type_size(e.typ).ok_or_else(|| Error::internal("a checked NDPI tag of unknown type"))?;
-        let n = if t.scalar(tag) { 1.min(e.count) } else { e.count };
+        let n = if super::SCALARS.contains(&tag) { 1.min(e.count) } else { e.count };
         let v = if matches!(e.typ, 1 | 3 | 4 | 13 | 16 | 18) {
             let Some(mut v) = t.ints(e, n == 1 && e.count >= 1) else {
                 need.push((e.off, n * z));

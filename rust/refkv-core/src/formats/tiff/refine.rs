@@ -41,7 +41,7 @@ pub struct Header<'a> {
 impl Header<'_> {
     /// The bytes the parser asks for at an IFD at `o` before its entry count is known.
     pub fn window(&self, o: u64) -> (u64, u64) {
-        (o, WINDOW.min(self.size - o))
+        (o, WINDOW.min(self.size.saturating_sub(o)))
     }
 }
 
@@ -58,7 +58,7 @@ pub struct FirstIfd<'a> {
 impl FirstIfd<'_> {
     /// The bytes the parser asks for at an IFD at `o` before its entry count is known.
     pub fn window(&self, o: u64) -> (u64, u64) {
-        (o, WINDOW.min(self.size - o).max(self.sizes().0))
+        (o, WINDOW.min(self.size.saturating_sub(o)).max(self.sizes().0))
     }
     /// The size of the IFD's entry count, of an entry, and of an entry's value field.
     pub fn sizes(&self) -> (u64, u64, u64) {
@@ -135,7 +135,9 @@ pub type Kept = Box<dyn std::any::Any + Send + Sync>;
 /// A refinement of TIFF, which its module's `Refinement` implements.
 pub trait Refine: Sync {
     /// Whether the file is the refinement's by its first bytes, before they are read as a TIFF
-    /// header; a refinement that claims it then is read in its layout ([`Refine::ifds`]).
+    /// header. A file it claims is read in its layout ([`Refine::ifds`]) and with its source model
+    /// from the header on (the header's checks too), and no refinement's test at the first IFD
+    /// runs.
     fn claims_header(&self, h: &Header<'_>) -> Claim {
         let _ = h;
         Claim::No
@@ -152,10 +154,16 @@ pub trait Refine: Sync {
     }
     /// A tag of the table the refinement's source model checks (its `field` role).
     fn table(&self, tag: u16) -> bool;
-    /// A tag of the table whose values the layout reads for every IFD it uses.
-    fn used(&self, tag: u16) -> bool;
-    /// A scalar tag of the table: its first value is read.
-    fn scalar(&self, tag: u16) -> bool;
+    /// A tag of the table whose values the layout reads for every IFD it uses: TIFF's, unless the
+    /// refinement's layout reads others.
+    fn used(&self, tag: u16) -> bool {
+        super::is_used(tag)
+    }
+    /// A scalar tag of that table, whose first value is read: TIFF's, unless the refinement's
+    /// layout reads others.
+    fn scalar(&self, tag: u16) -> bool {
+        super::is_scalar(tag)
+    }
     /// The tags the refinement adds to TIFF's layout tags, whose values only locate the file's
     /// bytes.
     fn layout_tags(&self) -> &'static [u16] {

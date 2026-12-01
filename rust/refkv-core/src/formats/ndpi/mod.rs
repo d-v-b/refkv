@@ -996,7 +996,8 @@ pub(crate) const TABLE: [u16; 23] = [
     256, 257, 258, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 324, 325, 65324, 65325, 65420, 65421, 65422, 65423,
     65426, 65432,
 ];
-const SCALARS: [u16; 16] = [256, 257, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 65420, 65421, 65422, 65423];
+/// The scalar tags of NDPI's table, whose first value its description holds (`describe.rs`).
+pub(crate) const SCALARS: [u16; 16] = [256, 257, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 65420, 65421, 65422, 65423];
 const LAYOUT: [u16; 4] = [65324, 65325, 65426, 65432];
 /// NDPI's IFD layout: TileOffsets' and TileByteCounts' high tables (OffsetHighBytes and
 /// ByteCountHighBytes), and the tags whose values are the 32-bit values they store (those two,
@@ -1032,13 +1033,6 @@ impl crate::formats::tiff::Refine for Refinement {
     }
     fn table(&self, tag: u16) -> bool {
         TABLE.contains(&tag)
-    }
-    /// NDPI's table holds neither ImageDescription nor SubIFDs.
-    fn used(&self, tag: u16) -> bool {
-        TABLE.contains(&tag)
-    }
-    fn scalar(&self, tag: u16) -> bool {
-        SCALARS.contains(&tag)
     }
     fn layout_tags(&self) -> &'static [u16] {
         &LAYOUT
