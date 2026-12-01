@@ -37,6 +37,11 @@ BEFORE: dict[str, str | bytes] = {
     "docs-site/moved.json": '{"older/page": "notes/mrc#a"}\n',
     "data/a.bin": b"\0notes/mrc.md data/b.txt",  # a binary file
 }
+# a dated change note, a format's and a hub's: a record, whose prose names where things were that day
+NOTES = (f"{paths.template('changes', 'mrc')}/2026-01-01-a.md", f"{paths.rel(paths.CHANGES)}/hub/2026-01-01-b.md")
+NOTE = ("In `notes/mrc.md` and notes/<p>.md, data/b.txt ([m]({up}notes/mrc.md#a)), "
+        "<https://github.com/d-v-b/refkv/blob/main/" "notes/mrc.md>.\n")
+BEFORE |= {note: NOTE.format(up="../" * note.count("/")) for note in NOTES}
 
 
 
@@ -69,7 +74,8 @@ def test_relink(tmp_path: Path):
     table = relink.placeholder_table({"spec": "notes/{p}.md", "same": "s/{p}"},
                                      {"spec": "fmt/{p}/spec.md", "same": "s/{p}"})
     changed, warnings = relink.relink(tmp_path, table, rendered)
-    assert changed == ["README.md", "fmt/mrc/spec.md", "notes/mrc-dataset.md", "tool.py", "docs-site/moved.json"]
+    assert changed == sorted(["README.md", "fmt/mrc/spec.md", "notes/mrc-dataset.md", "tool.py", *NOTES]) + [
+        "docs-site/moved.json"]
     assert warnings == ["fmt/mrc/spec.md: nothing.md: names no file, from where the file was or is"]
 
     def read(name: str) -> str:
@@ -100,6 +106,11 @@ def test_relink(tmp_path: Path):
         'Reads store/data/b.txt and fmt/{p}/spec.md; see https://github.com/d-v-b/refkv/blob/main/fmt/mrc/spec.md.\n'
         '"""\nREL = "../data/b.txt"\n'
     )
+    # a change note's links and URLs, but not its prose
+    for note in NOTES:
+        assert read(note) == ("In `notes/mrc.md` and notes/<p>.md, data/b.txt "
+                              f"([m]({'../' * note.count('/')}fmt/mrc/spec.md#a)), "
+                              "<https://github.com/d-v-b/refkv/blob/main/" "fmt/mrc/spec.md>.\n")
     # the changelog, and binary files, as they were
     assert read("CHANGELOG.md") == BEFORE["CHANGELOG.md"]
     assert (tmp_path / "store" / "data" / "a.bin").read_bytes() == BEFORE["data/a.bin"]

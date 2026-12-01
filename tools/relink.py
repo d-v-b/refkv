@@ -20,6 +20,10 @@ redirects and CLAUDE.md (`EXCLUDED_FILES`), it rewrites:
   templates (`--old-templates`, HEAD's tools/paths.json by default) to tools/paths.py's, and each
   `--placeholder OLD=NEW` (a kind's that is new has no old template);
 
+but in a dated change note (a format's `changes`, or a hub's under spec/changes/: `record`), a record
+of its day, only its links and URLs, which name a document and follow it: a path or a template its
+prose writes out says where things were that day, and stays;
+
 and redirects each moved Markdown file that the documentation site renders from its old docname to
 its new one (docs-site/moved.json, which docs-site/conf.py's `publish_moved` reads). A path that
 still exists is not an old one, and a link a moved file already writes from its new place stays, so
@@ -30,6 +34,7 @@ or a different file from each.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import posixpath
 import re
@@ -270,8 +275,9 @@ class Relinker:
 
         return self.mention.sub(one, text)
 
-    def text(self, text: str) -> str:
-        return self.mentions(self.url(text))
+    def text(self, text: str, prose: bool = True) -> str:
+        """`text`'s URLs of main rewritten, and with `prose` its paths and templates written out."""
+        return self.mentions(self.url(text)) if prose else self.url(text)
 
     def link(self, target: str, here: str, was: str) -> str:
         """A link's target in the file at `here`, which was at `was`."""
@@ -302,27 +308,36 @@ class Relinker:
                 return target
         return posixpath.relpath(new, posixpath.dirname(here) or ".") + ("/" if path.endswith("/") else "") + rest
 
-    def markdown(self, text: str, here: str, was: str) -> str:
-        """`text` with its links' targets rewritten as links, and the rest (code included) as text."""
+    def markdown(self, text: str, here: str, was: str, prose: bool = True) -> str:
+        """`text` with its links' targets rewritten as links, and the rest (code included) as text
+        (`prose`: its paths and templates written out too)."""
         out: list[str] = []
         pos = 0
         for m in blocks.LINKS.finditer(text):
-            out.append(self.text(text[pos : m.start()]))
+            out.append(self.text(text[pos : m.start()], prose))
             group = "target" if m.group("inline") else "reftarget" if m.group("ref") else None
             if group is None:
-                out.append(self.text(m.group(0)))
+                out.append(self.text(m.group(0), prose))
             else:
                 out.append(text[m.start() : m.start(group)] + self.link(m.group(group), here, was))
             pos = m.end()
-        out.append(self.text(text[pos:]))
+        out.append(self.text(text[pos:], prose))
         return "".join(out)
 
     def rewrite(self, text: str, here: str, was: str) -> str:
-        return self.markdown(text, here, was) if here.endswith(".md") else self.text(text)
+        prose = not record(here)
+        return self.markdown(text, here, was, prose) if here.endswith(".md") else self.text(text, prose)
 
 
 def excluded(path: str) -> bool:
     return path in EXCLUDED_FILES
+
+
+def record(path: str) -> bool:
+    """Whether `path` is a dated change note, a format's (its `changes` template's) or a hub's (under
+    `paths.CHANGES`): a record, whose prose relink leaves as it was written."""
+    return (fnmatch.fnmatchcase(path, f"{paths.template('changes', '*')}/*")
+            or path.startswith(f"{paths.rel(paths.CHANGES)}/"))
 
 
 def site_pages() -> Callable[[str], bool]:
