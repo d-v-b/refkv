@@ -14,7 +14,10 @@ give them.
 
 `refkv.build.read(location)` reads a file or a store as `zarrify` does, with the same sniffing,
 files beside it, pins, reader policy and object stores, and returns a `Parsed`. It parses and
-stops: it makes no output, and reads nothing that only an output needs.
+stops: it makes no output, and reads nothing that only an output needs. Its keywords `url`, `policy`,
+`registry`, `checksums`, `scope` and `chunking` are `zarrify`'s options of the same names, and
+`max_bytes`, its own, is described below. The pipeline holds a call's options as one `Options`
+([refkv.pipeline.options](../python/src/refkv/pipeline/options.py)), with their defaults.
 
 A `Parsed` holds the input open until it is closed: a local file, and any file read beside it, stays
 mapped, so that the built-in output can still be made of it (`project`, below). Use it as a context

@@ -844,7 +844,9 @@ writes; and <code class="docutils literal notranslate"><span class="pre">store.i
 <p><code class="docutils literal notranslate"><span class="pre">zarrify</span></code> takes the input’s local path or URL, and the command’s options as
 keyword arguments: <code class="docutils literal notranslate"><span class="pre">url</span></code> (the URL the archive names the source by),
 <code class="docutils literal notranslate"><span class="pre">checksums</span></code>, <code class="docutils literal notranslate"><span class="pre">policy</span></code>, <code class="docutils literal notranslate"><span class="pre">connections</span></code>, <code class="docutils literal notranslate"><span class="pre">byte_cost</span></code> (in seconds per byte, not
-per MB), <code class="docutils literal notranslate"><span class="pre">workers</span></code> and <code class="docutils literal notranslate"><span class="pre">scope</span></code>. It raises <code class="docutils literal notranslate"><span class="pre">refkv.zarrify.Rejected</span></code> when no profile
+per MB), <code class="docutils literal notranslate"><span class="pre">workers</span></code> and <code class="docutils literal notranslate"><span class="pre">scope</span></code>. Every one of these is a field of <code class="docutils literal notranslate"><span class="pre">Options</span></code>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/pipeline/options.py">refkv.pipeline.options</a>), which
+holds a call’s options for the pipeline. It raises <code class="docutils literal notranslate"><span class="pre">refkv.zarrify.Rejected</span></code> when no profile
 accepts the input, <code class="docutils literal notranslate"><span class="pre">refkv.errors.ResolutionError</span></code> when the reader policy
 refuses the input or a source (such as a URL on a private host), and <code class="docutils literal notranslate"><span class="pre">OSError</span></code>
 when the input cannot be read (<code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> for a missing local file,
