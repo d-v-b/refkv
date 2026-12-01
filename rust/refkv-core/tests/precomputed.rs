@@ -11,7 +11,7 @@ use refkv_core::ir::check::check;
 use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
 use refkv_core::formats::precomputed::{read_scale, shard_box};
-use refkv_core::run::store::{store_output, StoreFormat};
+use refkv_core::run::store::StoreFormat;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -24,8 +24,8 @@ fn zarrify(files: &BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Out, re
     let bytes: Vec<&Vec<u8>> = files.values().collect();
     let mut r = refkv_core::run::store::StoreRun::new(StoreFormat::Precomputed, keys, 4)?;
     drive(&mut r, &bytes)?;
-    let (ir, facts, stats, read) = r.finish()?;
-    Ok((store_output(StoreFormat::Precomputed, &ir, &facts, stats, &read, "https://example.org/v/", false)?, ir))
+    let parsed = r.finish()?;
+    Ok((parsed.output("https://example.org/v/", false)?, parsed.ir))
 }
 
 fn entry(out: &Out) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {

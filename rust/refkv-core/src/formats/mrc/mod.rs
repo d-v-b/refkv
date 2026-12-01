@@ -270,13 +270,13 @@ impl Mrc {
 
     /// The finished IR, with the file's array described (`stored.rs`), and the description of the
     /// file (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>).
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.facts, Default::default())?;
         if let Some(reached) = &self.reached {
             let (arrays, chains, map) = stored::described(reached)?;
-            ir.describe(arrays, chains, map)?;
+            parsed.ir.describe(arrays, chains, map)?;
         }
-        Ok((ir, facts))
+        Ok(parsed)
     }
 }
 
@@ -304,6 +304,11 @@ fn describe(h: &Header, (offset, bytes): (u64, u64), elements: J, gzip: Option<&
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `MAP` at byte 208 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)

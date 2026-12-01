@@ -20,6 +20,9 @@ use crate::rules::{self, Rules, flag, num, text};
 use crate::run::sans;
 use serde_json::{json, Value as J};
 
+pub mod description;
+use description::{Ape, Description, Elements, Id3v2, Info};
+
 /// The versions by their header bits, and the layers by theirs (1 is Layer III).
 pub const VERSIONS: [&str; 4] = ["MPEG-2.5", "reserved", "MPEG-2", "MPEG-1"];
 pub const LAYERS: [&str; 4] = ["reserved", "III", "II", "I"];
@@ -166,7 +169,7 @@ fn is_info(f: &[u8], h: &Head) -> bool {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#51-the-root>): the tag, the
 /// frame and byte counts and the quality it holds (null when it does not), and the encoder,
 /// delay and padding of a LAME tag after a Xing or Info tag.
-fn info_json(f: &[u8], h: &Head) -> J {
+fn info_json(f: &[u8], h: &Head) -> Info {
     let (mut frames, mut bytes, mut quality, mut encoder, mut delay, mut padding) = (J::Null, J::Null, J::Null, J::Null, J::Null, J::Null);
     let tag = if let Some(at) = xing_at(f, h) {
         let flags = u32::try_at(f, at + 4, false).unwrap_or(0);
@@ -209,7 +212,7 @@ fn info_json(f: &[u8], h: &Head) -> J {
         frames = u32::try_at(f, 50, false).map_or(J::Null, |v| json!(v));
         "VBRI".to_string()
     };
-    json!({"tag": tag, "frames": frames, "bytes": bytes, "quality": quality, "encoder": encoder, "delay": delay, "padding": padding})
+    Info { tag, frames, bytes, quality, encoder, delay, padding }
 }
 
 /// Which parameter a confirmed frame of another stream changes: the first of the version, the
@@ -260,12 +263,12 @@ pub struct Mp3 {
     fed: Fed,
     ir: Ir,
     rules: &'static Rules,
-    facts: J,
+    facts: Option<Description>,
 }
 
 impl Mp3 {
     pub fn new(size: u64) -> Self {
-        Mp3 { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mp3"), facts: J::Null }
+        Mp3 { size, phase: Phase::Start, fed: Fed::default(), ir: Ir::new(size), rules: rules::of("mp3"), facts: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -321,7 +324,7 @@ impl Mp3 {
             if footer {
                 self.ir.value(tag, "footer", NO_INDEX, "bytes[10]", 0, (p + 10 + size, 10), None)?;
             }
-            id3v2.push(json!({"version": [d[at + 3], d[at + 4]], "flags": d[at + 5], "size": size, "footer": footer}));
+            id3v2.push(Id3v2 { version: [d[at + 3], d[at + 4]], flags: d[at + 5], size, footer });
             p += total;
         }
         let a = p;
@@ -404,9 +407,9 @@ impl Mp3 {
             Some((o, h)) => {
                 let len = h.length();
                 let i = self.ir.value(0, "info", NO_INDEX, &format!("bytes[{len}]"), 0, (o, len), Some(&d[o as usize..(o + len) as usize]))?;
-                (info_json(&d[o as usize..(o + len) as usize], &h), json!(i))
+                (Some(info_json(&d[o as usize..(o + len) as usize], &h)), Some(i))
             }
-            None => (J::Null, J::Null),
+            None => (None, None),
         };
         let (first_o, last) = (frames[0].0, frames[frames.len() - 1]);
         let span = last.0 + last.1.length() - first_o;
@@ -433,45 +436,47 @@ impl Mp3 {
             crc_frames += h.crc as u64;
         }
         let id3v1_element = match id3v1 {
-            Some(o) => {
-                let i = self.ir.value(0, "id3v1", NO_INDEX, ID3V1_TYPE, 0, (o, 128), Some(&d[o as usize..o as usize + 128]))?;
-                json!(i)
-            }
-            None => J::Null,
+            Some(o) => Some(self.ir.value(0, "id3v1", NO_INDEX, ID3V1_TYPE, 0, (o, 128), Some(&d[o as usize..o as usize + 128]))?),
+            None => None,
         };
         let ape_json = match ape {
             Some((o, total, version, items)) => {
                 self.ir.value(0, "ape", NO_INDEX, &format!("bytes[{total}]"), 0, (o, total), None)?;
-                json!({"version": version, "size": total, "items": items})
+                Some(Ape { version, size: total, items })
             }
-            None => J::Null,
+            None => None,
         };
         let stray = e - a - used - info.map_or(0, |(_, h)| h.length());
         // the description (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#84-the-description>)
-        let description = json!({
-            "version": VERSIONS[s.version as usize], "layer": 3, "sample_rate": s.rate(), "channels": s.channels(),
-            "channel_mode": MODES[frames[0].1.mode as usize], "samples_per_frame": s.samples(), "frames": frames.len(),
-            "kbps": frames.iter().map(|f| f.1.kbps()).collect::<Vec<_>>(), "crc_frames": crc_frames, "main_data": main,
-            "info": info_json, "id3v2": id3v2,
-            "id3v1": id3v1.map_or(J::Null, |o| id3v1_json(&d[o as usize..o as usize + 128])),
-            "ape": ape_json, "stray_bytes": stray,
-            "elements": {"frames": first, "info": info_element, "id3v1": id3v1_element},
+        self.facts = Some(Description {
+            version: VERSIONS[s.version as usize], layer: 3, sample_rate: s.rate(), channels: s.channels(),
+            channel_mode: MODES[frames[0].1.mode as usize], samples_per_frame: s.samples(), frames: frames.len(),
+            kbps: frames.iter().map(|f| f.1.kbps()).collect(), crc_frames, main_data: main,
+            info: info_json, id3v2,
+            id3v1: id3v1.map(|o| id3v1_json(&d[o as usize..o as usize + 128])),
+            ape: ape_json, stray_bytes: stray,
+            elements: Elements { frames: first, info: info_element, id3v1: id3v1_element },
         });
-        self.facts = description;
         Ok(())
     }
 
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        sans::finish(self.phase == Phase::Done, self.ir, self.facts)
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
+        let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
+        sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())
     }
 }
 
-crate::parser!(Mp3);
+crate::parser!(Mp3, Description);
 
 /// The MP3 profile's file run (spec/zarrify/mp3.md): the file read whole.
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = Description;
+    type Plan = crate::project::mp3::Plan;
+    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::mp3::plan(description, chunking)
+    }
     /// `ID3`, or an MPEG audio frame header (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -483,8 +488,9 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::mp3::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::mp3::project(ir, description, &plan, url)
     }
 }
 

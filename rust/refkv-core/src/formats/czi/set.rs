@@ -150,7 +150,8 @@ impl CziSet {
         // its checks reject is rejected before the run is done (as the TIFF store run's sampled
         // reads make TIFF's)
         crate::formats::czi::plan::plan(&facts)?;
-        self.finished = Some(crate::run::sans::finish(true, ir, facts)?);
+        let parsed = crate::run::sans::finish(true, ir, facts, Default::default())?;
+        self.finished = Some((parsed.ir, parsed.description));
         Ok(())
     }
 }
@@ -251,11 +252,11 @@ impl StoreParser for CziSet {
         Ok(Some(e))
     }
 
-    fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done || !self.named.is_done() {
             return Err(Error::internal("the parse is not done"));
         }
-        self.finished.take().ok_or_else(|| Error::internal("the files were not joined"))
+        self.finished.take().ok_or_else(|| Error::internal("the files were not joined")).map(|(ir, d)| (ir, Box::new(d) as Box<dyn crate::parsed::AnyDescription>))
     }
 }
 

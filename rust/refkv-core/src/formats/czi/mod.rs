@@ -408,7 +408,7 @@ impl Czi {
     pub(crate) fn take_file(&mut self) -> Res<(Ir, J)> {
         let description = self.description();
         let ir = std::mem::replace(&mut self.ir, Ir::new(0));
-        let (mut ir, _) = sans::finish(self.phase == Phase::Done, ir, J::Null)?;
+        let mut ir = sans::finish(self.phase == Phase::Done, ir, (), Default::default())?.ir;
         // the file's subblocks, described in its own IR: the graft carries them into the store's
         self.describe(&mut ir)?;
         Ok((ir, description))
@@ -1505,13 +1505,12 @@ impl Czi {
     /// description of the file (spec/zarrify/czi.md §7.10
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>), with the
     /// run's counts; none of a run that ended for its file's siblings.
-    pub fn finish(mut self) -> crate::error::Res<(Ir, J)> {
-        let mut facts = if self.walked { self.description() } else { J::Null };
-        self.asked.put(&mut facts);
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let facts = if self.walked { self.description() } else { J::Null };
         let ir = std::mem::replace(&mut self.ir, Ir::new(0));
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, ir, facts)?;
-        self.describe(&mut ir)?;
-        Ok((ir, facts))
+        let mut parsed = sans::finish(self.phase == Phase::Done, ir, facts, self.asked.stats())?;
+        self.describe(&mut parsed.ir)?;
+        Ok(parsed)
     }
 }
 
@@ -1521,6 +1520,11 @@ crate::parser!(Czi);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `ZISRAWFILE` and six NULs.
     fn detect(&self, head: &[u8]) -> bool {
         head.len() >= 16 && &head[..16] == b"ZISRAWFILE\0\0\0\0\0\0"
@@ -1542,4 +1546,23 @@ impl crate::run::FileProfile for Profile {
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
     Ok(Box::new(crate::formats::czi::set::CziSet::new(ir, objects, keys)?))
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::czi::store_project(ir, description, url, copied, chunking)
+    }
 }

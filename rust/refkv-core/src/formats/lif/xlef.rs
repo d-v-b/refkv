@@ -370,12 +370,7 @@ impl Xlef {
         for f in std::mem::take(&mut self.lofs) {
             let Named { index, key, parser, by, .. } = f;
             self.rules.check("lof_file", rules::env([("key", text(&key)), ("lof", flag(parser.is_lof()))]))?;
-            let (ir, mut description) = parser.finish()?;
-            if let Some(m) = description.as_object_mut() {
-                for count in ["requests", "requested", "rounds"] {
-                    m.remove(count);
-                }
-            }
+            let crate::parsed::Parsed { ir, description, .. } = parser.finish()?;
             self.check_lof(&self.docs[by], &key, &description)?;
             self.parsed.push((index, by, ir, description));
         }
@@ -476,7 +471,8 @@ impl Xlef {
             "documents": documents,
             "lofs": lofs,
         });
-        self.finished = Some(crate::run::sans::finish(true, ir, description)?);
+        let parsed = crate::run::sans::finish(true, ir, description, Default::default())?;
+        self.finished = Some((parsed.ir, parsed.description));
         Ok(())
     }
 }
@@ -562,11 +558,11 @@ impl StoreParser for Xlef {
         Ok(Some(e))
     }
 
-    fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
-        self.finished.take().ok_or_else(|| Error::internal("the documents were not joined"))
+        self.finished.take().ok_or_else(|| Error::internal("the documents were not joined")).map(|(ir, d)| (ir, Box::new(d) as Box<dyn crate::parsed::AnyDescription>))
     }
 }
 

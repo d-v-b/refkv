@@ -656,12 +656,12 @@ impl StoreParser for Grib {
         Ok(Some(e))
     }
 
-    fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
         let facts = self.emit()?;
-        Ok((self.ir.take().unwrap(), facts))
+        Ok((self.ir.take().unwrap(), Box::new(facts)))
     }
 }
 
@@ -673,6 +673,11 @@ impl StoreParser for Grib {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `GRIB` at byte 0 and edition 2 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -707,5 +712,24 @@ mod tests {
         assert_eq!(index_offsets(b"{\"_offset\": 0, \"x\": {\"$serde_json::private::Number\": \"1\"}}\n"), None);
         // an exponent of -0 is a number
         assert_eq!(index_offsets(b"{\"_offset\": 7, \"x\": 1e-0}\n"), Some(vec![7]));
+    }
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::grib::store_project(ir, description, url, copied, chunking)
     }
 }

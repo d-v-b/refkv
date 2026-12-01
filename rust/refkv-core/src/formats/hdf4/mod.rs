@@ -961,7 +961,7 @@ impl Hdf4 {
         Ok(())
     }
     /// The finished IR and the description of the file.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         let Some(found) = self.found else { return Err(Error::internal("the parse is not done")) };
         let mut ir = Ir::new(self.size);
         let src = &self.src;
@@ -994,7 +994,7 @@ impl Hdf4 {
                 el[i] = Some(ir.data(els, &name, d.rf as u64, 0, (d.off, d.len), r#"{"recipe":[["src",0,null]]}"#)?);
             }
         }
-        let (mut ir, mut description) = crate::run::sans::finish(true, ir, self.description)?;
+        let crate::parsed::Parsed { mut ir, mut description, stats } = crate::run::sans::finish(true, ir, self.description, self.asked.stats())?;
         let (arrays, chains, map) = stored::described(&found.descs, &found.dds, &el)?;
         // each dataset's stored array, by the element that keys it, its Vgroup's ref
         let key_of: HashMap<u64, u32> = arrays.iter().map(|a| (ir.nidx[a.element as usize], a.element)).collect();
@@ -1002,8 +1002,7 @@ impl Hdf4 {
         for d in description["datasets"].as_array_mut().into_iter().flatten() {
             d["element"] = d["vgroup"].as_u64().and_then(|r| key_of.get(&r)).map_or(J::Null, |&e| json!(e));
         }
-        self.asked.put(&mut description);
-        Ok((ir, description))
+        Ok(crate::parsed::Parsed { ir, description, stats })
     }
 }
 
@@ -1013,6 +1012,11 @@ crate::parser!(Hdf4);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// The magic number `0e 03 13 01` at byte 0.
     fn detect(&self, head: &[u8]) -> bool {
         head.starts_with(&MAGIC)
@@ -1024,8 +1028,8 @@ impl crate::run::FileProfile for Profile {
         crate::project::hdf4::project(ir, description, url, copied)
     }
     /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [&'static str] {
-        &["rounds"]
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
     }
 }
 

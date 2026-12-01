@@ -10,7 +10,7 @@ use std::sync::Arc;
 /// the run is used for something else or after it is gone.
 #[pyclass(name = "Envi", module = "refkv._core", frozen)]
 pub struct PyEnvi {
-    description: Arc<serde_json::Value>,
+    description: refkv_core::run::Shared,
 }
 
 #[pymethods]
@@ -20,7 +20,7 @@ impl PyEnvi {
     /// of the data file, and the header and data files' keys.
     #[allow(clippy::type_complexity)]
     fn image(&self) -> PyResult<(String, String, Vec<(Vec<u64>, u64, u64)>, String, String)> {
-        let img = refkv_core::project::envi::image(&self.description).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let img = self.description.get().and_then(refkv_core::project::envi::image).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let chunks = img.chunks.iter().map(|(coords, (offset, length))| (coords.to_vec(), *offset, *length)).collect();
         Ok((refkv_core::out::to_text(&img.own), refkv_core::out::to_text(&img.array), chunks, img.header_key, img.data_key))
     }
