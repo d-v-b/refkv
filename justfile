@@ -164,7 +164,8 @@ profiles:
 
 # Create a new format's directories (tools/new_format.py): formats/<format>/ and its Rust module's,
 # each directory below them that tools/paths.py's templates name, and no file; then print where the
-# files go. It refuses a name the registry would refuse, and a format that exists
+# files go. It refuses a name the registry would refuse, one whose modules would clash with a
+# crate's, a fixture group's or a module's of the core or the tests, and a format that exists
 new-format format:
     uv run --no-project python tools/new_format.py "{{format}}"
 

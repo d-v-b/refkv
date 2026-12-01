@@ -34,6 +34,16 @@ def test_new_format_refuses_a_name_that_is_no_format_s(tmp_path: Path, name: str
     assert _tree(tmp_path) == []
 
 
+def test_new_format_refuses_a_name_longer_than_a_format_s(tmp_path: Path) -> None:
+    # before it touches the file system, where a name of 300 characters is too long for a file
+    assert new_format.refusal("a" * new_format.LONGEST, tmp_path) is None
+    for name in ("a" * (new_format.LONGEST + 1), "a" * 300):
+        with pytest.raises(ValueError, match="longer than a format's name can be"):
+            new_format.create(name, tmp_path)
+    assert new_format.main(["new_format.py", "a" * 300], tmp_path) == 1
+    assert _tree(tmp_path) == []
+
+
 @pytest.mark.parametrize("name", ["3d", "type", "mod", "async", "def", "class", "lambda"])
 def test_new_format_refuses_a_name_no_module_can_have(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError, match="its module's name"):
@@ -48,6 +58,40 @@ def test_new_format_refuses_a_name_whose_words_join_as_a_format_s(tmp_path: Path
     with pytest.raises(ValueError, match="is the format hdf5's"):
         new_format.create("hdf-5", tmp_path)
     assert _tree(tmp_path) == ["formats/", "formats/hdf5/", "formats/hdf5/profile.json"]
+
+
+@pytest.mark.parametrize("name", ["std", "core", "alloc", "serde-json", "pyo3", "refkv-core"])
+def test_new_format_refuses_a_name_a_crate_has(tmp_path: Path, name: str) -> None:
+    # Rust's built-in crates, and those the core's and the bindings' Cargo.toml name
+    assert {"serde_json", "pyo3", "refkv_core", "miniz_oxide", "pyo3_build_config"} <= new_format.crates()
+    with pytest.raises(ValueError, match="is a crate's"):
+        new_format.create(name, tmp_path)
+    assert _tree(tmp_path) == []
+
+
+def test_new_format_refuses_a_name_a_fixture_group_has(tmp_path: Path) -> None:
+    assert "dicom_series" in paths.GROUPS
+    with pytest.raises(ValueError, match="is the fixture group dicom_series's"):
+        new_format.create("dicom-series", tmp_path)
+    assert _tree(tmp_path) == []
+
+
+@pytest.mark.parametrize(("module", "name"), [
+    ("formats/other/tests/test_my_fmt.py", "my-fmt"),  # test_<m>.py, in another format's tests
+    ("formats/other/tests/test_my_fmt_stored.py", "my-fmt"),  # test_<m>_*.py
+    ("formats/other/tests/test_other_set.py", "other-set"),  # a format's test of the name's first word
+    ("python/tests/test_my_fmt.py", "my-fmt"),  # the shared tests
+    ("tools/test_my_fmt.py", "my-fmt"),  # a directory of the tests' `pythonpath`
+])
+def test_new_format_refuses_a_name_whose_test_modules_another_has(tmp_path: Path, module: str, name: str) -> None:
+    # pytest imports a test module by its file name alone, and fails on a second of one name
+    planted = tmp_path / module
+    planted.parent.mkdir(parents=True)
+    planted.touch()
+    before = _tree(tmp_path)
+    with pytest.raises(ValueError, match=f"would share a name with a module of the tests \\({module}\\)"):
+        new_format.create(name, tmp_path)
+    assert _tree(tmp_path) == before
 
 
 @pytest.mark.parametrize("module", ["rust/refkv-core/src/project/tiled.rs", "rust/refkv-core/tests/common/"])

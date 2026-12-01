@@ -14,10 +14,12 @@ local convenience until the files of docs/contributing/adding-a-format.md fill t
 package is not created: a format needs one only for Python code of its own, which most have none
 of.
 
-It refuses a name the registry would refuse (`profiles.NAME`, and a name whose words join as an
-existing format's do, as its classes are named); a name whose module (`<m>`) Rust or Python cannot
-import, or that a module of the core already has where the format's are mounted beside it; and a
-format any of whose homes or files exist.
+It refuses a name longer than `LONGEST`; a name the registry would refuse (`profiles.NAME`, and a
+name whose words join as an existing format's do, as its classes are named); a name whose module
+(`<m>`) Rust or Python cannot import, that names a crate the core or the bindings import (`crates`),
+that a fixture group has (`paths.GROUPS`), that a module of the core already has where the format's
+are mounted beside it, or whose test modules (`test_<m>.py`, `test_<m>_*.py`) would share a name with
+a module of the tests (`paths.directories_of_tests`); and a format any of whose homes or files exist.
 
 A dataset layout (a registry entry of kind `layout`, such as `mrc-dataset`) has no Rust module:
 remove its directory.
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import keyword
 import sys
+import tomllib
 from pathlib import Path
 
 import paths
@@ -40,6 +43,14 @@ RUST_KEYWORDS = frozenset([
     "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "abstract", "become",
     "box", "do", "final", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
 ])
+# The longest name a format can have. Its name and module become directories and file names
+# (`formats/<p>/`, `test_<m>_stored.py`) and, joined with words of their own, identifiers (its
+# classes, `<Format>StoredArray`); a file system takes a name of 255 bytes at most, and some tools a
+# path of 260 characters. The longest name is a dozen characters long; 64 leaves room for any prefix
+# and suffix, and is still a name.
+LONGEST = 64
+# The crates Rust links without a dependency, each of which a module of that name would shadow
+BUILT_IN_CRATES = frozenset(["std", "core", "alloc"])
 GUIDE = "docs/contributing/adding-a-format.md"
 # The kinds of directory not created, each with why: a directory a format has only later, which a
 # check would read, empty, before then
@@ -67,13 +78,34 @@ def directories(p: str) -> list[str]:
     return sorted(d.as_posix() for d in found)
 
 
+def crates() -> frozenset[str]:
+    """The crates the core and the bindings import by name, as Rust names them (`-` as `_`): Rust's
+    built-in ones, each crate's own library, and its dependencies of every kind, from its
+    Cargo.toml. A format's module of one of these names, mounted beside the others (`formats::<m>`),
+    shadows the crate where it is mounted."""
+    names = set(BUILT_IN_CRATES)
+    for crate in (paths.CORE, paths.BINDINGS):
+        cargo = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
+        names.add(cargo.get("lib", {}).get("name", cargo["package"]["name"]))
+        for table in (cargo, *cargo.get("target", {}).values()):
+            for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+                names.update(table.get(kind, {}))
+    return frozenset(n.replace("-", "_") for n in names)
+
+
 def refusal(p: str, root: Path = paths.ROOT) -> str | None:
     """Why the format `p` cannot be created under `root`, or None where it can."""
+    if len(p) > LONGEST:
+        return f"{p[:LONGEST]}...: longer than a format's name can be, {LONGEST} characters"
     if not profiles.NAME.fullmatch(p):
         return f"{p!r}: not a format's name, which is lowercase letters and digits, in words joined by '-'"
     m = paths.module(p)
     if not m.isidentifier() or keyword.iskeyword(m) or m in RUST_KEYWORDS:
         return f"{p!r}: its module's name, {m!r}, is not one Rust and Python can import"
+    if m in crates():
+        return f"{p}: its module's name, {m!r}, is a crate's the core or the bindings import"
+    if group := next((g for g in paths.GROUPS if paths.module(g) == m), None):
+        return f"{p}: its module's name, {m!r}, is the fixture group {group}'s (tools/paths.py's GROUPS)"
     if found := [h for h in (*homes(p), paths.template("python", p)) if (root / h).exists()]:
         return f"{p}: the format exists ({', '.join(found)})"
     joined = profiles.class_name(p, "")
@@ -84,6 +116,11 @@ def refusal(p: str, root: Path = paths.ROOT) -> str | None:
     for d in (paths.rel(paths.CORE / "src" / "project"), Path(paths.template("core_tests", p)).parent.as_posix()):
         if (root / d / f"{m}.rs").exists() or (root / d / m).is_dir():
             return f"{p}: its module's name, {m!r}, is a module's in {d}"
+    # its test modules, test_<m>.py and test_<m>_*.py, beside every other module of the tests
+    if taken := [f.relative_to(root).as_posix()
+                 for d in paths.directories_of_tests(root) for f in sorted(d.glob(f"test_{m}*.py"))
+                 if f.stem == f"test_{m}" or f.stem.startswith(f"test_{m}_")]:
+        return f"{p}: its test modules would share a name with a module of the tests ({', '.join(taken)})"
     if found := [t for kind in paths.TEMPLATES if (root / (t := paths.template(kind, p))).exists()]:
         return f"{p}: the format exists ({', '.join(found)})"
     return None
