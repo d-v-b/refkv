@@ -51,7 +51,7 @@ def test_paths():
     assert not paths.matches("manifest", "formats/tiff/conformance/manifest.jsonl.orig")
     assert not paths.matches("manifest", "formats/a/b/conformance/manifest.jsonl")
     assert set(paths.each("profile")) == set(paths.names())
-    # paths.json is the templates and shared locations, as `just profiles` writes it
+    # paths.json is the templates and shared locations, and the formats' names, as `just profiles` writes it
     assert paths.PATHS_JSON.read_text(encoding="utf-8") == paths.as_json()
 
 

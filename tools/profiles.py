@@ -46,7 +46,8 @@ it by. Everything else is derived from it:
   code, so that a type checker reads them; python/pyproject.toml's entry points; the root
   pyproject.toml's pyrefly search-path for each format's tests (formats/<p>/tests), whose modules
   import their neighbors; and tools/paths.json, where the repository keeps each kind of file
-  (tools/paths.py), for the JS, the justfile and the workflows.
+  (tools/paths.py), for the JS, the justfile and the workflows, with every format's name, so
+  that the Rust core's build (rust/refkv-core/build.rs), which watches it, sees a format added.
 
 Adding a format is its registry file and its own files; `just profiles` then regenerates the
 classes. `tools/test_profiles.py` checks that the derived files are current (`just
