@@ -44,12 +44,8 @@ pub trait Parser {
 }
 
 /// `Parser` for a parser whose inherent methods are the trait's, of the description `$d`
-/// (`crate::parser!(Nd2, Description);`, in the parser's module; a parser whose description has
-/// no type of its own yet gives none, and its description is JSON).
+/// (`crate::parser!(Nd2, Description);`, in the parser's module).
 macro_rules! parser {
-    ($t:ty) => {
-        $crate::parser!($t, serde_json::Value);
-    };
     ($t:ty, $d:ty) => {
         impl $crate::Parser for $t {
             type Description = $d;

@@ -17,6 +17,15 @@ struct Asks {
     folders: Vec<String>,
 }
 
+/// What `Asks` was fed, and the folders it was told, as its description.
+#[derive(serde::Serialize)]
+struct Fed {
+    fed: Vec<serde_json::Value>,
+    folders: Vec<String>,
+}
+
+impl refkv_core::parsed::Description for Fed {}
+
 impl StoreParser for Asks {
     fn step(&mut self) -> Res<StoreStep> {
         Ok(if self.batches.is_empty() { StoreStep::Done } else { StoreStep::Read(self.batches.remove(0)) })
@@ -35,7 +44,7 @@ impl StoreParser for Asks {
             ir.value(o, "v", NO_INDEX, &format!("bytes[{n}]"), 0, (0, n), None)?;
         }
         refkv_core::ir::check::finish(&mut ir)?;
-        Ok((ir, Box::new(json!({"fed": self.fed.iter().map(|f| json!([f.0, f.1, f.2])).collect::<Vec<_>>(), "folders": self.folders}))))
+        Ok((ir, Box::new(Fed { fed: self.fed.iter().map(|f| json!([f.0, f.1, f.2])).collect(), folders: self.folders })))
     }
 }
 
