@@ -2,6 +2,8 @@
 //! parser reads (formats/tiff/) and finds to be QPTIFF; its projection is project.rs.
 
 use crate::formats::tiff::refine::{Claim, FirstIfd};
+
+pub mod plan;
 use crate::infra::fed::Word;
 use crate::infra::xml::{self, Ev};
 use crate::parsed::Refined;
@@ -15,9 +17,9 @@ pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
     type Description = crate::formats::tiff::description::Description;
-    type Plan = crate::formats::tiff::plan::QptiffPlan;
+    type Plan = plan::QptiffPlan;
     fn plan(&self, _: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        crate::formats::tiff::plan::plan_qptiff(description)
+        plan::plan(description)
     }
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<crate::formats::tiff::Tiff>(size)

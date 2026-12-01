@@ -32,14 +32,13 @@ use crate::expr::V;
 use crate::infra::fed::{Fed, Word};
 use crate::ir::*;
 use crate::run::step::Step;
-use crate::formats::ndpi;
 use crate::formats::refinements::TIFF as REFINEMENTS;
 use crate::rules::{self, Rules, flag, int, num, text};
 use crate::run::sans;
 use crate::infra::xml::{self, Ev};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use description::{Description, McuStarts, MmEntry};
+use description::{Description, MmEntry};
 
 pub(crate) mod stored;
 mod describe;
@@ -67,12 +66,8 @@ fn is_table(tag: u16) -> bool {
     TABLE.contains(&tag)
 }
 
-/// NDPI's acquisition tags (formats/ndpi/spec.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>): Fluorescence,
-/// Wavelength and ExposureTime, each read when of its field types.
-const NDPI_ACQUISITION: [(u16, &str, &[u16]); 3] =
-    [(65434, "Fluorescence", &[2]), (65451, "Wavelength", &[11, 12]), (65454, "ExposureTime", &[3, 4])];
-const MAX_SAFE: u64 = (1 << 53) - 1;
+/// The largest integer a binary64 holds exactly, 2^53 − 1.
+pub(crate) const MAX_SAFE: u64 = (1 << 53) - 1;
 /// The most bytes and strips of a chunk of joined strips (formats/tiff/spec.md §4.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
 const MAX_JOINED_BYTES: u128 = 1 << 20;
@@ -99,7 +94,7 @@ pub fn type_size(t: u16) -> Option<u64> {
     })
 }
 
-fn unsigned(t: u16) -> bool {
+pub(crate) fn unsigned(t: u16) -> bool {
     matches!(t, 1 | 3 | 4 | 13 | 16 | 18)
 }
 
@@ -138,29 +133,34 @@ pub fn value_type(le: bool, typ: u16, count: u64) -> String {
     }
 }
 
+/// An IFD's entry, as the parser read it. Its fields a refinement reads are the container's API
+/// for its refinements (`refine.rs`).
 #[derive(Clone)]
-struct Ent {
-    tag: u16,
-    typ: u16,
-    count: u64,
+pub(crate) struct Ent {
+    pub(crate) tag: u16,
+    pub(crate) typ: u16,
+    pub(crate) count: u64,
     field: Vec<u8>,
     /// the value's bytes (count × type size), when the type is known
     nbytes: Option<u64>,
-    inline: bool,
+    pub(crate) inline: bool,
     /// the value's offset, when out of line
-    off: u64,
+    pub(crate) off: u64,
     /// its value element (in line, or out of line within the file)
-    val: Option<u32>,
+    pub(crate) val: Option<u32>,
     dup: bool,
-    /// NDPI: the entry's high word, and its element
-    high: u64,
-    hi: Option<u32>,
+    /// in the layout with high words (`refine::Ifds::HighWords`): the entry's high word, and its
+    /// element
+    pub(crate) high: u64,
+    pub(crate) hi: Option<u32>,
 }
 
+/// An IFD, as the parser read it. Its fields and methods a refinement reads are the container's
+/// API for its refinements (`refine.rs`).
 #[derive(Clone)]
-struct Ifd {
-    offset: u64,
-    el: u32,
+pub(crate) struct Ifd {
+    pub(crate) offset: u64,
+    pub(crate) el: u32,
     depth: u32,
     tree: bool,
     entries: Vec<Ent>,
@@ -171,12 +171,16 @@ struct Ifd {
 }
 
 impl Ifd {
-    fn field(&self, tag: u16) -> Option<&Ent> {
+    pub(crate) fn field(&self, tag: u16) -> Option<&Ent> {
         self.first.get(&tag).map(|&k| &self.entries[k])
     }
     /// A tag of the table that passed the field checks (the profile's `fields`).
-    fn has(&self, tag: u16) -> bool {
+    pub(crate) fn has(&self, tag: u16) -> bool {
         self.field(tag).is_some()
+    }
+    /// The first entry of each tag, in the IFD's order.
+    pub(crate) fn fields(&self) -> impl Iterator<Item = &Ent> {
+        self.entries.iter().filter(|e| !e.dup)
     }
 }
 
@@ -206,7 +210,9 @@ pub enum Loaded {
     Bytes(Vec<u8>),
 }
 
-enum Stop {
+/// Why the layout, the description or refkv's plan stopped: the bytes to read first, a
+/// rejection, or the siblings the file names.
+pub(crate) enum Stop {
     Need(Vec<(u64, u64)>),
     Reject(Error),
     /// The file names siblings (`Ask`, of the file's name when the parser knows it).
@@ -230,7 +236,7 @@ enum Role {
 /// What the file names: the siblings to probe, the `UUID` each `TiffData` gives its file (OME-XML),
 /// and the numbered family it starts (Micro-Manager).
 #[derive(Default)]
-struct Ask {
+pub(crate) struct Ask {
     wanted: Vec<String>,
     uuids: HashMap<String, String>,
     family: Option<Family>,
@@ -336,7 +342,7 @@ impl From<Error> for Stop {
     }
 }
 
-type Got<T> = Result<T, Stop>;
+pub(crate) type Got<T> = Result<T, Stop>;
 
 /// An IFD to read: (parent element, name, name index, offset, depth, in the tree, parent IFD)
 #[derive(Clone)]
@@ -409,9 +415,9 @@ pub struct Tiff {
     /// each tiles or strips struct's entries, in its tables' order (none for tables of unlike
     /// lengths), for the stored arrays (`stored.rs`)
     units: HashMap<u32, Vec<Unit>>,
-    /// what the layout read of each NDPI image's stream, by IFD, kept past the bytes it was read
-    /// from, for the stored arrays (`stored.rs`)
-    ndpi_streams: HashMap<usize, stored::ReadStream>,
+    /// what the file's refinement keeps of the bytes the layout read, past them, for the stored
+    /// arrays (`refine::Refine::keep`)
+    kept: Option<refine::Kept>,
     /// the description of the file (`describe`), once the layout has read what it needs; the IR's
     /// elements it names are added when the parse is done (`finished_description`)
     description: Option<Description>,
@@ -462,7 +468,7 @@ struct Layout {
     imagej: Option<ImageJ>,
 }
 
-type Fmt = (u64, u64, u64, u64, u64, u64, Option<u64>);
+pub(crate) type Fmt = (u64, u64, u64, u64, u64, u64, Option<u64>);
 
 impl Tiff {
     pub fn new(size: u64) -> Self {
@@ -507,7 +513,7 @@ impl Tiff {
             prefetch: Prefetch::Start,
             order_el: 0,
             units: HashMap::new(),
-            ndpi_streams: HashMap::new(),
+            kept: None,
             description: None,
         }
     }
@@ -520,7 +526,7 @@ impl Tiff {
     }
 
     /// A tag of the table the profile checks.
-    fn table(&self, tag: u16) -> bool {
+    pub(crate) fn table(&self, tag: u16) -> bool {
         self.refinement().map_or(is_table(tag), |r| r.table(tag))
     }
 
@@ -530,7 +536,7 @@ impl Tiff {
     }
 
     /// A scalar tag of the table: its first value is read.
-    fn scalar(&self, tag: u16) -> bool {
+    pub(crate) fn scalar(&self, tag: u16) -> bool {
         self.refinement().map_or(is_scalar(tag), |r| r.scalar(tag))
     }
 
@@ -542,7 +548,7 @@ impl Tiff {
     /// An entry whose value is its 4 bytes plus its high word, in the layout with high words: an
     /// in-line LONG or IFD of count 1, but for the tags whose values are the 32-bit values they
     /// store (the high tables).
-    fn high_word(&self, e: &Ent) -> bool {
+    pub(crate) fn high_word(&self, e: &Ent) -> bool {
         self.high.is_some_and(|h| e.inline && e.count == 1 && matches!(e.typ, 4 | 13) && !h.stored.contains(&e.tag))
     }
 
@@ -588,7 +594,7 @@ impl Tiff {
     fn word(&self, b: &[u8], at: usize) -> u64 {
         if self.big { u64::at(b, at, self.le) } else { u32::at(b, at, self.le) as u64 }
     }
-    fn within(&self, o: u64, n: u64) -> bool {
+    pub(crate) fn within(&self, o: u64, n: u64) -> bool {
         o.checked_add(n).is_some_and(|e| e <= self.size)
     }
 
@@ -754,9 +760,7 @@ impl Tiff {
                             self.layout = Some(l);
                             self.emit_data()?;
                             self.keep_tables();
-                            if self.high.is_some() {
-                                self.ndpi_streams = self.streams_read();
-                            }
+                            self.kept = self.refinement().and_then(|r| r.keep(self));
                             self.heads.clear();
                             self.start_pointers();
                             self.phase = Phase::Pointers;
@@ -1140,7 +1144,7 @@ impl Tiff {
     // ---- values
 
     /// An out-of-line value's bytes, when read (as an element's value, or as a head).
-    fn bytes_of(&self, e: &Ent, n: u64) -> Option<Vec<u8>> {
+    pub(crate) fn bytes_of(&self, e: &Ent, n: u64) -> Option<Vec<u8>> {
         if e.inline {
             return Some(e.field[..n as usize].to_vec());
         }
@@ -1169,7 +1173,8 @@ impl Tiff {
         tags
     }
 
-    fn ints(&self, e: &Ent, first: bool) -> Option<Vec<u64>> {
+    /// An entry's unsigned integers (its first only, with `first`), where the parser holds them.
+    pub(crate) fn ints(&self, e: &Ent, first: bool) -> Option<Vec<u64>> {
         let z = type_size(e.typ)?;
         let n = if first { 1.min(e.count) } else { e.count };
         if self.high_word(e) {
@@ -1266,7 +1271,7 @@ impl Tiff {
 // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>), as the profile
 // reads it
 
-type Vals = HashMap<u16, Loaded>;
+pub(crate) type Vals = HashMap<u16, Loaded>;
 
 /// The OME-XML of formats/tiff/spec.md §3
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#3-ome-xml>: the first image's
@@ -1487,7 +1492,7 @@ fn aperio_fields(d: &str) -> Option<Vec<(String, String)>> {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): the Adobe marker
 /// for 3 samples, then JPEGTables without its SOI and EOI; whether the IFD has JPEGTables, and
 /// whether they are well formed (the `plane` role). Empty when the compression is not JPEG.
-fn jpeg_prefix(m: &Vals, jpeg: bool, spp: u64, photometric: Option<u64>) -> (Vec<u8>, bool, bool) {
+pub(crate) fn jpeg_prefix(m: &Vals, jpeg: bool, spp: u64, photometric: Option<u64>) -> (Vec<u8>, bool, bool) {
     if !jpeg {
         return (Vec::new(), false, true);
     }
@@ -1535,7 +1540,7 @@ fn units_element((tiles, strip_tables): (Option<u32>, Option<u32>), strips: bool
     if strips { strip_tables } else { tiles.or(strip_tables) }
 }
 
-fn first_int(m: &Vals, tag: u16) -> Option<u64> {
+pub(crate) fn first_int(m: &Vals, tag: u16) -> Option<u64> {
     match m.get(&tag) {
         Some(Loaded::Ints(v)) => v.first().copied(),
         _ => None,
@@ -2070,7 +2075,7 @@ impl Tiff {
             // tiles in the layout with high words: each offset and byte count with its high bytes
             let mut highs = String::new();
             if self.high.is_some() && name == "tiles" {
-                if let Some(t) = self.ndpi_tiles(k) {
+                if let Some(t) = self.high_tiles(k) {
                     (offsets, counts) = (t.offsets, t.counts);
                     for tag in t.added {
                         highs.push_str(&format!("|{tag}:{}", f.field(tag).map(at).unwrap_or_default()));
@@ -2080,8 +2085,8 @@ impl Tiff {
             let prefix = self.own_prefix(k);
             let one = |t: u16| f.field(t).filter(|e| unsigned(e.typ)).and_then(|e| self.ints(e, true)).and_then(|v| v.first().copied());
             // the strips' tables of an IFD with a tile's size and no tiles element list its tiles,
-            // as its description takes them (`tiff/stored.rs`; an NDPI image is tiled by its own
-            // rule, `derive_ndpi`, and has no description)
+            // as its description takes them (`tiff/stored.rs`; an image in the layout with high
+            // words is tiled by its refinement's rule, and has no such description)
             let lists_tiles = name == "tiles" || (self.high.is_none() && tiles.is_none() && f.has(322) && f.has(323));
             let (rows, cols) = if lists_tiles {
                 (one(323), one(322))
@@ -2331,7 +2336,7 @@ impl Tiff {
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let described = if self.phase == Phase::Done { Some(self.described()?) } else { None };
         // what the parser returns beside the IR is its description of the file
-        let facts = match self.finished_description() {
+        let facts = match self.finished_description()? {
             Some(d) => d,
             None if self.phase == Phase::Done => return Err(Error::internal("a parse done without its description")),
             None => return Err(Error::internal("the parse is not done")),
@@ -2344,257 +2349,110 @@ impl Tiff {
     }
 }
 
-// ---- the NDPI layout (formats/ndpi/spec.md §3
-// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §4
-// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>), as the profile
-// reads it
+// ---- what the container gives its refinements (`refine.rs`)
 
-/// An NDPI tag's values, as the profile reads them.
+/// A tag's values as their field type reads them, little-endian: unsigned integers, signed
+/// integers, floats or rationals. A refinement whose IFDs are in the layout with high words (NDPI)
+/// describes its tags' values so, and TIFF's plan reads them as their JSON reads
+/// (`plan::Value`).
 #[derive(Clone, Debug)]
-pub enum Nv {
+pub enum Typed {
     Ints(Vec<u64>),
     Signed(Vec<i64>),
     Floats(Vec<f64>),
     Rats(Vec<(u64, u64)>),
 }
 
-impl Nv {
-    fn ints(&self) -> Option<&[u64]> {
+impl Typed {
+    /// The values, when unsigned integers.
+    pub(crate) fn ints(&self) -> Option<&[u64]> {
         match self {
-            Nv::Ints(v) => Some(v),
+            Typed::Ints(v) => Some(v),
             _ => None,
         }
     }
     /// The first value as a number.
-    fn first(&self) -> Option<f64> {
+    pub(crate) fn first(&self) -> Option<f64> {
         match self {
-            Nv::Ints(v) => v.first().map(|&x| x as f64),
-            Nv::Signed(v) => v.first().map(|&x| x as f64),
-            Nv::Floats(v) => v.first().copied(),
-            Nv::Rats(_) => None,
+            Typed::Ints(v) => v.first().map(|&x| x as f64),
+            Typed::Signed(v) => v.first().map(|&x| x as f64),
+            Typed::Floats(v) => v.first().copied(),
+            Typed::Rats(_) => None,
         }
     }
 }
 
-type NVals = HashMap<u16, Nv>;
-
-/// An NDPI IFD's tiles (`Tiff::ndpi_tiles`): offsets and byte counts with their high bytes,
-/// whether the high tables match the tile tables, and the high tables added.
-struct NdpiTiles {
-    offsets: Vec<u64>,
-    counts: Vec<u64>,
-    matched: bool,
-    added: Vec<u16>,
+/// An IFD's tiles in the layout with high words (`Tiff::high_tiles`): offsets and byte counts with
+/// their high tables', whether the high tables match the tile tables, and the high tables added.
+pub(crate) struct HighTiles {
+    pub(crate) offsets: Vec<u64>,
+    pub(crate) counts: Vec<u64>,
+    pub(crate) matched: bool,
+    pub(crate) added: Vec<u16>,
 }
 
-
+/// The container's API for its refinements (`refine.rs`): what a refinement's hooks read of the
+/// parse, beside the fields of an IFD and an entry (`Ifd`, `Ent`) and the parser's readings of an
+/// entry (`ints`, `bytes_of`, `high_word`) and of an IFD's fields (`first`, `every`, stored.rs).
 impl Tiff {
-    /// The values of IFD `k`'s tags of NDPI's table (those of `only`, or all): a scalar's
-    /// first, an array's every value. The bytes not read yet are added to `need` (and the
-    /// tag left out); with `check`, an integer tag's values are checked (the `values` role).
-    fn nload(&self, k: usize, only: Option<&[u16]>, need: &mut Vec<(u64, u64)>, check: bool) -> Res<NVals> {
-        let f = &self.ifds[k];
-        let mut tags: Vec<(u16, usize)> = f
-            .first
-            .iter()
-            .map(|(&t, &i)| (t, i))
-            .filter(|&(t, _)| self.table(t) && only.is_none_or(|o| o.contains(&t)))
-            .collect();
-        tags.sort_unstable_by_key(|x| x.1);
-        let mut out = NVals::new();
-        for (tag, i) in tags {
-            let e = &f.entries[i];
-            let z = type_size(e.typ).ok_or_else(|| Error::internal("a checked NDPI tag of unknown type"))?;
-            let n = if self.scalar(tag) { 1.min(e.count) } else { e.count };
-            let v = if matches!(e.typ, 1 | 3 | 4 | 13 | 16 | 18) {
-                let Some(mut v) = self.ints(e, n == 1 && e.count >= 1) else {
-                    need.push((e.off, n * z));
-                    continue;
-                };
-                v.truncate(n as usize);
-                if check {
-                    let safe = v.iter().all(|&x| x <= MAX_SAFE);
-                    self.rules.check("values", rules::env([("tag", int(tag as i128)), ("safe", flag(safe))]))?;
-                }
-                Nv::Ints(v)
-            } else {
-                let Some(b) = self.bytes_of(e, n * z) else {
-                    need.push((e.off, n * z));
-                    continue;
-                };
-                let c = b.chunks_exact(z as usize);
-                match e.typ {
-                    8 => Nv::Signed(c.map(|x| i16::le_at(x, 0) as i64).collect()),
-                    9 => Nv::Signed(c.map(|x| i32::le_at(x, 0) as i64).collect()),
-                    11 => Nv::Floats(c.map(|x| f32::le_at(x, 0) as f64).collect()),
-                    12 => Nv::Floats(c.map(|x| f64::le_at(x, 0)).collect()),
-                    5 => Nv::Rats(c.map(|x| (u32::at(x, 0, true) as u64, u32::at(x, 4, true) as u64)).collect()),
-                    _ => return Err(Error::internal("an NDPI tag of an unexpected type")),
-                }
-            };
-            out.insert(tag, v);
-        }
-        Ok(out)
+    /// The file's size.
+    pub(crate) fn size(&self) -> u64 {
+        self.size
     }
 
-    fn nint(m: &NVals, tag: u16) -> Option<u64> {
-        m.get(&tag).and_then(|v| v.ints()).and_then(|v| v.first().copied())
+    /// The source model the file is read with: its refinement's, or TIFF's.
+    pub(crate) fn rules(&self) -> &'static Rules {
+        self.rules
     }
 
-    /// An entry's elements for the projection: its value, field type, and its high word when
-    /// its value has it (`high_word`).
-    fn ent_facts(&self, k: usize, tag: u16) -> Option<description::EntryElements> {
-        let e = self.ifds[k].field(tag)?;
-        Some(description::EntryElements { value: e.val, typ: e.typ, high: if self.high_word(e) { e.hi } else { None } })
+    /// The main chain's IFDs, by index.
+    pub(crate) fn chain(&self) -> &[usize] {
+        &self.chain
     }
 
-    /// The frame header of the strip at `s0` of `n` bytes, of a level without McuStarts
-    /// (`ndpi::frame`), from its first bytes read so far: `FRAME_READ` of them, then, while
-    /// the header continues past them, at least twice as many, up to `MAX_FRAME_READ` and the
-    /// strip's end (past which it has none). Err: the first bytes to read next.
-    fn ndpi_frame(&self, s0: u64, n: u64) -> Result<Option<ndpi::Frame>, (u64, u64)> {
-        let cap = n.min(ndpi::MAX_FRAME_READ);
-        let mut have = n.min(ndpi::FRAME_READ);
-        loop {
-            let Some(b) = self.heads.get(&(s0, have)) else { return Err((s0, have)) };
-            match ndpi::frame(b) {
-                ndpi::Scan::Frame(f) => return Ok(Some(f)),
-                ndpi::Scan::Need(k) if k <= cap => have = cap.min(k.max(2 * have)),
-                _ => return Ok(None),
-            }
-        }
+    /// The IFDs read: the tree's, then those other pointer tags lead to.
+    pub(crate) fn ifds(&self) -> &[Ifd] {
+        &self.ifds
     }
 
-    /// The header of a JPEG XR level's first stream at `s0` of `n` bytes (`ndpi::stream`), from
-    /// its first bytes read so far: `STREAM_READ` of them, then, while the header continues past
-    /// them, at least twice as many, up to `MAX_STREAM_READ` and the stream's end. Err: the
-    /// first bytes to read next.
-    fn ndpi_stream(&self, s0: u64, n: u64) -> Result<Option<ndpi::Stream>, (u64, u64)> {
-        let mut have = n.min(ndpi::STREAM_READ);
-        loop {
-            let Some(b) = self.heads.get(&(s0, have)) else { return Err((s0, have)) };
-            match ndpi::stream(b, n) {
-                Ok(h) => return Ok(h),
-                Err(k) if k > have => have = k,
-                Err(_) => return Ok(None),
-            }
-        }
+    /// The first `n` bytes at `o` the layout read (a value's prefix, a stream's header), until
+    /// the layout is done.
+    pub(crate) fn head(&self, o: u64, n: u64) -> Option<&[u8]> {
+        self.heads.get(&(o, n)).map(Vec::as_slice)
     }
 
-    /// An NDPI IFD's tiles (formats/ndpi/spec.md §7
+    /// What the file's refinement kept of the bytes the layout read (`Refine::keep`), as its own
+    /// type `T`.
+    pub(crate) fn kept<T: 'static>(&self) -> Option<&T> {
+        self.kept.as_ref()?.downcast_ref()
+    }
+
+    /// IFD `k`'s tiles in the layout with high words (formats/ndpi/spec.md §7
     /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), for the
     /// layout and the source model's `tiles` alike: TileOffsets and TileByteCounts, each value
-    /// plus its high table's times 2^32. A table of one in-line LONG has its entry's high word
-    /// in its value instead, which its high table must hold. None until the tables are read.
-    fn ndpi_tiles(&self, k: usize) -> Option<NdpiTiles> {
+    /// plus its high table's times 2^32 (`refine::HighWords::tile_tables`). A table of one in-line
+    /// LONG has its entry's high word in its value instead, which its high table must hold. None
+    /// until the tables are read, and of a file in another layout.
+    pub(crate) fn high_tiles(&self, k: usize) -> Option<HighTiles> {
+        let [ho, hc] = self.high?.tile_tables;
         let f = &self.ifds[k];
         let read = |t: u16| f.field(t).filter(|e| unsigned(e.typ)).and_then(|e| Some((e, self.ints(e, false)?)));
         let ((eo, offsets), (ec, counts)) = (read(324)?, read(325)?);
-        let mut t = NdpiTiles { offsets, counts, matched: true, added: Vec::new() };
-        for (tag, table) in [(65324u16, eo), (65325, ec)] {
+        let mut t = HighTiles { offsets, counts, matched: true, added: Vec::new() };
+        for (tag, table) in [(ho, eo), (hc, ec)] {
             let Some((_, high)) = read(tag) else { continue };
-            let values = if tag == 65324 { &mut t.offsets } else { &mut t.counts };
+            let values = if tag == ho { &mut t.offsets } else { &mut t.counts };
             if high.len() != eo.count as usize {
                 t.matched = false;
             } else if self.high_word(table) {
                 t.matched &= high[0] == table.high;
             } else {
-                *values = ndpi::combine(std::mem::take(values), Some(&high));
+                *values = refine::combine(std::mem::take(values), Some(&high));
                 t.added.push(tag);
             }
         }
         Some(t)
     }
-
-    /// A JPEG XR level's first stream: its strip, or its first tile whose byte count is above 0.
-    fn ndpi_first(&self, k: usize, m: &NVals, tiled: bool) -> Option<(u64, u64)> {
-        if tiled {
-            let t = self.ndpi_tiles(k)?;
-            t.offsets.iter().zip(&t.counts).find(|x| *x.1 > 0).map(|(&o, &c)| (o, c))
-        } else {
-            Some((Self::nint(m, 273)?, Self::nint(m, 279)?))
-        }
-    }
-
-    /// Level 0's acquisition tags (formats/ndpi/spec.md §5
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>), as the
-    /// root's source metadata, and the Fluorescence a single channel is labeled with (§4
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>). A tag of
-    /// another field type, without a value, with a value outside the file, or a Fluorescence of
-    /// more than `VIEW_VALUE` bytes, is left out; the bytes not read yet are added to `need`.
-    fn ndpi_acquisition(&self, k: usize, need: &mut Vec<(u64, u64)>) -> (serde_json::Map<String, J>, Option<String>) {
-        let f = &self.ifds[k];
-        let (mut own, mut label) = (serde_json::Map::new(), None);
-        for (tag, name, types) in NDPI_ACQUISITION {
-            let Some(e) = f.field(tag).filter(|e| types.contains(&e.typ) && e.count > 0) else { continue };
-            let z = type_size(e.typ).unwrap_or(1);
-            let n = if e.typ == 2 { e.count } else { z };
-            if (e.typ == 2 && n > crate::ir::SMALL_VALUE) || !(e.inline || self.within(e.off, n)) {
-                continue;
-            }
-            let v = if e.typ == 2 {
-                self.bytes_of(e, n).map(|b| {
-                    let t = &b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())];
-                    if !t.is_empty() && t.len() <= crate::project::MAX_NAME {
-                        label = std::str::from_utf8(t).ok().map(str::to_string);
-                    }
-                    crate::infra::text::text_json(t)
-                })
-            } else if e.typ == 11 {
-                self.bytes_of(e, n).map(|b| crate::project::float_json(u32::le_at(&b, 0) as u64, 4, f32::le_at(&b, 0) as f64))
-            } else if e.typ == 12 {
-                self.bytes_of(e, n).map(|b| crate::project::float_json(u64::le_at(&b, 0), 8, f64::le_at(&b, 0)))
-            } else {
-                self.ints(e, true).map(|v| json!(v[0]))
-            };
-            match v {
-                Some(v) => {
-                    own.insert(name.into(), v);
-                }
-                None => need.push((e.off, n)),
-            }
-        }
-        (own, label)
-    }
-
-    /// An image's focal offset in nanometers (formats/ndpi/spec.md §2
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>): the first
-    /// value of tag 65424, when of its field types, within the file, and at most 2^53 - 1 from 0;
-    /// the bytes not read yet are added to `need`. It never rejects.
-    fn ndpi_focal(&self, k: usize, need: &mut Vec<(u64, u64)>) -> Option<i64> {
-        let e = self.ifds[k].field(65424).filter(|e| matches!(e.typ, 3 | 4 | 8 | 9) && e.count > 0)?;
-        let z = type_size(e.typ)?;
-        if !(e.inline || self.within(e.off, z)) {
-            return None;
-        }
-        let Some(b) = self.bytes_of(e, z) else {
-            need.push((e.off, z));
-            return None;
-        };
-        let v = match e.typ {
-            8 => i16::le_at(&b, 0) as i64,
-            9 => i32::le_at(&b, 0) as i64,
-            _ => i64::try_from(*self.ints(e, true)?.first()?).ok()?,
-        };
-        (v.unsigned_abs() <= MAX_SAFE).then_some(v)
-    }
-
-    /// IFD `k`'s McuStarts `starts` with its McuStartsHighBytes `high`, where it has them
-    /// (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>).
-    fn mcu_starts(&self, k: usize, starts: Vec<u64>, high: Option<&[u64]>) -> McuStarts {
-        let word = self.ifds[k].field(65426).filter(|e| self.high_word(e)).map(|e| e.high);
-        let mut x = McuStarts { starts, same_length: true, high_word: true, added: false };
-        match (high, word) {
-            (Some(h), _) if h.len() != x.starts.len() => x.same_length = false,
-            (Some(h), Some(w)) => x.high_word = h[0] == w,
-            (h, _) => {
-                x.added = h.is_some();
-                x.starts = ndpi::combine(x.starts, h);
-            }
-        }
-        x
-    }
-
 }
 
 impl crate::Parser for Tiff {

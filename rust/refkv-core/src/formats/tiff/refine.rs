@@ -9,11 +9,19 @@
 //! A refined file is read by the same rounds as a TIFF, with the refinement's tables and source
 //! model (`src/formats/<m>/schema.json`), in the IFD layout it names ([`Ifds`]), and has none of a
 //! TIFF's structures (OME-XML, a Micro-Manager header, an ImageJ hyperstack, an Aperio
-//! description).
+//! description). A refinement may describe the file itself ([`Refine::describe_file`], NDPI's),
+//! keep what it reads of the layout's bytes for its stored arrays ([`Refine::keep`]), and give its
+//! images' samples and units ([`Refine::stream_samples`], [`Refine::units_of_image`]). Its hooks
+//! read the parse through the container's API (the `pub(crate)` readings of `Tiff`, `Ifd` and
+//! `Ent`), and its plan is its own, made with TIFF's plan's `Src` (`plan.rs`).
 
+use crate::array::{Chain, Grid, Row};
+use crate::error::Res;
 use crate::infra::fed::{Fed, Word};
+use crate::parsed::Refined;
 
-use super::WINDOW;
+use super::stored::Image;
+use super::{Tiff, WINDOW};
 
 /// Where a refinement's test of a file stands: decided, or the ranges to read first.
 pub enum Claim {
@@ -96,6 +104,34 @@ pub struct HighWords {
     pub stored: &'static [u16],
 }
 
+/// A table's values `low` with its high table's `high`, where it has one: `low[i] + high[i] ×
+/// 2^32`, saturating at 2^64 − 1 (an offset that large is outside every strip, which the source
+/// model rejects, as it rejects the exact value).
+pub fn combine(low: Vec<u64>, high: Option<&[u64]>) -> Vec<u64> {
+    match high {
+        None => low,
+        Some(h) => low
+            .iter()
+            .zip(h)
+            .map(|(&s, &x)| x.checked_mul(1 << 32).and_then(|x| s.checked_add(x)).unwrap_or(u64::MAX))
+            .collect(),
+    }
+}
+
+/// Where a refinement's description of a file stands (`Refine::describe_file`).
+pub enum Described {
+    /// the file is described as a TIFF's, with the member the refinement adds to each IFD
+    Tiff,
+    /// the refinement's own description of the file
+    Own(Refined),
+    /// the ranges to read first
+    Need(Vec<(u64, u64)>),
+}
+
+/// What a refinement keeps of the bytes the layout read (`Refine::keep`), past them, as its own
+/// type, which `Tiff::kept` takes back.
+pub type Kept = Box<dyn std::any::Any + Send + Sync>;
+
 /// A refinement of TIFF, which its module's `Refinement` implements.
 pub trait Refine: Sync {
     /// Whether the file is the refinement's by its first bytes, before they are read as a TIFF
@@ -139,5 +175,65 @@ pub trait Refine: Sync {
     /// TIFF's, unless the refinement names its own.
     fn codecs(&self) -> Option<&'static str> {
         None
+    }
+    /// The refinement's own description of the file `t` (formats/ndpi/spec.md §7.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>, say),
+    /// once the layout has read the bytes it needs: TIFF's, unless the refinement describes the
+    /// file itself. An error is the file's rejection.
+    fn describe_file(&self, t: &Tiff) -> Res<Described> {
+        let _ = t;
+        Ok(Described::Tiff)
+    }
+    /// The refinement's own description `d` of a file, with the elements of each IFD of its tree
+    /// (`tiles`: each one's tiles and strips, in the tree's order), which the IR has once the
+    /// parse is done.
+    fn finish_description(&self, d: &Refined, tiles: &[(Option<u32>, Option<u32>)]) -> Res<Refined> {
+        let _ = tiles;
+        Ok(d.clone())
+    }
+    /// The refinement's own description `d` of a file of an image across files (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), with each
+    /// IR element it names the store IR's (`at`, from the file IR's).
+    fn remap_description(&self, d: &Refined, at: &dyn Fn(u32) -> u32) -> Res<Refined> {
+        let _ = at;
+        Ok(d.clone())
+    }
+    /// The file the refinement's own description `d` describes, as TIFF's plan reads a file: its
+    /// header and IFDs, each IFD's tags as their JSON reads (`plan::View`).
+    fn view<'a>(&self, d: &'a Refined) -> Res<super::plan::View<'a>> {
+        let _ = d;
+        Err(crate::error::Error::internal("a refinement's description that TIFF's plan cannot read"))
+    }
+    /// What the refinement keeps of the bytes the layout of `t` read, which the parser holds no
+    /// longer once the layout is done, for its images' descriptions (`Tiff::kept`).
+    fn keep(&self, t: &Tiff) -> Option<Kept> {
+        let _ = t;
+        None
+    }
+    /// The samples of IFD `k`'s image and their bits, where its streams hold other samples than
+    /// its fields say (NDPI's JPEG XR streams): the streams' are the image's.
+    fn stream_samples(&self, t: &Tiff, k: usize) -> Option<(u64, u64)> {
+        let _ = (t, k);
+        None
+    }
+    /// The chain, grid and rows of IFD `k`'s image `im` (spec/stored-array.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>), where the
+    /// refinement cuts its units otherwise than its table lists them (NDPI's restart intervals);
+    /// None where the image's units are its table's, as a TIFF's.
+    fn units_of_image(&self, t: &Tiff, k: usize, im: &Image) -> Option<(Chain, (Grid, Vec<Row>))> {
+        let _ = (t, k, im);
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::combine;
+
+    #[test]
+    fn high_words_combine_and_saturate() {
+        assert_eq!(combine(vec![5, 6], None), vec![5, 6]);
+        assert_eq!(combine(vec![5, 6], Some(&[0, 1])), vec![5, 6 + (1 << 32)]);
+        assert_eq!(combine(vec![5, u64::MAX - 1], Some(&[1 << 32, 1])), vec![u64::MAX, u64::MAX]);
     }
 }

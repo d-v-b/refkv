@@ -15,9 +15,10 @@ use crate::error::Error;
 
 use super::tiled;
 use crate::ir::Ir;
-use crate::formats::ndpi::{combine, tag_values, Grid};
-use crate::formats::tiff::description::EntryElements;
-use crate::formats::tiff::plan::{NdpiPlan, NdpiPlane};
+use crate::formats::ndpi::description::EntryElements;
+use crate::formats::ndpi::plan::{NdpiPlan, NdpiPlane};
+use crate::formats::ndpi::{tag_values, Grid};
+use crate::formats::tiff::refine::combine;
 use crate::out::{array_json, omero_channel, omero_json, root_json, sample_channels, transpose_codec, type_window, Out, Part};
 use crate::ir::refs::Refs;
 use serde_json::{json, Value as J};

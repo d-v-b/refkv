@@ -9,7 +9,8 @@
 use super::tiled::{self, MAX_NAME};
 use super::{window, Copied};
 use crate::ir::Ir;
-use crate::formats::tiff::plan::{Level, QptiffChannel, QptiffPlan};
+use crate::formats::qptiff::plan::{QptiffChannel, QptiffPlan};
+use crate::formats::tiff::plan::Level;
 use crate::out::{omero_channel, omero_json, root_json, sample_channels, type_window, Out};
 use serde_json::{json, Value as J};
 

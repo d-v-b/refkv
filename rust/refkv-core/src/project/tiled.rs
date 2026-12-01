@@ -7,7 +7,8 @@
 
 use super::contiguous::Zeros;
 use super::{key, window, Copied};
-use crate::formats::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, QptiffPlan, TiffPlan};
+use crate::formats::qptiff::plan::QptiffPlan;
+use crate::formats::tiff::plan::{Coord, Eer, Format, Geometry, Level, Pad, TiffPlan};
 use crate::ir::Ir;
 use crate::out::{array_json, image_ome, rectilinear_array_json, tiff_codecs, transpose_codec, Out, Part};
 use crate::ir::refs::Refs;
