@@ -402,9 +402,16 @@ WORKSPACE_PYPROJECT = paths.rel(paths.WORKSPACE_PYPROJECT)
 # The lines of the root pyproject.toml's pyrefly `search-path` this writes, between these two
 # markers: the directory of each format's tests (`paths.of(p).tests`), whose modules import one
 # another and the helpers beside them, as pytest puts a test module's directory on sys.path.
-# pyrefly reads no glob there, so each directory that exists is a line.
+# pyrefly reads no glob there, so each directory that holds a module is a line (`searched_tests`).
 SEARCH_PATH_BEGIN = f"{GENERATED} from each format's tests ({paths.TEMPLATES['tests']}): edit those, not this"
 SEARCH_PATH_END = "# end of what tools/profiles.py writes"
+
+
+def searched_tests(root: Path = ROOT) -> list[str]:
+    """Each format's tests' directory under `root` that holds a module, relative to it: not one of
+    its case table alone, nor one that a checkout of another branch left with only its
+    `__pycache__`."""
+    return [d.relative_to(root).as_posix() for d in paths.each("tests", root).values() if any(d.glob("*.py"))]
 
 
 def search_path(text: str, dirs: list[str]) -> str:
@@ -439,8 +446,7 @@ def derived(entries: list[dict]) -> dict[str, str]:
     and tools/paths.json."""
     out = {path: make(entries) for path, make in FILES.items()}
     out[PYPROJECT] = pyproject((ROOT / PYPROJECT).read_text(encoding="utf-8"))
-    tests = [paths.rel(d) for d in paths.each("tests").values() if d.is_dir()]
-    out[WORKSPACE_PYPROJECT] = search_path((ROOT / WORKSPACE_PYPROJECT).read_text(encoding="utf-8"), tests)
+    out[WORKSPACE_PYPROJECT] = search_path((ROOT / WORKSPACE_PYPROJECT).read_text(encoding="utf-8"), searched_tests())
     out[paths.rel(paths.PATHS_JSON)] = paths.as_json()
     return out
 

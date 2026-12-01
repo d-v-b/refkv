@@ -215,7 +215,6 @@ search-path = [
     "formats/nifti/tests",
     "formats/npy/tests",
     "formats/nrrd/tests",
-    "formats/ome-zarr/tests",
     "formats/precomputed/tests",
     "formats/qptiff/tests",
     "formats/safe/tests",

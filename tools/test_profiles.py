@@ -269,7 +269,7 @@ def test_the_tests_search_path_is_each_formats_tests():
     assert profiles.search_path(_workspace(), []) == _workspace("")
     text = (ROOT / profiles.WORKSPACE_PYPROJECT).read_text(encoding="utf-8")
     written = tomllib.loads(text)["tool"]["pyrefly"]["search-path"]
-    tests = [paths.rel(d) for d in paths.each("tests").values()]
+    tests = profiles.searched_tests()
     assert tests != []
     assert written[-len(tests):] == tests
 
@@ -297,3 +297,13 @@ def test_a_tests_search_path_outside_the_search_path_is_an_error():
     in_a_table = _workspace("").replace(begin + end, "").replace("x = 1\n", f"x = 1\n{begin}{end}")
     with pytest.raises(ValueError, match="not TOML once"):
         profiles.search_path(in_a_table, ["formats/a/tests"])
+
+
+def test_the_tests_search_path_names_the_directories_of_modules(tmp_path):
+    """A format's tests' directory is on the search-path when it holds a module: not with its case
+    table alone, nor with only the `__pycache__` a checkout of another branch leaves."""
+    for p, files in {"a": ["test_a.py"], "b": ["cases.json"], "c": ["__pycache__/test_c.cpython-312.pyc"]}.items():
+        for f in files:
+            (tmp_path / paths.template("tests", p) / f).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / paths.template("tests", p) / f).write_text("", encoding="utf-8")
+    assert profiles.searched_tests(tmp_path) == ["formats/a/tests"]
