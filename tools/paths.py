@@ -88,7 +88,7 @@ TEMPLATES: dict[str, str] = {
     "source_metadata": "formats/{p}/source-metadata.py",  # what writes that schema (tools/source_metadata.py)
     "changes": "formats/{p}/changes",  # its document's changes, one file each (tools/changelog.py)
     "docs": "formats/{p}/docs",  # README.md, example.py
-    "demo": "demo/examples/{p}.html",
+    "demo": "formats/{p}/demo.html",  # its examples on the demo page (js/build.mjs)
     "fixtures": "fixtures/{p}",  # {p}: a fixture directory
     "generators": "fixtures/generators/{p}",  # write_*.py
     "corpus": "conformance/zarrify/corpus_{m}.txt",

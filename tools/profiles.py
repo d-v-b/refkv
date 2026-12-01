@@ -33,7 +33,7 @@ it by. Everything else is derived from it:
   the crates, staged by python/tools/registry.py), which the Python host reads
   through `refkv._core.registry`; the browser code's `#profiles` (js/src/zarrify/); and the
   demo page's formats sentence, examples and credits (js/build.mjs, from each profile's
-  demo/examples/<name>.html);
+  formats/<name>/demo.html);
 - when the documentation site is built (docs-site/, `just docs`), the cross-format blocks of the
   documents, where the profiles' own documents come together: the profile tables of
   spec/zarrify.md, spec/conventions.md and docs/zarrify/README.md, each format's stored arrays

@@ -50,7 +50,7 @@
     "source_metadata": "formats/{p}/source-metadata.py",
     "changes": "formats/{p}/changes",
     "docs": "formats/{p}/docs",
-    "demo": "demo/examples/{p}.html",
+    "demo": "formats/{p}/demo.html",
     "fixtures": "fixtures/{p}",
     "generators": "fixtures/generators/{p}",
     "corpus": "conformance/zarrify/corpus_{m}.txt",

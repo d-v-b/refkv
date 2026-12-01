@@ -809,7 +809,7 @@ Two hand-written rows are easy to forget, since nothing checks them:
   [docs/zarrify/README.md](zarrify/README.md);
 - its row in [spec/TECHNIQUES.md](../spec/TECHNIQUES.md).
 
-A demo example is `demo/examples/<p>.html`, with a `<!-- credit: … -->`
+A demo example is `formats/<p>/demo.html`, with a `<!-- credit: … -->`
 line. Check these first:
 - **The host must send CORS headers.** downloads.openmicroscopy.org and NASA
   don't; DANDI's S3 and raw.githubusercontent.com do. GitHub caps files at
