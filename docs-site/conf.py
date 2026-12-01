@@ -2,9 +2,11 @@
 `sphinx-build -c docs-site . docs-site/_build`).
 
 The site renders the repository's Markdown where it is, at the same paths: README.md, docs/ and
-spec/ (`include_patterns`), so that every relative link between them, and every link to a
-section's heading (spec/tools/sections.py), works on the site as it does on GitHub: MyST gives
-each heading the anchor GitHub gives it. As Sphinx reads each document (`read`, on its `source-read` event), it:
+spec/, and each format's files of the kinds `RENDERED` names (`include_patterns`), so that every
+relative link between them, and every link to a section's heading (spec/tools/sections.py), works
+on the site as it does on GitHub: MyST gives each heading the anchor GitHub gives it. A page that
+moves leaves a page at its old path that sends the reader on, anchor and all (`MOVED`). As Sphinx
+reads each document (`read`, on its `source-read` event), it:
 
 - renders the document's cross-format blocks (`<!-- profiles:<block> -->`) from the profile
   registry (formats/<name>/profile.json) and each format's own files (spec/tools/blocks.py),
@@ -19,6 +21,8 @@ each heading the anchor GitHub gives it. As Sphinx reads each document (`read`, 
 
 from __future__ import annotations
 
+import html
+import json
 import posixpath
 import re
 import shutil
@@ -50,11 +54,14 @@ copyright = "the refkv authors"  # noqa: A001 (Sphinx's name)
 extensions = ["myst_parser", "sphinx.ext.githubpages"]
 source_suffix = {".md": "markdown"}
 root_doc = "README"
+# Each format's files the site renders, wherever tools/paths.py puts them: a kind's file, or the
+# Markdown below a kind's directory matching the pattern. A format's other files (its plans, its
+# fixtures' READMEs) are not pages; a link to one goes to GitHub (`page`).
+RENDERED = {"spec": "", "stored_arrays": "", "docs": "/**.md", "changes": "/*.md"}
 # the Markdown the site renders: the README, every document of docs/ and spec/, and each format's
-# document and the Markdown of its document's and its user's directories, wherever they are
+# files of the kinds above
 include_patterns = ["README.md", f"{paths.rel(paths.DOCS)}/**.md", f"{paths.rel(paths.SPEC)}/**.md",
-                    paths.template("spec", "*"), f"{paths.template('spec_dir', '*')}/**.md",
-                    f"{paths.template('docs', '*')}/**.md"]
+                    *(paths.template(kind, "*") + below for kind, below in RENDERED.items())]
 exclude_patterns = [f"{paths.rel(paths.DOCS_SITE)}/_build"]
 # anchors on headings of every level, as GitHub's, for `file.md#anchor` links
 myst_heading_anchors = 6
@@ -69,7 +76,8 @@ html_theme = "furo"
 html_title = "refkv"
 html_baseurl = "https://d-v-b.github.io/refkv/"
 # index.html, which sends the site's root to its root document, README.html
-html_extra_path = ["extra"]
+DOCS_EXTRA = paths.DOCS_SITE / "extra"
+html_extra_path = [str(DOCS_EXTRA)]
 html_theme_options = {
     # the pages are the repository's own files at their own paths: GitHub's editor is at the same path
     "source_repository": f"{REPO}/",
@@ -172,17 +180,39 @@ def conventions() -> dict[str, tuple[str, Path]]:
     return out
 
 
+# A page that sends its reader to `href` (relative to the page, or absolute), keeping the fragment
+# of the URL it was reached by, else `href`'s own: a meta refresh alone would lose it. `{title}` and
+# `{message}` are HTML, `{script}` the URL and the fragment as JavaScript strings (`redirect`).
 REDIRECT = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>refkv convention {name}</title>
-<link rel="canonical" href="{target}">
-<meta http-equiv="refresh" content="0; url={target}">
+<title>{title}</title>
+<link rel="canonical" href="{href}">
+<script>location.replace({script});</script>
+<noscript><meta http-equiv="refresh" content="0; url={href}"></noscript>
 </head>
-<body><p>The refkv convention <code>{name}</code> is specified at <a href="{target}">{target}</a>.</p></body>
+<body><p>{message} <a href="{href}">{href}</a>.</p></body>
 </html>
 """
+
+
+def redirect(out: Path, page: str, target: str, title: str, message: str) -> None:
+    """Write `page` (a path of the site, ending in .html) to the site's output `out`: a redirect to
+    `target`, an absolute URL or a path of the site, either with a fragment or none."""
+    if not URL.match(target):
+        target = posixpath.relpath(target, posixpath.dirname(page) or ".")
+    base, hash_, fragment = target.partition("#")
+    script = f"{js(base)} + (location.hash || {js(hash_ + fragment)})"
+    path = out / page
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(REDIRECT.format(title=title, message=message, href=html.escape(target), script=script),
+                    encoding="utf-8")
+
+
+def js(text: str) -> str:
+    """`text` as a JavaScript string in an HTML <script>."""
+    return json.dumps(text).replace("</", "<\\/")
 
 
 def publish_conventions(app: Sphinx, exception: Exception | None) -> None:
@@ -200,11 +230,9 @@ def publish_conventions(app: Sphinx, exception: Exception | None) -> None:
         if not page.is_file() or not schema.is_file():
             missing.append(name)
             continue
-        here = out / "conventions" / name
-        here.mkdir(parents=True, exist_ok=True)
-        target = posixpath.relpath(f"{docname}.html", f"conventions/{name}")
-        (here / "index.html").write_text(REDIRECT.format(name=name, target=target), encoding="utf-8")
-        shutil.copyfile(schema, here / "schema.json")
+        redirect(out, f"{convention_page(name)}.html", f"{docname}.html", f"refkv convention {html.escape(name)}",
+                 f"The refkv convention <code>{html.escape(name)}</code> is specified at")
+        shutil.copyfile(schema, out / "conventions" / name / "schema.json")
     for e in profiles.load():
         cmo = profiles.cmo({**e, "version": 0})
         for url in (str(cmo["spec_url"]), str(cmo["schema_url"])):
@@ -215,7 +243,50 @@ def publish_conventions(app: Sphinx, exception: Exception | None) -> None:
         raise ExtensionError(f"the site does not serve these conventions or CMO URLs: {', '.join(missing)}")
 
 
+def convention_page(name: str) -> str:
+    """The page of the site, with no suffix, that `publish_conventions` serves for a convention."""
+    return f"conventions/{name}/index"
+
+
+# The pages that moved: each old page's docname (or its Markdown's path) and where it went, a
+# docname (or path) of the site or an absolute URL, either with a #fragment. A move adds its pages
+# here, so that a link to an old page, a section of it included, still finds it (`publish_moved`).
+MOVED = paths.DOCS_SITE / "moved.json"
+URL = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
+
+
+def moved() -> dict[str, str]:
+    """`MOVED`'s entries."""
+    entries = json.loads(MOVED.read_text(encoding="utf-8"))
+    if not isinstance(entries, dict) or not all(isinstance(v, str) for v in entries.values()):
+        raise ExtensionError(f"{paths.rel(MOVED)}: not an object of strings")
+    return entries
+
+
+def publish_moved(app: Sphinx, exception: Exception | None) -> None:
+    """Write a page at each old page's path of `MOVED` that sends its reader to the new one, or fail
+    the build: on an old page that is a page of the site, or a new one that is not."""
+    if exception is not None or app.builder.format != "html":
+        return
+    taken = (set(app.env.found_docs) | {convention_page(n) for n in conventions()}
+             | {p.relative_to(DOCS_EXTRA).with_suffix("").as_posix() for p in DOCS_EXTRA.rglob("*.html")})
+    errors = []
+    for key, new in moved().items():
+        old = docname_of(key)
+        base, hash_, fragment = new.partition("#")
+        if not old or old.startswith("/") or "#" in old or ".." in old.split("/") or old in taken:
+            errors.append(f"{old}: not a free page of the site")
+        elif not URL.match(new) and docname_of(base) not in app.env.found_docs:
+            errors.append(f"{old}: its new page {base} is not a page of the site")
+        else:
+            target = new if URL.match(new) else f"{docname_of(base)}.html{hash_}{fragment}"
+            redirect(Path(app.outdir), f"{old}.html", target, "refkv: page moved", "This page moved to")
+    if errors:
+        raise ExtensionError(f"{paths.rel(MOVED)}: " + "; ".join(errors))
+
+
 def setup(app: Sphinx) -> dict[str, bool]:
     app.connect("source-read", read)
     app.connect("build-finished", publish_conventions)
+    app.connect("build-finished", publish_moved)
     return {"parallel_read_safe": True}
