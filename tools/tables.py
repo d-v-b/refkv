@@ -46,7 +46,7 @@ ROOT = paths.ROOT
 BLOCK = re.compile(r"(<!-- generated:([\w-]+) -->\n)(?:((?:(?!<!-- /?generated).)*?)\n)?(<!-- /generated -->)",
                    re.DOTALL)
 # a line that is, or looks meant to be, a marker, of a pair or not
-MARKER = re.compile(r"^[ \t]*<!--[ \t]*/?generated\b[^\n]*-->[ \t\r]*$", re.MULTILINE)
+MARKER = re.compile(r"^[ \t]*<!--[ \t]*(?:generated:|/generated\b)[^\n]*-->[ \t\r]*$", re.MULTILINE)
 STORED_ARRAY = paths.rel(paths.SPEC / "stored-array.md")
 ARRAY_RS = paths.rel(paths.CORE / "src" / "array.rs")
 
