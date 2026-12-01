@@ -24,8 +24,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import * as paths from "./src/paths_node.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// The repository's other areas, from tools/paths.json (src/paths_node.ts)
+const target = (rel) => fileURLToPath(paths.shared("target", rel));
+const demo = (rel) => fileURLToPath(paths.shared("demo", rel));
 
 const format = process.env.REFKV_FORMAT ?? "vzip";
 if (format !== "vzip" && format !== "phkv") {
@@ -33,12 +37,12 @@ if (format !== "vzip" && format !== "phkv") {
   process.exit(1);
 }
 const dist = path.join(here, format === "vzip" ? "dist" : `dist-${format}`);
-const wasm = process.env.REFKV_CORE_WASM || path.join(here, "../rust/target/web/refkv_core.wasm");
+const wasm = process.env.REFKV_CORE_WASM || target("web/refkv_core.wasm");
 if (!fs.existsSync(wasm)) {
   console.error(`${wasm} is missing: build it with \`just js::wasm\``);
   process.exit(1);
 }
-const uriWasm = process.env.REFKV_URI_WASM || path.join(here, "../rust/target/web/refkv_uri.wasm");
+const uriWasm = process.env.REFKV_URI_WASM || target("web/refkv_uri.wasm");
 if (!fs.existsSync(uriWasm)) {
   console.error(`${uriWasm} is missing: build it with \`just js::wasm\``);
   process.exit(1);
@@ -50,11 +54,9 @@ const decoders = [
   path.join(neuroglancer, "src/sliceview/hevc/libde265.wasm"),
 ];
 fs.rmSync(dist, { recursive: true, force: true });
-// The profile registry, formats/<name>/profile.json, inlined as `#profiles`
+// The profile registry, each format's profile.json, inlined as `#profiles`
 // (src/zarrify/profiles_bundled.ts)
-const formatsDir = path.join(here, "../formats");
-const registry = fs.readdirSync(formatsDir).map((d) => path.join(formatsDir, d, "profile.json")).filter((f) => fs.existsSync(f))
-  .map((f) => JSON.parse(fs.readFileSync(f, "utf8")))
+const registry = paths.names().map((p) => JSON.parse(fs.readFileSync(paths.path("profile", p), "utf8")))
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 // The earliest refkv release the demo's Python script needs: the latest release tag of this
 // commit (python/RELEASING.md), as a PEP 440 version, or none in a checkout without tags
@@ -87,9 +89,9 @@ const common = {
   },
 };
 const build = (entry, outfile, options = {}) =>
-  esbuild.build({ ...common, entryPoints: [path.join(here, entry)], outfile: path.join(dist, outfile), ...options });
+  esbuild.build({ ...common, entryPoints: [path.resolve(here, entry)], outfile: path.join(dist, outfile), ...options });
 await build("src/sw.ts", "vzip-sw.js", { format: "iife" });
-await build("../demo/demo.ts", "demo.js", { format: "esm" });
+await build(demo("demo.ts"), "demo.js", { format: "esm" });
 // The zarrifier for a host that reads the input itself (src/embed.ts): the Neuroglancer fork
 // vendors it, with the core's wasm32 module, for its `refkv:` kvstore (src/third_party/refkv/).
 // The module is refkv_core.wasm since the crate's rename (refkv_ir.wasm before it): a fork that
@@ -99,12 +101,12 @@ await build("src/embed.ts", "refkv_embed.js", { format: "esm", sourcemap: false 
 // wasm inline) dynamically: split them out, to be loaded only when an array
 // uses them.
 await esbuild.build({
-  ...common, entryPoints: { map: path.join(here, "../demo/map/map.ts") }, outdir: dist,
+  ...common, entryPoints: { map: demo("map/map.ts") }, outdir: dist,
   format: "esm", minify: true, splitting: true, chunkNames: "map-chunks/[name]-[hash]",
 });
-await build("../demo/map/jpeg2k_worker.ts", "jpeg2k_worker.js", { format: "iife", minify: true });
-// The demo page, its profile blocks filled from the registry and each profile's
-// demo/examples/<name>.html (so that adding a format edits no shared file): the formats
+await build(demo("map/jpeg2k_worker.ts"), "jpeg2k_worker.js", { format: "iife", minify: true });
+// The demo page, its profile blocks filled from the registry and each profile's demo examples
+// (tools/paths.json's `demo`: so that adding a format edits no shared file): the formats
 // sentence, the examples, and their credits
 const prose = (items) => (items.length === 1 ? items[0] : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 const formats = registry.filter((e) => e.kind !== "layout");
@@ -113,7 +115,7 @@ const both = sources("both");
 const examples = [];
 const credits = [];
 for (const e of registry) {
-  const file = path.join(here, "../demo/examples", `${e.name}.html`);
+  const file = fileURLToPath(paths.path("demo", e.name));
   if (!fs.existsSync(file)) continue;
   const text = fs.readFileSync(file, "utf8");
   const credit = text.match(/^<!-- credit: ([\s\S]*?) -->$/m);
@@ -127,7 +129,7 @@ const blocks = {
   "demo-examples": examples.join("\n").trimStart(),
   "demo-credits": `${credits.join("; ")}.`,
 };
-let page = fs.readFileSync(path.join(here, "../demo/index.html"), "utf8");
+let page = fs.readFileSync(demo("index.html"), "utf8");
 for (const [name, text] of Object.entries(blocks)) {
   const marker = new RegExp(`<!-- profiles:${name} -->[\\s\\S]*?<!-- /profiles -->`);
   if (!marker.test(page)) throw new Error(`demo/index.html has no block ${name}`);
@@ -135,7 +137,7 @@ for (const [name, text] of Object.entries(blocks)) {
 }
 if (format === "phkv") page = phkvPage(page);
 fs.writeFileSync(path.join(dist, "index.html"), page);
-fs.copyFileSync(path.join(here, "../demo/map/map.html"), path.join(dist, "map.html"));
+fs.copyFileSync(demo("map/map.html"), path.join(dist, "map.html"));
 fs.copyFileSync(wasm, path.join(dist, "refkv_core.wasm"));
 for (const decoder of decoders) {
   if (fs.existsSync(decoder)) {

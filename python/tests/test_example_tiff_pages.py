@@ -9,9 +9,9 @@ import os
 import struct
 import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import tifffile
 import zarr
@@ -26,7 +26,7 @@ from refkv.zarrify.layouts.hierarchy import check
 # the module, not the function `refkv.build.project` that the package's attribute of the name is
 project_module = importlib.import_module("refkv.build.project")
 
-TIFF = Path(__file__).resolve().parents[2] / "fixtures" / "tiff"
+TIFF = paths.of("tiff").fixtures
 ALLOWED: frozenset[str] = frozenset()  # the check codes the module's docstring names
 
 # (fixture, options, the IFDs left out): several IFDs, SubIFDs, tiles and strips, compressed and not

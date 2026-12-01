@@ -1,9 +1,10 @@
 import json
 import subprocess
 import sys
-from pathlib import Path
 
-COMPARE = Path(__file__).parents[2] / "design" / "comparison" / "compare.py"
+import paths
+
+COMPARE = paths.DESIGN / "comparison" / "compare.py"
 
 
 def test_every_format_reads_back_the_source_values(tmp_path):

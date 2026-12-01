@@ -12,6 +12,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+import paths
 import pytest
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
@@ -27,7 +28,7 @@ from refkv_reference.safe.virtualize import Shared
 from refkv._narrow import mapping
 from refkv.zarrify import Rejected
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "safe"
+FIXTURES = paths.of("safe").fixtures
 URL = "https://data.test/safe/{}"
 J2K = [{"name": "imagecodecs_jpeg2k"}]
 RGB = [{"name": "transpose", "configuration": {"order": [1, 2, 0]}}, {"name": "imagecodecs_jpeg2k"}]

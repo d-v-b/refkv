@@ -10,9 +10,9 @@ import sys
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import override
 
+import paths
 import pytest
 
 import refkv.reader
@@ -22,11 +22,10 @@ from refkv.zarrify import _zarrify as zarrify  # the profile output, not the sto
 from refkv.zarrify.common import Output
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify" / "reference"))
+sys.path.insert(0, str(paths.REFERENCE))
 from refkv_reference._legacy_common import http_reader
 
-ROOT = Path(__file__).parents[2]
-BODY = (ROOT / "fixtures" / "nifti" / "nifti_n1_le_qform_identity.nii").read_bytes()
+BODY = (paths.of("nifti").fixtures / "nifti_n1_le_qform_identity.nii").read_bytes()
 
 
 class ServerIsPublic(Policy):

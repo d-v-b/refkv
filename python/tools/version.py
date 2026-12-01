@@ -30,10 +30,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[1]
-CRATE_DIR = HERE.parent / "rust" / "refkv-python"
-CARGO_TOML = CRATE_DIR / "Cargo.toml"
-CARGO_LOCK = CRATE_DIR.parent / "Cargo.lock"  # the workspace's (rust/Cargo.toml)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+HERE = paths.PYTHON
+CARGO_TOML = paths.BINDINGS / "Cargo.toml"
+CARGO_LOCK = paths.RUST / "Cargo.lock"  # the workspace's (rust/Cargo.toml)
 CRATE = "refkv-python"
 
 TAG = re.compile(r"v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:-rc\.(?P<rc>\d+))?")

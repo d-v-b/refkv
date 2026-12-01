@@ -12,10 +12,11 @@ import struct
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import xarray as xr
 import zarr
-from ir_helpers import FIXTURES, unreferenced
+from ir_helpers import unreferenced
 
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
@@ -28,7 +29,7 @@ try:
 except (ImportError, RuntimeError):  # no ecCodes library for this platform
     eccodes = None
 
-GRIB = FIXTURES / "grib"
+GRIB = paths.of("grib").fixtures
 # every fixture a field of which is presented
 INPUTS = sorted(p for p in GRIB.glob("*.grib2") if "reject" not in p.name)
 # the fixtures ecCodes 2.50 cannot decode (python/tests/test_grib_codec.py): their values are the

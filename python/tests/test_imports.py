@@ -19,9 +19,10 @@ import sys
 from collections.abc import Collection
 from pathlib import Path
 
+import paths
 import pytest
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "refkv"
+SRC = paths.PACKAGE
 
 ZARR_MODULES = {"zarr/__init__.py", "zarr/dtypes.py", "convert.py", "shards.py", "virtualizarr.py"} | {
     p.relative_to(SRC).as_posix() for p in (SRC / "zarr" / "codecs").glob("*.py")}

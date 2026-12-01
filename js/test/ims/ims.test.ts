@@ -5,8 +5,9 @@ import { zarrifyImage } from "../../src/zarrify/index.ts";
 import { ImageError } from "../../src/zarrify/common.ts";
 import { zarrifyIr } from "../../src/zarrify/ir/run.ts";
 import { readerSource } from "../../src/zarrify/ir/source.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = new URL("../../../fixtures/ims/", import.meta.url);
+const FIXTURES = fixtures("ims");
 
 async function zarrify(name: string) {
   const bytes = new Uint8Array(fs.readFileSync(new URL(name, FIXTURES)));

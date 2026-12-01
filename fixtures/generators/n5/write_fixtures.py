@@ -25,6 +25,7 @@ import gzip
 import json
 import shutil
 import struct
+import sys
 import zlib
 from collections.abc import Container
 from pathlib import Path
@@ -41,7 +42,10 @@ def pinned_gzip(data: bytes, level: int = 9) -> bytes:
     out[9] = 255
     return bytes(out)
 
-OUT = Path(__file__).parents[2] / "n5"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths  # noqa: E402
+
+OUT = paths.of("n5").fixtures
 RNG = np.random.default_rng(5)
 
 

@@ -12,15 +12,15 @@ import re
 import av
 import h5py
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
 from refkv.ir import planner
 
-FILES = sorted(p for p in (FIXTURES / "h5j").iterdir() if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("h5j").fixtures.iterdir() if "reject" not in p.name)
 
 
 def zarrified(path, tmp_path, chunk_frames=None):
@@ -126,7 +126,7 @@ def test_records_the_channels_it_does_not_zarrify(tmp_path):
     """A channel that is not an MP4 file of 4:0:0 pictures in a contiguous dataset of bytes is listed
     with the reason, and has no group (spec/zarrify/h5j.md §8.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>)."""
-    out, root = zarrified(FIXTURES / "h5j" / "h5j_recorded.h5j", tmp_path)
+    out, root = zarrified(paths.of("h5j").fixtures / "h5j_recorded.h5j", tmp_path)
     listed = [mapping(c) for c in sequence(at(root.attrs, "refkv_zarrified", "h5j", "channels"))]
     assert listed == [
         {"name": "Channel_0", "path": "Channel_0", "reason": None},
@@ -146,7 +146,7 @@ def test_a_rectilinear_grid_cuts_chunks_at_sync_samples(tmp_path):
     group split, its last picture a chunk of its own, and the last 7 pictures one chunk, since they
     fit one, so the grid along z is rectilinear (spec/zarrify/h5j.md §8.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#84-chunks>)."""
-    out, _ = zarrified(FIXTURES / "h5j" / "h5j_gray10_groups.h5j", tmp_path, 7)
+    out, _ = zarrified(paths.of("h5j").fixtures / "h5j_gray10_groups.h5j", tmp_path, 7)
     doc = json.loads(out.bytes_entries["Channel_0/0/zarr.json"])
     assert doc["chunk_grid"] == {"name": "rectilinear",
                                  "configuration": {"kind": "inline", "chunk_shapes": [[7, 1, 7, 1, [7, 2]], 16, 24]}}
@@ -159,7 +159,7 @@ def test_a_file_of_no_channel_to_present_is_the_hdf5_profiles(name, tmp_path):
     HDF5 profile's, its channels arrays of bytes (spec/zarrify/h5j.md §8.3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#83-checks>); named as the H5J
     profile's input, it is rejected (conformance/zarrify/rejects/h5j.json)."""
-    path = FIXTURES / "h5j" / name
+    path = paths.of("h5j").fixtures / name
     _out, root, _ir = shared_zarrified(path, tmp_path, "hdf5")
     with h5py.File(path, "r") as f:
         data = f["Channels/Channel_0"][()]
@@ -188,7 +188,7 @@ def test_a_file_named_h5j_that_is_not_one_is_rejected():
     """An HDF5 file with no group Channels of links Channel_<n>, given as the H5J profile's input,
     is rejected (spec/zarrify/h5j.md §8.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#81-choosing-the-profile>)."""
-    path = ROOT / "fixtures" / "hdf5" / "hdf5_latest.h5"
+    path = paths.of("hdf5").fixtures / "hdf5_latest.h5"
     t = planner.open_transport(str(path))
     run = planner.new_run("h5j", t)
     message = "not an H5J file: the root has no group Channels of links Channel_<n>"

@@ -14,6 +14,7 @@ from typing import override
 
 import h5py
 import numpy as np
+import paths
 import pytest
 import zarr
 import zarr.codecs
@@ -55,11 +56,9 @@ from refkv.zarrify.layouts.hierarchy import array, check, chunk_coords, chunk_ke
 
 # the module, which the package's `seal` function shadows as an attribute
 seal_module = importlib.import_module("refkv.build.seal")
-ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "fixtures"
-TIFF = str(FIXTURES / "tiff" / "jpeg_aperio_rgb.tif")
-NWB = str(FIXTURES / "hdf5" / "nwb_ophys.nwb")
-NETCDF = str(FIXTURES / "hdf5" / "hdf5_netcdf4.h5")
+TIFF = str(paths.of("tiff").fixtures / "jpeg_aperio_rgb.tif")
+NWB = str(paths.of("hdf5").fixtures / "nwb_ophys.nwb")
+NETCDF = str(paths.of("hdf5").fixtures / "hdf5_netcdf4.h5")
 MOVIE = "stimulus/templates/movie/data"  # an array of NWB's
 
 
@@ -298,8 +297,8 @@ def test_copy_transposes_an_array_to_the_same_values(source, array_path, order):
     """`copy` with `order` decodes to the values of refkv's own output transposed by `order`, as
     numpy.transpose takes it, for sharded, rectilinear and transposed arrays alike, and `check`
     finds a copy one."""
-    store = zarrify(str(FIXTURES / source))
-    with opened(str(FIXTURES / source)) as (p, pr):
+    store = zarrify(str(paths.fixture(source)))
+    with opened(str(paths.fixture(source))) as (p, pr):
         entries = copy(pr, array_path, order=order)
         copied = seal(entries, [p])
         out = {"zarr.json": group(), **copy(pr, array_path, order=order, to="x")}
@@ -376,12 +375,12 @@ def test_a_parsed_input_s_elements_read_as_the_chunks_of_refkv_s_own_output():
         i, member, start, stop = part(item)
         assert h.reference(i, member) == cut(h.reference(i, member), start, stop)
     # a set read as a store: each file its own source
-    with opened(str(FIXTURES / "tiff" / "ome_set_a.ome.tif")) as (s, sr):
+    with opened(str(paths.of("tiff").fixtures / "ome_set_a.ome.tif")) as (s, sr):
         strips = s.ir.index("ome_set_b.ome.tif/ifds/0/strips")
         assert s.source_of(strips) == 1
         assert s.reference(strips, 0) in sr.array_entries("0")[1].values()
     # an external link's target, in a file of its own
-    with opened(str(FIXTURES / "hdf5" / "hdf5_external.h5")) as (x, xr):
+    with opened(str(paths.of("hdf5").fixtures / "hdf5_external.h5")) as (x, xr):
         (item,) = xr.elements("linked_dataset")["c/0/0"]
         j, m, a, z = part(item)
         assert cut(x.reference(j, m), a, z) == xr.array_entries("linked_dataset")[1]["c/0/0"]
@@ -446,9 +445,9 @@ STORES = ["zarr2/zarr2_hierarchy", "zarr2/zarr2_root_array_objects", "zarr2/zarr
 
 
 @pytest.mark.parametrize(("source", "url"), [
-    *((f, None) for f in (TIFF, NWB, NETCDF, str(FIXTURES / "hdf5" / "hdf5_filters.h5"),
-                          str(FIXTURES / "tiff" / "strips_rgb_contig_deflate_short.tif"))),
-    *((f"{FIXTURES / s}/", f"https://data.example/{s}/") for s in STORES),
+    *((f, None) for f in (TIFF, NWB, NETCDF, str(paths.of("hdf5").fixtures / "hdf5_filters.h5"),
+                          str(paths.of("tiff").fixtures / "strips_rgb_contig_deflate_short.tif"))),
+    *((f"{paths.fixture(s)}/", f"https://data.example/{s}/") for s in STORES),
 ])
 def test_check_finds_nothing_in_refkv_s_own_output(source, url):
     """refkv's own output, a store's among them (its documents and other objects referenced under
@@ -577,7 +576,7 @@ def test_examples_import_only_refkv_s_public_api():
 
     public = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.zarrify.layouts",
               "refkv.zarrify.layouts.hierarchy", "refkv.zarrify.coding"}
-    for path in (ROOT / "python" / "src" / "refkv" / "zarrify" / "layouts" / "examples").glob("*.py"):
+    for path in (paths.PACKAGE / "zarrify" / "layouts" / "examples").glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "refkv":
                 assert routine(node.module) or node.module in public, f"{path.name}: {node.module}"
@@ -675,12 +674,12 @@ def test_a_layout_that_is_not_a_layout_is_a_usage_error():
 
 def test_a_store_input_the_plugin_does_not_read_is_rejected():
     with pytest.raises(LayoutRejected, match="does not read the zarr2"):
-        zarrify(str(FIXTURES / "zarr2" / "zarr2_hierarchy"), layout=Layout(Plugin(images, formats={"zarr3": {0}})))
+        zarrify(str(paths.fixture("zarr2/zarr2_hierarchy")), layout=Layout(Plugin(images, formats={"zarr3": {0}})))
 
 
 @pytest.mark.parametrize(("location", "url"), [
-    (str(FIXTURES / "dicom_series" / "multi_frame"), None),
-    (str(FIXTURES / "dicom_series" / "multi_frame") + "/", "https://example.invalid/s/"),
+    (str(paths.of("dicom_series").fixtures / "multi_frame"), None),
+    (str(paths.of("dicom_series").fixtures / "multi_frame") + "/", "https://example.invalid/s/"),
 ], ids=["directory", "url"])
 def test_a_store_of_dicom_files_takes_no_plugin_layout(location, url):
     """The DICOM store form joins its files' outputs, and keeps no IR for a plugin to write from
@@ -708,7 +707,7 @@ def test_an_input_refkv_s_own_projection_rejects_is_rejected_where_the_plugin_as
     """An N5 store with a key in the archive's reserved space parses, and refkv's own projection
     rejects it: a plugin that asks for that output is rejected with it, under the plugin's name,
     and one that writes entries of its own is not."""
-    location, url = str(FIXTURES / "n5" / "n5_reject_reserved_key") + "/", "https://example.invalid/s/"
+    location, url = str(paths.of("n5").fixtures / "n5_reject_reserved_key") + "/", "https://example.invalid/s/"
     with pytest.raises(Rejected, match="reserved __vz__/ space"):
         zarrify(location, url)
     with pytest.raises(LayoutRejected, match=r"^acme\.test: .*reserved __vz__/ space"):
@@ -867,7 +866,7 @@ def test_a_chunk_is_its_elements_bytes():
     range), and the spans of those bytes, joined, are the chunk of refkv's own output;
     `reference` reads a recipe's `rows` step (an ND2 frame's padded rows) as design/IR.md §2
     <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes> says."""
-    with opened(str(FIXTURES / "tiff" / "bilevel_strips_short.tif")) as (p, pr):
+    with opened(str(paths.of("tiff").fixtures / "bilevel_strips_short.tif")) as (p, pr):
         value = pr.array_entries("0")[1]["c/0/0"]
         assert isinstance(value, Value)
         assert len(value.parts) == 1
@@ -885,7 +884,7 @@ def test_a_chunk_is_its_elements_bytes():
                 i, m, a, z = part(item)
                 rebuilt.append(cut(j.span(i, m), a, z))
         assert concat(*rebuilt) == jpeg
-    with opened(str(FIXTURES / "nd2" / "nd2_padded_rgb.nd2")) as (n, nr):
+    with opened(str(paths.of("nd2").fixtures / "nd2_padded_rgb.nd2")) as (n, nr):
         frame, _, _, _ = part(nr.elements("0/0")["c/0/0/0/0"][0])
         assert n.reference(frame) == nr.array_entries("0/0")[1]["c/0/0/0/0"]
 
@@ -906,7 +905,7 @@ def test_check_reports_a_chunk_a_reader_does_not_read(key, value):
 def test_check_finds_a_copy_by_its_transposes():
     """A copy of an array of axes of one length (all 2s) is found by its transposes, not by
     trying permutations, and a datetime array's chunks are sized by its element's 8 bytes."""
-    with opened(str(FIXTURES / "nifti" / "nifti_n2_le_complex128_5d.nii")) as (n, nr):
+    with opened(str(paths.of("nifti").fixtures / "nifti_n2_le_complex128_5d.nii")) as (n, nr):
         assert check({"zarr.json": group(), **copy(nr, "0", order=[4, 1, 3, 0, 2], to="x")}, [n], bases=[nr]) == []
     dt = {"name": "numpy.datetime64", "configuration": {"unit": "ns", "scale_factor": 1}}
     out = {"zarr.json": group(), **array([4], dt, [4], [{"name": "bytes", "configuration": {"endian": "little"}}],
@@ -916,14 +915,14 @@ def test_check_finds_a_copy_by_its_transposes():
 
 
 def test_values_refkv_encodes_decode_to_python_values():
-    with opened(str(FIXTURES / "hdf5" / "hdf5_attributes.h5")) as (_, pr):
+    with opened(str(paths.of("hdf5").fixtures / "hdf5_attributes.h5")) as (_, pr):
         assert hdf5_attributes(pr, "attrs")["latin1"] == "café"
 
 
 def test_a_member_in_a_derived_space_has_no_reference():
     """A struct's members inside an inflated stream (a FITS file in gzip) are no bytes of the
     file: `reference` and `span` refuse them, as they refuse the struct."""
-    with read(str(FIXTURES / "fits" / "fits_gzip_mef.fits.gz")) as p:
+    with read(str(paths.of("fits").fixtures / "fits_gzip_mef.fits.gz")) as p:
         hdu = p.ir.index("stream/hdus/1")
         for bridge in (p.reference, p.span):
             with pytest.raises(ValueError, match="derived space"):
@@ -931,7 +930,7 @@ def test_a_member_in_a_derived_space_has_no_reference():
 
 
 def test_check_reports_a_copy_that_leaves_a_chunk_out_and_a_dot_node():
-    with opened(str(FIXTURES / "tiff" / "bilevel_tiled.tif")) as (p, pr):
+    with opened(str(paths.of("tiff").fixtures / "bilevel_tiled.tif")) as (p, pr):
         full = copy(pr, "0", to="img")
         assert {x.code for x in check({"zarr.json": group(), **{k: v for k, v in full.items()
                                                                 if k != "img/c/1/1"}}, [p], bases=[pr])} == {"copy"}
@@ -940,7 +939,7 @@ def test_check_reports_a_copy_that_leaves_a_chunk_out_and_a_dot_node():
 
 @pytest.mark.parametrize("member", [-1, 999])
 def test_span_refuses_a_member_the_element_does_not_have(member):
-    with read(str(FIXTURES / "tiff" / "bilevel_tiled.tif")) as p, pytest.raises(KeyError):
+    with read(str(paths.of("tiff").fixtures / "bilevel_tiled.tif")) as p, pytest.raises(KeyError):
         p.span(p.ir.index("ifds/0/tiles"), member)  # a struct, whose members have bytes
 
 

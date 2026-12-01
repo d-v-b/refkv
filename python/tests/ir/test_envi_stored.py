@@ -24,16 +24,17 @@ from pathlib import Path
 from typing import cast
 
 import numpy as np
+import paths
 import pytest
 from described import Described, described
 from gdal_envi import gdal
-from ir_helpers import FIXTURES
 
 from refkv.build import read
 from refkv.ir import Kind
 from refkv.ir.stored import Each, ElementPlace, Source, StoredArray, Value
 
-FILES = sorted(p for p in (FIXTURES / "envi").iterdir() if p.suffix in (".hdr", ".HDR") and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("envi").fixtures.iterdir()
+               if p.suffix in (".hdr", ".HDR") and "reject" not in p.name)
 # the data's axes, outermost first, by interleave, as indexes into (bands, lines, samples)
 ORDER = {"bsq": (0, 1, 2), "bil": (1, 0, 2), "bip": (1, 2, 0)}
 # the `data type` field's codes (envi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#3-data-types>)

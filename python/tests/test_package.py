@@ -1,11 +1,12 @@
 """The distribution around the package: its version, and the license files python/ ships."""
 
 import re
-from pathlib import Path
+
+import paths
 
 import refkv
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = paths.ROOT
 
 
 def test_version():
@@ -14,4 +15,4 @@ def test_version():
 
 def test_license_files_are_the_repositorys():
     for name in ("LICENSE-MIT", "LICENSE-APACHE"):
-        assert (ROOT / "python" / name).read_bytes() == (ROOT / name).read_bytes(), f"python/{name} differs from {name}"
+        assert (paths.PYTHON / name).read_bytes() == (ROOT / name).read_bytes(), f"python/{name} differs from {name}"

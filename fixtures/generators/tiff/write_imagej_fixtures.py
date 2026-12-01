@@ -10,12 +10,16 @@ Usage: uv run python fixtures/generators/tiff/write_imagej_fixtures.py
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import numpy as np
 import tifffile
 
-OUT = Path(__file__).parents[2] / "tiff"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("tiff").fixtures
 
 
 def image(shape, dtype):

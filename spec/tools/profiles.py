@@ -43,7 +43,9 @@ it by. Everything else is derived from it:
   edits;
 - here, the Python package's source and store classes, one per profile
   (python/src/refkv/zarrify/profile_classes.py, written whole, which refkv.zarrify re-exports):
-  code, so that a type checker reads them.
+  code, so that a type checker reads them; python/pyproject.toml's entry points; and
+  tools/paths.json, where the repository keeps each kind of file (tools/paths.py), for the JS, the
+  justfile and the workflows.
 
 Adding a format is its registry file and its own files; `just profiles` then regenerates the
 classes. `spec/tools/test_profiles.py` checks that the derived files are current (`just
@@ -70,8 +72,10 @@ import textwrap
 import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-REGISTRY_DIR = ROOT / "formats"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
 KINDS = ("file", "store", "both", "layout")
 STORE_RUN_FORMS = ("listed", "always", "on_demand")
 CONVENTION_KEY = "refkv_zarrified"
@@ -84,26 +88,16 @@ FIELDS = ("name", "title", "uuid", "version", "kind", "store_run", "sniff", "cho
           "reference", "source", "inputs", "for")
 
 
-def registry_files() -> list[Path]:
-    """The registry's files, formats/<name>/profile.json, by name."""
-    return sorted(REGISTRY_DIR.glob("*/profile.json"))
-
-
-def entry_path(name: str) -> Path:
-    """The registry file of the profile `name`."""
-    return REGISTRY_DIR / name / "profile.json"
-
-
 def load() -> list[dict]:
     """The registry's entries, by name, validated; an error when it has none, so that a moved
     registry is not read as an empty one."""
-    files = registry_files()
+    files = paths.each("profile", ROOT)
     if not files:
-        raise ValueError(f"no registry entry in {REGISTRY_DIR}")
+        raise ValueError(f"no registry entry in {ROOT / paths.rel(paths.FORMATS)}")
     entries = []
-    for path in files:
+    for name, path in files.items():
         e = json.loads(path.read_text(encoding="utf-8"))
-        if e.get("name") != path.parent.name:
+        if e.get("name") != name:
             raise ValueError(f"{path.parent.name}/{path.name}: not in its profile's directory, {e.get('name')!r}")
         entries.append(e)
     return validate(sorted(entries, key=lambda e: e["name"]))
@@ -214,11 +208,12 @@ def input_kind(e: dict) -> str:
 def profile_heading(e: dict) -> tuple[str, str]:
     """The number and text of the profile's heading in its document (`## <n>. <T> profile`, the
     first heading of its Part 2)."""
-    text = (ROOT / "spec" / "zarrify" / f"{e['name']}.md").read_text(encoding="utf-8")
+    doc = paths.template("spec", e["name"])
+    text = (ROOT / doc).read_text(encoding="utf-8")
     part2 = text.find("\n# Part 2")
     m = re.search(r"^## (\d+)\. (.* profile)$", text[part2:], re.MULTILINE) if part2 >= 0 else None
     if m is None:
-        raise ValueError(f"{e['name']}: spec/zarrify/{e['name']}.md has no Part 2 heading `## <n>. <T> profile`")
+        raise ValueError(f"{e['name']}: {doc} has no Part 2 heading `## <n>. <T> profile`")
     return m.group(1), m.group(2)
 
 
@@ -267,15 +262,17 @@ def classes_module(entries: list[dict]) -> str:
 
 
 # the files written whole
-FILES = {"python/src/refkv/zarrify/profile_classes.py": classes_module}
+FILES = {paths.rel(paths.PACKAGE / "zarrify" / "profile_classes.py"): classes_module}
 
-PYTHON_SRC = ROOT / "python" / "src"
-PYPROJECT = "python/pyproject.toml"
+PYPROJECT = paths.rel(paths.PYPROJECT)
+CODECS = paths.PACKAGE / "zarr" / "codecs"
+DTYPES = paths.PACKAGE / "zarr" / "dtypes.py"
+LAYOUTS = paths.PACKAGE / "zarrify" / "layouts"
 
 
 def _module(path: Path) -> str:
     """The dotted name of the Python module at `path`, under python/src."""
-    parts = path.relative_to(PYTHON_SRC).with_suffix("").parts
+    parts = path.relative_to(paths.PYTHON_SRC).with_suffix("").parts
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
@@ -299,7 +296,7 @@ def codec_entry_points() -> list[tuple[str, str]]:
     """(name, object) of each codec of refkv.zarr.codecs: a module-level `register_codec("<name>",
     <Class>)` in each module that does not start with `_` (the package's docstring)."""
     out = []
-    for path in sorted((PYTHON_SRC / "refkv" / "zarr" / "codecs").glob("[!_]*.py")):
+    for path in sorted(CODECS.glob("[!_]*.py")):
         for node in ast.parse(path.read_text(encoding="utf-8")).body:
             call = node.value if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) else None
             if (call is not None and isinstance(call.func, ast.Name) and call.func.id == "register_codec"
@@ -311,7 +308,7 @@ def codec_entry_points() -> list[tuple[str, str]]:
 
 def data_type_entry_points() -> list[tuple[str, str]]:
     """(name, object) of each data type of refkv.zarr.dtypes: a class with a `_zarr_v3_name`."""
-    path = PYTHON_SRC / "refkv" / "zarr" / "dtypes.py"
+    path = DTYPES
     return [(name, f"{_module(path)}:{node.name}") for node in ast.parse(path.read_text(encoding="utf-8")).body
             if isinstance(node, ast.ClassDef) for name in _class_constants(node, "_zarr_v3_name")]
 
@@ -320,7 +317,7 @@ def layout_entry_points() -> list[tuple[str, str]]:
     """(name, object) of each layout refkv ships, in refkv.zarrify.layouts and below: a top-level
     class with a `name` and a `write` method (spec/layout.md's plugin)."""
     out = []
-    for path in sorted((PYTHON_SRC / "refkv" / "zarrify" / "layouts").rglob("*.py")):
+    for path in sorted(LAYOUTS.rglob("*.py")):
         for node in ast.parse(path.read_text(encoding="utf-8")).body:
             if isinstance(node, ast.ClassDef) and any(
                     isinstance(s, ast.FunctionDef) and s.name == "write" for s in node.body):
@@ -331,10 +328,15 @@ def layout_entry_points() -> list[tuple[str, str]]:
 # Each entry-point group of python/pyproject.toml this writes, and where its entries are found:
 # zarr loads a codec or data type by name through its entry point, and refkv a layout plugin, so each
 # module that defines one has one, and maturin cannot generate them (#459, §3.6).
+def _in_python(path: Path, directory: bool = False) -> str:
+    """`path`, from python/ (where pyproject.toml is), with a `/` after a directory's."""
+    return path.relative_to(paths.PYPROJECT.parent).as_posix() + ("/" if directory else "")
+
+
 ENTRY_POINTS = {
-    "zarr.codecs": ("src/refkv/zarr/codecs/", codec_entry_points),
-    "zarr.data_type": ("src/refkv/zarr/dtypes.py", data_type_entry_points),
-    "refkv.layouts": ("src/refkv/zarrify/layouts/", layout_entry_points),
+    "zarr.codecs": (_in_python(CODECS, directory=True), codec_entry_points),
+    "zarr.data_type": (_in_python(DTYPES), data_type_entry_points),
+    "refkv.layouts": (_in_python(LAYOUTS, directory=True), layout_entry_points),
 }
 
 
@@ -379,10 +381,11 @@ def pyproject(text: str) -> str:
 
 
 def derived(entries: list[dict]) -> dict[str, str]:
-    """Each derived file's path and content: the files written whole, and python/pyproject.toml
-    with its entry points written."""
+    """Each derived file's path and content: the files written whole, python/pyproject.toml
+    with its entry points written, and tools/paths.json."""
     out = {path: make(entries) for path, make in FILES.items()}
     out[PYPROJECT] = pyproject((ROOT / PYPROJECT).read_text(encoding="utf-8"))
+    out[paths.rel(paths.PATHS_JSON)] = paths.as_json()
     return out
 
 
@@ -401,6 +404,8 @@ def cmo(e: dict) -> dict:
     if n == 0:
         schema_url, spec_url = f"{SITE}/conventions/{p}/schema.json", f"{SITE}/conventions/{p}/"
     else:
+        # a tag's files where they were at the tag, so not from tools/paths.py, which names where
+        # they are now; a move that changes these paths keeps the URLs of the tags before it
         t = f"zarrify-{p}-v{n}"
         schema_url = f"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/spec/zarrify/{p}/schema.json"
         spec_url = f"https://github.com/d-v-b/refkv/blob/{t}/spec/zarrify/{p}.md"
@@ -415,11 +420,17 @@ def cmo(e: dict) -> dict:
 
 def documents() -> dict[str, str]:
     """The documents that may copy a CMO, by path from the repository's root: the Markdown of
-    spec/, but the records of past states (spec/history/), and of docs/."""
+    spec/, but the records of past states (spec/history/), and of docs/, and each format's
+    document and the Markdown of its document's and its user's directories, wherever they are."""
+    found = {q for d in (paths.SPEC, paths.DOCS) for q in (ROOT / paths.rel(d)).rglob("*.md")}
+    found |= set(paths.each("spec", ROOT).values())
+    found |= {q for kind in ("spec_dir", "docs") for d in paths.each(kind, ROOT).values() if d.is_dir()
+              for q in d.rglob("*.md")}
+    history = f"{paths.rel(paths.SPEC_HISTORY)}/"
     out = {}
-    for p in sorted(q for d in ("spec", "docs") for q in (ROOT / d).rglob("*.md")):
+    for p in sorted(found):
         path = p.relative_to(ROOT).as_posix()
-        if not path.startswith("spec/history/"):
+        if not path.startswith(history):
             out[path] = p.read_text(encoding="utf-8")
     return out
 
@@ -454,7 +465,7 @@ def cmo_errors(entries: list[dict], texts: dict[str, str]) -> list[str]:
             elif isinstance(value, dict) and value.get("name") == CONVENTION_KEY and UUID.fullmatch(str(uuid)):
                 out.append(f"{where}: a CMO of refkv's whose UUID is no registry entry's")
     for e in entries:
-        path = f"spec/zarrify/{e['name']}.md"
+        path = paths.template("spec", e["name"])
         shown = []
         for m in CMO_TEXT.finditer(declaration(texts.get(path, ""))):
             with contextlib.suppress(json.JSONDecodeError):
@@ -470,7 +481,8 @@ def sample(entries: list[dict]) -> list[str]:
     (`unsupported_*`, `*_reject_*`; conformance/zarrify/HARNESS.md)."""
     out = []
     for e in entries:
-        files = sorted(p for s in e["suffixes"] for p in (ROOT / "fixtures" / e["name"]).glob(f"*{s}")
+        here = ROOT / paths.template("fixtures", e["name"])
+        files = sorted(p for s in e["suffixes"] for p in here.glob(f"*{s}")
                        if "reject" not in p.name and not p.name.startswith("unsupported"))
         if files:
             out.append(files[0].relative_to(ROOT).as_posix())
@@ -482,13 +494,13 @@ def main(argv: list[str]) -> int:
         print(" ".join(sample(load())))
         return 0
     if argv[:1] == ["check"]:
-        paths = stale()
-        for p in paths:
+        outdated = stale()
+        for p in outdated:
             print(f"{p}: stale (run `uv run python spec/tools/profiles.py`)", file=sys.stderr)
         errors = cmo_errors(load(), documents())
         for error in errors:
             print(error, file=sys.stderr)
-        return 1 if paths or errors else 0
+        return 1 if outdated or errors else 0
     entries = load()
     want = {ROOT / path: text for path, text in derived(entries).items()}
     for p, text in want.items():

@@ -23,14 +23,21 @@ from refkv._narrow import string
 from refkv.profiles import REGISTRY
 from refkv.zarrify.common import CONVENTION_KEY, PROFILES, convention
 
-HERE = Path(__file__).parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import paths
+
 STORES = {e["name"] for e in REGISTRY if e["kind"] == "store"}
+
+
+def source_metadata(name: str) -> str:
+    """The dotted name of the profile `name`'s module of the package spec/source_metadata/."""
+    return ".".join(paths.of(name).source_metadata.relative_to(paths.SOURCE_METADATA.parent).with_suffix("").parts)
+
 
 # Each profile's source-metadata schema (README "Source metadata"), and what it adds: its module of
 # spec/source_metadata/, named for it.
-sys.path.insert(0, str(HERE))
-MODULES = {e["name"]: importlib.import_module(f"source_metadata.{string(e['name']).replace('-', '_')}")
-           for e in REGISTRY}
+sys.path.insert(0, str(paths.SOURCE_METADATA.parent))
+MODULES = {e["name"]: importlib.import_module(source_metadata(string(e["name"]))) for e in REGISTRY}
 
 
 # The profiles that write refkv_source, every one but a dataset layout's: its source metadata records the
@@ -161,9 +168,9 @@ def schema(profile: str) -> dict:
 
 def main() -> None:
     for profile in PROFILES:
-        d = HERE / "zarrify" / profile
-        d.mkdir(exist_ok=True)
-        (d / "schema.json").write_text(json.dumps(schema(profile), indent=2, ensure_ascii=False) + "\n")
+        path = paths.of(profile).schema
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(schema(profile), indent=2, ensure_ascii=False) + "\n")
     print(f"wrote {len(PROFILES)} schemas")
 
 

@@ -39,8 +39,8 @@ import czifile
 import imagecodecs
 import jsonschema
 import numpy as np
+import paths
 import pytest
-from ir_helpers import ROOT
 from test_czi_stored import FILES, PART, agree, jpeg_frame, writer, written, zstd1_header
 
 from refkv.build import read
@@ -53,7 +53,7 @@ except ImportError:  # the free-threaded CI job installs no pylibCZIrw (.github/
 XML_CASES = ("XML pylibCZIrw does not parse", "XML px", "XML pz", "XML inc", "XML bits", "XML info", "XML display",
              "XML scenes", "XML sizes", "XML document")
 
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "czi" / "description.json").read_text())
+SCHEMA = json.loads(paths.of("czi").description.read_text())
 JPEG, LJPEG, JPEGXR, ZSTD1 = 1, 3, 4, 6
 # the dimensions whose `Size<letter>` the profile reads (spec/zarrify/czi.md §2.7
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml>)

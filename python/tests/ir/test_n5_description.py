@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import tensorstore as ts
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
-STORES = sorted(p for p in (FIXTURES / "n5").iterdir() if p.is_dir() and "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "n5" / "description.json").read_text())
+STORES = sorted(p for p in paths.of("n5").fixtures.iterdir() if p.is_dir() and "reject" not in p.name)
+SCHEMA = json.loads(paths.of("n5").description.read_text())
 
 
 def tensorstore_metadata(path: Path) -> dict[str, Any] | str | None:
@@ -110,7 +110,7 @@ def test_a_parsed_n5_store_describes_its_nodes_and_no_decision():
     """`Parsed.description` of an N5 store holds its nodes and their documents, and none of the
     hierarchy's decisions: no `zarr.json`, Zarr data type, codec, chunk grid, source metadata or
     recognized image."""
-    with read(FIXTURES / "n5" / "n5_cosem") as parsed:
+    with read(paths.of("n5").fixtures / "n5_cosem") as parsed:
         description: Any = parsed.description
     assert set(description) == {"nodes", "documents"}
     decisions = {"zarr", "data_type", "codecs", "chunk_grid", "own", "ome", "images", "array"}

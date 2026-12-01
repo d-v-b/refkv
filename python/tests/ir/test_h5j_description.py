@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import Any
 
 import h5py
+import paths
 import pytest
-from ir_helpers import FIXTURES
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "h5j").glob("*.h5j") if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("h5j").fixtures.glob("*.h5j") if "reject" not in p.name)
 
 
 def without_elements(d: dict[str, Any]) -> dict[str, Any]:

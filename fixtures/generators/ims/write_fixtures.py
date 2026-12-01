@@ -19,13 +19,17 @@ from __future__ import annotations
 
 import ctypes
 import struct
+import sys
 from pathlib import Path
 
 import h5py
 import hdf5plugin
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "ims"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("ims").fixtures
 
 rng = np.random.default_rng(0)
 

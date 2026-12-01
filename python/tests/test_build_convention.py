@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 
 from refkv import _core
@@ -29,8 +30,7 @@ from refkv.build import (
     source,
 )
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
-NPY = str(FIXTURES / "npy" / "npy_c_float64.npy")
+NPY = str(paths.of("npy").fixtures / "npy_c_float64.npy")
 
 
 # an edge chunk's padded reference passes the payload limit at 64 bytes, so that small arrays have
@@ -157,7 +157,7 @@ def test_source_is_what_refkv_s_own_output_holds(name, recorded):
     store that refkv's own output references whole elsewhere, which it leaves out there: a file's
     `refkv_source/file`, a store's objects under `refkv_source/objects`. What a listing ignored is
     in `refkv_source`'s source metadata, as refkv's own output records it."""
-    with read(str(FIXTURES / name)) as p:
+    with read(str(paths.fixture(name))) as p:
         whole = project(p).entries()
         own = project(p).entries("refkv_source/")
         mine = source(p)
@@ -181,7 +181,7 @@ def test_source_is_what_refkv_s_own_output_holds(name, recorded):
 def test_source_is_made_whatever_else_uses_the_input():
     """`source` reads nothing and borrows nothing of the run: it is the same made of an open
     input, of a closed one, and from several threads while the input's own output is being made."""
-    path = str(FIXTURES / "safe" / "safe_l2a_pb0207")
+    path = str(paths.of("safe").fixtures / "safe_l2a_pb0207")
     with read(path) as p:
         before = dict(source(p))
         with ThreadPoolExecutor(8) as pool:
@@ -218,7 +218,7 @@ def test_a_declaration_is_the_one_refkv_s_own_output_writes():
         named = declaration(p, url="https://example.org/named.h5")
         assert named["refkv_zarrified"]["source"] == {"url": "https://example.org/named.h5", "size": size}
         assert declaration(p, "array", own={"note": 1}, url="https://example.org/named.h5") == below
-    with read(str(FIXTURES / "n5" / "n5_hierarchy"), "https://example.org/s/") as p:
+    with read(str(paths.of("n5").fixtures / "n5_hierarchy"), "https://example.org/s/") as p:
         assert declaration(p)["refkv_zarrified"]["source"] == {"url": "https://example.org/s/"}
 
 

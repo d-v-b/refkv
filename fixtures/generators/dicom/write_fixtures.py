@@ -18,6 +18,7 @@ Usage: uv run python fixtures/generators/dicom/write_fixtures.py
 from __future__ import annotations
 
 import struct
+import sys
 from pathlib import Path
 from typing import cast
 
@@ -48,7 +49,10 @@ from pydicom.uid import (
     generate_uid,
 )
 
-OUT = Path(__file__).parents[2] / "dicom"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("dicom").fixtures
 SECONDARY_CAPTURE = UID("1.2.840.10008.5.1.4.1.1.7")
 MULTIFRAME_GRAYSCALE = UID("1.2.840.10008.5.1.4.1.1.7.3")
 CT = UID("1.2.840.10008.5.1.4.1.1.2")
@@ -997,7 +1001,7 @@ def series() -> None:
     fixtures/dicom_series/: slices named against their order, a slide's levels, and the series that
     cannot be joined."""
     RNG.bit_generator.state = np.random.default_rng(7).bit_generator.state  # its own stream, whatever ran before
-    root = OUT.parent / "dicom_series"
+    root = paths.of("dicom_series").fixtures
 
     def write(name: str, key: str, ds: Dataset, syntax: UID = ExplicitVRLittleEndian) -> None:
         meta = FileMetaDataset()

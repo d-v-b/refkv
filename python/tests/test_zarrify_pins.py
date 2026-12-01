@@ -7,9 +7,9 @@ spec/refkv.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-r
 import threading
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any, override
 
+import paths
 import pytest
 
 from refkv import _core
@@ -20,11 +20,10 @@ from refkv.vzip.archive import Entry, parse_central_directory, parse_tail
 from refkv.vzip.store import VZipStore
 from refkv.zarrify import zarrify
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
-TIFF = FIXTURES / "tiff" / "tczyx_uint16_deflate.ome.tif"
-JPEG = FIXTURES / "tiff" / "jpeg_ycbcr.tif"  # has data sources (shared JPEG tables)
-STORE = FIXTURES / "zarr2" / "zarr2_dtypes"
-N5_STORE = FIXTURES / "n5" / "n5_objects"
+TIFF = paths.of("tiff").fixtures / "tczyx_uint16_deflate.ome.tif"
+JPEG = paths.of("tiff").fixtures / "jpeg_ycbcr.tif"  # has data sources (shared JPEG tables)
+STORE = paths.of("zarr2").fixtures / "zarr2_dtypes"
+N5_STORE = paths.of("n5").fixtures / "n5_objects"
 # the test server is on 127.0.0.1 (spec/refkv.md §6.7
 # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy> rule 3)
 LOOPBACK = Policy(allow_private_hosts=True)
@@ -44,7 +43,7 @@ def server():
             pass
 
         def _send(self, head: bool):
-            body = (FIXTURES / self.path.lstrip("/")).read_bytes()
+            body = (paths.fixture(self.path.lstrip("/"))).read_bytes()
             state["count"] += 1
             etag = state["etag"](self.path, state["count"])
             rng = self.headers.get("Range")
@@ -156,7 +155,7 @@ def test_fails_when_the_etag_changes_while_reading(server):
 def test_fails_a_payload_past_the_limit_only_with_its_checksums():
     """A chunk of 6000 single-row ranges fits without checksums, and not with them: the zarrifier
     fails (it does not reject), each checksum counted at its largest, before it reads one."""
-    nd2 = FIXTURES / "nd2" / "nd2_edge_tall_padded.nd2"
+    nd2 = paths.of("nd2").fixtures / "nd2_edge_tall_padded.nd2"
     zarrify(str(nd2))
     with pytest.raises(_core.Failed, match="with its checksums"):
         zarrify(str(nd2), checksums=True)

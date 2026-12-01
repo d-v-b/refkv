@@ -5,9 +5,10 @@ import json
 import sys
 from pathlib import Path
 
+import paths
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 import corpus_hash
 from proxy import BLOCK, Upstream
 

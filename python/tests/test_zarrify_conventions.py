@@ -18,6 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import paths
 import pytest
 from jsonschema import Draft7Validator, Draft202012Validator
 
@@ -28,11 +29,10 @@ from refkv.zarrify import _zarrify as zarrify  # the profile output, not the sto
 from refkv.zarrify.common import CONVENTION_KEY, PROFILES, UUIDS, Output, convention
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference): `declare` and `same`
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify" / "reference"))
+sys.path.insert(0, str(paths.REFERENCE))
 from refkv_reference._legacy_common import declare, same
 
-ROOT = Path(__file__).parents[2]
-FIXTURES = ROOT / "fixtures"
+ROOT = paths.ROOT
 FILES = {string(e["name"]): [f"*{s}" for s in sequence(e["suffixes"])] for e in REGISTRY if e["suffixes"]}
 STORES = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
 # The GeoZarr members a SAFE node may hold (spec/zarrify/safe.md §5
@@ -52,7 +52,7 @@ GRIB_ATTRS = {"units", "long_name", "standard_name", "calendar", "coordinates", 
 GRIB_GRID_ATTRS = {"GRIB_numberOfGridUsed", "GRIB_numberOfGridInReference", "GRIB_uuidOfHGrid"}
 # The registry's tool (spec/tools/profiles.py), which checks the documents' copies of each CMO
 # against its own `cmo` without importing refkv: here, `cmo` is checked against refkv's.
-_tool = importlib.util.spec_from_file_location("spec_tools_profiles", ROOT / "spec" / "tools" / "profiles.py")
+_tool = importlib.util.spec_from_file_location("spec_tools_profiles", paths.SPEC_TOOLS / "profiles.py")
 assert _tool is not None
 assert _tool.loader is not None
 spec_profiles = importlib.util.module_from_spec(_tool)
@@ -60,21 +60,21 @@ _tool.loader.exec_module(spec_profiles)
 
 
 def geozarr_schema(name: str) -> Draft7Validator:
-    path = ROOT / "spec" / "zarrify" / "safe" / "geozarr" / f"{name}.schema.json"
+    path = paths.of("safe").spec_dir / "geozarr" / f"{name}.schema.json"
     return Draft7Validator(json.loads(path.read_text()))
 
 
 def schema(profile: str) -> Draft202012Validator:
-    return Draft202012Validator(json.loads((ROOT / "spec" / "zarrify" / profile / "schema.json").read_text()))
+    return Draft202012Validator(json.loads(paths.of(profile).schema.read_text()))
 
 
 def inputs() -> list[tuple[Path, str]]:
     out = []
     for d, patterns in FILES.items():
         out += [(p, f"https://data.test/{d}/{p.name}")
-                for p in sorted(q for pattern in patterns for q in (FIXTURES / d).glob(pattern))]
+                for p in sorted(q for pattern in patterns for q in paths.of(d).fixtures.glob(pattern))]
     for d in STORES:
-        out += [(p, f"https://data.test/{d}/{p.name}/") for p in sorted((FIXTURES / d).iterdir()) if p.is_dir()]
+        out += [(p, f"https://data.test/{d}/{p.name}/") for p in sorted(paths.of(d).fixtures.iterdir()) if p.is_dir()]
     return out
 
 
@@ -120,7 +120,7 @@ def test_every_output_declares_its_profile_where_the_convention_says():
     # the browser code cannot list a directory, so it finds no name written in another case than the
     # file has (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)
     cases = [c for c in inputs() if c[0].name != "lif_xlef_lowercase.xlef"]
-    p = subprocess.run(["node", str(ROOT / "js" / "conformance" / "documents.ts")], cwd=ROOT,
+    p = subprocess.run(["node", str(paths.JS_CONFORMANCE / "documents.ts")], cwd=ROOT,
                        input=json.dumps([[str(path), url] for path, url in cases]), capture_output=True,
                        text=True, check=True)
     web = json.loads(p.stdout)

@@ -3,8 +3,8 @@
 source and store classes made from the registry, and `layouts=`."""
 
 import sys
-from pathlib import Path
 
+import paths
 import pytest
 
 from refkv._narrow import string
@@ -28,19 +28,19 @@ from refkv.zarrify import (
 )
 from refkv.zarrify.profile_classes import CLASSES
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
 LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the stores on 127.0.0.1
-TIFF = str(FIXTURES / "tiff/jpeg_gray.tif")
-NDPI = str(FIXTURES / "ndpi/ndpi_levels.ndpi")
-MRC = str(FIXTURES / "mrc/mrc_chunk_sections.mrc")
+TIFF = str(paths.fixture("tiff/jpeg_gray.tif"))
+NDPI = str(paths.fixture("ndpi/ndpi_levels.ndpi"))
+MRC = str(paths.fixture("mrc/mrc_chunk_sections.mrc"))
+ZARR2 = str(paths.fixture("zarr2/zarr2_hierarchy"))
 
 
 @pytest.fixture(scope="module")
 def proxy(tmp_path_factory):
-    return Proxy(FIXTURES, tmp_path_factory.mktemp("cache"))
+    return Proxy(paths.fixture_tree(), tmp_path_factory.mktemp("cache"))
 
 
 def store_url(proxy, name: str) -> str:
@@ -76,8 +76,8 @@ CASES = [
     (lambda _p: TiffSource(TIFF), None, "tiff", False),
     (lambda _p: TiffSource(NDPI), None, "ndpi", False),  # the variant the TIFF parser finds
     (lambda _p: NdpiSource(NDPI), None, "ndpi", False),
-    (lambda _p: QptiffSource(str(FIXTURES / "qptiff/qptiff_fl_uint8_lzw.qptiff")), None, "qptiff", False),
-    (lambda _p: SafeSource(str(FIXTURES / "safe/safe_l2a_pb0207.SAFE.zip")), None, "safe", False),
+    (lambda _p: QptiffSource(str(paths.fixture("qptiff/qptiff_fl_uint8_lzw.qptiff"))), None, "qptiff", False),
+    (lambda _p: SafeSource(str(paths.fixture("safe/safe_l2a_pb0207.SAFE.zip"))), None, "safe", False),
     (lambda _p: MrcSource(MRC), None, "mrc", True),
     (lambda _p: MrcSource(MRC), [Image(), Dataset()], "mrc", True),
     (lambda _p: MrcSource(MRC), [Image()], "mrc", False),
@@ -87,7 +87,7 @@ CASES = [
     (lambda p: OmeZarrStore(store_url(p, "ome-zarr/ome_zarr_image_2d"), policy=LOOPBACK), [Image()], "ome-zarr", False),
     (lambda p: N5Store(store_url(p, "n5/n5_hierarchy"), policy=LOOPBACK), None, "n5", False),
     (lambda p: SafeStore(store_url(p, "safe/safe_l2a_pb0207"), policy=LOOPBACK), None, "safe", False),
-    (lambda _p: Zarr2Store(str(FIXTURES / "zarr2/zarr2_hierarchy"), url="https://data.test/z/"), None, "zarr2", False),
+    (lambda _p: Zarr2Store(ZARR2, url="https://data.test/z/"), None, "zarr2", False),
 ]
 
 
@@ -151,7 +151,7 @@ def test_a_file_of_another_profile_is_rejected():
 # a read option beside a source, even a falsy value or the default
 @pytest.mark.parametrize("option", [{"checksums": True}, {"checksums": False}, {"url": ""}, {"connections": 0},
                                     {"byte_cost": 0.0}, {"workers": WORKERS}, {"scope": []}], ids=str)
-@pytest.mark.parametrize("source", [TiffSource(TIFF), Zarr2Store(str(FIXTURES / "zarr2/zarr2_hierarchy"))],
+@pytest.mark.parametrize("source", [TiffSource(TIFF), Zarr2Store(str(paths.fixture("zarr2/zarr2_hierarchy")))],
                          ids=["source", "store"])
 def test_a_read_option_beside_a_source_is_rejected(source, option):
     with pytest.raises(TypeError, match=f"{next(iter(option))}: a source's read options are its own"):

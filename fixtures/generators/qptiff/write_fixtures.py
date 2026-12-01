@@ -34,13 +34,17 @@ Usage: uv run python fixtures/generators/qptiff/write_fixtures.py
 from __future__ import annotations
 
 import struct
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
 import tifffile
 
-OUT = Path(__file__).parents[2] / "qptiff"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("qptiff").fixtures
 SOFTWARE = "PerkinElmer-QPI"
 RESOLUTION = (20080, 20080)  # pixels per centimeter: 0.498 µm per pixel
 # XPosition and YPosition (RATIONAL, in ResolutionUnits): 0.886 cm, 4.844 cm
