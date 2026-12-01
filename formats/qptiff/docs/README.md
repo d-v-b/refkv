@@ -182,10 +182,10 @@ and images that do not follow the format's arrangement.
 ## How it's verified
 
 `formats/qptiff/tests/test_qptiff.py` zarrifies
-the 15 synthetic QPTIFF files of [formats/qptiff/fixtures/](../fixtures/)
+the 16 synthetic QPTIFF files of [formats/qptiff/fixtures/](../fixtures/)
 (fluorescence scans in LZW tiles with stripped bottom levels, a JPEG and an
 uncompressed brightfield scan, float32 component fields in strips, a BigTIFF,
-a tile whose LZW stream runs past it, and 9 inputs to reject) with the Python host of the Rust core,
+a tile whose LZW stream runs past it, and 8 inputs to reject) with the Python host of the Rust core,
 reads every level back through zarr-python and compares the pixels with
 tifffile. QPTIFF has no frozen
 reference implementation, so `compare.py` does not run it; tifffile is the

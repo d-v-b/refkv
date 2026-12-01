@@ -190,6 +190,14 @@ and checks:
    (czifile always returns RGB) and Bgra32's alpha compared as stored
    (czifile forces 255; compare `data(raw=True)` for that type); the region
    also equals its chunks decoded by hand.
+   **Place, per subblock**, against its directory entry: in a level, the
+   image's series `dimensions`, its plane its chunk index plus a constant
+   per image, and (where ElementTree reads the pixel size) its X and Y Start
+   recomputed from the level's OME scale and translation, of equal x and y
+   factors; in a tile array, the array's `x`, `y`, `size`, `stored_size`,
+   `planes` plus its index, and `dimensions`. Every chunk is a subblock's,
+   and every subblock no chunk holds is unplaced by the file's bytes and
+   czifile's reading (its data then in the file's bytes alone).
 2. **Stitching**, against **pylibCZIrw** (libCZI) `read(roi, plane)` for
    layer 0 where installed.
 3. **Reconstruction** (criterion 1): every output references the whole file

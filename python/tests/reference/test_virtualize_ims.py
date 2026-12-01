@@ -255,8 +255,7 @@ def test_describe_type_rejects_a_truncated_datatype():
 def test_source_node_holds_the_hdf5_tree():
     """Groups, datasets, links and named datatypes of the HDF5 file under vzip_source/hdf5
     (formats/ims/spec.md §5
-    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>); formats/ims/tests/test_ims.py
-    checks every value of the IR's output against h5py."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>)."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_reconstruction.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -621,8 +620,7 @@ def test_source_node_lists_references_in_a_chunk_too_large_to_decode():
 def test_source_node_reads_every_chunk_index():
     """Extensible arrays, version 2 B-trees, implicit and fixed array indexes at maximum
     dimensions (formats/ims/spec.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>);
-    formats/ims/tests/test_ims.py compares the IR's output with h5py."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>)."""
     _, out = virtualize(str(FIXTURES / "ims_latest_indexes.ims"), url="https://data.test/x")
     assert isinstance(out, Output)
     group = json.loads(out.bytes_entries["vzip_source/hdf5/Indexes/zarr.json"])

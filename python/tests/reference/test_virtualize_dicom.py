@@ -320,8 +320,7 @@ def test_the_source_metadata_keeps_what_the_file_holds():
     duplicates, values under a multibyte
     character set, the preamble, large values as arrays (or on vzip_source),
     per-frame values gathered by frame, and the bytes of the pixel data that no
-    frame holds. formats/dicom/tests/test_dicom.py checks the IR's output against
-    pydicom."""
+    frame holds."""
     root, _, docs = _source("dicom_duplicates.dcm")
     dataset = root["dataset"]
     assert dataset["00100010"]["Value"] == [{"Alphabetic": "First^Name"}]

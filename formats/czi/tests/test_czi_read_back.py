@@ -1,12 +1,13 @@
 """The CZI fixtures zarrified and read back through zarr-python, against the file as czifile and
-pylibCZIrw (ZEISS libCZI) read it: each subblock's chunks against czifile's pixels of the subblock,
-and each full-resolution level of a pixel type libCZI composites against libCZI's composite of its
-scene and plane (formats/czi/spec.md §4.3
+pylibCZIrw (ZEISS libCZI) read it: each subblock's chunks against czifile's pixels of the subblock
+and their place against its directory entry, and each full-resolution level of a pixel type libCZI
+composites against libCZI's composite of its scene and plane (formats/czi/spec.md §4.3
 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays> and §4.4
 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>)."""
 
 import json
 import re
+import struct
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +40,13 @@ BGR = (0, 5, 6)
 LIBCZI = {("uint8", 1): "Gray8", ("uint16", 1): "Gray16", ("float32", 1): "Gray32Float", ("uint8", 3): "Bgr24",
           ("uint16", 3): "Bgr48"}
 CHUNK = re.compile(r"((?:[0-9]+/[0-9]+)|(?:tiles/[0-9]+))/c/([0-9/]+)")
+# the dimensions that select a series, in the order of its key
+SERIES = "SBHIRV"
+# the pixel types of 2-byte samples, the only ones hi-lo packing is on
+HILO = (1, 4)
+# the compressions whose coded size is their frame header's, not the stored size: JpgFile,
+# lossless JPEG and JpgXr
+FRAMED = (1, 3, 4)
 
 
 def chunk_place(doc: dict, index: list[int]) -> tuple[list[int], list[int]]:
@@ -67,28 +75,117 @@ class Placed:
     keys: list[list[int]]
 
 
-def placed(out, c: czifile.CziFile) -> tuple[list[Placed], set[str]]:
+def placed(out, c: czifile.CziFile) -> tuple[list[Placed], list[czifile.CziDirectoryEntryDV], set[str]]:
     """Each subblock czifile lists that an array holds, found by where its chunks' first ranges
-    start in the file (within the subblock's data, past a Zstd header), and the chunk keys that no
-    subblock holds."""
+    start in the file (within the subblock's data, past a Zstd header); the entries of the subblocks
+    no array holds; and the chunk keys that no subblock holds. A chunk's first range is of source 0,
+    the file, an (offset, length) pair; a range of a data source is no subblock's."""
     starts: dict[int, list[tuple[str, list[int]]]] = {}
     for key, parts in out.refs.items():
         m = CHUNK.fullmatch(key)
-        if m and parts and isinstance(parts[0], tuple):
+        if m and parts and isinstance(parts[0], tuple) and len(parts[0]) == 2:
             starts.setdefault(parts[0][0], []).append((m[1], list(map(int, m[2].split("/")))))
-    held, unheld = [], {k for k in out.refs if CHUNK.fullmatch(k)}
+    held, unplaced, unheld = [], [], {k for k in out.refs if CHUNK.fullmatch(k)}
     for e in c.subblock_directory:
         sb = e.read_segment_data(c)
         assert isinstance(sb, czifile.CziSubBlockSegmentData), "a deleted segment"
         hits = [h for o in range(sb.data_offset, sb.data_offset + 4) for h in starts.get(o, [])]
         if not hits:
-            continue  # unplaced: its data is referenced in the file alone
+            unplaced.append(e)
+            continue
         array = hits[0][0]
         keys = sorted(idx for o, hs in starts.items() if sb.data_offset <= o < sb.data_offset + sb.data_size
                       for a, idx in hs if a == array)
         unheld -= {f"{array}/c/" + "/".join(map(str, k)) for k in keys}
         held.append(Placed(e, sb, array, keys))
-    return held, unheld
+    return held, unplaced, unheld
+
+
+def dimension_entries(file: bytes, e: czifile.CziDirectoryEntryDV) -> dict[str, tuple[int, int, int]]:
+    """The Start, Size and StoredSize of each of the directory entry's dimension entries, by its
+    letter, as the file's bytes hold them (formats/czi/spec.md §2.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#23-the-subblock-directory>:
+    czifile's `dims` lack `S` and `M`, and add the samples, which it calls `S`)."""
+    entries = {}
+    for j in range(e.dimensions_count):
+        at_ = e.offset + 32 + 20 * j
+        start, size, _, stored = struct.unpack_from("<iifi", file, at_ + 4)
+        entries[file[at_:at_ + 4].rstrip(b"\0").decode()] = (start, size, stored)
+    return entries
+
+
+def is_unplaced(file: bytes, c: czifile.CziFile, e: czifile.CziDirectoryEntryDV) -> bool:
+    """Whether the subblock is unplaced, by the file's bytes and czifile's reading
+    (formats/czi/spec.md §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>):
+    its copy of its entry is not the directory's; or it is uncompressed and its data is shorter than
+    its pixels; or, compressed, czifile cannot read its data as pixels of its pixel type, or of its
+    stored size where the size is not the JPEG or JPEG XR frame's (a frame of another size is a
+    tile that does not conform), or its Zstd1 header asks for hi-lo packing of samples of other
+    than 2 bytes (which czifile ignores)."""
+    sb = e.read_segment_data(c)
+    n = 32 + 20 * e.dimensions_count
+    if file[e.file_position + 48:e.file_position + 48 + n] != file[e.offset:e.offset + n]:
+        return True
+    pixel_type, compression = int(e.pixel_type), int(e.compression)
+    dtype, samples = TYPES[pixel_type]
+    dims = dimension_entries(file, e)
+    hw = (dims["Y"][2], dims["X"][2])
+    if compression == 0:
+        return sb.data_size < hw[0] * hw[1] * samples * np.dtype(dtype).itemsize
+    raw = sb.data(raw=True)
+    if compression == 6 and raw[:2] == b"\x03\x01" and raw[2:3] and raw[2] & 1 and pixel_type not in HILO:
+        return True
+    try:
+        a = np.asarray(sb.data())
+    except (ValueError, RuntimeError):
+        return True
+    return a.dtype != np.dtype(dtype) or a.shape[-1] != samples or (
+        compression not in FRAMED and a.shape[-3:-1] != hw)
+
+
+def assert_placed(file: bytes, out, p: Placed, scale: tuple[float, float] | None,
+                  least: dict[str, dict[str, int]]) -> None:
+    """The subblock is where its directory entry puts it: in a tile array, at the array's `x`, `y`,
+    `size` and `stored_size`, its plane the array's `planes` plus its index, of the array's series
+    `dimensions` (formats/czi/spec.md §4.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>); in an image's level,
+    of the image's `dimensions`, its plane its index plus the image's least plane, the same over all
+    the image's levels (`least`, of each image), and, where ElementTree reads the pixel size
+    (`scale`), at the X and Y Start the level's scale and translation give, of equal x and y factors
+    (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images> and §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>)."""
+    dims = dimension_entries(file, p.entry)
+    plane = {a: dims.get(a.upper(), (0, 1, 1))[0] for a in "tcz"}
+    series = {x: dims[x][0] for x in SERIES if x in dims}
+    doc = json.loads(out.bytes_entries[f"{p.array}/zarr.json"])
+    axes, samples = doc["dimension_names"], TYPES[int(p.entry.pixel_type)][1]
+    start = dict(zip(axes, chunk_place(doc, p.keys[0])[0], strict=True))
+    index = {a: start.get(a, 0) // (samples if a == "c" else 1) for a in "tcz"}
+    if p.array.startswith("tiles/"):
+        s = doc["attributes"]["refkv_zarrified"]["czi"]
+        assert (s["x"], s["y"]) == (dims["X"][0], dims["Y"][0]), p.array
+        assert s["size"] == [dims["X"][1], dims["Y"][1]], p.array
+        assert s["stored_size"] == [dims["X"][2], dims["Y"][2]], p.array
+        assert {a: s["planes"][a] + index[a] for a in "tcz"} == plane, (p.array, p.keys)
+        assert s.get("dimensions", {}) == series, p.array
+        return
+    k, level = p.array.split("/")
+    group = json.loads(out.bytes_entries[f"{k}/zarr.json"])["attributes"]
+    assert group.get("refkv_zarrified", {}).get("czi", {}).get("dimensions", {}) == series, p.array
+    lo = {a: plane[a] - index[a] for a in "tcz"}
+    assert least.setdefault(k, lo) == lo, (p.array, p.keys)
+    if scale is None:
+        return
+    px, py = scale
+    sc, tr = group["ome"]["multiscales"][0]["datasets"][int(level)]["coordinateTransformations"]
+    factor = sc["scale"][axes.index("x")] / px
+    assert sc["scale"][axes.index("y")] / py == pytest.approx(factor, rel=1e-9), p.array
+    # the translation is (origin + (factor - 1) / 2) × pixel size, and a chunk at index i of the
+    # level's pixels lies at origin + i × factor of the full-resolution frame
+    at_ = [tr["translation"][axes.index(a)] / size - (factor - 1) / 2 + start[a] * factor
+           for a, size in (("x", px), ("y", py))]
+    assert at_ == [pytest.approx(dims["X"][0], abs=1e-6), pytest.approx(dims["Y"][0], abs=1e-6)], (p.array, p.keys)
 
 
 def by_hand(raw: bytes, doc: dict, shape: list[int]) -> np.ndarray:
@@ -136,12 +233,21 @@ def test_every_subblock_reads_as_czifile_reads_it(path, tmp_path):
     """Each subblock an array holds, read through zarr-python over its chunks, is its chunks
     decoded by hand and is czifile's pixels of it, its samples in the order the file stores them
     (czifile gives an uncompressed or Zstd subblock's B, G, R as R, G, B, and its alpha as 255: the
-    alpha is the file's bytes); and every chunk of an image's level or a tile array is a subblock's."""
+    alpha is the file's bytes), and lies where its directory entry puts it (`assert_placed`); every
+    chunk of an image's level or a tile array is a subblock's; and every subblock no array holds is
+    unplaced (`is_unplaced`), its data in the file's bytes alone, which `zarrified` checks the
+    output references whole (formats/czi/spec.md §3.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>)."""
     out, root, _ = zarrified(path, tmp_path, "czi")
+    file = path.read_bytes()
+    least: dict[str, dict[str, int]] = {}
     with czifile.CziFile(path) as c:
-        held, unheld = placed(out, c)
+        held, unplaced, unheld = placed(out, c)
         assert not unheld
+        assert [e.file_position for e in unplaced if not is_unplaced(file, c, e)] == []
+        scale = xml_scale(metadata_xml(path, c))
         for p in held:
+            assert_placed(file, out, p, scale, least)
             doc = json.loads(out.bytes_entries[f"{p.array}/zarr.json"])
             axes = doc["dimension_names"]
             start, size = chunk_place(doc, p.keys[0])
@@ -240,7 +346,7 @@ def test_full_resolution_levels_are_libczis_composites(path, tmp_path):
     out, root, _ = zarrified(path, tmp_path, "czi")
     with czifile.CziFile(path) as c:
         scale = xml_scale(metadata_xml(path, c))
-        held, _ = placed(out, c)
+        held, _, _ = placed(out, c)
         if scale is None or any(set(e.dims) & set("BHIRV") for e in c.subblock_directory):
             return
     px, py = scale

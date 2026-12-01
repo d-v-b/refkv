@@ -89,8 +89,7 @@ def object_key(key: str) -> str:
     return f"{OBJECTS}{key}{'~' if base in NODE_DOCUMENTS else ''}"
 
 
-def store_source_problems(out, root: Path, tmp_path: Path, *, ignored: Iterable[str] = (),
-                          empty_dirs: Iterable[str] = ()) -> list[str]:
+def store_source_problems(out, root: Path, tmp_path: Path, *, empty_dirs: Iterable[str] = ()) -> list[str]:
     """[] when `out`, the output of the store at the directory `root` zarrified from that
     directory, keeps the store's objects (spec/zarrify.md §1.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>,
@@ -99,9 +98,10 @@ def store_source_problems(out, root: Path, tmp_path: Path, *, ignored: Iterable[
     not empty is referenced whole by a range of some entry's reference; each url source's size pin
     is its object's size; each entry under `refkv_source/objects/` is the `object_key` of an object
     and reads as it byte for byte; no Zarr node, of either version, opens at a directory under
-    `refkv_source/objects/`; and the keys of the empty objects, the keys the listing ignored
-    (`ignored`) and a SAFE product's empty directories (`empty_dirs`) are those `refkv_source`'s
-    source metadata lists, under the root's profile, in the order of their UTF-8 bytes."""
+    `refkv_source/objects/`; the keys of the empty objects and a SAFE product's empty directories
+    (`empty_dirs`) are those `refkv_source`'s source metadata lists, under the root's profile, in
+    the order of their UTF-8 bytes; and it lists no key the listing ignored (every file under
+    `root` is an object of the store)."""
     archive = tmp_path / f"{root.name}.sources.vzip"
     out.to_store().save_vzip(str(archive))
     store = VZipStore(str(archive), policy=FILE_SOURCES)
@@ -151,7 +151,7 @@ def store_source_problems(out, root: Path, tmp_path: Path, *, ignored: Iterable[
 
     own = declared("refkv_source/zarr.json").get(declared("zarr.json").get("profile"), {})
     for member, keys in [("empty_dirs", empty_dirs), ("empty", [k for k, n in sizes.items() if n == 0]),
-                         ("ignored", ignored)]:
+                         ("ignored", [])]:
         want = sorted(keys, key=str.encode)
         if own.get(member, []) != want:
             problems.append(f"refkv_source lists {member} {own.get(member)}, not {want}")
