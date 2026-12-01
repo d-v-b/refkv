@@ -4,7 +4,6 @@ mod common;
 
 use refkv_core::run::step::Step;
 use std::collections::BTreeMap;
-use std::path::Path;
 use refkv_core::formats::nifti::Nifti;
 use refkv_core::out::Part;
 use refkv_core::run::Format;
@@ -208,7 +207,7 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
 /// `refkv_source` through it (`Description::unlisted`), as a store run's of any format.
 #[test]
 fn the_ignored_keys_are_the_descriptions_last_member() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/nifti");
+    let dir = common::fixtures_dir("nifti");
     let files: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
         .map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read(&p).unwrap())).collect();
     let key = "nifti_pair_edge_chunk.hdr";
