@@ -20,6 +20,10 @@ redirects and CLAUDE.md (`EXCLUDED_FILES`), it rewrites:
   templates (`--old-templates`, HEAD's tools/paths.json by default) to tools/paths.py's, and each
   `--placeholder OLD=NEW` (a kind's that is new has no old template);
 
+but in a dated change note (a format's `changes`, or a hub's under spec/changes/: `record`), a record
+of its day, only its links and URLs, which name a document and follow it: a path or a template its
+prose writes out says where things were that day, and stays;
+
 and redirects each moved Markdown file that the documentation site renders from its old docname to
 its new one (docs-site/moved.json, which docs-site/conf.py's `publish_moved` reads). A path that
 still exists is not an old one, and a link a moved file already writes from its new place stays, so
@@ -46,6 +50,7 @@ import paths
 from sphinx.util.matching import Matcher
 
 MOVED = f"{paths.rel(paths.DOCS_SITE)}/moved.json"  # the site's redirects: old docname to new
+PAGES = ("to", "else")  # the pages of a redirect to two (`is_redirect`)
 # the changelog, which names the paths of each release's time; the redirects' old docnames; and the
 # agents' instructions, which an agent does not edit: a move's PR asks the user to update CLAUDE.md
 EXCLUDED_FILES = ("CHANGELOG.md", MOVED, "CLAUDE.md")
@@ -270,8 +275,9 @@ class Relinker:
 
         return self.mention.sub(one, text)
 
-    def text(self, text: str) -> str:
-        return self.mentions(self.url(text))
+    def text(self, text: str, prose: bool = True) -> str:
+        """`text`'s URLs of main rewritten, and with `prose` its paths and templates written out."""
+        return self.mentions(self.url(text)) if prose else self.url(text)
 
     def link(self, target: str, here: str, was: str) -> str:
         """A link's target in the file at `here`, which was at `was`."""
@@ -302,27 +308,48 @@ class Relinker:
                 return target
         return posixpath.relpath(new, posixpath.dirname(here) or ".") + ("/" if path.endswith("/") else "") + rest
 
-    def markdown(self, text: str, here: str, was: str) -> str:
-        """`text` with its links' targets rewritten as links, and the rest (code included) as text."""
+    def markdown(self, text: str, here: str, was: str, prose: bool = True) -> str:
+        """`text` with its links' targets rewritten as links, and the rest (code included) as text
+        (`prose`: its paths and templates written out too)."""
         out: list[str] = []
         pos = 0
         for m in blocks.LINKS.finditer(text):
-            out.append(self.text(text[pos : m.start()]))
+            out.append(self.text(text[pos : m.start()], prose))
             group = "target" if m.group("inline") else "reftarget" if m.group("ref") else None
             if group is None:
-                out.append(self.text(m.group(0)))
+                out.append(self.text(m.group(0), prose))
             else:
                 out.append(text[m.start() : m.start(group)] + self.link(m.group(group), here, was))
             pos = m.end()
-        out.append(self.text(text[pos:]))
+        out.append(self.text(text[pos:], prose))
         return "".join(out)
 
     def rewrite(self, text: str, here: str, was: str) -> str:
-        return self.markdown(text, here, was) if here.endswith(".md") else self.text(text)
+        prose = not record(here)
+        return self.markdown(text, here, was, prose) if here.endswith(".md") else self.text(text, prose)
 
 
 def excluded(path: str) -> bool:
     return path in EXCLUDED_FILES
+
+
+def record(path: str) -> bool:
+    """Whether `path` is a dated change note, a file of a format's `changes` directory or of a hub's
+    (`paths.CHANGES/<hub>/`): a record, whose prose relink leaves as it was written."""
+    notes = posixpath.dirname(path)
+    return paths.matches("changes", notes) or posixpath.dirname(notes) == paths.rel(paths.CHANGES)
+
+
+def is_redirect(value: object) -> bool:
+    """Whether `value` is an entry of docs-site/moved.json (docs-site/conf.py's `MOVED`): a page, or
+    two (`PAGES`), with, optionally, `anchors`: an object of strings, fragments that `else` renames."""
+    if isinstance(value, str):
+        return True
+    if not (isinstance(value, dict) and value.keys() - {"anchors"} == set(PAGES)):
+        return False
+    anchors = value.get("anchors", {})
+    return (all(isinstance(value[role], str) for role in PAGES) and isinstance(anchors, dict)
+            and all(isinstance(k, str) and k and isinstance(v, str) and v for k, v in anchors.items()))
 
 
 def site_pages() -> Callable[[str], bool]:
@@ -341,17 +368,27 @@ def add_redirects(text: str | None, moves: Moves, pages: Callable[[str], bool]) 
         moved = json.loads("{}" if text is None else text)
     except json.JSONDecodeError as e:
         raise RelinkError(f"{MOVED}: not JSON ({e})") from e
-    if not (isinstance(moved, dict) and all(isinstance(v, str) for v in moved.values())):
-        raise RelinkError(f"{MOVED}: not an object of old docname to new")
+    if not (isinstance(moved, dict) and all(is_redirect(v) for v in moved.values())):
+        raise RelinkError(f'{MOVED}: not an object of old docname to new (or to {{"to", "else"[, "anchors"]}})')
     now = {o.removesuffix(".md"): n.removesuffix(".md") for o, n in moves.files.items()
            if o.endswith(".md") and n.endswith(".md") and pages(n)}
     gone = {o.removesuffix(".md"): n for o, n in moves.files.items() if o.endswith(".md") and o not in moves.new}
-    targets = {k: v.partition("#") for k, v in moved.items()}  # each redirect's page, and its fragment
-    if lost := sorted((k, page) for k, (page, _, _) in targets.items() if page in gone and page not in now):
+    # each redirect's pages, by key: one, or an entry's two (`{"to", "else"}`)
+    targets = {k: {"": v} if isinstance(v, str) else {role: v[role] for role in PAGES} for k, v in moved.items()}
+    if lost := sorted((k, page) for k, v in targets.items() for page, _, _ in (t.partition("#") for t in v.values())
+                      if page in gone and page not in now):
         k, page = lost[0]
         raise RelinkError(f"{MOVED}: {k} redirects to {page}, which moves to {gone[page]}, a path the site does "
                           "not render: change or drop that redirect")
-    redirects = {k: now.get(page, page) + hash_ + fragment for k, (page, hash_, fragment) in targets.items()} | now
+
+    def follow(target: str) -> str:
+        page, hash_, fragment = target.partition("#")
+        return now.get(page, page) + hash_ + fragment
+
+    redirects: dict[str, str | dict[str, object]] = {  # an entry of two pages may hold `anchors` too
+        k: follow(v) if isinstance(v, str) else {role: follow(t) if role in PAGES else t for role, t in v.items()}
+        for k, v in moved.items()}
+    redirects |= now
     return json.dumps({k: v for k, v in sorted(redirects.items()) if f"{k}.md" not in moves.new}, indent=2) + "\n"
 
 

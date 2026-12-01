@@ -230,13 +230,17 @@ fixtures-check:
         echo "fixtures-check: two runs of the generators differ" >&2
         exit 1
     fi
-    # the fixtures, and the generators' directories, which a generator must not write in, as they
-    # were and as they are
-    fixtures="$committed $fixtures $({{paths}} each generators)"
-    git diff --exit-code --stat -- $fixtures
-    if [ -n "$(git status --porcelain -- $fixtures)" ]; then
-        git status --short -- $fixtures >&2
-        echo "fixtures-check: the generators' output differs from the committed fixtures" >&2
+    # the fixtures, as they were and as they are, and every format's other files (its generators,
+    # conformance/, tests/ ...), which a generator must not write in: no change and no file
+    # untracked under formats/, one .gitignore ignores included (a *.vzip, a build/), but for the
+    # Python caches it names that running a generator writes (__pycache__/, *.py[oc]) (a tree
+    # with edits of its own there fails too)
+    fixtures="$committed $fixtures $({{paths}} formats)"
+    caches=(':(exclude,glob)**/__pycache__/**' ':(exclude,glob)**/*.py[oc]')
+    if [ -n "$(git status --porcelain --ignored --untracked-files=all -- $fixtures "${caches[@]}")" ]; then
+        git diff --stat -- $fixtures >&2
+        git status --short --ignored --untracked-files=all -- $fixtures "${caches[@]}" >&2
+        echo "fixtures-check: the generators' output differs from the committed fixtures, or a file is under formats/ that is not committed (a generator's, or one of the tree's own, an ignored one included: delete it)" >&2
         exit 1
     fi
 

@@ -19,7 +19,8 @@ From Python, put this directory on `sys.path` and `import paths`:
     paths.rel(path)                   # "formats/tiff/spec.md", relative to the root
 
 JS, the justfile and the workflows read the same templates from `paths.json` beside this file,
-which `just profiles` writes from `TEMPLATES` and `just sections` checks is current. A shell
+which `just profiles` writes from `TEMPLATES` (and the formats' names) and `just sections` checks
+is current. A shell
 can also ask: `python tools/paths.py <kind> <p>` prints one path, relative to the root, and
 `python tools/paths.py each <kind>` every existing one of the kind, a line each.
 """
@@ -350,12 +351,14 @@ def rel(path: Path) -> str:
 
 
 def as_json() -> str:
-    """`paths.json`: the shared locations JS and the justfile read, the templates, and the fixture
-    directories' groups and their templates."""
+    """`paths.json`: the shared locations JS and the justfile read, the templates, the fixture
+    directories' groups and their templates, and every format's name (`names`), so that what
+    watches this file sees a format added or removed: rust/refkv-core/build.rs, which builds the
+    registry into the core, and `just sections`, which fails until `just profiles` writes it."""
     shared = {k.lower(): rel(v) for k, v in globals().items()
               if k.isupper() and isinstance(v, Path) and v != ROOT}
     return json.dumps({"shared": shared, "templates": TEMPLATES, "groups": GROUPS,
-                       "group_templates": GROUP_TEMPLATES}, indent=2) + "\n"
+                       "group_templates": GROUP_TEMPLATES, "names": names()}, indent=2) + "\n"
 
 
 def main(argv: list[str]) -> int:

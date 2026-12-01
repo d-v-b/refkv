@@ -46,7 +46,8 @@ it by. Everything else is derived from it:
   code, so that a type checker reads them; python/pyproject.toml's entry points; the root
   pyproject.toml's pyrefly search-path for each format's tests (formats/<p>/tests), whose modules
   import their neighbors; and tools/paths.json, where the repository keeps each kind of file
-  (tools/paths.py), for the JS, the justfile and the workflows.
+  (tools/paths.py), for the JS, the justfile and the workflows, with every format's name, so
+  that the Rust core's build (rust/refkv-core/build.rs), which watches it, sees a format added.
 
 Adding a format is its registry file and its own files; `just profiles` then regenerates the
 classes. `tools/test_profiles.py` checks that the derived files are current (`just
@@ -472,7 +473,8 @@ def cmo(e: dict) -> dict:
         schema_url, spec_url = f"{SITE}/conventions/{p}/schema.json", f"{SITE}/conventions/{p}/"
     else:
         # a tag's files where they were at the tag, so not from tools/paths.py, which names where
-        # they are now; a move that changes these paths keeps the URLs of the tags before it
+        # they are now; a move that changes these paths keeps the URLs of the tags before it. Until
+        # then they are the templates', which this module's test, the core's and JS's check
         t = f"zarrify-{p}-v{n}"
         schema_url = f"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/formats/{p}/schema.json"
         spec_url = f"https://github.com/d-v-b/refkv/blob/{t}/formats/{p}/spec.md"

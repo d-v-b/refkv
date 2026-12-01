@@ -179,9 +179,15 @@ fn main() {
     // the registry's files (formats/<p>/profile.json), and the modules a profile adds or removes;
     // not formats/ whole, which Cargo would watch to its last file, each format's fixtures and
     // documents with the profile. A profile added without a module of its own in src/ (a layout)
-    // is read at the next change of src/ or of a profile.
+    // is seen in the repository's tools/paths.json, which lists every format's name: `just
+    // profiles` writes it (and `just sections` fails until it does). The sdist has no
+    // tools/paths.json, and builds once.
     let formats = root.join("../../formats");
     println!("cargo::rerun-if-changed=src");
+    let paths = root.join("../../tools/paths.json");
+    if paths.is_file() {
+        println!("cargo::rerun-if-changed={}", paths.display());
+    }
     let all = entries(&formats);
     for e in &all {
         println!("cargo::rerun-if-changed={}", e.path.display());
@@ -273,13 +279,13 @@ fn main() {
 /// without tools/paths.json: the sdist holds the crates and the registry alone.
 ///
 /// Each table is watched, not a directory: formats/ holds the fixtures, and a format's
-/// conformance/ its manifest, which `just outputs-update` rewrites. So a table added is read only at
-/// the next change of src/ or of a profile, as a layout's profile is; until then a test's `include!`
-/// of it fails to build (touch src/ to rebuild). A table removed takes its file from `OUT_DIR` (`main`).
+/// conformance/ its manifest, which `just outputs-update` rewrites. So a table added to a format
+/// is read only at the next change of src/, of a profile or of tools/paths.json (`main` watches
+/// them; a format added changes tools/paths.json); until then a test's `include!` of it fails to
+/// build (touch src/ to rebuild). A table removed takes its file from `OUT_DIR` (`main`).
 fn rejects(repo: &Path) -> Vec<(String, String)> {
     let paths = repo.join("tools/paths.json");
     let Ok(text) = std::fs::read_to_string(&paths) else { return Vec::new() };
-    println!("cargo::rerun-if-changed={}", paths.display());
     let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", paths.display()));
     let template = v["templates"]["rejects"].as_str().unwrap_or_else(|| panic!("{}: no template rejects", paths.display()));
     let mut out = Vec::new();

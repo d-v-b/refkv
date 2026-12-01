@@ -34,9 +34,16 @@ BEFORE: dict[str, str | bytes] = {
     ),
     "data/b.txt": "b\n",
     "CHANGELOG.md": "notes/mrc.md\n",
-    "docs-site/moved.json": '{"older/page": "notes/mrc#a"}\n',
+    "docs-site/moved.json": '{"older/page": "notes/mrc#a", '
+                            '"split/page": {"to": "notes/mrc", "else": "https://e.org/x", "anchors": {"a-1": "a1"}}, '
+                            '"split2/page": {"to": "README", "else": "notes/mrc"}}\n',
     "data/a.bin": b"\0notes/mrc.md data/b.txt",  # a binary file
 }
+# a dated change note, a format's and a hub's: a record, whose prose names where things were that day
+NOTES = (f"{paths.template('changes', 'mrc')}/2026-01-01-a.md", f"{paths.rel(paths.CHANGES)}/hub/2026-01-01-b.md")
+NOTE = ("In `notes/mrc.md` and notes/<p>.md, data/b.txt ([m]({up}notes/mrc.md#a)), "
+        "<https://github.com/d-v-b/refkv/blob/main/" "notes/mrc.md>.\n")
+BEFORE |= {note: NOTE.format(up="../" * note.count("/")) for note in NOTES}
 
 
 
@@ -69,7 +76,8 @@ def test_relink(tmp_path: Path):
     table = relink.placeholder_table({"spec": "notes/{p}.md", "same": "s/{p}"},
                                      {"spec": "fmt/{p}/spec.md", "same": "s/{p}"})
     changed, warnings = relink.relink(tmp_path, table, rendered)
-    assert changed == ["README.md", "fmt/mrc/spec.md", "notes/mrc-dataset.md", "tool.py", "docs-site/moved.json"]
+    assert changed == [*sorted(["README.md", "fmt/mrc/spec.md", "notes/mrc-dataset.md", "tool.py", *NOTES]),
+                       "docs-site/moved.json"]
     assert warnings == ["fmt/mrc/spec.md: nothing.md: names no file, from where the file was or is"]
 
     def read(name: str) -> str:
@@ -100,12 +108,20 @@ def test_relink(tmp_path: Path):
         'Reads store/data/b.txt and fmt/{p}/spec.md; see https://github.com/d-v-b/refkv/blob/main/fmt/mrc/spec.md.\n'
         '"""\nREL = "../data/b.txt"\n'
     )
+    # a change note's links and URLs, but not its prose
+    for note in NOTES:
+        assert read(note) == ("In `notes/mrc.md` and notes/<p>.md, data/b.txt "
+                              f"([m]({'../' * note.count('/')}fmt/mrc/spec.md#a)), "
+                              "<https://github.com/d-v-b/refkv/blob/main/" "fmt/mrc/spec.md>.\n")
     # the changelog, and binary files, as they were
     assert read("CHANGELOG.md") == BEFORE["CHANGELOG.md"]
     assert (tmp_path / "store" / "data" / "a.bin").read_bytes() == BEFORE["data/a.bin"]
-    # the moved document's old page redirects to its new one, as does a page that redirected to it; a
-    # document the site does not render has no page to redirect to
-    assert json.loads(read("docs-site/moved.json")) == {"notes/mrc": "fmt/mrc/spec", "older/page": "fmt/mrc/spec#a"}
+    # the moved document's old page redirects to its new one, as does a page that redirected to it (by its
+    # `to`, where it names two pages); a document the site does not render has no page to redirect to
+    assert json.loads(read("docs-site/moved.json")) == {"notes/mrc": "fmt/mrc/spec", "older/page": "fmt/mrc/spec#a",
+                                                        "split/page": {"to": "fmt/mrc/spec", "else": "https://e.org/x",
+                                                                       "anchors": {"a-1": "a1"}},
+                                                        "split2/page": {"to": "README", "else": "fmt/mrc/spec"}}
     # a second run changes nothing
     snapshot = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and ".git" not in p.parts}
     assert relink.relink(tmp_path, table, rendered) == ([], warnings)
@@ -211,10 +227,13 @@ def test_site_pages():
     assert not pages(f"{paths.rel(paths.DOCS_SITE)}/_build/x.md")
 
 
-def test_redirects_not_an_object():
+@pytest.mark.parametrize("text", ["[]", '{"a": 1}', '{"a": {"to": "b"}}', '{"a": {"to": "b", "else": "c", "x": "d"}}',
+                                  '{"a": {"to": "b", "else": "c", "anchors": 1}}',
+                                  '{"a": {"to": "b", "else": "c", "anchors": {"d": 1}}}'])
+def test_redirects_not_an_object(text: str):
     moves = relink.Moves({}, {}, frozenset(), frozenset())
     with pytest.raises(relink.RelinkError, match="not an object of old docname to new"):
-        relink.add_redirects("[]", moves, rendered)
+        relink.add_redirects(text, moves, rendered)
 
 
 def test_main_bad_placeholder(capsys: pytest.CaptureFixture[str]):

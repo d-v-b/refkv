@@ -129,6 +129,19 @@ def test_the_documents_cmos_are_the_registrys():
     assert profiles.cmo_errors(profiles.load(), profiles.documents()) == []
 
 
+def test_a_tagged_cmo_names_its_files_where_the_templates_put_them():
+    """A convention's URLs at a version from 1 name the format's files where the templates `schema`
+    and `spec` put them, at the version's tag, as the Rust core's (rust/refkv-core/src/out.rs
+    `convention_urls`) and JS's (js/src/zarrify/common.ts `convention`) do: each one's test checks
+    the same, so that the three agree before a version is raised."""
+    for e in profiles.load():
+        p, tag = e["name"], f"zarrify-{e['name']}-v3"
+        cmo = profiles.cmo({**e, "version": 3})
+        raw = "https://raw.githubusercontent.com/d-v-b/refkv/refs/tags"
+        assert cmo["schema_url"] == f"{raw}/{tag}/{paths.template('schema', p)}"
+        assert cmo["spec_url"] == f"https://github.com/d-v-b/refkv/blob/{tag}/{paths.template('spec', p)}"
+
+
 def tiff() -> tuple[dict, dict[str, str]]:
     """The TIFF entry, and a set of documents of which its own is the only one."""
     e = next(e for e in profiles.load() if e["name"] == "tiff")

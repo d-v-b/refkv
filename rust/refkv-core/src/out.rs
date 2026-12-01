@@ -327,18 +327,10 @@ pub const SITE: &str = "https://d-v-b.github.io/refkv";
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#1-conventions>): at version 0,
 /// which has no tag, its URLs are the documentation site's names for it, which follow the
 /// development branch;
-/// at version N, the files at the tag `zarrify-<p>-v<N>`, which never change.
+/// at version N, the files at the tag `zarrify-<p>-v<N>`, which never change (`convention_urls`).
 pub fn convention(p: &str) -> J {
     let (uuid, version, title) = profile(p);
-    let (schema_url, spec_url) = if version == 0 {
-        (format!("{SITE}/conventions/{p}/schema.json"), format!("{SITE}/conventions/{p}/"))
-    } else {
-        let t = format!("zarrify-{p}-v{version}");
-        (
-            format!("https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/spec/zarrify/{p}/schema.json"),
-            format!("https://github.com/d-v-b/refkv/blob/{t}/spec/zarrify/{p}.md"),
-        )
-    };
+    let (schema_url, spec_url) = convention_urls(p, version);
     json!({
         "uuid": uuid,
         "schema_url": schema_url,
@@ -346,6 +338,22 @@ pub fn convention(p: &str) -> J {
         "name": CONVENTION_KEY,
         "description": format!("The Zarr layout of a {title} source zarrified by refkv, and the source's metadata"),
     })
+}
+
+/// The `schema_url` and `spec_url` of a profile's convention at `version`. At version N, the
+/// files at the tag: the format's `schema` and `spec` of tools/paths.json, where they are at the
+/// tag (tools/profiles.py's `cmo` and js/src/zarrify/common.ts's `convention` build the same URLs,
+/// and each one's test checks it against those templates). A move of the files after a tag keeps
+/// the URLs of the tags before it.
+fn convention_urls(p: &str, version: u64) -> (String, String) {
+    if version == 0 {
+        return (format!("{SITE}/conventions/{p}/schema.json"), format!("{SITE}/conventions/{p}/"));
+    }
+    let t = format!("zarrify-{p}-v{version}");
+    (
+        format!("https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/formats/{p}/schema.json"),
+        format!("https://github.com/d-v-b/refkv/blob/{t}/formats/{p}/spec.md"),
+    )
 }
 
 pub fn root_property(p: &str, url: &str) -> Map<String, J> {
@@ -948,6 +956,30 @@ pub fn json_size(v: &J) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A convention's URLs at a version from 1 name the format's files where tools/paths.json's
+    /// templates put them (its `schema` and `spec`), at the version's tag, as tools/profiles.py's
+    /// `cmo` and js/src/zarrify/common.ts's `convention` do (each one's test checks the same), so
+    /// that the three agree before the first version is raised. A move of these files once a tag
+    /// is cut makes the URLs depend on the version, and this test on the tags since the move.
+    #[test]
+    fn a_tagged_convention_names_its_files_where_the_templates_put_them() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/paths.json");
+        let paths: J = serde_json::from_str(&std::fs::read_to_string(file).expect("tools/paths.json")).unwrap();
+        let at = |kind: &str, p: &str| paths["templates"][kind].as_str().unwrap().replace("{p}", p);
+        for e in registry() {
+            let p = e["name"].as_str().unwrap();
+            let t = format!("zarrify-{p}-v3");
+            assert_eq!(
+                convention_urls(p, 3),
+                (
+                    format!("https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/{t}/{}", at("schema", p)),
+                    format!("https://github.com/d-v-b/refkv/blob/{t}/{}", at("spec", p)),
+                ),
+            );
+            assert_eq!(convention_urls(p, 0), (format!("{SITE}/conventions/{p}/schema.json"), format!("{SITE}/conventions/{p}/")));
+        }
+    }
 
     /// An integer is a JSON integer, exact whatever its magnitude, its digits as written
     /// (conventions §6
