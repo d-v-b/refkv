@@ -27,17 +27,16 @@ import numpy as np
 import soundfile
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import at, integer, mapping, ndarray, string  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-sys.path.insert(0, str(HERE.parent))
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import at, integer, mapping, ndarray, string
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve, source_problems  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 
 def md5(samples: np.ndarray, bits: int) -> str:
@@ -90,4 +89,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "flac"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("flac").fixtures))

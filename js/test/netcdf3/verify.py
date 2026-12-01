@@ -22,16 +22,17 @@ from pathlib import Path
 import netCDF4
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "python" / "tests" / "ir"))
-from netcdf3_oracle import problems  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402
-from refkv.profiles import REGISTRY  # noqa: E402
+sys.path.insert(0, str(paths.PYTHON_TESTS / "ir"))
+from netcdf3_oracle import problems
 
-sys.path.insert(0, str(HERE.parent))
-from verify_common import LOOPBACK_SOURCES, rejected_by_name, run, serve, source_problems  # noqa: E402
+import refkv.zarr
+from refkv.profiles import REGISTRY
+
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, rejected_by_name, run, serve, source_problems
 
 UNREAD = {"netcdf3_unpresented.nc", "netcdf3_streaming.nc"}
 
@@ -72,4 +73,4 @@ def main(directory: Path, corpus: bool) -> int:
 
 if __name__ == "__main__":
     given = len(sys.argv) > 1
-    sys.exit(main(Path(sys.argv[1]) if given else ROOT / "fixtures" / "netcdf3", corpus=given))
+    sys.exit(main(Path(sys.argv[1]) if given else paths.of("netcdf3").fixtures, corpus=given))

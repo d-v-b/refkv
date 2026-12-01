@@ -38,6 +38,7 @@ from typing import Any
 
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 from astropy.io import fits
 from astropy.io.fits.hdu.compressed._tiled_compression import (
@@ -49,11 +50,10 @@ from astropy.io.fits.hdu.compressed._tiled_compression import (
     _update_tile_settings,
 )
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Listed, Source, Sparse, StoredArray, Value
 
-FILES = sorted(p for p in (FIXTURES / "fits").iterdir() if ".fits" in p.name and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("fits").fixtures.iterdir() if ".fits" in p.name and "reject" not in p.name)
 BLOCK, CARD = 2880, 80
 RANDOMS = 10000
 # the integer FITS's second dither codes a pixel of exactly 0 as
@@ -710,13 +710,13 @@ def test_cases_no_fixture_holds_are_described_as_astropy_reads_them(tmp_path):
     assert [d.stored.chains[c] for c in d.stored.arrays[0].chains] == [(Codec("gzip", {}),)]
     assert d.rows[0][1]["chain"] is None
 
-    rice = (FIXTURES / "fits" / "fits_comp_rice_int32.fits").read_bytes()
+    rice = (paths.of("fits").fixtures / "fits_comp_rice_int32.fits").read_bytes()
     blanked = recarded(rice, dict.fromkeys(["ZNAME1", "ZVAL1", "ZNAME2", "ZVAL2"]))
     d, said, seen = crafted(tmp_path, "defaults.fits", blanked)
     assert (said, seen["tiles decoded"]) == ((), 25)
     assert d.stored.chains[d.stored.arrays[0].chains[0]] == (Codec("fits_rice", {}),)
 
-    blank = (FIXTURES / "fits" / "fits_comp_rice_float_nodither.fits").read_bytes()
+    blank = (paths.of("fits").fixtures / "fits_comp_rice_float_nodither.fits").read_bytes()
     d, said, seen = crafted(tmp_path, "blank.fits", recarded(blank, {"ZBLANK": None}, (("BLANK", -2147483648),)))
     assert (said, seen["tiles decoded"], seen["tiles decoded to a NaN"]) == ((), 24, 2)
 
@@ -790,7 +790,7 @@ def test_rice_of_other_integers_than_the_elements_is_source(tmp_path):
     elements with a BYTEPIX of 4, quantized ones with a BYTEPIX of 2, floats that are not
     quantized), the first chain is `source`, with no unit parameters, and each tile still has its
     row."""
-    fixtures = FIXTURES / "fits"
+    fixtures = paths.of("fits").fixtures
     cases = {
         "int16": (recarded((fixtures / "fits_comp_rice_int16.fits").read_bytes(), {"ZVAL2": 4}), 30),
         "quantized": (recarded((fixtures / "fits_comp_rice_float_dither1.fits").read_bytes(), {"ZVAL2": 2}), 24),
@@ -822,7 +822,7 @@ def test_a_quantized_image_with_a_tile_in_gzip_compressed_data_has_no_grid(tmp_p
 def test_an_integer_image_with_scale_columns_has_no_grid(tmp_path):
     """An integer image whose table has ZSCALE and ZZERO columns: astropy scales its values, and
     the profile reads them as stored."""
-    source = FIXTURES / "fits" / "fits_comp_rice_float_nodither.fits"
+    source = paths.of("fits").fixtures / "fits_comp_rice_float_nodither.fits"
     ungridded(tmp_path, "int_scaled.fits", recarded(source.read_bytes(), {"ZBITPIX": 32}))
 
     def pixels(path: Path) -> np.ndarray:
@@ -861,7 +861,7 @@ def test_a_blank_value_of_pixels_that_are_not_quantized_has_no_grid(tmp_path):
 
 def test_a_quantized_image_whose_blank_card_is_no_integer_has_no_grid(tmp_path):
     """A quantized image with no ZBLANK, in a column or a card, and a BLANK card that is no integer."""
-    data = (FIXTURES / "fits" / "fits_comp_rice_float_nodither.fits").read_bytes()
+    data = (paths.of("fits").fixtures / "fits_comp_rice_float_nodither.fits").read_bytes()
     for name, value in {"string": "none", "real": 7.5}.items():
         ungridded(tmp_path, f"blank_{name}.fits", recarded(data, {"ZBLANK": None}, (("BLANK", value),)))
 

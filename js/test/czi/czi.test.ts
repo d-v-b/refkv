@@ -9,8 +9,9 @@ import { layer, rowBand } from "../../../conformance/zarrify/reference/ts/czi/la
 import { guid } from "../../../conformance/zarrify/reference/ts/czi/segments.ts";
 import { CziError } from "../../../conformance/zarrify/reference/ts/czi/virtualize.ts";
 import { REVISED } from "../revised.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/czi/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("czi"));
 const utf8 = new TextDecoder();
 
 async function zarrify(name: string) {

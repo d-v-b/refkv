@@ -16,21 +16,21 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import pytest
 
 # pyhdf, where it has a wheel (pyproject.toml)
 pytest.importorskip("pyhdf")
 import pyhdf.V
 import pyhdf.VS  # noqa: F401  (HDF.vstart finds it as an attribute of the package)
-from ir_helpers import FIXTURES, ROOT
 from pyhdf.error import HDF4Error
 from pyhdf.HDF import HDF
 from pyhdf.SD import SD
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "hdf4").iterdir() if p.suffix == ".hdf" and "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "hdf4" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("hdf4").fixtures.iterdir() if p.suffix == ".hdf" and "reject" not in p.name)
+SCHEMA = json.loads(paths.of("hdf4").description.read_text())
 # members a description never has: the output's decisions (spec/zarrify/hdf4.md §9.6
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#96-the-description>)
 DECISIONS = {"path", "nodes", "data_type", "codecs", "fill_value", "dimension_names", "unpresented", "store", "own"}

@@ -24,6 +24,7 @@ Usage: uv run python fixtures/generators/ndpi/write_fixtures.py
 from __future__ import annotations
 
 import struct
+import sys
 import urllib.request
 from collections.abc import Sequence
 from itertools import pairwise
@@ -33,7 +34,10 @@ from typing import cast
 import imagecodecs
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "ndpi"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("ndpi").fixtures
 SOURCE = "https://openslide.cs.cmu.edu/download/openslide-testdata/Hamamatsu/CMU-1.ndpi"
 CACHE = Path("/tmp/vzip-fixture-cache/CMU-1-level2.bin")  # noqa: S108 (a download cache, kept between runs)
 

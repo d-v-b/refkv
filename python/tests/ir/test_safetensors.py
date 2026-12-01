@@ -9,14 +9,14 @@ import json
 
 import ml_dtypes
 import numpy as np
+import paths
 import pytest
 import safetensors
-from ir_helpers import FIXTURES
 from ir_helpers import zarrified as shared_zarrified
 
 from refkv._narrow import mapping, ndarray, sequence, string
 
-ACCEPTED = sorted(p for p in (FIXTURES / "safetensors").iterdir() if p.is_file() and "reject" not in p.name)
+ACCEPTED = sorted(p for p in paths.of("safetensors").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
 
 # a dtype's Zarr data type, its NumPy type and its bits (spec/zarrify/safetensors.md §3
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>)
@@ -89,7 +89,7 @@ def test_matches_the_library(path, tmp_path):
 def test_writes_the_root_and_array_documents(tmp_path):
     """The example of spec/zarrify/safetensors.md §6
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#6-example>."""
-    out, _, _ = zarrified(FIXTURES / "safetensors" / "st_two.safetensors", tmp_path)
+    out, _, _ = zarrified(paths.of("safetensors").fixtures / "st_two.safetensors", tmp_path)
     attributes = json.loads(out.bytes_entries["zarr.json"])["attributes"]
     assert list(attributes) == ["zarr_conventions", "refkv_zarrified"]
     assert attributes["refkv_zarrified"]["safetensors"] == {
@@ -121,7 +121,7 @@ def test_writes_each_data_type_and_codec(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#42-the-arrays>)."""
     docs = {}
     for name in ("st_dtypes", "st_f6"):
-        out, _, _ = zarrified(FIXTURES / "safetensors" / f"{name}.safetensors", tmp_path)
+        out, _, _ = zarrified(paths.of("safetensors").fixtures / f"{name}.safetensors", tmp_path)
         docs |= {k.removesuffix("/zarr.json"): json.loads(v) for k, v in out.bytes_entries.items()
                  if k.endswith("/zarr.json") and not k.startswith("refkv_source")}
     got = {p: (d["data_type"], d["codecs"], d["fill_value"]) for p, d in docs.items()}
@@ -156,15 +156,15 @@ def test_cuts_the_tensors_into_chunks(tmp_path):
         "st_no_tensors": {},
     }
     for name, want in cases.items():
-        out, _, _ = zarrified(FIXTURES / "safetensors" / f"{name}.safetensors", tmp_path)
+        out, _, _ = zarrified(paths.of("safetensors").fixtures / f"{name}.safetensors", tmp_path)
         summary = map(mapping, sequence(out.summary["tensors"]))
         got = {string(a["path"]): (a["shape"], a["chunkShape"], a["chunks"]) for a in summary}
         assert got == want, name
-    out, _, _ = zarrified(FIXTURES / "safetensors" / "st_packed_chunks.safetensors", tmp_path)
+    out, _, _ = zarrified(paths.of("safetensors").fixtures / "st_packed_chunks.safetensors", tmp_path)
     n = 8 + json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]["header_length"]
     assert out.refs["w/c/0/0"] == [(n, 275000)]
     assert out.refs["w/c/1/0"] == [(n + 275000, 275000)]
-    out, _, _ = zarrified(FIXTURES / "safetensors" / "st_scalar_empty.safetensors", tmp_path)
+    out, _, _ = zarrified(paths.of("safetensors").fixtures / "st_scalar_empty.safetensors", tmp_path)
     assert "count/c" in out.refs
 
 
@@ -172,7 +172,7 @@ def test_records_the_tensors_it_does_not_present(tmp_path):
     """Names that are not paths, the reserved node, a tensor that is another's group, and the
     groups of names with `/` (spec/zarrify/safetensors.md §4.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#41-paths>)."""
-    out, root, _ = zarrified(FIXTURES / "safetensors" / "st_names.safetensors", tmp_path)
+    out, root, _ = zarrified(paths.of("safetensors").fixtures / "st_names.safetensors", tmp_path)
     tensors = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]["tensors"]
     assert {t["name"]: t.get("path", t.get("reason")) for t in tensors} == {
         "a": "path", "a/b": "a/b", "enc/conv/kernel": "enc/conv/kernel", "enc/conv/bias": "enc/conv/bias",
@@ -191,7 +191,7 @@ def test_keeps_the_header_as_written(tmp_path):
     """A header the library would not write: its tensors in the header's order, not their
     data's, both metadata members, and an entry's other member (spec/zarrify/safetensors.md §5.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#51-the-root>)."""
-    out, _, _ = zarrified(FIXTURES / "safetensors" / "st_hand.safetensors", tmp_path)
+    out, _, _ = zarrified(paths.of("safetensors").fixtures / "st_hand.safetensors", tmp_path)
     meta = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]
     assert meta == {
         "header_length": 194,

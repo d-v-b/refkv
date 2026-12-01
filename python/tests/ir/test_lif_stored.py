@@ -38,13 +38,13 @@ from pathlib import Path
 
 import liffile
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.ir.stored import Each, ElementPlace, Grid
 
-sys.path.insert(0, str(ROOT / "fixtures" / "generators" / "lif"))
+sys.path.insert(0, str(paths.of("lif").generators))
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
 from write_fixtures import (
     Lif,
@@ -60,7 +60,7 @@ from write_fixtures import (
 )
 
 DOCUMENTS = (".xlef", ".xlcf", ".xlif", ".xllf")
-FILES = sorted(p for p in (FIXTURES / "lif").iterdir()
+FILES = sorted(p for p in paths.of("lif").fixtures.iterdir()
                if p.is_file() and "reject" not in p.name and p.suffix in (".lif", ".lof", ".lifext", *DOCUMENTS))
 DIMENSIONS = "Image/ImageDescription/Dimensions/DimensionDescription"
 CHANNELS = "Image/ImageDescription/Channels/ChannelDescription"

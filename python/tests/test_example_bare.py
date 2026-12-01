@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 
@@ -23,8 +24,6 @@ from refkv.zarrify.layouts import BASE_PROFILES, SOURCE, Layout, LayoutUsageErro
 from refkv.zarrify.layouts.examples.bare import Bare
 from refkv.zarrify.layouts.hierarchy import check
 
-ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "fixtures"
 NAME = "refkv.example.bare"
 ALLOWED: set[str] = set()  # the check codes the module's docstring names: none
 UUIDS = {uuid.lower() for uuid, *_ in PROFILES.values()}
@@ -96,7 +95,7 @@ def _profile(path):
 
 
 def test_the_cases_cover_every_profile():
-    profiles = {_profile(str(FIXTURES / f)) for f, *_ in CASES}
+    profiles = {_profile(str(paths.fixture(f))) for f, *_ in CASES}
     assert sorted(BASE_PROFILES - profiles) == [], "a profile with no case: add bare_cases/<fixture directory>.json"
     assert sorted(profiles - BASE_PROFILES) == []
 
@@ -112,7 +111,7 @@ def test_bare_is_refkv_s_own_output_without_its_declarations(tmp_path, fixture, 
     from a saved archive; `info` names the profile, the IR's elements and the layout."""
     if needs is not None:
         pytest.importorskip(needs, reason=f"{fixture}'s arrays need {needs} to decode")
-    path = str(FIXTURES / fixture)
+    path = str(paths.fixture(fixture))
     plugin = Bare()
     with read(path, checksums=checksums) as p:
         out = plugin.write([p], plugin.options(options))
@@ -176,7 +175,7 @@ with read(sys.argv[1]) as p:
 def test_bare_is_deterministic():
     """Another process, with another hash seed and without the `layouts` extra, writes the
     same output."""
-    path, options = str(FIXTURES / "mrc/mrc_chunk_rows.mrc"), {"dataset": False}
+    path, options = str(paths.fixture("mrc/mrc_chunk_rows.mrc")), {"dataset": False}
     env = {**os.environ, "PYTHONHASHSEED": "12345"}
     run = subprocess.run([sys.executable, "-c", WITHOUT_THE_EXTRA, path, json.dumps(options)],
                          env=env, capture_output=True, text=True, check=True)
@@ -190,7 +189,7 @@ def _cli(*args):
 
 def test_the_cli_writes_bare(tmp_path):
     out = tmp_path / "out.vzip"
-    run = _cli(str(FIXTURES / "mrc/mrc_chunk_rows.mrc"), str(out), "--layout", NAME,
+    run = _cli(str(paths.fixture("mrc/mrc_chunk_rows.mrc")), str(out), "--layout", NAME,
                "--layout-options", '{"dataset": false}')
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout)["layouts"] == [NAME]
@@ -201,29 +200,29 @@ def test_the_cli_writes_bare(tmp_path):
 
 def test_an_unknown_option_is_a_usage_error():
     with pytest.raises(LayoutUsageError, match="unknown options"):
-        zarrify(str(FIXTURES / "tiff/bilevel_tiled.tif"), layout=Layout(NAME, {"mirror": False}))
+        zarrify(str(paths.fixture("tiff/bilevel_tiled.tif")), layout=Layout(NAME, {"mirror": False}))
 
 
 def test_a_dataset_option_not_a_boolean_is_a_usage_error():
     with pytest.raises(LayoutUsageError, match="dataset is true or false"):
-        zarrify(str(FIXTURES / "tiff/bilevel_tiled.tif"), layout=Layout(NAME, {"dataset": "no"}))
+        zarrify(str(paths.fixture("tiff/bilevel_tiled.tif")), layout=Layout(NAME, {"dataset": "no"}))
 
 
 def test_the_cli_refuses_layout_options_without_a_layout(tmp_path):
-    run = _cli(str(FIXTURES / "tiff/bilevel_tiled.tif"), str(tmp_path / "out.vzip"), "--layout-options", "{}")
+    run = _cli(str(paths.fixture("tiff/bilevel_tiled.tif")), str(tmp_path / "out.vzip"), "--layout-options", "{}")
     assert run.returncode == 2
     assert "--layout-options without --layout" in run.stderr
 
 
 def test_the_cli_refuses_two_layouts(tmp_path):
-    run = _cli(str(FIXTURES / "tiff/bilevel_tiled.tif"), str(tmp_path / "out.vzip"), "--layout", NAME,
+    run = _cli(str(paths.fixture("tiff/bilevel_tiled.tif")), str(tmp_path / "out.vzip"), "--layout", NAME,
                "--layout", NAME)
     assert run.returncode == 2
     assert "given twice" in run.stderr
 
 
 def test_the_cli_refuses_an_unknown_layout(tmp_path):
-    run = _cli(str(FIXTURES / "tiff/bilevel_tiled.tif"), str(tmp_path / "out.vzip"), "--layout",
+    run = _cli(str(paths.fixture("tiff/bilevel_tiled.tif")), str(tmp_path / "out.vzip"), "--layout",
                "refkv.example.no-such-layout")
     assert run.returncode == 2
     assert "no layout plugin is named" in run.stderr
@@ -233,7 +232,7 @@ def test_the_cli_refuses_an_unknown_layout(tmp_path):
 def test_bare_imports_only_public_modules():
     """The module imports the standard library and refkv's public API (not `hierarchy`, so that
     it runs without the `layouts` extra), at its top, and no underscore name."""
-    tree = ast.parse((ROOT / "python/src/refkv/zarrify/layouts/examples/bare.py").read_text())
+    tree = ast.parse((paths.PACKAGE / "zarrify/layouts/examples/bare.py").read_text())
     allowed = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.zarrify.layouts", "refkv.zarrify.coding"}
     found = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
     assert all(n in tree.body for n in found)

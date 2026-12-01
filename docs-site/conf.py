@@ -29,13 +29,16 @@ from typing import Any
 from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "spec" / "tools"))
+# tools/, then spec/tools/, on the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import paths
 
-import blocks  # noqa: E402 (spec/tools, put on the path above)
-import profiles  # noqa: E402
-import sections  # noqa: E402
+sys.path.insert(0, str(paths.SPEC_TOOLS))
+import blocks  # spec/tools, put on the path above
+import profiles
+import sections
 
+ROOT = paths.ROOT
 REPO = "https://github.com/d-v-b/refkv"
 # an HTML anchor, as the documents mark a definition in a paragraph (spec/tools/sections.py reads them)
 ANCHOR = re.compile(r"""<a\s+(?:id|name)=["']([^"']+)["']>\s*</a>""")
@@ -47,9 +50,12 @@ copyright = "the refkv authors"  # noqa: A001 (Sphinx's name)
 extensions = ["myst_parser", "sphinx.ext.githubpages"]
 source_suffix = {".md": "markdown"}
 root_doc = "README"
-# the Markdown the site renders: the README, and every document of docs/ and spec/
-include_patterns = ["README.md", "docs/**.md", "spec/**.md"]
-exclude_patterns = ["docs-site/_build"]
+# the Markdown the site renders: the README, every document of docs/ and spec/, and each format's
+# document and the Markdown of its document's and its user's directories, wherever they are
+include_patterns = ["README.md", f"{paths.rel(paths.DOCS)}/**.md", f"{paths.rel(paths.SPEC)}/**.md",
+                    paths.template("spec", "*"), f"{paths.template('spec_dir', '*')}/**.md",
+                    f"{paths.template('docs', '*')}/**.md"]
+exclude_patterns = [f"{paths.rel(paths.DOCS_SITE)}/_build"]
 # anchors on headings of every level, as GitHub's, for `file.md#anchor` links
 myst_heading_anchors = 6
 # `[]{#name}`: the target an HTML anchor of the documents becomes (`page`)
@@ -83,14 +89,19 @@ def github(path: str, anchor: str) -> str:
 def pending_changes(path: str) -> bool:
     """Whether `path` is the changes directory of a format's document that records no change yet,
     which its changelog pointer names all the same (spec/tools/changelog.py)."""
-    head, name = posixpath.split(path)
-    return head == "spec/zarrify/changes" and (ROOT / "spec" / "zarrify" / f"{name}.md").is_file()
+    found = paths.owner(path, ("changes",))
+    return found is not None and path == paths.template("changes", found[1]) and paths.of(found[1]).spec.is_file()
 
 
 def documents(pattern: str) -> list[str]:
     """The documents matching `pattern`, as docnames, a directory's README first."""
     paths = [p.relative_to(ROOT).with_suffix("").as_posix() for p in ROOT.glob(pattern)]
     return sorted(paths, key=lambda p: (posixpath.basename(p) != "README", p))
+
+
+def docname_of(path: str) -> str:
+    """The docname of the document at `path`, a path of the repository."""
+    return path.removesuffix(".md")
 
 
 def toctree(caption: str | None, docnames: list[str]) -> str:
@@ -103,13 +114,15 @@ def toctree(caption: str | None, docnames: list[str]) -> str:
 def navigation(docname: str, entries: list[dict[str, Any]]) -> str:
     """The toctrees of a document: the README's sections, and a format document's own files."""
     if docname == root_doc:
-        formats = [f"spec/zarrify/{e['name']}" for e in entries]
-        return (toctree("Guides", documents("docs/*.md"))
-                + toctree("Specification", documents("spec/*.md") + documents("spec/bindings/*.md"))
+        formats = [docname_of(paths.template("spec", e["name"])) for e in entries]
+        spec = paths.rel(paths.SPEC)
+        return (toctree("Guides", documents(f"{paths.rel(paths.DOCS)}/*.md"))
+                + toctree("Specification", documents(f"{spec}/*.md") + documents(f"{spec}/bindings/*.md"))
                 + toctree("Formats", formats))
     for e in entries:
-        if docname == f"spec/zarrify/{e['name']}":
-            own = [f"docs/zarrify/{e['name']}/README", f"spec/zarrify/{e['name']}/stored-arrays"]
+        if docname == docname_of(paths.template("spec", e["name"])):
+            own = [f"{paths.template('docs', e['name'])}/README",
+                   docname_of(paths.template("stored_arrays", e["name"]))]
             return toctree(None, [d for d in own if (ROOT / f"{d}.md").is_file()])
     return ""
 
@@ -151,11 +164,11 @@ def read(app: Sphinx, docname: str, source: list[str]) -> None:
 # The names never change; when the files move, only these paths do.
 def conventions() -> dict[str, tuple[str, Path]]:
     """Each convention the site publishes: its name, its document's docname, and its schema's path."""
-    out = {e["name"]: (f"spec/zarrify/{e['name']}", ROOT / "spec" / "zarrify" / e["name"] / "schema.json")
+    out = {e["name"]: (docname_of(paths.template("spec", e["name"])), paths.of(e["name"]).schema)
            for e in profiles.load()}
     if "provenance" in out:
         raise ExtensionError("a profile named provenance would share its published name with the provenance convention")
-    out["provenance"] = ("spec/provenance", ROOT / "spec" / "provenance" / "schema.json")
+    out["provenance"] = (paths.rel(paths.PROVENANCE), paths.PROVENANCE / "schema.json")
     return out
 
 

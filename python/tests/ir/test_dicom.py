@@ -9,9 +9,10 @@ from pathlib import Path
 
 import imagecodecs
 import numpy as np
+import paths
 import pydicom
 import pytest
-from ir_helpers import FIXTURES, REVISED, as_the_reference, zarrified
+from ir_helpers import REVISED, as_the_reference, zarrified
 from pydicom.data import get_testdata_file
 from pydicom.encaps import generate_frames
 
@@ -26,7 +27,7 @@ def pydicom_file(name: str) -> Path:
     return Path(path)
 
 
-DICOMS = sorted((FIXTURES / "dicom").glob("*.dcm"))
+DICOMS = sorted(paths.of("dicom").fixtures.glob("*.dcm"))
 LOSSLESS = [p for p in DICOMS if p.name.startswith("dicom_ljpeg_")]
 RLE = [p for p in DICOMS if p.name.startswith("dicom_rle_")]
 # pydicom's package's own RLE files, mono and RGB, 8, 16 and 32 bits, one and several frames (the
@@ -67,7 +68,7 @@ def test_an_is_value_past_its_limits_is_its_text():
     """An IS value of more than 12 characters or outside -2^31 to 2^31 - 1 is no valid IS (PS3.5
     Table 6.2-1): its text, as a value that is no number is (spec/zarrify/dicom.md §5.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>)."""
-    _, out, _ = via_ir(str(FIXTURES / "dicom" / "dicom_long_numbers.dcm"), "https://data.test/dicom_long_numbers.dcm")
+    _, out, _ = via_ir(str(paths.of("dicom").fixtures / "dicom_long_numbers.dcm"), "https://data.test/dicom_long_numbers.dcm")
     root = json.loads(out.bytes_entries["zarr.json"])
     assert at(root, "attributes", "refkv_zarrified", "dicom", "dataset", "00200012", "Value") == ["-" + "9" * 4999]
 
@@ -167,7 +168,7 @@ def test_htj2k_frames_read_as_imagecodecs_decodes_them(path, tmp_path):
 def test_a_segmented_palette_writes_no_table(tmp_path):
     """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>: its
     entries are commands, so the indices are the array and no array `palette` is written."""
-    path = FIXTURES / "dicom" / "dicom_palette_segmented.dcm"
+    path = paths.of("dicom").fixtures / "dicom_palette_segmented.dcm"
     _, root, _ = zarrified(path, tmp_path, "dicom")
     ds = pydicom.dcmread(path)
     ds.pixel_array_options(raw=True)
@@ -224,7 +225,7 @@ def test_jpeg2k_ybr_422_frames_decode_to_rgb(tmp_path):
     """§7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: a real
     frame of YBR_FULL_422, whose chroma is half width, which OpenJPEG upsamples and converts: a
     white slide background is near white in R, G and B, where Cb and Cr would be near 128."""
-    _, root, _ = zarrified(FIXTURES / "dicom" / "dicom_j2k_ybr_422.dcm", tmp_path, "dicom")
+    _, root, _ = zarrified(paths.of("dicom").fixtures / "dicom_j2k_ybr_422.dcm", tmp_path, "dicom")
     got = ndarray(root.get_array("0")[...])
     assert got.shape == (3, 2, 240, 240)
     assert (got.mean(axis=(1, 2, 3)) > 235).all()

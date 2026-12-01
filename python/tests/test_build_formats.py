@@ -12,6 +12,7 @@ from pathlib import Path
 import h5py
 import netCDF4
 import numpy as np
+import paths
 import pytest
 
 from refkv import _core
@@ -34,8 +35,8 @@ from refkv.zarrify.layouts.examples.hdf5_rechunk import Hdf5Rechunk
 from refkv.zarrify.layouts.examples.xarray_v2 import XarrayV2
 from refkv.zarrify.layouts.virtualizarr import VirtualiZarr
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
-FITS = sorted(p for p in (FIXTURES / "fits").iterdir() if p.is_file() and ".fits" in p.name and "reject" not in p.name)
+FITS = sorted(p for p in paths.of("fits").fixtures.iterdir()
+              if p.is_file() and ".fits" in p.name and "reject" not in p.name)
 
 
 @pytest.fixture(params=[None, 64], ids=["payload-limit", "copied-edges"])
@@ -93,33 +94,33 @@ def test_the_routines_ask_for_no_output_of_refkv_s(monkeypatch):
         raise AssertionError("refkv's own output was asked for")
 
     monkeypatch.setattr(Parsed, "_output_async", refuse)
-    with read(FIXTURES / "fits" / "fits_comp_rice_int16.fits") as parsed:
+    with read(paths.of("fits").fixtures / "fits_comp_rice_int16.fits") as parsed:
         assert set(fits_arrays(parsed, 1)) == {""}
         assert fits_cards(parsed, 1)[0][0] == "XTENSION"
 
 
 def test_fits_arrays_refuses_an_input_that_is_not_a_fits_file():
-    with read(FIXTURES / "npy" / "npy_c_float64.npy") as parsed, pytest.raises(ValueError, match="not a npy input"):
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed, pytest.raises(ValueError, match="not a npy input"):
         fits_arrays(parsed, 0)
 
 
 def test_fits_arrays_refuses_an_hdu_the_file_does_not_have():
-    with read(FIXTURES / "fits" / "fits_mef_sci_err_dq.fits") as parsed, pytest.raises(ValueError, match="no HDU 9"):
+    with read(paths.fixture("fits/fits_mef_sci_err_dq.fits")) as parsed, pytest.raises(ValueError, match="no HDU 9"):
         fits_arrays(parsed, 9)
 
 
 def test_fits_cards_refuses_an_input_that_is_not_a_fits_file():
-    with read(FIXTURES / "npy" / "npy_c_float64.npy") as parsed, pytest.raises(ValueError, match="not a npy input"):
+    with read(paths.fixture("npy/npy_c_float64.npy")) as parsed, pytest.raises(ValueError, match="not a npy input"):
         fits_cards(parsed, 0)
 
 
 def test_fits_cards_refuses_an_hdu_the_file_does_not_have():
-    with read(FIXTURES / "fits" / "fits_mef_sci_err_dq.fits") as parsed, pytest.raises(ValueError, match="no HDU 9"):
+    with read(paths.fixture("fits/fits_mef_sci_err_dq.fits")) as parsed, pytest.raises(ValueError, match="no HDU 9"):
         fits_cards(parsed, 9)
 
 
 def test_an_hdu_of_no_data_has_no_arrays():
-    with read(FIXTURES / "fits" / "fits_mef_sci_err_dq.fits") as parsed:
+    with read(paths.of("fits").fixtures / "fits_mef_sci_err_dq.fits") as parsed:
         description = parsed.description
         assert description is not None
         assert description["hdus"][0]["kind"] == "empty"
@@ -129,7 +130,7 @@ def test_an_hdu_of_no_data_has_no_arrays():
 
 # ---- HDF5
 
-HDF5 = sorted(p for p in (FIXTURES / "hdf5").iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
+HDF5 = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 
 
 def test_the_hdf5_hierarchy_is_the_one_refkv_s_own_output_presents(copy_threshold):
@@ -178,7 +179,7 @@ def test_hdf5_layouts_ask_for_no_output_of_refkv_s(monkeypatch):
     layouts = [(VirtualiZarr(), {"nonfinite": "token"}), (XarrayV2(), {}), (Hdf5Rechunk(), {"default": [7]})]
     for name in ("hdf5_strings.h5", "hdf5_layouts.h5", "nwb_ecephys.nwb"):
         for layout, given in layouts:
-            with read(str(FIXTURES / "hdf5" / name)) as parsed:
+            with read(str(paths.of("hdf5").fixtures / name)) as parsed:
                 monkeypatch.setattr(Parsed, "_output_async", refuse)
                 monkeypatch.setattr(Parsed, "_output", refuse)
                 try:
@@ -199,13 +200,13 @@ def test_hdf5_hierarchy_refuses_an_input_that_is_not_hdf5():
 def test_hdf5_hierarchy_rejects_what_the_convention_rejects():
     """A string the convention presents names no heap collection: the parse describes the file,
     and the hierarchy rejects it, with `zarrify`'s message."""
-    with read(str(FIXTURES / "hdf5" / "hdf5_reject_vlen_collection.h5")) as parsed, \
+    with read(str(paths.of("hdf5").fixtures / "hdf5_reject_vlen_collection.h5")) as parsed, \
             pytest.raises(Rejected, match="/ascii: element 0 names no global heap collection"):
         hdf5_hierarchy(parsed)
 
 
 def test_hdf5_hierarchy_refuses_a_path_that_is_no_array():
-    with read(str(FIXTURES / "hdf5" / "hdf5_strings.h5")) as parsed:
+    with read(str(paths.of("hdf5").fixtures / "hdf5_strings.h5")) as parsed:
         hierarchy = hdf5_hierarchy(parsed)
         with pytest.raises(KeyError):
             hierarchy.element("")
@@ -230,7 +231,7 @@ def test_hdf5_hierarchy_files_each_chunk_under_its_array_whatever_its_nodes_are_
 
 # ---- netCDF3
 
-NETCDF3 = sorted(p for p in (FIXTURES / "netcdf3").iterdir() if p.suffix == ".nc" and "reject" not in p.name)
+NETCDF3 = sorted(p for p in paths.of("netcdf3").fixtures.iterdir() if p.suffix == ".nc" and "reject" not in p.name)
 
 
 def netcdf3_edged(tmp_path: Path) -> Path:
@@ -302,7 +303,7 @@ def test_netcdf3_hierarchy_refuses_an_input_that_is_not_netcdf3():
 
 
 def test_netcdf3_hierarchy_refuses_a_path_that_is_no_array():
-    with read(str(FIXTURES / "netcdf3" / "netcdf3_classic.nc")) as parsed:
+    with read(str(paths.of("netcdf3").fixtures / "netcdf3_classic.nc")) as parsed:
         hierarchy = netcdf3_hierarchy(parsed)
         with pytest.raises(KeyError):
             hierarchy.array_entries("")
@@ -310,7 +311,7 @@ def test_netcdf3_hierarchy_refuses_a_path_that_is_no_array():
 
 # ---- ENVI
 
-ENVI = sorted(p for p in (FIXTURES / "envi").iterdir() if p.suffix.lower() == ".hdr" and "reject" not in p.name)
+ENVI = sorted(p for p in paths.of("envi").fixtures.iterdir() if p.suffix.lower() == ".hdr" and "reject" not in p.name)
 
 
 def test_the_envi_image_is_the_one_refkv_s_own_output_presents():
@@ -354,7 +355,8 @@ def test_envi_image_refuses_an_input_that_is_not_envi():
         envi_image(parsed)
 
 
-ZARR = sorted(p for d in ("zarr2", "zarr3", "ome-zarr") for p in (FIXTURES / d).iterdir() if "reject" not in p.name)
+ZARR = sorted(p for d in ("zarr2", "zarr3", "ome-zarr") for p in paths.of(d).fixtures.iterdir()
+              if "reject" not in p.name)
 
 
 def test_the_zarr_hierarchy_is_the_one_refkv_s_own_output_presents():
@@ -396,7 +398,7 @@ def test_zarr_stores_are_presented_with_no_output_of_refkv_s(monkeypatch):
 
     layout = VirtualiZarr()
     for name in ("zarr2/zarr2_hierarchy", "zarr3/zarr3_hierarchy", "zarr3/zarr3_hierarchy.zip"):
-        with read(str(FIXTURES / name)) as parsed:
+        with read(str(paths.fixture(name))) as parsed:
             monkeypatch.setattr(Parsed, "_output_async", refuse)
             monkeypatch.setattr(Parsed, "_output", refuse)
             out = layout.write([parsed], layout.options({}))
@@ -413,12 +415,12 @@ def test_zarr_hierarchy_refuses_an_input_that_is_not_zarr():
 def test_zarr_hierarchy_rejects_what_the_convention_rejects():
     """A group's `.zgroup` of another `zarr_format`: the parse describes the store, and the
     hierarchy rejects it, with `zarrify`'s message."""
-    with read(str(FIXTURES / "zarr2" / "zarr2_reject_zgroup_format")) as parsed, \
+    with read(str(paths.of("zarr2").fixtures / "zarr2_reject_zgroup_format")) as parsed, \
             pytest.raises(Rejected, match="zarr_format"):
         zarr_hierarchy(parsed)
 
 
 def test_zarr_hierarchy_refuses_a_path_that_is_no_array():
-    with read(str(FIXTURES / "zarr3" / "zarr3_hierarchy")) as parsed, pytest.raises(KeyError):
+    with read(str(paths.of("zarr3").fixtures / "zarr3_hierarchy")) as parsed, pytest.raises(KeyError):
         zarr_hierarchy(parsed).array_entries("")
 

@@ -48,17 +48,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import paths
 import pytest
 from astropy.io import fits
 from described import Described, described
-from ir_helpers import FIXTURES
 from test_fits_stored import gzip_fallbacks, recarded, tiled_file, written
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
 from refkv.ir.stored import Each, ElementPlace, Source, StoredArray, Value
 from refkv.zarrify.common import Output
 
-FILES = sorted(p for p in (FIXTURES / "fits").iterdir() if ".fits" in p.name and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("fits").fixtures.iterdir() if ".fits" in p.name and "reject" not in p.name)
 CARD = 80
 # the most bytes of a chunk of tiles, decoded, and of a chunk of a heap
 LIMIT, BLOB = 2**20, 2**24
@@ -524,7 +524,7 @@ def test_cases_no_fixture_holds_are_written_as_their_descriptions_give(tmp_path)
     seen = reached("large.fits", written(tmp_path / "written.fits", large))
     assert (seen["chunks of tiles"], seen["records of a tile"]) == (2, 2)
 
-    rice_one = (FIXTURES / "fits" / "fits_comp_rice_one.fits").read_bytes()
+    rice_one = (paths.of("fits").fixtures / "fits_comp_rice_one.fits").read_bytes()
     seen = reached("rice_one.fits", recarded(rice_one, {"ZVAL2": 4}))
     assert (seen["tiled arrays in RICE_1"], seen["records of a tile"]) == (1, 16)
     d = described(tmp_path / "rice_one.fits")
@@ -558,7 +558,7 @@ def test_the_profile_writes_the_blank_value_of_a_blank_card(tmp_path):
     card, with no ZBLANK. astropy reads the card (test_fits_stored) and the description gives its
     place; the profile reads ZBLANK alone, so each tile's record says the image has no blank
     value, and its pixels of that integer decode to numbers where astropy reads NaN."""
-    source = (FIXTURES / "fits" / "fits_comp_rice_float_nodither.fits").read_bytes()
+    source = (paths.of("fits").fixtures / "fits_comp_rice_float_nodither.fits").read_bytes()
     path = tmp_path / "blank.fits"
     path.write_bytes(recarded(source, {"ZBLANK": None}, (("BLANK", -2147483648),)))
     said, seen = compared(path)

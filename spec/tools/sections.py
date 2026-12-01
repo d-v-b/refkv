@@ -31,20 +31,25 @@ from fnmatch import fnmatch
 from functools import cache
 from pathlib import Path, PurePosixPath
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
 URL = "https://github.com/d-v-b/refkv/blob/main/"
 
+# the specification's records of past states
+HISTORY = f"{paths.rel(paths.SPEC_HISTORY)}/**"
 # Records of past states: their references cite the documents as they were then, so
 # a bare one is allowed.
 EXCLUDED = (
-    "spec/history/**",
-    "spec/tools/**",  # this tool, whose examples and tests are bare references
-    "python/tests/reference/**",
-    "design/conformance/**",
-    "conformance/impls/**",
-    "conformance/zarrify/reference/**",
-    "design/IR_NOTES.md",
-    "design/plans/**",
+    HISTORY,
+    f"{paths.rel(paths.SPEC_TOOLS)}/**",  # this tool, whose examples and tests are bare references
+    f"{paths.rel(paths.PYTHON_TESTS)}/reference/**",
+    f"{paths.rel(paths.DESIGN)}/conformance/**",
+    f"{paths.rel(paths.IMPLS)}/**",
+    f"{paths.rel(paths.REFERENCE)}/**",
+    f"{paths.rel(paths.DESIGN)}/IR_NOTES.md",
+    f"{paths.rel(paths.DESIGN)}/plans/**",
     "CHANGELOG.md",  # release-please writes it from the merged PRs' titles
 )
 
@@ -497,9 +502,9 @@ def broken_links(path: str, text: str) -> list[tuple[int, str, str]]:
     return out
 
 
-def check_files(paths: list[str]) -> list[str]:
+def check_files(files: list[str]) -> list[str]:
     problems = []
-    for path in paths:
+    for path in files:
         try:
             text = (ROOT / path).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
@@ -507,25 +512,25 @@ def check_files(paths: list[str]) -> list[str]:
         if not excluded(path):
             problems += [f"{path}:{ref.line}: bare reference {text[ref.start : ref.end]!r}"
                          for ref in bare_refs(path, text)]
-        if not matches(path, "spec/history/**"):
+        if not matches(path, HISTORY):
             for line, link, why in broken_links(path, text):
                 problems.append(f"{path}:{line}: broken link {link} ({why})")
     return problems
 
 
 def check(args: argparse.Namespace) -> int:
-    paths = args.paths
-    if not paths:
+    files = args.paths
+    if not files:
         # every file git tracks, and every one it would (new, not ignored): a file written and not
         # yet added is checked before the commit that adds it, not by CI after it
         listed = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
         out = subprocess.run(listed, cwd=ROOT, capture_output=True, text=True, check=True)
-        paths = [
+        files = [
             p
             for p in out.stdout.splitlines()
             if PurePosixPath(p).suffix in TEXT_SUFFIXES or PurePosixPath(p).name == "justfile"
         ]
-    problems = check_files(paths)
+    problems = check_files(files)
     for p in problems:
         print(p, file=sys.stderr)
     if problems:

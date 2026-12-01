@@ -5,12 +5,13 @@ import { fileURLToPath } from "node:url";
 import { directoryStore } from "../../conformance/directory_store.ts";
 import { declare } from "../../../conformance/zarrify/reference/ts/legacy.ts";
 import { StoreError } from "../../../conformance/zarrify/reference/ts/legacy.ts";
+import { fixture, fixtures } from "../../src/paths_node.ts";
 // the frozen TypeScript twin (revision 25): the shipped code zarrifies Zarr v2 stores with the
 // Rust core (test/ir/zarr2.test.ts)
 import { virtualizeStore } from "../../../conformance/zarrify/reference/ts/index.ts";
 import { Zarr2Error } from "../../../conformance/zarrify/reference/ts/zarr2/virtualize.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/zarr2/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("zarr2"));
 
 async function zarrify(name: string) {
   return virtualizeStore(directoryStore(FIXTURES + name, `https://data.test/zarr2/${name}/`));
@@ -153,15 +154,15 @@ test("keeps a root array's other objects without a vzip_source group", async () 
   // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>;
   // spec/zarrify/n5.md §6
   // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>).
-  const fixtures = fileURLToPath(new URL("../../../fixtures/", import.meta.url));
+  const at = (key: string) => fileURLToPath(fixture(key));
   for (const name of ["zarr2/zarr2_root_array_objects", "n5/n5_root_dataset_objects"]) {
-    const v = await virtualizeStore(directoryStore(fixtures + name, `https://data.test/${name}/`));
+    const v = await virtualizeStore(directoryStore(at(name), `https://data.test/${name}/`));
     const keys = v.entries.map((e) => e.key);
     assert.ok(!keys.includes("vzip_source/zarr.json"), name);
     assert.ok(keys.includes("vzip_source/objects/README.md") || keys.includes("vzip_source/objects/README"), name);
   }
   // The keys of empty objects are the plain key vzip_source/empty.json, in UTF-8.
-  const v = await virtualizeStore(directoryStore(fixtures + "zarr2/zarr2_root_array_empty", "https://data.test/e/"));
+  const v = await virtualizeStore(directoryStore(at("zarr2/zarr2_root_array_empty"), "https://data.test/e/"));
   const e = v.entries.find((x) => x.key === "vzip_source/empty.json") as { bytes: Uint8Array };
   assert.equal(new TextDecoder().decode(e.bytes), '{"empty":["empty","\u00e9mpty"]}');
   assert.ok(!v.entries.some((x) => x.key === "vzip_source/zarr.json"));
@@ -170,7 +171,7 @@ test("keeps a root array's other objects without a vzip_source group", async () 
   // spec/zarrify/n5.md §3.1
   // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>).
   for (const name of ["zarr2/zarr2_root_array_empty_chunk", "n5/n5_root_dataset_empty_block"]) {
-    const w = await virtualizeStore(directoryStore(fixtures + name, "https://data.test/e/"));
+    const w = await virtualizeStore(directoryStore(at(name), "https://data.test/e/"));
     assert.deepEqual(w.entries.filter((x) => "ranges" in x).map((x) => x.key), ["0"], name);
     const x = w.entries.find((y) => y.key === "vzip_source/empty.json") as { bytes: Uint8Array };
     assert.equal(new TextDecoder().decode(x.bytes), '{"empty":["1"]}', name);

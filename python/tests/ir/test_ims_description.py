@@ -12,13 +12,13 @@ from typing import Any
 import h5py
 import jsonschema
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "ims").glob("*.ims") if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "ims" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("ims").fixtures.glob("*.ims") if "reject" not in p.name)
+SCHEMA = json.loads(paths.of("ims").description.read_text())
 # members a description never has: the output's decisions
 DECISIONS = {"axes", "units", "scales", "name", "translations", "omero", "dtype", "arrays", "summary"}
 

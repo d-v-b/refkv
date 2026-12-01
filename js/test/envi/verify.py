@@ -26,14 +26,14 @@ import rasterio
 import zarr
 from rasterio.errors import NotGeoreferencedWarning
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import at, mapping, ndarray, string  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import at, mapping, ndarray, string
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, store_source_problems  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, store_source_problems
 
 # ENVI's data type codes, as NumPy names their types
 TYPES = {1: "u1", 2: "i2", 3: "i4", 4: "f4", 5: "f8", 6: "c8", 9: "c16", 12: "u2", 13: "u4", 14: "i8", 15: "u8"}
@@ -92,4 +92,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "envi"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("envi").fixtures))

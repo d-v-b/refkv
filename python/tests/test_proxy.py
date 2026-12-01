@@ -7,14 +7,13 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import override
 
+import paths
 import pytest
 
-ROOT = Path(__file__).parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
-import proxy  # noqa: E402
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
+import proxy
 
 DATA = bytes(range(256)) * 4
 
@@ -124,7 +123,7 @@ def test_proxy_serves_fixture_stores_as_a_hub_repository(tmp_path):
     for i in range(20):
         (tmp_path / "s" / "a" / str(i)).write_bytes(DATA[:i])
     p = proxy.Proxy(tmp_path, tmp_path / "cache")
-    sys.path.insert(0, str(ROOT / "python" / "src"))
+    sys.path.insert(0, str(paths.PYTHON / "src"))
     from refkv.host import HubStore, open_store  # noqa: PLC0415 (as above)
     from refkv.policy import Policy  # noqa: PLC0415 (the package, after the path above)
 

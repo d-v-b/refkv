@@ -30,9 +30,12 @@ import sys
 import zlib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "vzip"))
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import phkv_cases as cases  # noqa: E402
 import phkv_craft as craft  # noqa: E402
@@ -40,7 +43,7 @@ from http_server import Server  # noqa: E402
 from phkv_model import PhkvModel, deflates_to  # noqa: E402
 from phkv_validate import crc32c, validate  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location("vzip_run", HERE.parent / "vzip" / "run.py")
+_spec = importlib.util.spec_from_file_location("vzip_run", paths.VZIP_CONFORMANCE / "run.py")
 assert _spec is not None
 assert _spec.loader is not None
 vzip_run = importlib.util.module_from_spec(_spec)

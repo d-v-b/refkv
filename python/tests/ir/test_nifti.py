@@ -11,10 +11,10 @@ from typing import Any
 
 import nibabel as nib
 import numpy as np
+import paths
 import pytest
 import zarr
 from ir_helpers import (
-    FIXTURES,
     REVISED,
     as_the_reference,
     assert_references_the_file,
@@ -32,7 +32,7 @@ from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify_input
 
-NIIS = sorted((FIXTURES / "nifti").glob("*.nii"))
+NIIS = sorted(paths.of("nifti").fixtures.glob("*.nii"))
 
 
 @pytest.mark.parametrize("path", [p for p in NIIS if p.name not in REVISED], ids=lambda p: p.name)
@@ -50,7 +50,7 @@ def test_complex_voxels_are_complex_arrays(name, data_type, endian, axes, tmp_pa
     """COMPLEX64 and COMPLEX128 (spec/zarrify/nifti.md §3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#3-data-types>) are read back as
     nibabel reads them, in either byte order, with no display window."""
-    path = FIXTURES / "nifti" / f"{name}.nii"
+    path = paths.of("nifti").fixtures / f"{name}.nii"
     _, root, _ = zarrified(path, tmp_path, "nifti")
     array = root["0"]
     assert isinstance(array, zarr.Array)
@@ -186,7 +186,7 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#41-the-array>). The IR
     cuts them all, as the frozen reference does: the archives are equivalent outside
     refkv_source."""
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[3] / "conformance" / "zarrify"))
+    monkeypatch.syspath_prepend(str(paths.ZARRIFY_CONFORMANCE))
     import compare  # noqa: PLC0415 (after syspath_prepend)
 
     x, y, z = 4096, 43, 97542
@@ -213,7 +213,8 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     assert compare.differences(compare.without_source(compare.at_revision(a)), compare.without_source(b)) == []
 
 
-PAIRS = sorted(p for p in (FIXTURES / "nifti").iterdir() if "nifti_pair_" in p.name and p.suffix in (".hdr", ".HDR"))
+PAIRS = sorted(p for p in paths.of("nifti").fixtures.iterdir()
+               if "nifti_pair_" in p.name and p.suffix in (".hdr", ".HDR"))
 
 
 @pytest.mark.parametrize("header", PAIRS, ids=lambda p: p.name)

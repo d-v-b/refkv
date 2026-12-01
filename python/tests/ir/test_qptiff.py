@@ -13,10 +13,11 @@ from typing import cast
 
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 import tifffile
 import zarr
-from ir_helpers import FIXTURES, assert_references_the_file, omero_and_expected_windows
+from ir_helpers import assert_references_the_file, omero_and_expected_windows
 
 from refkv._narrow import at, mapping, ndarray, sequence
 from refkv.ir import zarrify as via_ir
@@ -25,7 +26,7 @@ from refkv.zarrify import Rejected, zarrify
 
 logging.getLogger("tifffile").setLevel(logging.ERROR)  # its warnings on the rejected fixtures
 
-QPTIFFS = sorted((FIXTURES / "qptiff").glob("qptiff_*.qptiff"))
+QPTIFFS = sorted(paths.of("qptiff").fixtures.glob("qptiff_*.qptiff"))
 REJECTED = {
     "channel_count": "a QPTIFF with 3 channels has 2 ReducedResolution images, not a multiple of 3",
     "late_full": "a QPTIFF FullResolution image follows the baseline images",
@@ -109,7 +110,7 @@ def test_layout_of_the_fluorescence_scan():
     from XPosition and YPosition, two tiled levels and one in strips of 16 rows whose last strip
     is 8 rows, padded to the chunk with a literal tail spliced into its LZW stream; the
     thumbnail, overview and label are not levels."""
-    _, out, _ = via_ir(str(FIXTURES / "qptiff" / "qptiff_fl_uint8_lzw.qptiff"), "u")
+    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_fl_uint8_lzw.qptiff"), "u")
     d = docs(out)
     ome = d["zarr.json"]["attributes"]["ome"]
     ms = ome["multiscales"][0]
@@ -149,7 +150,7 @@ def test_layout_of_an_rgb_scan_and_of_component_data():
     omero per sample with a shared JPEG prefix), and its JPEG level in strips whose last strip
     is short is not a level; a short last strip of an uncompressed level is padded with a zero
     data source; inForm's float32 component data in LZW strips has no pyramid."""
-    _, out, _ = via_ir(str(FIXTURES / "qptiff" / "qptiff_bf_rgb_jpeg.qptiff"), "u")
+    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_jpeg.qptiff"), "u")
     d = docs(out)
     assert d["0/zarr.json"]["codecs"] == [{"name": "transpose", "configuration": {"order": [1, 2, 0]}},
                                           {"name": "imagecodecs_jpeg"}]
@@ -163,7 +164,7 @@ def test_layout_of_an_rgb_scan_and_of_component_data():
     assert not any(k.startswith("2/") for k in out.refs)  # 24 rows in JPEG strips of 16
     assert out.summary["levels"] == [[3, 96, 128], [3, 48, 64]]
 
-    _, out, _ = via_ir(str(FIXTURES / "qptiff" / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
+    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
     d = docs(out)
     assert d["1/zarr.json"]["chunk_grid"] == {"name": "regular", "configuration": {"chunk_shape": [3, 24, 32]}}
     assert sorted(k for k in out.refs if k.startswith("1/")) == ["1/c/0/0/0", "1/c/0/1/0"]
@@ -174,7 +175,7 @@ def test_layout_of_an_rgb_scan_and_of_component_data():
     assert last[1] == (1, 0, 16 * 32 * 3)
     assert list(out.data) == [bytes(16 * 32 * 3)]  # the zeros, one data source
 
-    _, out, _ = via_ir(str(FIXTURES / "qptiff" / "qptiff_component_float32_strips.qptiff"), "u")
+    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_component_float32_strips.qptiff"), "u")
     d = docs(out)
     assert d["0/zarr.json"]["data_type"] == "float32"
     assert "1/zarr.json" not in d
@@ -200,7 +201,7 @@ def test_omero_windows_sample_the_coarsest_level(path):
 def test_windows_of_rgb_samples_are_the_type_range():
     """The uncompressed RGB scan's samples, which the core decodes, keep the type's range: a
     window per sample would tint them."""
-    _, out, _ = via_ir(str(FIXTURES / "qptiff" / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
+    _, out, _ = via_ir(str(paths.of("qptiff").fixtures / "qptiff_bf_rgb_uncompressed.qptiff"), "u")
     full = {"min": 0, "max": 255, "start": 0, "end": 255}
     assert [c["window"] for c in docs(out)["zarr.json"]["attributes"]["ome"]["omero"]["channels"]] == [full] * 3
 
@@ -212,9 +213,9 @@ def test_tiles_listed_in_the_strips_tables_are_the_same_levels(tmp_path):
     the fluorescence scan whose every tiled IFD has its tables renamed to the strips' has the
     documents and the references of the scan, and tifffile reads the same pixels of it."""
     name = "qptiff_fl_uint8_lzw.qptiff"
-    b = bytearray((FIXTURES / "qptiff" / name).read_bytes())
+    b = bytearray((paths.of("qptiff").fixtures / name).read_bytes())
     renamed = 0
-    with tifffile.TiffFile(FIXTURES / "qptiff" / name) as tf:
+    with tifffile.TiffFile(paths.of("qptiff").fixtures / name) as tf:
         for page in tf.pages:
             assert isinstance(page, tifffile.TiffPage)
             if page.is_tiled:
@@ -223,10 +224,11 @@ def test_tiles_listed_in_the_strips_tables_are_the_same_levels(tmp_path):
                 renamed += 1
     assert renamed == 6  # the three channels' IFDs of the two tiled levels
     (tmp_path / name).write_bytes(b)
-    for want, got in zip(tifffile_levels(FIXTURES / "qptiff" / name), tifffile_levels(tmp_path / name), strict=True):
+    original = paths.of("qptiff").fixtures / name
+    for want, got in zip(tifffile_levels(original), tifffile_levels(tmp_path / name), strict=True):
         assert np.array_equal(want, got)
     (_, want, _), (_, got, _) = (via_ir(str(p / name), "https://data.test/scan.qptiff")
-                                 for p in (FIXTURES / "qptiff", tmp_path))
+                                 for p in (paths.of("qptiff").fixtures, tmp_path))
     assert docs(got) == docs(want)
     assert got.refs == want.refs
     assert len(got.refs) > 6
@@ -236,7 +238,7 @@ def broken(tmp_path, name: str, key: str):
     """A copy of the fixture `name` whose chunk `key` (one range of the source, not a padded
     last strip) is overwritten with 0xFF bytes, which no LZW stream starts with: the IR
     output of the copy."""
-    path = FIXTURES / "qptiff" / name
+    path = paths.of("qptiff").fixtures / name
     _, out, _ = via_ir(str(path), "u")
     part, = out.refs[key]
     assert isinstance(part, tuple)
@@ -269,16 +271,16 @@ def test_a_float_chunk_that_does_not_decode_gives_no_window(tmp_path):
 def test_unknown_and_undescribed_images_are_ignored_and_96_dpi_is_no_pixel_size():
     """qptiff_fl_uint16_lzw_bigtiff.qptiff: an IFD of ImageType `Macro` and one without a
     description are left out of the hierarchy; 96 dots per inch gives no unit and no translation."""
-    _, out, ir = via_ir(str(FIXTURES / "qptiff" / "qptiff_fl_uint16_lzw_bigtiff.qptiff"), "u")
+    _, out, ir = via_ir(str(paths.of("qptiff").fixtures / "qptiff_fl_uint16_lzw_bigtiff.qptiff"), "u")
     d = docs(out)
     ms = d["zarr.json"]["attributes"]["ome"]["multiscales"][0]
     assert "name" not in ms
     assert [a.get("unit") for a in ms["axes"]] == [None, None, None]
     assert ms["datasets"][1]["coordinateTransformations"] == [{"type": "scale", "scale": [1, 2.0, 2.0]}]
     assert out.summary["levels"] == [[2, 64, 80], [2, 32, 40]]
-    paths = {ir.path(i) for i in range(len(ir))}
-    assert "ifds/5/strips" in paths
-    assert "ifds/6/strips" in paths  # the ignored images' strips
+    elements = {ir.path(i) for i in range(len(ir))}
+    assert "ifds/5/strips" in elements
+    assert "ifds/6/strips" in elements  # the ignored images' strips
 
 
 def test_a_stream_past_its_tile_decodes_to_the_tile():
@@ -286,7 +288,7 @@ def test_a_stream_past_its_tile_decodes_to_the_tile():
     the first tile of qptiff_fl_lzw_narrow_eoi.qptiff ends with its end code one bit too narrow,
     as some Vectra scanners write (code 514 to a reader), so a whole-stream decode gives 1026
     bytes for a 1024-byte tile; the codec decodes into the chunk's size and gives the tile."""
-    path = FIXTURES / "qptiff" / "qptiff_fl_lzw_narrow_eoi.qptiff"
+    path = paths.of("qptiff").fixtures / "qptiff_fl_lzw_narrow_eoi.qptiff"
     _, out, _ = via_ir(str(path), "u")
     part, = out.refs["0/c/0/0"]
     assert isinstance(part, tuple)
@@ -301,7 +303,7 @@ def test_a_stream_past_its_tile_decodes_to_the_tile():
 
 @pytest.mark.parametrize("name", sorted(REJECTED))
 def test_rejects(name):
-    path = FIXTURES / "qptiff" / f"edge_reject_qptiff_{name}.qptiff"
+    path = paths.of("qptiff").fixtures / f"edge_reject_qptiff_{name}.qptiff"
     with pytest.raises(Rejected) as e:
         via_ir(str(path), "u")
     assert str(e.value).startswith(REJECTED[name])
@@ -309,7 +311,7 @@ def test_rejects(name):
 
 def test_a_tiff_and_an_ndpi_are_not_qptiff():
     for file in ("tiff/jpeg_gray.tif", "ndpi/ndpi_levels.ndpi"):
-        fmt, _, _ = via_ir(str(FIXTURES / file), "u")
+        fmt, _, _ = via_ir(str(paths.fixture(file)), "u")
         assert fmt != "qptiff"
 
 

@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import tensorstore as ts
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import project, read
 
-STORES = sorted(p for p in (FIXTURES / "precomputed").iterdir() if p.is_dir() and "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "precomputed" / "description.json").read_text())
+STORES = sorted(p for p in paths.of("precomputed").fixtures.iterdir() if p.is_dir() and "reject" not in p.name)
+SCHEMA = json.loads(paths.of("precomputed").description.read_text())
 # the encodings tensorstore's driver reads; it refuses an info that names another
 TENSORSTORE_ENCODINGS = {"raw", "png", "jpeg", "compressed_segmentation"}
 
@@ -105,7 +105,7 @@ def test_a_precomputed_stores_description_is_what_tensorstore_and_json_read(tmp_
 def test_a_parsed_precomputed_store_describes_info_and_no_decision():
     """`Parsed.description` of a precomputed store holds `info` and the documents, and none of the
     hierarchy's decisions: no scale presented or left out, no `zarr.json`, image or summary."""
-    with read(FIXTURES / "precomputed" / "precomputed_not_presented") as parsed:
+    with read(paths.of("precomputed").fixtures / "precomputed_not_presented") as parsed:
         description: Any = parsed.description
     assert set(description) == {"info", "documents"}
     assert description["documents"] == ["info"]

@@ -19,6 +19,7 @@ import bz2
 import itertools
 import re
 import struct
+import sys
 import zlib
 from pathlib import Path
 
@@ -28,7 +29,10 @@ from astropy.io.fits.hdu.compressed._tiled_compression import _compress_tile
 
 from refkv._narrow import integer
 
-OUT = Path(__file__).parents[2] / "fits"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("fits").fixtures
 BLOCK = 2880
 CARD = 80
 

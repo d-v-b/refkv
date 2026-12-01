@@ -19,12 +19,16 @@ from __future__ import annotations
 import io
 import shutil
 import struct
+import sys
 import zipfile
 from pathlib import Path
 
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "npy"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("npy").fixtures
 DATE = (2026, 10, 30, 0, 0, 0)
 
 

@@ -50,6 +50,11 @@ defaults:
   run:
     shell: bash
 
+# a test that runs past 15 minutes writes every thread's stack to the job's log, so that a hang
+# names its test before the job's time limit cancels the job, which leaves no log of its own
+env:
+  PYTEST_ADDOPTS: "-o faulthandler_timeout=900"
+
 jobs:
   pytest:
     name: pytest (${{ matrix.os }})
@@ -262,7 +267,7 @@ jobs:
       - run: just js::wasm
       - run: >-
           uv run python conformance/zarrify/compare.py conformance/results/fixtures
-          --fixtures fixtures --shard ${{ matrix.shard }}/4
+          --local --shard ${{ matrix.shard }}/4
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

@@ -27,15 +27,15 @@ from functools import cache
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
 from refkv.ir.stored import Each, Source, StoredArray
 from refkv.zarrify.common import Output
 
-FILES = sorted(p for p in (FIXTURES / "ndpi").iterdir() if p.suffix == ".ndpi" and "reject" not in p.name)
+FILES = sorted(p for p in paths.of("ndpi").fixtures.iterdir() if p.suffix == ".ndpi" and "reject" not in p.name)
 SOF0, EOI = b"\xff\xc0", b"\xff\xd9"
 # the widest a chunk of intervals is, in pixels, where an interval is no wider
 TARGET = 1024

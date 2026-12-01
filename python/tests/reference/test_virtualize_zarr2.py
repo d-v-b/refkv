@@ -5,6 +5,8 @@ stores: the reference twin conformance/zarrify/compare.py compares the Rust IR's
 import sys
 from pathlib import Path
 
+import paths
+
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
 sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify" / "reference"))
 
@@ -24,7 +26,7 @@ from refkv.zarrify import Rejected
 # the reference's roots record the revision it is frozen at
 declare = partial(_declare, revision=REVISION)
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "zarr2"
+FIXTURES = paths.of("zarr2").fixtures
 URL = "https://data.test/zarr2/{}/"
 
 LE = {"name": "bytes", "configuration": {"endian": "little"}}
@@ -276,7 +278,7 @@ def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     spec/zarrify/n5.md §6
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>)."""
     for name in ("zarr2/zarr2_root_array_objects", "n5/n5_root_dataset_objects"):
-        _, out = virtualize(str(FIXTURES.parent / name), url=f"https://data.test/{name}/")
+        _, out = virtualize(str(paths.fixture(name)), url=f"https://data.test/{name}/")
         assert isinstance(out, StoreOutput)
         assert out.docs["zarr.json"]["node_type"] == "array", name
         assert "vzip_source/zarr.json" not in out.docs, name
@@ -284,7 +286,7 @@ def test_root_array_keeps_other_objects_without_a_group(tmp_path):
         assert kept & {"vzip_source/objects/README.md", "vzip_source/objects/README"}, name
     # The keys of empty objects are the plain key vzip_source/empty.json, in UTF-8.
     name = "zarr2/zarr2_root_array_empty"
-    _, out = virtualize(str(FIXTURES.parent / name), url=f"https://data.test/{name}/")
+    _, out = virtualize(str(paths.fixture(name)), url=f"https://data.test/{name}/")
     assert isinstance(out, StoreOutput)
     assert "vzip_source/zarr.json" not in out.docs
     assert out.docs["vzip_source/empty.json"] == {"empty": ["empty", "\u00e9mpty"]}
@@ -297,7 +299,7 @@ def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     # spec/zarrify/n5.md §3.1
     # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>).
     for name in ("zarr2/zarr2_root_array_empty_chunk", "n5/n5_root_dataset_empty_block"):
-        _, out = virtualize(str(FIXTURES.parent / name), url=f"https://data.test/{name}/")
+        _, out = virtualize(str(paths.fixture(name)), url=f"https://data.test/{name}/")
         assert isinstance(out, StoreOutput)
         assert [k for k, _ in out.chunks] == ["0"], name
         assert out.docs["vzip_source/empty.json"] == {"empty": ["1"]}, name
