@@ -205,7 +205,7 @@ def _read_with(n5_default: str, reader: ReferenceReader, path: str) -> np.ndarra
 
 def test_zarr_n5s_n5_default_reads_what_refkvs_does(tmp_path):
     """Every N5 fixture array refkv's `n5_default` reads, zarr-n5's reads the same, so that a reader
-    with both installed may choose either (docs/zarrify/n5/README.md)."""
+    with both installed may choose either (formats/n5/docs/README.md)."""
     pytest.importorskip("zarr_n5")
     arrays, refused = 0, set()
     stores = sorted(p for p in paths.of("n5").fixtures.iterdir() if p.is_dir() and not p.name.startswith("n5_reject"))

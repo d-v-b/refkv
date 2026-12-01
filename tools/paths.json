@@ -49,7 +49,7 @@
     "schema": "formats/{p}/schema.json",
     "source_metadata": "formats/{p}/source-metadata.py",
     "changes": "formats/{p}/changes",
-    "docs": "docs/zarrify/{p}",
+    "docs": "formats/{p}/docs",
     "demo": "demo/examples/{p}.html",
     "fixtures": "fixtures/{p}",
     "generators": "fixtures/generators/{p}",

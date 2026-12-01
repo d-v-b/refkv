@@ -241,7 +241,7 @@ schemas-check:
         exit 1
     fi
 
-# Run every format's example, docs/zarrify/<format>/example.py, against this checkout's code and
+# Run every format's example, formats/<format>/docs/example.py, against this checkout's code and
 # environment (network), each figure saved as <dir>/<format>.png; the scripts' PEP 723 headers
 # are not used (examples-standalone runs the scripts as a user does)
 examples dir="examples-out": ir-build

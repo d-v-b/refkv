@@ -665,7 +665,7 @@ stress cases for `--quick`-less runs, readable by header walk alone.
 - `spec/conventions.md`: nothing new; the convention cites §7, §8, §2.
 - `pyproject.toml` dev dependencies: `astropy` (the generator and the
   verifier; the package itself never imports it).
-- `docs/zarrify/fits/README.md` (who it is for, what you get, the `.fz`
+- `formats/fits/docs/README.md` (who it is for, what you get, the `.fz`
   codec and the viewers that have it, what is not done: columns, WCS
   interpretation, bzip2) and the docs index via `just profiles`.
 - `demo/index.html`: an example per form, from a host that allows

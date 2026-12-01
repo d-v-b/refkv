@@ -153,7 +153,7 @@ response exposed the same strong one.
 
 The browser runs the same Rust core as Python, so a file format gives the same hierarchy,
 and refuses the same inputs (with HTTP 422), in both. What each format gives, and what it
-refuses, is in the format's own page, `docs/zarrify/<format>/README.md` ("What you get" and
+refuses, is in the format's own page, `formats/<format>/docs/README.md` ("What you get" and
 "Supported and not supported", with "In the browser" where there is more to say; the index is
 [docs/zarrify/README.md](../docs/zarrify/README.md#formats)).
 

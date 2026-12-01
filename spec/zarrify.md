@@ -1153,8 +1153,8 @@ runs): the synthetic stores as directories of the model repository
 
 Pixel correctness is checked separately, against an independent reader of
 the format, by `js/test/<profile>/verify.py`, whose docstring names the
-reader and what it compares (the format's README in `docs/zarrify/` says
-so too).
+reader and what it compares (the format's README, `formats/<profile>/docs/README.md`,
+says so too).
 
 The conventions of [conventions §2](conventions.md#2-attributes) are checked by `python/tests/test_zarrify_conventions.py`:
 it runs every synthetic file and store through both implementations,

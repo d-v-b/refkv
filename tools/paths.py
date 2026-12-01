@@ -87,7 +87,7 @@ TEMPLATES: dict[str, str] = {
     "schema": "formats/{p}/schema.json",  # its source metadata's JSON Schema
     "source_metadata": "formats/{p}/source-metadata.py",  # what writes that schema (tools/source_metadata.py)
     "changes": "formats/{p}/changes",  # its document's changes, one file each (tools/changelog.py)
-    "docs": "docs/zarrify/{p}",  # README.md, example.py
+    "docs": "formats/{p}/docs",  # README.md, example.py
     "demo": "demo/examples/{p}.html",
     "fixtures": "fixtures/{p}",  # {p}: a fixture directory
     "generators": "fixtures/generators/{p}",  # write_*.py

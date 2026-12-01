@@ -13,7 +13,7 @@ A document marks a block where the site renders one, by a pair of marker comment
 What the site writes in its place is made, at build time, from the profile registry
 (formats/<name>/profile.json) and each format's own files: its document
 (formats/<name>/spec.md), its stored arrays (formats/<name>/stored-arrays.md) and its
-user's README (docs/zarrify/<name>/README.md). No list of formats is committed, so adding or
+user's README (formats/<name>/docs/README.md). No list of formats is committed, so adding or
 changing a format edits only that format's files. `check` (and tools/test_blocks.py) renders
 every block of every document, so that a block the site would fail on fails `just sections` too,
 and fails on a renderer whose block no document marks.

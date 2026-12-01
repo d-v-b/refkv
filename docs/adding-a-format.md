@@ -791,8 +791,8 @@ List public inputs in `conformance/zarrify/corpus_<m>.txt`, one
 
 ## 7. Docs and the demo
 
-Write `docs/zarrify/<p>/README.md` on the template the other pages share
-([nrrd](zarrify/nrrd/README.md), [mrc](zarrify/mrc/README.md)):
+Write `formats/<p>/docs/README.md` on the template the other pages share
+([nrrd](../formats/nrrd/docs/README.md), [mrc](../formats/mrc/docs/README.md)):
 - who it is for;
 - what you get;
 - try it;
@@ -801,7 +801,7 @@ Write `docs/zarrify/<p>/README.md` on the template the other pages share
 - performance;
 - how it's verified.
 
-Add `docs/zarrify/<p>/example.py`, a self-contained script (PEP 723) that the
+Add `formats/<p>/docs/example.py`, a self-contained script (PEP 723) that the
 nightly runs; `just examples` runs them locally.
 
 Two hand-written rows are easy to forget, since nothing checks them:

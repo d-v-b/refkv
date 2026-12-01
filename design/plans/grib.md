@@ -578,7 +578,7 @@ every message it crosses, since no packing here can be read in parts
   - the wasm export and `js/src/embed.ts`;
   - the CLI;
   - the Neuroglancer fork's `refkv_grib` codec.
-- **Docs:** `docs/zarrify/grib/README.md`, with an xarray example on GFS and
+- **Docs:** `formats/grib/docs/README.md`, with an xarray example on GFS and
   one on HRRR. It also covers the browser demo, through the map viewer
   SAFE uses.
 

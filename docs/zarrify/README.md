@@ -34,9 +34,9 @@ URLs without the trailing `/`; add it. `HF_ENDPOINT` names another Hub, as for
 its `.vsi` file and reads the tile files beside it by name, without listing
 the directory, NRRD by its header file, a detached header's data file
 read beside it by name, and ENVI by its `.hdr` header, its data file found
-beside it by the header's name ([envi](envi/README.md)). MP3 and FLAC are not images: their archives hold a
+beside it by the header's name ([envi](../../formats/envi/docs/README.md)). MP3 and FLAC are not images: their archives hold a
 plain Zarr array of audio samples, decoded from the file's frames when a
-chunk is read ([mp3](mp3/README.md), [flac](flac/README.md)).
+chunk is read ([mp3](../../formats/mp3/docs/README.md), [flac](../../formats/flac/docs/README.md)).
 
 The SAFE and CZI pages are stubs so far, with what the browser reads and an
 example script but no account of the output; their conventions describe it. A Sentinel-2 product becomes a GeoZarr hierarchy (one group per
@@ -444,7 +444,7 @@ OME-NGFF readers ignore. Where each format's metadata is:
 
 So a reader who needs, say, an ND2 file's objective or a DICOM series'
 acquisition parameters finds them in the hierarchy. For the NIfTI example
-in [nifti/](nifti/README.md):
+in [nifti/](../../formats/nifti/docs/README.md):
 
 ```python
 v = g.attrs["refkv_zarrified"]

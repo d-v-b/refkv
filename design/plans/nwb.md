@@ -950,7 +950,7 @@ which do not change when a dandiset is republished. Each entry is pinned by
    in both hosts, CLI; `just ir-wasm`, `identical.py`, the verifier.
 7. **NWB:** the pynwb fixtures, `test_nwb.py`, the `NWBZarrIO` helper and
    its docs.
-8. **Spec, schema, docs** (`docs/zarrify/hdf5/README.md` with an NWB
+8. **Spec, schema, docs** (`formats/hdf5/docs/README.md` with an NWB
    section), `just profiles`, `just sections`.
 9. **Corpus run**, with the round counts and payload sizes recorded.
 
