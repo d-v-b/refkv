@@ -2,6 +2,7 @@ import json
 import subprocess
 from pathlib import Path
 
+import paths
 import pytest
 import relink
 
@@ -33,7 +34,7 @@ BEFORE: dict[str, str | bytes] = {
     ),
     "data/b.txt": "b\n",
     "CHANGELOG.md": "notes/mrc.md\n",
-    "docs-site/moved.json": '{"older/page": "notes/mrc"}\n',
+    "docs-site/moved.json": '{"older/page": "notes/mrc#a"}\n',
     "data/a.bin": b"\0notes/mrc.md data/b.txt",  # a binary file
 }
 
@@ -104,7 +105,7 @@ def test_relink(tmp_path: Path):
     assert (tmp_path / "store" / "data" / "a.bin").read_bytes() == BEFORE["data/a.bin"]
     # the moved document's old page redirects to its new one, as does a page that redirected to it; a
     # document the site does not render has no page to redirect to
-    assert json.loads(read("docs-site/moved.json")) == {"notes/mrc": "fmt/mrc/spec", "older/page": "fmt/mrc/spec"}
+    assert json.loads(read("docs-site/moved.json")) == {"notes/mrc": "fmt/mrc/spec", "older/page": "fmt/mrc/spec#a"}
     # a second run changes nothing
     snapshot = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and ".git" not in p.parts}
     assert relink.relink(tmp_path, table, rendered) == ([], warnings)
@@ -147,10 +148,33 @@ def test_unresolvable_rename_map():
         relink.moves_from(renames, relink.with_parents(["a/x", "c/x"]), relink.with_parents(["b/x"]))
 
 
-def test_chained_rename_map():
-    renames = relink.parse_renames("R100\0d/a\0d/b\0R100\0d/b\0d/c\0")
-    with pytest.raises(relink.RelinkError, match="d/b both moves and is moved to"):
-        relink.moves_from(renames, relink.with_parents(["d/a", "d/b"]), relink.with_parents(["d/b", "d/c"]))
+@pytest.mark.parametrize("moves", [
+    [("d/b", "d/c"), ("d/a", "d/b")],  # a chain of two moves
+    [("d/c", "d/x"), ("d/b", "d/c"), ("d/a", "d/b")],  # of three
+    [("d/a", "d/t"), ("d/b", "d/a"), ("d/t", "d/b")],  # a swap
+])
+def test_chained_rename_map(tmp_path: Path, moves: list[tuple[str, str]]):
+    # d/b stays a path of the tree, so git pairs none of the chain's moves
+    files = [there for i, (there, _) in enumerate(moves) if there not in {h for _, h in moves[:i]}]  # HEAD's
+    head: dict[str, str | bytes] = {f: f"{f}\n" for f in files}
+    repository(tmp_path, head | {"e/x": "x\n"})
+    git(tmp_path, "mv", "e/x", "e/y")  # a move git does pair
+    for there, here in moves:
+        git(tmp_path, "mv", there, here)
+    with pytest.raises(relink.RelinkError, match="both moves and is moved to"):
+        relink.read_moves(tmp_path)
+
+
+def test_moves_beside_an_empty_file(tmp_path: Path):
+    # a moved empty file, and a file emptied whose text another took: no chain
+    repository(tmp_path, {"a/py.typed": "", "pkg/__init__.py": "x = 1\n", "d/x.md": "x\n"})
+    (tmp_path / "pkg" / "core.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    git(tmp_path, "add", "pkg")
+    (tmp_path / "b").mkdir()
+    git(tmp_path, "mv", "a/py.typed", "b/py.typed")
+    git(tmp_path, "mv", "d/x.md", "d/y.md")
+    assert relink.read_moves(tmp_path).files == {"a/py.typed": "b/py.typed", "d/x.md": "d/y.md"}
 
 
 def test_unreadable_rename_map():
@@ -171,6 +195,20 @@ def test_old_templates_not_templates():
 def test_old_templates_unknown_placeholder():
     with pytest.raises(relink.RelinkError, match="other than"):
         relink.read_templates('{"spec": "x/{q}.md"}')
+
+
+def test_redirect_to_a_page_that_leaves_the_site():
+    moves = relink.Moves({"notes/x.md": "fmt/x/plan.md"}, {}, frozenset({"notes/x.md"}), frozenset({"fmt/x/plan.md"}))
+    with pytest.raises(relink.RelinkError, match=r"older/page redirects to notes/x, which moves to fmt/x/plan\.md"):
+        relink.add_redirects('{"older/page": "notes/x#a"}', moves, rendered)
+
+
+def test_site_pages():
+    pages = relink.site_pages()  # docs-site/conf.py's own patterns
+    assert pages("README.md")
+    assert pages(paths.template("spec", "x"))
+    assert not pages(paths.template("fixtures", "x") + "/README.md")
+    assert not pages(f"{paths.rel(paths.DOCS_SITE)}/_build/x.md")
 
 
 def test_redirects_not_an_object():

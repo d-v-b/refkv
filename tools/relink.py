@@ -153,13 +153,37 @@ def moves_from(renames: dict[str, str], old: frozenset[str], new: frozenset[str]
             files[o] = home
     if clash := sorted(t for t, c in Counter(files.values()).items() if c > 1):
         raise RelinkError(f"unresolvable rename map: several files move to {clash[0]}")
-    if chain := sorted(set(files) & set(files.values())):
-        raise RelinkError(f"unresolvable rename map: {chain[0]} both moves and is moved to; move it in two commits")
     return Moves(files, dirs, old, new)
+
+
+def chained(raw: str) -> str | None:
+    """A path of `git diff --raw --no-renames -z` output that a chain or a cycle of moves both empties
+    and fills: its old file is now at another changed path, and its new file was at another
+    (`git mv a/y a/z; git mv a/x a/y`, or a swap). git reports such a path as modified and pairs
+    none of the chain's moves, so `moves_from` never sees it. It finds a chain of files moved
+    unchanged, as `git mv` leaves them in the index, and none through an empty file (an emptied
+    file whose text another took looks the same by blobs, and is common)."""
+    fields = raw.split("\0")
+    empty = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"  # the empty file's blob, which many paths hold
+    left: dict[str, set[str]] = {}  # each blob a changed path held at HEAD, to those paths
+    came: dict[str, set[str]] = {}  # each blob a changed path holds now, to those paths
+    modified: dict[str, tuple[str, str]] = {}
+    for meta, path in zip(fields[0::2], fields[1::2], strict=False):
+        _, _, old, new, status = meta.removeprefix(":").split(" ")
+        if status in {"D", "M"}:
+            left.setdefault(old, set()).add(path)
+        if status in {"A", "M"}:
+            came.setdefault(new, set()).add(path)
+        if status == "M":
+            modified[path] = (old, new)
+    return next((p for p, (o, n) in sorted(modified.items())
+                 if empty not in (o, n) and came.get(o, set()) - {p} and left.get(n, set()) - {p}), None)
 
 
 def read_moves(root: Path) -> Moves:
     """The index's moves, against HEAD."""
+    if chain := chained(git(root, "diff", "--cached", "--raw", "--no-renames", "--no-abbrev", "-z", "HEAD")):
+        raise RelinkError(f"unresolvable rename map: {chain} both moves and is moved to; move it in two commits")
     renames = parse_renames(git(root, "diff", "--cached", "-M", "-l0", "--name-status", "-z", "HEAD"))
     if not renames:
         raise RelinkError("no renames in the index: run relink after `git mv`")
@@ -321,7 +345,13 @@ def add_redirects(text: str | None, moves: Moves, pages: Callable[[str], bool]) 
         raise RelinkError(f"{MOVED}: not an object of old docname to new")
     now = {o.removesuffix(".md"): n.removesuffix(".md") for o, n in moves.files.items()
            if o.endswith(".md") and n.endswith(".md") and pages(n)}
-    redirects: dict[str, str] = {k: now.get(v, v) for k, v in moved.items()} | now
+    gone = {o.removesuffix(".md"): n for o, n in moves.files.items() if o.endswith(".md") and o not in moves.new}
+    targets = {k: v.partition("#") for k, v in moved.items()}  # each redirect's page, and its fragment
+    if lost := sorted((k, page) for k, (page, _, _) in targets.items() if page in gone and page not in now):
+        k, page = lost[0]
+        raise RelinkError(f"{MOVED}: {k} redirects to {page}, which moves to {gone[page]}, a path the site does "
+                          "not render: change or drop that redirect")
+    redirects = {k: now.get(page, page) + hash_ + fragment for k, (page, hash_, fragment) in targets.items()} | now
     return json.dumps({k: v for k, v in sorted(redirects.items()) if f"{k}.md" not in moves.new}, indent=2) + "\n"
 
 
