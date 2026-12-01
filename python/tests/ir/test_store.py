@@ -110,7 +110,7 @@ def test_a_store_run_reads_each_document_once_and_references_every_object(root, 
     assert unreferenced(out) == []
     assert sorted(set(out.sources)) == sorted(object_url(URL, k) for k, v in objects.items() if v)
     assert len(out.sources) == len(set(out.sources))
-    out.write(str(tmp_path / "s.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "s.vzip"))
     # a local directory gives the same output
     local, _, _ = store_run(str(root), URL)
     assert (local.entries, local.refs) == (out.entries, out.refs)
@@ -172,7 +172,7 @@ def test_a_store_output_pins_its_objects_listed_sizes(tmp_path):
     """Each url source pins its object's listed size, and an object the listing lacks pins none."""
     out = StoreIrOutput(URL, refs={"a": [("object", "x.jp2", 0, 4)], "b": [("object", "y.jp2", 0, 2)]},
                         sizes={"x.jp2": 20})
-    out.write(str(tmp_path / "o.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "o.vzip"))
     sources = decode_source_table(zipfile.ZipFile(tmp_path / "o.vzip").read("__vz__/sources"))
     assert [(s.url, s.size) for s in sources] == [(object_url(URL, "x.jp2"), 20), (object_url(URL, "y.jp2"), None)]
 
@@ -181,16 +181,3 @@ def test_a_store_output_refuses_a_reference_to_source_0():
     with pytest.raises(AssertionError, match="source 0"):
         # a range of source 0, which a store's output has no type for
         StoreIrOutput(URL, refs={"a": [(0, 4)]}).table()  # pyrefly: ignore[bad-assignment]
-
-
-def test_a_failed_write_keeps_the_previous_file(tmp_path):
-    def unreadable(_url, _offset, _length):
-        raise OSError("unreadable")
-
-    path = tmp_path / "o.vzip"
-    path.write_bytes(b"previous")
-    out = StoreIrOutput(URL, refs={"a": [("object", "x.jp2", 0, 4)]}, sizes={"x.jp2": 20}, checksum=unreadable)
-    with pytest.raises(OSError, match="unreadable"):
-        out.write(str(path))
-    assert path.read_bytes() == b"previous"
-    assert [p.name for p in tmp_path.iterdir()] == ["o.vzip"]

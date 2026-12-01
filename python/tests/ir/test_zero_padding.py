@@ -90,10 +90,10 @@ def test_padding_is_a_range_of_one_zero_data_source(case, tmp_path):
     for key, want in arrays.items():
         assert np.array_equal(ndarray(root.get_array(key)[...]), want), key
     shared, literal = tmp_path / "shared.vzip", tmp_path / "literal.vzip"
-    out.write(str(shared))
+    out.to_store().save_vzip(str(shared))
     refs, data = literal_padding(out)
     assert data == []
-    dataclasses.replace(out, refs=refs, data={}).write(str(literal))
+    dataclasses.replace(out, refs=refs, data={}).to_store().save_vzip(str(literal))
     assert shared.stat().st_size + sum(paddings) - max(paddings) <= literal.stat().st_size
 
 
@@ -126,7 +126,7 @@ def test_nrrd_padding_is_a_range_of_one_zero_data_source(tmp_path):
     root = zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
     assert np.array_equal(ndarray(root.get_array("0")[...]), data)
     shared, literal = tmp_path / "shared.vzip", tmp_path / "literal.vzip"
-    out.write(str(shared))
+    out.to_store().save_vzip(str(shared))
     refs = {k: [bytes(p[2]) if p[:1] == (1,) else p for p in v] for k, v in out.refs.items()}
-    dataclasses.replace(out, refs=refs, data=[]).write(str(literal))
+    dataclasses.replace(out, refs=refs, data=[]).to_store().save_vzip(str(literal))
     assert shared.stat().st_size + 7 * 4096 <= literal.stat().st_size

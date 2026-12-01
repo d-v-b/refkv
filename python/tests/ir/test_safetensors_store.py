@@ -26,7 +26,7 @@ def zarrified(name: str, tmp_path):
     https://data.test/<name>/: the archive written, and read with the fixtures as that host."""
     out, _ir, stats = store_run(str(STORES / name), f"https://data.test/{name}/", fmt="safetensors")
     out.summary["reads"] = stats
-    out.write(str(tmp_path / f"{name}.vzip"))
+    out.to_store().save_vzip(str(tmp_path / f"{name}.vzip"))
     reader = refkv.open(str(tmp_path / f"{name}.vzip"), registry={"https://data.test": LocalStore(STORES)})
     return out, zarr.open_group(refkv.zarr.store(reader), mode="r")
 

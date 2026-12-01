@@ -100,7 +100,7 @@ def test_slides_match_their_known_pixels_and_reference_every_file(path, tmp_path
     assert path.name in out.sizes
     assert out.sizes == {k: (path.parent / k).stat().st_size for k in out.sizes}
     assert unreferenced(out) == []
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
 def test_the_rgb_jpeg_slide_layout():
@@ -268,7 +268,7 @@ def test_a_slide_keeps_its_pyramid_when_an_ifd_image_is_left_out(name, tmp_path)
     assert np.array_equal(ndarray(root.get_array("0/0")[...]), want[0, 0, 0])
     assert out.sizes == {k: (VSI / k).stat().st_size for k in out.sizes}
     assert unreferenced(out) == []
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
 def test_a_slide_whose_one_image_is_left_out_has_no_image():
@@ -327,7 +327,7 @@ def test_a_local_input_without_a_url_names_its_files_by_path(tmp_path):
     d = path_reference(str(VSI))  # the path, percent-encoded on POSIX; a file: URI on Windows
     d = d if d.endswith("/") else d + "/"
     assert urls == [object_url(d, "_vsi_raw_bgr_/stack10000/frame_t.ets"), object_url(d, "vsi_raw_bgr.vsi")]
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
     policy = Policy(prefixes=(VSI.as_uri() + "/",))
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
     want = expected_array("vsi_raw_bgr", 10000)
@@ -355,7 +355,7 @@ def test_over_http_the_tile_files_are_probed_and_a_404_is_absent(server, tmp_pat
     assert set(out.sizes) == {"vsi_raw_tzc.vsi", "_vsi_raw_tzc_/stack1/frame_t_0.ets"}
     assert out.url == server
     assert out.summary["listingRequests"] == 1  # one file opened besides the .vsi
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
     assert at(g.attrs, "refkv_zarrified", "source") == {"url": server + "vsi_raw_tzc.vsi"}
     want = expected_array("vsi_raw_tzc", 1)

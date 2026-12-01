@@ -8,22 +8,19 @@ listing and the reads, is the host's (`refkv.host.runs`)."""
 
 from __future__ import annotations
 
-import itertools
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
 from refkv import _core
-from refkv._files import replacing
-from refkv._rules import PAGE_SIZE, late
+from refkv._rules import late
 from refkv.host import object_urls
 from refkv.ir.output import reference_store
 from refkv.pb import Range, Source
 from refkv.policy import Policy
 from refkv.reader import Registry
 from refkv.refstore import ReferenceStore
-from refkv.vzip.archive import VZipWriter
 
 type StorePart = tuple[Literal["object"], str, int, int] | tuple[int, int, int] | bytes
 """A part of a store run's reference: ("object", key, offset, length) of a store's object,
@@ -127,42 +124,10 @@ class StoreIrOutput:
         """The url sources (`table`)."""
         return self.table()[0]
 
-    def write(self, out_path: str) -> None:
-        with replacing(out_path) as fh:
-            w = VZipWriter(fh, page_size=PAGE_SIZE, checksum=self.checksum)
-            whole = self._whole_objects()
-            if not self.data and len(whole) == len(self.refs) and len(set(whole.values())) == len(whole):
-                # every reference one whole object of its own (a Zarr v2 store's): the bulk path
-                # (no interning, for millions of chunks) writes the same table, one source per
-                # reference in order of the entries' keys, its size pinned
-                keys = sorted(self.refs, key=lambda k: k.encode())
-                # the URLs made a batch at a time, so that millions of chunks are never all in memory
-                def url_refs() -> Iterator[tuple[str, str, int]]:
-                    for batch in itertools.batched(keys, 1 << 16):
-                        urls = object_urls(self.url, [whole[k] for k in batch])
-                        yield from ((k, u, self.sizes[whole[k]]) for k, u in zip(batch, urls, strict=True))
-
-                w.add_url_refs(url_refs(), pin_size=True)
-            else:
-                objects, data, refs = self._numbered()
-                for i, (k, u) in enumerate(zip(objects, object_urls(self.url, objects), strict=True)):
-                    if w.source(Source(url=u, size=self.sizes.get(k))) != i:
-                        raise AssertionError("url sources out of order")
-                for i, value in enumerate(data):
-                    if w.blob(value) != len(objects) + i:
-                        raise AssertionError("data sources out of order")
-                for key, ranges in refs.items():
-                    w.add_ranges(key, [Range(data=r) if isinstance(r, bytes) else
-                                       Range(source=r[0], offset=r[1], length=r[2]) for r in ranges])
-            keys = sorted(self.entries)
-            for key, is_late in zip(keys, late(keys, self.lazy), strict=True):
-                w.add_bytes(key, self.entries[key], compress=not is_late, late=is_late)
-            w.close()
-
     def to_store(self, *, policy: Policy | None = None, registry: Registry | None = None,
                  info: dict[str, object] | None = None) -> ReferenceStore:
-        """The output as a `refkv.ReferenceStore`, which `save_vzip` writes as the archive
-        `write` writes, byte for byte (`refkv.ir.output.reference_store`)."""
+        """The output as a `refkv.ReferenceStore` (`refkv.ir.output.reference_store`), which
+        `save_vzip` writes as its archive: the one path to disk of every output."""
         objects, data, table = self._numbered()
         urls = object_urls(self.url, objects)
         sources = [Source(url=u, size=self.sizes.get(k)) for k, u in zip(objects, urls, strict=True)] + \

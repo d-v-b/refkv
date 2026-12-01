@@ -59,7 +59,7 @@ def planes(n: int) -> np.ndarray:
 
 def read(out, tmp_path: Path, directory: Path = CZI) -> zarr.Group:
     """The saved `out`, which reads the files of `directory`."""
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
     policy = Policy(prefixes=(directory.as_uri() + "/",))
     return zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
 
@@ -150,7 +150,7 @@ def test_over_http_the_parts_are_probed_beside_the_input(server, tmp_path):
     assert fmt == "czi"
     assert isinstance(out, StoreIrOutput)
     assert out.url == server
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
     assert at(g.attrs, "refkv_zarrified", "source") == {"url": server + name}
     assert np.array_equal(ndarray(g.get_array("0/0")[...]), planes(2))

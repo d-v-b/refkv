@@ -42,7 +42,7 @@ SOURCE_FILE = "refkv_source/file"
 def assert_references_the_file(out, data: bytes, tmp_path, name: str = "a.vzip") -> None:
     """`out` references `data`, the file it was made from, whole at `refkv_source/file` (one range
     of source 0), its root records the file's size, and its archive writes to `tmp_path / name`."""
-    out.write(str(tmp_path / name))
+    out.to_store().save_vzip(str(tmp_path / name))
     assert out.refs.get(SOURCE_FILE) == ([(0, len(data))] if data else None)
     root = json.loads(out.bytes_entries["zarr.json"])
     assert root["attributes"]["refkv_zarrified"]["source"]["size"] == len(data)

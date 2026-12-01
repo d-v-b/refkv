@@ -106,7 +106,7 @@ def test_inputs_match_numpy_gdal_and_virtualizarr_and_reference_both_files(path,
         f"refkv_source/objects/{k}": [("object", k, 0, n)] for k, n in sizes.items() if k == path.name or not whole}
     sources = out.table()[0]
     assert all(object_url(out.url, k) in sources for k in sizes)
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
 def test_the_header_is_recorded_as_written():
@@ -164,7 +164,7 @@ def test_over_http_the_data_file_is_probed_beside_the_header(server, tmp_path):
     assert isinstance(out, StoreIrOutput)
     assert set(out.sizes) == {"envi_header_offset.hdr", "envi_header_offset.img"}
     assert out.url == server
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
     assert at(g.attrs, "refkv_zarrified", "source") == {"url": server + path.name}
     want, _ = gdal(ENVI / "envi_header_offset.img")

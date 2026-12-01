@@ -89,7 +89,7 @@ def test_inputs_match_pynrrd_and_reference_every_file(path, tmp_path):
     assert all(object_url(out.url, k) in sources for k in out.sizes)
     if "data_file" in mapping(at(root.attrs, "refkv_zarrified", "nrrd")):  # the header file, which no chunk references
         assert out.refs[f"refkv_source/objects/{path.name}"] == [("object", path.name, 0, out.sizes[path.name])]
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 
 def test_edge_chunks_past_the_payload_are_copied(tmp_path):
@@ -133,7 +133,7 @@ def test_over_http_the_data_file_is_probed_beside_the_header(server, tmp_path):
     assert set(out.sizes) == {"nrrd_detached_gzip.nhdr", "nrrd_detached_gzip_files/data.raw.gz"}
     assert out.url == server
     assert out.summary["listingRequests"] == 1
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
     assert at(g.attrs, "refkv_zarrified", "source") == {"url": server + path.name}
     assert np.array_equal(ndarray(g.get_array("0")[...]), expected(path, g, tmp_path))

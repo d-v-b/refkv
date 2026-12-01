@@ -1,6 +1,6 @@
 """`refkv.zarrify.zarrify` returns a `refkv.ReferenceStore`, which reads in memory
 as its saved archive reads, and whose `save_vzip` writes the archive the profile output's
-own writer writes, byte for byte."""
+own store (`to_store`) writes, byte for byte."""
 
 import shutil
 import subprocess
@@ -12,7 +12,7 @@ from outputs import zarrified
 
 import refkv
 from refkv.errors import ResolutionError
-from refkv.ir.output import Output, reading_own_files, reference_store
+from refkv.ir.output import reading_own_files, reference_store
 from refkv.pb import Range, Source
 from refkv.policy import Policy
 from refkv.uri import is_uri_reference
@@ -72,7 +72,7 @@ def test_zarrify_returns_the_store_it_saves(proxy, tmp_path, name, is_store, che
     assert store.info == {"format": fmt, **out.summary}
 
     store.save_vzip(tmp_path / "new.vzip", policy=policy)
-    out.write(str(tmp_path / "old.vzip"))
+    out.to_store(policy=policy).save_vzip(str(tmp_path / "old.vzip"), policy=policy)
     assert (tmp_path / "new.vzip").read_bytes() == (tmp_path / "old.vzip").read_bytes()
 
     reading = policy or Policy(prefixes=(paths.fixture(name).parent.as_uri() + "/",))
@@ -199,16 +199,3 @@ def test_cli_refuses_to_read_an_input_its_policy_refuses(tmp_path, module):
     assert p.returncode == 1, p.stderr
     assert p.stderr.startswith("error: "), p.stderr
     assert not out.exists(), p.stderr
-
-
-def test_a_failed_write_keeps_the_previous_file(tmp_path):
-    def unreadable(_url, _offset, _length):
-        raise OSError("unreadable")
-
-    path = tmp_path / "o.vzip"
-    path.write_bytes(b"previous")
-    out = Output("http://h/a.bin", refs={"a": [(0, 4)]}, checksum=unreadable)
-    with pytest.raises(OSError, match="unreadable"):
-        out.write(str(path))
-    assert path.read_bytes() == b"previous"
-    assert [p.name for p in tmp_path.iterdir()] == ["o.vzip"]

@@ -180,7 +180,7 @@ def test_a_read_of_a_few_samples_reads_their_frames(tmp_path):
     bytes: the shard index tells zarr's sharding codec where they are."""
     path = (paths.of("flac").fixtures / "flac_many_frames.flac").resolve()
     out, _, ir = zarrified(path, tmp_path)
-    out.write(str(tmp_path / "a.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "a.vzip"))
     # frames' (offset, length), from the IR's data elements
     cols = ir.columns()
     kind = np.frombuffer(cols["kind"], np.uint8)
@@ -222,7 +222,7 @@ def test_checksums_keep_each_frame_its_own_range(tmp_path):
     _, checked = built_in_output(str(path), "https://data.test/a.flac", checksums=True)
     assert plain.refs == checked.refs
     assert (plain.summary["joinRanges"], checked.summary["joinRanges"]) == (True, False)  # the host passed it on
-    checked.write(str(tmp_path / "a.vzip"))
+    checked.to_store().save_vzip(str(tmp_path / "a.vzip"))
     data = path.read_bytes()
     refs = references(tmp_path / "a.vzip")
     for k in plain.refs:

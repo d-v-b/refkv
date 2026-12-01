@@ -1,5 +1,6 @@
-"""A zarrifier's output (`Output`), which writes the archive, and an output the Rust core built
-(`refkv._core.Run.output`, `refkv._core.Run.project`) as one (`from_rust`)."""
+"""A zarrifier's output (`Output`), which becomes a `refkv.ReferenceStore` (`to_store`) that
+`save_vzip` or `save_phkv` writes, and an output the Rust core built (`refkv._core.Run.output`,
+`refkv._core.Run.project`) as one (`from_rust`)."""
 
 from __future__ import annotations
 
@@ -10,7 +11,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from refkv._files import replacing
 from refkv._rules import PAGE_SIZE, late
 from refkv.pb import Concat, Range, Source
 from refkv.policy import Policy
@@ -18,7 +18,6 @@ from refkv.reader import Registry
 from refkv.refstore import ReferenceStore, bulk
 from refkv.uri import file_path, file_uri
 from refkv.uri import resolve as resolve_reference
-from refkv.vzip.archive import VZipWriter
 
 if TYPE_CHECKING:
     from refkv import _core
@@ -68,34 +67,10 @@ class Output:
         i = self.data.setdefault(value, len(self.data) + 1)
         return (i, 0, len(value))
 
-    def write(self, out_path: str) -> None:
-        with replacing(out_path) as fh:
-            w = VZipWriter(fh, page_size=PAGE_SIZE, checksum=self.checksum)
-            src = w.source(Source(url=self.url, size=self.size, etag=self.etag))
-            for value, i in self.data.items():
-                if w.blob(value) != i:
-                    raise AssertionError("data sources out of order")
-
-            def rng(r: Part) -> Range:
-                if isinstance(r, bytes):
-                    return Range(data=r)
-                if len(r) == 3:
-                    return Range(source=r[0], offset=r[1], length=r[2])
-                return Range(source=src, offset=r[0], length=r[1])
-
-            for key in sorted(self.refs):
-                w.add_ranges(key, [rng(r) for r in self.refs[key]])
-            keys = sorted(self.bytes_entries)
-            # The hierarchy's documents are read when the archive opens; those of
-            # the source metadata node (and the lazy prefixes), like chunks, only when asked for.
-            for key, is_late in zip(keys, late(keys, self.lazy), strict=True):
-                w.add_bytes(key, self.bytes_entries[key], compress=not is_late, late=is_late)
-            w.close()
-
     def to_store(self, *, policy: Policy | None = None, registry: Registry | None = None,
                  info: dict[str, object] | None = None) -> ReferenceStore:
-        """The output as a `refkv.ReferenceStore`, which `save_vzip` writes as the archive
-        `write` writes, byte for byte (`reference_store`)."""
+        """The output as a `refkv.ReferenceStore` (`reference_store`), which `save_vzip` writes as
+        its archive: the one path to disk of every output."""
         sources = [Source(url=self.url, size=self.size, etag=self.etag)]
         for value, i in sorted(self.data.items(), key=lambda item: item[1]):
             if i != len(sources):
@@ -123,8 +98,8 @@ def reference_store(refs: Iterable[tuple[str, list[Range]]], entries: Iterable[t
                     sources: list[Source], *, checksum: Callable[[str, int, int], int] | None = None,
                     policy: Policy | None = None, registry: Registry | None = None,
                     info: dict[str, object] | None = None) -> ReferenceStore:
-    """A profile output as a `refkv.ReferenceStore`, in the layout every output's
-    `write` gives its archive: the references (key, ranges) first, then the bytes
+    """A profile output as a `refkv.ReferenceStore`, laid out as `save_vzip` writes every
+    output's archive: the references (key, ranges) first, then the bytes
     entries (key, bytes, late), in the order given; a late entry is read when the
     archive opens (`read_at_open`), and every other one is compressed. With
     `checksum(url, offset, length)`, each range of a url source carries the CRC-32C

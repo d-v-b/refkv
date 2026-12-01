@@ -207,7 +207,7 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     del ref
     _, out = built_in(str(path), url)
     assert out.summary["chunks"] == z * y > 1 << 22
-    out.write(str(tmp_path / "ir.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "ir.vzip"))
     del out
     a = compare._zip_view(tmp_path / "ref.vzip")
     b = compare._zip_view(tmp_path / "ir.vzip")

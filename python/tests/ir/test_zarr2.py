@@ -161,7 +161,7 @@ def listing(out, tmp_path: Path) -> dict[str, tuple[int, str | None]]:
     references the object whole, or None for an empty one, which `refkv_source` lists as empty).
     Every object is one or the other, and the archive writes."""
     assert unreferenced(out) == []
-    out.write(str(tmp_path / "listing.vzip"))
+    out.to_store().save_vzip(str(tmp_path / "listing.vzip"))
     whole = {(p[1], p[3]): k for k, parts in out.refs.items() for p in parts
              if isinstance(p, tuple) and len(p) == 4 and p[0] == "object" and p[2] == 0}
     return {k: (n, whole[k, n] if n else None) for k, n in out.sizes.items()}
@@ -256,7 +256,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
         {}, "zarr2", None, {"metadata": {"fill_value": 18446744073709551616}})
     # The archive holds the integers' every digit, and the hex fill.
     archive = tmp_path / "s.vzip"
-    out.write(str(archive))
+    out.to_store().save_vzip(str(archive))
     with zipfile.ZipFile(archive) as z:
         assert b'"id":18446744073709551615,"neg":-9007199254740993' in z.read("zarr.json")
         assert b'"fill_value":"0x80000000"' in z.read("neg_zero_f4/zarr.json")
@@ -296,7 +296,7 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
                  "k": {"metadata": {"fill_value": -18446744073709551616}}, "s": None}
     assert [at(out.docs, key(p), "fill_value") for p in ("h", "k", "s")] == [2.0**53, -(2.0**64), 2**53 - 1]
     archive = tmp_path / "i.vzip"
-    out.write(str(archive))
+    out.to_store().save_vzip(str(archive))
     with zipfile.ZipFile(archive) as z:
         assert b'"fill_value":9007199254740993' in z.read("h/zarr.json")
 
