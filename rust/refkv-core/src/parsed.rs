@@ -20,9 +20,6 @@ use std::any::Any;
 /// A format's description of a source: what its parser found, which its projection reads (each
 /// profile's in its document's section "The description"). Its JSON, the form a host and a
 /// plugin see, is its `Serialize`'s.
-///
-/// `serde_json::Value` is a description too, of the formats whose description is not typed yet;
-/// its members are read where the typed one's methods are.
 pub trait Description: Serialize + Send + Sync + 'static {
     /// The keys of a store's listing that are not objects of the IR, which the description
     /// carries to the output for `refkv_source` to record (`run::source::write`): the keys the
@@ -48,18 +45,6 @@ pub struct Unlisted {
     pub ignored: Vec<String>,
     /// empty directories the format presents (SAFE's)
     pub empty_dirs: Vec<String>,
-}
-
-impl Description for J {
-    fn unlisted(&self) -> Unlisted {
-        let strings = |m: &str| -> Vec<String> {
-            self[m].as_array().into_iter().flatten().filter_map(J::as_str).map(str::to_string).collect()
-        };
-        Unlisted { ignored: strings("ignored"), empty_dirs: strings("empty_dirs") }
-    }
-    fn named_key(&self) -> Option<&str> {
-        self["named_key"].as_str()
-    }
 }
 
 /// A description of any format, which the run and the hosts hold without knowing its type.
