@@ -400,13 +400,14 @@ def verdict(report: dict, known_path: Path | None, out: Path) -> int:
     unexpected: list[str] = []
     for i, keys in sorted(ids.items()):
         for key in keys:
-            hit = next((p for p, (case, k) in gaps.items() if fnmatch.fnmatch(i, case)
-                        and (k is None or (key is not None and fnmatch.fnmatch(key, k)))), None)
-            if hit is None:
+            # every pattern that covers the failure is in use, so that one overlapping another is not stale
+            hits = [p for p, (case, k) in gaps.items() if fnmatch.fnmatch(i, case)
+                    and (k is None or (key is not None and fnmatch.fnmatch(key, k)))]
+            if not hits:
                 unexpected.append(i if key is None else f"{i} (query of {key!r})")
             else:
-                used.add(hit)
-                why[i] = patterns[hit]
+                used.update(hits)
+                why[i] = patterns[hits[0]]
     unexpected = sorted(set(unexpected))
     stale = [p for p in patterns if p not in used]
     unexpected_ids = {u.split(" (")[0] for u in unexpected}
