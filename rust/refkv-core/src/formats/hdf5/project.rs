@@ -300,8 +300,8 @@ pub fn project_store(ir: &Ir, description: &Store, url: &str) -> crate::error::R
 /// The nodes of a store run's hierarchy (`project_store`), its summary, and the named file's key.
 fn store_nodes(description: &Store) -> crate::error::Res<(Vec<J>, J, String)> {
     let named_key = description.named_key.as_str();
-    // an Imaris file's description has no objects of the hierarchy
-    let empty = File { superblock: 0, user_block: 0, objects: Vec::new(), h5j: None };
+    // a replacing refinement's description (an Imaris file's) has no objects of the hierarchy
+    let empty = File { superblock: 0, user_block: 0, objects: Vec::new(), refined: None };
     fn file<'a>(d: Option<&'a Description>, empty: &'a File) -> &'a File {
         match d {
             Some(Description::Hdf5(f)) => f,

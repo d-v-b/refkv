@@ -23,6 +23,8 @@ use crate::error::Error;
 use crate::ir::check;
 use crate::formats::hdf5::walk::{lenient, visit, Emit, Visit};
 use crate::formats::hdf5::{self, le, Acc, Fail, Links, R, Target, H5};
+use crate::formats::hdf5::refine::{Reading, Replacement};
+use crate::parsed::Refined;
 use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::rules::{self, flag, num, text, Rules, Vars};
@@ -833,8 +835,36 @@ impl Ims {
 
 
 
-/// The IMS parser's description is the HDF5 parser's (`crate::formats::hdf5::description::Description::Ims`):
-/// a run of the HDF5 profile hands an Imaris file to the IMS profile, which takes the one type.
+/// The IMS refinement of HDF5 (its registry `chosen_by` is `hdf5`), which replaces the HDF5 parse:
+/// an Imaris file, whose root group has a link `DataSet` to a group with a link `ResolutionLevel 0`
+/// (formats/hdf5/spec.md §8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#81-choosing-the-profile>), is the
+/// IMS parser's from its first bytes.
+pub struct Refinement;
+
+impl hdf5::Refine for Refinement {
+    fn reading(&self) -> Reading {
+        Reading::Replaces(|size| -> Box<dyn Replacement> { Box::new(Ims::new(size)) })
+    }
+    fn claims(&self, h: &mut H5, root: u64) -> R<bool> {
+        let Some(links) = lenient(h.links(root))? else { return Ok(false) };
+        if !links.has("DataSet") {
+            return Ok(false);
+        }
+        let Some(at) = lenient(h.follow(&links, b"DataSet"))? else { return Ok(false) };
+        Ok(lenient(h.links(at))?.is_some_and(|l| l.has("ResolutionLevel 0")))
+    }
+}
+
+/// The IMS description in the HDF5 parser's, which holds it as a refinement's
+/// (`hdf5::description::Description::Refined`): an internal error for another HDF5 file's.
+pub fn own(description: &hdf5::description::Description) -> crate::error::Res<&Description> {
+    description.refined()?.get()
+}
+
+/// The IMS parser's description is the HDF5 parser's, which holds the IMS description
+/// (`hdf5::description::Description::Refined`): a run of the HDF5 profile hands an Imaris file to
+/// the IMS parser (`Refinement`) and becomes a run of the IMS profile, which takes the one type.
 impl crate::Parser for Ims {
     type Description = crate::formats::hdf5::description::Description;
     fn new(size: u64) -> Self {
@@ -848,7 +878,7 @@ impl crate::Parser for Ims {
     }
     fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Self::Description>> {
         let crate::parsed::Parsed { ir, description, stats } = Ims::finish(self)?;
-        Ok(crate::parsed::Parsed { ir, description: crate::formats::hdf5::description::Description::Ims(Box::new(description)), stats })
+        Ok(crate::parsed::Parsed { ir, description: hdf5::description::Description::Refined(Refined::new(description)), stats })
     }
 }
 
@@ -859,7 +889,7 @@ impl crate::run::FileProfile for Profile {
     type Description = crate::formats::hdf5::description::Description;
     type Plan = crate::project::ims::Plan;
     fn plan(&self, _: &Ir, description: &Self::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
-        Ok(crate::project::ims::plan(description.ims()?))
+        Ok(crate::project::ims::plan(own(description)?))
     }
     /// The HDF5 signature.
     fn detect(&self, head: &[u8]) -> bool {
@@ -870,7 +900,7 @@ impl crate::run::FileProfile for Profile {
     }
     fn project(&self, ir: &Ir, description: &Self::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
-        crate::project::ims::project_planned(ir, description.ims()?, plan, url)
+        crate::project::ims::project_planned(ir, own(description)?, plan, url)
     }
 }
 

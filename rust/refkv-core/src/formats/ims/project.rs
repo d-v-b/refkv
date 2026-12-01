@@ -227,7 +227,7 @@ pub fn plan(d: &Description) -> Plan {
 
 /// The output of the file `description` describes, through refkv's plan of it (`plan`).
 pub fn project(ir: &Ir, description: &crate::formats::hdf5::description::Description, url: &str) -> crate::error::Res<Out> {
-    let description = description.ims()?;
+    let description = crate::formats::ims::own(description)?;
     project_planned(ir, description, plan(description), url)
 }
 
