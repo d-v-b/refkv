@@ -152,7 +152,11 @@ async def parse_store_async(location: str, options: Options, *,
             store._release()  # noqa: SLF001 (this thread's connections)
 
     store, fmt = await asyncio.to_thread(listed)
-    form = format_module(fmt, "store_form")
+    try:
+        form = format_module(fmt, "store_form")
+    except BaseException:
+        store.close()
+        raise
     if form is not None:
         async def zarrify_file(where: str, named: str | None, profile: str) -> ReferenceStore:
             """The file at `where` (named `named`) of the store, zarrified by the profile `profile`."""

@@ -5,6 +5,13 @@ decoded by the Rust core. It has no encoder.
 
 from __future__ import annotations
 
+# loaded by its entry point, as zarr loads a codec, the module loads refkv.zarr: its data types, its
+# other codecs and rectilinear chunk grids, as when the codecs were its modules; first, so that
+# without zarr the import fails with refkv.zarr's message, which names the `zarr` extra
+import refkv.zarr  # noqa: F401
+
+# isort: split
+
 from dataclasses import dataclass
 from typing import Self, override
 
@@ -14,9 +21,6 @@ from zarr.core.buffer import Buffer
 from zarr.core.common import JSON
 from zarr.registry import register_codec
 
-# loaded by its entry point, as zarr loads a codec, the module loads refkv.zarr: its data types, its
-# other codecs and rectilinear chunk grids, as when the codecs were its modules
-import refkv.zarr  # noqa: F401
 from refkv import _core
 from refkv._narrow import at, integer, string
 

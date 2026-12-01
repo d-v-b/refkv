@@ -108,8 +108,11 @@ def write_vzip_sharded(
     The archive is a `refkv.ReferenceStore`'s, written by `ReferenceStore.save_vzip`, as every
     archive refkv writes is. `policy` is the reader policy its sources are checked against before
     anything is written (default `Policy()`, the default reader's), as `save_vzip` checks them: a
-    source it refuses, such as an `s3://` URL, raises ResolutionError (a ValueError), and nothing
-    is written. Pass the policy the archive's readers will use, such as `Policy(schemes={"s3"})`.
+    source it refuses raises ResolutionError (a ValueError), and nothing is written. The default
+    refuses, among others, an `s3://` URL, an `http(s)` URL of a loopback or private host, and a
+    `file:` URL that names a host (a UNC path): see `refkv.Policy` and spec/refkv.md §6.7
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>. Pass the policy the
+    archive's readers will use, such as `Policy(schemes={"s3"})`.
 
     The archive replaces a file at `path` only once it is complete: a write that raises leaves
     that file as it was.

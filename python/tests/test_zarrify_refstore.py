@@ -1,6 +1,5 @@
 """`refkv.zarrify.zarrify` returns a `refkv.ReferenceStore`, which reads in memory
-as its saved archive reads, and whose `save_vzip` writes the archive the profile output's
-own store (`to_store`) writes, byte for byte."""
+as its saved archive reads: the archive read back holds its source table and its values."""
 
 import shutil
 import subprocess
@@ -72,17 +71,18 @@ def test_zarrify_returns_the_store_it_saves(proxy, tmp_path, name, is_store, che
     assert store.info == {"format": fmt, **out.summary}
 
     store.save_vzip(tmp_path / "new.vzip", policy=policy)
-    out.to_store(policy=policy).save_vzip(str(tmp_path / "old.vzip"), policy=policy)
-    assert (tmp_path / "new.vzip").read_bytes() == (tmp_path / "old.vzip").read_bytes()
-
     reading = policy or Policy(prefixes=(paths.fixture(name).parent.as_uri() + "/",))
     saved = refkv.open(str(tmp_path / "new.vzip"), policy=reading)
+    # the archive read back holds the store's source table and each key's value as the store
+    # encodes it, and reads as it reads
     keys = store.list()
     assert keys == saved.list()
     assert any(store.classify(k) == "reference" for k in keys)
     for k in keys:
         assert store.classify(k) == saved.classify(k), k
+        assert store.raw(k) == saved.raw(k), k
         assert store.get(k) == saved.get(k), k
+    assert saved.sources == tuple(store.sources)  # read as the archive opens, at its first use
 
 
 def test_a_local_input_is_named_by_its_percent_encoded_path(tmp_path, monkeypatch):

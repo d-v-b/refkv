@@ -19,6 +19,13 @@ outside the data type's bits, is refused.
 
 from __future__ import annotations
 
+# loaded by its entry point, as zarr loads a codec, the module loads refkv.zarr: its data types, its
+# other codecs and rectilinear chunk grids, as when the codecs were its modules; first, so that
+# without zarr the import fails with refkv.zarr's message, which names the `zarr` extra
+import refkv.zarr  # noqa: F401
+
+# isort: split
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast, override
 
@@ -29,9 +36,6 @@ from zarr.core.buffer import Buffer, NDBuffer
 from zarr.core.common import JSON
 from zarr.registry import register_codec
 
-# loaded by its entry point, as zarr loads a codec, the module loads refkv.zarr: its data types, its
-# other codecs and rectilinear chunk grids, as when the codecs were its modules
-import refkv.zarr  # noqa: F401
 from refkv._narrow import at, integer, string
 from refkv.zarr.dtypes import BITS
 

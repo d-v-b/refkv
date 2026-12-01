@@ -11,6 +11,13 @@ not.
 
 from __future__ import annotations
 
+# loaded by its entry point, as zarr loads a codec, the module loads refkv.zarr: its data types, its
+# other codecs and rectilinear chunk grids, as when the codecs were its modules; first, so that
+# without zarr the import fails with refkv.zarr's message, which names the `zarr` extra
+import refkv.zarr  # noqa: F401
+
+# isort: split
+
 import struct
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -26,9 +33,6 @@ from zarr.core.common import JSON
 from zarr.core.metadata.v3 import parse_codecs
 from zarr.registry import get_pipeline_class, register_codec
 
-# loaded by its entry point, as zarr loads a codec, the module loads refkv.zarr: its data types, its
-# other codecs and rectilinear chunk grids, as when the codecs were its modules
-import refkv.zarr  # noqa: F401
 from refkv._narrow import at, sequence
 
 if TYPE_CHECKING:

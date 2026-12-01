@@ -88,10 +88,7 @@ def seal(written: Mapping[str, Any] | Output | Formed, inputs: Sequence[Parsed],
                              check_sources)
     if not isinstance(written, Mapping):
         raise not_entries(written)
-    if policy is not None and not isinstance(policy, Policy):
-        raise SealError("inputs", None, f"a policy is a refkv.Policy, not {type(policy).__name__}")
-    if info is not None and not isinstance(info, Mapping):
-        raise SealError("inputs", None, f"info is a mapping, not {type(info).__name__}")
+    _check_arguments(policy, info)
     try:
         inputs = list(inputs)
     except TypeError as e:
@@ -185,10 +182,19 @@ def not_entries(written: object) -> SealError:
     return SealError("value", None, f"an output is a mapping of keys to entries, not {type(written).__name__}")
 
 
+def _check_arguments(policy: object, info: object) -> None:
+    """Refuse a `policy` that is no `Policy`, or an `info` that is no mapping (`seal`'s arguments)."""
+    if policy is not None and not isinstance(policy, Policy):
+        raise SealError("inputs", None, f"a policy is a refkv.Policy, not {type(policy).__name__}")
+    if info is not None and not isinstance(info, Mapping):
+        raise SealError("inputs", None, f"info is a mapping, not {type(info).__name__}")
+
+
 def _sealed_store(written: Output | Formed, inputs: Sequence[Parsed], policy: Policy | None,
                   registry: Registry | None, info: Mapping[str, object] | None,
                   check_sources: bool) -> ReferenceStore:
     """An output the core sealed, as `seal` makes it a store (`seal`'s arguments)."""
+    _check_arguments(policy, info)
     if len(inputs) != 0:
         raise SealError("inputs", None, "an output the core sealed is read from no inputs: it names its own sources")
     store = written.to_store(policy=policy, registry=registry, info=None if info is None else dict(info))

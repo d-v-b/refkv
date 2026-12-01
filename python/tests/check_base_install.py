@@ -10,7 +10,8 @@ mapping, read a bytes value and a reference, save it, reopen the archive with
 refkv.open and read it again, open it over HTTP (from a server on the loopback
 interface, with its source served beside it), run the conformance CLI on it, and zarrify a
 NIfTI file and a TIFF, both through the Rust core (refkv._core), which the install
-must have built, and a Zarr v2 store. Each optional part names the extra it needs.
+must have built, and a Zarr v2 store. Each optional part names the extra it needs: refkv.zarr,
+and each codec's module imported directly, the `zarr` extra.
 
 With `zarr`: zarr finds refkv's codecs and data types through refkv's `zarr.codecs` and
 `zarr.data_type` entry points, before refkv.zarr is imported, refkv.zarr reads the same archive
@@ -62,6 +63,13 @@ def registers_a_codec(path: Path) -> bool:
                and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)
                and isinstance(call.args[1], ast.Name)
                for node in ast.parse(path.read_text(encoding="utf-8")).body)
+
+
+def codec_modules() -> list[str]:
+    """The installed package's modules that register a codec (`registers_a_codec`), by name."""
+    package = Path(refkv.__file__).parent
+    return [".".join(("refkv", *p.relative_to(package).with_suffix("").parts)).removesuffix(".__init__")
+            for p in sorted(package.rglob("*.py")) if registers_a_codec(p)]
 
 
 def expect_import_error(extra: str, attempt) -> None:
@@ -188,9 +196,7 @@ with tempfile.TemporaryDirectory() as d:
         assert "refkv.zarr" not in sys.modules
         points = {e.name: e for e in importlib.metadata.distribution("refkv").entry_points
                   if e.group == "zarr.codecs"}
-        modules = {".".join(("refkv", *p.relative_to(package).with_suffix("").parts)).removesuffix(".__init__")
-                   for p in sorted(package.rglob("*.py")) if registers_a_codec(p)}
-        assert sorted(e.module for e in points.values()) == sorted(modules), points
+        assert sorted(e.module for e in points.values()) == sorted(codec_modules()), points
         for name, point in points.items():
             assert zarr.registry.get_codec_class(name) is point.load(), name
         assert zarr.config.get("codecs.n5_default", None) is None  # zarr-n5's, if installed, is not overridden
@@ -224,6 +230,9 @@ if mode == "base":
     assert "zarr" not in sys.modules, "the base operations imported zarr"
     expect_import_error("zarr", lambda: refkv.zarr)
     expect_import_error("zarr", lambda: importlib.import_module("refkv.zarr"))
+    # and each codec's module imported directly, as zarr loads one through its entry point
+    for module in codec_modules():
+        expect_import_error("zarr", lambda module=module: importlib.import_module(module))
 expect_import_error(
     "virtualizarr", lambda: refkv.ReferenceStore.from_virtualizarr(None))  # pyrefly: ignore[bad-argument-type]
 expect_import_error("virtualizarr", lambda: importlib.import_module("refkv.shards"))

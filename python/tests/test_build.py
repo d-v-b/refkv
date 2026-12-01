@@ -11,6 +11,7 @@ import json
 import struct
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 import h5py
@@ -141,17 +142,24 @@ def test_seal_of_the_built_in_output_reads_what_zarrify_writes_for_every_fixture
     ("zarr2/zarr2_codecs/", "https://example.invalid/zarr2_codecs/"),  # a store
 ])
 def test_seal_makes_an_output_the_core_sealed_the_store_as_it_is(name, url):
-    """An output of the core's projection (the built-in layout's) is sealed as it is: the store it
-    makes is the one `zarrify` returns, read under the policy that reads the input's own files,
-    with no inputs, and its url sources checked only when asked."""
+    """An output of the core's projection (the built-in layout's) is sealed as it is, with no
+    inputs and the `info` given, its url sources checked only when asked, and it reads under the
+    policy that reads the input's own files: each entry under `refkv_source/` is its file's bytes.
+    (`zarrify` returns this `seal` of the output, so it is no check of it; that the store is the
+    one `seal` makes of `project`'s values is
+    `test_seal_of_the_built_in_output_reads_what_zarrify_writes_for_every_fixture`'s.)"""
     path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
     fmt, out = zarrified(path, url)
     assert seal_module.core_sealed(out)
-    store = seal(out, [], info={"format": fmt, **out.summary}, check_sources=url is not None)
-    built = zarrify(path, url)
-    assert (store.sources, store.mapping, store.info) == (built.sources, built.mapping, built.info)
-    assert sorted(store.read_at_open) == sorted(built.read_at_open)
-    assert store.policy == built.policy
+    info = {"format": fmt, **out.summary}
+    store = seal(out, [], info=info, check_sources=url is not None)
+    assert store.info == info
+    if url is None:  # a store's url names objects no server serves
+        source = [k for k in store.list() if k.startswith("refkv_source/")]
+        assert source
+        for k in source:
+            file = Path(path) if k == "refkv_source/file" else Path(path).with_name(k.rpartition("/")[2])
+            assert store.get(k) == file.read_bytes(), k
 
 
 def test_seal_refuses_inputs_beside_an_output_the_core_sealed():
@@ -159,6 +167,20 @@ def test_seal_refuses_inputs_beside_an_output_the_core_sealed():
     _, out = zarrified(path)
     with read(path) as p, pytest.raises(SealError) as e:
         seal(out, [p])
+    assert e.value.code == "inputs"
+
+
+def test_seal_refuses_a_policy_that_is_not_a_policy_beside_an_output_the_core_sealed():
+    _, out = zarrified(str(paths.of("tiff").fixtures / "strips_uint8.tif"))
+    with pytest.raises(SealError, match=r"a policy is a refkv\.Policy, not str") as e:
+        seal(out, [], policy="x")  # type: ignore[arg-type]
+    assert e.value.code == "inputs"
+
+
+def test_seal_refuses_info_that_is_not_a_mapping_beside_an_output_the_core_sealed():
+    _, out = zarrified(str(paths.of("tiff").fixtures / "strips_uint8.tif"))
+    with pytest.raises(SealError, match="info is a mapping, not list") as e:
+        seal(out, [], info=[1])  # type: ignore[arg-type]
     assert e.value.code == "inputs"
 
 
