@@ -19,7 +19,7 @@ pub const EXTRA_CONCAT: u16 = 0x7A77;
 pub const MAX_PAYLOAD: usize = 65519;
 
 /// Resource limit (§10
-/// <https://github.com/d-v-b/refkv/blob/main/spec/history/archive/SPEC.r7.md#10-security-considerations>):
+/// <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#10-security-considerations>):
 /// the largest value window, inflated body, or HTTP body a single operation may materialise. 1 GiB.
 pub const MEMORY_LIMIT: u64 = 1 << 30;
 
@@ -68,7 +68,7 @@ impl std::error::Error for Error {}
 
 /// Inflates a raw DEFLATE body, requiring a single complete stream that ends
 /// exactly at the end of `data` (§8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/history/archive/SPEC.r7.md#81-opening>). Output
+/// <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#81-opening>). Output
 /// beyond `limit` bytes fails.
 pub fn inflate_clean(data: &[u8], limit: u64) -> Result<Vec<u8>, String> {
     use flate2::{Decompress, FlushDecompress, Status};

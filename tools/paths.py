@@ -39,7 +39,6 @@ ROOT = Path(__file__).resolve().parents[1]
 FORMATS = ROOT / "formats"  # one directory per format: formats/<p>/
 SPEC = ROOT / "spec"
 SPEC_TOOLS = SPEC / "tools"
-SPEC_HISTORY = SPEC / "history"  # records of past states
 ZARRIFY = SPEC / "zarrify"  # the format documents' other files (stored arrays, schemas, changes)
 ZARRIFY_HUB = SPEC / "zarrify.md"  # the document that indexes them
 CONVENTIONS_HUB = SPEC / "conventions.md"

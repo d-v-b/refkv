@@ -1198,7 +1198,7 @@ def parse_filters(d: bytes | None) -> list[int]:
 
 def parse_selection(d: bytes, p: int) -> tuple[dict, int]:
     """The serialized dataspace selection at `p`: its description (formats/ims/spec.md
-    §5.3 <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#53-attributes>) and where
+    §5.3 <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#53-attributes>) and where
     it ends (§7.9
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>)."""
     kind, version = le(d, p, 4), le(d, p + 4, 4)

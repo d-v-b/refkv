@@ -9,11 +9,15 @@ section's heading, never a bare "§n":
   "§n": `[§6.7](#67-reader-policy)`, `[spec/refkv.md §6.7](refkv.md#67-reader-policy)`;
 - in code (comments and docstrings, and the descriptions in the JSON schemas and
   source models), the "§n" followed by the heading's URL in angle brackets:
-  `spec/refkv.md §6.7 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>`.
+  `spec/refkv.md §6.7 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>`
+  (or, for a record of a past state, its URL at its tag).
 
 `check` fails on a bare reference outside the records of past states (EXCLUDED),
 and on a link (relative, or a full URL of this repository) to a document or
-heading that does not exist. A reference to another standard ("RFC 9110 §5.6.7",
+heading that does not exist. A URL of a document at a tag of the records of past
+states (`https://github.com/d-v-b/refkv/blob/history/<name>/<path>#anchor`,
+design/HISTORY.md) is checked against the tag where the clone has it, and passes
+where it does not (a CI checkout fetches no tags). A reference to another standard ("RFC 9110 §5.6.7",
 "PS3.5 §6.2.2") is not one to this repository, and stays as it is.
 """
 
@@ -36,16 +40,14 @@ import paths
 
 ROOT = paths.ROOT
 URL = "https://github.com/d-v-b/refkv/blob/main/"
+# a URL of a document at a tag of the records of past states (design/HISTORY.md), up to its path
+TAG = r"https://github\.com/d-v-b/refkv/blob/(history/[^/\s#<>()\[\]\"'`]+)/"
 
-# the specification's records of past states
-HISTORY = f"{paths.rel(paths.SPEC_HISTORY)}/**"
 # Records of past states: their references cite the documents as they were then, so
 # a bare one is allowed.
 EXCLUDED = (
-    HISTORY,
     f"{paths.rel(paths.SPEC_TOOLS)}/**",  # this tool, whose examples and tests are bare references
     f"{paths.rel(paths.PYTHON_TESTS)}/reference/**",
-    f"{paths.rel(paths.DESIGN)}/conformance/**",
     f"{paths.rel(paths.IMPLS)}/**",
     f"{paths.rel(paths.REFERENCE)}/**",
     f"{paths.rel(paths.DESIGN)}/IR_NOTES.md",
@@ -390,11 +392,11 @@ def is_linked_md(text: str, start: int, end: int) -> bool:
     return close >= 0 and text.startswith("(", close + 1) and "\n\n" not in text[open_:close]
 
 
-URL_AFTER = re.compile(r"(?:[ \t]|\n[ \t]*(?:#+|//[/!]?|\*|--)?)*<" + re.escape(URL))
+URL_AFTER = re.compile(r"(?:[ \t]|\n[ \t]*(?:#+|//[/!]?|\*|--)?)*<(?:" + re.escape(URL) + "|" + TAG + ")")
 
 
 def is_linked_code(text: str, end: int) -> bool:
-    """Whether a "§n" in code is followed by its URL."""
+    """Whether a "§n" in code is followed by its URL (on main, or at a tag of a record)."""
     return bool(URL_AFTER.match(text, end))
 
 
@@ -446,6 +448,8 @@ def _normalize(parts: tuple[str, ...]) -> list[str]:
 
 MD_LINK = re.compile(r"\[(?:[^\[\]]|\[[^\]]*\])*\]\(([^()\s]+)(?:\s+\"[^\"]*\")?\)")
 FULL_URL = re.compile(re.escape(URL) + r"([^\s#<>()\[\]\"'`]+)#([\w\-]+)")
+# a URL of a document at a tag of the records of past states: the tag, the path, the anchor if any
+TAG_URL = re.compile(TAG + r"([^\s#<>()\[\]\"'`]+)(?:#([\w\-]+))?")
 TEXT_SUFFIXES = {".md", ".py", ".ts", ".mjs", ".js", ".rs", ".json", ".yml", ".yaml", ".txt", ".sh", ".toml"}
 
 
@@ -502,6 +506,46 @@ def broken_links(path: str, text: str) -> list[tuple[int, str, str]]:
     return out
 
 
+@cache
+def tagged(tag: str) -> bool:
+    """Whether this clone has the tag `tag`."""
+    found = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
+                           cwd=ROOT, capture_output=True, check=False)
+    return found.returncode == 0
+
+
+@cache
+def tagged_anchors(tag: str, doc: str) -> frozenset[str] | None:
+    """The anchors of the document at `doc` at the tag `tag` (as `anchors`), or None where the
+    tag has no such file."""
+    found = subprocess.run(["git", "cat-file", "blob", f"refs/tags/{tag}:{doc}"],
+                           cwd=ROOT, capture_output=True, check=False)
+    if found.returncode != 0:
+        return None
+    text = found.stdout.decode("utf-8", "replace")
+    return frozenset({h.anchor for h in parse_headings(doc, text)}
+                     | set(re.findall(r"""<a\s+(?:id|name)=["']([^"']+)["']""", text)))
+
+
+def broken_tag_links(text: str) -> list[tuple[int, str, str]]:
+    """(line, link, why) for each URL of a document at a tag of the records of past states, of a
+    tag this clone has, that names a file or a heading the tag lacks."""
+    out = []
+    for m in TAG_URL.finditer(text):
+        tag, doc, anchor = m.group(1), m.group(2).rstrip(".,;:!"), m.group(3)
+        if m.group(2) != doc:  # a sentence's punctuation after the URL, and so no anchor
+            anchor = None
+        if not tagged(tag):
+            continue
+        found = tagged_anchors(tag, doc)
+        line = text.count("\n", 0, m.start()) + 1
+        if found is None:
+            out.append((line, m.group(0), f"no file {doc} at the tag {tag}"))
+        elif anchor and doc.endswith(".md") and anchor not in found:
+            out.append((line, m.group(0), f"no heading #{anchor} in {doc} at the tag {tag}"))
+    return out
+
+
 def check_files(files: list[str]) -> list[str]:
     problems = []
     for path in files:
@@ -512,9 +556,8 @@ def check_files(files: list[str]) -> list[str]:
         if not excluded(path):
             problems += [f"{path}:{ref.line}: bare reference {text[ref.start : ref.end]!r}"
                          for ref in bare_refs(path, text)]
-        if not matches(path, HISTORY):
-            for line, link, why in broken_links(path, text):
-                problems.append(f"{path}:{line}: broken link {link} ({why})")
+        for line, link, why in broken_links(path, text) + broken_tag_links(text):
+            problems.append(f"{path}:{line}: broken link {link} ({why})")
     return problems
 
 

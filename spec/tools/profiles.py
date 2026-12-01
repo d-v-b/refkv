@@ -54,7 +54,7 @@ sections` runs it).
 The documents also write out each convention's metadata object (CMO, spec/conventions.md §1
 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#1-conventions>), which is
 derived from the registry but copied by hand, to be read in place. `check` checks the copies:
-every CMO of refkv's conventions in spec/ (but its history, spec/history/) and docs/ MUST be
+every CMO of refkv's conventions in spec/ and docs/ MUST be
 the one the registry gives (`cmo`), and each format's document MUST show its own in its
 declaration, its section 1. `cmo` is what refkv writes, `refkv.profiles.convention`,
 as python/tests/test_zarrify_conventions.py checks (this tool does not import refkv, whose
@@ -438,19 +438,13 @@ def cmo(e: dict) -> dict:
 
 def documents() -> dict[str, str]:
     """The documents that may copy a CMO, by path from the repository's root: the Markdown of
-    spec/, but the records of past states (spec/history/), and of docs/, and each format's
-    document and the Markdown of its document's and its user's directories, wherever they are."""
+    spec/ and of docs/, and each format's document and the Markdown of its document's and its
+    user's directories, wherever they are."""
     found = {q for d in (paths.SPEC, paths.DOCS) for q in (ROOT / paths.rel(d)).rglob("*.md")}
     found |= set(paths.each("spec", ROOT).values())
     found |= {q for kind in ("spec_dir", "docs") for d in paths.each(kind, ROOT).values() if d.is_dir()
               for q in d.rglob("*.md")}
-    history = f"{paths.rel(paths.SPEC_HISTORY)}/"
-    out = {}
-    for p in sorted(found):
-        path = p.relative_to(ROOT).as_posix()
-        if not path.startswith(history):
-            out[path] = p.read_text(encoding="utf-8")
-    return out
+    return {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in sorted(found)}
 
 
 def declaration(text: str) -> str:

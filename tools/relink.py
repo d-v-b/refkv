@@ -6,8 +6,8 @@ change of tools/paths.py's templates), before committing.
     uv run python tools/relink.py --check    # change nothing; fail if a run would change anything
 
 The moves are the index's renames (`git diff --cached -M`): each file's, and each directory's whose
-files all left it, most of them for one place. Over every tracked text file but the records of past
-states (`EXCLUDED_DIRS`, `EXCLUDED_FILES`), it rewrites:
+files all left it, most of them for one place. Over every tracked text file but the changelog and the
+redirects (`EXCLUDED_FILES`), it rewrites:
 
 - a relative Markdown link (a `.md` file's), read from where its file was (a file that moved links
   from its old place) and written from where the file is, keeping its `#anchor` and `?query`;
@@ -48,8 +48,7 @@ sys.path.insert(1, str(paths.ROOT / "spec" / "tools"))  # blocks.py's home, unti
 import blocks
 
 MOVED = f"{paths.rel(paths.DOCS_SITE)}/moved.json"  # the site's redirects: old docname to new
-# the records of past states, which name the paths of their time, and the redirects' old docnames
-EXCLUDED_DIRS = ("spec/history/", "design/conformance/")
+# the changelog, which names the paths of each release's time, and the redirects' old docnames
 EXCLUDED_FILES = ("CHANGELOG.md", MOVED)
 # a URL of a file on main, and the path it names
 MAIN_URL = re.compile(
@@ -300,7 +299,7 @@ class Relinker:
 
 
 def excluded(path: str) -> bool:
-    return path.startswith(EXCLUDED_DIRS) or path in EXCLUDED_FILES
+    return path in EXCLUDED_FILES
 
 
 def site_pages() -> Callable[[str], bool]:

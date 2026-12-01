@@ -59,11 +59,25 @@ def repo(tmp_path, monkeypatch):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
     monkeypatch.setattr(sections, "ROOT", tmp_path)
-    for f in (sections.headings, sections.anchors):
+    caches = (sections.headings, sections.anchors, sections.tagged, sections.tagged_anchors)
+    for f in caches:
         f.cache_clear()
     yield tmp_path
-    for f in (sections.headings, sections.anchors):
+    for f in caches:
         f.cache_clear()
+
+
+TAGGED = "https://github.com/d-v-b/refkv/blob/" "history/test-r1"  # a made-up record's tag (`tag`)
+
+
+def tag(repo: Path) -> None:
+    """Make `repo` a git repository whose tag history/test-r1 has an old SPEC.md."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+           "-c", "tag.gpgsign=false"]
+    (repo / "SPEC.md").write_text('# Old\n\n## 3. Keys\n\n<a id="def"></a>\n', encoding="utf-8")
+    for args in (["init", "-q"], ["add", "SPEC.md"], ["commit", "-q", "-m", "old"], ["tag", "history/test-r1"]):
+        subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True)
+    (repo / "SPEC.md").unlink()
 
 
 def test_slug():
@@ -128,8 +142,10 @@ def write(repo, files: dict[str, str]) -> list[str]:
 
 
 def test_check_accepts(repo):
-    """Links to existing headings, other standards' sections, placeholders, and bare
-    references in the records of past states."""
+    """Links to existing headings, other standards' sections, placeholders, bare
+    references in the records of past states, and URLs at a tag: of a heading or a
+    file the tag has, and of a tag the clone lacks."""
+    tag(repo)
     problems = write(
         repo,
         {
@@ -138,8 +154,10 @@ def test_check_accepts(repo):
             "python/src/refkv/y.py": f"# spec §1.1 <{URL}spec/refkv.md#11-output-and-equivalence>\n"
             f"# a §2\n# <{URL}spec/refkv.md#2-the-layout-1>\n",
             "js/src/y.ts": f"const s = `(spec §2 <{URL}spec/refkv.md#2-the-layout>)`;\n",
-            "design/conformance/archive/r1/x.md": "bare §3.1 is a record\n",
-            "spec/history/archive/SPEC.r1.md": "[§9](#nowhere)\n",
+            "conformance/impls/x.md": "bare §3.1 is a record\n",
+            "spec/old.md": f"[§3]({TAGGED}/SPEC.md#3-keys), <{TAGGED}/SPEC.md#def>, {TAGGED}/SPEC.md.\n"
+            "[§9](https://github.com/d-v-b/refkv/blob/" "history/absent-r9/SPEC.md#nowhere)\n",
+            "python/src/refkv/z.py": f"# the old §3\n# <{TAGGED}/SPEC.md#3-keys>\n",
         },
     )
     assert problems == []
@@ -165,6 +183,21 @@ def test_check_missing_heading(repo):
 def test_check_missing_document(repo):
     assert write(repo, {"spec/new.md": "[§1](gone.md#1-introduction)\n"}) == [
         "spec/new.md:1: broken link gone.md#1-introduction (no file spec/gone.md)"
+    ]
+
+
+def test_check_missing_heading_at_tag(repo):
+    tag(repo)
+    why = "no heading #9-nothing in SPEC.md at the tag history/test-r1"
+    assert write(repo, {"spec/new.md": f"[§9]({TAGGED}/SPEC.md#9-nothing)\n"}) == [
+        f"spec/new.md:1: broken link {TAGGED}/SPEC.md#9-nothing ({why})"
+    ]
+
+
+def test_check_missing_document_at_tag(repo):
+    tag(repo)
+    assert write(repo, {"js/src/y.ts": f"// <{TAGGED}/HARNESS.md>\n"}) == [
+        f"js/src/y.ts:1: broken link {TAGGED}/HARNESS.md (no file HARNESS.md at the tag history/test-r1)"
     ]
 
 

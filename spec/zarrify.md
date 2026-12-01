@@ -1118,11 +1118,11 @@ a store whose listing has more than 100000 objects (counting every listed
 entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
 rejects the store (`budget: more than 16777216 objects`);
 its run on a 470000-chunk OpenOrganelle level is recorded in
-`spec/history/virtualize/REVISIONS.md` (revision 12). Store profiles do not shard
+[revision 12 of the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-12-store-inputs-n5-and-zarr-v2). Store profiles do not shard
 ([§2.1](#21-virtual-shards)): no store convention asks for shards.
 
 Implementations were written from this document alone, round by round (they are in git
-history); `spec/history/virtualize/REVISIONS.md` records what each
+history); [the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md) records what each
 round found and how this document changed, up to revision 29; since then each
 profile's document records its own changes.
 
@@ -1173,4 +1173,4 @@ whatever its message.
 
 Only the TIFF and ND2 profiles have been through the independent
 implementation rounds (revisions 1 to 4); every profile added since
-(`spec/history/virtualize/REVISIONS.md` says when) has not.
+([the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md) says when) has not.

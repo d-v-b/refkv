@@ -1,13 +1,13 @@
 # Independent implementations
 
 Each directory holds a reader, writer and harness CLI that an agent built from
-[the archive spec of revision 7](../../spec/history/archive/SPEC.r7.md) (format version 0; the current
+[the archive spec of revision 7](https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md) (format version 0; the current
 spec, revision 12, is [spec/refkv.md](../../spec/refkv.md) and
 [spec/bindings/vzip.md](../../spec/bindings/vzip.md)) and
 [HARNESS.md](../vzip/HARNESS.md) alone. The agents had no access to the
 reference implementation, the test vectors or each other's code. Each agent's
 `SPEC_NOTES.md` lists the ambiguities it reported; notes from every round are
-in [design/conformance/archive/](../../design/conformance/archive/).
+at the tags `history/vzip-round-r1` to `history/vzip-round-r7` ([design/HISTORY.md](../../design/HISTORY.md)).
 
 The Rust one is no longer independent as a writer: its `write` command writes
 with the archive writer of [rust/refkv-vzip](../../rust/refkv-vzip), the one the

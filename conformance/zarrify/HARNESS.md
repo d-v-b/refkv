@@ -228,7 +228,7 @@ and SAFE, Zarr v2 and N5 (`STORES_REVISION`), the last before they moved to the 
 which their roots record with their old `vzip_source`; nothing else in them changed
 (an edit made so that a reference archive does not claim a revision it does not
 implement), but for the frozen IMS code's citations of the subsections of revision 25's
-[IMS §5](../../spec/history/virtualize/ims.r25.md#5-source-metadata), which point
+[IMS §5](https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#5-source-metadata), which point
 at that snapshot, since [IMS §5](../../formats/ims/spec.md#5-source-metadata) no longer has
 them. `compare.py` drops the frozen revision a reference root records (the shipped
 code records none since revision 29). For NIfTI it also leaves out of

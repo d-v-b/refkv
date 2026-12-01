@@ -32,7 +32,6 @@ BEFORE: dict[str, str | bytes] = {
         'REL = "../data/b.txt"\n'
     ),
     "data/b.txt": "b\n",
-    "spec/history/old.md": "[m](../../notes/mrc.md) notes/mrc.md\n",
     "CHANGELOG.md": "notes/mrc.md\n",
     "docs-site/moved.json": '{"older/page": "notes/mrc"}\n',
     "data/a.bin": b"\0notes/mrc.md data/b.txt",  # a binary file
@@ -100,8 +99,7 @@ def test_relink(tmp_path: Path):
         'Reads store/data/b.txt and fmt/{p}/spec.md; see https://github.com/d-v-b/refkv/blob/main/fmt/mrc/spec.md.\n'
         '"""\nREL = "../data/b.txt"\n'
     )
-    # the records of past states, and binary files, as they were
-    assert read("spec/history/old.md") == BEFORE["spec/history/old.md"]
+    # the changelog, and binary files, as they were
     assert read("CHANGELOG.md") == BEFORE["CHANGELOG.md"]
     assert (tmp_path / "store" / "data" / "a.bin").read_bytes() == BEFORE["data/a.bin"]
     # the moved document's old page redirects to its new one, as does a page that redirected to it; a

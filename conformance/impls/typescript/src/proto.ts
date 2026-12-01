@@ -1,5 +1,5 @@
 // Hand-written protobuf wire format (spec §5.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/history/archive/SPEC.r7.md#51-encoding>) and the
+// <https://github.com/d-v-b/refkv/blob/history/vzip-spec-r7/SPEC.md#51-encoding>) and the
 // vzip messages (Appendix A).
 
 import { MalformedError } from "./errors.ts";

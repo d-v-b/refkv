@@ -33,7 +33,7 @@ FIXTURES = paths.of("ims").fixtures
 
 def table_paths(out) -> list[str]:
     """The paths of the object table (formats/ims/spec.md §5.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#57-the-object-table>) of a
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#57-the-object-table>) of a
     virtualized file."""
     e = out.bytes_entries
     shape = json.loads(e["vzip_source/objects/parent/zarr.json"])["shape"]
@@ -211,7 +211,7 @@ I32 = {"class": "integer", "size": 4, "order": "little", "signed": True}
 
 def test_describe_type():
     """Each datatype class's description (formats/ims/spec.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#52-datatypes>);
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#52-datatypes>);
     js/test/ims/source.test.ts has the same cases."""
     cases = [
         ([0x10, 0, 0, 0, 2, 0, 0, 0, 0, 0, 16, 0], {"class": "integer", "size": 2, "order": "little", "signed": False}),
@@ -399,7 +399,7 @@ def test_source_node_keeps_integer_fill_values_beyond_2_53():
 ])
 def test_source_node_counts_the_members_beyond_the_object_limit(monkeypatch, max_objects, per_image, overflow):
     """The walk meets at most MAX_OBJECTS + PER_IMAGE x (Data datasets) objects (formats/ims/spec.md
-    §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#51-the-tree>), so that the
+    §5.1 <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#51-the-tree>), so that the
     image's tree leaves DataSetInfo and Thumbnail room; the members beyond are counted.
     The time-lapse has 12 Data datasets (2 levels, 3 time points, 2 channels), each with Histogram and
     Histogram1024: 57 objects of the image's tree and 8 others, the root included."""
@@ -584,7 +584,7 @@ def test_source_node_copies_partial_edge_chunks_stored_unfiltered():
     """Datasets whose partial edge chunks HDF5 stores unfiltered (H5Pset_chunk_opts): those chunks
     are copied raw and the others decoded, under every chunk index and with shuffle and
     Fletcher32; without a partial chunk, the chunks are referenced (formats/ims/spec.md §5.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#54-datasets>)."""
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#54-datasets>)."""
     path = FIXTURES / "ims_latest_raw_edges.ims"
     raw = path.read_bytes()
     _, out = virtualize(str(path), url="https://data.test/x")
@@ -605,7 +605,7 @@ def test_source_node_copies_partial_edge_chunks_stored_unfiltered():
 def test_source_node_lists_region_references_over_the_budget_of_selections():
     """400 references to a selection of about 20 KB: the dataset is unsupported, and what
     it read does not count against the references after it (formats/ims/spec.md §5.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#54-datasets>)."""
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#54-datasets>)."""
     _, out = virtualize(str(FIXTURES / "ims_latest_review3.ims"), url="https://data.test/x")
     assert isinstance(out, Output)
     r = json.loads(out.bytes_entries["vzip_source/hdf5/R/zarr.json"])["attributes"]["vzip_virtualized"]["ims"]
@@ -640,7 +640,7 @@ def test_source_node_reads_every_chunk_index():
 
 def test_json_text():
     """The JSON text whose size a document's budget counts (formats/ims/spec.md §5.6
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#56-documents>);
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#56-documents>);
     js/test/ims/source.test.ts has the same cases."""
     cases = [
         (None, "null"), (True, "true"), (0, "0"), (-0.0, "0"), (2.0, "2"), (1.5, "1.5"), (1e-7, "1e-7"),

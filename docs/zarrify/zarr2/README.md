@@ -159,7 +159,7 @@ Notes:
 - **Listing:** S3 returns 1000 keys per request, sequentially. An
   OpenOrganelle N5 level of 382288 chunks took 328 s, almost all listing,
   and gave a 43.7 MB archive
-  ([REVISIONS.md](../../../spec/history/virtualize/REVISIONS.md), revision
+  ([REVISIONS.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), revision
   12).
 - **Many small groups cost one request per document.** The `.zgroup`,
   `.zarray` and `.zattrs` documents are read concurrently, 16 requests at a
