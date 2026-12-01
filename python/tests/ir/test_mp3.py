@@ -15,7 +15,7 @@ from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, string
-from refkv.zarr.codecs.stream import stream_units
+from refkv.codecs.stream import stream_units
 
 MP3S = sorted(paths.of("mp3").fixtures.glob("*.mp3"))
 ACCEPTED = [p for p in MP3S if not p.name.startswith("mp3_reject")]

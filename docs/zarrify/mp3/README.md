@@ -185,5 +185,5 @@ and on the public file of
 
 - Profile: [spec/zarrify/mp3.md](../../../spec/zarrify/mp3.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/mp3/mod.rs](../../../rust/refkv-core/src/formats/mp3/mod.rs)
-- Codec: [python/src/refkv/zarr/codecs/stream.py](../../../python/src/refkv/zarr/codecs/stream.py) (`refkv.stream`)
+- Codec: [python/src/refkv/codecs/stream.py](../../../python/src/refkv/codecs/stream.py) (`refkv.stream`)
 - Fixtures: [fixtures/mp3/](../../../fixtures/mp3/)

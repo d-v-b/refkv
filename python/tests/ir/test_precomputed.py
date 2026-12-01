@@ -27,8 +27,8 @@ from zarr.core.metadata import ArrayV3Metadata
 
 import refkv
 from refkv._narrow import at, ndarray, sequence
+from refkv.formats.precomputed.codecs import PrecomputedChunkError, PrecomputedCodec, chunk_id, uncode
 from refkv.zarr import store as zarr_store
-from refkv.zarr.codecs.precomputed import PrecomputedChunkError, PrecomputedCodec, chunk_id, uncode
 from refkv.zarrify import zarrify_store
 
 if TYPE_CHECKING:

@@ -30,21 +30,15 @@ report `copy` where a profile's module says so.
 import functools
 from collections.abc import Callable, Mapping, Sequence
 
-from refkv._modules import profile_modules, submodules
+from refkv._modules import profile_modules
 from refkv.pipeline.read import Parsed
 from refkv.pipeline.values import Written
 
 
 @functools.cache
 def writers() -> Mapping[str, Callable[[Parsed, bool], Written]]:
-    """Each profile's writer, by the profile: its format's `virtualizarr` module's `write`. ValueError
-    for a profile with two."""
-    found = {profile: module.write for profile, module in submodules(__name__, __path__).items()}
-    for profile, module in profile_modules("virtualizarr").items():
-        if profile in found:
-            raise ValueError(f"refkv.virtualizarr finds two writers of {profile}, the second {module.__name__}'s")
-        found[profile] = module.write
-    return dict(sorted(found.items()))
+    """Each profile's writer, by the profile: its format's `virtualizarr` module's `write`."""
+    return {profile: module.write for profile, module in profile_modules("virtualizarr").items()}
 
 
 class VirtualiZarr:

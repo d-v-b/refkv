@@ -986,7 +986,7 @@ fn grib_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Ve
     Ok(PyBytes::new(py, &bytes_of(&out, f64::to_le_bytes)))
 }
 
-/// A coding routine of `refkv.zarrify.coding` (spec/layout.md
+/// A coding routine of `refkv.routines` (`refkv.routines.coding`, and each format's own) (spec/layout.md
 /// <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), or a host rule
 /// (rust/refkv-core/src/host): the routine `name` of the parameters `params` (JSON), its result as
 /// JSON. Raises NoCodec for parameters the format's section rejects, Rejected for an input a host

@@ -1,4 +1,4 @@
-"""The `refkv.skip` codec (python/src/refkv/zarr/codecs/skip.py): it drops a fixed number of
+"""The `refkv.skip` codec (python/src/refkv/codecs/skip.py): it drops a fixed number of
 leading bytes, and with `keep` any after the bytes it keeps, in decoding and puts as many zero
 bytes back in encoding, and it refuses a chunk shorter than what it skips or keeps and a negative
 length or `keep`."""
@@ -11,7 +11,7 @@ from zarr.core.array_spec import ArrayConfig, ArraySpec
 from zarr.core.buffer import default_buffer_prototype
 from zarr.core.dtype import UInt8
 
-from refkv.zarr.codecs.skip import SkipCodec
+from refkv.codecs.skip import SkipCodec
 
 SPEC = ArraySpec(
     shape=(3,),

@@ -68,6 +68,9 @@ feasibility.
      when its IR is finished ([stored-array §6](../../../spec/stored-array.md#6-in-the-ir)).
    - For a file read as a store, or a store input: the registry's `store_run`,
      `store_parser` and `store_project`. The hosts read the rest from the registry.
+   - Any Python of the format's own (routines, a VirtualiZarr writer, a codec, hooks) goes in
+     its package, `python/src/refkv/formats/<m>/`, never in a shared module
+     ([§5.3](../../../docs/adding-a-format.md#53-the-hosts)).
    - A codec, only if none fits. Every codec the profile writes, even another
      package's, needs a row in the codec names table of the format document's
      section **Arrays** (its Part 3, the convention's general rules).

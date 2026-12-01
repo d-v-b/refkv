@@ -1,5 +1,5 @@
-"""What the profiles of the layout `refkv.virtualizarr` share: the conversions of values that
-VirtualiZarr's parsers of several formats make alike."""
+"""What the profiles' writers of the layout `refkv.virtualizarr` (`refkv.formats.<m>.virtualizarr`)
+share: the conversions of values that VirtualiZarr's parsers of several formats make alike."""
 
 import base64
 import math
@@ -7,8 +7,8 @@ import struct
 from collections.abc import Mapping
 from typing import Any
 
-from refkv.build import Value
 from refkv.layouts import chunk_coords, chunk_key
+from refkv.pipeline.values import Value
 
 
 def _nonfinite(value: object, token: bool) -> object:

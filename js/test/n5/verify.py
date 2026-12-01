@@ -3,7 +3,7 @@
 Each store in fixtures/n5/ is served by the harness proxy (with its
 S3 listing) and zarrified by js/conformance/zarrify.ts (the browser
 code, run under Node). Every array of the archive is read through refkv.zarr
-and zarr-python (with refkv.zarr.codecs' n5_default codec) and must equal:
+and zarr-python (with refkv's n5_default codec, refkv.formats.n5.codecs) and must equal:
 
 - the dataset as read by `read_n5` below, a block reader written from the N5
   specification alone (header, column-major big-endian elements, each

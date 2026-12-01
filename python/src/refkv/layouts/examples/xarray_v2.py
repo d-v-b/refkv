@@ -29,7 +29,7 @@ What xarray needs of Zarr v2, made from the hierarchy:
   attribute, decoded, when it has one; else `null`, so xarray masks nothing, as it does reading the
   file, unless chunks are missing and the dataset's fill value is not zero, when it is that fill
   value, so that the values are right (and xarray masks it).
-- attributes: the source's, as `coding.hdf5_attributes` gives them (the encodings of
+- attributes: the source's, as `hdf5_attributes` gives them (the encodings of
   hdf5.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>
   undone: big integers, NaN, infinities and a float dataset's Base64 `_FillValue` as numbers),
   without netCDF-4's bookkeeping, which xarray's netCDF-4 readers hide (`CLASS`, `NAME`,
@@ -49,10 +49,10 @@ from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
 from refkv.build import Parsed, Value, Written, filled
+from refkv.formats.hdf5.routines import Hdf5Hierarchy, hdf5_attributes, hdf5_hierarchy
 from refkv.layouts import chunk_coords, dump
-from refkv.routines.hdf5 import Hdf5Hierarchy, hdf5_hierarchy
+from refkv.routines.coding import hdf5_value
 from refkv.zarrify import Rejected
-from refkv.zarrify.coding import hdf5_attributes, hdf5_value
 
 type Entry = bytes | Value  # an entry's value: bytes, or a value of the input's sources
 

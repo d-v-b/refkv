@@ -233,7 +233,7 @@ def test_bare_imports_only_public_modules():
     """The module imports the standard library and refkv's public API (not `hierarchy`, so that
     it runs without the `layouts` extra), at its top, and no underscore name."""
     tree = ast.parse((paths.PACKAGE / "layouts/examples/bare.py").read_text())
-    allowed = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.layouts", "refkv.zarrify.coding"}
+    allowed = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.layouts", "refkv.routines.coding"}
     found = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))]
     assert all(n in tree.body for n in found)
     modules = [a.name for n in found if isinstance(n, ast.Import) for a in n.names]

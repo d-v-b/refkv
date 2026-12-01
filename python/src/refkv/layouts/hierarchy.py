@@ -40,8 +40,7 @@ from refkv.build import Parsed, Projected, SealError, Written, seal, source
 from refkv.build import Value as Reference
 from refkv.entries import DOCUMENTS, REFKV_MEMBERS, REFKV_UUIDS, SOURCE, chunk_coords, chunk_key, dump
 from refkv.layouts import Problem, _str_keys, described
-from refkv.routines.hdf5 import Hdf5Hierarchy
-from refkv.routines.ome import OmeImage
+from refkv.routines._hierarchy import _Hierarchy
 
 # chunk_coords and chunk_key are refkv.layouts', here too for a plugin that builds arrays
 __all__ = ["Problem", "array", "check", "chunk_coords", "chunk_key", "copy", "group", "node_name"]
@@ -72,12 +71,12 @@ def _with_transpose(codecs: list[dict[str, Any]], inverse: list[int]) -> list[di
     return [{"name": "transpose", "configuration": {"order": order}}, *rest]
 
 
-def copy(base: Projected | Hdf5Hierarchy | OmeImage, path: str, order: Sequence[int] | None = None,
+def copy(base: Projected | _Hierarchy, path: str, order: Sequence[int] | None = None,
          attributes: Mapping[str, object] | None = None,
          dimension_names: Sequence[str | None] | None = None, *, to: str | None = None) -> dict[str, Value]:
     """The entries of the array at `path` of `base`, refkv's own output of an input
-    (`refkv.build.project`), an HDF5 input's hierarchy (`refkv.build.hdf5_hierarchy`) or a TIFF's
-    OME image (`refkv.build.ome_image`), keys
+    (`refkv.build.project`), or a convention's hierarchy of it that a routine gives (an HDF5 input's,
+    `refkv.build.hdf5_hierarchy`, or a TIFF's OME image, `refkv.build.ome_image`), keys
     relative to the array, its `zarr.json`
     among them: its document with `attributes` as given (`{}` by default) and `dimension_names`
     as given, in the copy's axis order (else the base's, permuted with the axes), and its chunks'

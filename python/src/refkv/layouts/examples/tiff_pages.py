@@ -22,7 +22,7 @@ type or unit would be a guess; `ome-zarr-06` is the example that declares them.
 
 An IFD it cannot present (no image size; tables the IR does not hold, which lie outside the
 file or are not of an integer type; a tile outside the file; codings that
-`refkv.zarrify.coding` refuses; EER in strips whose last is short, which its codec's one chunk
+`refkv.routines.coding` refuses; EER in strips whose last is short, which its codec's one chunk
 shape does not decode) is `Rejected`, naming it, unless the option
 `skip` is true: then it is left out, and the root's attribute `skipped` maps its IR path to why.
 Options: `{"skip": false}`.
@@ -43,10 +43,11 @@ from typing import Any, ClassVar
 
 from refkv.build import Parsed, cut
 from refkv.build import Value as Reference
+from refkv.formats.tiff.routines import tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
 from refkv.ir import Kind, Value
 from refkv.layouts.hierarchy import array, group
+from refkv.routines.coding import NoCodec
 from refkv.zarrify import Rejected
-from refkv.zarrify.coding import NoCodec, tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
 
 PAGE = re.compile(r"ifds/(\d+)")  # a main-chain IFD's name in its parent
 SUBIFD = re.compile(r"subifds/(\d+)")

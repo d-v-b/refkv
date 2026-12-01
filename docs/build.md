@@ -142,7 +142,7 @@ bytes referenced where they lie.
 
 ```python
 from refkv.build import Written, read, seal, stored_array
-from refkv.zarrify.coding import npy_array_type
+from refkv.formats.npy.routines import npy_array_type
 
 with read("weights.npz") as p:
     described = p.ir.stored_arrays().arrays
@@ -196,7 +196,7 @@ call, so that a caller's output can keep any piece of refkv's convention without
 | `filled(value)` | a value with a `Copy` as its bytes, read through the input; any other value as it is |
 | `gzip_member(stream, crc32=, size=)` | a raw deflate stream (a ZIP member's) framed as the gzip member the `gzip` codec reads, the stream referenced where it lies |
 | `source(parsed)` | the references to the input's bytes under `refkv_source` ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), with their placement: a file's at `refkv_source/file`; a store's (or a file read as one's) objects that are not empty under `refkv_source/objects/`, and `refkv_source/zarr.json` with the keys of its empty objects and those its listing ignored, when there are any. refkv's own output leaves out the objects its other entries reference whole (a store's chunk objects), and an output that keeps those references may too |
-| the routines of a format's convention | each format's routines are a module of `refkv.routines` named for the format, or for the convention formats share (`refkv.routines.hdf5` has `hdf5_hierarchy` and the class it returns, `Hdf5Hierarchy`; `refkv.routines.ome` has `ome_image`, the OME-Zarr image of an input of the TIFF family or IMS), whose docstrings say what they give, each made from the parser's description by the function refkv's own projection calls. `refkv.build` exports them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through `refkv.build` they are found at run time |
+| the routines of a format's convention | each format's routines are its package's `routines` module, `refkv.formats.<m>.routines` (`refkv.formats.hdf5.routines` has `hdf5_hierarchy` and the class it returns, `Hdf5Hierarchy`), and those of a convention formats share a module of `refkv.routines` named for it (`refkv.routines.ome` has `ome_image`, the OME-Zarr image of an input of the TIFF family or IMS; `refkv.routines.coding` the coding routines formats share, and `NoCodec`); their docstrings say what they give, each made from the parser's description by the function refkv's own projection calls. `refkv.routines` and `refkv.build` export them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through `refkv.build` they are found at run time |
 | `declaration(parsed, path, own=, attributes=, url=)` | a node's attributes with refkv's convention declared ([conventions §2](../spec/conventions.md#2-attributes)): at the root, the profile, its version and the source, by `url` (the input's by default) |
 
 ```python

@@ -1,4 +1,4 @@
-"""The `refkv.grib` codec (python/src/refkv/zarr/codecs/grib.py; spec/zarrify/grib.md §3.4
+"""The `refkv.grib` codec (python/src/refkv/formats/grib/codecs.py; spec/zarrify/grib.md §3.4
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>) as zarr reads
 it: every field of every GRIB fixture (fixtures/grib, from fixtures/generators/grib) decodes to
 eccodes' values, in a float64 array, and to them rounded to nearest in a float32 one; and one
@@ -16,7 +16,7 @@ import zarr
 from zarr.storage import LocalStore
 
 from refkv._narrow import ndarray
-from refkv.zarr.codecs.grib import GribCodec
+from refkv.formats.grib.codecs import GribCodec
 
 try:
     import eccodes

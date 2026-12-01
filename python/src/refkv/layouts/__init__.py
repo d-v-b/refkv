@@ -29,7 +29,7 @@ layout's name, or given to `Layout` itself, with these attributes:
 `project` for refkv's own output of an input, and `seal`, the check refkv applies to what a
 plugin returns (`refkv.build.apply`). The check guards against a plugin's mistakes, not against a
 hostile plugin, which is code running in the caller's process. `refkv.layouts.hierarchy`
-(the `layouts` extra) builds and checks Zarr documents; `refkv.zarrify.coding` turns coding
+(the `layouts` extra) builds and checks Zarr documents; the coding routines of `refkv.routines` turn coding
 parameters into codecs.
 """
 

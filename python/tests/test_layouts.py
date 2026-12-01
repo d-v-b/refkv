@@ -44,6 +44,8 @@ from refkv.build import (
     read,
     seal,
 )
+from refkv.formats.hdf5.routines import hdf5_attributes
+from refkv.formats.tiff.routines import tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
 from refkv.layouts import (
     Layout,
     LayoutFailed,
@@ -57,9 +59,9 @@ from refkv.layouts.convention import Convention
 from refkv.layouts.hierarchy import array, check, chunk_coords, chunk_key, copy, group, node_name
 from refkv.pipeline.options import Options
 from refkv.pipeline.parse import parse_async
+from refkv.routines.coding import NoCodec
 from refkv.zarrify import Dataset, Image, Rejected, zarrify
 from refkv.zarrify.__main__ import main
-from refkv.zarrify.coding import NoCodec, hdf5_attributes, tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
 
 # the module of the function `refkv.build.seal`
 seal_module = importlib.import_module("refkv.pipeline.seal")
@@ -574,15 +576,17 @@ def test_a_coding_routine_refuses_what_the_profile_rejects():
 
 
 def test_examples_import_only_refkv_s_public_api():
-    """Each shipped example imports only the standard library, refkv's public modules (a format's
-    routines module of `refkv.routines` among them) and their public names, so that it can be
-    copied out of refkv and changed."""
-    def routine(module: str) -> bool:  # a format's routines module, not one they share
+    """Each shipped example imports only the standard library, refkv's public modules (a routines
+    module, of `refkv.routines` or a format's, `refkv.formats.<m>.routines`, among them) and their
+    public names, so that it can be copied out of refkv and changed."""
+    def routine(module: str) -> bool:  # a routines module, not one that only the routines share
         package, _, name = module.rpartition(".")
-        return package == "refkv.routines" and not name.startswith("_")
+        if package == "refkv.routines":
+            return not name.startswith("_")
+        parts = module.split(".")
+        return len(parts) == 4 and parts[:2] == ["refkv", "formats"] and parts[3] == "routines"
 
-    public = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.layouts",
-              "refkv.layouts.hierarchy", "refkv.zarrify.coding"}
+    public = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.layouts", "refkv.layouts.hierarchy"}
     examples = sorted((paths.PACKAGE / "layouts" / "examples").glob("*.py"))
     assert examples, "no example layout found"
     for path in examples:

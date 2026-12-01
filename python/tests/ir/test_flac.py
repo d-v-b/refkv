@@ -22,10 +22,10 @@ import refkv
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
+from refkv.codecs.stream import STREAM_FORMATS, StreamCodec, stream_units
 from refkv.pb import Concat, Range
 from refkv.policy import crc32c
 from refkv.vzip.archive import parse_central_directory, parse_tail
-from refkv.zarr.codecs.stream import STREAM_FORMATS, StreamCodec, stream_units
 
 FLACS = sorted(paths.of("flac").fixtures.glob("*.flac"))
 ACCEPTED = [p for p in FLACS if "reject" not in p.name]

@@ -37,9 +37,9 @@ from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
 from refkv.build import Parsed, Value, Written, source
+from refkv.formats.hdf5.routines import Hdf5Hierarchy, hdf5_hierarchy
 from refkv.layouts import SOURCE
 from refkv.layouts.hierarchy import copy, group, node_name
-from refkv.routines.hdf5 import Hdf5Hierarchy, hdf5_hierarchy
 from refkv.routines.ome import OmeImage, ome_image
 from refkv.zarrify import Rejected
 

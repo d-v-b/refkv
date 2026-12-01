@@ -1,4 +1,5 @@
-"""The layout `refkv.virtualizarr` (python/src/refkv/layouts/virtualizarr/) against
+"""The layout `refkv.virtualizarr` (python/src/refkv/layouts/virtualizarr/, and each profile's
+writer, python/src/refkv/formats/<m>/virtualizarr.py) against
 VirtualiZarr's own parsers: over HDF5, netCDF-4, netCDF3, FITS, ENVI and zipped Zarr v3 files, every document is
 the one VirtualiZarr's `ManifestStore` serves but for the differences its profile's module's docstring keeps,
 every chunk reference is one of refkv's own output, and every array reads as VirtualiZarr's does;
@@ -44,7 +45,7 @@ import refkv.zarr
 from refkv.build import Parsed, Projected, Ref, Value, Written, project, read, seal
 from refkv.layouts import Layout, LayoutRejected, LayoutUsageError, chunk_coords, encode_entries
 from refkv.layouts.hierarchy import check
-from refkv.layouts.virtualizarr import VirtualiZarr
+from refkv.layouts.virtualizarr import VirtualiZarr, writers
 from refkv.zarrify import zarrify
 
 # the FITS oracle's helpers are VirtualiZarr's private ones, of 2.8.0 on: refkv's floor, 2.7.3, which
@@ -598,9 +599,11 @@ OWN_MODULES = frozenset({"refkv.pipeline.project", "refkv._core"})
 
 
 def _layout_sources() -> list[Path]:
-    """The layout's source files: its module, or every module of its package."""
+    """The layout's source files: its module, or every module of its package, and each profile's
+    writer's module."""
     root = Path(sys.modules[VirtualiZarr.__module__].__file__ or "")
-    return sorted(root.parent.rglob("*.py")) if root.name == "__init__.py" else [root]
+    own = sorted(root.parent.rglob("*.py")) if root.name == "__init__.py" else [root]
+    return own + sorted(Path(sys.modules[w.__module__].__file__ or "") for w in writers().values())
 
 
 def _own_module(name: str) -> bool:

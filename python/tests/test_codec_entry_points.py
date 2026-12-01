@@ -22,15 +22,25 @@ import zarr.registry
 from obstore.store import LocalStore
 
 import refkv
+import refkv.codecs
+import refkv.formats
 import refkv.zarr
-import refkv.zarr.codecs
 import refkv.zarr.dtypes
 from refkv._narrow import ndarray
+from refkv.formats.n5.codecs import N5BlockError
 from refkv.reader import ReferenceReader
-from refkv.zarr.codecs.n5_default import N5BlockError
 from refkv.zarrify import zarrify, zarrify_store
 
-CODECS = Path(refkv.zarr.codecs.__file__).parent
+
+def _codec_modules() -> dict[str, Path]:
+    """Each codec's module, by name, with its file: those of `refkv.codecs`, and each format's
+    `codecs` module, found here by a walk of the packages' directories."""
+    shared = Path(refkv.codecs.__file__).parent
+    found = {f"refkv.codecs.{m.name}": shared / f"{m.name}.py"
+             for m in pkgutil.iter_modules([str(shared)]) if not m.name.startswith("_")}
+    formats = Path(refkv.formats.__file__).parent
+    found |= {f"refkv.formats.{p.parent.name}.codecs": p for p in sorted(formats.glob("*/codecs.py"))}
+    return found
 
 # For every codec an archive of refkv's names, a fixture whose zarrified array (at the path given)
 # names it: refkv's own (its entry points), zarr-python's `numcodecs.zlib` and imagecodecs-zarr's
@@ -75,7 +85,7 @@ EVERY_CODEC = {
 # through refkv's `zarr.data_type` entry points, is saved and compared as its bytes.
 # The zarr-extensions codec that another package (zarr-n5) also registers, and its implementation
 # in refkv, by the name zarr's config gives it: with both installed, the config chooses one.
-SHARED = {"n5_default": "refkv.zarr.codecs.n5_default.N5DefaultCodec"}
+SHARED = {"n5_default": "refkv.formats.n5.codecs.N5DefaultCodec"}
 
 # Run in a fresh interpreter, so that no earlier import registers a codec: opens each array of a
 # plain directory store with zarr alone, and saves what it reads. zarr's warnings are errors, so
@@ -106,7 +116,7 @@ import zarr.registry
 from zarr.errors import ZarrUserWarning
 warnings.simplefilter("ignore", ZarrUserWarning)  # zarr-n5's n5_default, when it is installed
 zarr.registry.get_codec_class("n5_default")
-import refkv.zarr.codecs.n5_default  # loaded already, by the entry point
+import refkv.formats.n5.codecs  # loaded already, by the entry point
 print(zarr.config.get("codecs.n5_default", None))
 """
 
@@ -137,15 +147,14 @@ def _refkv_entry_points() -> dict[str, importlib.metadata.EntryPoint]:
 
 
 def test_entry_points_name_every_codec_and_resolve_to_it():
-    """Every module of refkv.zarr.codecs has an entry point, under the name its codec registers,
-    and zarr resolves that name to the entry point's class."""
-    modules = {m.name for m in pkgutil.iter_modules(refkv.zarr.codecs.__path__) if not m.name.startswith("_")}
+    """Every module of refkv.codecs, and each format's codecs module, has an entry point, under the
+    name its codec registers, and zarr resolves that name to the entry point's class."""
+    modules = _codec_modules()
     points = _refkv_entry_points()
-    assert {e.value.partition(":")[0] for e in points.values()} == {f"refkv.zarr.codecs.{m}" for m in modules}
+    assert {e.value.partition(":")[0] for e in points.values()} == set(modules)
     # the name each module registers its codec under (`register_codec("<name>", ...)`), read from its source, so
     # that no list of the codecs is kept here
-    registered = {f"refkv.zarr.codecs.{m}": re.findall(r'register_codec\("([^"]+)"', (CODECS / f"{m}.py").read_text())
-                  for m in modules}
+    registered = {m: re.findall(r'register_codec\("([^"]+)"', path.read_text()) for m, path in modules.items()}
     assert {name: [e.module] for name, e in points.items()} == {
         name: [module] for module, names in registered.items() for name in names}
     for name, e in points.items():

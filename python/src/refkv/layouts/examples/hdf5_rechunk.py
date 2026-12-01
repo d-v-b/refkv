@@ -56,9 +56,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, ClassVar
 
 from refkv.build import Parsed, Value, Written, Zeros, concat, cut, filled, fits, source
+from refkv.formats.hdf5.routines import Hdf5Hierarchy, hdf5_hierarchy
 from refkv.layouts import SOURCE
 from refkv.layouts.hierarchy import array, copy, group
-from refkv.routines.hdf5 import Hdf5Hierarchy, hdf5_hierarchy
 from refkv.zarrify import Rejected
 
 Out = dict[str, bytes | Value]  # an array's entries, keys from the output's root

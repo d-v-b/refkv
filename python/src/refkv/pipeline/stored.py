@@ -125,7 +125,7 @@ def stored_array(parsed: Parsed, array: int, data_type: str | Mapping[str, Any],
       that has none), then the Zarr codecs of its chain (`zarr_codecs`).
 
     The caller gives what the description leaves to the source's declarations, which a profile's
-    routine reads (`refkv.zarrify.coding.npy_array_type` for a NumPy header): `data_type`, the
+    routine reads (`refkv.formats.npy.routines.npy_array_type` for a NumPy header): `data_type`, the
     Zarr v3 data type of an element; `endian`; `fill_value` (the data type's zero when None); and
     `inner_shape`, trailing axes that the data type's presentation adds to each element (a
     `uint8` presentation of fixed-length bytes adds their length). `dimension_names`, in the

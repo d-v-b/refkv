@@ -1,6 +1,6 @@
 """refkv's zarr data types (refkv.zarr.dtypes: ml_dtypes types, spec/zarrify/safetensors.md §3
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>) and its
-`packbits` codec (refkv.zarr.codecs.packbits): fill values read and written, arrays written
+`packbits` codec (refkv.codecs.packbits): fill values read and written, arrays written
 and read back through zarr, and one test per refusal."""
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from zarr.core.common import JSON
 from zarr.storage import MemoryStore
 
 import refkv.zarr  # noqa: F401  (registers the data types and the codec)
-from refkv.zarr.codecs.packbits import PackBitsCodec, pack, unpack
+from refkv.codecs.packbits import PackBitsCodec, pack, unpack
 from refkv.zarr.dtypes import BFloat16, Float4E2M1FN, Float8E4M3FN, Float8E5M2, Float8E8M0FNU
 
 
