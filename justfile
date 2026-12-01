@@ -224,13 +224,14 @@ fixtures-check:
         echo "fixtures-check: two runs of the generators differ" >&2
         exit 1
     fi
-    # the fixtures, and the generators' directories, which a generator must not write in, as they
-    # were and as they are
-    fixtures="$committed $fixtures $({{paths}} each generators)"
-    git diff --exit-code --stat -- $fixtures
-    if [ -n "$(git status --porcelain -- $fixtures)" ]; then
-        git status --short -- $fixtures >&2
-        echo "fixtures-check: the generators' output differs from the committed fixtures" >&2
+    # the fixtures, as they were and as they are, and every format's other files (its generators,
+    # conformance/, tests/ ...), which a generator must not write in: no change and no file
+    # untracked under formats/ (a tree with edits of its own there fails too)
+    fixtures="$committed $fixtures $({{paths}} formats)"
+    if [ -n "$(git status --porcelain --untracked-files=all -- $fixtures)" ]; then
+        git diff --stat -- $fixtures >&2
+        git status --short --untracked-files=all -- $fixtures >&2
+        echo "fixtures-check: the generators' output differs from the committed fixtures, or a generator wrote outside them" >&2
         exit 1
     fi
 
