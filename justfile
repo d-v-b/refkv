@@ -17,7 +17,7 @@ default:
 test *args: ir-build
     uv run pytest -q python/tests {{args}}
 
-# Build refkv (python/: the package, with its bindings to the IR core rust/refkv-ir, the
+# Build refkv (python/: the package, with its bindings to the IR core rust/refkv-core, the
 # parsers, the read planner and the projections, as the module refkv._core) into
 # the workspace's environment: `uv sync` (and `uv run`) build it with maturin, in release, and
 # again whenever the bindings, the core's Rust sources or its source models change
@@ -29,10 +29,10 @@ ir-build:
 # parsers, on one fixture of each file profile of the registry (spec/tools/profiles.py sample),
 # and its Zarr v2 and N5 store formats, from Node
 ir-wasm:
-    rust/refkv-ir/wasm/build.sh
-    node rust/refkv-ir/wasm/run.mjs $(uv run python spec/tools/profiles.py sample)
-    node rust/refkv-ir/wasm/store.mjs fixtures/zarr2/zarr2_hierarchy > /dev/null
-    node rust/refkv-ir/wasm/store.mjs --format n5 fixtures/n5/n5_cosem > /dev/null
+    rust/refkv-core/wasm/build.sh
+    node rust/refkv-core/wasm/run.mjs $(uv run python spec/tools/profiles.py sample)
+    node rust/refkv-core/wasm/store.mjs fixtures/zarr2/zarr2_hierarchy > /dev/null
+    node rust/refkv-core/wasm/store.mjs --format n5 fixtures/n5/n5_cosem > /dev/null
 
 # Test the IR core (Rust) and its Python host (after ir-build)
 ir-test *args: ir-rust-test ir-build
@@ -41,7 +41,7 @@ ir-test *args: ir-rust-test ir-build
 # Test the IR core's Rust crate (with its features zarrs and arrow, which only tests and the
 # Python bindings enable), and build its Python bindings' crate (rust/refkv-python) alone
 ir-rust-test:
-    cargo test --release --features zarrs,arrow --manifest-path rust/refkv-ir/Cargo.toml
+    cargo test --release --features zarrs,arrow --manifest-path rust/refkv-core/Cargo.toml
     cargo test --release --manifest-path rust/refkv-uri/Cargo.toml
     cargo test --release --manifest-path rust/refkv-uri-wasm/Cargo.toml
     just python::cargo-test

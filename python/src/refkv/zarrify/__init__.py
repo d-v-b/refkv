@@ -353,7 +353,7 @@ def is_store(location: str) -> bool:
     """Whether `location` is a store input (§1.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): a URL (not a `file:` one)
     whose path ends in `/`, or a local directory, by its path or its `file:` URL (the core's
-    `refkv_ir::host::input`, under the default policy's `file:` rules)."""
+    `refkv_core::host::input`, under the default policy's `file:` rules)."""
     try:
         location.encode("utf-8")
     except UnicodeEncodeError:  # a local path not in UTF-8 (surrogate-escaped), which no URL is

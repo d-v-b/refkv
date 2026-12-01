@@ -187,8 +187,8 @@ those files and on the 12 public files of
 data).
 
 - Profile: [spec/zarrify/nifti.md](../../../spec/zarrify/nifti.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/nifti.rs](../../../rust/refkv-ir/src/nifti.rs)
-  (the parser) and [rust/refkv-ir/src/project/nifti.rs](../../../rust/refkv-ir/src/project/nifti.rs)
+- Rust core: [rust/refkv-core/src/formats/nifti/mod.rs](../../../rust/refkv-core/src/formats/nifti/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/nifti/project.rs](../../../rust/refkv-core/src/formats/nifti/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)

@@ -185,7 +185,7 @@ with the first's:
   --allow-private-hosts`.
 
 For every profile, `py` and `web` are one implementation: the Rust core
-`rust/refkv-ir` (its parsers, schemas, read planner and projections),
+`rust/refkv-core` (its parsers, schemas, read planner and projections),
 built natively for Python and as wasm32 for the browser, each with a host of its
 own (the I/O, the reader policy, a store's listing and the choice of its profile, and
 the archive writer). The CLI (`rust/refkv-cli`) is a third host of the same core, which
@@ -215,7 +215,7 @@ From revision 21 (TIFF, ND2, CZI) and 26 (the other profiles the reference has) 
 step 2d, `refkv_source` was the source's IR mirror, and `compare.py` checked it on its own: that
 it loaded, rebuilt the source and was canonical. Since step 2d it references the source's bytes,
 whole, and holds no IR; the core proves that every IR's leaves partition its source
-(`rust/refkv-ir/tests/partition.rs`).
+(`rust/refkv-core/tests/partition.rs`).
 
 **The frozen reference records the revision it implements.** The frozen
 profiles have their own revision constants

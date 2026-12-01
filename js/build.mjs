@@ -2,7 +2,7 @@
 // in every browser with service workers), the embeddable zarrifier
 // (refkv_embed.js, an ES module: src/embed.ts), the demo page, the map page for
 // Sentinel-2 products (map.html, with OpenLayers, and the JPEG 2000 decoder
-// and its worker), and the Rust core's wasm32 build (refkv_ir.wasm, which
+// and its worker), and the Rust core's wasm32 build (refkv_core.wasm, which
 // `#irwasm` fetches from beside the script; `just js::wasm` builds it). refkv-uri's
 // module (refkv_uri.wasm, built with it) is inlined into each bundle as `#uriwasm`.
 //
@@ -33,7 +33,7 @@ if (format !== "vzip" && format !== "phkv") {
   process.exit(1);
 }
 const dist = path.join(here, format === "vzip" ? "dist" : `dist-${format}`);
-const wasm = process.env.REFKV_IR_WASM || path.join(here, "../rust/target/web/refkv_ir.wasm");
+const wasm = process.env.REFKV_CORE_WASM || path.join(here, "../rust/target/web/refkv_core.wasm");
 if (!fs.existsSync(wasm)) {
   console.error(`${wasm} is missing: build it with \`just js::wasm\``);
   process.exit(1);
@@ -91,7 +91,9 @@ const build = (entry, outfile, options = {}) =>
 await build("src/sw.ts", "vzip-sw.js", { format: "iife" });
 await build("../demo/demo.ts", "demo.js", { format: "esm" });
 // The zarrifier for a host that reads the input itself (src/embed.ts): the Neuroglancer fork
-// vendors it, with refkv_ir.wasm, for its `refkv:` kvstore (src/third_party/refkv/)
+// vendors it, with the core's wasm32 module, for its `refkv:` kvstore (src/third_party/refkv/).
+// The module is refkv_core.wasm since the crate's rename (refkv_ir.wasm before it): a fork that
+// vendors this build loads it by that name
 await build("src/embed.ts", "refkv_embed.js", { format: "esm", sourcemap: false });
 // zarrita imports its blosc, lz4 and zstd codecs (numcodecs, 1.4 MB with their
 // wasm inline) dynamically: split them out, to be loaded only when an array
@@ -134,7 +136,7 @@ for (const [name, text] of Object.entries(blocks)) {
 if (format === "phkv") page = phkvPage(page);
 fs.writeFileSync(path.join(dist, "index.html"), page);
 fs.copyFileSync(path.join(here, "../demo/map/map.html"), path.join(dist, "map.html"));
-fs.copyFileSync(wasm, path.join(dist, "refkv_ir.wasm"));
+fs.copyFileSync(wasm, path.join(dist, "refkv_core.wasm"));
 for (const decoder of decoders) {
   if (fs.existsSync(decoder)) {
     fs.copyFileSync(decoder, path.join(dist, path.basename(decoder)));

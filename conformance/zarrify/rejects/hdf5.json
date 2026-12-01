@@ -1,5 +1,5 @@
 {
-  "about": "The inputs the hdf5 profile rejects, each with the start of its message. rust/refkv-ir/build.rs writes a Rust test per case into tests/hdf5.rs; python/tests/ir/test_rejects.py checks each through the host and that every rejected fixture is listed here.",
+  "about": "The inputs the hdf5 profile rejects, each with the start of its message. rust/refkv-core/build.rs writes a Rust test per case into tests/hdf5.rs; python/tests/ir/test_rejects.py checks each through the host and that every rejected fixture is listed here.",
   "cases": [
     {
       "test": "hdf5_reject_base_address",

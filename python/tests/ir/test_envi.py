@@ -4,7 +4,7 @@ byte ranges against VirtualiZarr's `ENVIParser`'s rule (restated here from its s
 https://github.com/zarr-developers/VirtualiZarr/blob/30221eb05a3bb0040956bda1dcc68e6bded5e149/virtualizarr/parsers/envi.py:
 the VirtualiZarr this project locks predates the parser), the references to both files, and
 the host's side: the data file probed beside the header, from a local directory and over HTTP, where a
-missing file is a 404. ENVI has no frozen Python reference; rust/refkv-ir/tests/envi.rs checks the
+missing file is a 404. ENVI has no frozen Python reference; rust/refkv-core/tests/envi.rs checks the
 layout's details, and conformance/zarrify/rejects/envi.json each rejection's message."""
 
 from __future__ import annotations

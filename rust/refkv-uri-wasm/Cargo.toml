@@ -1,5 +1,5 @@
 # refkv-uri's URI references and their resolution as a wasm32 module of their own
-# (rust/target/web/refkv_uri.wasm, which rust/refkv-ir/wasm/build.sh builds): small enough for the
+# (rust/target/web/refkv_uri.wasm, which rust/refkv-core/wasm/build.sh builds): small enough for the
 # browser code to inline and instantiate synchronously (js/src/uri.ts), so that reading a vzip
 # archive resolves its sources by the core's rules without the core's own, much larger module.
 # A member of the workspace (rust/Cargo.toml).

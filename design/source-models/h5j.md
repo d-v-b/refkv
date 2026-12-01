@@ -2,7 +2,7 @@
 
 The elements of an H5J source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/h5j.json`.
+`rust/refkv-core/src/formats/h5j/schema.json`.
 
 The IR is the HDF5 file's IR ([hdf5.md](hdf5.md)), but that the contiguous data of each channel
 whose bytes the MP4 profile reads as a file, zarrified or not, is not one `data` element: it is a

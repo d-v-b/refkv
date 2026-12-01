@@ -158,10 +158,10 @@ does the same through the browser code; given a directory, it checks the files o
 datasets of GDAL's 7 HDF4 samples and MO36's `Calibration` table, and every SD
 dataset and table of the HDF4 library's test files that pyhdf reads, match. The Rust tests check that every
 fixture's IR partitions the file (its leaves rebuild it byte for byte,
-[rust/refkv-ir/tests/partition.rs](../../../rust/refkv-ir/tests/partition.rs)) and parse
+[rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)) and parse
 thousands of corrupted copies without a panic.
 
 - Convention and profile: [spec/zarrify/hdf4.md](../../../spec/zarrify/hdf4.md)
-- Rust core: [rust/refkv-ir/src/hdf4/](../../../rust/refkv-ir/src/hdf4/), the projection [rust/refkv-ir/src/project/hdf4.rs](../../../rust/refkv-ir/src/project/hdf4.rs)
+- Rust core: [rust/refkv-core/src/formats/hdf4/](../../../rust/refkv-core/src/formats/hdf4/), the projection [rust/refkv-core/src/formats/hdf4/project.rs](../../../rust/refkv-core/src/formats/hdf4/project.rs)
 - Fixtures: [fixtures/hdf4/](../../../fixtures/hdf4/)
 - Design: design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326))

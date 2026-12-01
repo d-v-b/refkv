@@ -5,7 +5,7 @@
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md>) and written as a vzip archive
 // (spec/refkv.md <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md>), which the host reads
 // as any other. build.mjs bundles this module, with what it imports, as refkv_embed.js, beside
-// refkv_ir.wasm; the host says where that is with `setIrWasmUrl`, or
+// refkv_core.wasm; the host says where that is with `setIrWasmUrl`, or
 // gives the module itself with `setIrWasmModule`.
 
 import { checkPolicy, type Policy, RefkvError } from "./archive.ts";

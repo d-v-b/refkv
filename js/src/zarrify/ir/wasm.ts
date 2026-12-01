@@ -1,4 +1,4 @@
-// The Rust core (rust/refkv-ir) as a WebAssembly instance: compiled and
+// The Rust core (rust/refkv-core) as a WebAssembly instance: compiled and
 // instantiated once, lazily, and shared by every run. Runs are pointers into its
 // memory, so several can be in progress at once; JavaScript calls into it one at
 // a time, and each call's result (at `vz_out()`) is read before the next call.
@@ -6,7 +6,7 @@
 
 import { compileIr } from "#irwasm";
 
-/** The C-ABI of rust/refkv-ir/src/wasm.rs that the runs, and the `refkv.fits_tiles` and
+/** The C-ABI of rust/refkv-core/src/wasm.rs that the runs, and the `refkv.fits_tiles` and
  * `refkv.grib` codecs, use. */
 export interface IrExports {
   memory: WebAssembly.Memory;
@@ -71,7 +71,7 @@ const utf8 = new TextEncoder();
 
 /**
  * The core's host rule (or coding routine) `name` of `params`, its JSON result
- * (rust/refkv-ir/src/host, `vz_call`): synchronous, so the instance must be instantiated
+ * (rust/refkv-core/src/host, `vz_call`): synchronous, so the instance must be instantiated
  * already (`await ir()` first); a RuleError when the rule refuses.
  */
 export function rule<T = unknown>(name: string, params: Record<string, unknown> = {}): T {

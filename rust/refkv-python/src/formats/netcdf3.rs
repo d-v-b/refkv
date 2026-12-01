@@ -3,7 +3,7 @@
 use crate::formats::View;
 use crate::{out_py, refused};
 use pyo3::prelude::*;
-use refkv_ir::ir::Ir;
+use refkv_core::ir::Ir;
 use std::sync::Arc;
 
 /// A netCDF3 file a run parsed (`Run.view()`): its IR and its description, shared with the run
@@ -13,7 +13,7 @@ use std::sync::Arc;
 pub struct PyNetcdf3 {
     ir: Arc<Ir>,
     description: Arc<serde_json::Value>,
-    chunking: refkv_ir::out::Chunking,
+    chunking: refkv_core::out::Chunking,
 }
 
 #[pymethods]
@@ -24,7 +24,7 @@ impl PyNetcdf3 {
     #[allow(clippy::type_complexity)]
     fn hierarchy<'py>(&self, py: Python<'py>) -> PyResult<(String, Bound<'py, PyAny>, Vec<(String, u64, u64, u64)>)> {
         let (nodes, out, copies) = py
-            .detach(|| refkv_ir::project::netcdf3::hierarchy(&self.ir, &self.description, &self.chunking))
+            .detach(|| refkv_core::project::netcdf3::hierarchy(&self.ir, &self.description, &self.chunking))
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?, copies))
     }

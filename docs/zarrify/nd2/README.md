@@ -20,7 +20,7 @@ which every Zarr chunk is one frame of the file, or a block of its rows.
 Stage positions become separate images placed where the stage was.
 
 ND2 files are zarrified by refkv's Rust core,
-[rust/refkv-ir](../../../rust/refkv-ir/), the same code in Python and (built
+[rust/refkv-core](../../../rust/refkv-core/), the same code in Python and (built
 for WebAssembly) in the browser: it parses the file into an intermediate
 representation (IR), plans the range requests, and projects the IR onto the
 ND2 convention. Installing refkv builds it, which needs a Rust toolchain
@@ -187,8 +187,8 @@ the Python ND2 profile refkv shipped before the core.
 
 - Profile: [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md#part-2-the-profile); convention:
   [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md)
-- Rust core: [rust/refkv-ir/src/nd2.rs](../../../rust/refkv-ir/src/nd2.rs)
-  (the parser) and [rust/refkv-ir/src/project/nd2.rs](../../../rust/refkv-ir/src/project/nd2.rs)
+- Rust core: [rust/refkv-core/src/formats/nd2/mod.rs](../../../rust/refkv-core/src/formats/nd2/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/nd2/project.rs](../../../rust/refkv-core/src/formats/nd2/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)

@@ -2,7 +2,7 @@
 
 The elements of a DICOM source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/dicom.json`.
+`rust/refkv-core/src/formats/dicom/schema.json`.
 
 Nothing is left out: the preamble, the File Meta Information, every data element at every depth
 (group lengths, offset tables, duplicates, private and padding elements included), the items and

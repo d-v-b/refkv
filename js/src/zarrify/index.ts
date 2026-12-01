@@ -3,7 +3,7 @@
 // or a store by the profile its root keys select (§1.4
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>); the formats are
 // those of docs/zarrify/README.md (the registry, formats/<name>/profile.json). Every one is
-// zarrified by the Rust core (ir/, rust/refkv-ir), which may decide the profile itself (its
+// zarrified by the Rust core (ir/, rust/refkv-core), which may decide the profile itself (its
 // TIFF parser finds NDPI; its Zarr v2 store format finds OME-Zarr 0.4); store.ts holds the store
 // machinery.
 
@@ -169,7 +169,7 @@ export async function irFormat(head: Uint8Array): Promise<IrFormat | undefined> 
 /**
  * Is `url` a store input (§1.2
  * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): a URL whose path ends in
- * `/`? The core's rule (`refkv_ir::host::input`); the instance must be instantiated (`ir()`).
+ * `/`? The core's rule (`refkv_core::host::input`); the instance must be instantiated (`ir()`).
  */
 export function isStoreUrl(url: string): boolean {
   try {

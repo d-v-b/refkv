@@ -454,7 +454,7 @@ The codec has no encoder.
 
 **Decoders:**
 
-- **Rust core:** `rust/refkv-ir/src/grib/decode.rs`, behind the existing
+- **Rust core:** `rust/refkv-core/src/formats/grib/decode.rs`, behind the existing
   `vz_*_decode` wasm export pattern and the Python codec class, as
   `refkv.fits_tiles` is.
   - The core depends on nothing but `miniz_oxide` and `serde_json`, and
@@ -558,7 +558,7 @@ every message it crosses, since no packing here can be read in parts
 
 ## 5. Modules
 
-- **`rust/refkv-ir/src/grib/`** (Rust core):
+- **`rust/refkv-core/src/formats/grib/`** (Rust core):
   - `sections.rs`: section and template parsing;
   - `walk.rs`: index probing, walking and verification;
   - `decode.rs`: the codec;

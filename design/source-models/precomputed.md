@@ -2,7 +2,7 @@
 
 The elements of a Neuroglancer precomputed source's IR, as refkv's parser builds them: internal,
 and no part of the convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/precomputed.json`.
+`rust/refkv-core/src/formats/precomputed/schema.json`.
 
 ## Elements
 

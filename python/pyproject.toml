@@ -1,5 +1,5 @@
 # The refkv distribution: the Python package src/refkv, with its bindings to the Rust core (the
-# crate ../rust/refkv-python, over ../rust/refkv-ir) compiled into it as the module
+# crate ../rust/refkv-python, over ../rust/refkv-core) compiled into it as the module
 # refkv._core, so refkv always runs the core of its own commit. Building it needs a Rust
 # toolchain. The repository's root pyproject.toml is a uv workspace over this package, with the
 # environment of the conformance harnesses, the fixture generators and the benchmarks.
@@ -175,10 +175,10 @@ cache-keys = [
     { file = "../rust/refkv-python/Cargo.toml" },
     { file = "../rust/refkv-python/build.rs" },
     { file = "../rust/refkv-python/src/**/*.rs" },
-    { file = "../rust/refkv-ir/Cargo.toml" },
-    { file = "../rust/refkv-ir/src/**/*.rs" },
-    { file = "../rust/refkv-ir/schema/*.json" },
-    { file = "../rust/refkv-ir/build.rs" },
+    { file = "../rust/refkv-core/Cargo.toml" },
+    { file = "../rust/refkv-core/src/**/*.rs" },
+    { file = "../rust/refkv-core/src/**/*.json" },
+    { file = "../rust/refkv-core/build.rs" },
     { file = "../formats/*/profile.json" },
     { file = "../rust/refkv-phkv/Cargo.toml" },
     { file = "../rust/refkv-phkv/src/**/*.rs" },

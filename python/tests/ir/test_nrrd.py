@@ -2,7 +2,7 @@
 pynrrd's reading of every accepted input, the references to every file, the edge chunks
 copied past a payload, and the host's side: a detached header's data file probed beside it, from
 a local directory and over HTTP, where a missing file is a 404. NRRD has no frozen Python
-reference; rust/refkv-ir/tests/nrrd.rs checks the layout's details and each rejection's message."""
+reference; rust/refkv-core/tests/nrrd.rs checks the layout's details and each rejection's message."""
 
 from __future__ import annotations
 

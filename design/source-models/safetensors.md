@@ -2,7 +2,7 @@
 
 The elements of a safetensors source's IR, as refkv's parser builds them: internal, and no part of
 the convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/safetensors.json`.
+`rust/refkv-core/src/formats/safetensors/schema.json`.
 
 ## The file IR
 

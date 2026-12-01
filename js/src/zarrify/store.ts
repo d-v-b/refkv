@@ -59,7 +59,7 @@ const utf8 = new TextEncoder();
  */
 export const MAX_OBJECTS = 100000;
 
-/** A host rule of the core (rust/refkv-ir/src/host), a rejection as a StoreError. */
+/** A host rule of the core (rust/refkv-core/src/host), a rejection as a StoreError. */
 function hostRule<T>(name: string, params: Record<string, unknown>): T {
   try {
     return rule<T>(name, params);

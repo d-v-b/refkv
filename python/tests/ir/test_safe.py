@@ -1,7 +1,7 @@
 """SAFE through the IR (refkv.zarrify, the Rust core natively): the directory form as a store
 run, whose output references ranges of its band files and data sources, and the zip form as a
 file run. Equivalence with the frozen reference is compare.py's; the IR and every rejection are
-rust/refkv-ir/tests/safe.rs's."""
+rust/refkv-core/tests/safe.rs's."""
 
 import re
 from pathlib import Path

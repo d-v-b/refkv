@@ -1,6 +1,6 @@
 r"""The GRIB parameters' short names, names and units (spec/zarrify/grib.md §3.2
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#32-names>): writes
-spec/zarrify/grib/parameters.tsv from ecCodes, and rust/refkv-ir/src/grib/names_table.rs from it.
+spec/zarrify/grib/parameters.tsv from ecCodes, and rust/refkv-core/src/formats/grib/names_table.rs from it.
 
     uv run --no-project -p 3.13 --with eccodes==2.50.0 --with eccodeslib==2.50.0.33 \
         python spec/tools/grib_names.py eccodes
@@ -33,7 +33,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "spec" / "zarrify" / "grib" / "parameters.tsv"
-OUT = ROOT / "rust" / "refkv-ir" / "src" / "grib" / "names_table.rs"
+OUT = ROOT / "rust" / "refkv-core" / "src" / "formats" / "grib" / "names_table.rs"
 COLUMNS = ["centre", "discipline", "category", "number", "short_name", "name", "units"]
 ECCODES = "2.50.0"
 DISCIPLINES = [0, 1, 2, 3, 4, 10, 20]

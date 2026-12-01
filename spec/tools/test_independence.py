@@ -12,28 +12,28 @@ NAMES = ["dicom", "grib", "mp3", "mrc", "mrc-dataset", "nifti", "npy", "ome-zarr
 def test_what_is_not_reported():
     # A path belongs to the format its first component naming a profile names, as whole words.
     assert {path: owner(path, NAMES) for path in [
-        "rust/refkv-ir/src/nifti_pair.rs",
-        "rust/refkv-ir/src/npy/mod.rs",
-        "rust/refkv-ir/src/project/zarr2_nodes.rs",
-        "rust/refkv-ir/src/ome_zarr.rs",
+        "rust/refkv-core/src/formats/nifti/pair.rs",
+        "rust/refkv-core/src/formats/npy/mod.rs",
+        "rust/refkv-core/src/project/zarr2_nodes.rs",
+        "rust/refkv-core/src/formats/ome_zarr/mod.rs",
         "spec/zarrify/changes/mp3/2026-11-22-a-frames-form-has-no-data-type.md",
         "python/tests/ir/test_mrc_description.py",
         "fixtures/mrc-dataset/x.mrc",
         "fixtures/dicom_series/a.dcm",
         "fixtures/grib/expected/npy_like.0.npy",
-        "rust/refkv-ir/src/h5_bitshuffle.rs",
+        "rust/refkv-core/src/infra/xmltree.rs",
         "docs/build.md",
     ]} == {
-        "rust/refkv-ir/src/nifti_pair.rs": "nifti",
-        "rust/refkv-ir/src/npy/mod.rs": "npy",
-        "rust/refkv-ir/src/project/zarr2_nodes.rs": "zarr2",
-        "rust/refkv-ir/src/ome_zarr.rs": "ome-zarr",
+        "rust/refkv-core/src/formats/nifti/pair.rs": "nifti",
+        "rust/refkv-core/src/formats/npy/mod.rs": "npy",
+        "rust/refkv-core/src/project/zarr2_nodes.rs": "zarr2",
+        "rust/refkv-core/src/formats/ome_zarr/mod.rs": "ome-zarr",
         "spec/zarrify/changes/mp3/2026-11-22-a-frames-form-has-no-data-type.md": "mp3",
         "python/tests/ir/test_mrc_description.py": "mrc",
         "fixtures/mrc-dataset/x.mrc": "mrc-dataset",
         "fixtures/dicom_series/a.dcm": "dicom",
         "fixtures/grib/expected/npy_like.0.npy": "grib",
-        "rust/refkv-ir/src/h5_bitshuffle.rs": None,
+        "rust/refkv-core/src/infra/xmltree.rs": None,
         "docs/build.md": None,
     }
     # The scopes name the branch's formats; a scope of shared machinery, or none, leaves them to the paths.
@@ -45,16 +45,16 @@ def test_what_is_not_reported():
                          (("grib/expected/a.0.npy", "npy"), ("grib/expected/b.0.npy", "npy")))
     refused = Change("conformance/outputs/manifests/dicom_series.jsonl", True, (("dicom_series/bad.dcm", None),))
     format_branch = [
-        Change("rust/refkv-ir/src/npy/mod.rs", True),
+        Change("rust/refkv-core/src/formats/npy/mod.rs", True),
         Change("spec/zarrify/npy.md", True),
         npy_in_grib,
-        Change("rust/refkv-ir/src/run.rs", True),  # shared on purpose
+        Change("rust/refkv-core/src/run/mod.rs", True),  # shared on purpose
         Change("python/tests/test_ir_has_no_zarr.py", False),  # only removes lines: an entry leaves a list
     ]
     assert report(format_branch, {"npy"}, NAMES) == ({"npy"}, [])
     assert report([*format_branch, refused], None, NAMES) == ({"npy", "dicom"}, [])
     # A format's own fixture that another profile reads (GRIB's expected .npy files) is its own too.
-    grib_branch = [Change("rust/refkv-ir/src/grib/mod.rs", True),
+    grib_branch = [Change("rust/refkv-core/src/formats/grib/mod.rs", True),
                    Change("conformance/outputs/manifests/grib.jsonl", True,
                           (("grib/grib_new.grib2", "grib"), ("grib/expected/grib_new.0.npy", "npy")))]
     assert report(grib_branch, {"grib"}, NAMES) == ({"grib"}, [])
@@ -69,20 +69,21 @@ def test_what_is_not_reported():
 
 
 def test_a_file_of_another_format():
-    assert report([Change("rust/refkv-ir/src/npy/mod.rs", True), Change("rust/refkv-ir/src/mp3.rs", False)],
-                  {"npy"}, NAMES)[1] == [
-        ("rust/refkv-ir/src/mp3.rs", "a file of mp3, which is not one of this branch's formats (npy)")]
+    assert report([Change("rust/refkv-core/src/formats/npy/mod.rs", True),
+                   Change("rust/refkv-core/src/formats/mp3/mod.rs", False)], {"npy"}, NAMES)[1] == [
+        ("rust/refkv-core/src/formats/mp3/mod.rs", "a file of mp3, which is not one of this branch's formats (npy)")]
 
 
 def test_a_manifest_row_of_another_format():
     rows = (("grib/a.grib", "grib"), ("grib/expected/a.0.npy", "npy"))
-    assert report([Change("rust/refkv-ir/src/npy/mod.rs", True),
+    assert report([Change("rust/refkv-core/src/formats/npy/mod.rs", True),
                    Change("conformance/outputs/manifests/grib.jsonl", True, rows)], {"npy"}, NAMES)[1] == [
         ("conformance/outputs/manifests/grib.jsonl", "a file of grib, which is not one of this branch's formats (npy)")]
 
 
 def test_a_central_file():
-    assert report([Change("rust/refkv-ir/src/npy/mod.rs", True), Change("docs/build.md", True)], None, NAMES)[1] == [
+    changes = [Change("rust/refkv-core/src/formats/npy/mod.rs", True), Change("docs/build.md", True)]
+    assert report(changes, None, NAMES)[1] == [
         ("docs/build.md", independence.CENTRAL)]
 
 

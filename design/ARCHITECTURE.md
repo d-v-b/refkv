@@ -2,7 +2,7 @@
 
 Status: built, reviewed against the code on 2026-11-03. Every profile of the
 registry now runs through the intermediate representation (IR) proposed here, in
-the Rust core [rust/refkv-ir](../rust/refkv-ir/).
+the Rust core [rust/refkv-core](../rust/refkv-core/).
 
 **Normative text.** This document adds no rules. The IR mirror is specified by
 [design/IR.md](IR.md), each format's
@@ -176,7 +176,7 @@ counts, spill, escaping, output bounds) lives in the core, once.
 ### 3.2 The IR
 
 A tree of elements, held in memory as columns
-([rust/refkv-ir/src/ir.rs](../rust/refkv-ir/src/ir.rs)): dense columns for every
+([rust/refkv-core/src/ir/mod.rs](../rust/refkv-core/src/ir/mod.rs)): dense columns for every
 element (kind, parent, name, name index, type, space, extent), and sparse side
 tables for what few elements carry (decoded values, forms, alias targets, runs).
 The proposal was a stream of records, so that a million-frame source would never
@@ -214,7 +214,7 @@ listing. An object is one of three things:
   a SAFE band file or a safetensors shard;
 - **referenced**: it has no children, and is one leaf, its whole source.
 
-The checks run on **virtual offsets** ([rust/refkv-ir/src/check.rs](../rust/refkv-ir/src/check.rs)):
+The checks run on **virtual offsets** ([rust/refkv-core/src/ir/check.rs](../rust/refkv-core/src/ir/check.rs)):
 the objects end to end, in id order, each byte of object `o` at `x` being at
 `base(o) + x`.
 
@@ -247,7 +247,7 @@ These invariants give, for every format at once:
   unless the IR says `alias`, and the projection decides what an alias becomes (one
   array, or a link), instead of silently multiplying. That check was not built, so
   the class is bounded rather than ended. `Refs`
-  ([rust/refkv-ir/src/refs.rs](../rust/refkv-ir/src/refs.rs)) counts references, up
+  ([rust/refkv-core/src/ir/refs.rs](../rust/refkv-core/src/ir/refs.rs)) counts references, up
   to 2^22 + 4 × size, and exact repeats, up to 2^20: a repeat has the source ranges
   of an earlier reference. It does not consult aliases, and a
   reference that overlaps another without equaling it is not a repeat. The
@@ -285,17 +285,17 @@ ends at "readable".
 
   | limit | at most | where |
   |---|---|---|
-  | IR rows | 2^22 + size / 4 | `Budget.records`, [ir.rs](../rust/refkv-ir/src/ir.rs) |
+  | IR rows | 2^22 + size / 4 | `Budget.records`, [ir/mod.rs](../rust/refkv-core/src/ir/mod.rs) |
   | IR elements, with runs expanded | 2^30 + size | `Budget.elements`, ir.rs |
-  | a file's requests | 2^20 + size / 64 | [plan.rs](../rust/refkv-ir/src/plan.rs) |
+  | a file's requests | 2^20 + size / 64 | [plan.rs](../rust/refkv-core/src/run/plan.rs) |
   | a file's bytes read | 2^24 + 2 × size | plan.rs |
-  | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-ir/src/store.rs) |
+  | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-core/src/run/store.rs) |
   | a store's bytes read | 2^24 + 2 × the listed sizes' sum | store.rs |
   | a store's objects | 2^24 | `MAX_OBJECTS`, ir.rs |
-  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-ir/src/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
-  | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-ir/src/mirror.rs) |
+  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/ir/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
+  | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-core/src/mirror.rs) |
   | the view's documents | 2^24 bytes | `TOTAL`, mirror.rs |
-  | a format's own loops and tables | by format | the `limits` of `rust/refkv-ir/schema/<p>.json` |
+  | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json` |
 
   A store IR's size is the sum of its objects' sizes, and its limits are of that sum
   and the count of its objects (`Budget::store`, ir.rs), never a sum over the objects:
@@ -304,7 +304,7 @@ ends at "readable".
   4 × objects elements. `Budget` also has the fields `read` and `reads`, which
   nothing charges: the planners keep their own counts. Nothing bounds wall time or a
   run's output entries as such.
-- One **read planner**, sans-IO ([plan.rs](../rust/refkv-ir/src/plan.rs)): a parser
+- One **read planner**, sans-IO ([plan.rs](../rust/refkv-core/src/run/plan.rs)): a parser
   gives the ranges of each step, never single reads in loops, and the planner
   coalesces them with a gap cost model calibrated from the first requests, detects
   sequential walks and reads ahead, and counts its requests and bytes. Each host does
@@ -332,7 +332,7 @@ considered for delivering both Python and the browser were:
 
 The recommendation at the time, to measure Pyodide's cold start and make Python the
 single implementation, is superseded. The single implementation is
-[rust/refkv-ir](../rust/refkv-ir/), which has no I/O and builds natively and for
+[rust/refkv-core](../rust/refkv-core/), which has no I/O and builds natively and for
 wasm32. Python reaches it through PyO3 ([rust/refkv-python](../rust/refkv-python/),
 the module `refkv._core`), the browser through wasm32, and the CLI
 ([rust/refkv-cli](../rust/refkv-cli/)) directly, each host adding its I/O and its

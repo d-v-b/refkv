@@ -20,7 +20,7 @@
 //! <https://github.com/d-v-b/refkv/blob/main/spec/bindings/phkv.md#162-profiles>). Only vzip
 //! archives match the Python zarrifier's output byte for byte.
 //!
-//! Every format of docs/zarrify/README.md goes through the Rust core (rust/refkv-ir): a
+//! Every format of docs/zarrify/README.md goes through the Rust core (rust/refkv-core): a
 //! file (a URL or a path), or a store (an http(s) URL ending in `/`, listed by S3
 //! `ListObjectsV2`, or a local directory, which needs `--url`, the store URL it is served
 //! from). An input at an http(s) URL is read under the reader policy (spec/refkv.md
@@ -63,23 +63,23 @@ pub enum Fail {
     Other(String),
 }
 
-impl From<refkv_ir::host::Fail> for Fail {
-    /// A host rule's refusal (`refkv_ir::host`): a rejection, a usage error (status 2), or a bug.
-    fn from(f: refkv_ir::host::Fail) -> Fail {
+impl From<refkv_core::host::Fail> for Fail {
+    /// A host rule's refusal (`refkv_core::host`): a rejection, a usage error (status 2), or a bug.
+    fn from(f: refkv_core::host::Fail) -> Fail {
         match f {
-            refkv_ir::host::Fail::Rejected(m) => Fail::Rejected(m),
-            refkv_ir::host::Fail::Usage(m) => Fail::Usage(m),
-            refkv_ir::host::Fail::Bad(m) => Fail::Other(m),
+            refkv_core::host::Fail::Rejected(m) => Fail::Rejected(m),
+            refkv_core::host::Fail::Usage(m) => Fail::Usage(m),
+            refkv_core::host::Fail::Bad(m) => Fail::Other(m),
         }
     }
 }
 
-impl From<refkv_ir::error::Error> for Fail {
+impl From<refkv_core::error::Error> for Fail {
     /// The core's error, by its variant: a rejection of the input (status 3), or a failure of
     /// refkv's (status 1), such as a payload over the limit only with its checksums
     /// (spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)
     /// or a bug.
-    fn from(e: refkv_ir::error::Error) -> Fail {
+    fn from(e: refkv_core::error::Error) -> Fail {
         if e.is_rejection() { Fail::Rejected(e.to_string()) } else { Fail::Other(e.to_string()) }
     }
 }
@@ -181,13 +181,13 @@ fn parse(argv: &[String]) -> Result<Args, Fail> {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#18-files-read-as-stores>): its sources
 /// are the files some reference uses, their sizes pinned.
 /// `scope` is the keys of the input's scope (`vsi::scope_keys` of the location as given).
-fn zarrify_beside(a: &Args, client: &std::sync::Arc<http::Client>, beside: refkv_ir::store::StoreFormat, scope: Option<Vec<String>>) -> Result<(String, serde_json::Value, output::Archive), Fail> {
+fn zarrify_beside(a: &Args, client: &std::sync::Arc<http::Client>, beside: refkv_core::run::store::StoreFormat, scope: Option<Vec<String>>) -> Result<(String, serde_json::Value, output::Archive), Fail> {
     let t = transport::Transport::open(&a.input, client)?;
     let (out, files) = vsi::zarrify_vsi(&a.input, a.url.as_deref(), t, client, a.connections, beside, a.checksums, scope)?;
     let summary = out.summary.clone();
     let (mut archive, objects) = output::store_archive(out, &files.sizes)?;
     if a.checksums {
-        let conc = if files.remote() { a.connections.filter(|&c| c > 0).unwrap_or(refkv_ir::host::CONNECTIONS) } else { 1 };
+        let conc = if files.remote() { a.connections.filter(|&c| c > 0).unwrap_or(refkv_core::host::CONNECTIONS) } else { 1 };
         output::checksums(&mut archive, conc, |i, o, n| files.read_range(&objects[i], o, n))?;
     }
     Ok((beside.name().to_string(), summary, archive))
@@ -210,7 +210,7 @@ fn convert(a: &Args) -> Result<serde_json::Value, Fail> {
     let scope = a.scope.as_deref().map(|s| vsi::scope_keys(&given, s)).transpose()?.flatten();
     let policy = policy::Policy { allow_private_hosts: a.allow_private_hosts };
     let client = http::Client::new(policy, Duration::from_secs(60));
-    let hub = refkv_ir::host::hub_endpoint(std::env::var("HF_ENDPOINT").ok().as_deref())?;
+    let hub = refkv_core::host::hub_endpoint(std::env::var("HF_ENDPOINT").ok().as_deref())?;
     let (fmt, summary, archive) = if is_store {
         let s = store::Store::open(&a.input, a.url.as_deref(), &client, a.workers, &hub)?;
         let (fmt, out) = store::zarrify_store(&s, a.checksums)?;
@@ -220,7 +220,7 @@ fn convert(a: &Args) -> Result<serde_json::Value, Fail> {
             output::checksums(&mut archive, s.listing().workers, |i, o, n| s.read_range(&objects[i], o, n))?;
         }
         (fmt, summary, archive)
-    } else if refkv_ir::host::hub_page(&a.input, &hub) {
+    } else if refkv_core::host::hub_page(&a.input, &hub) {
         // a Hub tree's web page (spec/zarrify.md §1.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>)
         return Err(Fail::Rejected(format!("{} is a Hub repository's page, not a file: end it in / to zarrify the repository", a.input)));
     } else if let Some(beside) = run::beside_format(&transport::Transport::open(&a.input, &client)?)? {

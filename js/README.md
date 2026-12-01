@@ -127,12 +127,12 @@ URL. What it does not do yet:
 The rules are [spec/zarrify.md](../spec/zarrify.md)'s profiles, one per
 format (the table in [docs/zarrify/README.md](../docs/zarrify/README.md#formats)
 links each). Every format is zarrified by the
-Rust core (`rust/refkv-ir`) built for wasm32: `src/zarrify/ir/` performs the
+Rust core (`rust/refkv-core`) built for wasm32: `src/zarrify/ir/` performs the
 requests its read planner asks for (several at once, multi-range ones under
 Node), under the reader policy, and writes its output. `just js::wasm` builds
-the module, which `just js::build` copies to `dist/refkv_ir.wasm` (beside the
+the module, which `just js::build` copies to `dist/refkv_core.wasm` (beside the
 service worker, which fetches it) and which the Node tests and CLIs read from
-cargo's target directory (or `$REFKV_IR_WASM`). It also builds refkv-uri's
+cargo's target directory (or `$REFKV_CORE_WASM`). It also builds refkv-uri's
 own small module (`rust/refkv-uri-wasm`, `refkv_uri.wasm`), by whose rules
 `src/uri.ts` validates and resolves every URI reference: `just js::build` inlines
 it into each bundle, so that reading an archive needs no request for it, and

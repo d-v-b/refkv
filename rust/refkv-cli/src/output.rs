@@ -1,7 +1,7 @@
 //! A zarrifier's output as an archive, as Python writes it: the output's source table and
 //! references (python/src/refkv/ir/output.py `Output.to_store`, and
 //! python/src/refkv/ir/store.py `StoreIrOutput.to_store` for a store), laid out by
-//! the core (`refkv_ir::host::archive`: the references first, in order of their keys, then the
+//! the core (`refkv_core::host::archive`: the references first, in order of their keys, then the
 //! bytes entries, a late one, read when the archive opens, the others compressed, 64 KiB pages),
 //! and saved by
 //! `ReferenceStore.save` (python/src/refkv/refstore.py): its sources checked against the reader
@@ -9,8 +9,8 @@
 
 use crate::policy::Policy;
 use crate::Fail;
-use refkv_ir::host::archive;
-use refkv_ir::out::Out;
+use refkv_core::host::archive;
+use refkv_core::out::Out;
 use refkv_vzip::{Options, Range, Source, Writer, INDEX_KEY, RESERVED_PREFIX, SOURCES_KEY};
 use std::fs::File;
 use std::collections::HashMap;
@@ -18,7 +18,7 @@ use std::io::BufWriter;
 
 /// An archive to write: the source table, the references (key, ranges) and the bytes entries
 /// (key, bytes, late), each in the order written, and the ranges whose bytes `checksums` records
-/// the CRC-32C of (reference, range): the core's layout (`refkv_ir::host::archive`).
+/// the CRC-32C of (reference, range): the core's layout (`refkv_core::host::archive`).
 pub struct Archive {
     pub sources: Vec<Source>,
     pub refs: Vec<(String, Vec<Range>)>,

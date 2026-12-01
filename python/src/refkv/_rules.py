@@ -1,4 +1,4 @@
-"""The host rules of the Rust core (rust/refkv-ir/src/host), by name: the store URL rules, the
+"""The host rules of the Rust core (rust/refkv-core/src/host), by name: the store URL rules, the
 listings' parsing, the keys a listing ignores, an input's kind, directory and scope, the late
 documents of an archive, and the hosts' defaults. Each host calls the same rules, so that the
 Python host, the browser's and the Rust CLI cannot disagree; this module only does the I/O around
@@ -28,13 +28,13 @@ def body(data: bytes) -> str:
 
 
 DEFAULTS: dict[str, Any] = rule("defaults")
-"""The hosts' defaults (`refkv_ir::host::defaults`)."""
+"""The hosts' defaults (`refkv_core::host::defaults`)."""
 
 
 def late(keys: list[str], lazy: tuple[str, ...] | list[str] = ()) -> list[bool]:
     """Whether each bytes entry of `keys` is late, read when the archive opens: a node's metadata
     document (`zarr.json`, or a key ending in `/zarr.json`) not under a prefix of `lazy`
-    (`refkv_ir::host::late`)."""
+    (`refkv_core::host::late`)."""
     return rule("late", keys=list(keys), lazy=list(lazy))
 
 

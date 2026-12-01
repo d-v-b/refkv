@@ -70,12 +70,12 @@ mirror's forms may change with them:
   ([ir-format-descriptions.md](ir-format-descriptions.md#codec-made-elements)). Building a
   self-contained JPEG for the output is the projection's.
 - **FITS's `tile_cut`.** The parser cuts a tiled image's tiles into output chunks
-  ([rust/refkv-ir/src/fits.rs](../../rust/refkv-ir/src/fits.rs)), so each `heap/<j>` element holds
+  ([rust/refkv-core/src/formats/fits/mod.rs](../../rust/refkv-core/src/formats/fits/mod.rs)), so each `heap/<j>` element holds
   several tiles. The heap becomes one element, each tile a chunk map row naming its range within
   that element, and the projection makes the same cut, so neither the output nor the IR's element
   count grows.
 - **ND2's `rows` recipe.** A padded frame's `pixels` element joins its rows, dropping the padding
-  between them ([rust/refkv-ir/src/nd2.rs](../../rust/refkv-ir/src/nd2.rs)), bytes the source does
+  between them ([rust/refkv-core/src/formats/nd2/mod.rs](../../rust/refkv-core/src/formats/nd2/mod.rs)), bytes the source does
   not hold together; its description names each row as a range instead
   ([ir-format-descriptions.md](ir-format-descriptions.md#nd2)), and its plan PR moves the join to
   the projection.
@@ -83,10 +83,10 @@ mirror's forms may change with them:
 ## The gap
 
 **Per array, in facts.** Each parser hands its projection facts as untyped JSON (`facts["` occurs
-348 times in `rust/refkv-ir/src`), and each format describes its arrays in its own shape. Many
+348 times in `rust/refkv-core/src`), and each format describes its arrays in its own shape. Many
 describe the output already:
 
-- **HDF5's `"array"` facts** ([rust/refkv-ir/src/hdf5/file.rs](../../rust/refkv-ir/src/hdf5/file.rs)) give:
+- **HDF5's `"array"` facts** ([rust/refkv-core/src/formats/hdf5/file.rs](../../rust/refkv-core/src/formats/hdf5/file.rs)) give:
   - a variable-length string as `"string"` with `vlen-utf8`;
   - a fixed-length string as `uint8` with an added axis;
   - a compound with string or reference members as rebuilt records;
@@ -94,7 +94,7 @@ describe the output already:
   - `numcodecs.zlib` at level 1, whatever the file's level;
   - Fletcher32 as a trim of the stored chunk, rather than a codec.
 - **NumPy's facts** give an `S` or `V` type as `uint8` with an added axis, and a default fill
-  ([rust/refkv-ir/src/npy/header.rs](../../rust/refkv-ir/src/npy/header.rs)).
+  ([rust/refkv-core/src/formats/npy/header.rs](../../rust/refkv-core/src/formats/npy/header.rs)).
 - **Others leave the array to the projection:** NIfTI's projection reads the data type, shape and
   axes from the header's bytes.
 
@@ -174,7 +174,7 @@ gives each dataset node that element's id.
 
 ## The description
 
-A Rust type in a new module, `rust/refkv-ir/src/array.rs`:
+A Rust type in a new module, `rust/refkv-core/src/array.rs`:
 
 ```rust
 /// An array as the source stores it, at the byte level.
@@ -683,7 +683,7 @@ one array is stored. This changes two things in profile-plugins:
      refusal);
    - `spec/stored-array.md` and `spec/stored-array.json`, with the codec list's form and the codecs
      NumPy needs;
-   - Arrow (`arrow-array` with its `ffi` feature, and `arrow-schema`) behind a new `refkv-ir`
+   - Arrow (`arrow-array` with its `ffi` feature, and `arrow-schema`) behind a new `refkv-core`
      feature that only `refkv-python` enables, so the WebAssembly module compiles none of it;
    - `Ir::arrays`, the chain table and the chunk map, built at finish, kept current by graft and
      unfold, and counted by `Budget`, `memory()` and `digest()`;

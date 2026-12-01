@@ -298,7 +298,7 @@ def test_png_and_bmp_tiles_are_chunks_of_their_codecs(name, codec, labels):
 
 @pytest.mark.parametrize("path", REJECTED, ids=lambda p: p.name)
 def test_rejects(path):
-    """Every `vsi_reject_*` fixture is rejected (rust/refkv-ir/tests/vsi.rs checks each message)."""
+    """Every `vsi_reject_*` fixture is rejected (rust/refkv-core/tests/vsi.rs checks each message)."""
     with pytest.raises(Rejected):
         zarrify(str(path), url=URL.format(path.name))
 

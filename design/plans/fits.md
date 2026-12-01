@@ -489,7 +489,7 @@ and `tables`.
 All parsing and projection is in the Rust core, as for MRC; the hosts add
 detection and the codec.
 
-### 4.1 Rust core (`rust/refkv-ir`)
+### 4.1 Rust core (`rust/refkv-core`)
 
 | file | what |
 |---|---|
@@ -673,7 +673,7 @@ stress cases for `--quick`-less runs, readable by header walk alone.
   the Pan-STARRS skycell or the HST `_drc` on S3 (CORS to confirm), with
   credits in the footer. A `.fz` example displays only once the Neuroglancer
   fork has the codec.
-- `rust/refkv-ir/wasm/run.mjs`: the sample fixture (via `profiles.py
+- `rust/refkv-core/wasm/run.mjs`: the sample fixture (via `profiles.py
   sample`).
 
 ## 10. Order of work

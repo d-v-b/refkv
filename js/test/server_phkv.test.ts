@@ -74,7 +74,7 @@ test("a file that is neither a phkv store nor a vzip archive is a server error, 
   assert.match(await text(r), /not a vzip archive|archive/);
 });
 
-// A real file through the Rust core (needs refkv_ir.wasm: `just js::wasm`): the phkv handler's
+// A real file through the Rust core (needs refkv_core.wasm: `just js::wasm`): the phkv handler's
 // zarrified store holds the keys and values the vzip handler's does.
 test("zarrifying a TIFF gives a phkv store with the vzip archive's keys and values", async () => {
   const fs = await import("node:fs");

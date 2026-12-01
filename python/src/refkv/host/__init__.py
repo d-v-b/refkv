@@ -5,7 +5,7 @@ machinery, one module per concern, whose names this package gathers. It sits bel
 `refkv.zarrify` (whose `refkv.zarrify.store` re-exports it), so that `refkv.ir`'s store runs read
 stores without importing `refkv.zarrify`.
 
-- The rules themselves are the Rust core's (rust/refkv-ir/src/host), which `refkv._rules` gives
+- The rules themselves are the Rust core's (rust/refkv-core/src/host), which `refkv._rules` gives
   by name; `urls`, `listing`, `stores` and `beside` give them Python's types and do the I/O.
 - `urls`: a store URL's checks, the URL of each object (`object_url`), the listing
   endpoint of an S3-style store, and the repository of a Hub store (`hub_repo`).
@@ -19,7 +19,7 @@ stores without importing `refkv.zarrify`.
 - `beside`: the files of a VSI or NRRD input, as a store the Rust core probes (`VsiFiles`);
   not gathered here, since it reads through `refkv.ir.planner`.
 
-The Rust core parses every store format (rust/refkv-ir/src/zarr2.rs, n5.rs, safe/, vsi/), driven
+The Rust core parses every store format (rust/refkv-core/src/formats/: zarr2/, n5/, safe/, vsi/), driven
 by `refkv.ir.store`, and writes their outputs (`refkv.ir.store.StoreIrOutput`).
 """
 

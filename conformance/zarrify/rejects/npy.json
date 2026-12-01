@@ -1,5 +1,5 @@
 {
-  "about": "The inputs the npy profile rejects, each with the start of its message (the Rust tests' prefix). rust/refkv-ir/build.rs writes a Rust test per case into tests/npy.rs; python/tests/ir/test_rejects.py checks each through the host and that every rejected fixture is listed here.",
+  "about": "The inputs the npy profile rejects, each with the start of its message (the Rust tests' prefix). rust/refkv-core/build.rs writes a Rust test per case into tests/npy.rs; python/tests/ir/test_rejects.py checks each through the host and that every rejected fixture is listed here.",
   "cases": [
     {
       "test": "npy_reject_header_outside",

@@ -3,7 +3,7 @@
 use crate::formats::View;
 use crate::{out_py, refused};
 use pyo3::prelude::*;
-use refkv_ir::ir::Ir;
+use refkv_core::ir::Ir;
 use std::sync::Arc;
 
 /// A Zarr v2 or v3 store a run parsed (`Run.view()` of a zipped Zarr v3 store, `StoreRun.view()`):
@@ -26,9 +26,9 @@ impl PyZarr {
     fn hierarchy<'py>(&self, py: Python<'py>) -> PyResult<(String, Bound<'py, PyAny>)> {
         let (nodes, out) = py
             .detach(|| if self.version == 3 {
-                refkv_ir::project::zarr3::hierarchy(&self.ir, &self.description)
+                refkv_core::project::zarr3::hierarchy(&self.ir, &self.description)
             } else {
-                refkv_ir::project::zarr2::hierarchy(&self.ir, &self.description)
+                refkv_core::project::zarr2::hierarchy(&self.ir, &self.description)
             })
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?))

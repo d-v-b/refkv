@@ -247,7 +247,7 @@ def test_a_project_is_read_with_the_keys_its_files_have(tmp_path):
 
 
 def test_folding_and_listing_are_the_core_s():
-    """The hosts' twin of refkv_ir::beside: simple case folding, an exact entry first."""
+    """The hosts' twin of refkv_core::run::beside: simple case folding, an exact entry first."""
     assert folded("Series010.XLIF") == "series010.xlif"
     assert folded("\u00c9") == folded("\u00e9")
     assert folded("stra\u00dfe") != folded("strasse")

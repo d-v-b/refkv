@@ -81,7 +81,7 @@ In a clone of this repository, after `uv sync`, `uv run refkv zarrify <url or
 path> out.vzip` or `just zarrify <url or path> out.vzip` runs the clone's code.
 
 Every format is zarrified by refkv's Rust core,
-[rust/refkv-ir](../../rust/refkv-ir/), part of the refkv
+[rust/refkv-core](../../rust/refkv-core/), part of the refkv
 distribution: the wheels on PyPI hold it as the Python module `refkv._core`
 (a build from source, `uv sync` in a clone included, compiles it, which needs
 a Rust toolchain). The core parses the file into an intermediate representation (IR),
@@ -286,7 +286,7 @@ Two limits apply:
   can: two or more axes, a data type it has (not `float64` or `int64`) and
   codecs the fork decodes; an HDF5 file's images first. A local build of the demo (`just
   js::build && node demo/serve.mjs 8080`; the build compiles the Rust core
-  to WebAssembly first, `dist/refkv_ir.wasm`, so it needs a Rust toolchain
+  to WebAssembly first, `dist/refkv_core.wasm`, so it needs a Rust toolchain
   with the `wasm32` target) shows a change before it is deployed.
 - The host must allow cross-origin reads (CORS), and so must the host of a
   shared archive. zenodo.org, ftp.ebi.ac.uk,
@@ -487,7 +487,7 @@ is `ref`, compared with both everywhere but `refkv_source`, which the reference 
 write. `py` and `web` are compared entirely, `refkv_source` included, which shows that the
 two hosts drive the core alike. The IR itself is internal and is not in the archive: the
 Rust core's tests check that every IR's leaves partition its source
-([rust/refkv-ir/tests/partition.rs](../../rust/refkv-ir/tests/partition.rs);
+([rust/refkv-core/tests/partition.rs](../../rust/refkv-core/tests/partition.rs);
 [HARNESS.md](../../conformance/zarrify/HARNESS.md)). The
 pixels are checked separately, per format, against an independent reader;
 each README says which.

@@ -1,4 +1,4 @@
-"""The host rules of the Rust core (rust/refkv-ir/src/host), by name through `_core.coding`: a
+"""The host rules of the Rust core (rust/refkv-core/src/host), by name through `_core.coding`: a
 result as JSON, a rejection as `_core.Rejected`, and a usage error or bad parameters as
 ValueError."""
 

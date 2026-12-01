@@ -2,7 +2,7 @@
 
 The elements of an MRC source's IR, as refkv's parser builds them: internal, and no part of the
 convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
-`rust/refkv-ir/schema/mrc.json`.
+`rust/refkv-core/src/formats/mrc/schema.json`.
 
 The IR's elements leave nothing out: the header, the extended header, the data, and every byte
 after them.

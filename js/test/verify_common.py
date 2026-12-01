@@ -53,7 +53,7 @@ Check = Callable[[Path, Path, subprocess.CompletedProcess], "list | tuple[list, 
 
 
 # The key of a file input's bytes, and the prefix of a store's objects no other entry references
-# whole (rust/refkv-ir/src/source.rs).
+# whole (rust/refkv-core/src/run/source.rs).
 SOURCE_FILE = "refkv_source/file"
 OBJECTS = "refkv_source/objects/"
 # The most bytes of the source one comparison reads through the archive.

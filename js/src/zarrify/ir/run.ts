@@ -1,4 +1,4 @@
-// Zarrifying a file with the Rust core (rust/refkv-ir; the file profiles of the registry,
+// Zarrifying a file with the Rust core (rust/refkv-core; the file profiles of the registry,
 // formats/<name>/profile.json, whose names are the `IrFormat`s): its
 // parser, read planner and image projection run in WebAssembly;
 // this host performs the requests a run asks for (`RangeSource`) and turns its
@@ -12,7 +12,7 @@ import type { Profile } from "../profiles.ts";
 import type { RangeSource, Span } from "./source.ts";
 import { ir, type IrExports, out, put, rule } from "./wasm.ts";
 
-/** The formats of the core's file runs (`Format::from_name` in rust/refkv-ir/src/run.rs): the
+/** The formats of the core's file runs (`Format::from_name` in rust/refkv-core/src/run/mod.rs): the
  * names of the registry's file profiles, `FILE_FORMATS`. (`vsi`, `nrrd` and `grib` are sniffed as
  * files but zarrified by the store run of vsi.ts; their file runs only reject.) */
 export type IrFormat = Profile;
@@ -208,7 +208,7 @@ export function decodeRaw(b: Uint8Array): RawOutput {
 }
 
 /** An output's bytes entries: the hierarchy's documents (the late ones, the core's rule
- * `refkv_ir::host::late`) stored, and the source metadata node's documents (and those under the
+ * `refkv_core::host::late`) stored, and the source metadata node's documents (and those under the
  * other lazy prefixes) and copied bytes compressed, as every host writes them. */
 export function bytesEntries(entries: [string, Uint8Array][], lazy: string[]): EntryDesc[] {
   const late = rule<boolean[]>("late", { keys: entries.map(([k]) => k), lazy });
