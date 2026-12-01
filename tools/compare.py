@@ -154,9 +154,14 @@ REVISED_MUTANTS = ("zarr2", "ome-zarr")
 
 
 def unmutated(name: str) -> str:
-    """A fixture's name without the `.m<k>` that mutate.py gives its mutants (`a.ome.m3.tif`:
-    `a.ome.tif`; the store `s.m3`: `s`); any other name as it is."""
-    return re.sub(r"\.m\d+(?=(\.[^.]+)?$)", "", name)
+    """A fixture's name without the `.m<k>` that mutate.py gives its mutants before the registry's
+    suffix the name ends in, the longest (`a.ome.m3.tif`: `a.ome.tif`; `a.m3.nii.gz`: `a.nii.gz`),
+    or at its end (the store `s.m3`: `s`); any other name as it is. (A mutant of a profile read with
+    the files beside it is a directory `<name>.m<k>/` that holds its fixture under its own name.)"""
+    for suffix in [*sorted((s for s in FILE_SUFFIXES if name.endswith(s)), key=len, reverse=True), ""]:
+        if m := re.fullmatch(r"(.*)\.m\d+", name[: len(name) - len(suffix)]):
+            return m.group(1) + suffix
+    return name
 # The profiles whose edge chunks' zero padding is a range of the output's zero data source since
 # the freeze, where the frozen reference pads with a literal range (formats/nifti/spec.md §7.2
 # <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>): compared with it,

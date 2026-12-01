@@ -10,7 +10,7 @@ on:
     inputs:
       mutants:
         description: "Corrupted copies per fixture"
-        default: "10"
+        default: "4"
 
 permissions:
   contents: read
@@ -158,10 +158,12 @@ jobs:
       - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       - run: just js::wasm
-      # A new seed each night (the run number), printed so that a failure can be rerun.
+      # A new seed each night (the run number), printed so that a failure can be rerun. Every
+      # profile's fixtures get mutants (tools/mutate.py), about 2,300 inputs a copy, which the runner
+      # compares at about 170 a minute: 4 copies keep the job within its timeout.
       - run: |
           echo "mutants seed ${{ github.run_number }}"
-          just compare-mutants "${{ inputs.mutants || '10' }}" "${{ github.run_number }}"
+          just compare-mutants "${{ inputs.mutants || '4' }}" "${{ github.run_number }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
