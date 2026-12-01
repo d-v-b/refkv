@@ -160,8 +160,8 @@ def _tagged(t: str, root: Path = ROOT) -> bool:
 def _manifest_at(rev: str, root: Path = ROOT) -> dict[str, Record]:
     """The records of every manifest in the tree of `rev`: each file there that is a manifest by
     today's templates (`paths.matches`). Every tag of a convention has that layout, since none was
-    made before the manifests moved to their formats' homes; a later move of them reads each
-    revision's own layout here."""
+    made before the manifests moved to their formats' homes. A later move of them must teach this
+    the layout each tag has, or a tag's manifests at the old place are missed."""
     listed = _git("ls-tree", "-r", "--name-only", "-z", rev, root=root).stdout.split("\0")
     return records([_git("show", f"{rev}:{n}", root=root).stdout
                     for n in sorted(listed) if paths.matches("manifest", n)])

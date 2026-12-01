@@ -272,10 +272,10 @@ fn main() {
 /// name, the input (relative to the fixture directory) and the message, as string literals. None
 /// without tools/paths.json: the sdist holds the crates and the registry alone.
 ///
-/// Each table is watched, not the directory that holds it, which Cargo would watch to its last
-/// file (a format's home: its fixtures). So a table added is read at the next change of src/ or of a
-/// profile, as a layout's profile is; it comes with the format's checks, in src/, and until then a
-/// test's `include!` of it fails to build. A table removed takes its file from `OUT_DIR` (`main`).
+/// Each table is watched, not a directory: formats/ holds the fixtures, and a format's
+/// conformance/ its manifest, which `just outputs-update` rewrites. So a table added is read only at
+/// the next change of src/ or of a profile, as a layout's profile is; until then a test's `include!`
+/// of it fails to build (touch src/ to rebuild). A table removed takes its file from `OUT_DIR` (`main`).
 fn rejects(repo: &Path) -> Vec<(String, String)> {
     let paths = repo.join("tools/paths.json");
     let Ok(text) = std::fs::read_to_string(&paths) else { return Vec::new() };

@@ -1167,7 +1167,7 @@ pushing) creates the `zarrify-<p>-v<N>` tags that the convention URLs name, from
 at the merge that set its version, reading the versions from the registry; at version 0 the URLs name the documentation site
 ([conventions §1](conventions.md#1-conventions)). Every pull request checks that a tagged
 convention whose outputs changed since its tag (the manifests' digests,
-each `formats/<p>/conformance/manifest.jsonl`, at the tag and now) has a raised version
+each fixture directory's manifest under `formats/<p>/conformance/`, at the tag and now) has a raised version
 (`tools/versions.py check`, part of `just sections`). A rejection counts as one output,
 whatever its message.
 

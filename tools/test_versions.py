@@ -78,8 +78,10 @@ def test_the_check_against_a_tag_in_a_repository(tmp_path: Path):
     or a group's (`paths.matches`), and nothing else; tag-conventions.yml makes the first tag only
     after a merge, so a scratch repository stands in for this one."""
     def git(*args: str) -> None:
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
-                        "-c", "tag.gpgsign=false", *args], cwd=tmp_path, check=True, capture_output=True)
+        config = ["user.name=t", "user.email=t@t", "commit.gpgsign=false", "tag.gpgsign=false",
+                  "core.hooksPath=/dev/null"]
+        subprocess.run(["git", *(a for c in config for a in ("-c", c)), *args], cwd=tmp_path, check=True,
+                       capture_output=True)
 
     def write(rel: str, *recs: dict) -> None:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
