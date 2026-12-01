@@ -54,7 +54,7 @@ series each:
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root ([§4.1](#41-the-hierarchy)) |
 | `zarr.json#/attributes/ome` | attribute | `{"version": "0.5", "bioformats2raw.layout": 3}` | when the file has a series; absent for a file without images (only folders, or FLIM data), which then has no `OME` group |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"lif"`, `version` `0`, `source.url` the file's URL, or a project's named document's object URL; `source.size` a file's size, not a project's |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"lif"`, `version` the convention's version, `source.url` the file's URL, or a project's named document's object URL; `source.size` a file's size, not a project's |
 | `zarr.json#/attributes/refkv_zarrified/lif` | attribute | [`LifRoot`](#type-lifroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | when the file has a series: `series` `"0"`, `"1"`, ..., one per series |
 | `<s>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | series `s` ([§4.2](#42-images)) |
@@ -92,13 +92,15 @@ of a LAS X project ([§15](#15-the-sources-bytes)). Its CMO is:
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"b099ab1f-f9d4-4276-9006-9ff1193a34b2"`, the same at every version |
+| `uuid` | string | required | `"b099ab1f-f9d4-4276-9006-9ff1193a34b2"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-lif-v<N>/formats/lif/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/lif/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-lif-v<N>/formats/lif/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a LIF source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

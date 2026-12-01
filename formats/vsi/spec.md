@@ -42,7 +42,7 @@ images of [§4](#4-the-images):
 | `zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`CollectionRoot`](#type-collectionroot) | the root, which declares the convention ([§1](#1-declaration)) |
 | `zarr.json#/attributes/ome` | attribute | object | `{"version": "0.5", "bioformats2raw.layout": 3}`, present when there is at least one image |
 | `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"vsi"`, `version` `0`, `source.url` the `.vsi` file's object URL ([§1](#1-declaration)) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"vsi"`, `version` the convention's version, `source.url` the `.vsi` file's object URL ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/vsi` | attribute | [`VsiRoot`](#type-vsiroot) | the root's source metadata ([§6.1](#61-the-root)) |
 | `OME/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`SeriesGroup`](#type-seriesgroup) | the images' paths, `"0"`, `"1"`, ...; present when there is at least one image |
 | `<k>/zarr.json` | group | [`ImageGroup`](#type-imagegroup) | image `k` ([§4](#4-the-images)), which declares the convention ([§1](#1-declaration)) |
@@ -87,13 +87,15 @@ metadata ([§14](#14-the-sources-bytes)). Its CMO is:
 
 <a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO, with no other members:
 
+<!-- generated:cmo-type -->
 | member | type | presence | value |
 |---|---|---|---|
-| `uuid` | string | required | `"c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45"`, the same at every version |
+| `uuid` | string | required | `"c0a1d4e6-5b7f-4f3a-9c2d-8e1f6a7b3c45"`, the same for every version |
 | `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-vsi-v<N>/formats/vsi/schema.json"` |
 | `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/vsi/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-vsi-v<N>/formats/vsi/spec.md"` |
 | `name` | string | required | `"refkv_zarrified"` |
 | `description` | string | required | `"The Zarr layout of a VSI source zarrified by refkv, and the source's metadata"` |
+<!-- /generated -->
 
 The convention's versions, and what the URLs of each name, are those of
 [spec/zarrify.md, Profiles](../../spec/zarrify.md#profiles), **Conventions and versions**.

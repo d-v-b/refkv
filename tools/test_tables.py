@@ -1,0 +1,123 @@
+"""The documents' generated tables (tables.py): one test of what it writes, one per problem it reports."""
+
+import paths
+import profiles
+import pytest
+import tables
+
+ARRAY_RS = """
+pub const CODECS: &[CodecEntry] = &[
+    CodecEntry { name: "zlib", parameters: &[] },
+    // a comment between entries
+    CodecEntry { name: "skip", parameters: &[fixed("length")] },
+    CodecEntry { name: "h264", parameters: PICTURE },
+];
+
+const PICTURE: &[ParamEntry] = &[fixed("setup"), ParamEntry { name: "sync", column: Some(ColumnType::UInt64) }];
+"""
+HEADER = "| " + " | ".join(tables.CODEC_COLUMNS) + " |\n| --- | --- | --- | --- | --- | --- |\n"
+
+
+def block(name: str, table: str) -> str:
+    return f"Before.\n\n<!-- generated:{name} -->\n{table}\n<!-- /generated -->\n\nAfter.\n"
+
+
+@pytest.fixture
+def array_rs(tmp_path, monkeypatch):
+    """A root whose array.rs is ARRAY_RS."""
+    (tmp_path / tables.ARRAY_RS).parent.mkdir(parents=True)
+    (tmp_path / tables.ARRAY_RS).write_text(ARRAY_RS, encoding="utf-8")
+    monkeypatch.setattr(tables, "ROOT", tmp_path)
+    monkeypatch.setattr(tables, "required", dict)
+    return tmp_path
+
+
+def test_the_generated_tables_are_current():
+    assert tables.stale() == []
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_what_is_written():
+    """A codecs table, written from CODECS: a row per codec in its order, its names, parameters and
+    columns written and its prose kept, a codec it no longer has dropped, and a codec without
+    parameters given none; the CMO's type of an entry, from the registry."""
+    assert tables.codecs(ARRAY_RS) == [("zlib", []), ("skip", [("length", None)]),
+                                       ("h264", [("setup", None), ("sync", "UInt64")])]
+    old = HEADER + (
+        "| `h264` | a unit | x | x | `setup`: a place; `sync`: 1 at a sync point | a picture |\n"
+        "| `gone` | g | `g` | none | `g`: g | g |\n"
+        "| `skip` | bytes | stale | stale | `length`: a count | the rest |\n"
+        "| `zlib` | a stream | none | none | x | its bytes |"
+    )
+    want = HEADER + (
+        "| `zlib` | a stream | none | none | none | its bytes |\n"
+        "| `skip` | bytes | `length` | none | `length`: a count | the rest |\n"
+        "| `h264` | a unit | `setup`, `sync` | `sync`: `UInt64` | `setup`: a place; `sync`: 1 at a sync point "
+        "| a picture |"
+    )
+    texts = {tables.STORED_ARRAY: block("codecs", old)}
+    assert tables.derived(texts) == ({tables.STORED_ARRAY: block("codecs", want)}, [])
+    tiff = next(e for e in profiles.load() if e["name"] == "tiff")
+    rows = tables.cmo_type(tiff).split("\n")
+    assert rows[2] == f'| `uuid` | string | required | `"{tiff["uuid"]}"`, the same for every version |'
+    assert rows[4] == ('| `spec_url` | string | required | at version 0, '
+                       '`"https://d-v-b.github.io/refkv/conventions/tiff/"`; at version `N` ≥ 1, '
+                       '`"https://github.com/d-v-b/refkv/blob/zarrify-tiff-v<N>/formats/tiff/spec.md"` |')
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_a_block_with_no_renderer():
+    _, problems = tables.derived({"spec/x.md": block("nothing", "| a |")})
+    assert problems == ["spec/x.md: no renderer of the block 'nothing' (tools/tables.py)"]
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_a_block_in_another_document():
+    _, problems = tables.derived({"spec/x.md": block("codecs", HEADER.strip())})
+    assert problems == [f"spec/x.md: the block codecs is only {tables.STORED_ARRAY}'s"]
+
+
+def test_a_required_block_missing(monkeypatch):
+    monkeypatch.setattr(tables, "required", lambda: {"cmo-type": [paths.template("spec", "tiff")]})
+    _, problems = tables.derived({paths.template("spec", "tiff"): "No table.\n"})
+    assert problems == [f"{paths.template('spec', 'tiff')}: marks the block 'cmo-type' 0 times, not once"]
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_a_codec_without_its_prose():
+    """A codec CODECS adds: its row is written, and its prose must be."""
+    old = HEADER + "| `zlib` | a stream | none | none | none | its bytes |"
+    _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", old)})
+    missing = "has no Takes, The parameters' values, Decoding makes: write them in its row"
+    assert problems == [f"{tables.STORED_ARRAY}: the codec `skip` {missing}",
+                        f"{tables.STORED_ARRAY}: the codec `h264` {missing}"]
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_a_codecs_table_with_another_header():
+    old = "| Codec | Takes |\n| --- | --- |"
+    _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", old)})
+    header = " | ".join(tables.CODEC_COLUMNS)
+    assert problems == [f"{tables.STORED_ARRAY}: the codecs table's header is not | {header} |"]
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_a_codecs_row_that_is_not_a_codecs():
+    old = HEADER + "| zlib | a stream | none | none | none | its bytes |"
+    _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", old)})
+    assert problems == [(f"{tables.STORED_ARRAY}: a row of the codecs table is not a codec's six cells: "
+                         "'| zlib | a stream | none | none | none | its bytes |'")]
+
+
+def test_an_entry_of_codecs_it_does_not_read(array_rs):
+    source = ARRAY_RS.replace("&[] },", "&[] }, codec!(lzf),", 1)
+    (array_rs / tables.ARRAY_RS).write_text(source, encoding="utf-8")
+    _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", HEADER.strip())})
+    assert problems == [f"{tables.ARRAY_RS}: an entry of CODECS this does not read"]
+
+
+def test_a_parameter_it_does_not_read(array_rs):
+    source = ARRAY_RS.replace('fixed("length")', 'param("length")')
+    (array_rs / tables.ARRAY_RS).write_text(source, encoding="utf-8")
+    _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", HEADER.strip())})
+    assert problems == [f"{tables.ARRAY_RS}: a parameter list this does not read: '&[param(\"length\")]'"]

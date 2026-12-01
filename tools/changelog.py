@@ -9,7 +9,7 @@ older than its changelog, the pointer to the history.
     uv run python tools/changelog.py check [--base REF]
 
 With `--base`, a format's document whose text outside its changelog (and outside the blocks
-generated from the registry) differs from its text at the merge base of REF and HEAD must have a
+generated from the registry, which the site renders) differs from its text at the merge base of REF and HEAD must have a
 change file that the merge base does not: a change to a profile's normative text records itself.
 The merge base, not REF, so that a branch behind REF is not charged with REF's own changes. A
 document that moved since is compared with its text at its old path, and a change file that moved
@@ -41,6 +41,9 @@ HISTORY = "Changes before 2026-10-22 are recorded in"
 POINTER = "Changes: "
 FILE = re.compile(r"(\d{4}-\d{2}-\d{2})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 GENERATED = re.compile(r"<!-- profiles:[\w-]+ -->.*?<!-- /profiles -->", re.DOTALL)
+# the marker comments of a table written from its source (tools/tables.py): the table between them
+# is the document's own text, and a change to it is one to the document
+TABLE_MARKER = re.compile(r"^<!-- (?:generated:[\w-]+|/generated) -->\n", re.MULTILINE)
 
 
 @dataclass
@@ -153,12 +156,13 @@ def hub_problems(name: str, path: str, version: str | None) -> list[str]:
 
 
 def outside(text: str) -> str:
-    """The document's text but its changelog and its generated blocks."""
+    """The document's text but its changelog, its blocks the site renders and the markers of its
+    generated tables."""
     log = changelog(text)
     lines = text.split("\n")
     if log is not None:
         lines = lines[: log.start] + lines[log.end :]
-    return GENERATED.sub("", "\n".join(lines))
+    return TABLE_MARKER.sub("", GENERATED.sub("", "\n".join(lines)))
 
 
 def git(*args: str) -> subprocess.CompletedProcess[str]:
