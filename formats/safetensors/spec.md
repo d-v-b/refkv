@@ -12,7 +12,7 @@ cited here as "the format"; where the README is silent, the library's reader
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `15e7ce39-d4ca-4514-8144-6e19d2a0341b` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/safetensors/](../../spec/zarrify/changes/safetensors/), one file per change.
+Changes: [changes/safetensors/](changes/), one file per change.
 
 Added 2026-11-01.
 

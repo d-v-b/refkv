@@ -12,7 +12,7 @@ layout as a reference store, which files it reads and which inputs it rejects, i
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `e9428528-2fe3-43f2-8c02-3850cfed2f62` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/envi/](../../spec/zarrify/changes/envi/), one file per change.
+Changes: [changes/envi/](changes/), one file per change.
 
 Added 2026-11-20.
 

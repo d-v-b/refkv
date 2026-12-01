@@ -105,6 +105,7 @@ def branch_behind_main(tmp_path, monkeypatch):
     run = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path,  # noqa: E731
                                     check=True, capture_output=True)
     run("init", "-q", "-b", "main")
+    (tmp_path / paths.rel(paths.CHANGES)).mkdir(parents=True)
     for hub in (paths.ZARRIFY_HUB, paths.CONVENTIONS_HUB):  # check reads them; their problems are not these tests'
         (tmp_path / paths.rel(hub)).write_text("", encoding="utf-8")
     path.write_text(doc(POINTER, ADDED), encoding="utf-8")
@@ -144,16 +145,16 @@ def test_a_hub_document_with_no_link(tmp_path, monkeypatch):
     (tmp_path / paths.rel(paths.CHANGES)).mkdir(parents=True)
     (tmp_path / hub).write_text("# C\n\nNo link.\n", encoding="utf-8")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
-    assert changelog.hub_problems("conventions", hub, None) == [f"{hub}: no link to zarrify/changes/conventions/"]
+    there = posixpath.relpath(changelog.changes_dir("conventions"), posixpath.dirname(hub))
+    assert changelog.hub_problems("conventions", hub, None) == [f"{hub}: no link to {there}/"]
 
 
 def test_a_change_directory_of_no_document(tmp_path, monkeypatch):
     (tmp_path / paths.template("changes", "gone")).mkdir(parents=True)
     (tmp_path / paths.rel(paths.CHANGES) / "zarrify").mkdir(parents=True, exist_ok=True)
     (tmp_path / paths.rel(paths.CHANGES) / "conventions").mkdir()
-    (tmp_path / paths.rel(paths.ZARRIFY_HUB)).write_text("Profiles version: 0\n\nx](zarrify/changes/zarrify/)\n",
-                                                         encoding="utf-8")
-    (tmp_path / paths.rel(paths.CONVENTIONS_HUB)).write_text("x](zarrify/changes/conventions/)\n",
-                                                             encoding="utf-8")
+    for name, (hub, version) in changelog.HUBS.items():
+        there = posixpath.relpath(changelog.changes_dir(name), posixpath.dirname(hub))
+        (tmp_path / hub).write_text((f"{version}0\n\n" if version else "") + f"x]({there}/)\n", encoding="utf-8")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
     assert changelog.check(None) == ["changes/gone/: no document gone"]

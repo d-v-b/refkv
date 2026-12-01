@@ -27,11 +27,11 @@ def test_paths():
     assert "generators" not in paths.fixture_dirs()
     # a path's owner: the most specific kind, and only a known format or fixture directory
     assert paths.owner("formats/ome-zarr/stored-arrays.md") == ("stored_arrays", "ome-zarr")
-    assert paths.owner("spec/zarrify/changes/tiff/x.md") == ("changes", "tiff")
+    assert paths.owner("formats/tiff/changes/x.md") == ("changes", "tiff")
     assert paths.owner("rust/refkv-core/src/formats/ome_zarr/mod.rs") == ("core", "ome-zarr")
     assert paths.owner("python/src/refkv/formats/ome_zarr/codecs.py") == ("python", "ome-zarr")
     assert paths.owner("conformance/outputs/manifests/dicom_series.jsonl") == ("manifest", "dicom_series")
-    assert paths.owner("spec/zarrify/changes/zarrify/x.md") is None
+    assert paths.owner("spec/changes/zarrify/x.md") is None
     assert paths.owner("spec/zarrify.md") is None
     assert paths.owner("formats/tiff/spec.md", kinds=("docs",)) is None
     # each existing file of a kind, by name, through `{p}` or `{m}`

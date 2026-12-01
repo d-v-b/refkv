@@ -13,7 +13,7 @@ from 1.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c9bbe039-8dfa-49f9-a655-756f822a42d6` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/grib/](../../spec/zarrify/changes/grib/), one file per change.
+Changes: [changes/grib/](changes/), one file per change.
 
 Added 2026-10-30.
 

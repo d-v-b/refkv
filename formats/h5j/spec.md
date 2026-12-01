@@ -10,7 +10,7 @@ accepts, is the H5J profile, [Part 2](#part-2-the-profile) below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `5bd31fac-d92d-452b-bcb6-15ca89c0f931` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/h5j/](../../spec/zarrify/changes/h5j/), one file per change.
+Changes: [changes/h5j/](changes/), one file per change.
 
 Added 2026-11-19.
 

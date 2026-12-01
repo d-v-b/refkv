@@ -38,10 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 FORMATS = ROOT / "formats"  # one directory per format: formats/<p>/
 SPEC = ROOT / "spec"
-ZARRIFY = SPEC / "zarrify"  # the format documents' changes, and GRIB's tables (tools/grib_names.py)
+ZARRIFY = SPEC / "zarrify"  # GRIB's tables (tools/grib_names.py)
 ZARRIFY_HUB = SPEC / "zarrify.md"  # the document that indexes them
 CONVENTIONS_HUB = SPEC / "conventions.md"
-CHANGES = ZARRIFY / "changes"  # changes/<p>/, and the hubs' changes/zarrify/ and changes/conventions/
+CHANGES = SPEC / "changes"  # the hubs' changes: changes/zarrify/ and changes/conventions/ (tools/changelog.py)
 PROVENANCE = SPEC / "provenance"
 DOCS = ROOT / "docs"
 DOCS_SITE = ROOT / "docs-site"
@@ -86,7 +86,7 @@ TEMPLATES: dict[str, str] = {
     "description": "formats/{p}/description.json",
     "schema": "formats/{p}/schema.json",  # its source metadata's JSON Schema
     "source_metadata": "formats/{p}/source-metadata.py",  # what writes that schema (tools/source_metadata.py)
-    "changes": "spec/zarrify/changes/{p}",
+    "changes": "formats/{p}/changes",  # its document's changes, one file each (tools/changelog.py)
     "docs": "docs/zarrify/{p}",  # README.md, example.py
     "demo": "demo/examples/{p}.html",
     "fixtures": "fixtures/{p}",  # {p}: a fixture directory

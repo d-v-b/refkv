@@ -10,7 +10,7 @@ is the MP3 profile, [Part 2](#part-2-the-profile) below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b6cb0047-9448-4fdc-b03e-10dd3d6aa829` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/mp3/](../../spec/zarrify/changes/mp3/), one file per change.
+Changes: [changes/mp3/](changes/), one file per change.
 
 Added 2026-10-21.
 

@@ -10,7 +10,7 @@ for it in [Part 3](#part-3-the-conventions-general-rules). How refkv produces th
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `b099ab1f-f9d4-4276-9006-9ff1193a34b2` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/lif/](../../spec/zarrify/changes/lif/), one file per change.
+Changes: [changes/lif/](changes/), one file per change.
 
 Added 2026-10-25.
 

@@ -14,7 +14,7 @@ design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326)).
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `af66c29e-fc1a-44a4-bb71-1055ad5fdb0a` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/hdf4/](../../spec/zarrify/changes/hdf4/), one file per change.
+Changes: [changes/hdf4/](changes/), one file per change.
 
 Added 2026-11-17.
 

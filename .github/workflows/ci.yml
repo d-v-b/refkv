@@ -341,7 +341,7 @@ jobs:
       - run: uv sync --all-groups --locked --no-install-package refkv
       # every "§n" is a link to its heading, and every such link resolves (tools/sections.py);
       # on a pull request, each format document it changes since the merge base with the base branch
-      # records the change with a file of its changelog, spec/zarrify/changes/<name>/
+      # records the change with a file of its changelog, formats/<name>/changes/
       # (tools/changelog.py); every proposal in design/proposals/ has a dated status line
       # (tools/proposals.py); and a tagged convention whose outputs changed since its tag has
       # a raised version (tools/versions.py), checked against the tags this full clone holds

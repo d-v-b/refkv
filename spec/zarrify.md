@@ -2,7 +2,7 @@
 
 Profiles version: 0 (**draft**)
 
-Changes: [zarrify/changes/zarrify/](zarrify/changes/zarrify/), one file per change.
+Changes: [changes/zarrify/](changes/zarrify/), one file per change.
 
 ## 1. Introduction
 
@@ -1075,7 +1075,7 @@ in each format's document, in its Part 3, for that format alone, so that each do
 ([docs/format-documents.md](../docs/format-documents.md) is the grammar of a document).
 
 **Changelogs and profile revisions.** Each format's document records its own changes, one file
-per change, in its **changelog**, `spec/zarrify/changes/<name>/`, which the paragraph after its
+per change, in its **changelog**, `formats/<name>/changes/`, which the paragraph after its
 version line points to. A change's file is named `<date>-<slug>.md`, and holds one paragraph:
 `Changed <date>: ` and what changed, with links to the sections it changed, or
 `Changed <date>, with no change to any output: ` for a change that no output shows (a
@@ -1088,7 +1088,7 @@ generated from the registry) adds a file, which `tools/changelog.py` checks. A
 the same profile revision ([§1.1](#11-output-and-equivalence)) when they follow the document
 as of the same date. This document's own changes, and those of
 [spec/conventions.md](conventions.md), are recorded in the same form, in
-`spec/zarrify/changes/zarrify/` and `spec/zarrify/changes/conventions/`. [§1](#1-introduction) and [§2](#2-the-zarr-layout)
+`spec/changes/zarrify/` and `spec/changes/conventions/`. [§1](#1-introduction) and [§2](#2-the-zarr-layout)
 apply to every profile, and to a store input's in particular the store input rules of
 [§1.4](#14-store-inputs)–[§1.6](#16-json-documents). The output has the convention's layout
 for the input ([§2](#2-the-zarr-layout)); the profile says how the input is read, which inputs

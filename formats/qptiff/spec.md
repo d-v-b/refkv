@@ -12,7 +12,7 @@ How refkv produces this layout as a reference store is the QPTIFF profile,
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `329ea136-2f55-4c27-b6f4-8e60ca2109b8` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/qptiff/](../../spec/zarrify/changes/qptiff/), one file per change.
+Changes: [changes/qptiff/](changes/), one file per change.
 
 Added 2026-10-21.
 

@@ -10,7 +10,7 @@ accepts, is the FLAC profile, [Part 2](#part-2-the-profile) below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `e9108d07-b24b-432f-a8ce-09d80c8073b4` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/flac/](../../spec/zarrify/changes/flac/), one file per change.
+Changes: [changes/flac/](changes/), one file per change.
 
 Added 2026-10-25.
 

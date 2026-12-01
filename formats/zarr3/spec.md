@@ -11,7 +11,7 @@ profile, [Part 2](#part-2-the-profile) below. It covers the native Zarr inputs o
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `95203d0a-6586-426a-b920-3db2f4f1e97e` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/zarr3/](../../spec/zarrify/changes/zarr3/), one file per change.
+Changes: [changes/zarr3/](changes/), one file per change.
 
 Added 2026-11-05.
 

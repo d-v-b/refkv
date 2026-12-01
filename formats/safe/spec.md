@@ -10,7 +10,7 @@ alone. How refkv produces this layout as a reference store is the SAFE profile,
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `ef81346c-19e8-42ad-93b0-a279ccaf44c1` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/safe/](../../spec/zarrify/changes/safe/), one file per change.
+Changes: [changes/safe/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

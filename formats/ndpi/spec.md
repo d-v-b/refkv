@@ -9,7 +9,7 @@ How refkv produces this layout as a reference store is the NDPI profile,
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `6cac71ef-dbb2-4acd-b60c-00389aa4238a` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/ndpi/](../../spec/zarrify/changes/ndpi/), one file per change.
+Changes: [changes/ndpi/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

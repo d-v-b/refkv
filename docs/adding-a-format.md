@@ -335,9 +335,9 @@ and reads alone: it includes nothing from another file.
 good models.
 
 - **The header line**: `Convention version: 0 · UUID: … · Schema: …`, then
-  `Changes: [changes/<p>/](../../spec/zarrify/changes/<p>/), one file per change.` and `Added <date>.`
+  `Changes: [changes/<p>/](changes/), one file per change.` and `Added <date>.`
   Each later change to the document is a new file,
-  `spec/zarrify/changes/<p>/<date>-<slug>.md`, holding one paragraph: `Changed <date>: …`, or
+  `formats/<p>/changes/<date>-<slug>.md`, holding one paragraph: `Changed <date>: …`, or
   `Changed <date>, with no change to any output: …`. A file per change keeps two PRs on one
   document from editing one paragraph ([zarrify, Profiles](../spec/zarrify.md#profiles)).
   Version 0 until release. A draft names what it covers and links its plan.

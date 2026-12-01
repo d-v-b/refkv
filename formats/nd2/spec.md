@@ -8,7 +8,7 @@ produces this layout as a reference store is the ND2 profile, [Part 2](#part-2-t
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `59612f14-e314-4207-ba00-8f422ba71490` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/nd2/](../../spec/zarrify/changes/nd2/), one file per change.
+Changes: [changes/nd2/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

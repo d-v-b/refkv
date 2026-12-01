@@ -12,7 +12,7 @@ for it in [Part 2](#part-2-the-conventions-general-rules); "the MRC convention �
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `f139bf4e-7bab-4c3c-9b2d-66ba747f9b93` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/mrc-dataset/](../../spec/zarrify/changes/mrc-dataset/), one file per change.
+Changes: [changes/mrc-dataset/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

@@ -8,7 +8,7 @@ from a listed store is the N5 profile, [Part 2](#part-2-the-profile) below.
 Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `ad5d4c39-c69e-48f7-a3ef-4cc8c607d416` ·
 Schema: [schema.json](schema.json)
 
-Changes: [changes/n5/](../../spec/zarrify/changes/n5/), one file per change.
+Changes: [changes/n5/](changes/), one file per change.
 
 Changes before 2026-10-22 are recorded in
 [the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier

@@ -1,7 +1,7 @@
 """Checks the changelogs of the format documents (formats/<name>/spec.md), and of spec/zarrify.md
 and spec/conventions.md, in the form spec/zarrify.md's Profiles section gives
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#profiles>: one file per change,
-spec/zarrify/changes/<name>/<date>-<slug>.md, a paragraph `Changed <date>[, with no change to any
+formats/<name>/changes/<date>-<slug>.md, a paragraph `Changed <date>[, with no change to any
 output]: ...` (or another qualifier after the date) with the date of its name; and in the document,
 after its version line, the pointer to that directory, then `Added <date>.` or, for a document
 older than its changelog, the pointer to the history.

@@ -5,7 +5,7 @@ This document held the rules every format's convention shared. Each format's doc
 **The convention's general rules** ([docs/format-documents.md](../docs/format-documents.md) is the
 grammar of a document), so that each document reads alone, a tagged one included (d-v-b/refkv#459,
 step 2d). What remains here points to where each rule went, so that links to it still lead
-somewhere; it states no rule. Its changes are in [zarrify/changes/conventions/](zarrify/changes/conventions/).
+somewhere; it states no rule. Its changes are in [changes/conventions/](changes/conventions/).
 
 <!-- profiles:conventions-table -->
 The table is rendered from the registry, [formats/](../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/conventions.html).
