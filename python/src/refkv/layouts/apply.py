@@ -18,7 +18,7 @@ from refkv.layouts import (
     _text,
     described,
 )
-from refkv.pipeline.seal import SealError, seal
+from refkv.pipeline.seal import SealError, core_sealed, not_entries, seal
 
 if TYPE_CHECKING:
     from refkv.pipeline.read import Parsed
@@ -32,6 +32,14 @@ def _own(error: BaseException | None, inputs: Sequence[Parsed]) -> bool:
     it as it is, as `zarrify` without a plugin would. Told by identity, so that no code of the
     error's own runs."""
     return error is not None and any(error is p._own_error for p in inputs)  # noqa: SLF001
+
+
+def _entries[T](written: T) -> T:
+    """What a plugin's `write` returned, refused (as `seal` refuses any output that is no mapping)
+    when it is an output the core sealed, which `seal` takes as it is: the built-in layout's alone."""
+    if core_sealed(written):
+        raise not_entries(written)
+    return written
 
 
 def apply(planned: Planned, inputs: Sequence[Parsed], *, info: Mapping[str, object] | None = None) -> ReferenceStore:
@@ -58,7 +66,7 @@ def apply(planned: Planned, inputs: Sequence[Parsed], *, info: Mapping[str, obje
             raise LayoutRejected(f"{name} does not read the {parsed.profile} profile's convention at version "
                                  f"{parsed.version} (it reads {reads})")
     try:  # seal reads what write returned, a plugin's mapping or generators among it: its code too
-        written = planned.plugin.write(list(inputs), planned.fresh_options())
+        written = _entries(planned.plugin.write(list(inputs), planned.fresh_options()))
         return seal(written, inputs, info={**(info or {}), "layouts": [name]}, check_sources=False)
     except Rejected as e:
         raise LayoutRejected(f"{name}: {_text(e)}") from e

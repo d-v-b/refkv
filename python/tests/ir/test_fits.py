@@ -18,8 +18,8 @@ from numpy.lib.recfunctions import structured_to_unstructured
 from outputs import built_in
 
 from refkv._narrow import at, integer, mapping, ndarray, sequence
+from refkv.ir.output import Output
 from refkv.zarrify import Rejected
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("fits").fixtures.iterdir()
                if p.name.endswith((".fits", ".fz", ".fits.gz", ".fits.bz2")))

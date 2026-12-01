@@ -32,8 +32,8 @@ import pytest
 from described import Described, described
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, Source, StoredArray
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("ndpi").fixtures.iterdir() if p.suffix == ".ndpi" and "reject" not in p.name)
 SOF0, EOI = b"\xff\xc0", b"\xff\xd9"

@@ -17,11 +17,11 @@ import pytest
 import zarr
 from astropy.io import fits
 from ir_helpers import literal_padding, zarrified
+from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import ndarray
 from refkv.ir.store import StoreIrOutput
-from refkv.zarrify import _zarrify as zarrify
 
 
 def ramp(shape: tuple[int, ...]) -> np.ndarray:

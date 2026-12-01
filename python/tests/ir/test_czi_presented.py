@@ -48,7 +48,7 @@ from described import Described, described
 from test_czi_stored import FILES, jpeg_frame, jpegxr_format, writer, written, zstd1_header
 
 from refkv._narrow import JSON, at, mapping, string
-from refkv.zarrify.common import Output
+from refkv.ir.output import Output
 
 SERIES = "SBHIRV"
 # the most bytes of an uncompressed chunk, past which the profile cuts a tile into row bands

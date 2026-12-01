@@ -23,10 +23,10 @@ from ir_helpers import unreferenced
 from outputs import store_run
 
 from refkv import _core
+from refkv.errors import Rejected
 from refkv.host import object_url
 from refkv.ir.store import StoreIrOutput
 from refkv.pb import decode_source_table
-from refkv.zarrify.common import Rejected
 
 STORES = sorted(p for f in ("zarr2", "ome-zarr") for p in paths.of(f).fixtures.iterdir() if p.is_dir())
 URL = "http://h/b/s/"

@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 from collections.abc import Awaitable, Callable, Iterable
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from refkv._modules import format_hooks, format_module
 from refkv.errors import Rejected
@@ -51,6 +51,7 @@ NOT_SUPPORTED = "not a file of any supported format"
 MAX_STORE_OBJECTS = 1 << 24
 
 
+@runtime_checkable
 class Formed(Protocol):
     """A store form's output: the store's hierarchy, joined from its files' outputs, which keeps no
     IR. `summary` is its profile's summary of what it found, and `noun` what its input is, as a

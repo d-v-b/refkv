@@ -13,11 +13,11 @@ import sys
 
 import paths
 import pytest
+from outputs import zarrified as zarrify  # the profile output, not the store
 
 from refkv.ir.store import StoreIrOutput
+from refkv.profiles import CONVENTION_KEY
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
-from refkv.zarrify.common import CONVENTION_KEY
 
 sys.path.insert(0, str(paths.REFERENCE))
 sys.path.append(str(paths.ZARRIFY_CONFORMANCE))

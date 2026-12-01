@@ -21,12 +21,12 @@ import numpy as np
 import paths
 import pytest
 import zarr
+from outputs import zarrified as zarrify
 from zarr.storage import LocalStore
 
 import refkv.zarr
 from refkv._narrow import mapping, ndarray
 from refkv.policy import Policy
-from refkv.zarrify import _zarrify as zarrify
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy

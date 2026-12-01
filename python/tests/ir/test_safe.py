@@ -8,12 +8,12 @@ import re
 import paths
 import pytest
 from ir_helpers import unreferenced
+from outputs import zarrified as zarrify  # the profile output, not the store
 
 from refkv.host import object_url
+from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
-from refkv.zarrify.common import Output
 
 FIXTURES = paths.of("safe").fixtures
 URL = "https://data.test/safe/{}"

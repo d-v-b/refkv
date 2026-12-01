@@ -29,8 +29,8 @@ from described import Described, described
 
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, Given, Source, StoredArray, Value
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 # the registered filter id each codec the IR names stands for (spec/stored-array.md §3.2

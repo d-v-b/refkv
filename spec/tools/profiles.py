@@ -56,7 +56,7 @@ The documents also write out each convention's metadata object (CMO, spec/conven
 derived from the registry but copied by hand, to be read in place. `check` checks the copies:
 every CMO of refkv's conventions in spec/ (but its history, spec/history/) and docs/ MUST be
 the one the registry gives (`cmo`), and each format's document MUST show its own in its
-declaration, its section 1. `cmo` is what refkv writes, `refkv.zarrify.common.convention`,
+declaration, its section 1. `cmo` is what refkv writes, `refkv.profiles.convention`,
 as python/tests/test_zarrify_conventions.py checks (this tool does not import refkv, whose
 Rust core it would have to build).
 """

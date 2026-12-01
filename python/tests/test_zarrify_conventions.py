@@ -21,12 +21,12 @@ from pathlib import Path
 import paths
 import pytest
 from jsonschema import Draft7Validator, Draft202012Validator
+from outputs import zarrified as zarrify  # the profile output, not the store
 
 from refkv._narrow import at, mapping, sequence, string
-from refkv.profiles import REGISTRY
+from refkv.ir.output import Output
+from refkv.profiles import CONVENTION_KEY, PROFILES, REGISTRY, UUIDS, convention
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
-from refkv.zarrify.common import CONVENTION_KEY, PROFILES, UUIDS, Output, convention
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference): `declare` and `same`
 sys.path.insert(0, str(paths.REFERENCE))

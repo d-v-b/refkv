@@ -19,6 +19,7 @@ import paths
 import pytest
 from ir_helpers import LEGACY_SOURCE, as_current, current_names, unreferenced
 from outputs import store_run
+from outputs import zarrified as zarrify  # the profile output, not the store
 from refkv_reference import virtualize as frozen
 from refkv_reference._legacy_common import same
 from refkv_reference._legacy_store import StoreOutput
@@ -26,7 +27,6 @@ from refkv_reference.revision import STORES_REVISION
 
 from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 
 FIXTURES = paths.of("n5").fixtures
 STORES = sorted(p for p in FIXTURES.iterdir() if p.is_dir())

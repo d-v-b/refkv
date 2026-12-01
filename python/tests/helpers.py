@@ -13,8 +13,8 @@ from virtualizarr import open_virtual_dataset
 from virtualizarr.parsers import HDFParser
 
 from refkv.build import NoIrError, Parsed, read
+from refkv.errors import Rejected
 from refkv.uri import file_uri
-from refkv.zarrify.common import Rejected
 
 
 @cache

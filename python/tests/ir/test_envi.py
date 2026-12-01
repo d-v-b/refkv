@@ -21,6 +21,7 @@ import pytest
 import zarr
 from gdal_envi import gdal
 from ir_helpers import unreferenced
+from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import at, mapping, ndarray
@@ -29,7 +30,6 @@ from refkv.ir.store import StoreIrOutput
 from refkv.pipeline.profile_classes import EnviSource
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify
 from refkv.zarrify import zarrify as zarrify_named
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))

@@ -84,10 +84,12 @@ float8_e5m2fnuz = "refkv.zarr.dtypes:Float8E5M2FNUZ"
 float8_e8m0fnu = "refkv.zarr.dtypes:Float8E8M0FNU"
 "refkv.float8_e4m3fn" = "refkv.zarr.dtypes:Float8E4M3FN"
 
-# The example layout plugins refkv ships (src/refkv/layouts/examples; spec/layout.md:
-# https://github.com/d-v-b/refkv/blob/main/spec/layout.md), under refkv's own names
+# The layouts refkv ships (spec/layout.md: https://github.com/d-v-b/refkv/blob/main/spec/layout.md):
+# its own convention, `refkv` (src/refkv/layouts/convention.py), which zarrify writes unless a call
+# names another, and the example plugins (src/refkv/layouts/examples), under refkv's own names
 [project.entry-points."refkv.layouts"]
 # written by spec/tools/profiles.py (`just profiles`) from src/refkv/layouts/: edit those, not this
+refkv = "refkv.layouts.convention:Convention"
 "refkv.example.bare" = "refkv.layouts.examples.bare:Bare"
 "refkv.example.hdf5-rechunk" = "refkv.layouts.examples.hdf5_rechunk:Hdf5Rechunk"
 "refkv.example.ome-zarr-06" = "refkv.layouts.examples.ome_zarr_06:OmeZarr06"

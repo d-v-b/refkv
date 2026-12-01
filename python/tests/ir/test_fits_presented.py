@@ -55,8 +55,8 @@ from described import Described, described
 from test_fits_stored import gzip_fallbacks, recarded, tiled_file, written
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, ElementPlace, Source, StoredArray, Value
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("fits").fixtures.iterdir() if ".fits" in p.name and "reject" not in p.name)
 CARD = 80

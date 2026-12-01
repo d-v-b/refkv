@@ -23,6 +23,7 @@ from ir_helpers import (
     zarrified,
 )
 from outputs import built_in, ir_of
+from outputs import zarrified as zarrify_input
 from refkv_reference import _legacy_common, virtualize  # the frozen reference (ir_helpers)
 
 import refkv.zarr
@@ -30,7 +31,6 @@ from refkv import _core
 from refkv._narrow import at, integer
 from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify_input
 
 NIIS = sorted(paths.of("nifti").fixtures.glob("*.nii"))
 

@@ -184,7 +184,8 @@ def load(name: str) -> Plugin:
         raise LayoutUsageError(f"the installed entry points of {GROUP!r} cannot be read: {described(e)}") from e
     found = [e for e in points if e.name == name]
     if not found:
-        installed = ", ".join(sorted(str(e.name) for e in points)) or "none"
+        # the plugins a call may name: not refkv's own layout, `refkv`, which a call writes by naming none
+        installed = ", ".join(sorted(str(e.name) for e in points if NAME.fullmatch(str(e.name)))) or "none"
         raise LayoutUsageError(f"no layout plugin is named {name!r} (the entry points of {GROUP!r}: {installed})")
     if len(found) > 1:
         raise _usage(name, f"{len(found)} entry points provide it")

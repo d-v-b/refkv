@@ -49,8 +49,8 @@ from test_lif_stored import (
 )
 
 from refkv._narrow import JSON, at, mapping
+from refkv.ir.output import Output
 from refkv.ir.stored import Each
-from refkv.zarrify.common import Output
 
 # the most bytes of a band of rows, and of the references of a chunk (spec/zarrify/lif.md §3.4
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#34-rows-and-bands>)

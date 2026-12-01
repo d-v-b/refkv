@@ -18,13 +18,13 @@ from xml.sax.saxutils import escape
 
 import paths
 import pytest
+from outputs import zarrified_store as zarrify_store  # the profile output, not the store
 
 import refkv.pipeline.parse
 from refkv.host import object_url, open_store
 from refkv.host.stores import _Prefetch
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify_store as zarrify_store  # the profile output, not the store
 
 STORES = sorted(p for f in ("n5", "zarr2", "ome-zarr") for p in paths.of(f).fixtures.iterdir() if p.is_dir())
 URL = "http://h/b/s/"

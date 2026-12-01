@@ -19,6 +19,7 @@ import paths
 import pytest
 import tifffile
 from helpers import accepted_fixtures
+from outputs import zarrified
 
 import refkv
 from refkv import ReferenceStore, _sync
@@ -47,11 +48,11 @@ from refkv.build import (
 )
 from refkv.entries import _Counting
 from refkv.errors import Rejected, RequestError, ResolutionError
+from refkv.ir.output import PAGE_SIZE
 from refkv.pb import Range
 from refkv.pb import parts as reference_parts
 from refkv.policy import Policy, crc32c, range_crc32c
 from refkv.zarrify import zarrify
-from refkv.zarrify.common import PAGE_SIZE
 
 # the module of the function `refkv.build.seal`
 seal_module = importlib.import_module("refkv.pipeline.seal")
@@ -132,6 +133,41 @@ def test_seal_of_the_built_in_output_reads_what_zarrify_writes_for_every_fixture
               if (d := _resealed_differs(str(path), None, False))}
     assert len(accepted_fixtures()) > 1000
     assert differ == {}
+
+
+@pytest.mark.parametrize(("name", "url"), [
+    ("tiff/strips_uint8.tif", None),
+    ("nrrd/nrrd_detached_raw.nhdr", None),  # a file read with the one beside it: a store run's output
+    ("zarr2/zarr2_codecs/", "https://example.invalid/zarr2_codecs/"),  # a store
+])
+def test_seal_makes_an_output_the_core_sealed_the_store_as_it_is(name, url):
+    """An output of the core's projection (the built-in layout's) is sealed as it is: the store it
+    makes is the one `zarrify` returns, read under the policy that reads the input's own files,
+    with no inputs, and its url sources checked only when asked."""
+    path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
+    fmt, out = zarrified(path, url)
+    assert seal_module.core_sealed(out)
+    store = seal(out, [], info={"format": fmt, **out.summary}, check_sources=url is not None)
+    built = zarrify(path, url)
+    assert (store.sources, store.mapping, store.info) == (built.sources, built.mapping, built.info)
+    assert sorted(store.read_at_open) == sorted(built.read_at_open)
+    assert store.policy == built.policy
+
+
+def test_seal_refuses_inputs_beside_an_output_the_core_sealed():
+    path = str(paths.of("tiff").fixtures / "strips_uint8.tif")
+    _, out = zarrified(path)
+    with read(path) as p, pytest.raises(SealError) as e:
+        seal(out, [p])
+    assert e.value.code == "inputs"
+
+
+def test_seal_checks_the_sources_of_an_output_the_core_sealed_when_asked():
+    _, out = zarrified(str(paths.of("tiff").fixtures / "strips_uint8.tif"), "http://127.0.0.1/a.tif")
+    assert seal(out, [], check_sources=False).sources[0].url == "http://127.0.0.1/a.tif"
+    with pytest.raises(SealError, match="the store's reader policy refuses a source") as e:
+        seal(out, [])
+    assert e.value.code == "inputs"
 
 
 def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):

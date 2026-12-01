@@ -7,6 +7,7 @@ way a layout request is refused or fails. The shipped examples have tests of the
 import ast
 import contextlib
 import importlib
+import importlib.metadata
 import json
 from collections.abc import Mapping
 from pathlib import Path
@@ -19,10 +20,11 @@ import pytest
 import zarr
 import zarr.codecs
 import zarr.storage
+from outputs import zarrified
 
 import refkv
 import refkv.zarr
-from refkv import Concat, Range, layouts
+from refkv import Concat, Range, _sync, layouts
 from refkv.build import (
     Literal,
     Parsed,
@@ -49,7 +51,10 @@ from refkv.layouts import (
     dump,
     encode_entries,
 )
+from refkv.layouts.convention import Convention
 from refkv.layouts.hierarchy import array, check, chunk_coords, chunk_key, copy, group, node_name
+from refkv.pipeline.options import Options
+from refkv.pipeline.parse import parse_async
 from refkv.zarrify import Image, Rejected, zarrify
 from refkv.zarrify.__main__ import main
 from refkv.zarrify.coding import NoCodec, hdf5_attributes, tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
@@ -746,6 +751,54 @@ def refused(make, code, message, source=TIFF):
 
 def test_a_write_that_returns_no_mapping_is_a_failure():
     refused(lambda _inputs: [("zarr.json", group())], "value", "a mapping of keys to entries, not list")
+
+
+def test_a_write_that_returns_an_output_the_core_sealed_is_a_failure():
+    """refkv's own output, which seal takes as it is from the built-in layout, is no plugin's to
+    return: it is refused as any output that is no mapping."""
+    _, out = zarrified(TIFF)
+    with pytest.raises(LayoutFailed, match=r"^acme\.test: an output is a mapping of keys to entries, not Output$"):
+        zarrify(TIFF, layout=Layout(Plugin(lambda _inputs: out)))
+
+
+def test_refkv_s_own_layout_is_registered_beside_the_plugins():
+    """The built-in layout is the entry point `refkv` of the plugins' group, and what it writes of an
+    input's parse, sealed, is what `zarrify` returns; it is not among the plugins a call names."""
+    [entry] = [e for e in importlib.metadata.entry_points(group=layouts.GROUP) if e.name == "refkv"]
+    assert entry.load() is Convention
+    convention = Convention()
+    assert (convention.name, convention.formats) == ("refkv", "*")
+    parse = _sync.run(parse_async(TIFF, Options()))
+    out = convention.write([parse], convention.options({}))
+    store, built = seal(out, [], info={"format": parse.fmt, **out.summary}, check_sources=False), zarrify(TIFF)
+    assert (store.sources, store.mapping, store.info) == (built.sources, built.mapping, built.info)
+    # a call writes it by naming no plugin: an unknown name's message lists the plugins alone
+    with pytest.raises(LayoutUsageError, match="no layout plugin is named") as e:
+        zarrify(TIFF, layout=Layout("acme.none"))
+    listed = str(e.value).rpartition(": ")[2].rstrip(")").split(", ")
+    assert "refkv" not in listed
+    assert "refkv.example.bare" in listed
+
+
+@pytest.mark.parametrize(("given", "canonical"), [
+    ({}, {"layouts": None}),
+    ({"layouts": None}, {"layouts": None}),
+    ({"layouts": ["image"]}, {"layouts": ["image"]}),
+    ({"layouts": ["dataset", "image"]}, {"layouts": ["image", "dataset"]}),
+])
+def test_refkv_s_own_layout_s_options_are_its_layouts(given, canonical):
+    assert Convention().options(given) == canonical
+
+
+def test_refkv_s_own_layout_refuses_an_option_it_does_not_take():
+    with pytest.raises(ValueError, match=r"unknown options \['chunks'\]: refkv takes layouts"):
+        Convention().options({"chunks": 2})
+
+
+@pytest.mark.parametrize("layouts", ["image", ["dataset"], ["image", "labels"], [{"image": True}]])
+def test_refkv_s_own_layout_refuses_layouts_that_are_not_its_own(layouts):
+    with pytest.raises(ValueError, match="layouts is null or a list of image, dataset that holds image"):
+        Convention().options({"layouts": layouts})
 
 
 # the ids are short: pytest puts a test's id in an environment variable, which Windows bounds

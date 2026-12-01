@@ -113,7 +113,11 @@ every output of a core run passes through, from Python, the CLI or the browser (
 only Python knows: the caller's objects, the inputs, the policy's URL rules, the placements and
 the archive. A layout plugin's output is sealed the same way
 ([docs/layout-plugins.md](layout-plugins.md)): `refkv.build.apply(plan(layout), [p])` is what
-`zarrify(..., layout=layout)` does with the input once it is parsed.
+`zarrify(..., layout=layout)` does with the input once it is parsed. Without a plugin, `zarrify`
+seals what refkv's own layout writes (`refkv.layouts.convention`), the output the core sealed as it
+projected it (or a store form's, which joins its files' outputs): `seal(output, [])` makes that the
+store as it is, with none of the checks above but the policy's URL rules (`check_sources`, which
+`zarrify` leaves to `save_vzip`).
 
 `refkv.build.project(p)` is the output `zarrify` writes for the input, as values:
 `seal(project(p).written, [p])` reads what `zarrify` writes. `read` did not make it: the first

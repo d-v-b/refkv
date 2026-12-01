@@ -18,6 +18,7 @@ import paths
 import pytest
 import zarr
 from ir_helpers import unreferenced
+from outputs import zarrified as zarrify  # the profile output, not the store
 from zarr.storage import LocalStore
 
 import refkv.zarr
@@ -25,7 +26,6 @@ from refkv._narrow import at, mapping, ndarray, sequence, string
 from refkv.host import object_url
 from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy

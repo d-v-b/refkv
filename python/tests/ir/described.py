@@ -9,13 +9,13 @@ from pathlib import Path
 import jsonschema
 import paths
 import pytest
+from outputs import zarrified
 
 from refkv import _core
 from refkv.ir import Ir, Kind
+from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import ElementPlace, Place, Stored
-from refkv.zarrify import _zarrify
-from refkv.zarrify.common import Output
 
 pa = pytest.importorskip("pyarrow")
 
@@ -87,7 +87,7 @@ def described(path: Path, chunking: _core.Chunking | None = None) -> Described:
     names (an external file, an external link's target, a detached data file), its descriptions'
     document checked against the schema; its output cut as `chunking` says (default: the
     convention's)."""
-    _, out = _zarrify(str(path), scope=str(path.parent), chunking=chunking)
+    _, out = zarrified(str(path), scope=str(path.parent), chunking=chunking)
     core = out.ir
     assert core is not None
     jsonschema.validate(json.loads(core.stored_arrays()), SCHEMA)

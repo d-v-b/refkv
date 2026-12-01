@@ -185,14 +185,9 @@ def test_the_layers_below_zarrify_import_without_it(module):
 
 
 def test_moved_names_import_from_their_old_modules():
-    """The names refkv.zarrify.common and the layouts' package (refkv.layouts) gave that moved
-    below refkv.zarrify (d-v-b/refkv#459) are still theirs, as the same objects."""
-    common, layouts = importlib.import_module("refkv.zarrify.common"), importlib.import_module("refkv.layouts")
-    moved = {"Rejected": "errors", "Output": "ir.output", "Part": "ir.output", "PAGE_SIZE": "ir.output",
-             "reference_store": "ir.output", "reading_own_files": "ir.output", "MAX_PAYLOAD": "entries",
-             "UA": "host.planner", "EtagLog": "host.planner", "STRONG_ETAG": "host.planner"}
-    for name, home in moved.items():
-        assert getattr(common, name) is getattr(importlib.import_module(f"refkv.{home}"), name), name
+    """The names the layouts' package (refkv.layouts) gave that moved to refkv.entries
+    (d-v-b/refkv#459) are still its own, as the same objects."""
+    layouts = importlib.import_module("refkv.layouts")
     entries = importlib.import_module("refkv.entries")
     for name in ("MAX_PAYLOAD", "SOURCE", "chunk_coords", "chunk_key", "dump"):
         assert getattr(layouts, name) is getattr(entries, name), name

@@ -42,9 +42,9 @@ import pytest
 from test_safe_stored import INPUTS, SIZ, SOC, SOT, Product, Range, lengths, read_product, written_products
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
+from refkv.ir.output import Output
 from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import Source
-from refkv.zarrify.common import Output
 
 COD, COC, EOC, SOD = b"\xff\x52", b"\xff\x53", b"\xff\xd9", b"\xff\x93"
 

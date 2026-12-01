@@ -27,12 +27,12 @@ import numpy as np
 import paths
 import pytest
 from described import Described, described
+from outputs import zarrified
 
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
+from refkv.ir.output import Output
 from refkv.ir.stored import Source
-from refkv.zarrify import _zarrify
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.suffix in (".mp4", ".mov") and "reject" not in p.name)
 VIDEO = ("h264", "hevc", "av1", "vp9")
@@ -192,7 +192,7 @@ def compared(path: Path, frames: int) -> tuple[tuple[str, ...], Counter]:
     pictures a chunk, and the file's descriptions, and what the comparison saw."""
     d = described(path)
     chunking = _core.Chunking(chunk_frames=None if frames == MOST else frames)
-    _, out = _zarrify(str(path), scope=str(path.parent), chunking=chunking)
+    _, out = zarrified(str(path), scope=str(path.parent), chunking=chunking)
     assert isinstance(out, Output), "an MP4 is one file"
     root = mapping(json.loads(out.bytes_entries["zarr.json"]), "root")
     tracks = sequence(at(root, "attributes", "refkv_zarrified", "mp4", "tracks"))

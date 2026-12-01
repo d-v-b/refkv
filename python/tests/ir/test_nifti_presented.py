@@ -42,8 +42,8 @@ from test_nifti_stored import header, voxels
 
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping
+from refkv.ir.output import Output
 from refkv.ir.stored import Value
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("nifti").fixtures.iterdir()
                if "reject" not in p.name and p.name.lower().endswith((".nii", ".nii.gz", ".hdr")))

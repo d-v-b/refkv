@@ -8,14 +8,15 @@ import sys
 
 import paths
 import pytest
+from outputs import zarrified
 
 import refkv
 from refkv.errors import ResolutionError
+from refkv.ir.output import Output, reading_own_files, reference_store
 from refkv.pb import Range, Source
 from refkv.policy import Policy
 from refkv.uri import is_uri_reference
-from refkv.zarrify import _zarrify, zarrify
-from refkv.zarrify.common import Output, reading_own_files, reference_store
+from refkv.zarrify import zarrify
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
@@ -67,7 +68,7 @@ def test_zarrify_returns_the_store_it_saves(proxy, tmp_path, name, is_store, che
     location, policy = (proxy.local_store(name), LOOPBACK) if is_store else (str(paths.fixture(name)), None)
     store = zarrify(location, checksums=checksums, policy=policy)
     assert isinstance(store, refkv.ReferenceStore)
-    _, out = _zarrify(location, checksums=checksums, policy=policy)
+    _, out = zarrified(location, checksums=checksums, policy=policy)
     assert store.info == {"format": fmt, **out.summary}
 
     store.save_vzip(tmp_path / "new.vzip", policy=policy)

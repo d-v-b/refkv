@@ -16,6 +16,7 @@ import pytest
 import soundfile
 import zarr
 from ir_helpers import zarrified as shared_zarrified
+from outputs import zarrified as built_in_output
 
 import refkv
 import refkv.zarr
@@ -25,7 +26,6 @@ from refkv.pb import Concat, Range
 from refkv.policy import crc32c
 from refkv.vzip.archive import parse_central_directory, parse_tail
 from refkv.zarr.codecs.stream import STREAM_FORMATS, StreamCodec, stream_units
-from refkv.zarrify import _zarrify
 
 FLACS = sorted(paths.of("flac").fixtures.glob("*.flac"))
 ACCEPTED = [p for p in FLACS if "reject" not in p.name]
@@ -218,8 +218,8 @@ def test_checksums_keep_each_frame_its_own_range(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>), and each range
     of source 0 carries the CRC-32C of its bytes."""
     path = paths.of("flac").fixtures / "flac_blocks.flac"
-    _, plain = _zarrify(str(path), "https://data.test/a.flac")
-    _, checked = _zarrify(str(path), "https://data.test/a.flac", checksums=True)
+    _, plain = built_in_output(str(path), "https://data.test/a.flac")
+    _, checked = built_in_output(str(path), "https://data.test/a.flac", checksums=True)
     assert plain.refs == checked.refs
     assert (plain.summary["joinRanges"], checked.summary["joinRanges"]) == (True, False)  # the host passed it on
     checked.write(str(tmp_path / "a.vzip"))

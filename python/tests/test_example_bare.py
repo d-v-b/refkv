@@ -21,8 +21,8 @@ from refkv.build import project, read, seal
 from refkv.layouts import BASE_PROFILES, SOURCE, Layout, LayoutUsageError, encode_entries
 from refkv.layouts.examples.bare import Bare
 from refkv.layouts.hierarchy import check
+from refkv.profiles import PROFILES
 from refkv.zarrify import zarrify
-from refkv.zarrify.common import PROFILES
 
 NAME = "refkv.example.bare"
 ALLOWED: set[str] = set()  # the check codes the module's docstring names: none

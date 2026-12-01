@@ -15,6 +15,7 @@ import paths
 import pytest
 import zarr
 from ir_helpers import unreferenced
+from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray
@@ -23,7 +24,6 @@ from refkv.host.beside import VsiFiles
 from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
-from refkv.zarrify import _zarrify as zarrify
 
 sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy

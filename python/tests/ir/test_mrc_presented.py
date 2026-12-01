@@ -46,8 +46,8 @@ from test_mrc_stored import header
 
 from refkv import _core
 from refkv._narrow import JSON, at, mapping
+from refkv.ir.output import Output
 from refkv.ir.stored import ElementPlace, StoredArray, Value
-from refkv.zarrify.common import Output
 
 FILES = sorted(p for p in paths.of("mrc").fixtures.iterdir() if "reject" not in p.name)
 HEADER = 1024

@@ -14,12 +14,12 @@ from typing import override
 
 import paths
 import pytest
+from outputs import zarrified as zarrify  # the profile output, not the store
 
 import refkv.reader
 from refkv.errors import ResolutionError
+from refkv.ir.output import Output
 from refkv.policy import Policy
-from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
-from refkv.zarrify.common import Output
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
 sys.path.insert(0, str(paths.REFERENCE))

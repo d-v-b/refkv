@@ -2,7 +2,12 @@
 (the design of d-v-b/refkv#278, "Building and writing"). The core numbers the source table and
 checks every key, range and payload (`refkv._core.seal`, the function every built-in
 output passes through); this module checks what only the host knows (the caller's objects, the
-inputs, the reader policy's URL rules, the placements and the archive) and reads the checksums."""
+inputs, the reader policy's URL rules, the placements and the archive) and reads the checksums.
+
+The last stage of every `zarrify`: a layout's output is sealed here, a plugin's (`refkv.layouts.apply`)
+and the built-in layout's (`refkv.layouts.convention`), which the core sealed already as it projected
+it (`core_sealed`; a store form's output, joined from its files' sealed outputs, too), and which is
+made the store as it is."""
 
 from __future__ import annotations
 
@@ -13,16 +18,18 @@ from typing import Any, BinaryIO, cast
 from refkv import Concat, Range, ReferenceStore, Source, _core
 from refkv.entries import DOCUMENTS, MAX_OPEN, PAGE_ENTRY, STORED, _Counting, _deflate_bound
 from refkv.errors import ResolutionError
-from refkv.ir.output import PAGE_SIZE, reading_own_files
+from refkv.ir.output import PAGE_SIZE, Output, reading_own_files
+from refkv.ir.store import StoreIrOutput
 from refkv.policy import MAX_SOURCES, Policy, range_crc32c
 from refkv.reader import Registry, Resolver
 from refkv.uri import file_uri, resolve
 from refkv.vzip.names import INDEX_KEY, SOURCES_KEY
 
+from .parse import Formed
 from .read import Parsed
 from .values import Copy, Data, Literal, Part, Ref, Shared, Value, Written, Zeros, value
 
-__all__ = ["CODES", "SealError", "seal"]
+__all__ = ["CODES", "SealError", "core_sealed", "seal"]
 
 U64 = (1 << 64) - 1  # the largest offset or length a range holds
 LARGEST_CRC = (1 << 32) - 1  # the checksum whose field is the widest
@@ -43,8 +50,16 @@ class SealError(ValueError):
         self.message = message  # without the key
 
 
-def seal(written: Mapping[str, Any], inputs: Sequence[Parsed], *, policy: Policy | None = None,
-         registry: Registry | None = None, info: Mapping[str, object] | None = None,
+def core_sealed(written: object) -> bool:
+    """Whether `written` is an output refkv's own code sealed: a run's built-in output, which the
+    core's projection sealed (`Output`, `StoreIrOutput`), or a store form's, joined from its files'
+    (`refkv.pipeline.parse.Formed`). A layout plugin's output is never one (`refkv.layouts.apply`)."""
+    return isinstance(written, (Output, StoreIrOutput)) or (
+        not isinstance(written, Mapping) and isinstance(written, Formed))
+
+
+def seal(written: Mapping[str, Any] | Output | StoreIrOutput | Formed, inputs: Sequence[Parsed], *,
+         policy: Policy | None = None, registry: Registry | None = None, info: Mapping[str, object] | None = None,
          check_sources: bool = True) -> ReferenceStore:
     """The output `written` (a `Written`, or a mapping of keys to bytes or values) as a
     `refkv.ReferenceStore`, its references read from `inputs`. Raises `SealError` for an output it
@@ -52,6 +67,13 @@ def seal(written: Mapping[str, Any], inputs: Sequence[Parsed], *, policy: Policy
     the url sources are held to the reader policy's URL rules now, as `save_vzip` holds them when
     the store is written; `zarrify` leaves that to `save_vzip`, with or without a plugin, so that
     a call may name its output's source by a URL the caller will only serve later.
+
+    `written` may instead be an output refkv's own code sealed (`core_sealed`), as the built-in
+    layout writes it (`refkv.layouts.convention`), read from no `inputs`: it is the store as it is,
+    read under `policy` and the files of its own input (`reading_own_files`), with `registry`, and
+    is checked no further than `check_sources` asks (a run's keys, ranges and payloads the core
+    checked, a store form's are its files' outputs', and the archive's limits are `save_vzip`'s).
+    Its arguments are given to its `to_store` as they are, as `zarrify` gives them.
 
     The source table is numbered by first use over the references in key order (UTF-8), the url
     sources first, then the data sources (each distinct `Shared` and `Data` byte string, and one
@@ -62,8 +84,11 @@ def seal(written: Mapping[str, Any], inputs: Sequence[Parsed], *, policy: Policy
     takes is its reader's limit (spec/refkv.md §6.7
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy> rule 5), which
     `seal` does not hold an output to: another reader may allow more."""
+    if core_sealed(written):
+        return _sealed_store(cast("Output | StoreIrOutput | Formed", written), inputs, policy, registry, info,
+                             check_sources)
     if not isinstance(written, Mapping):
-        raise SealError("value", None, f"an output is a mapping of keys to entries, not {type(written).__name__}")
+        raise not_entries(written)
     if policy is not None and not isinstance(policy, Policy):
         raise SealError("inputs", None, f"a policy is a refkv.Policy, not {type(policy).__name__}")
     if info is not None and not isinstance(info, Mapping):
@@ -154,6 +179,23 @@ def seal(written: Mapping[str, Any], inputs: Sequence[Parsed], *, policy: Policy
     except SealError as e:
         raise SealError("checksums", e.key, f"with its checksums, {e}") from e
     return store_of([(k, _checksummed(k, values[k].parts, r)) for k, r in ranges])[0]
+
+
+def not_entries(written: object) -> SealError:
+    """The refusal of an output that is no mapping of keys to entries, as a layout plugin returns."""
+    return SealError("value", None, f"an output is a mapping of keys to entries, not {type(written).__name__}")
+
+
+def _sealed_store(written: Output | StoreIrOutput | Formed, inputs: Sequence[Parsed], policy: Policy | None,
+                  registry: Registry | None, info: Mapping[str, object] | None,
+                  check_sources: bool) -> ReferenceStore:
+    """An output the core sealed, as `seal` makes it a store (`seal`'s arguments)."""
+    if len(inputs) != 0:
+        raise SealError("inputs", None, "an output the core sealed is read from no inputs: it names its own sources")
+    store = written.to_store(policy=policy, registry=registry, info=None if info is None else dict(info))
+    if check_sources:
+        _check_policy(store.sources, policy, registry)
+    return store
 
 
 def _no_value(written: Mapping[str, Any]) -> str | None:

@@ -17,12 +17,12 @@ import pytest
 import xarray as xr
 import zarr
 from ir_helpers import unreferenced
+from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
 from refkv.host import object_url
 from refkv.ir.store import StoreIrOutput
-from refkv.zarrify import _zarrify as zarrify
 
 try:
     import eccodes

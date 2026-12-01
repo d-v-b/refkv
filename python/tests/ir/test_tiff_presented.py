@@ -35,8 +35,8 @@ import tifffile
 from described import Described, described
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
+from refkv.ir.output import Output
 from refkv.ir.stored import Codec, Each, ElementPlace, Source, StoredArray, Value
-from refkv.zarrify.common import Output
 
 # files the TIFF profile rejects, whose names do not say so
 REJECTED = {"mm_split_MMStack_Pos0_1.ome.tif", "unsupported_predictor_2_float.tif"}

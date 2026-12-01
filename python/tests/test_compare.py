@@ -21,7 +21,7 @@ from refkv.pb import Range, Source
 sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 from python_writer import VZipWriter  # the reference writer, whose test hooks build broken archives
 
-from refkv.zarrify.common import convention
+from refkv.profiles import convention
 
 URL = "https://data.test/image.tif"
 

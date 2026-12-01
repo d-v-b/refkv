@@ -37,8 +37,8 @@ from test_nd2_stored import FILES, file_place
 
 from refkv._narrow import JSON, at, boolean, integer, mapping, sequence, string
 from refkv.host.planner import FileTransport
+from refkv.ir.output import Output
 from refkv.ir.stored import Each, StoredArray
-from refkv.zarrify.common import Output
 
 type Parts = list[tuple[int, int]]
 """a chunk's parts: (offset, length) of the file, in order"""

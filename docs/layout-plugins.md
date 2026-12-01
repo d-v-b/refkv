@@ -8,6 +8,11 @@ parsed, and writes exactly what the plugin returns. A plugin's layout is a proje
 file's IR, as refkv's own layout is: refkv builds no output of its own for a plugin, unless the
 plugin asks for it. The rules are [spec/layout.md](../spec/layout.md).
 
+refkv's own layout is registered beside the plugins, under the entry-point group `refkv.layouts`
+as `refkv` ([refkv.layouts.convention](../python/src/refkv/layouts/convention.py)), and `zarrify`
+writes it unless a call names a plugin. Unlike a plugin, it is given the parse itself, and writes
+the output the Rust core sealed as it projected it, which refkv makes the store as it is.
+
 refkv ships five plugins as examples, in
 [refkv.layouts.examples](../python/src/refkv/layouts/examples/): `bare`,
 `ome_zarr_06`, `tiff_pages`, `hdf5_rechunk` and `xarray_v2`. Each imports only refkv's public API,
