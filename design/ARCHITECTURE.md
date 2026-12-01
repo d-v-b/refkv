@@ -452,12 +452,17 @@ three homes, each one directory:
 |---|---|
 | `formats/<p>/` | everything of the format that is not shipped code: its registry entry, document (`spec.md`), stored arrays, description, source metadata and source-model notes, changes, user docs, demo example, fixtures and their generators, conformance data (corpus, rejects, revised fixtures, output manifest), Python tests, JS tests and pixel check, and an optional plan |
 | `rust/refkv-core/src/formats/<m>/` | its Rust code (none for a dataset layout, such as `mrc-dataset`): `mod.rs` (the `Profile` and the parser), `project.rs`, `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
-| `python/src/refkv/formats/<m>/` | its Python code, where it has any: `routines.py`, `codecs.py`, `virtualizarr.py`, `hooks.py` |
+| `python/src/refkv/formats/<m>/` | its Python code, where it has any: `routines.py`, `codecs.py`, `virtualizarr.py`, `hooks.py`, and its other modules (DICOM's `store_form.py`) |
 
 The table names the main kinds; [tools/paths.py](../tools/paths.py)'s `TEMPLATES` is the one
-place that lists every kind of a format's file and where it goes, and every tool, test and script
-takes its paths from it (JS and the shell from the `tools/paths.json` it writes), except the two
-`build.rs` scripts, which find the registry and the format's modules at the same places themselves.
+place that lists every kind of a format's file and where it goes, and the tools, tests and scripts
+take their paths from it (JS and the shell from the `tools/paths.json` it writes). A few places
+cannot, and name the same places themselves, so that a move of a template edits them too: the two
+`build.rs` scripts, which find the registry and the format's modules;
+the workflows' `paths:` filters (`.github/workflows/release.yml`); the JS tests' globs, which
+`node --test` takes on its command line (`js/justfile`, `js/package.json`) and `js/tsconfig.json`'s
+`include`; and the globs of the `pyproject.toml` files (the root's pytest `testpaths` and pyrefly
+sub-config, `python/pyproject.toml`'s maturin `include` and uv `cache-keys`).
 Two of its kinds sit outside the homes, where their tools find them: the core's integration test,
 `rust/refkv-core/tests/<m>.rs` (where Cargo discovers integration tests), and, where it has one,
 the format's class in the Python bindings' crate, `rust/refkv-python/src/formats/<m>.rs`. A few
@@ -481,12 +486,17 @@ says what to write in each, in order.
   no format: the bytes fed to a parser, text, JSON, XML, records, gzip and ZIP), `src/run/` (a run:
   the parser driven by the read planner, store runs, seal, shards, sources beside the input),
   `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
-  I/O: input names, URLs, listings, the archive's layout).
+  I/O: input names, URLs, listings, the archive's layout); and, as single files of `src/`,
+  `array.rs` (stored arrays and the chunk map), `out.rs` (a projection's output), `routines.rs`
+  (the coding routines), `rules.rs` and `expr.rs` (the source model schema's checker and its
+  expressions), `error.rs` (the core's error), `wasm.rs` (the wasm32 hosts' C-ABI) and
+  `zarr_stored.rs` (Zarr's stored arrays, family code below), under `lib.rs`.
 - Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
   inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
   several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
   (the core's IR and outputs as Python sees them). `refkv.zarrify` and `refkv.build` are thin
-  entry points over them.
+  entry points over them. The other modules of `python/src/refkv/` (the stores, the archive
+  bindings, the public API) serve every format too.
 - Repository: [spec/](../spec/) holds the cross-format normative documents; [docs/](../docs/) the
   user guides, and [docs/contributing/](../docs/contributing/) the contributor guide;
   [design/](../design/) dated, non-normative notes such as this one; [tools/](../tools/) the
@@ -513,8 +523,9 @@ or the package's modules, never kept by hand:
 - the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions),
   rendered by `tools/blocks.py` when the site is built, and never committed.
 
-The prose lists that remain by hand (a format's bullet in `docs/zarrify/README.md`, its row in
-`design/TECHNIQUES.md`) are to be rendered too, in step 12 of #459.
+`docs/zarrify/README.md`'s table of formats is one of these blocks (`profiles:docs-table`). The
+list that remains by hand, a format's examples in the `where` column of `design/TECHNIQUES.md`, is
+to be rendered too, in step 12 of #459.
 
 **What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
 which rightly belongs to shared code (or, once it exists, to `families/`) changes that code too,
