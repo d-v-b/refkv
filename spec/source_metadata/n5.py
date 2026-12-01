@@ -1,5 +1,5 @@
 """The N5 convention's source metadata (formats/n5/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {

@@ -1,5 +1,5 @@
 """The CZI convention's source metadata (formats/czi/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 _GUID = {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}
 

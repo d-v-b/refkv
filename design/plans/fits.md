@@ -659,7 +659,7 @@ stress cases for `--quick`-less runs, readable by header walk alone.
   phrases); `just profiles` regenerates the hosts' tables, the core's copy
   and the profile tables of the spec, the docs and the demo.
 - `spec/zarrify.md`: the detection row ([§3.1](#31-choosing-the-profile));
-  `formats/fits/spec.md` and `fits/schema.json`; `spec/generate_schemas.py`:
+  `formats/fits/spec.md` and `fits/schema.json`; `tools/generate_schemas.py`:
   `SOURCE_METADATA["fits"]` (root HDU table and cards, HDU nodes' cards,
   image scaling members, table columns, compression); `just sections`.
 - `spec/conventions.md`: nothing new; the convention cites §7, §8, §2.

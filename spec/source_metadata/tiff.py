@@ -1,5 +1,5 @@
 """The TIFF convention's source metadata (formats/tiff/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {

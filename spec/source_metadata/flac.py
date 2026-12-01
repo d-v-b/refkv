@@ -1,5 +1,5 @@
 """The FLAC convention's source metadata (formats/flac/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 from source_metadata.mp3 import ID3V1, ID3V2
 

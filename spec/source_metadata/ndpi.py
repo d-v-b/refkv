@@ -1,5 +1,5 @@
 """The NDPI convention's source metadata (formats/ndpi/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 # A float whose bits a JSON number or "NaN" does not keep: its IEEE 754 bits, most significant first
 _BITS = {"type": "object", "properties": {"bits": {"type": "string", "pattern": "^([0-9a-f]{8}|[0-9a-f]{16})$"}},

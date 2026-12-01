@@ -1,5 +1,5 @@
 """The OME-Zarr convention's source metadata (formats/ome-zarr/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {

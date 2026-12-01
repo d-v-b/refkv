@@ -1,5 +1,5 @@
 """The ND2 convention's source metadata (formats/nd2/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {

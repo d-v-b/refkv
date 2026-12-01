@@ -1,6 +1,6 @@
 """Writes spec/zarrify/<profile>/schema.json for each zarrification convention.
 
-    uv run python spec/generate_schemas.py
+    uv run python tools/generate_schemas.py
 
 Each schema validates the zarr.json of one node of a zarrified hierarchy that
 declares the convention (formats/<profile>/spec.md): the convention's
@@ -29,15 +29,13 @@ import importlib.util
 import json
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 from types import ModuleType
 from typing import override
 
+import paths
+
 from refkv._narrow import string
 from refkv.profiles import CONVENTION_KEY, PROFILES, REGISTRY, convention
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import paths
 
 STORES = {e["name"] for e in REGISTRY if e["kind"] == "store"}
 

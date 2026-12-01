@@ -364,7 +364,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       - run: just fixtures-check
-      # spec/zarrify/<p>/schema.json is what spec/generate_schemas.py writes from spec/source_metadata/
+      # spec/zarrify/<p>/schema.json is what tools/generate_schemas.py writes from spec/source_metadata/
       - run: just schemas-check
 
   # The one check to require of main and of the merge queue: every job passed, or was skipped

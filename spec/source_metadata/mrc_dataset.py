@@ -1,5 +1,5 @@
 """The MRC dataset convention's source metadata (formats/mrc-dataset/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 from source_metadata.mrc import SCHEMA as MRC
 

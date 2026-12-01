@@ -1,5 +1,5 @@
 """The MP3 convention's source metadata (formats/mp3/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 # the ID3v2 and ID3v1 tags' fields, which the FLAC convention writes too
 ID3V2 = {

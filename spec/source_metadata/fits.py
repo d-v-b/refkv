@@ -1,5 +1,5 @@
 """The FITS convention's source metadata (formats/fits/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 # The FITS convention's cards (formats/fits/spec.md §5.3
 # <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#53-cards>): [keyword, value,

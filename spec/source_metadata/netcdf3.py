@@ -1,4 +1,4 @@
-"""The netCDF3 convention's source metadata (formats/netcdf3/spec.md), for spec/generate_schemas.py.
+"""The netCDF3 convention's source metadata (formats/netcdf3/spec.md), for tools/generate_schemas.py.
 
 A node of the netCDF3 convention holds the source's own attributes beside the convention's
 (formats/netcdf3/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>),

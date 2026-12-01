@@ -1,5 +1,5 @@
 """The QPTIFF convention's source metadata (formats/qptiff/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {

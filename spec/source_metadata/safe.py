@@ -1,5 +1,5 @@
 """The Sentinel-2 SAFE convention's source metadata (formats/safe/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 _MEASURE = {"anyOf": [{"type": ["number", "string"]}, {
     "type": "object", "properties": {"value": {"type": ["number", "string"]}, "unit": {"type": "string"}},

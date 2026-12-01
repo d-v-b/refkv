@@ -1,4 +1,4 @@
-"""The ENVI convention's source metadata (formats/envi/spec.md), for spec/generate_schemas.py."""
+"""The ENVI convention's source metadata (formats/envi/spec.md), for tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [{
     "type": "object",

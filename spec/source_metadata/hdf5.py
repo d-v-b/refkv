@@ -1,4 +1,4 @@
-"""The HDF5 convention's source metadata (formats/hdf5/spec.md), for spec/generate_schemas.py.
+"""The HDF5 convention's source metadata (formats/hdf5/spec.md), for tools/generate_schemas.py.
 
 A node of the HDF5 convention holds the source's own attributes beside the convention's
 (formats/hdf5/spec.md §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#21-declaration-and-attributes>),

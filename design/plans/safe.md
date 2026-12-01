@@ -202,7 +202,7 @@ Shared documents to change when this lands (the design does not edit them):
   - §2 "Nothing else" gains the GeoZarr members (`proj:*`, `spatial:*`,
     `multiscales`) as target-format metadata, where a convention places
     them.
-- `spec/generate_schemas.py` gains the `safe` schema: the root,
+- `tools/generate_schemas.py` gains the `safe` schema: the root,
   band and `vzip_source` source metadata. It should also validate the
   `proj`, `spatial` and `multiscales` members against their own v0.1
   schemas in `python/tests/test_zarrify_conventions.py`.

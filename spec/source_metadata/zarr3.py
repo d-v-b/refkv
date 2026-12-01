@@ -1,5 +1,5 @@
 """The Zarr v3 convention's source metadata (formats/zarr3/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {

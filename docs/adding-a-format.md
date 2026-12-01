@@ -373,7 +373,7 @@ sections` fails CI on one. Cite other standards with their name, as in "ITU-T
 H.265 §7.4.2".
 
 Write the schema module, `spec/source_metadata/<p>.py`, alongside the
-document. `uv run python spec/generate_schemas.py` writes
+document. `uv run python tools/generate_schemas.py` writes
 `spec/zarrify/<p>/schema.json` from it.
 
 Write `spec/zarrify/<p>/stored-arrays.md`
@@ -828,7 +828,7 @@ just profiles
 ```
 
 ```bash
-uv run python spec/generate_schemas.py
+uv run python tools/generate_schemas.py
 ```
 
 ```bash

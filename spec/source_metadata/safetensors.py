@@ -1,5 +1,5 @@
 """The safetensors convention's source metadata (formats/safetensors/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 _ST = "https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md"
 _SAFE = {"type": "integer", "minimum": 0, "maximum": 9007199254740991}

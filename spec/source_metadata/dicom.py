@@ -1,5 +1,5 @@
 """The DICOM convention's source metadata (formats/dicom/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 # A byte range of the file, which `refkv_source/file` references whole (formats/dicom/spec.md §5.2
 # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#52-the-datasets-as-json>)

@@ -1,5 +1,5 @@
 """The precomputed convention's source metadata (formats/precomputed/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [
     {

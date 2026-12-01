@@ -1,5 +1,5 @@
 """The LIF convention's source metadata (formats/lif/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 _ATTRIBUTES = {"type": "object", "additionalProperties": {"type": "string"},
                "description": "An XML element's attributes, as text, references decoded, in document order"}

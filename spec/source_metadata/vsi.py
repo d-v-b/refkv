@@ -1,5 +1,5 @@
 """The VSI convention's source metadata (formats/vsi/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 # A VSI slide (formats/vsi/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#6-source-metadata>):
 # the root's file, stacks and metadata tree; each image's stack properties and its tile file's

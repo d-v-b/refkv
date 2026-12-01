@@ -1,5 +1,5 @@
 """The H5J convention's source metadata (formats/h5j/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 # 64-bit integers, exact whatever their magnitude (spec/conventions.md §6
 # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)

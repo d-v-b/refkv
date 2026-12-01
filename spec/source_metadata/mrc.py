@@ -1,5 +1,5 @@
 """The MRC convention's source metadata (formats/mrc/spec.md), for
-spec/generate_schemas.py."""
+tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [{
     "type": "object",

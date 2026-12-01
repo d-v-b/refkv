@@ -1,4 +1,4 @@
-"""The NumPy convention's source metadata (formats/npy/spec.md), for spec/generate_schemas.py."""
+"""The NumPy convention's source metadata (formats/npy/spec.md), for tools/generate_schemas.py."""
 
 _NPY = "https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md"
 _REASONS = ["not_npy", "name", "reserved", "method", "header", "datatype", "size"]

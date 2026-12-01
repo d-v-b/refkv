@@ -84,7 +84,7 @@ Shared changes:
   row, §13 = CZI and §14 = Conformance (update the `#13-conformance`
   anchors), revision 18 in `REVISIONS.md`.
 - `spec/conventions.md`: the table row and the title list in §1
-  (`CZI`); `spec/generate_schemas.py`: `SOURCE_METADATA["czi"]`
+  (`CZI`); `tools/generate_schemas.py`: `SOURCE_METADATA["czi"]`
   (root header, image `dimensions`, tile record, `vzip_source`
   attachments, the attachment arrays' `size`), then regenerate
   `spec/zarrify/czi/schema.json`.

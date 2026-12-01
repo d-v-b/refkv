@@ -1,4 +1,4 @@
-"""The NRRD convention's source metadata (formats/nrrd/spec.md), for spec/generate_schemas.py."""
+"""The NRRD convention's source metadata (formats/nrrd/spec.md), for tools/generate_schemas.py."""
 
 SCHEMA = {"anyOf": [{
     "type": "object",

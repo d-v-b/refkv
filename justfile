@@ -228,16 +228,16 @@ fixtures-check:
         exit 1
     fi
 
-# Regenerate the conventions' JSON schemas (spec/generate_schemas.py, from spec/source_metadata/)
+# Regenerate the conventions' JSON schemas (tools/generate_schemas.py, from spec/source_metadata/)
 # and check that they are the committed ones
 schemas-check:
     #!/usr/bin/env bash
     set -euo pipefail
     schemas="$({{paths}} schema '*')"
-    uv run python spec/generate_schemas.py > /dev/null
+    uv run python tools/generate_schemas.py > /dev/null
     if [ -n "$(git status --porcelain -- "$schemas")" ]; then
         git status --short -- "$schemas" >&2
-        echo "schemas-check: spec/generate_schemas.py's output differs from the committed schemas" >&2
+        echo "schemas-check: tools/generate_schemas.py's output differs from the committed schemas" >&2
         exit 1
     fi
 
