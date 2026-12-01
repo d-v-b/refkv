@@ -57,7 +57,9 @@ impl crate::layouts::Beside for Layout {
         if let Some((lo, hi)) = range {
             data["attributes"]["actual_range"] = json!([lo, hi]);
         }
-        // the group (§1), and the data variable, after the image's array
+        // the group (§1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/mrc-dataset/spec.md#1-declaration>), and
+        // the data variable, after the image's array
         let group = declared_group(Map::new(), "mrc-dataset", Some(options.url), Some(J::Object(own)));
         let mut documents = vec![
             (format!("{DATASET}/zarr.json"), crate::out::to_text(&group).into_bytes()),

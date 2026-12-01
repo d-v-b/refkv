@@ -1,7 +1,8 @@
-//! Layouts: what refkv writes of what a format read (d-v-b/refkv#459 §6.2). A layout admits a
-//! parse or refuses it (`admit`), names the source's ranges it copies or samples, which a run
-//! reads after the parser (`reads`), and writes a hierarchy of it (`write`). A format is only
-//! what refkv reads ([`crate::formats::File`], [`crate::formats::Store`]).
+//! Layouts: what refkv writes of what a format read (d-v-b/refkv#459, its re-audit's finding
+//! that refkv's convention was welded to the format <https://github.com/d-v-b/refkv/issues/459>).
+//! A layout admits a parse or refuses it (`admit`), names the source's ranges it copies or
+//! samples, which a run reads after the parser (`reads`), and writes a hierarchy of it (`write`).
+//! A format is only what refkv reads ([`crate::formats::File`], [`crate::formats::Store`]).
 //!
 //! The layouts are registered: refkv's convention ([`Refkv`], a [`Layout`], the hierarchy's root,
 //! built in), and each layout of the registry (kind `layout`, formats/<name>/profile.json;
