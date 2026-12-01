@@ -58,6 +58,8 @@ The Python package `refkv` stores a [VirtualiZarr](https://virtualizarr.readthed
 
 [tiff-stack.md](tiff-stack.md) zarrifies a directory of TIFF files, one per plane, and stacks them into one `(z, y, x)` array saved as a vzip sidecar beside the files, with source URLs relative to the sidecar ([examples/tiff_stack.py](examples/tiff_stack.py)).
 
+[tiff-concat.md](tiff-concat.md) concatenates the same kind of directory into one multi-page TIFF file instead, held as the only key of a vzip sidecar: new IFDs as literal bytes, and every strip and tile as a range of its file, with no Zarr involved ([examples/tiff_concat.py](examples/tiff_concat.py)).
+
 [python-api.md](python-api.md) lists every public name of the Python package, by module, each with a link to where it is documented.
 
 [build.md](build.md) builds an output from refkv's IR with `refkv.build`: an input read as `zarrify` reads it, values that name the bytes they read, and `seal`, which checks the output against the sources refkv opened.
