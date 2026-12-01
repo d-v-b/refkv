@@ -4,13 +4,13 @@
 conformance/zarrify/HARNESS.md).
 
 Every implementation runs on every input of the corpus, which the caching
-proxy (proxy.py) serves over local HTTP: the synthetic files in
-fixtures/ (one directory per format), the synthetic stores in
-fixtures/n5/, zarr2/ and ome-zarr/ (one directory per store,
+proxy (proxy.py) serves over local HTTP: the synthetic files of the
+fixture directories (formats/<p>/fixtures, tools/paths.py), the synthetic stores in
+the N5, Zarr and OME-Zarr ones (one directory per store,
 served with the S3 listing of spec/zarrify.md §1.5
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>), the synthetic SAFE
-products in fixtures/safe/ (directories, and .SAFE.zip files), the
-synthetic CZI files in fixtures/czi/, the 205 OME-TIFFs of IDR
+products in formats/safe/fixtures/ (directories, and .SAFE.zip files), the
+synthetic CZI files in formats/czi/fixtures/, the 205 OME-TIFFs of IDR
 idr0096, and the public files and stores in conformance/zarrify/corpus_*.txt. For each input, all
 implementations must either reject it (exit status 3) or produce equivalent
 outputs; outputs are compared with the reference implementation's (the first

@@ -113,12 +113,13 @@ implementation that wrote it.
 
 ## Test inputs
 
-The synthetic files in `fixtures/`, one directory per profile of the registry
-(`formats/*/profile.json`; a file profile's files have its suffixes, a
+The synthetic files of the fixture directories, one per profile of the registry
+(`formats/<p>/fixtures`, beside `formats/<p>/profile.json`, and a group of a profile's inputs,
+such as `formats/dicom/series`: tools/paths.py; a file profile's files have its suffixes, a
 store profile's directory holds one directory per store), are good first inputs. Their names say what they
 exercise, and `unsupported_*`, `edge_reject_*` and `<profile>_reject_*`
 inputs must be rejected. `conformance/zarrify/rejects/<directory>.json` lists
-each rejected input of `fixtures/<directory>` with the start of the message the
+each rejected input of the fixture directory `<directory>` with the start of the message the
 reference implementation gives for it; an implementation need not give the same
 message. To serve the inputs the way the harness does, run:
 

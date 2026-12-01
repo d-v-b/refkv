@@ -24,7 +24,7 @@ fn fixture(key: &str) -> Option<Vec<u8>> {
     std::fs::read(common::fixtures_dir("nifti").join(key)).ok()
 }
 
-/// The rejection of the input `key` of fixtures/nifti.
+/// The rejection of the input `key` of formats/nifti/fixtures.
 fn rejection(key: &str) -> String {
     let data = fixture(key).unwrap();
     if refkv_core::formats::nifti::detect_pair(&data).is_some() {

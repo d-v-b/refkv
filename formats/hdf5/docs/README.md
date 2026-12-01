@@ -169,9 +169,9 @@ Rejected:
 ## How it's verified
 
 `python/tests/ir/test_hdf5.py` zarrifies the synthetic HDF5 and NWB files of
-[fixtures/hdf5/](../../../fixtures/hdf5/) (written with h5py, h5netcdf and
+[formats/hdf5/fixtures/](../fixtures/) (written with h5py, h5netcdf and
 pynwb by
-[the generator](../../../fixtures/generators/hdf5/write_fixtures.py)) and
+[the generator](../generators/write_fixtures.py)) and
 compares every dataset with h5py's values, every reference with h5py's
 dereferenced objects, and each NWB file read by `NWBZarrIO` with the same
 file read by `NWBHDF5IO`. The Rust tests check that every fixture's IR
@@ -183,5 +183,5 @@ against h5py the same way.
 
 - Convention and profile: [formats/hdf5/spec.md](../../../formats/hdf5/spec.md)
 - Rust core: [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the reader, the walk, the datatypes, the profile), the projection [rust/refkv-core/src/formats/hdf5/project.rs](../../../rust/refkv-core/src/formats/hdf5/project.rs)
-- Fixtures: [fixtures/hdf5/](../../../fixtures/hdf5/)
+- Fixtures: [formats/hdf5/fixtures/](../fixtures/)
 - Design: [design/plans/nwb.md](../../../design/plans/nwb.md)

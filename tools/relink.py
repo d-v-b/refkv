@@ -193,7 +193,7 @@ def read_moves(root: Path) -> Moves:
 
 
 def placeholder_table(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
-    """Each changed template, as the prose spells it (`fixtures/<p>`), to the new template, spelled
+    """Each changed template, as the prose spells it (`formats/<p>/fixtures`), to the new template, spelled
     alike."""
     table: dict[str, str] = {}
     for kind in sorted(old.keys() & new.keys()):

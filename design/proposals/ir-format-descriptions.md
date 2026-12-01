@@ -921,7 +921,7 @@ Medium-large (about 500 lines).
   the points the bitmap leaves, in order. The indicator-254 field of `grib_bitmap_254`, whose bitmap
   eccodes does not apply, is read by eccodes with multi-field support on, its values the coded
   values in order. The three fixtures on which eccodes aborts (the PNG packings of 1, 2 and 4 bits)
-  compare against `fixtures/grib/expected` mapped back to coded values in stored order (the points
+  compare against `formats/grib/fixtures/expected` mapped back to coded values in stored order (the points
   the bitmap masks dropped and [grib §3.4](../../formats/grib/spec.md#34-the-codec-refkvgrib)'s
   ordering undone), since those arrays hold the codec's placed output.
 

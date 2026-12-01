@@ -45,7 +45,7 @@ from described import Described, described
 from refkv.ir.stored import Each, ElementPlace, Grid
 
 sys.path.insert(0, str(paths.of("lif").generators))
-# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
+# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks the generators' directories
 from write_fixtures import (
     Lif,
     Lof,

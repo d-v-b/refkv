@@ -194,4 +194,4 @@ data).
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/nifti/](../../../conformance/zarrify/reference/refkv_reference/nifti/)
   and [conformance/zarrify/reference/ts/nifti/](../../../conformance/zarrify/reference/ts/nifti/)
-- Fixtures: [fixtures/nifti/](../../../fixtures/nifti/)
+- Fixtures: [formats/nifti/fixtures/](../fixtures/)

@@ -1,6 +1,6 @@
 """Checks the browser ND2 zarrifier's output on the synthetic ND2 files.
 
-Each fixtures/nd2/*.nd2 is served over local HTTP and zarrified by
+Each formats/nd2/fixtures/*.nd2 is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every chunk
 of the archive is read through the reference reader and zarr-python and must
 equal the pixels write_fixtures.py wrote (<name>.npz); chunks absent from the

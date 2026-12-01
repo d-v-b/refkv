@@ -12,9 +12,8 @@
     "design": "design",
     "proposals": "design/proposals",
     "history_tags": "design/HISTORY.md",
-    "fixtures": "fixtures",
-    "generators": "fixtures/generators",
     "conformance": "conformance",
+    "phkv_fixtures": "conformance/phkv/fixtures",
     "zarrify_conformance": "conformance/zarrify",
     "reference": "conformance/zarrify/reference",
     "vzip_conformance": "conformance/vzip",
@@ -51,8 +50,8 @@
     "changes": "formats/{p}/changes",
     "docs": "formats/{p}/docs",
     "demo": "formats/{p}/demo.html",
-    "fixtures": "fixtures/{p}",
-    "generators": "fixtures/generators/{p}",
+    "fixtures": "formats/{p}/fixtures",
+    "generators": "formats/{p}/generators",
     "corpus": "conformance/zarrify/corpus_{m}.txt",
     "rejects": "conformance/zarrify/rejects/{p}.json",
     "revised": "conformance/zarrify/revised/{p}.txt",
@@ -63,5 +62,14 @@
     "binding": "rust/refkv-python/src/formats/{m}.rs",
     "python": "python/src/refkv/formats/{m}",
     "js_tests": "js/test/{p}"
+  },
+  "groups": {
+    "dicom_series": [
+      "dicom",
+      "series"
+    ]
+  },
+  "group_templates": {
+    "fixtures": "formats/{p}/{g}"
   }
 }

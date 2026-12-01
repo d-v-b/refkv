@@ -1,6 +1,6 @@
 """Checks the browser NIfTI zarrifier's output against nibabel.
 
-Each fixtures/nifti/*.nii is served over local HTTP and zarrified
+Each formats/nifti/fixtures/*.nii is served over local HTTP and zarrified
 by js/conformance/zarrify.ts (the browser code, run under Node). The
 array is read through the reference reader and zarr-python and must equal
 nibabel's unscaled data (`img.dataobj.get_unscaled()`), with nibabel's

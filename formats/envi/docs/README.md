@@ -100,7 +100,7 @@ Rejected, each with a message that says why, as VirtualiZarr's `ENVIParser` reje
 
 ## How it's verified
 
-`js/test/envi/verify.py` zarrifies the synthetic inputs of [fixtures/envi/](../../../fixtures/envi/)
+`js/test/envi/verify.py` zarrifies the synthetic inputs of [formats/envi/fixtures/](../fixtures/)
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values with GDAL's ENVI driver's reading (through rasterio) and NumPy's reading of the
 data file, and every header field with GDAL's. `python/tests/ir/test_envi.py` does the same for the

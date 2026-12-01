@@ -1,6 +1,6 @@
 """Checks the browser IMS zarrifier against h5py.
 
-Each fixtures/ims/*.ims (or each .ims file given as an argument) is
+Each formats/ims/fixtures/*.ims (or each .ims file given as an argument) is
 served over local HTTP and zarrified by js/conformance/zarrify.ts (the
 browser code, run under Node). Every level of the archive is read through the
 reference reader and zarr-python, and must equal, for every time point and

@@ -1,6 +1,6 @@
 """Checks the browser safetensors zarrifier's output against the safetensors library.
 
-Each fixtures/safetensors/*.safetensors file is served over local HTTP and zarrified by
+Each formats/safetensors/fixtures/*.safetensors file is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every presented tensor is read
 through the reference reader and zarr-python (with refkv's ml_dtypes data types and `packbits`
 codec) and must equal the library's reading (`safetensors.deserialize`), in its shape, data type

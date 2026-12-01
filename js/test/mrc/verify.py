@@ -1,6 +1,6 @@
 """Checks the browser MRC zarrifier's output against mrcfile.
 
-Each fixtures/mrc/*.mrc is served over local HTTP and zarrified by
+Each formats/mrc/fixtures/*.mrc is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). The array is read
 through the reference reader and zarr-python and must equal mrcfile's data, in its
 shape (an image, a stack of images, a volume, or a stack of volumes) and type, and

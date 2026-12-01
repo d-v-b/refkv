@@ -175,4 +175,4 @@ which must be rejected (a scene file).
   [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the HDF5 reader),
   [rust/refkv-core/src/formats/ims/schema.json](../../../rust/refkv-core/src/formats/ims/schema.json) (the source model)
 - Frozen reference (revision 25): [conformance/zarrify/reference/refkv_reference/ims/](../../../conformance/zarrify/reference/refkv_reference/ims/)
-- Fixtures: [fixtures/ims/](../../../fixtures/ims/)
+- Fixtures: [formats/ims/fixtures/](../fixtures/)

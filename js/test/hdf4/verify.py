@@ -1,6 +1,6 @@
 """Checks the browser HDF4 zarrifier's output against pyhdf, the HDF4 library's binding.
 
-Each fixtures/hdf4/*.hdf, or each `.hdf` file of a directory given (a corpus, such as GDAL's HDF4
+Each formats/hdf4/fixtures/*.hdf, or each `.hdf` file of a directory given (a corpus, such as GDAL's HDF4
 samples, https://download.osgeo.org/gdal/data/hdf4/, or the HDF4 library's test files, `*.hdf` in
 https://github.com/HDFGroup/hdf4), is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every dataset the SD interface lists

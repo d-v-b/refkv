@@ -1,6 +1,6 @@
 """Checks the browser LIF zarrifier's output against liffile.
 
-Each fixtures/lif/*.lif, *.lof and *.lifext, and the LAS X project lif_xlef_tree.xlef, is served
+Each formats/lif/fixtures/*.lif, *.lof and *.lifext, and the LAS X project lif_xlef_tree.xlef, is served
 over local HTTP and zarrified by js/conformance/zarrify.ts
 (the browser code, run under Node). Each image of the file is read by liffile, and each of its
 fields (a mosaic's tiles) is a series of the archive, read through the reference reader and

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))  # run as
 import paths
 
 sys.path.insert(0, str(paths.of("czi").generators))
-# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
+# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks the generators' directories
 from write_fixtures import Att, Czi, Sb, plane, segment, time_stamps
 
 out = Path(sys.argv[1])

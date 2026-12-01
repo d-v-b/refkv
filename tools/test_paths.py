@@ -24,6 +24,11 @@ def test_paths():
     assert paths.fixture("zarr2") == paths.of("zarr2").fixtures
     assert paths.fixture_key(paths.fixture("dicom_series/a/b")) == "dicom_series/a/b"
     assert "dicom_series" in paths.fixture_dirs()
+    # a group of a format's inputs, in its format's home: by its group template, or by the kind's
+    assert paths.rel(paths.of("dicom_series").fixtures) == "formats/dicom/series"
+    assert paths.each("fixtures")["dicom_series"] == paths.fixture("dicom_series")
+    assert paths.owner("formats/dicom/series/slices/a.dcm") == ("fixtures", "dicom_series")
+    assert paths.owner("formats/dicom/fixtures/x.dcm") == ("fixtures", "dicom")
     assert "generators" not in paths.fixture_dirs()
     # a path's owner: the most specific kind, and only a known format or fixture directory
     assert paths.owner("formats/ome-zarr/stored-arrays.md") == ("stored_arrays", "ome-zarr")
@@ -109,6 +114,8 @@ def test_main(capsys: pytest.CaptureFixture[str]):
     assert each == {kind: [[name, paths.rel(path)] for name, path in paths.each(kind).items()]
                     for kind in paths.TEMPLATES}
     assert all(paths.template("corpus", name) == rel for name, rel in each["corpus"])
+    assert paths.main(["paths.py", "each", "fixtures"]) == 0
+    assert capsys.readouterr().out.split() == [paths.rel(d) for d in paths.each("fixtures").values()]
 
 
 def test_main_usage(capsys: pytest.CaptureFixture[str]):

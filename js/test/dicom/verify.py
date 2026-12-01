@@ -4,7 +4,7 @@ The browser zarrifies DICOM with the Rust core (wasm32), whose archives referenc
 under `refkv_source`, which must read as the file byte for byte (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 
-Each fixtures/dicom/*.dcm (or, given as arguments, other DICOM files
+Each formats/dicom/fixtures/*.dcm (or, given as arguments, other DICOM files
 or http(s) URLs) is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). The whole
 array is then read through the reference reader (python/src/refkv) and zarr-python,

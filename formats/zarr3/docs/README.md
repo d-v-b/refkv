@@ -48,13 +48,13 @@ A Zarr v3 hierarchy with a node at the path of every node of the store.
 A store is a URL ending in `/`, or a directory with the URL it is served from:
 
 ```bash
-uv run refkv zarrify fixtures/zarr3/zarr3_hierarchy h.vzip --url https://example.org/h.zarr/
+uv run refkv zarrify formats/zarr3/fixtures/zarr3_hierarchy h.vzip --url https://example.org/h.zarr/
 ```
 
 A zipped store is a file, and needs no URL:
 
 ```bash
-uv run refkv zarrify fixtures/zarr3/zarr3_hierarchy.zip h.vzip
+uv run refkv zarrify formats/zarr3/fixtures/zarr3_hierarchy.zip h.vzip
 ```
 
 ```python

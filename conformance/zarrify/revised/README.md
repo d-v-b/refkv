@@ -1,6 +1,6 @@
 # Fixtures a profile changed after the freeze
 
-Each `<format>.txt` here names, by file or store name, the fixtures of `fixtures/<format>/` whose
+Each `<format>.txt` here names, by file or store name, the fixtures of `formats/<format>/fixtures/` whose
 layout or verdict their profile changed after the frozen reference
 ([`conformance/zarrify/reference`](../reference)) froze, which it does not give.
 
@@ -14,7 +14,7 @@ A file holds one format's lines only, so that PRs on different formats do not to
 - `#` comment lines at its top, saying why: what the profile changed, and what the frozen reference
   does instead, with a link to the section.
 - One name per line, sorted by `LC_ALL=C sort`. `tools/test_revised.py` checks the order, and
-  that each name is in `fixtures/<format>/`.
+  that each name is in `formats/<format>/fixtures/`.
 
 Python reads the list with `tools/revised_fixtures.py`, and the Node tests with
 `js/test/revised.ts`. A name is unique across the formats, so both give one set.

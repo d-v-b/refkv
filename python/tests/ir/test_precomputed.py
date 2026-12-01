@@ -5,7 +5,7 @@ zarr-python and the codec `refkv.precomputed`. One test over the accepted fixtur
 array equal to the values their generator states, and to tensorstore's reading of the same store
 wherever tensorstore can read it; one each of what a reader of a shard reads and of the layout's
 documents; and one per way the codec refuses a chunk. The encodings tensorstore has no decoder for
-are chunks of their reference encoders, in fixtures/generators/precomputed/streams.json."""
+are chunks of their reference encoders, in formats/precomputed/generators/streams.json."""
 
 import asyncio
 import base64
@@ -39,7 +39,7 @@ URL = "https://example.test/"
 
 
 def value(x, y, z, c=0):
-    """A voxel's value, as fixtures/generators/precomputed/write_fixtures.py writes it."""
+    """A voxel's value, as formats/precomputed/generators/write_fixtures.py writes it."""
     return (x + 3 * y + 5 * z + 7 * c) % 251
 
 

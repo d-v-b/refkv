@@ -194,4 +194,4 @@ the Python ND2 profile refkv shipped before the core.
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/nd2/](../../../conformance/zarrify/reference/refkv_reference/nd2/)
   and [conformance/zarrify/reference/ts/nd2/](../../../conformance/zarrify/reference/ts/nd2/)
-- Fixtures: [fixtures/nd2/](../../../fixtures/nd2/)
+- Fixtures: [formats/nd2/fixtures/](../fixtures/)

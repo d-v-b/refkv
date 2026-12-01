@@ -357,7 +357,7 @@ wrote it. The other members are derived from them, so that a reader need not rep
 
 ## 6. Example
 
-The fixture `fixtures/nrrd/nrrd_space_lps_aligned.nrrd`, served at
+The fixture `formats/nrrd/fixtures/nrrd_space_lps_aligned.nrrd`, served at
 `https://example.org/brain/nrrd_space_lps_aligned.nrrd`, is this header and 240 bytes of
 little-endian `int16` data after it:
 
@@ -420,7 +420,7 @@ Its array has the shape and chunk shape `[4, 5, 6]`, the codecs `[{"name": "byte
 "configuration": {"endian": "little"}}]`, and its one chunk `0/c/0/0/0` is the range `(241, 240)`
 of the file, the data after the header's 241 bytes.
 
-The detached header `fixtures/nrrd/nrrd_detached_gzip.nhdr` names the data file
+The detached header `formats/nrrd/fixtures/nrrd_detached_gzip.nhdr` names the data file
 `./nrrd_detached_gzip_files/data.raw.gz`, whose first line its `line skip: 1` passes over: the
 array's one chunk is the range `(8, 140)` of the object `nrrd_detached_gzip_files/data.raw.gz`,
 the gzip stream to the file's end, its codecs `bytes` and `gzip`; the archive's url sources are

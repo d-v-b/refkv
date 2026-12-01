@@ -1,6 +1,6 @@
 """The HDF5 profile (formats/hdf5/spec.md
 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md>) against h5py, the independent
-reader: every dataset of every accepted fixture (fixtures/hdf5) is presented at its path with
+reader: every dataset of every accepted fixture (formats/hdf5/fixtures) is presented at its path with
 the values h5py reads, or listed in its group's `unpresented` with the reason the fixture plants;
 each NWB fixture, opened by hdmf-zarr's NWBZarrIO through refkv.zarr, is the NWBFile pynwb's
 NWBHDF5IO reads from the source. The rejected fixtures are test_rejects.py's."""

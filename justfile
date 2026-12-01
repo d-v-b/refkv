@@ -190,8 +190,8 @@ conformance-phkv out="conformance/results/phkv":
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
         --no-file-sources js
 
-# Regenerate the synthetic files and stores in fixtures/<format>: every generator
-# fixtures/generators/<format>/write_*.py but those with a line `# fixtures: on demand`, which need
+# Regenerate the synthetic files and stores in formats/<format>/fixtures: every generator
+# formats/<format>/generators/write_*.py but those with a line `# fixtures: on demand`, which need
 # the network or other tools (the line says which): `just fixtures-of <format>` runs those
 fixtures:
     #!/usr/bin/env bash
@@ -201,7 +201,7 @@ fixtures:
         uv run python "$g"
     done
 
-# Regenerate one format's fixtures: fixtures/generators/<format>/write_*.py
+# Regenerate one format's fixtures: formats/<format>/generators/write_*.py
 fixtures-of format:
     for g in "$({{paths}} generators {{format}})"/write_*.py; do uv run python "$g"; done
 
@@ -209,21 +209,25 @@ fixtures-of format:
 fixtures-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    fixtures="$({{paths}} fixtures '*')"  # every fixture directory, and the generators'
-    generators="$({{paths}} generators '*')"
-    sums() { find $fixtures -path "$generators" -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; }
+    # the files of every fixture directory (a format's, and a group's; no path has a space), which
+    # are listed after each run, so that one a generator made is seen
+    sums() { find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; }
     just fixtures > /dev/null
-    first="$(sums)"
+    fixtures="$({{paths}} each fixtures)"
+    first="$(sums $fixtures)"
     sleep 2  # past a one-second timestamp
     just fixtures > /dev/null
-    if [ "$first" != "$(sums)" ]; then
-        diff <(echo "$first") <(sums) >&2 || true
+    fixtures="$({{paths}} each fixtures)"
+    if [ "$first" != "$(sums $fixtures)" ]; then
+        diff <(echo "$first") <(sums $fixtures) >&2 || true
         echo "fixtures-check: two runs of the generators differ" >&2
         exit 1
     fi
-    git diff --exit-code --stat -- "$fixtures"
-    if [ -n "$(git status --porcelain -- "$fixtures")" ]; then
-        git status --short -- "$fixtures" >&2
+    # the fixtures, and the generators' directories, which a generator must not write in
+    fixtures="$fixtures $({{paths}} each generators)"
+    git diff --exit-code --stat -- $fixtures
+    if [ -n "$(git status --porcelain -- $fixtures)" ]; then
+        git status --short -- $fixtures >&2
         echo "fixtures-check: the generators' output differs from the committed fixtures" >&2
         exit 1
     fi

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Archive, RefkvError } from "../src/archive.ts";
 import { crc32c } from "../src/deflate.ts";
-import { fixture } from "../src/paths_node.ts";
+import { shared } from "../src/paths_node.ts";
 import { isPhkv, openArchive, PhkvArchive, writePhkv } from "../src/phkv.ts";
 import { build, hash, slot } from "../src/ptrhash.ts";
 import { type ArchiveDesc, InvalidInputError, writeVzip } from "../src/writer.ts";
@@ -217,7 +217,7 @@ test("a reference with a payload too big for vzip is a phkv record", async () =>
 });
 
 test("reads a store the Rust reference writer wrote", async () => {
-  const bytes = new Uint8Array(fs.readFileSync(fixture("phkv/rust-deflate.phkv")));
+  const bytes = new Uint8Array(fs.readFileSync(shared("phkv_fixtures", "rust-deflate.phkv")));
   const blob = new Uint8Array(100_000).map((_, i) => (i * 7) & 255);
   const a = await PhkvArchive.openStore(bytes, "https://data.test/dir/s.phkv", async (url, start, end) => {
     assert.equal(url, "https://data.test/dir/blob.bin");

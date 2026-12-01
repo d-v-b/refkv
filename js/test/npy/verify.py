@@ -1,6 +1,6 @@
 """Checks the browser NumPy zarrifier's output against `np.load`.
 
-Each fixtures/npy/*.npy file and *.npz archive is served over local HTTP and zarrified by
+Each formats/npy/fixtures/*.npy file and *.npz archive is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every presented array is read
 through the reference reader and zarr-python and must equal `np.load`'s, in its shape, data
 type and values (fixed-length bytes and voids as `uint8` with a trailing axis,

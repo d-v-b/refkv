@@ -584,7 +584,7 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
                           "not followed", "sharded", "no item_bits", "no grid", "zarr-python refuses",
                           "empty chunk"), 0)
     for path in ZARR:
-        fmt = 2 if path.parent.name == "zarr2" else 3
+        fmt = 2 if paths.fixture_key(path).startswith("zarr2/") else 3
         with read(path) as parsed:
             stored = parsed.ir.stored_arrays()
             built: dict[str, tuple[Array, bytes | None]] = {}

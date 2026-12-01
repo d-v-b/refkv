@@ -604,7 +604,7 @@ every message it crosses, since no packing here can be read in parts
 
 ## 7. Fixtures
 
-Written by `fixtures/generators/grib/write_fixtures.py` with eccodes, small
+Written by `formats/grib/generators/write_fixtures.py` with eccodes, small
 (16 × 12 grids), each changing one thing:
 
 - the packings 5.0, 5.2, 5.3 (orders 1 and 2, missing-value management 0,
@@ -730,7 +730,7 @@ These are recommended answers. The convention states whatever is decided.
     (a run from 5 days before the survey was gone). Its AWS mirror,
     `ecmwf-forecasts`, still holds 2024's runs, and NOAA's HRRR bucket holds
     runs back to 2016. **Recommendation:** pin the corpus to those archives,
-    and copy one message per ECMWF fixture into `fixtures/grib/` under ECMWF's
+    and copy one message per ECMWF fixture into `formats/grib/fixtures/` under ECMWF's
     open data license (CC BY 4.0).
 12. **JPEG 2000 (5.40).** Of the surveyed feeds, only RAP uses it. The
     options are:

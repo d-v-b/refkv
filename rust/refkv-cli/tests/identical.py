@@ -2,9 +2,9 @@
 every input of the fixture corpus, and must give the same exit status and, on success, the same
 archive, byte for byte, and the same summary.
 
-The corpus is tools/compare.py's synthetic one: every file under fixtures/ with
-the suffix of a profile of the registry (formats/*/profile.json), and every store directory
-under a store profile's fixtures/<p> (the rejected inputs included: both must reject them). Each
+The corpus is tools/compare.py's synthetic one: every file of a fixture directory (tools/paths.py)
+with the suffix of a profile of the registry (formats/*/profile.json), and every store directory
+in a store profile's (the rejected inputs included: both must reject them). Each
 input is converted:
 
 - `local`: from its path (a store with `--url`, the URL it would be served from); and a file and
@@ -62,7 +62,7 @@ PAGE = 7  # keys a listing page holds
 
 
 def corpus() -> tuple[list[str], list[str]]:
-    """(files, stores), as paths relative to fixtures/ with `/` separators."""
+    """(files, stores), by key (`<fixture directory>/<path>`, tools/paths.py)."""
     stores = sorted(d for f in STORE_FORMATS if paths.of(f).fixtures.is_dir() for d in paths.of(f).fixtures.iterdir()
                     if d.is_dir())
     files = sorted(p for d in paths.fixture_dirs() for p in paths.of(d).fixtures.rglob("*")

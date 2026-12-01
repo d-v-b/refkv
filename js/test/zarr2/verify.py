@@ -1,7 +1,7 @@
 """Checks the browser Zarr v2 zarrifier's output against zarr-python's
 own Zarr v2 reader.
 
-Each store in fixtures/zarr2/ is served by the harness proxy (with
+Each store in formats/zarr2/fixtures/ is served by the harness proxy (with
 its S3 listing) and zarrified by js/conformance/zarrify.ts (the browser
 code, run under Node). Every array of the archive is read through refkv.zarr
 and zarr-python as Zarr v3 and must equal the same array read from the

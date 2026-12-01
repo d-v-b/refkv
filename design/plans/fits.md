@@ -566,7 +566,7 @@ reader (as mrcfile is for MRC):
 
 ## 6. Fixtures
 
-`fixtures/generators/fits/write_fixtures.py` writes `fixtures/fits/*.fits`
+`formats/fits/generators/write_fixtures.py` writes `formats/fits/fixtures/*.fits`
 with astropy, and by hand (`struct`, 80-byte cards) where a file must be
 wrong. Pixels are seeded ramps, distinct per voxel, as MRC's. Every accepted
 fixture is checked once, at generation, to open in astropy (and, for

@@ -1,5 +1,5 @@
 """The VSI IR: the Rust parser and its schema, the image projection (formats/vsi/spec.md)
-against the synthetic slides' known pixels (fixtures/vsi/expected, the arrays the generator
+against the synthetic slides' known pixels (formats/vsi/fixtures/expected, the arrays the generator
 encoded into the tile files) and, when a JVM and Bio-Formats are at hand, against Bio-Formats
 (bioio-bioformats), the independent reader; the references to every file; the inputs the
 profile rejects; and the host's side: the tile files probed beside the `.vsi` file, from a local

@@ -190,7 +190,7 @@ reference of its own.
 ## 5. Example
 
 The volume of [the MRC convention §6](../mrc/spec.md#6-example) (the fixture
-`fixtures/mrc/mrc_volume_float32_le.mrc`, `4 × 3 × 2` float32 voxels of
+`formats/mrc/fixtures/mrc_volume_float32_le.mrc`, `4 × 3 × 2` float32 voxels of
 1.5 angstroms, origin `(-1.5, 2, 7.25)`) has, beside its image layout, the
 group `dataset` with the arrays `data` (`[2, 3, 4]`, dimensions `z`, `y`,
 `x`, the chunk `dataset/data/c/0/0/0` the range `(1024, 96)` of source 0,

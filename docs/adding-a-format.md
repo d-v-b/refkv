@@ -651,7 +651,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:
   refuse a profile the frozen reference never had;
 - `STORE_FORMATS` in `tools/mutate.py`, to mutate its stores.
 
-Each directory under `fixtures/<p>/` is one store, and `compare.py` finds them through
+Each directory under `formats/<p>/fixtures/` is one store, and `compare.py` finds them through
 the registry. It also lists each store profile's largest fixture store the Hugging
 Face Hub's way ([zarrify §1.5](../spec/zarrify.md#15-listing-a-store)). In a corpus
 file, a store's URL ends in `/`. [#189](https://github.com/d-v-b/refkv/pull/189), the
@@ -661,7 +661,7 @@ safetensors store form, is the model.
 
 ### Fixtures
 
-`fixtures/generators/<p>/write_fixtures.py` writes `fixtures/<p>/`, and
+`formats/<p>/generators/write_fixtures.py` writes `formats/<p>/fixtures/`, and
 `just fixtures-of <p>` runs it.
 
 **Keep fixtures small.** Use one chunk per array, except where a fixture tests
@@ -693,7 +693,7 @@ A struct-based writer can also make the malformed files that rejections need.
 **Name rejected inputs `<p>_reject_<case>`**, or `unsupported_*` or
 `edge_reject_*` ([HARNESS.md](../conformance/zarrify/HARNESS.md)). List each
 in `conformance/zarrify/rejects/<p>.json` with its exact message. The table
-lives outside `fixtures/` because generators rewrite their whole directory.
+lives outside the fixture directory because generators rewrite it whole.
 `build.rs` makes a Rust test of each case, and `python/tests/ir/test_rejects.py`
 checks each one, including that every rejected fixture is listed. A test
 must check why the input was rejected, not only that it was: roborev found a

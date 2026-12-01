@@ -1,6 +1,6 @@
 """Checks the browser FITS zarrifier's output against astropy.
 
-Each fixtures/fits/*.fits is served over local HTTP and zarrified by
+Each formats/fits/fixtures/*.fits is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every HDU's node is read
 through the reference reader and zarr-python: an image's array (a tile-compressed one
 decoded by the `refkv.fits_tiles` codec) must equal astropy's data, a table's rows and heap the

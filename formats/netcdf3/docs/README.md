@@ -127,8 +127,8 @@ the messages.
 ## How it's verified
 
 `python/tests/ir/test_netcdf3.py` zarrifies the files of
-[fixtures/netcdf3/](../../../fixtures/netcdf3/) (written byte by byte by
-[the generator](../../../fixtures/generators/netcdf3/write_fixtures.py), from
+[formats/netcdf3/fixtures/](../fixtures/) (written byte by byte by
+[the generator](../generators/write_fixtures.py), from
 the format specification), and files netCDF-C writes through netCDF4-python in
 each of the three formats, and compares every variable with what netCDF-C reads,
 and with scipy for CDF-1 and CDF-2: values, shape, data type, dimension names and

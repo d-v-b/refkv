@@ -837,10 +837,10 @@ one test of the accepted combinations, one per error.
 
 ## 7. Fixtures
 
-`fixtures/generators/hdf5/write_fixtures.py` writes `fixtures/hdf5/*.h5` with
+`formats/hdf5/generators/write_fixtures.py` writes `formats/hdf5/fixtures/*.h5` with
 h5py (the IMS generator's untimed property lists, so the files are
-reproducible). `fixtures/generators/nwb/write_fixtures.py` writes
-`fixtures/hdf5/nwb_*.nwb` with pynwb, under fixed `identifier`,
+reproducible). `formats/nwb/generators/write_fixtures.py` writes
+`formats/hdf5/fixtures/nwb_*.nwb` with pynwb, under fixed `identifier`,
 `session_start_time`, `object_id`s and `file_create_date`, so the bytes
 are stable. pynwb and hdmf-zarr become dev dependencies, and the package
 never imports them. Values are seeded ramps.

@@ -240,8 +240,8 @@ rejections, run under `node --test`.
 
 ## 4. Fixtures
 
-`fixtures/generators/safe/write_fixtures.py` writes small synthetic products to
-`fixtures/safe/<name>/` (directories), and `<name>.SAFE.zip`
+`formats/safe/generators/write_fixtures.py` writes small synthetic products to
+`formats/safe/fixtures/<name>/` (directories), and `<name>.SAFE.zip`
 beside them for the zip cases.
 
 **Band files** are written with rasterio's JP2OpenJPEG driver (GDAL 3.12,

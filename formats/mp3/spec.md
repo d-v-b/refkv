@@ -356,7 +356,7 @@ The ID3v2 and APE tags' items are left in the file, not decoded.
 
 A mono MPEG-2 stream at 16 kHz and 32 kbps of 22 frames and no tags, at
 `https://example.org/clip.mp3` (the fixture
-`fixtures/mp3/mp3_mpeg2_mono_16k.mp3`, 3168 bytes of frames of 144 bytes),
+`formats/mp3/fixtures/mp3_mpeg2_mono_16k.mp3`, 3168 bytes of frames of 144 bytes),
 has this root `zarr.json`:
 
 ```json

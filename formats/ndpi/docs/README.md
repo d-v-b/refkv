@@ -235,4 +235,4 @@ them the 6.9 GB Hamamatsu-1.ndpi.
   variant), [rust/refkv-core/src/formats/ndpi/mod.rs](../../../rust/refkv-core/src/formats/ndpi/mod.rs),
   [rust/refkv-core/src/formats/ndpi/project.rs](../../../rust/refkv-core/src/formats/ndpi/project.rs)
 - Frozen reference (revision 25): [conformance/zarrify/reference/](../../../conformance/zarrify/reference/)
-- Fixtures: [fixtures/ndpi/](../../../fixtures/ndpi/)
+- Fixtures: [formats/ndpi/fixtures/](../fixtures/)

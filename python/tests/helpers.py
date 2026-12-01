@@ -17,7 +17,7 @@ from refkv.uri import file_uri
 
 @cache
 def accepted_fixtures() -> tuple[tuple[Path, Parsed], ...]:
-    """Each fixture of `fixtures/<dir>/` that its profile accepts, with what `read` made of it,
+    """Each fixture of a fixture directory (tools/paths.py) that its profile accepts, with what `read` made of it,
     closed (its profile, IR and description stay readable): read once a session, for the tests
     that check something of every fixture. A fixture directory holds files of other profiles too,
     such as an ND2 file's NumPy sidecars, so a test groups them by `Parsed.profile`."""

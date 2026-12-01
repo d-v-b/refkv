@@ -118,9 +118,9 @@ as a directory with `--url` naming where it is served.
 ## How it's verified
 
 `python/tests/ir/test_safetensors.py` zarrifies every synthetic file in
-[fixtures/safetensors/](../../../fixtures/safetensors/) (written by the safetensors library, and
+[formats/safetensors/fixtures/](../fixtures/) (written by the safetensors library, and
 by hand where it cannot write a case,
-[fixtures/generators/safetensors/write_fixtures.py](../../../fixtures/generators/safetensors/write_fixtures.py))
+[formats/safetensors/generators/write_fixtures.py](../generators/write_fixtures.py))
 and compares every tensor with the library's reading (`safetensors.deserialize`), bit for bit,
 in its shape and data type; it checks the names it leaves out and their reasons, the groups, the
 chunk shapes and each data type's codecs. `js/test/safetensors/verify.py` does the same for the

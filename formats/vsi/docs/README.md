@@ -199,7 +199,7 @@ with more than one value, and a stack whose tile file is missing.
 
 ## How it's verified
 
-`js/test/vsi/verify.py` serves the synthetic slides (`fixtures/vsi/`,
+`js/test/vsi/verify.py` serves the synthetic slides (`formats/vsi/fixtures/`,
 including inputs to reject) with their tile files, zarrifies them with
 the browser code, reads them back through `python/src/refkv` and
 zarr-python, and compares every stack with the pixels the generator wrote,
@@ -212,4 +212,4 @@ outputs are equivalent on the synthetic slides and on the public slides of
 
 - Profile: [formats/vsi/spec.md](../../../formats/vsi/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/vsi/](../../../rust/refkv-core/src/formats/vsi/)
-- Fixtures: [fixtures/vsi/](../../../fixtures/vsi/)
+- Fixtures: [formats/vsi/fixtures/](../fixtures/)

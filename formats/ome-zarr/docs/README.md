@@ -161,7 +161,7 @@ not migrated: the Zarr v2 profile keeps its attributes, unchanged, under
 ## How it's verified
 
 `js/test/ome-zarr/verify.py` zarrifies the synthetic OME-Zarr 0.4 stores in
-[fixtures/ome-zarr/](../../../fixtures/ome-zarr/)
+[formats/ome-zarr/fixtures/](../fixtures/)
 (including stores to reject) with the browser code, validates every accepted
 input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the
 `ome-zarr-models` package, and compares every array with zarr-python's Zarr
@@ -181,4 +181,4 @@ with the Python command only).
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/ome_zarr/](../../../conformance/zarrify/reference/refkv_reference/ome_zarr/)
   and [conformance/zarrify/reference/ts/ome-zarr/](../../../conformance/zarrify/reference/ts/ome-zarr/)
-- Fixtures: [fixtures/ome-zarr/](../../../fixtures/ome-zarr/)
+- Fixtures: [formats/ome-zarr/fixtures/](../fixtures/)

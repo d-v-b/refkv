@@ -1,6 +1,6 @@
 """Checks the CZI zarrifiers' output (formats/czi/spec.md) against czifile and libCZI.
 
-Each fixtures/czi/*.czi is served over local HTTP and zarrified by
+Each formats/czi/fixtures/*.czi is served over local HTTP and zarrified by
 the browser code under Node (js/conformance/zarrify.ts; `--impl py` uses
 the Python reference). Then, reading only the archive, and the file through
 czifile (Christoph Gohlke's independent reader) and pylibCZIrw (ZEISS libCZI)

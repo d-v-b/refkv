@@ -16,7 +16,7 @@ and gives no tile's place in its file, so the comparison has two halves.
   coordinates;
 - each tile, decoded through its chain by imagecodecs: an array of the unit's shape and sample
   size, and, of level 0, the pixels the fixtures' generator encoded at the tile's place
-  (`fixtures/vsi/expected`). A `jpeg` unit is decoded as imagecodecs reads its markers, which
+  (`formats/vsi/fixtures/expected`). A `jpeg` unit is decoded as imagecodecs reads its markers, which
   converts its colors as the profile's codec does; a `source` unit, which names no decoding, by
   the decoder of the encoding the header's `compression` names;
 - the images of the `.vsi` file's IFDs against tifffile, which reads each IFD at its offset: the

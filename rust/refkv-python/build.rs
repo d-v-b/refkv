@@ -16,7 +16,9 @@ fn main() {
     let root = Path::new(&manifest);
     let registry = root.join("../../formats");
     let formats = root.join("src/formats");
-    println!("cargo:rerun-if-changed={}", registry.display());
+    // the modules, and the registry's files: not ../../formats whole, which Cargo would watch to its
+    // last file, each format's fixtures and documents with the profile (a profile's class adds a
+    // module here, so a profile added with one is seen)
     println!("cargo:rerun-if-changed={}", formats.display());
     let mut names: Vec<String> = std::fs::read_dir(&registry)
         .expect("the profile registry")
@@ -26,6 +28,9 @@ fn main() {
         })
         .collect();
     names.sort();
+    for n in &names {
+        println!("cargo:rerun-if-changed={}", registry.join(n).join("profile.json").display());
+    }
     let with: Vec<(String, String)> = names
         .into_iter()
         .map(|n| {

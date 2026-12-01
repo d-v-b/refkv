@@ -23,9 +23,16 @@ fn paths() -> &'static serde_json::Value {
 }
 
 /// The path of `kind` for the format `p`, as tools/paths.py's `template` (but absolute): `{p}` is
-/// `p`, and `{m}` its module name, `p` with `-` as `_`.
+/// `p`, and `{m}` its module name, `p` with `-` as `_`; or, for the fixture directory `p` that is a
+/// group of a format's inputs (tools/paths.json's `groups`), the kind's group template's, if it
+/// has one, with `{p}` and `{m}` the format's and `{g}` the group's name in the format's home.
 pub fn template(kind: &str, p: &str) -> PathBuf {
     let t = paths()["templates"][kind].as_str().unwrap_or_else(|| panic!("tools/paths.json: no template {kind:?}"));
+    if let (Some(group), Some(g)) = (paths()["groups"][p].as_array(), paths()["group_templates"][kind].as_str()) {
+        let part = |i: usize| group.get(i).and_then(|v| v.as_str()).unwrap_or_else(|| panic!("tools/paths.json: group {p:?}"));
+        let (f, name) = (part(0), part(1));
+        return root().join(g.replace("{p}", f).replace("{m}", &f.replace('-', "_")).replace("{g}", name));
+    }
     root().join(t.replace("{p}", p).replace("{m}", &p.replace('-', "_")))
 }
 

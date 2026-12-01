@@ -176,12 +176,16 @@ fn entries(formats: &Path) -> Vec<Entry> {
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // the registry (formats/<p>/profile.json, beside the other files of each format that #459's
-    // step 8 has moved there), and the modules a profile adds or removes
+    // the registry's files (formats/<p>/profile.json), and the modules a profile adds or removes;
+    // not formats/ whole, which Cargo would watch to its last file, each format's fixtures and
+    // documents with the profile. A profile added without a module of its own in src/ (a layout)
+    // is read at the next change of src/ or of a profile.
     let formats = root.join("../../formats");
-    println!("cargo::rerun-if-changed={}", formats.display());
     println!("cargo::rerun-if-changed=src");
     let all = entries(&formats);
+    for e in &all {
+        println!("cargo::rerun-if-changed={}", e.path.display());
+    }
     let src = root.join("src");
 
     let mut modules = String::new();

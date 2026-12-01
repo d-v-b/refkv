@@ -37,14 +37,14 @@ fn a_segment_id_with_bytes_after_its_nul_is_not_the_id() {
     }
 }
 
-/// The IR, the description and refkv's plan of the input `key` of fixtures/czi (`described`).
+/// The IR, the description and refkv's plan of the input `key` of formats/czi/fixtures (`described`).
 fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value)> {
     let (ir, description) = described(key)?;
     let plan = refkv_core::formats::czi::plan::plan(&description)?;
     Ok((ir, description, plan))
 }
 
-/// The IR and the description of the input `key` of fixtures/czi: a file's by its parser, and, of
+/// The IR and the description of the input `key` of formats/czi/fixtures: a file's by its parser, and, of
 /// a file that names siblings, a store run's, which finds its parts in the directory.
 fn described(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value)> {
     use refkv_core::run::store::{StoreFormat, StoreRun};

@@ -31,7 +31,7 @@ against ecCodes' offsets for each first field, and against the bytes of the sect
 message ecCodes makes for every field.
 
 ecCodes 2.50 departs from the file in three ways, each counted where it is met. It aborts on a PNG
-field of 1, 2 or 4 bits, whose values are then those of `fixtures/grib/expected`, which the
+field of 1, 2 or 4 bits, whose values are then those of `formats/grib/fixtures/expected`, which the
 fixtures' generator wrote, and whose integers are compared through those values alone. Under
 bitmap indicator 254 it takes the bitmap of the field just before (none, where that field has
 none), not of the last field that has one: such a field's values are then its coded values, as

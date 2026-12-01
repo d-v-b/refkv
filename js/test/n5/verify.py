@@ -1,6 +1,6 @@
 """Checks the browser N5 zarrifier's output against an independent N5 reader.
 
-Each store in fixtures/n5/ is served by the harness proxy (with its
+Each store in formats/n5/fixtures/ is served by the harness proxy (with its
 S3 listing) and zarrified by js/conformance/zarrify.ts (the browser
 code, run under Node). Every array of the archive is read through refkv.zarr
 and zarr-python (with refkv's n5_default codec, refkv.formats.n5.codecs) and must equal:

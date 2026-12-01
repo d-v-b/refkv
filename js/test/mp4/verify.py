@@ -1,6 +1,6 @@
 """Checks the browser MP4 zarrifier's output against ffmpeg's decoding of each file.
 
-Each fixtures/mp4/*.mp4 and *.mov is served over local HTTP and zarrified by
+Each formats/mp4/fixtures/*.mp4 and *.mov is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every zarrified track is read
 through the reference reader, zarr-python and the `refkv.stream` codec, and must equal ffmpeg's
 decoding of the track (through PyAV, whose demuxer reads the file's tables itself), value for

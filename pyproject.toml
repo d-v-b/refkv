@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-# the tests, and the fixture generators and verifiers (fixtures/generators, js/test/*/verify.py),
+# the tests, and the fixture generators and verifiers (formats/<p>/generators, js/test/*/verify.py),
 # and what the example of docs/virtual-datasets.md imports besides refkv: xarray, VirtualiZarr's
 # HDF5 parser (h5py), and xarray reading netCDF files over HTTPS (h5netcdf, fsspec, aiohttp)
 dev = [
@@ -271,16 +271,6 @@ implicit-any-attribute = false
 
 [[tool.pyrefly.sub-config]]
 matches = "conformance/**"
-
-[tool.pyrefly.sub-config.errors]
-implicit-any-parameter = false
-implicit-any-lambda = false
-implicit-any-type-argument = false
-implicit-any-empty-container = false
-implicit-any-attribute = false
-
-[[tool.pyrefly.sub-config]]
-matches = "fixtures/**"
 
 [tool.pyrefly.sub-config.errors]
 implicit-any-parameter = false

@@ -8,8 +8,9 @@ neighbor, stays named where it is used.
 
 In a template, `{p}` is the format's registry name (`ome-zarr`) and `{m}` its module name, the
 name with `-` as `_` (`ome_zarr`). The fixtures and the output manifests are kept per fixture
-directory, which is a format's name or a group of its inputs (`dicom_series`); their templates
-take that directory as `{p}`.
+directory, which is a format's name or a group of a format's inputs (`dicom_series`, `GROUPS`);
+their templates take that directory as `{p}`, and `GROUP_TEMPLATES` puts a group's in its
+format's home.
 
 From Python, put this directory on `sys.path` and `import paths`:
 
@@ -19,7 +20,8 @@ From Python, put this directory on `sys.path` and `import paths`:
 
 JS, the justfile and the workflows read the same templates from `paths.json` beside this file,
 which `just profiles` writes from `TEMPLATES` and `just sections` checks is current. A shell
-can also ask: `python tools/paths.py <kind> <p>` prints one path, relative to the root.
+can also ask: `python tools/paths.py <kind> <p>` prints one path, relative to the root, and
+`python tools/paths.py each <kind>` every existing one of the kind, a line each.
 """
 
 from __future__ import annotations
@@ -48,9 +50,8 @@ DOCS_SITE = ROOT / "docs-site"
 DESIGN = ROOT / "design"
 PROPOSALS = DESIGN / "proposals"
 HISTORY_TAGS = DESIGN / "HISTORY.md"  # the tags of the records of past states
-FIXTURES = ROOT / "fixtures"
-GENERATORS = FIXTURES / "generators"
 CONFORMANCE = ROOT / "conformance"
+PHKV_FIXTURES = CONFORMANCE / "phkv" / "fixtures"  # the phkv binding's stores the readers' tests read
 ZARRIFY_CONFORMANCE = CONFORMANCE / "zarrify"  # the data of the comparison with the frozen reference (tools/compare.py)
 REFERENCE = ZARRIFY_CONFORMANCE / "reference"  # the frozen reference implementation
 VZIP_CONFORMANCE = CONFORMANCE / "vzip"
@@ -89,8 +90,8 @@ TEMPLATES: dict[str, str] = {
     "changes": "formats/{p}/changes",  # its document's changes, one file each (tools/changelog.py)
     "docs": "formats/{p}/docs",  # README.md, example.py
     "demo": "formats/{p}/demo.html",  # its examples on the demo page (js/build.mjs)
-    "fixtures": "fixtures/{p}",  # {p}: a fixture directory
-    "generators": "fixtures/generators/{p}",  # write_*.py
+    "fixtures": "formats/{p}/fixtures",  # {p}: a fixture directory
+    "generators": "formats/{p}/generators",  # write_*.py, and the files they read
     "corpus": "conformance/zarrify/corpus_{m}.txt",
     "rejects": "conformance/zarrify/rejects/{p}.json",
     "revised": "conformance/zarrify/revised/{p}.txt",
@@ -102,6 +103,16 @@ TEMPLATES: dict[str, str] = {
     "python": "python/src/refkv/formats/{m}",  # the Python package's modules of the format
     "js_tests": "js/test/{p}",
 }
+
+# Fixture directories that are not a format's own: each a group of a format's inputs, by the name
+# its keys begin with (`dicom_series/...`, as the manifests, the corpus and the test tables name
+# them): (its format, its name in its format's home).
+GROUPS: dict[str, tuple[str, str]] = {"dicom_series": ("dicom", "series")}
+
+# Where a group's file of a kind is, for each kind whose `{p}` is a fixture directory and whose
+# group's file is not the template's with the group's name for `{p}`: `{p}` and `{m}` are its
+# format's, `{g}` its name in its format's home.
+GROUP_TEMPLATES: dict[str, str] = {"fixtures": "formats/{p}/{g}"}
 
 
 # Each format's files the documentation site renders (docs-site/conf.py's `include_patterns`), which
@@ -118,7 +129,11 @@ def module(p: str) -> str:
 
 
 def template(kind: str, p: str) -> str:
-    """The path of `kind` for the format `p`, relative to the root."""
+    """The path of `kind` for the format `p` (or the fixture directory `p`, a group's name of
+    `GROUPS`), relative to the root."""
+    if p in GROUPS and kind in GROUP_TEMPLATES:
+        f, g = GROUPS[p]
+        return GROUP_TEMPLATES[kind].format(p=f, m=module(f), g=g)
     return TEMPLATES[kind].format(p=p, m=module(p))
 
 
@@ -178,14 +193,15 @@ def _pattern(kind: str, part: str) -> str:
 def each(kind: str, root: Path = ROOT) -> dict[str, Path]:
     """Every file or directory of `kind` that exists under `root` (the repository's root by
     default), by the name its path gives, in the order of the paths: every match of the template,
-    a format's or not (`each("fixtures")` includes `generators`; `fixture_dirs` leaves it out), so
-    that a check over them also sees a stray one."""
+    a format's or not, so that a check over them also sees a stray one, and each group's
+    (`GROUPS`)."""
     pattern = re.compile(_pattern(kind, "[^/]+"))
     found = {}
-    for path in sorted(root.glob(template(kind, "*"))):
+    for path in root.glob(template(kind, "*")):
         if m := pattern.fullmatch(path.relative_to(root).as_posix()):
             found[_name(m)] = path
-    return found
+    found |= {g: root / template(kind, g) for g in GROUPS if (root / template(kind, g)).exists()}
+    return dict(sorted(found.items(), key=lambda item: item[1]))
 
 
 def rendered(root: Path = ROOT) -> list[Path]:
@@ -214,9 +230,8 @@ def fixture_key(path: Path) -> str:
 
 def fixture_dirs() -> list[str]:
     """Every fixture directory's name (a format's, or a group of its inputs'), in the order of their
-    paths: none reached through a symbolic link, nor the generators'."""
-    return [name for name, d in each("fixtures").items()
-            if d.is_dir() and d != GENERATORS and not _linked(d)]
+    paths: none reached through a symbolic link."""
+    return [name for name, d in each("fixtures").items() if d.is_dir() and not _linked(d)]
 
 
 def _linked(path: Path) -> bool:
@@ -304,6 +319,10 @@ def owner(rel: str, kinds: tuple[str, ...] = tuple(TEMPLATES)) -> tuple[str, str
     among `kinds`, the most specific kind first; None for a file of no format or fixture
     directory."""
     known = _known()
+    for g in GROUPS:  # a group's file, in its format's home, before the format's own
+        for kind in (k for k in kinds if k in GROUP_TEMPLATES):
+            if rel == (t := template(kind, g)) or rel.startswith(f"{t}/"):
+                return kind, g
     for kind in sorted(kinds, key=lambda k: len(TEMPLATES[k]), reverse=True):
         m = re.fullmatch(_pattern(kind, "[a-z0-9_-]+") + "(?:/.*)?", rel)
         if m and (found := _name(m)) in known:
@@ -317,15 +336,20 @@ def rel(path: Path) -> str:
 
 
 def as_json() -> str:
-    """`paths.json`: the shared locations JS and the justfile read, and the templates."""
+    """`paths.json`: the shared locations JS and the justfile read, the templates, and the fixture
+    directories' groups and their templates."""
     shared = {k.lower(): rel(v) for k, v in globals().items()
               if k.isupper() and isinstance(v, Path) and v != ROOT}
-    return json.dumps({"shared": shared, "templates": TEMPLATES}, indent=2) + "\n"
+    return json.dumps({"shared": shared, "templates": TEMPLATES, "groups": GROUPS,
+                       "group_templates": GROUP_TEMPLATES}, indent=2) + "\n"
 
 
 def main(argv: list[str]) -> int:
     if argv[1:] == ["each"]:  # every kind's files, as JS's `each` must give them (js/test/paths.test.ts)
         print(json.dumps({kind: [[name, rel(path)] for name, path in each(kind).items()] for kind in TEMPLATES}))
+        return 0
+    if len(argv) == 3 and argv[1] == "each" and argv[2] in TEMPLATES:  # for a shell: one path a line
+        print("\n".join(rel(path) for path in each(argv[2]).values()))
         return 0
     if len(argv) == 3 and argv[1] in TEMPLATES:
         print(template(argv[1], argv[2]))
@@ -333,7 +357,7 @@ def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[1].upper() in globals() and isinstance(globals()[argv[1].upper()], Path):
         print(rel(globals()[argv[1].upper()]))
         return 0
-    print(f"usage: {argv[0]} <kind> <format> | <shared location> | each; kinds: {', '.join(TEMPLATES)}",
+    print(f"usage: {argv[0]} <kind> <format> | <shared location> | each [<kind>]; kinds: {', '.join(TEMPLATES)}",
           file=sys.stderr)
     return 2
 

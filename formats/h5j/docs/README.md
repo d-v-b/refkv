@@ -118,8 +118,8 @@ Rejected:
 ## How it's verified
 
 `python/tests/ir/test_h5j.py` zarrifies the synthetic files of
-[fixtures/h5j/](../../../fixtures/h5j/) (h5py around streams libx265 encodes,
-by [the generator](../../../fixtures/generators/h5j/write_fixtures.py)) and
+[formats/h5j/fixtures/](../fixtures/) (h5py around streams libx265 encodes,
+by [the generator](../generators/write_fixtures.py)) and
 compares every channel, voxel for voxel, with ffmpeg's decoding of its MP4
 file cropped by the padding, as the Fiji loader crops it, in chunks of the
 profile's size and of 7 slices; and every attribute with h5py. Four public
@@ -131,5 +131,5 @@ byte, [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partit
 
 - Convention and profile: [formats/h5j/spec.md](../../../formats/h5j/spec.md)
 - Rust core: [rust/refkv-core/src/formats/h5j/mod.rs](../../../rust/refkv-core/src/formats/h5j/mod.rs), the HDF5 parser's last phase, and the projection [rust/refkv-core/src/formats/h5j/project.rs](../../../rust/refkv-core/src/formats/h5j/project.rs)
-- Fixtures: [fixtures/h5j/](../../../fixtures/h5j/)
+- Fixtures: [formats/h5j/fixtures/](../fixtures/)
 - Design: [design/plans/h5j.md](../../../design/plans/h5j.md)

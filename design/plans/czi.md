@@ -129,7 +129,7 @@ accepted combinations, one per error):
 
 ## 4. Fixtures
 
-`fixtures/generators/czi/write_fixtures.py` writes `fixtures/czi/<name>.czi`
+`formats/czi/generators/write_fixtures.py` writes `formats/czi/fixtures/<name>.czi`
 and `<name>.npz` (one array per expected chunk key, as for ND2) with a small
 **struct-based writer** (`segment(id, data, allocated)`, `dv_entry(...)`,
 `subblock(entry, metadata, data, attachment)`, `attachment(...)`,

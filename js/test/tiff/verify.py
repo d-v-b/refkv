@@ -1,6 +1,6 @@
 """Checks the browser TIFF zarrifier against tifffile.
 
-Each supported fixture in fixtures/tiff/ (or, given as an argument,
+Each supported fixture in formats/tiff/fixtures/ (or, given as an argument,
 another directory) is zarrified by js/conformance/zarrify_file.ts (the browser code, run under Node). The archive is
 then read by the reference reader (python/src/refkv) and zarr-python, and every
 pyramid level must equal what tifffile reads from the TIFF directly, and the archive must

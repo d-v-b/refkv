@@ -102,7 +102,7 @@ Rejected, each with a message that says why:
 
 ## How it's verified
 
-`js/test/nrrd/verify.py` zarrifies the synthetic inputs of [fixtures/nrrd/](../../../fixtures/nrrd/)
+`js/test/nrrd/verify.py` zarrifies the synthetic inputs of [formats/nrrd/fixtures/](../fixtures/)
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values, the axes, the scales and every header field with pynrrd's reading.
 `python/tests/ir/test_nrrd.py` does the same for the Python host, and

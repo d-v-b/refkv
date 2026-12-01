@@ -186,4 +186,4 @@ and on the public file of
 - Profile: [formats/mp3/spec.md](../../../formats/mp3/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/mp3/mod.rs](../../../rust/refkv-core/src/formats/mp3/mod.rs)
 - Codec: [python/src/refkv/codecs/stream.py](../../../python/src/refkv/codecs/stream.py) (`refkv.stream`)
-- Fixtures: [fixtures/mp3/](../../../fixtures/mp3/)
+- Fixtures: [formats/mp3/fixtures/](../fixtures/)

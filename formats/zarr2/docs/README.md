@@ -190,7 +190,7 @@ data types and decoders, so some arrays are in the archive and are not shown:
 ## How it's verified
 
 `js/test/zarr2/verify.py` zarrifies the synthetic Zarr v2 stores in
-[fixtures/zarr2/](../../../fixtures/zarr2/) (including
+[formats/zarr2/fixtures/](../fixtures/) (including
 stores to reject) with the browser code and compares every array, read
 through `python/src/refkv` and zarr-python, with zarr-python's own Zarr v2 reader.
 `compare.py` checks that the Python and browser outputs are equivalent on
@@ -204,4 +204,4 @@ those stores and on the 6 OpenOrganelle stores of
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/zarr2/](../../../conformance/zarrify/reference/refkv_reference/zarr2/)
   and [conformance/zarrify/reference/ts/zarr2/](../../../conformance/zarrify/reference/ts/zarr2/)
-- Fixtures: [fixtures/zarr2/](../../../fixtures/zarr2/)
+- Fixtures: [formats/zarr2/fixtures/](../fixtures/)

@@ -28,7 +28,7 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
 sys.path.insert(0, str(paths.of("lif").generators))
-# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
+# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks the generators' directories
 from write_fixtures import Img, Lif, Lof, accepted_lifext  # the fixtures' writer, for a file too large to commit
 
 LIFS = sorted(p for s in ("lif", "lof", "lifext") for p in paths.of("lif").fixtures.glob(f"lif_*.{s}"))

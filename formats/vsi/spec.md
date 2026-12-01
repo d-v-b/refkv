@@ -749,7 +749,7 @@ defaults.
 
 ## 7. Example
 
-The fixture `fixtures/vsi/vsi_raw_tzc.vsi`, served at `https://example.org/slides/vsi_raw_tzc.vsi`
+The fixture `formats/vsi/fixtures/vsi_raw_tzc.vsi`, served at `https://example.org/slides/vsi_raw_tzc.vsi`
 with `_vsi_raw_tzc_/stack1/frame_t_0.ets` beside it, holds one stack,
 `488/640_50um_1x`: 40 × 30 pixels of uncompressed `uint16`, 2 time points, 2
 channels (`Cy5`, red, and `GFP`, green) and 3 z planes at 0.2 µm, a pixel

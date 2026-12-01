@@ -458,7 +458,7 @@ are the same up to `frames` and at the end, `chunk_frames`.
 ## 6. Example
 
 A 3-second MP4 at `https://example.org/clip.mp4` (the fixture
-`fixtures/mp4/mp4_h264_aac.mp4`) holds an H.264 track of 30 pictures of 64 ×
+`formats/mp4/fixtures/mp4_h264_aac.mp4`) holds an H.264 track of 30 pictures of 64 ×
 48, B-frames in groups of 10, and an AAC-LC mono track at 16 kHz. Its root's
 `refkv_zarrified` is:
 

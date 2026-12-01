@@ -269,4 +269,4 @@ pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/dicom/](../../../conformance/zarrify/reference/refkv_reference/dicom/)
   and [conformance/zarrify/reference/ts/dicom/](../../../conformance/zarrify/reference/ts/dicom/)
-- Fixtures: [fixtures/dicom/](../../../fixtures/dicom/)
+- Fixtures: [formats/dicom/fixtures/](../fixtures/)

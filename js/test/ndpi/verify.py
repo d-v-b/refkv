@@ -1,6 +1,6 @@
 """Checks the browser NDPI zarrifier against tifffile and imagecodecs.
 
-The NDPI fixtures in fixtures/ndpi/ go through the same check as the
+The NDPI fixtures in formats/ndpi/fixtures/ go through the same check as the
 TIFFs (js/test/tiff/verify.py): every level must equal what tifffile reads.
 Then each accepted slide whose levels are JPEG XR is checked against the
 streams themselves (formats/ndpi/spec.md §3

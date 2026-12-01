@@ -388,7 +388,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     return tuple(said), seen
 
 
-@pytest.mark.parametrize("path", FILES, ids=[f"{p.parent.name}/{p.name}" for p in FILES])
+@pytest.mark.parametrize("path", FILES, ids=[paths.fixture_key(p) for p in FILES])
 def test_a_tiffs_description_is_what_tifffile_reads(path):
     said, _ = compared(path)
     assert said == ()

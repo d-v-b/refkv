@@ -1,6 +1,6 @@
 """Checks the browser's precomputed zarrifier against an independent reader, tensorstore.
 
-Each store in fixtures/precomputed/ is served by the harness proxy (with its S3 listing) and
+Each store in formats/precomputed/fixtures/ is served by the harness proxy (with its S3 listing) and
 zarrified by js/conformance/zarrify.ts (the browser code, run under Node). Every array of the
 archive is read through refkv.zarr and zarr-python, with the codec `refkv.precomputed`, and must
 equal tensorstore's reading of the same scale, where tensorstore can read the store: a coded object

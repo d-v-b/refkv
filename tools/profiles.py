@@ -487,7 +487,7 @@ def cmo_errors(entries: list[dict], texts: dict[str, str]) -> list[str]:
 
 def sample(entries: list[dict]) -> list[str]:
     """One fixture of each profile that reads a file, as a path from the repository's root: the
-    first, by name, of its suffixes under fixtures/<p> that is not named as rejected
+    first, by name, of its suffixes under formats/<p>/fixtures that is not named as rejected
     (`unsupported_*`, `*_reject_*`; conformance/zarrify/HARNESS.md)."""
     out = []
     for e in entries:

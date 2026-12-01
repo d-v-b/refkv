@@ -133,7 +133,7 @@ def test_chunks_decode_as_the_stream_does(path, tmp_path):
 @pytest.mark.parametrize("path", [p for p in ACCEPTED if (EXPECTED / f"{p.stem}.npy").exists()], ids=lambda p: p.name)
 @pytest.mark.parametrize("chunk_frames", [None, 4])
 def test_matches_ffmpeg(path, chunk_frames, tmp_path):
-    """The array is ffmpeg's decoding of the audio frames (fixtures/mp3/expected, written by
+    """The array is ffmpeg's decoding of the audio frames (formats/mp3/fixtures/expected, written by
     the generator) within a few units per sample, whole (256 frames a chunk) and in chunks of
     4 frames with their lead-ins."""
     _, root, _ = zarrified(path, tmp_path, chunk_frames)

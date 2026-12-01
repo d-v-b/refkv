@@ -42,7 +42,10 @@ from refkv.errors import ArchiveError
 from refkv.pb import Concat, Range, Source
 from refkv.uri import file_uri
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
+# where the repository keeps each fixture (tools/paths.py, which needs only the standard library)
+sys.path.append(str(Path(__file__).resolve().parents[2] / "tools"))
+from paths import fixture
+
 mode = sys.argv[1] if len(sys.argv) > 1 else "base"
 assert mode in ("base", "zarr"), f"usage: check_base_install.py [base|zarr], not {mode!r}"
 absent = ["xarray", "virtualizarr", "imagecodecs", "av", "pytest", "obstore"] + (["zarr"] if mode == "base" else [])
@@ -165,9 +168,9 @@ with tempfile.TemporaryDirectory() as d:
 
     from refkv.zarrify import zarrify, zarrify_store
 
-    n = zarrify(str(FIXTURES / "nifti" / "nifti_block_x_split.nii"))
+    n = zarrify(str(fixture("nifti/nifti_block_x_split.nii")))
     n.save_vzip("n.vzip")
-    z = zarrify_store(str(FIXTURES / "zarr2" / "zarr2_hierarchy"), "https://example.test/z/")
+    z = zarrify_store(str(fixture("zarr2/zarr2_hierarchy")), "https://example.test/z/")
     z.save_vzip("z.vzip")
     assert (n.info["format"], z.info["format"]) == ("nifti", "zarr2")
     saved = refkv.open("n.vzip", policy=local_files)
@@ -180,7 +183,7 @@ with tempfile.TemporaryDirectory() as d:
     package = Path(refkv.__file__).parent
     assert list(package.glob("_core.*")), sorted(p.name for p in package.iterdir())
 
-    t = zarrify(str(FIXTURES / "tiff" / "jpeg_gray.tif"))
+    t = zarrify(str(fixture("tiff/jpeg_gray.tif")))
     t.save_vzip("t.vzip")
     assert t.info["format"] == "tiff"
     assert refkv.open("t.vzip", policy=local_files).get("zarr.json") == t.get("zarr.json")
@@ -215,14 +218,14 @@ with tempfile.TemporaryDirectory() as d:
 
         for s in (refkv.zarr.store(store), refkv.zarr.open("m.vzip", policy=local_files)):
             assert list(ndarray(zarr.open_array(s, path="x", mode="r")[:])) == [4, 5, 6, 7]
-        fits = refkv.zarr.store(zarrify(str(FIXTURES / "fits" / "fits_comp_gzip1.fits")))
+        fits = refkv.zarr.store(zarrify(str(fixture("fits/fits_comp_gzip1.fits"))))
         assert ndarray(zarr.open_array(fits, path="1", mode="r")[...]).size > 0
-        lzw = refkv.zarr.store(zarrify(str(FIXTURES / "qptiff" / "qptiff_fl_lzw_narrow_eoi.qptiff")))
+        lzw = refkv.zarr.store(zarrify(str(fixture("qptiff/qptiff_fl_lzw_narrow_eoi.qptiff"))))
         expect_import_error("images", lambda: zarr.open_array(lzw, path="0", mode="r")[...])
-        st = refkv.zarr.store(zarrify(str(FIXTURES / "safetensors" / "st_dtypes.safetensors")))
+        st = refkv.zarr.store(zarrify(str(fixture("safetensors/st_dtypes.safetensors"))))
         for path in ("bf16", "f8_e4m3", "f4"):  # bfloat16, refkv.float8_e4m3fn, and float4_e2m1fn with packbits
             assert ndarray(zarr.open_array(st, path=path, mode="r")[...]).shape == (2, 4 if path == "f4" else 3)
-        mp3 = refkv.zarr.store(zarrify(str(FIXTURES / "mp3" / "mp3_single_frame.mp3")))
+        mp3 = refkv.zarr.store(zarrify(str(fixture("mp3/mp3_single_frame.mp3"))))
         expect_import_error("media", lambda: zarr.open_array(mp3, path="samples", mode="r")[...])
     os.chdir("/")
 

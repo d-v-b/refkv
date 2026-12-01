@@ -420,7 +420,7 @@ need not repeat the rules of [§4.2](#42-value-scaling).
 ## 6. Example
 
 A big-endian NIfTI-1 file at `https://example.org/brain.nii` (the fixture
-`fixtures/nifti/nifti_n1_be_int16_4d_scaled.nii`) holds an int16
+`formats/nifti/fixtures/nifti_n1_be_int16_4d_scaled.nii`) holds an int16
 `4 × 3 × 2 × 5` volume, a radiological sform (not representable, so the
 image has no translation), and a slope of 0.5 with an intercept of −20. Its
 root `zarr.json` has these attributes (`M` elided):

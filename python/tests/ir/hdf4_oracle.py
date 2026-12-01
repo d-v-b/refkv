@@ -38,7 +38,7 @@ NATIVE = {3: "u1", 4: "S1", 5: "f4", 6: "f8", 20: "i1", 21: "u1", 22: "i2", 23: 
 OWN = "refkv_zarrified"
 # the interfaces' own Vdata classes (the library's INTERNAL_HDF_VDS), whose Vdatas are not tables
 INTERNAL_VDS = {"DimVal0.0", "DimVal0.1", "Attr0.0", "SDSVar", "CoordVar", "RIATTR0.0N", "RIATTR0.0C"}
-# the datasets and tables each fixture (fixtures/hdf4) holds that the hierarchy does not present, by
+# the datasets and tables each fixture (formats/hdf4/fixtures) holds that the hierarchy does not present, by
 # name, with the reason its generator plants
 UNPRESENTED = {
     "hdf4_groups.hdf": {"a/b": "name", "__hidden": "name", "refkv_source": "reserved", "twin": "duplicate",

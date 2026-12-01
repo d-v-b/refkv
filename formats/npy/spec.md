@@ -292,7 +292,7 @@ in its bytes, which the hierarchy references at `refkv_source/file`
 
 ## 6. Example
 
-A `.npy` file at `https://example.org/a.npy` (the fixture `fixtures/npy/npy_c_float64.npy`)
+A `.npy` file at `https://example.org/a.npy` (the fixture `formats/npy/fixtures/npy_c_float64.npy`)
 holds a `3 × 4` float64 array, little-endian, in C order: a 128-byte preamble and header,
 then 96 bytes of data. Its root `zarr.json` has these attributes:
 
@@ -342,7 +342,7 @@ chunk's bytes are the array's transpose in C order, which is the file's order.
 A `.npz` archive of `np.savez(f, image=a, labels=b)` has the arrays `image` and `labels`.
 `np.savez_compressed` deflates its members: then each array is one chunk, the member's deflate
 data between a gzip header and trailer, and its codecs end with `refkv.skip` and `gzip`
-([§4.4](#44-the-refkvskip-codec)). The member `fortran.npy` of `fixtures/npy/npz_compressed.npz`,
+([§4.4](#44-the-refkvskip-codec)). The member `fortran.npy` of `formats/npy/fixtures/npz_compressed.npz`,
 a `3 × 4 × 5` big-endian `uint16` array in Fortran order, has the codecs
 
 ```json

@@ -1,7 +1,7 @@
 """Checks the browser OME-Zarr zarrifier's output (formats/ome-zarr/spec.md)
 against ome-zarr-models and zarr-python.
 
-Each store in fixtures/ome-zarr/ is served by the harness proxy (with
+Each store in formats/ome-zarr/fixtures/ is served by the harness proxy (with
 its S3 listing) and zarrified by js/conformance/zarrify.ts (the browser
 code, run under Node). Then:
 

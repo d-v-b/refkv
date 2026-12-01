@@ -139,3 +139,10 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
     }
     assert!(files >= 77 && cut >= 76 && tables >= 12 && items >= 2, "{files} files, {cut} with a grid, {tables} tables, {items} items");
 }
+
+/// A group of the format's inputs (tools/paths.json's `groups`) is found by its key, where the
+/// group's template puts it.
+#[test]
+fn a_series_fixture_by_its_key() {
+    assert!(fixture("dicom_series/slices/a.dcm").is_file());
+}

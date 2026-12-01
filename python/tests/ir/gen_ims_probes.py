@@ -1,7 +1,7 @@
 """Hostile IMS probes for the IR (design/source-models/ims.md
 <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#the-walk>): amplification
 through hard links, loops in B-trees and object headers, deep and wide groups. Each is a
-synthetic Imaris file (fixtures/generators/ims/write_fixtures.py), some patched after h5py
+synthetic Imaris file (formats/ims/generators/write_fixtures.py), some patched after h5py
 wrote them.
 Usage: uv run python python/tests/ir/gen_ims_probes.py <out dir> [--small]
 (--small writes the tests' sizes: no file over 1 MB.)"""
@@ -16,7 +16,7 @@ import paths
 
 sys.path.insert(0, str(paths.of("ims").generators))
 sys.path.insert(0, str(paths.REFERENCE))
-# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
+# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks the generators' directories
 import write_fixtures as wf
 from refkv_reference.ims.hdf5 import Hdf5, le
 

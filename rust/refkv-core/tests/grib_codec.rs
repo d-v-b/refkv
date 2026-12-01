@@ -1,6 +1,6 @@
 //! The `refkv.grib` codec (src/formats/grib/codec.rs; formats/grib/spec.md §3.4
 //! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>): every field
-//! of every fixture decodes to eccodes' values (fixtures/generators/grib/write_fixtures.py), and
+//! of every fixture decodes to eccodes' values (formats/grib/generators/write_fixtures.py), and
 //! one test per error.
 
 mod common;

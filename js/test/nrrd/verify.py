@@ -1,6 +1,6 @@
 """Checks the browser NRRD zarrifier's output against pynrrd.
 
-Each fixtures/nrrd/*.nrrd and *.nhdr is served over local HTTP, a detached header's data file
+Each formats/nrrd/fixtures/*.nrrd and *.nhdr is served over local HTTP, a detached header's data file
 beside it (probed by the zarrifier: a file that does not exist is a 404), and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). The array, read through the
 reference reader and zarr-python, must equal pynrrd's (`nrrd.read`), its axes put in the image's

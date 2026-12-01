@@ -214,4 +214,4 @@ equivalent on those files and on the public files of
 
 - Profile: [formats/mrc/spec.md](../../../formats/mrc/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/mrc/mod.rs](../../../rust/refkv-core/src/formats/mrc/mod.rs)
-- Fixtures: [fixtures/mrc/](../../../fixtures/mrc/)
+- Fixtures: [formats/mrc/fixtures/](../fixtures/)

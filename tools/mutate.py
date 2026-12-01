@@ -7,8 +7,8 @@ Each fixture file under 256 KiB gets `count` mutants: a byte set to a random
 value near the start or end of the file (where headers, IFDs and chunk maps
 are), a byte anywhere, or a truncation.
 
-Each synthetic store (a directory under fixtures/n5, zarr2, zarr3, ome-zarr or
-safe, but the SAFE products made to be rejected) gets `count` mutants, copied to
+Each synthetic store (a directory in the fixture directory of N5, Zarr v2, Zarr v3, OME-Zarr
+or SAFE, but the SAFE products made to be rejected) gets `count` mutants, copied to
 <out dir>/<format>/<name>.m<k>/, each with one change: a metadata document
 (attributes.json, zarr.json, .zarray, .zgroup, .zattrs, or a SAFE product's XML) mutated as
 bytes, or as JSON (a member's value replaced by a value of

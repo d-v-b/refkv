@@ -3,21 +3,22 @@ against a committed manifest, so that a change to an output shows in the change 
 
 The Python and the browser implementations run one core, and most profiles have no independent
 reference implementation (conformance/zarrify/HARNESS.md), so neither comparison sees a change to
-how the core builds an output. This one does: `conformance/outputs/manifests/<dir>.jsonl` holds, for each input under
-fixtures/<dir>, with and without checksums, digests of the output's parts, or the error that refuses
-the input. A change that alters an output alters the manifest, and its diff names the inputs and the
-parts.
+how the core builds an output. This one does: `conformance/outputs/manifests/<dir>.jsonl` holds,
+for each input of the fixture directory `<dir>` (tools/paths.py), with and without checksums,
+digests of the output's parts, or the error that refuses the input. A change that alters an output
+alters the manifest, and its diff names the inputs and the parts.
 
-The corpus is rust/refkv-cli/tests/identical.py's: every file under fixtures/ with the suffix of
-a profile of the registry, and every store directory under a store profile's fixtures/<p>. A file
-is zarrified from its path relative to the repository's root, which is then its source's URL; a
-store with `url=https://data.example/<path>/`. So a manifest does not depend on where the
-repository is.
+The corpus is rust/refkv-cli/tests/identical.py's: every file of a fixture directory with the
+suffix of a profile of the registry, and every store directory in a store profile's. An input is
+named by its key, `<dir>/<path>`. A file is zarrified from the path `fixtures/<key>`, which is
+then its source's URL, relative to a directory of its own whose `fixtures` holds a link to each
+fixture directory, by its name; a store with `url=https://data.example/<key>`. So a manifest depends neither on
+where the repository is nor on where it keeps its fixtures.
 
 The manifest is one file per fixture directory, so that a change to one format's outputs edits only
 that format's file. A line of it is one input's record, a JSON object:
 
-- `input`: its path under fixtures/, a store's ending in `/`;
+- `input`: its key, a store's ending in `/`;
 - `plain` and `checksums`: the result of each mode, either `{"error": <exception's name>,
   "message": ...}` or the digests of an output:
   - `profile`: the output's `format`;
@@ -38,7 +39,7 @@ that format's file. A line of it is one input's record, a JSON object:
 
     uv run python tools/digest.py            # check: exit 1 if any record differs
     uv run python tools/digest.py --update   # rewrite the manifest
-    uv run python tools/digest.py --keys fixtures/npy/x.npy
+    uv run python tools/digest.py --keys formats/npy/fixtures/x.npy
                                                            # one input's entries, a line each, to
                                                            # diff between two checkouts
 
@@ -52,8 +53,9 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import paths
@@ -86,6 +88,7 @@ from refkv import ReferenceStore  # noqa: E402
 from refkv.pb import Reference, parts  # noqa: E402
 from refkv.zarrify import zarrify  # noqa: E402
 
+FIXTURES = "fixtures"  # the directory of links to the fixture directories, by key (`laid_out`)
 SOURCE = "refkv_source/"
 MODES = ("plain", "checksums")
 HEX = 12  # hex digits kept of each SHA-256
@@ -122,9 +125,19 @@ def sources(store: ReferenceStore) -> list[str]:
             for i, s in enumerate(store.sources)]
 
 
+def laid_out(top: Path) -> None:
+    """Lay out the fixtures in the directory `top` by key: `top/fixtures/<dir>` a link to each
+    fixture directory, so that `fixtures/<key>`, from `top`, is the input `key` wherever the
+    repository keeps it."""
+    (top / FIXTURES).mkdir()
+    for d in paths.fixture_dirs():
+        (top / FIXTURES / d).symlink_to(paths.of(d).fixtures, target_is_directory=True)
+
+
 def location(name: str) -> tuple[str, str | None]:
-    """The location and `url=` an input of the corpus is zarrified with."""
-    where = paths.rel(paths.fixture(name))
+    """The location, relative to the fixtures laid out by key (`laid_out`), and the `url=` an input
+    of the corpus is zarrified with."""
+    where = PurePosixPath(FIXTURES, name).as_posix()
     if name.endswith("/"):
         return f"{where}/", f"https://data.example/{name}"
     return where, None
@@ -209,15 +222,28 @@ def main() -> int:
     ap.add_argument("--keys", metavar="INPUT", help="print one input's entries and sources, in both modes")
     ap.add_argument("--jobs", type=int, default=8)
     args = ap.parse_args()
-    os.chdir(ROOT)  # a file's source URL is its path as given: relative to the repository's root
-
+    os.chdir(ROOT)
+    key = ""
     if args.keys:
         try:  # a fixture's path, relative to the root, or its key
-            name = paths.fixture_key(Path(args.keys).absolute()) + ("/" if args.keys.endswith("/") else "")
+            key = paths.fixture_key(Path(args.keys).absolute()) + ("/" if args.keys.endswith("/") else "")
         except ValueError:
-            name = args.keys
+            key = args.keys
+    with tempfile.TemporaryDirectory() as top:
+        laid_out(Path(top))
+        os.chdir(top)  # a file's source URL is its path as given: `fixtures/<key>`, from `top`
+        try:
+            return run(args, key)
+        finally:
+            os.chdir(ROOT)
+
+
+def run(args: argparse.Namespace, key: str) -> int:
+    """`main`'s work, from the directory of the fixtures laid out by key; `key` the input of
+    `--keys`."""
+    if args.keys:
         for mode in MODES:
-            store = output(name, mode == "checksums")
+            store = output(key, mode == "checksums")
             print("\n".join(f"{mode}\t{x}" for x in sources(store) + entries(store)))
         return 0
 

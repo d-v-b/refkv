@@ -23,11 +23,11 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
 sys.path.insert(0, str(paths.of("tiff").generators))
-# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
+# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks the generators' directories
 import write_set_fixtures
 from proxy import Proxy
 
-# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
+# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks the generators' directories
 from write_set_fixtures import plane
 
 TIFF = paths.of("tiff").fixtures

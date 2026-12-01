@@ -148,9 +148,9 @@ the messages.
 ## How it's verified
 
 `python/tests/ir/test_hdf4.py` zarrifies the synthetic files of
-[fixtures/hdf4/](../../../fixtures/hdf4/) (written with pyhdf and, where pyhdf
+[formats/hdf4/fixtures/](../fixtures/) (written with pyhdf and, where pyhdf
 has no wrapper, the HDF4 library itself, by
-[the generator](../../../fixtures/generators/hdf4/write_fixtures.py)) and
+[the generator](../generators/write_fixtures.py)) and
 compares every dataset and table with what the HDF4 library reads through pyhdf:
 values, shape, dimension names, fields and attributes. `just verify-of hdf4`
 does the same through the browser code; given a directory, it checks the files of
@@ -163,5 +163,5 @@ thousands of corrupted copies without a panic.
 
 - Convention and profile: [formats/hdf4/spec.md](../../../formats/hdf4/spec.md)
 - Rust core: [rust/refkv-core/src/formats/hdf4/](../../../rust/refkv-core/src/formats/hdf4/), the projection [rust/refkv-core/src/formats/hdf4/project.rs](../../../rust/refkv-core/src/formats/hdf4/project.rs)
-- Fixtures: [fixtures/hdf4/](../../../fixtures/hdf4/)
+- Fixtures: [formats/hdf4/fixtures/](../fixtures/)
 - Design: design/plans/hdf4.md ([#326](https://github.com/d-v-b/refkv/pull/326))

@@ -93,7 +93,7 @@ def main() -> None:
         print(f"\n| {fmt} fixture | the profile's rejection | the package |\n|---|---|---|")
         for case in cases:
             try:
-                result = "OK " + READERS[fmt](ROOT / "fixtures" / fmt / case["input"])
+                result = "OK " + READERS[fmt](ROOT / "formats" / fmt / "fixtures" / case["input"])
                 ok += 1
             except Exception as e:  # noqa: BLE001 (reported in the table)
                 result = f"FAIL {type(e).__name__}: {str(e)[:80]}"

@@ -1,6 +1,6 @@
 """Checks the browser FLAC zarrifier's output against independent readings of the file.
 
-Each fixtures/flac/*.flac is served over local HTTP and zarrified by
+Each formats/flac/fixtures/*.flac is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). The array, sharded, is read
 through the reference reader, zarr-python's sharding codec and the `refkv.stream` codec, and
 must be the stream's samples (formats/flac/spec.md §4.3

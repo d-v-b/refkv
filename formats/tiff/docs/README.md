@@ -332,4 +332,4 @@ frozen reference: the Python TIFF profile refkv shipped before the core.
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/tiff/](../../../conformance/zarrify/reference/refkv_reference/tiff/)
   and [conformance/zarrify/reference/ts/tiff/](../../../conformance/zarrify/reference/ts/tiff/)
-- Fixtures: [fixtures/tiff/](../../../fixtures/tiff/)
+- Fixtures: [formats/tiff/fixtures/](../fixtures/)

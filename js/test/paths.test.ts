@@ -22,8 +22,9 @@ test("each kind's files are tools/paths.py's, by the same names in the same orde
   }
 });
 
-test("a fixture by its key is where tools/paths.py puts it", () => {
-  const key = "tiff/bilevel.tif";
-  const dir = python("fixtures", "tiff").trim();
-  assert.equal(relative(root, fileURLToPath(fixture(key))), `${dir}/bilevel.tif`);
+test("a fixture by its key is where tools/paths.py puts it, a group's too", () => {
+  for (const [dir, name] of [["tiff", "bilevel.tif"], ["dicom_series", "a/b"]]) {
+    const at = python("fixtures", dir).trim();
+    assert.equal(relative(root, fileURLToPath(fixture(`${dir}/${name}`))), `${at}/${name}`);
+  }
 });

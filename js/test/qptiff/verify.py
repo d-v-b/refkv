@@ -1,6 +1,6 @@
 """Checks the browser QPTIFF zarrifier against tifffile.
 
-Each fixture in fixtures/qptiff/ is zarrified by js/conformance/zarrify_file.ts (the
+Each fixture in formats/qptiff/fixtures/ is zarrified by js/conformance/zarrify_file.ts (the
 browser code, run under Node). The archive is then read by the reference reader
 (python/src/refkv) and zarr-python (rectilinear chunk grids enabled), and every level must
 equal the channels' pages as tifffile decodes them, grouped by the ImageType of their

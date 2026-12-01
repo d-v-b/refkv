@@ -185,7 +185,7 @@ Notes:
 ## How it's verified
 
 `js/test/n5/verify.py` zarrifies the synthetic N5 stores in
-[fixtures/n5/](../../../fixtures/n5/) (including stores to
+[formats/n5/fixtures/](../fixtures/) (including stores to
 reject) with the browser code, and compares every array, read through
 `python/src/refkv` and zarr-python's `n5_default`, with an independent block reader
 in the script and with `zarr-n5`. `compare.py` checks that the Python and
@@ -201,4 +201,4 @@ stores of [corpus_n5.txt](../../../conformance/zarrify/corpus_n5.txt)
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/n5/](../../../conformance/zarrify/reference/refkv_reference/n5/)
   and [conformance/zarrify/reference/ts/n5/](../../../conformance/zarrify/reference/ts/n5/)
-- Fixtures: [fixtures/n5/](../../../fixtures/n5/)
+- Fixtures: [formats/n5/fixtures/](../fixtures/)

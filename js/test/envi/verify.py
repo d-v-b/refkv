@@ -1,6 +1,6 @@
 """Checks the browser ENVI zarrifier's output against GDAL and NumPy.
 
-Each fixtures/envi/*.hdr (and *.HDR) is served over local HTTP, its data file beside it (probed by
+Each formats/envi/fixtures/*.hdr (and *.HDR) is served over local HTTP, its data file beside it (probed by
 the zarrifier: a name that does not exist is a 404), and zarrified by js/conformance/zarrify.ts
 (the browser code, run under Node). The array, read through the reference reader and zarr-python,
 must equal GDAL's ENVI driver's reading of the raster (through rasterio), and NumPy's reading of

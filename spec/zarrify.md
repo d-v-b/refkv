@@ -1136,7 +1136,7 @@ their command lines).
 `tools/compare.py` runs implementations on a corpus and
 compares their outputs by [§1.1](#11-output-and-equivalence) (`conformance/zarrify/HARNESS.md`
 describes the command an implementation provides). The corpus has:
-- the synthetic files and stores in `fixtures/<profile>/`, including inputs
+- the synthetic files and stores in `formats/<profile>/fixtures/`, including inputs
   each profile rejects (the files of the suffixes the registry,
   [formats/](../formats/), gives the profile;
   a store profile's one directory per store);

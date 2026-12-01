@@ -1,11 +1,11 @@
 """Checks the browser VSI zarrifier's output against the synthetic slides' known pixels, and
 against Bio-Formats when it is at hand.
 
-Each fixtures/vsi/*.vsi is served over local HTTP, with the tile files beside it (probed by the
+Each formats/vsi/fixtures/*.vsi is served over local HTTP, with the tile files beside it (probed by the
 zarrifier: a file that does not exist is a 404), and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every stack's level 0, read
 through the reference reader and zarr-python, must equal the array the generator encoded
-(fixtures/vsi/expected/<name>/<stack>.npy, in TCZYX order, the samples last; a missing tile the
+(formats/vsi/fixtures/expected/<name>/<stack>.npy, in TCZYX order, the samples last; a missing tile the
 background), and, when bioio-bioformats can start a JVM, every level of every stack and the
 macro image must be what Bio-Formats reads (within 1 for JPEG 2000, whose decoders round
 differently). The archive must reference every file of the input whole, byte for byte (spec/zarrify.md §1.1

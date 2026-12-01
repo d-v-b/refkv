@@ -1,6 +1,6 @@
 """Checks the SAFE zarrifiers' outputs against an independent reader (GDAL).
 
-Each product in fixtures/safe/ (a directory, served by the harness
+Each product in formats/safe/fixtures/ (a directory, served by the harness
 proxy with its S3 listing, or a `.SAFE.zip` file) is zarrified by the
 shipped Python code (`python -m refkv.zarrify`, the Rust core natively) and
 by the browser code (js/conformance/zarrify.ts, under Node, the core as
