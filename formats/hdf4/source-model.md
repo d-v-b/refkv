@@ -1,7 +1,7 @@
 # HDF4's source model
 
 The elements of an HDF4 source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/hdf4/schema.json`.
 
 | path | kind | what |

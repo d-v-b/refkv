@@ -602,7 +602,7 @@ shape, chunks and codecs ([§4.1](#41-the-array)) are the projection's. Its JSON
 | `id3v1` | the ID3v1 tag's fields, an [`Mp3Id3v1`](#type-mp3id3v1), or null |
 | `ape` | the APE tag's, an [`Mp3Ape`](#type-mp3ape), or null |
 | `stray_bytes` | the bytes between the ID3v2 tags and the trailing tags that are in no frame |
-| `elements` | the ids of IR elements ([design/source-models/mp3.md](../../design/source-models/mp3.md)) by name: `frames`, the first audio frame's `data` element, which the others follow; `info`, the info frame's value, and `id3v1`, the ID3v1 tag's, each null when the file has none |
+| `elements` | the ids of IR elements ([formats/mp3/source-model.md](source-model.md)) by name: `frames`, the first audio frame's `data` element, which the others follow; `info`, the info frame's value, and `id3v1`, the ID3v1 tag's, each null when the file has none |
 
 The root's source metadata of [§5.1](#51-the-root) follows from the description: `bitrate_mode`
 and `bitrate_kbps` from `kbps`, `samples` and `duration` from `frames`, `samples_per_frame` and

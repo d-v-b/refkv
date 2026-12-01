@@ -1,7 +1,7 @@
 {
   "source_model": "nifti",
   "version": 1,
-  "about": "The source model of a NIfTI-1 or NIfTI-2 single file (design/source-models/nifti.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md#elements>): the elements a parser emits, the table of data types, and the roles the file, its dimensions, its data type, its voxel offset and its voxel data play, each with the constraints a file must meet to have the NIfTI convention's layout (formats/nifti/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#71-header>). The parser checks them in this order; the extension chain never rejects; projections read a valid IR and check nothing.",
+  "about": "The source model of a NIfTI-1 or NIfTI-2 single file (formats/nifti/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nifti/source-model.md#elements>): the elements a parser emits, the table of data types, and the roles the file, its dimensions, its data type, its voxel offset and its voxel data play, each with the constraints a file must meet to have the NIfTI convention's layout (formats/nifti/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#71-header>). The parser checks them in this order; the extension chain never rejects; projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_header": 16777216

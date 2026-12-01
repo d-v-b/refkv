@@ -1122,7 +1122,7 @@ An IFD is an object:
 | `exif` | whether it is an EXIF IFD |
 | `offset`, `next` | its offset, and its next-IFD word |
 | `tags` | each tag it has of those the profile reads (256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 322, 323, 324, 325, 339, 347 and 34665; the first entry of a tag), by its number: `type`, its field type; `count`, its count; and `value`, its values as unsigned integers for the types BYTE, SHORT, LONG and IFD, JPEGTables' bytes in base64, or null for another type or a value outside the file |
-| `element` | of a main-chain IFD in a TIFF region ([§2.3](#23-the-tiff-images)), its IR struct ([design/source-models/vsi.md](../../design/source-models/vsi.md#elements)); else null |
+| `element` | of a main-chain IFD in a TIFF region ([§2.3](#23-the-tiff-images)), its IR struct ([formats/vsi/source-model.md](source-model.md#elements)); else null |
 | `strips`, `tiles` | of such an IFD with both fields of its strips' (273 and 279) or tiles' (324 and 325) table, of one length, the `data` element of each entry, or null for an entry of no bytes or outside the file; else null |
 
 A stack is an object. Each value it takes from the tree is the value of the first field of its tag

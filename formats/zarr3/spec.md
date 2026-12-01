@@ -574,7 +574,7 @@ is a JSON object with these members:
 | `form` | `store` (listed) or `zip` |
 | `profile` | `zarr3` |
 | `candidates` | each candidate ([the convention §2](#2-nodes)), the root first, then by depth and path: `path`, and one of `json`, its `zarr.json` as parsed, as text (its integers and strings as written, its members in order, a repeated key kept); `error`, why it does not parse; or `unread`, why it was not read (empty, too large, or, zipped, of a compression method the profile does not read) |
-| `documents` | the keys of the documents the IR holds ([Zarr v3's source model](../../design/source-models/zarr3.md#a-listed-store)): those of the candidates the classification of [the convention §2](#2-nodes) reaches, in the order of their paths |
+| `documents` | the keys of the documents the IR holds ([Zarr v3's source model](source-model.md#a-listed-store)): those of the candidates the classification of [the convention §2](#2-nodes) reaches, in the order of their paths |
 | `ignored` | the keys the listing, or the zip file's names, ignored ([the convention §5](#5-other-objects)); listed, where there are any |
 
 and, zipped, these:

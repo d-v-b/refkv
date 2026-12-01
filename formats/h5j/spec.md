@@ -334,7 +334,7 @@ each channel `/Channels/Channel_<n>`, in order of `n`:
 | `attributes` | its dataset's attributes, as the HDF5 hierarchy presents them |
 | `unread` | why its bytes are not read as an MP4 file (the first four reasons of [§8.2](#82-channels)), or null |
 | `mp4` | the MP4 profile's description of its bytes read as a file ([mp4.md §8.5](../mp4/spec.md#85-the-description)), each IR element it names (a track's `trak` and `first`) the H5J file's IR's
-([design/source-models/h5j.md](../../design/source-models/h5j.md)), or null when `unread` is not |
+([formats/h5j/source-model.md](source-model.md)), or null when `unread` is not |
 
 It holds none of an output's decisions: which channels are zarrified and each one's reason
 ([§8.2](#82-channels)), the padding, and the arrays' data types, shapes, chunks and codecs

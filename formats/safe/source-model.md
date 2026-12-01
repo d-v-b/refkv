@@ -1,17 +1,17 @@
 # SAFE's source model
 
 The elements of a SAFE source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/safe/schema.json`.
 
 ## The IR in each form
 
 The empty directories and the ignored keys are not objects of the product, so the IR has neither:
 a listing's empty `d/` keys and ignored keys are not objects of a store IR
-([design/IR.md §4](../IR.md#4-store-irs)).
+([design/IR.md §4](../../design/IR.md#4-store-irs)).
 
 - **The directory form** is a store input, and its IR a **store IR**
-  ([design/IR.md §4](../IR.md#4-store-irs)): every listed object is an
+  ([design/IR.md §4](../../design/IR.md#4-store-irs)): every listed object is an
   object of the IR, its key its path, folder markers and empty objects
   included. Of these objects:
 
@@ -24,7 +24,7 @@ a listing's empty `d/` keys and ignored keys are not objects of a store IR
   | an **empty object** | it has no children |
 
 - **The zip form** is a file input, and its IR a **file IR** of the
-  `.SAFE.zip` file ([design/IR.md §1](../IR.md#1-elements)): its leaves
+  `.SAFE.zip` file ([design/IR.md §1](../../design/IR.md#1-elements)): its leaves
   partition the zip file. Its elements are the zip file's own structures, and, for each
   object of the product that is not empty, its zip entry: its local header,
   and its data, which is a band file's elements below, an XML document, or
@@ -35,12 +35,12 @@ a listing's empty `d/` keys and ignored keys are not objects of a store IR
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`
-([design/IR.md §1](../IR.md#1-elements)); `<i>`, `<k>`, `<m>` are
+([design/IR.md §1](../../design/IR.md#1-elements)); `<i>`, `<k>`, `<m>` are
 decimal name indexes. In the directory form, a band file's elements are below
-its object (whose path is its key, [design/IR.md §4](../IR.md#4-store-irs)), at
+its object (whose path is its key, [design/IR.md §4](../../design/IR.md#4-store-irs)), at
 offsets from its start; in the zip form, below `entries/<i>/data` of its zip
 entry, at offsets in the zip file. Types are those of
-[design/IR.md §3](../IR.md#3-types).
+[design/IR.md §3](../../design/IR.md#3-types).
 
 | path | kind | type | extent: what |
 |---|---|---|---|

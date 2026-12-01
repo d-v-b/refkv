@@ -1233,7 +1233,7 @@ An entry is an object:
 
 | member | value |
 |---|---|
-| `element` | its IR value (`directory/entries/<i>`, [design/source-models/czi.md](../../design/source-models/czi.md#elements)); null of an entry the file's IR holds no value of (one the named file gives a part, or a copy a part's walk finds) |
+| `element` | its IR value (`directory/entries/<i>`, [formats/czi/source-model.md](source-model.md#elements)); null of an entry the file's IR holds no value of (one the named file gives a part, or a copy a part's walk finds) |
 | `schema`, `pixel_type`, `file_position`, `file_part`, `compression`, `pyramid_type` | its fields ([§2.3](#23-the-subblock-directory)), the pyramid type its byte 22 |
 | `dimensions` | its dimension entries, in order, each `dimension` (the letter), `start`, `size`, `start_coordinate` and `stored_size` |
 | `subblock` | its subblock ([§2.4](#24-subblocks)), below; null of an entry of the named file whose subblock is in a part |
@@ -1242,12 +1242,12 @@ A subblock is an object:
 
 | member | value |
 |---|---|
-| `element` | its segment's IR struct, the key of its stored array ([design/source-models/czi.md](../../design/source-models/czi.md#elements)): one struct for every entry that names the segment |
+| `element` | its segment's IR struct, the key of its stored array ([formats/czi/source-model.md](source-model.md#elements)): one struct for every entry that names the segment |
 | `metadata_size`, `attachment_size`, `data_size` | its sizes |
 | `header_length` | its header length `L` |
 | `agrees` | whether its copy of its entry agrees with the entry; null of an entry that names a segment an earlier entry named, whose copy is not compared |
 | `stream` | where its copy agrees and its data is what the entry says ([§7.4](#74-codec-headers)), the image the data holds: `width` and `height`, as its codec header gives them (an uncompressed, LZW or Zstd0 stream's are the entry's stored size), with, of a JpgFile stream, `lossless`, whether its frame is lossless, and, of a Zstd1 stream, `hilo`, whether its header says hi-lo packing, and `header_size`, its header's bytes; else null |
-| `data` | the IR element of its pixels ([design/source-models/czi.md](../../design/source-models/czi.md#elements)); null without a `stream`, and of an entry that names a segment an earlier entry named |
+| `data` | the IR element of its pixels ([formats/czi/source-model.md](source-model.md#elements)); null without a `stream`, and of an entry that names a segment an earlier entry named |
 
 `values` holds the values [§2.7](#27-the-metadata-xml) reads, as it reads them, before any
 conversion: `px`, `py` and `pz` (in meters), `inc` (in seconds) and `bits`; `info` and `display`,

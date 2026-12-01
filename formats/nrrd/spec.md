@@ -675,7 +675,7 @@ It is a JSON object with these members:
 | `header_key`, `header_size` | the header file's key and size |
 | `data_key` | the data's file's key: the header file's, or a detached header's data file's ([§8.3](#83-the-data-file)) |
 | `data` | the data's range in that file, `offset` and `bytes` ([§8.4](#84-the-data)) |
-| `elements` | the ids of its IR elements ([NRRD's source model](../../design/source-models/nrrd.md#elements)) by name: `header_file` and `data_file`, the two objects (the same for an attached header); `lines`, the header's lines in order; and `data` |
+| `elements` | the ids of its IR elements ([NRRD's source model](source-model.md#elements)) by name: `header_file` and `data_file`, the two objects (the same for an attached header); `lines`, the header's lines in order; and `data` |
 
 A number of `directions`, `origin` or `spacings` that is not finite is null. The array's stored
 description is keyed by `header_file` ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)).
@@ -686,7 +686,7 @@ the description, by their offset and length in the data's file, with its count o
 the summary holds ([§8.6](#86-summary)).
 
 The parser still makes one decision of the output: the `data` element's form names the Zarr data
-type of [§3](#3-data-types-and-encodings) ([NRRD's source model](../../design/source-models/nrrd.md#elements)). It checks the axes' roles
+type of [§3](#3-data-types-and-encodings) ([NRRD's source model](source-model.md#elements)). It checks the axes' roles
 ([§8.2](#82-the-fields)), and the projection names the axes from them.
 
 # Part 3. The convention's general rules

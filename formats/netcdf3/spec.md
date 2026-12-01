@@ -390,7 +390,7 @@ object with these members:
 | `dimensions` | each dimension, in the header's order: `name`, a text value ([§10](#10-source-metadata-as-json)), and `length`, 0 for the unlimited one |
 | `attributes` | the global attributes, in the header's order, each as below |
 | `variables` | each variable, in the header's order, each as below |
-| `elements` | the ids of IR elements ([design/source-models/netcdf3.md](../../design/source-models/netcdf3.md)) by name: `header`, which keys the variables' stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)) |
+| `elements` | the ids of IR elements ([formats/netcdf3/source-model.md](source-model.md)) by name: `header`, which keys the variables' stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)) |
 
 An attribute has these members:
 

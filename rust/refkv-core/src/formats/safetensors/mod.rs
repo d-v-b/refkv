@@ -1,8 +1,8 @@
 //! A sans-IO parser of safetensors files into the IR (formats/safetensors/spec.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#8-safetensors-profile>,
 //! and the source model
-//! (design/source-models/safetensors.md
-//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-file-ir>): an 8-byte
+//! (formats/safetensors/source-model.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/source-model.md#the-file-ir>): an 8-byte
 //! header length, a JSON header naming each tensor's data type, shape and range, and the buffer
 //! of the tensors' data.
 //!

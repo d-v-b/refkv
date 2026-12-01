@@ -191,7 +191,7 @@
     }
   },
   "elements": {
-    "about": "The store IR of a VSI input (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the .vsi file and each tile file read are objects described in place, under the directories of their keys (design/source-models/vsi.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#the-store-ir>).",
+    "about": "The store IR of a VSI input (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the .vsi file and each tile file read are objects described in place, under the directories of their keys (formats/vsi/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/vsi/source-model.md#the-store-ir>).",
     "<name>.vsi": {
       "kind": "object",
       "about": "the .vsi file, described in place",

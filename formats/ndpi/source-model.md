@@ -1,10 +1,10 @@
 # NDPI's source model
 
 The elements of an NDPI source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/ndpi/schema.json`.
 
-It is [TIFF's source model](tiff.md) read in NDPI's layout. Nothing is
+It is [TIFF's source model](../tiff/source-model.md) read in NDPI's layout. Nothing is
 left out, layout and dead space included (they are elements too, the dead
 space as gaps): a level's strip, its JPEG header, restart markers and EOI
 included, is one element, which the chunks of [ndpi §4](../../formats/ndpi/spec.md#4-the-image) cut along McuStarts.
@@ -12,7 +12,7 @@ included, is one element, which the chunks of [ndpi §4](../../formats/ndpi/spec
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`; `<i>`, `<j>`,
-`<tag>` are decimal name indexes ([design/IR.md §1](../IR.md#1-elements)). Types are those of [design/IR.md §3](../IR.md#3-types);
+`<tag>` are decimal name indexes ([design/IR.md §1](../../design/IR.md#1-elements)). Types are those of [design/IR.md §3](../../design/IR.md#3-types);
 an NDPI is little-endian.
 
 | path | kind | type | extent: what |
@@ -26,7 +26,7 @@ an NDPI is little-endian.
 | `…/entry_count` | value | `<u2` | the entry count `n` |
 | `…/tags/<tag>` | struct | | the first entry of tag `<tag>` (12 bytes); a later one of the same tag is `…/tags/<tag>~<k>`, `k` = 1, 2, … |
 | `…/tags/<tag>/entry` | value | record | the entry's tag, field type and count (`{tag:<u2,type:<u2,count:<u4}`), with `offset:<u4` (the low 32 bits of the value's offset) when the value is out of line, or `field:bytes[4]` when the field type is unknown |
-| `…/tags/<tag>/value` | value | by field type | the value: in the entry's field (the bytes it uses; the rest of the field is a gap), or at its offset `low + high × 2^32` when it lies within the file, as an ASCII value always is ([ndpi §7](../../formats/ndpi/spec.md#7-ndpi-profile)); its type as in the [TIFF source model](tiff.md#elements) (`<u4[n]`, `<u4[n,2]`, `<f4[n]`, …) |
+| `…/tags/<tag>/value` | value | by field type | the value: in the entry's field (the bytes it uses; the rest of the field is a gap), or at its offset `low + high × 2^32` when it lies within the file, as an ASCII value always is ([ndpi §7](../../formats/ndpi/spec.md#7-ndpi-profile)); its type as in the [TIFF source model](../tiff/source-model.md#elements) (`<u4[n]`, `<u4[n,2]`, `<f4[n]`, …) |
 | `…/tags/<tag>/high` | value | `<u4` | the entry's **high word**, after the next-IFD offset: the high 32 bits of an out-of-line value's offset, and of an in-line LONG or IFD of count 1 but for the high tables ([ndpi §7](../../formats/ndpi/spec.md#7-ndpi-profile)) |
 | `…/next_ifd` | value | `<u8` | the next-IFD offset |
 | `…/strips` | struct | | an IFD's strips (by StripOffsets, with high words, and StripByteCounts), when it has both tables |
@@ -45,7 +45,7 @@ a strip at another's offset) is an alias of that element.
 ## Which IFDs
 
 The IFDs of [ndpi §2](../../formats/ndpi/spec.md#2-the-source), the main chain, at depth 0 (`ifds/<i>`); then the IFDs that
-pointer tags lead to, as the [TIFF source model](tiff.md#which-ifds)
+pointer tags lead to, as the [TIFF source model](../tiff/source-model.md#which-ifds)
 says, with these differences:
 - the main-chain IFDs are the only IFDs of the tree: an NDPI's SubIFDs tag
   (330) is followed like the other pointer tags;

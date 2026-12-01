@@ -1,13 +1,13 @@
 # MP4's source model
 
 The elements of an MP4 source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/mp4/schema.json`.
 
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`
-([design/IR.md §1](../IR.md#1-elements)).
+([design/IR.md §1](../../design/IR.md#1-elements)).
 
 | path | kind | type | extent: what |
 |---|---|---|---|
@@ -28,7 +28,7 @@ A box is named by its type: printable ASCII as it is but for `/`, `~`, `%`
 and the space, every other byte as `%XX` (so `©nam` is `%A9nam`); a second
 box of one type among its siblings, or one whose name is one of a box's own
 values (`header`, `fields`, `fields_v1`, `fields_v2`, `entries`, `name`, `data`, `rest`,
-`gaps`), is named as [design/IR.md §1](../IR.md#1-elements) names
+`gaps`), is named as [design/IR.md §1](../../design/IR.md#1-elements) names
 a repeated source name (`trak~` with the index 1 for the second `trak`). A
 top-level box named `samples` would be so too. The `mdat` box has its header
 alone: its payload is the samples and gaps.

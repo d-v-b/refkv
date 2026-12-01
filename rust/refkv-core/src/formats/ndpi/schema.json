@@ -51,7 +51,7 @@
     "resolution_units": {"2": 25400.0, "3": 10000.0}
   },
   "elements": {
-    "about": "The IR of an NDPI file (design/source-models/ndpi.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/ndpi.md#elements>). Names in angle brackets are variables.",
+    "about": "The IR of an NDPI file (formats/ndpi/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/source-model.md#elements>). Names in angle brackets are variables.",
     "header": {
       "kind": "struct",
       "children": {"byte_order": "ascii[2]", "magic": "<u2", "first_ifd": "<u8"}

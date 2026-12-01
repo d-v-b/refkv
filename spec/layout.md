@@ -191,7 +191,7 @@ parameters the section rejects.
 |---|---|
 | a TIFF IFD's data type, from SampleFormat and BitsPerSample | [tiff.md §4.3](../formats/tiff/spec.md#43-data-types-and-codecs) (the `format` and `image` roles) |
 | a TIFF IFD's codecs | [tiff.md §4.3](../formats/tiff/spec.md#43-data-types-and-codecs) (`format`, `image`, `samples`, `predictor`); EER's for a chunk shape the plugin gives, as its codec decodes one |
-| a TIFF IFD's byte order, its own file's header's | [TIFF's source model](../design/source-models/tiff.md#elements) |
+| a TIFF IFD's byte order, its own file's header's | [TIFF's source model](../formats/tiff/source-model.md#elements) |
 | a CZI subblock form's codecs | [czi.md §3.1](../formats/czi/spec.md#31-pixel-types-and-codecs) |
 | a VSI tile file's codec | [vsi.md §4.1](../formats/vsi/spec.md#41-the-pyramid) |
 | a DICOM frame's codec, by its transfer syntax | [dicom.md §2.1](../formats/dicom/spec.md#21-transfer-syntax) |

@@ -23,7 +23,7 @@
     "stream_encodings": ["raw", "gzip"]
   },
   "elements": {
-    "about": "The store IR of a precomputed volume: the listing (directories and objects, design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and the one document the profile reads, held whole. `<m>` is a member name, named by the rule of design/source-models/nd2.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements> with `gaps` and `json` the fixed names.",
+    "about": "The store IR of a precomputed volume: the listing (directories and objects, design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and the one document the profile reads, held whole. `<m>` is a member name, named by the rule of formats/nd2/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements> with `gaps` and `json` the fixed names.",
     "info": {
       "kind": "object",
       "about": "the info document, held: its bytes are in ir/held",

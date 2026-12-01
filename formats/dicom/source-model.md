@@ -1,7 +1,7 @@
 # DICOM's source model
 
 The elements of a DICOM source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/dicom/schema.json`.
 
 Nothing is left out: the preamble, the File Meta Information, every data element at every depth
@@ -12,7 +12,7 @@ any other bytes, as gaps.
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`
-([design/IR.md §1](../IR.md#1-elements)); `<i>`, `<j>`, `<k>`, `<f>`
+([design/IR.md §1](../../design/IR.md#1-elements)); `<i>`, `<j>`, `<k>`, `<f>`
 are decimal name indexes; `<tag>` is a tag as 8 uppercase hexadecimal digits
 (`00280010`); `E` is the byte order of the dataset (`<` little, `>` big),
 and of the items of a fragment sequence. Each dataset's elements are walked
@@ -36,7 +36,7 @@ as [dicom §7.3](../../formats/dicom/spec.md#73-datasets-and-sequences) and **Se
 | `dataset/7FE00010/padding` | value | `bytes[1]` | native pixel data's one byte `00` past the frames |
 | `…/offset_table` | struct | | encapsulated pixel data's first item: `header` and `offsets` (`Eu4[k]`, or `bytes[n]` when its length is not a multiple of 4) |
 | `…/fragment_headers/<j>` | value | `{group:Eu2,element:Eu2,length:Eu4}` | the item header of fragment `j` (after the offset table), or, with an Extended Offset Table, of frame `j` when the frames' headers are item headers |
-| `dataset/7FE00010/fragments/<j>` | data | | fragment `j`'s data, when not empty (with an Extended Offset Table, frame `j`'s); its form's geometry is `{"rows", "columns", "samples", "bits_allocated", "pixel_representation", "photometric"}`, its codec `{"transfer_syntax": T}`, `T` the Transfer Syntax UID (the Zarr codecs that decode it are the projection's, [design/IR.md §2](../IR.md#2-forms-and-recipes)), its recipe the whole range |
+| `dataset/7FE00010/fragments/<j>` | data | | fragment `j`'s data, when not empty (with an Extended Offset Table, frame `j`'s); its form's geometry is `{"rows", "columns", "samples", "bits_allocated", "pixel_representation", "photometric"}`, its codec `{"transfer_syntax": T}`, `T` the Transfer Syntax UID (the Zarr codecs that decode it are the projection's, [design/IR.md §2](../../design/IR.md#2-forms-and-recipes)), its recipe the whole range |
 | `<d>/7FE00010/fragments/<j>` | value | `bytes[n]` | the fragments of Pixel Data nested in an item (an icon image) |
 | `…/end` | value | `{group:Eu2,element:Eu2,length:Eu4}` | the fragment sequence's delimiter |
 | `pixel_extra` | value | `bytes[n]` | native pixel data past the frames, when not one byte `00` |

@@ -1,12 +1,12 @@
 # GRIB's source model
 
 The elements of a GRIB source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/grib/schema.json`.
 
 ## The store IR
 
-The source's IR is a store IR ([design/IR.md §4](../IR.md#4-store-irs)): the GRIB file,
+The source's IR is a store IR ([design/IR.md §4](../../design/IR.md#4-store-irs)): the GRIB file,
 described in place, and every index file the run read
 ([formats/grib/spec.md §8.2](../../formats/grib/spec.md#82-finding-the-messages)), held. Every
 message's sections 0 to 6, and their bytes, are in it.

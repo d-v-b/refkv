@@ -1,6 +1,6 @@
 //! A sans-IO parser of NIfTI-1 and NIfTI-2 single files into the IR (formats/nifti/spec.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#7-nifti-profile>, and the
-//! source model of design/source-models/nifti.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md#elements>).
+//! source model of formats/nifti/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nifti/source-model.md#elements>).
 //!
 //! Rounds: (1) the first 552 bytes (the header and its extender); (2) the extension
 //! chain, a window of up to 1 MiB at a time from the extension it stopped at. The

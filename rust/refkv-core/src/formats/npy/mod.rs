@@ -1,6 +1,6 @@
 //! A sans-IO parser of NumPy files into the IR (formats/npy/spec.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#8-numpy-profile>, and the
-//! source model of design/source-models/npy.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>):
+//! source model of formats/npy/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md>):
 //! a `.npy` file, one NPY array, or a `.npz` archive, a ZIP file of them.
 //!
 //! Rounds: the file's first 4096 bytes, which hold a `.npy` file's preamble and header (the
@@ -37,8 +37,8 @@ use std::collections::HashSet;
 pub const MAGIC: &[u8; 6] = b"\x93NUMPY";
 /// The first read, and the window read after each candidate member's local header.
 const WINDOW: u64 = 4096;
-/// The form of an array's `data` element (design/source-models/npy.md
-/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>).
+/// The form of an array's `data` element (formats/npy/source-model.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md>).
 const DATA_FORM: &str = r#"{"recipe":[["src",0,null]]}"#;
 
 /// Whether a file's first bytes are a `.npy` file's (formats/npy/spec.md §8.1
@@ -558,8 +558,8 @@ impl Npy {
         Ok(reads)
     }
 
-    /// The archive's elements (design/source-models/npy.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/npy.md>) and the facts.
+    /// The archive's elements (formats/npy/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/npy/source-model.md>) and the facts.
     fn done(&mut self) -> crate::error::Res<Step> {
         self.phase = Phase::Done;
         // the arrays the profile presents, each with the key of its description

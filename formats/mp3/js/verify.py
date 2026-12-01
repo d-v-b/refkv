@@ -40,8 +40,8 @@ FFMPEG_MAX, FFMPEG_MEAN = 1, 0.6
 
 
 def audio_frames(path: Path) -> list[bytes]:
-    """The audio frames' bytes, in order: the data elements (design/source-models/mp3.md
-    <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>) of the IR the
+    """The audio frames' bytes, in order: the data elements (formats/mp3/source-model.md
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/source-model.md#elements>) of the IR the
     Python binding parses from the file."""
     data = path.read_bytes()
     with read(str(path)) as parsed:

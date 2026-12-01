@@ -172,8 +172,8 @@ def test_a_second_process_writes_the_same_entries():
 
 def test_a_page_of_a_large_tile_table_reads_as_tifffile_reads_it(tmp_path):
     """Page 1, which refkv's own output does not present, has tile tables of more than 64 KiB (16641
-    tiles): the IR holds them, as it does every IFD's (design/source-models/tiff.md
-    <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>), and the layout
+    tiles): the IR holds them, as it does every IFD's (formats/tiff/source-model.md
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>), and the layout
     presents the page."""
     path = tmp_path / "large.tif"
     values = (np.arange(2064 * 2064) % 251).astype(np.uint8).reshape(2064, 2064)

@@ -1,20 +1,20 @@
 # Zarr v3's source model
 
 The elements of a Zarr v3 source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/zarr3/schema.json`.
 
 ## A listed store
 
-A listed store has a store's IR ([design/IR.md §4](../IR.md#4-store-irs)). Its elements are
-[Zarr v2's](zarr2.md#elements), a node's `zarr.json` read being a **held** object as a `.zarray`
+A listed store has a store's IR ([design/IR.md §4](../../design/IR.md#4-store-irs)). Its elements are
+[Zarr v2's](../zarr2/source-model.md#elements), a node's `zarr.json` read being a **held** object as a `.zarray`
 is (a value per top-level member, the rest gaps; one of more than 4096 top-level members one value,
 `json`); every other object is referenced, or empty.
 
 ## A zip file
 
-A zip file has a file's IR of the zip file ([design/IR.md §1](../IR.md#1-elements)): its leaves
-partition the zip file. Types are those of [design/IR.md §3](../IR.md#3-types):
+A zip file has a file's IR of the zip file ([design/IR.md §1](../../design/IR.md#1-elements)): its leaves
+partition the zip file. Types are those of [design/IR.md §3](../../design/IR.md#3-types):
 
 | path | kind | type | extent: what |
 |---|---|---|---|

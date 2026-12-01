@@ -488,8 +488,8 @@ impl Netcdf3 {
         }
     }
 
-    /// The finished IR (design/source-models/netcdf3.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/netcdf3.md>), with
+    /// The finished IR (formats/netcdf3/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/source-model.md>), with
     /// each variable described (`stored.rs`), and the description of the file (§7.7
     /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): its
     /// dimensions, attributes and variables as the header gives them, with none of the output's

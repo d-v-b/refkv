@@ -172,7 +172,7 @@
     }
   },
   "elements": {
-    "about": "design/source-models/zarr2.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr2.md#elements>: the store's directories and objects (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and in each node document read, a value per top-level member"
+    "about": "formats/zarr2/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/source-model.md#elements>: the store's directories and objects (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and in each node document read, a value per top-level member"
   },
   "roles": {
     "zarray": {

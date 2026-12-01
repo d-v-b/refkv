@@ -1,7 +1,7 @@
 //! A sans-IO parser of MP3 files (MPEG-1, MPEG-2 and MPEG-2.5 Layer III audio) into the IR
 //! (formats/mp3/spec.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#8-mp3-profile>, and the
-//! source model of design/source-models/mp3.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>).
+//! source model of formats/mp3/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mp3/source-model.md#elements>).
 //!
 //! One round: the whole file (an MP3 has no index; each frame's header gives the next). The
 //! schema (`src/formats/mp3/schema.json`) holds every check, in the profile's order. The IR is the ID3v2

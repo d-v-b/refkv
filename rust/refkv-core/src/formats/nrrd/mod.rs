@@ -735,8 +735,8 @@ impl Nrrd {
         self.fields.as_ref().map(|f| f.sizes.iter().rev().copied().collect()).unwrap_or_default()
     }
 
-    /// The IR (design/source-models/nrrd.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#elements>) and the facts.
+    /// The IR (formats/nrrd/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements>) and the facts.
     fn emit(&mut self) -> Res<J> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;
         let f = self.fields.clone().ok_or_else(|| Error::internal("no fields"))?;
@@ -899,8 +899,8 @@ impl Nrrd {
                         }).collect();
                         self.asked.extend(self.copies.iter().map(|&(o, n)| (self.data, o, n)));
                     }
-                    // a detached header file is held (design/source-models/nrrd.md
-                    // <https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#the-store-ir>):
+                    // a detached header file is held (formats/nrrd/source-model.md
+                    // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#the-store-ir>):
                     // read whole, in one request, when the header's reads did not reach its end (a
                     // first read of it all the run keeps; reads to its end, `emit` holds)
                     let size = self.keys[0].1;

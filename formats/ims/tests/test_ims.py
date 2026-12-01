@@ -95,8 +95,8 @@ def test_probes_decide_as_the_reference(ims_probes, tmp_path, name, accepted):
 
 
 def objects(ir) -> list[str]:
-    """The paths of the IR's objects (design/source-models/ims.md
-    <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#elements>)."""
+    """The paths of the IR's objects (formats/ims/source-model.md
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#elements>)."""
     return [p for p in (ir.path(i) for i in range(len(ir))) if p.count("/") == 1 and p.startswith("objects/")]
 
 

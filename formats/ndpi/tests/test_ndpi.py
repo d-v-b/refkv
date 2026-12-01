@@ -73,8 +73,8 @@ def test_header_pieces_are_data_sources():
 
 
 def test_every_ifd_and_high_word_is_an_element():
-    """design/source-models/ndpi.md
-    <https://github.com/d-v-b/refkv/blob/main/design/source-models/ndpi.md#elements>: the 12-byte
+    """formats/ndpi/source-model.md
+    <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/source-model.md#elements>: the 12-byte
     header, each IFD's entries and their high words, the pointer tags' IFDs read in
     NDPI's layout, a duplicate tag, and the strips."""
     ir = ir_of(built_in(str(paths.of("ndpi").fixtures / "ndpi_pointers.ndpi"), "u")[1])

@@ -1302,8 +1302,8 @@ impl Czi {
         Ok(None)
     }
 
-    /// The attachments' data by form (design/source-models/czi.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/czi.md#elements>), for the IR.
+    /// The attachments' data by form (formats/czi/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/source-model.md#elements>), for the IR.
     fn att_data(&mut self) -> Res<()> {
         let pending = std::mem::take(&mut self.att_pending);
         for (s, at, n, kind, read) in pending {

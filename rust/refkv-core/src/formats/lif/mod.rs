@@ -1,6 +1,6 @@
 //! A sans-IO parser of Leica LIF, LOF and LIFEXT files into the IR (formats/lif/spec.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#7-lif-profile>, and the source
-//! model of design/source-models/lif.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>).
+//! model of formats/lif/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/lif/source-model.md#elements>).
 //!
 //! Rounds: (1) the file's first 64 KiB, the header block and usually its whole XML; (2) the rest
 //! of the XML, when it is longer; (3) the walk over the memory blocks, a batch of block headers
@@ -699,8 +699,8 @@ impl Lif {
         Ok(())
     }
 
-    /// The IR (design/source-models/lif.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>).
+    /// The IR (formats/lif/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/source-model.md#elements>).
     fn emit(&mut self) -> Res<()> {
         let xml_len = 2 * self.chars;
         let header = self.ir.struct_(0, "header", NO_INDEX, 0, Some((0, HEAD + xml_len)))?;

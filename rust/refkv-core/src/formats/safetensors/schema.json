@@ -1,7 +1,7 @@
 {
   "source_model": "safetensors",
   "version": 1,
-  "about": "The source model of a safetensors file (design/source-models/safetensors.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/safetensors.md#the-file-ir>): the elements a parser emits, the table of data types, and the roles the file, its length, its header and its tensors play, each with the constraints the input must meet (formats/safetensors/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#82-checks>). The parser checks them in this order. Projections read a valid IR and check nothing.",
+  "about": "The source model of a safetensors file (formats/safetensors/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/source-model.md#the-file-ir>): the elements a parser emits, the table of data types, and the roles the file, its length, its header and its tensors play, each with the constraints the input must meet (formats/safetensors/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#82-checks>). The parser checks them in this order. Projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_header": 100000000,

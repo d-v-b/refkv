@@ -32,7 +32,7 @@
     "axis_types": {"x": "space", "y": "space", "z": "space", "t": "time", "c": "channel"}
   },
   "elements": {
-    "about": "The store IR of an N5 container: the listing (directories and objects, design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and the documents the profile reads, held whole. `<D>` is a candidate's directory (formats/n5/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>); `<m>` a member name, named by the rule of design/source-models/nd2.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements> with `gaps` and `json` the fixed names (a name with an unpaired surrogate escape has U+FFFD in its place).",
+    "about": "The store IR of an N5 container: the listing (directories and objects, design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and the documents the profile reads, held whole. `<D>` is a candidate's directory (formats/n5/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>); `<m>` a member name, named by the rule of formats/nd2/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements> with `gaps` and `json` the fixed names (a name with an unpaired surrogate escape has U+FFFD in its place).",
     "<D>/attributes.json": {
       "kind": "object",
       "about": "the document of a node (a group or a dataset), held: its bytes are in ir/held",

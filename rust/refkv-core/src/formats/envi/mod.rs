@@ -365,8 +365,8 @@ impl Envi {
         Ok(if f.gzip { (0, size) } else { (f.offset, total as u64) })
     }
 
-    /// The IR (design/source-models/envi.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/envi.md#elements>) and the
+    /// The IR (formats/envi/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/envi/source-model.md#elements>) and the
     /// description (§8.7 <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>).
     fn emit(&mut self) -> Res<J> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;

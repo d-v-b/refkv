@@ -703,8 +703,8 @@ impl Nd2 {
         let size = self.size;
         let chunks_el = self.ir.struct_(0, "chunks", NO_INDEX, 0, None)?;
         let is_frame = |name: &[u8]| frame_index(name).is_some_and(|f| f < u64::MAX as u128);
-        // the chunks' names (design/source-models/nd2.md
-        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>): their
+        // the chunks' names (formats/nd2/source-model.md
+        // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>): their
         // texts, unique among `chunks`' children
         let texts: Vec<String> = self.chunks.iter().filter(|c| !is_frame(&c.0)).map(|c| utf8_or_latin1(&c.0)).collect();
         let mut names = source_names(&texts, &[]).into_iter();
@@ -987,8 +987,8 @@ impl Nd2 {
 }
 
 /// Emits XML element `el` under `parent` as `name` (with `nidx`); its children are
-/// named by their tags, made unique among siblings by `source_names` (design/source-models/nd2.md
-/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>).
+/// named by their tags, made unique among siblings by `source_names` (formats/nd2/source-model.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>).
 fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx: u64) -> Res<()> {
     match &el.value {
         Some((rt, v, span)) => {

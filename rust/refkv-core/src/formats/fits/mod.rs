@@ -1,8 +1,8 @@
 //! A sans-IO parser of FITS files (images, multi-extension files, binary and ASCII tables,
 //! tile-compressed images, whole files in gzip or bzip2) into the IR (formats/fits/spec.md §9
 //! <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#9-fits-profile>, and the
-//! source model of design/source-models/fits.md
-//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
+//! source model of formats/fits/source-model.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/fits/source-model.md>).
 //!
 //! Rounds: a window of up to 64 KiB at each HDU's first byte, extended by windows until the
 //! header's END card is found, and for a tile-compressed image its main table (the tile
@@ -798,8 +798,8 @@ impl Fits {
 
     /// The HDU whose header is the first `records` records fed from the HDU (END included), with its
     /// checks (§9.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>),
-    /// then its elements (design/source-models/fits.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
+    /// then its elements (formats/fits/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/source-model.md>).
     fn hdu(&mut self, records: usize, header_bytes: u64) -> Res<()> {
         let hdu = self.index as f64;
         let cards = parse_cards(self.fed.from(self.offset), records - 1);

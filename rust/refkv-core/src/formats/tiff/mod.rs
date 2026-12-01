@@ -631,8 +631,8 @@ impl Tiff {
         LAYOUT.contains(&tag) || (self.ndpi && NDPI_LAYOUT.contains(&tag))
     }
 
-    /// A pointer tag (design/source-models/tiff.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#which-ifds>), of the
+    /// A pointer tag (formats/tiff/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#which-ifds>), of the
     /// variant's table and layout tags.
     fn is_pointer(&self, tag: u16, typ: u16) -> bool {
         match tag {
@@ -1309,8 +1309,8 @@ impl Tiff {
 
     /// Asks for the out-of-line values of the IFDs read since the last time: those
     /// the profile reads whatever their size, every IFD's tile and strip tables (the
-    /// source metadata lists the tiles of every IFD with both tables, design/source-models/tiff.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>), and
+    /// source metadata lists the tiles of every IFD with both tables, formats/tiff/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>), and
     /// others up to 64 KiB (within the eager budget). None when there are none to read, or
     /// once they are read.
     fn read_values(&mut self) -> Res<Option<Step>> {
@@ -2270,8 +2270,8 @@ impl Tiff {
         }
         self.data_keys = by_key;
         // an ImageJ hyperstack's planes (formats/tiff/spec.md §4.1
-        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>, design/source-models/tiff.md
-        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>): `imagej/planes/<p>`
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>, formats/tiff/source-model.md
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>): `imagej/planes/<p>`
         // names each plane's IFD; in one IFD, plane `p ≥ 1` is a struct whose strips are IFD 0's
         // shifted by `p × plane_bytes`, and the level's chunks are those structs' members
         if let Some(ij) = self.layout.as_ref().and_then(|l| l.imagej.clone()) {

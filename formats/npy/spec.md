@@ -520,7 +520,7 @@ The profile's projection reads an array's shape and its order from its stored ar
 from the chunk map (one unit, its `data` element), and its data type, byte order and fill value
 from `header`'s `descr` ([§3](#3-data-types)). A deflated member's `header` and `data` are in
 the space of the derived element that is its stream
-([design/source-models/npy.md](../../design/source-models/npy.md)): the stream is that
+([formats/npy/source-model.md](source-model.md)): the stream is that
 element's extent in the file, and the offset the `refkv.skip` codec skips to
 ([§8.4](#84-chunks)) is its `data` element's in that space (its header's end, for an array of
 no elements). A stored array may have no grid, and so no unit, for an array the profile presents all
@@ -531,7 +531,7 @@ beside its header.
 
 The parser still decides which members are presented and at which path
 ([§8.3](#83-the-archive)), and gives the `data` element a form that names its data type
-([design/source-models/npy.md](../../design/source-models/npy.md)): both are in the IR and the
+([formats/npy/source-model.md](source-model.md)): both are in the IR and the
 source metadata as before.
 
 # Part 3. The convention's general rules

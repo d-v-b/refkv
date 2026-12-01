@@ -1,7 +1,7 @@
 {
   "source_model": "grib",
   "version": 1,
-  "about": "The source model of a GRIB edition 2 file (design/source-models/grib.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>): the elements a parser emits, and the roles the file, each message, its sections, the padding between messages and the fields play, each with the constraints the input must meet (formats/grib/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#8-grib-profile>). The parser checks them in this order. A field that the profile cannot present does not reject the input: it is recorded with its reason. Projections read a valid IR and check nothing.",
+  "about": "The source model of a GRIB edition 2 file (formats/grib/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/grib/source-model.md#elements>): the elements a parser emits, and the roles the file, each message, its sections, the padding between messages and the fields play, each with the constraints the input must meet (formats/grib/spec.md §8 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#8-grib-profile>). The parser checks them in this order. A field that the profile cannot present does not reject the input: it is recorded with its reason. Projections read a valid IR and check nothing.",
   "limits": {
     "max_section": 1048576,
     "max_padding": 4096,

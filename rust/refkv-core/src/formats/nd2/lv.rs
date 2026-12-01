@@ -521,8 +521,8 @@ fn record_type(r: &Rec, bytes: &[u8]) -> String {
 /// named by its name as JSON (§5.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), made unique
 /// among its siblings by
-/// [`source_names`] (design/source-models/nd2.md
-/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>).
+/// [`source_names`] (formats/nd2/source-model.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>).
 pub fn emit(
     ir: &mut Ir,
     parent: u32,

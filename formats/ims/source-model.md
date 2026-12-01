@@ -1,7 +1,7 @@
 # IMS's source model
 
 The elements of an IMS source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/ims/schema.json`.
 
 The IR's elements describe the HDF5 structures the
@@ -14,7 +14,7 @@ every group, dataset, attribute, link and named datatype of the file.
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`
-([design/IR.md §1](../IR.md#1-elements)); `<i>`, `<k>`, `<j>`, `<n>` are decimal
+([design/IR.md §1](../../design/IR.md#1-elements)); `<i>`, `<k>`, `<j>`, `<n>` are decimal
 name indexes. Integers are little-endian, as HDF5 writes them. A value
 whose type is not given is `bytes[n]`.
 
@@ -73,7 +73,7 @@ one value.
 
 A structure two elements claim (bytes two objects share, or that a
 structure overlaps) is described once; the other is an alias
-([design/IR.md §1](../IR.md#1-elements)). An image chunk that is an
+([design/IR.md §1](../../design/IR.md#1-elements)). An image chunk that is an
 alias is referenced all the same (the repeats of
 [the references' budget](../../spec/zarrify.md#12-input) bound the amplification).
 

@@ -138,8 +138,8 @@ impl Values<'_> {
     }
 
     /// The name the source gives an LV record or an XML element: its element's name
-    /// with `source_names`'s rule undone (design/source-models/nd2.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>).
+    /// with `source_names`'s rule undone (formats/nd2/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>).
     fn source_name(&self, i: u32) -> String {
         source_text(self.ir.names.get(self.ir.name[i as usize]), self.ir.nidx[i as usize])
     }

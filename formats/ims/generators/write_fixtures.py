@@ -846,8 +846,8 @@ def table_color() -> None:
 def global_heaps() -> None:
     """Variable-length string attributes in more than one global heap collection (written
     in three sessions of the file, each of which starts a collection), on a group the
-    layout does not read: the IR describes each collection (design/source-models/ims.md
-    <https://github.com/d-v-b/refkv/blob/main/design/source-models/ims.md#elements>)."""
+    layout does not read: the IR describes each collection (formats/ims/source-model.md
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/source-model.md#elements>)."""
     with open_file("ims_latest_global_heaps", "latest") as f:
         imaris(f, [{"size": (1, 5, 6), "dims": (1, 8, 8), "chunks": (1, 4, 4)}], dtype="u1")
         f.create_group("Notes")

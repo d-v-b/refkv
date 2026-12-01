@@ -413,7 +413,7 @@ All four are decided; the first two were reversed on 2026-11-29.
    An archive now references the source's bytes instead
    ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), so no metadata is lost: what
    a convention does not present, refkv reads again by parsing those bytes. The IR's model is
-   [IR.md](IR.md), and each format's source model is in [source-models/](source-models/), both
+   [IR.md](IR.md), and each format's source model is in its `formats/<p>/source-model.md`, both
    internal; the core's checker still proves that every IR's leaves partition its source.
    ([spec/stored-array.md](../spec/stored-array.md) specifies a part of the IR that no output
    stores: the stored-array descriptions.)

@@ -366,8 +366,8 @@ impl Grib {
         }
     }
 
-    /// The IR (design/source-models/grib.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>) and the facts.
+    /// The IR (formats/grib/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/source-model.md#elements>) and the facts.
     fn emit(&mut self) -> Res<J> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let file = self.elems[0];
@@ -443,8 +443,8 @@ impl Grib {
             claimed.push((m.start, m.length));
             fields.extend(found);
         }
-        // the gaps (design/source-models/grib.md
-        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>): padding
+        // the gaps (formats/grib/source-model.md
+        // <https://github.com/d-v-b/refkv/blob/main/formats/grib/source-model.md#elements>): padding
         for &(o, n) in &self.gaps {
             ir.add(GAP, file, "gaps/", o, "", 0, Some((o, n)))?;
         }

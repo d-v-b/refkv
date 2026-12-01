@@ -60,6 +60,7 @@
     "cases": "formats/{p}/tests/cases.json",
     "core": "rust/refkv-core/src/formats/{m}",
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
+    "source_model_doc": "formats/{p}/source-model.md",
     "core_tests": "rust/refkv-core/tests/{m}.rs",
     "binding": "rust/refkv-python/src/formats/{m}.rs",
     "python": "python/src/refkv/formats/{m}",

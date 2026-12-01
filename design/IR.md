@@ -12,7 +12,7 @@ to layout plugins ([spec/layout.md](../spec/layout.md)), under no promise of sta
 The core checks every IR it finishes (`rust/refkv-core/src/ir/check.rs`) against the invariants of [§1](#1-elements)
 and [§4](#4-store-irs), so the leaves of every IR partition its source; `rust/refkv-core/tests/partition.rs` rebuilds
 every fixture from its IR's leaves, byte for byte. Each format's elements, its **source model**,
-are in [source-models/](source-models/) and its JSON Schema `rust/refkv-core/src/formats/<m>/schema.json`.
+are in `formats/<p>/source-model.md` and its JSON Schema `rust/refkv-core/src/formats/<m>/schema.json`.
 
 Until refkv#459 step 2d (2026-11-29), every output held its source's IR as a table and a JSON
 view under `refkv_source` (the "IR mirror"), and this model was [conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror), which also gave the table's
@@ -57,12 +57,12 @@ the first depth where their chains from the root differ, two siblings
 of which continues the other with `/`. A path
 therefore names one element. A format whose names come from the source (a chunk's name, a record's
 key, an XML tag), which may be empty, repeat, or hold `/`, names those
-elements so that this holds; [ND2's source model](source-models/nd2.md) gives one
+elements so that this holds; [ND2's source model](../formats/nd2/source-model.md) gives one
 rule for that, which any format may adopt.
 
 These rules are those of every file profile's IR (a `.SAFE.zip` included), and of any
 format added later, without restating them. A format's source model
-([source-models/](source-models/)) lists its elements by their paths below the root.
+(`formats/<p>/source-model.md`) lists its elements by their paths below the root.
 
 The **leaves** are the elements of kinds 1, 2, 3 and 5 with a length, in
 space 0. The invariants: **coverage**, the leaves' extents partition
@@ -111,7 +111,7 @@ an output's data type, codec or other metadata, which are a projection's
 of the element before its zlib stream), and, for a `deflate` element whose
 space holds values, `prefix`: the number of bytes, from the start of what its
 stream inflates to, that hold them (a deflated `.npz` member's preamble and
-header, [NumPy's source model](source-models/npy.md)), a value of the source
+header, [NumPy's source model](../formats/npy/source-model.md)), a value of the source
 alone, never of how much of the stream a parser read; for an object of a store described in
 place, `{"bytes":"source"}` ([§4](#4-store-irs)).
 A **recipe** is the bytes of the unit as a list of parts: `["src", o, n]`,
@@ -121,7 +121,7 @@ hierarchy makes a data source, [spec/zarrify.md §1.2](../spec/zarrify.md#12-inp
 `["rows", o, s, n, c]`, `c` runs of `n` bytes each, the first at offset `o`
 from the element's start and each `s` bytes after the one before, the bytes
 between them not being part of the unit (an ND2 frame's padded rows,
-[ND2's source model](source-models/nd2.md)). The hierarchy's chunks are
+[ND2's source model](../formats/nd2/source-model.md)). The hierarchy's chunks are
 references built from recipes, except ND2's, which its profile builds from the
 frame's layout ([nd2.md §7.3](../formats/nd2/spec.md#73-frames)).
 

@@ -683,7 +683,7 @@ with these members:
 |---|---|
 | `profile` | `zarr2`, or `ome-zarr` where the root declares OME-NGFF 0.4 ([§1.4](../../spec/zarrify.md#14-store-inputs)) |
 | `nodes` | each node ([the convention §2](#2-nodes)) in ascending order of its path, then each implicit group: `path`, `kind` (`array`, `group` or `implicit`), and, for an explicit node, `document`, its `.zarray` or `.zgroup`, and `attributes`, its `.zattrs`, where the listing has one |
-| `documents` | the keys of the documents the parser read, which the IR holds ([Zarr v2's source model](../../design/source-models/zarr2.md#elements)), in the order it holds them: each node's, in the order of `nodes`, its own document first |
+| `documents` | the keys of the documents the parser read, which the IR holds ([Zarr v2's source model](source-model.md#elements)), in the order it holds them: each node's, in the order of `nodes`, its own document first |
 | `ignored` | the keys the listing ignored, where there are any ([the convention §5](#5-other-objects)) |
 
 A document is `key`, its key, and one of: `json`, its JSON as parsed, as text (its integers and

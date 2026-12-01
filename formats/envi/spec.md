@@ -478,7 +478,7 @@ codecs, the chunk shape and the fill value ([§4.1](#41-the-array)) and the root
 | `data_type` | the `data type` field's code, an integer of [§3](#3-data-types)'s table |
 | `byte_order`, `header_offset`, `file_compression` | the fields' integers, each 0 where the header has no such field |
 | `data_range` | `[start, length]`, the data's range in the data file ([§8.4](#84-the-data)): `[o, B]` for a raw file, `[0, Z]` for a gzip file |
-| `elements` | the ids of IR elements ([ENVI's source model](../../design/source-models/envi.md#elements)): `header`, the header file's object, which keys the stored array, and `data`, the data file's `data` element, its one unit |
+| `elements` | the ids of IR elements ([ENVI's source model](source-model.md#elements)): `header`, the header file's object, which keys the stored array, and `data`, the data file's `data` element, its one unit |
 
 The projection reads the data type and its bytes from `data_type` by [§3](#3-data-types)'s
 table, the axes' stored order and the `transpose` order from `interleave`, the `bytes` codec's
@@ -486,7 +486,7 @@ endianness from `byte_order`, the gzip codecs from `file_compression` and `heade
 the chunks from the sizes and `data_range` ([§4.1](#41-the-array), [§8.5](#85-chunks)).
 
 The parser still makes one decision of the output: the IR's `data` element's form names the
-Zarr data type ([ENVI's source model](../../design/source-models/envi.md#elements)).
+Zarr data type ([ENVI's source model](source-model.md#elements)).
 
 # Part 3. The convention's general rules
 

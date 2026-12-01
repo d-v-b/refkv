@@ -1,7 +1,7 @@
 //! A sans-IO parser of MP4 and QuickTime files (ISO/IEC 14496-12 and 14496-14, and Apple's
 //! QuickTime file format) into the IR (formats/mp4/spec.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#8-mp4-profile>, and the source
-//! model of design/source-models/mp4.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp4.md#elements>).
+//! model of formats/mp4/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mp4/source-model.md#elements>).
 //!
 //! The rounds: the file's first 64 KiB, then each top-level box header the first read does not
 //! hold, then the whole moov box and each whole moof box (the sample tables and track fragments
@@ -987,8 +987,8 @@ impl Mp4 {
                     }
                 };
                 let ts = self.ir.struct_(ss, "", k as u64, 0, None)?;
-                // a sample's form: its sample entry's type, read whole (design/source-models/mp4.md
-                // <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp4.md#elements>)
+                // a sample's form: its sample entry's type, read whole (formats/mp4/source-model.md
+                // <https://github.com/d-v-b/refkv/blob/main/formats/mp4/source-model.md#elements>)
                 let form = json!({
                     "codec": {"name": latin1(&t.entries.first().map(|e| e.typ).unwrap_or(*b"    "))},
                     "recipe": [["src", 0, null]],

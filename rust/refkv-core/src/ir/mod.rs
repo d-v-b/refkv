@@ -71,8 +71,8 @@ fn escape_name(t: &str) -> String {
 }
 
 /// The (name, name index) of siblings named by texts the source gives (an ND2
-/// chunk's, LV record's or XML element's name; design/source-models/nd2.md
-/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>), in order:
+/// chunk's, LV record's or XML element's name; formats/nd2/source-model.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>), in order:
 /// a text that is not empty, holds no `/` or `~`, is none of the parent's `fixed`
 /// names and is the first of its siblings' with that text is the name itself, with
 /// no index; any other is the text with `%`, `/` and `~` percent-encoded, then `~`,

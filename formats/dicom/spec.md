@@ -1322,7 +1322,7 @@ It is a JSON object with these members:
 | `pixel_data` | the top-level Pixel Data: `vr` (null in implicit VR), `offset` and `length`, its value's (4294967295 when undefined), `end`, where it ends, `encapsulated`, and its `structure` (below) |
 | `dicom_json` | the file in the DICOM JSON Model (PS3.18 §F.2), as [§5.1](#51-the-root) translates it: `preamble`, the preamble in base64 where it is not all zeros, else null; and `meta` and `dataset`, the File Meta Information's and the dataset's attributes by tag, sorted, every member kept, the Per-Frame Functional Groups Sequence among them. A value kept out of the JSON names its bytes in the file in `BulkDataURI`, as the root does ([§5.2](#52-the-datasets-as-json), **Bulk data URIs**) |
 | `trailing` | the bytes after the last element that parses ([§5.1](#51-the-root)): `offset` and `bytes`; null for none |
-| `elements` | the ids of its IR elements ([design/source-models/dicom.md](../../design/source-models/dicom.md#elements)) that key its stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)): `pixel_data`, the top-level Pixel Data's; `palette_tables`, the red, green and blue tables' (empty without a palette); and `nested`, each element that keys the Pixel Data of its items, with `count`, how many |
+| `elements` | the ids of its IR elements ([formats/dicom/source-model.md](source-model.md#elements)) that key its stored arrays ([spec/stored-array.md §7](../../spec/stored-array.md#7-the-formats)): `pixel_data`, the top-level Pixel Data's; `palette_tables`, the red, green and blue tables' (empty without a palette); and `nested`, each element that keys the Pixel Data of its items, with `count`, how many |
 
 `attributes` has one member per attribute, named by its keyword in snake case: `sop_class_uid`,
 `dimension_organization_type` and `photometric_interpretation` as text; `samples_per_pixel`,
@@ -1353,7 +1353,7 @@ Functional Groups Sequence and the members that would make the root large, and a
 that name the pixel data's extra bytes and the trailing bytes, and those that say it has
 unreferenced bytes or fragments. The parser still makes one decision of the
 output: the elements of the frames that its IR names
-([design/source-models/dicom.md](../../design/source-models/dicom.md#elements)).
+([formats/dicom/source-model.md](source-model.md#elements)).
 
 ## 9. The store form
 

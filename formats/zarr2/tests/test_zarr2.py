@@ -187,8 +187,8 @@ def test_zarrifies_the_synthetic_stores(tmp_path):
     _, out = zarrify(str(FIXTURES / "zarr2_fill_values"), url=URL.format("f"))
     assert out.store
     assert [k for k, _ in out.chunks if k.startswith(("nan/", "inf/"))] == ["inf/1.0", "nan/1.0"]
-    # The empty one is listed as empty (design/source-models/zarr2.md
-    # <https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr2.md#elements>).
+    # The empty one is listed as empty (formats/zarr2/source-model.md
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/source-model.md#elements>).
     assert listing(out, tmp_path)["nan/0.0"] == (0, None)
     # The node documents, stray objects and nodes inside arrays are kept whole under
     # refkv_source/objects/ (formats/zarr2/spec.md §5

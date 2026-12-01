@@ -1,12 +1,12 @@
 # N5's source model
 
 The elements of an N5 source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/n5/schema.json`.
 
 ## The store IR
 
-The IR is a store IR ([design/IR.md §4](../IR.md#4-store-irs)) of the container, with its objects'
+The IR is a store IR ([design/IR.md §4](../../design/IR.md#4-store-irs)) of the container, with its objects'
 keys and sizes. The recorded ignored keys of
 [spec/zarrify.md §1.4](../../spec/zarrify.md#14-store-inputs) are not objects, so the IR does not
 hold them. The IR's elements (the N5 **source model**) are below: the documents the profile reads
@@ -16,7 +16,7 @@ referenced, or empty.
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`; the root and the directories are the
-listing's ([design/IR.md §4](../IR.md#4-store-irs)), so the path of an object is its key, each
+listing's ([design/IR.md §4](../../design/IR.md#4-store-irs)), so the path of an object is its key, each
 segment named by that section's rule. `<D>` is a node's path (`""` for the root), `<m>` a member's
 name and `<o>` a decimal name index.
 
@@ -33,7 +33,7 @@ name and `<o>` a decimal name index.
 **Members.** A document's top-level members are its values' elements in the order the document
 writes them, a member written twice being two elements (the hierarchy reads the last,
 [spec/zarrify.md §1.6](../../spec/zarrify.md#16-json-documents)). They are named by the rule of
-[ND2's source model](nd2.md#elements), with `gaps` and `json` the fixed names: among the members, in order,
+[ND2's source model](../nd2/source-model.md#elements), with `gaps` and `json` the fixed names: among the members, in order,
 one whose name `t` is not empty, holds no `/` or `~`, is neither `gaps` nor `json` and is the first
 with name `t` is named `t`, with no name index; any other is named `t` with `%`, `/` and `~`
 percent-encoded, then `~`, with the number of earlier members named `t` as its name index. A name

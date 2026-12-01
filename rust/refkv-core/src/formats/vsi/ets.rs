@@ -2,8 +2,8 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#3-the-tile-files>): the
 //! 64-byte SIS header, the 228-byte ETS header it points at (pixel type, samples, compression,
 //! tile size, background color, pyramid flag, dimension sizes) and the tile directory, one
-//! record per tile (its coordinates, offset and size). Its IR elements (design/source-models/vsi.md
-//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#the-store-ir>): the
+//! record per tile (its coordinates, offset and size). Its IR elements (formats/vsi/source-model.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/source-model.md#the-store-ir>): the
 //! headers and the directory as values, each tile as a data element.
 
 use crate::infra::fed::Word;

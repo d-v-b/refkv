@@ -57,8 +57,8 @@ def chunk_parts(out, q, data):
 
 def frames_of(ir):
     """(offset, length) of each audio frame, in file order: the IR's data elements
-    (design/source-models/mp3.md
-    <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>)."""
+    (formats/mp3/source-model.md
+    <https://github.com/d-v-b/refkv/blob/main/formats/mp3/source-model.md#elements>)."""
     cols = ir.columns()
     kind = np.frombuffer(cols["kind"], np.uint8)
     start, length = np.frombuffer(cols["start"], "<u8"), np.frombuffer(cols["len"], "<u8")

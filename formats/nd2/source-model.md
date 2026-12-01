@@ -1,7 +1,7 @@
 # ND2's source model
 
 The elements of an ND2 source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/nd2/schema.json`.
 
 Nothing is left out: every chunk, the chunk map, frames beyond the image, padding and dead space.
@@ -9,7 +9,7 @@ Nothing is left out: every chunk, the chunk map, frames beyond the image, paddin
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`
-([design/IR.md §1](../IR.md#1-elements)); `<i>`, `<f>` are decimal name
+([design/IR.md §1](../../design/IR.md#1-elements)); `<i>`, `<f>` are decimal name
 indexes. Every chunk struct holds `header`
 (`{magic:<u4,name_length:<u4,data_length:<u8}`) and `name` (`bytes[n]`).
 
@@ -35,13 +35,13 @@ A chunk whose bytes an earlier element claims is an alias of it.
 `{"geometry":{"shape":[uiHeight,uiWidth,uiComp],"bits":uiBpcInMemory},"codec":{"compression":"zlib"},"recipe":P}`
 for a compressed frame and the same without `codec` for an uncompressed one, in the file's terms:
 the data type and codecs of [nd2 §4.3](../../formats/nd2/spec.md#43-output) are the projection's
-([design/IR.md §2](../IR.md#2-forms-and-recipes)). `P` is
+([design/IR.md §2](../../design/IR.md#2-forms-and-recipes)). `P` is
 
 | frame | `P` |
 |---|---|
 | compressed | `[["src",0,d − 8]]`, `d` its chunk's data length |
 | uncompressed, `uiWidthBytes = R` | `[["src",0,uiHeight × R]]` |
-| uncompressed, padded rows | `[["rows",0,uiWidthBytes,R,uiHeight]]` ([design/IR.md §2](../IR.md#2-forms-and-recipes)) |
+| uncompressed, padded rows | `[["rows",0,uiWidthBytes,R,uiHeight]]` ([design/IR.md §2](../../design/IR.md#2-forms-and-recipes)) |
 
 The recipe describes the whole frame, whatever row blocks its chunks are ([nd2 §7.3](../../formats/nd2/spec.md#73-frames)).
 An uncompressed frame's `pixels` has the extent of its `uiHeight × uiWidthBytes` bytes, or of those
@@ -51,7 +51,7 @@ that lie within the file.
 level, and the child elements of an XML element take their names from the
 source, which may be empty (a list's members), repeat (an object with a
 repeated name; chunk names that read alike), or hold `/`; they are named so
-that [design/IR.md §1](../IR.md#1-elements)'s rules hold. Among such siblings, in the source's
+that [design/IR.md §1](../../design/IR.md#1-elements)'s rules hold. Among such siblings, in the source's
 order (map order for chunks, record order for records, document order for
 elements), one whose
 text `t` is not empty, holds no `/` or `~`, is not `header` or `table` (in

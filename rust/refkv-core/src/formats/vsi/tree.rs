@@ -1,8 +1,8 @@
 //! The metadata tree of a `.vsi` file (formats/vsi/spec.md §2
 //! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#2-the-vsi-file>): containers
 //! of fields, parsed from the whole file held in memory, with every byte of every region
-//! accounted for; its IR elements (design/source-models/vsi.md
-//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#the-store-ir>) and its
+//! accounted for; its IR elements (formats/vsi/source-model.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/source-model.md#the-store-ir>) and its
 //! translation to JSON (§6.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>).
 //!
 //! **Layout** (as read from Olympus's files; Bio-Formats' CellSensReader reads the same bytes

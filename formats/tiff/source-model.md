@@ -1,7 +1,7 @@
 # TIFF's source model
 
 The elements of a TIFF source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/tiff/schema.json`.
 
 Nothing is left out, layout and dead space included (they are elements too, the dead space as
@@ -10,7 +10,7 @@ gaps).
 ## Elements
 
 Paths are relative to the IR's root, whose path is `""`; `<i>`, `<j>`,
-`<tag>` are decimal name indexes ([design/IR.md §1](../IR.md#1-elements)). Types are those of [design/IR.md §3](../IR.md#3-types), with `E` the
+`<tag>` are decimal name indexes ([design/IR.md §1](../../design/IR.md#1-elements)). Types are those of [design/IR.md §3](../../design/IR.md#3-types), with `E` the
 file's byte order (`<` little, `>` big), `W` the offset type (`u4`, or `u8`
 for BigTIFF) and `C` the entry-count type (`u2`, or `u8`).
 
@@ -29,7 +29,7 @@ for BigTIFF) and `C` the entry-count type (`u2`, or `u8`).
 | `…/tags/<tag>/value` | value | by field type | the value: in the entry's field (the bytes it uses; the rest of the field is a gap), or at its offset when it lies within the file. Its type is `ascii[n]` (ASCII), `u1[n]`, `i1[n]` (one-byte integers, which have no byte order), `Eu2[n]`, `Eu4[n]`, `Eu8[n]`, `Ei2[n]` … (larger integers), `Eu4[n,2]`, `Ei4[n,2]` (rationals), `Ef4[n]`, `Ef8[n]`, or `bytes[n]` (UNDEFINED) |
 | `…/next_ifd` | value | `EW` | the next-IFD offset |
 | `…/tiles`, `…/strips` | struct | | an IFD's tiles or strips (by its TileOffsets and TileByteCounts, or StripOffsets and StripByteCounts), when it has both tables |
-| `…/tiles/<j>`, `…/strips/<j>` | data | | tile or strip `j`, when its byte count is not 0 and it lies within the file; its form's geometry is `{"shape": [rows, columns], "samples": s, "bits": b}` (`rows`, `columns`: a tile's TileLength and TileWidth, which a member of `…/strips` has too in a tiled IFD ([tiff §2](../../formats/tiff/spec.md#2-the-source)) without `…/tiles`, the tiles its stored-array description takes them for ([stored-array §7](../../spec/stored-array.md#7-the-formats)); a strip's RowsPerStrip, or ImageLength without one, and ImageWidth, the same for a short last strip), its codec `{"compression": c}`, and its recipe the bytes (`[["src", 0, null]]`), or, when the IFD's JPEG prefix `P` (a [`TiffJpegPrefix`](../../formats/tiff/spec.md#type-tiffjpegprefix): for JPEG (7), the Adobe marker for 3 samples, then the JPEGTables, when the IFD has them, without their SOI and EOI; empty for every other compression) is not empty and the tile or strip is more than 2 bytes, the first 2 bytes, `P` (shared byte string `x`, [design/IR.md §2](../IR.md#2-forms-and-recipes)), and the rest: `[["src", 0, 2], ["shared", x], ["src", 2, null]]` |
+| `…/tiles/<j>`, `…/strips/<j>` | data | | tile or strip `j`, when its byte count is not 0 and it lies within the file; its form's geometry is `{"shape": [rows, columns], "samples": s, "bits": b}` (`rows`, `columns`: a tile's TileLength and TileWidth, which a member of `…/strips` has too in a tiled IFD ([tiff §2](../../formats/tiff/spec.md#2-the-source)) without `…/tiles`, the tiles its stored-array description takes them for ([stored-array §7](../../spec/stored-array.md#7-the-formats)); a strip's RowsPerStrip, or ImageLength without one, and ImageWidth, the same for a short last strip), its codec `{"compression": c}`, and its recipe the bytes (`[["src", 0, null]]`), or, when the IFD's JPEG prefix `P` (a [`TiffJpegPrefix`](../../formats/tiff/spec.md#type-tiffjpegprefix): for JPEG (7), the Adobe marker for 3 samples, then the JPEGTables, when the IFD has them, without their SOI and EOI; empty for every other compression) is not empty and the tile or strip is more than 2 bytes, the first 2 bytes, `P` (shared byte string `x`, [design/IR.md §2](../../design/IR.md#2-forms-and-recipes)), and the rest: `[["src", 0, 2], ["shared", x], ["src", 2, null]]` |
 | `…/subifds/<j>` | struct | | SubIFD `j` of the IFD (to depth 4), as an IFD |
 | `…/exif`, `…/gps`, `…/interoperability`, `…/ifd_<tag>` | struct | | the IFD a pointer tag ([Which IFDs](#which-ifds)) leads to (`…/<name>/<j>` when the tag has several values), as an IFD |
 | `imagej/planes/<p>` | alias, or struct | | plane `p` of an ImageJ hyperstack ([tiff §4.1](../../formats/tiff/spec.md#41-planes)): an alias of its main-chain IFD; of a stack in one IFD, plane 0 is an alias of IFD 0 and each later plane a struct |

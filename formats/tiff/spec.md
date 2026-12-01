@@ -1024,10 +1024,10 @@ An IFD is an object:
 
 | member | value |
 |---|---|
-| `offset`, `element` | its offset, and its IR element (`ifds/<i>` or a SubIFD's, [design/source-models/tiff.md](../../design/source-models/tiff.md#elements)) |
+| `offset`, `element` | its offset, and its IR element (`ifds/<i>` or a SubIFD's, [formats/tiff/source-model.md](source-model.md#elements)) |
 | `subifds` | its SubIFDs the profile read, as indexes into `ifds` |
 | `tags` | each tag of the profile's table it has ([§2](#2-the-source)) but SubIFDs, and EER's 65007 to 65009 where they are unsigned, by its number: `type`, its field type; `count`, its count; and `value`, the values the profile reads, a scalar's first and an array's every value, integers as a list, rationals as `[numerator, denominator]` pairs, an ASCII ImageDescription as a text value up to its first NUL ([§12](#12-source-metadata-as-json)), and JPEGTables in base64. An ImageDescription of another field type is left out, as the profile does not read it. |
-| `tiles`, `strips` | the IR's struct of its tiles and of its strips ([design/source-models/tiff.md](../../design/source-models/tiff.md#elements)), or of the earlier IFD whose tables its own alias; null without one |
+| `tiles`, `strips` | the IR's struct of its tiles and of its strips ([formats/tiff/source-model.md](source-model.md#elements)), or of the earlier IFD whose tables its own alias; null without one |
 | `qpi` | of a QPTIFF only: its ImageDescription's QPI elements |
 
 `ome` holds the OME-XML as [§3](#3-ome-xml) reads it: `uuid`, the root's `UUID`; `name`, the first
@@ -1039,7 +1039,7 @@ attributes. Attribute values have their references decoded.
 `imagej` holds the description's `images`, `frames`, `channels` and `slices` (each 1 without its
 line), `plane_bytes`, the bytes of a plane of a stack in one IFD (null when its planes are the main
 chain's IFDs), and `planes`, of such a stack, each later plane's IR struct (`imagej/planes/<p>`,
-[design/source-models/tiff.md](../../design/source-models/tiff.md#elements)) as `element`, its `strips` struct, and its strips' `data` elements in IFD 0's
+[formats/tiff/source-model.md](source-model.md#elements)) as `element`, its `strips` struct, and its strips' `data` elements in IFD 0's
 order.
 
 A **short last LZW strip** is the last strip of a sample plane of an IFD in strips under compression

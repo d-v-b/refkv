@@ -17,7 +17,7 @@
     },
     "label_types": ["int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64"]
   },
-  "elements": {"about": "The store IR is the Zarr v2 format's (src/formats/zarr2/schema.json, design/source-models/zarr2.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr2.md#elements>): the OME layer adds no element."},
+  "elements": {"about": "The store IR is the Zarr v2 format's (src/formats/zarr2/schema.json, formats/zarr2/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/source-model.md#elements>): the OME layer adds no element."},
   "roles": {
     "group": {
       "about": "an explicit group (formats/ome-zarr/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#3-ome-groups>)",

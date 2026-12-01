@@ -136,7 +136,7 @@ Four gaps follow from it.
   (`rust/refkv-core/src/formats/hdf5/walk.rs`); the dataset's shape, type and filters
   are only in `facts.nodes`. A TIFF's OME-XML is an element with an extent,
   but its value is not decoded in the IR beyond 1024 bytes
-  ([TIFF's source model](../source-models/tiff.md#values)), while the facts hold
+  ([TIFF's source model](../../formats/tiff/source-model.md#values)), while the facts hold
   what [tiff.md §3](../../formats/tiff/spec.md#3-ome-xml) reads from it. The
   rules that make the facts are specified; their result is not.
 - **The parsers make the convention's decisions, and read for them.** The
@@ -148,7 +148,7 @@ Four gaps follow from it.
   corner the convention uses; it reads every IFD's strip and tile tables
   for the mirror, and checks their values only for the IFDs those decisions
   use ([tiff.md §2](../../formats/tiff/spec.md#2-the-source),
-  [TIFF's source model](../source-models/tiff.md#values),
+  [TIFF's source model](../../formats/tiff/source-model.md#values),
   [§7.1](../../formats/tiff/spec.md#71-reading)). The HDF5 parser decides
   which datasets are presented (`decide()` in
   `rust/refkv-core/src/formats/hdf5/file.rs`), writes each one's Zarr data type,
@@ -233,7 +233,7 @@ in the profile's document beside the rules that interpret them, with a JSON
 Schema in `formats/<format>/description.json`, versioned with the
 profile's source model (which today shares one version with its
 convention). It names a structure by its IR path where it has one
-([TIFF's source model](../source-models/tiff.md#elements)), and gives its
+([TIFF's source model](../../formats/tiff/source-model.md#elements)), and gives its
 extent where it may lie past the room. Where a known structure is large,
 such as an HDF5 dataset's chunk index, the parser walks and checks it as
 today, under the budgets of [hdf5.md §8.3](../../formats/hdf5/spec.md#83-checks),
@@ -772,7 +772,7 @@ It needs no plan: writing a TIFF file is its own output's format, so encoding
 IFDs is the caller's code, not a restated rule of refkv's. For each page it
 walks the IFD's entries, a tag's repeats (`tags/<tag>~<k>`) included but for
 the tags it rewrites or leaves out, of which only the first entry counts
-([TIFF's source model](../source-models/tiff.md#elements)), taking each
+([TIFF's source model](../../formats/tiff/source-model.md#elements)), taking each
 entry's tag, type and count from `ir.value` (a tag's first entry is the one
 [tiff.md §2](../../formats/tiff/spec.md#2-the-source) reads). Most tags are of unknown meaning
 to it and are copied uninterpreted, their values' bytes from `parsed.bytes`
@@ -782,7 +782,7 @@ run of strips (`concat(..., merge=True)`), as the example's is. The strip and
 tile tables (273, 279, 324, 325), which it rewrites, are known, so it takes
 them from the description once TIFF's lands, and from `ir.value` of
 `…/tags/273/value` and the others until then (tiff.md
-[TIFF's source model](../source-models/tiff.md#values) keeps the tables whole). It
+[TIFF's source model](../../formats/tiff/source-model.md#values) keeps the tables whole). It
 builds each strip's `Ref` from the tables, its offset and byte count checked
 against the file's size (`parsed.sources[0].size`), not from the IR's
 `strips/<j>` elements, which exist only for a strip of nonzero length within
@@ -790,7 +790,7 @@ the file. It leaves out what points elsewhere in the old file: SubIFDs,
 Exif, GPS and Interoperability IFDs, free space, the GlobalParametersIFD
 (330, 34665, 34853, 40965, 288, 289, 400), and every entry of field type IFD
 or IFD8 (13, 18), that is, every tag with an `ifd_<tag>` child in the IR
-([TIFF's source model](../source-models/tiff.md#which-ifds)); and entries whose value's size cannot be told (a field type
+([TIFF's source model](../../formats/tiff/source-model.md#which-ifds)); and entries whose value's size cannot be told (a field type
 the model does not know) or that lie outside the file. It refuses an
 old-style JPEG's offset (513), a BigTIFF or mixed byte orders
 (`header/magic`, `header/byte_order`), a page without strips or tiles, a
@@ -901,7 +901,7 @@ them, and a Python projection is the test of the tools, not a replacement.
   the plan, with the checks and reads that go with them; the
   Rust projections' one batch of reads into the plan's rounds; the IR
   mirror's rows budget into `read`; TIFF's `ome/planes/<p>` aliases
-  ([TIFF's source model](../source-models/tiff.md#elements)), which record the
+  ([TIFF's source model](../../formats/tiff/source-model.md#elements)), which record the
   plane mapping, out of the IR into the plan.
 - **Rewritten**: the `ome-zarr-06`, `tiff-pages`, `hdf5-rechunk` and
   `xarray-v2` examples, over the tools; `ome-zarr-06` moves off `project`

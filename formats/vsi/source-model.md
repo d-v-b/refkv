@@ -1,12 +1,12 @@
 # VSI's source model
 
 The elements of a VSI source's IR, as refkv's parser builds them: internal, and no part of the
-convention ([design/IR.md](../IR.md)). The JSON Schema of the parser's IR is
+convention ([design/IR.md](../../design/IR.md)). The JSON Schema of the parser's IR is
 `rust/refkv-core/src/formats/vsi/schema.json`.
 
 ## The store IR
 
-The IR is a **store IR** ([design/IR.md §4](../IR.md#4-store-irs)) whose objects are the files the
+The IR is a **store IR** ([design/IR.md §4](../../design/IR.md#4-store-irs)) whose objects are the files the
 profile read: the `.vsi` file, at its key, and each stack's tile file, at its key under the
 directories `_<name>_` and `stack<N>`. Every object is **described in place**: its leaves partition
 it, and its bytes stay in the file. The elements are determined by the files. A tile file the
@@ -15,9 +15,9 @@ profile did not probe (a `frame_t_0.ets` beside a `frame_t.ets`,
 
 ## Elements
 
-Paths are relative to the IR's root ([design/IR.md §1](../IR.md#1-elements)),
+Paths are relative to the IR's root ([design/IR.md §1](../../design/IR.md#1-elements)),
 whose children are the objects and directories; the paths below are
-relative to each object. Types are those of [design/IR.md §3](../IR.md#3-types).
+relative to each object. Types are those of [design/IR.md §3](../../design/IR.md#3-types).
 
 In the `.vsi` file:
 

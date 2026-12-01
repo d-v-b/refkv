@@ -1,7 +1,7 @@
 //! A sans-IO parser of FLAC files (RFC 9639 <https://www.rfc-editor.org/rfc/rfc9639>) into the IR
 //! (formats/flac/spec.md §8
 //! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#8-flac-profile>, and the source
-//! model of design/source-models/flac.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/flac.md>).
+//! model of formats/flac/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/flac/source-model.md>).
 //!
 //! The rounds: the file's first 64 KiB and its last 128 bytes (an ID3v1 tag), then what the
 //! metadata blocks need that the first read does not hold (a block's header; the bodies the

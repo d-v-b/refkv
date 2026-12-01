@@ -3,4 +3,4 @@ Changed 2026-11-21: the profile's parser returns its description of the file
 the projection decides that, and each track's format, geometry and chunks, from the description, as
 refkv's plan of the file, and rejects a file with no track to zarrify there. A sample's form is its
 sample entry's type and recipe alone, with no geometry or format, whether or not its track is
-zarrified ([MP4's source model](../../../design/source-models/mp4.md#elements)), so every file's mirror changes.
+zarrified ([MP4's source model](../source-model.md#elements)), so every file's mirror changes.

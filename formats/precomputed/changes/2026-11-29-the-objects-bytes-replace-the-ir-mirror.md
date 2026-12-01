@@ -1,5 +1,5 @@
 Changed 2026-11-29: the IR mirror leaves `refkv_source`, with the source model
-([design/source-models/precomputed.md](../../../design/source-models/precomputed.md)). `info`
+([formats/precomputed/source-model.md](../source-model.md)). `info`
 is now referenced whole at `refkv_source/objects/<k>`, as the other objects are
 ([§8](../spec.md#8-other-objects),
 [§11.3](../spec.md#113-chunks-and-other-objects)); the empty objects' keys are

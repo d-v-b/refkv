@@ -100,6 +100,7 @@ TEMPLATES: dict[str, str] = {
     "cases": "formats/{p}/tests/cases.json",  # its inputs of the example layout's test (test_example_bare.py)
     "core": "rust/refkv-core/src/formats/{m}",  # mod.rs, project.rs and the format's other modules
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
+    "source_model_doc": "formats/{p}/source-model.md",  # the source model's prose (not a page of the site)
     "core_tests": "rust/refkv-core/tests/{m}.rs",
     "binding": "rust/refkv-python/src/formats/{m}.rs",
     "python": "python/src/refkv/formats/{m}",  # the Python package's modules of the format
@@ -166,6 +167,7 @@ class Format:
     cases: Path
     core: Path
     source_model: Path
+    source_model_doc: Path
     core_tests: Path
     binding: Path
     python: Path
