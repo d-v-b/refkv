@@ -8,8 +8,8 @@ node that declares the profile's convention validates against its JSON Schema
 (formats/<profile>/schema.json): the root always declares it, with the
 provenance members, and another node only when it has source metadata, with
 only that member. No node has any other attribute besides `ome` (but an HDF5 node, which holds the
-source's own). The inputs are every fixture of every profile of the registry
-(formats/*/profile.json): the files of its suffixes, and a store profile's directories."""
+source's own). The inputs are the fixture corpus's (conformance/corpus.py): the files of the
+registry's suffixes (formats/*/profile.json), and a store profile's directories."""
 
 import json
 import shutil
@@ -17,17 +17,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import corpus
 import paths
 
 # the registry's tool (tools/profiles.py), which checks the documents' copies of each CMO against
 # its own `cmo` without importing refkv: here, `cmo` is checked against refkv's
 import profiles as spec_profiles
 import pytest
+from helpers import fixture_url, zarrified_fixture
 from jsonschema import Draft7Validator, Draft202012Validator
-from outputs import zarrified as zarrify  # the profile output, not the store
 
 from refkv._narrow import at, mapping, sequence, string
-from refkv.profiles import CONVENTION_KEY, PROFILES, REGISTRY, UUIDS, convention
+from refkv.profiles import CONVENTION_KEY, PROFILES, UUIDS, convention
 from refkv.zarrify import Rejected
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference): `declare` and `same`
@@ -35,8 +36,6 @@ sys.path.insert(0, str(paths.REFERENCE))
 from refkv_reference._legacy_common import declare, same
 
 ROOT = paths.ROOT
-FILES = {string(e["name"]): [f"*{s}" for s in sequence(e["suffixes"])] for e in REGISTRY if e["suffixes"]}
-STORES = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
 # The GeoZarr members a SAFE node may hold (formats/safe/spec.md §5
 # <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#5-georeferencing-geozarr>), each
 # validated by its own convention's schema (formats/safe/data/geozarr/).
@@ -62,26 +61,20 @@ def schema(profile: str) -> Draft202012Validator:
     return Draft202012Validator(json.loads(paths.of(profile).schema.read_text()))
 
 
-def inputs() -> list[tuple[Path, str]]:
-    out = []
-    for d, patterns in FILES.items():
-        out += [(p, f"https://data.test/{d}/{p.name}")
-                for p in sorted(q for pattern in patterns for q in paths.of(d).fixtures.glob(pattern))]
-    for d in STORES:
-        out += [(p, f"https://data.test/{d}/{p.name}/") for p in sorted(paths.of(d).fixtures.iterdir()) if p.is_dir()]
-    return out
+def inputs() -> list[tuple[str, Path, str]]:
+    """(key, path, URL) of every input of the corpus (conformance/corpus.py), each named by
+    `helpers.fixture_url`."""
+    return [(key, paths.fixture(key.removesuffix("/")), fixture_url(key)) for key in corpus.inputs()]
 
 
-def python_docs(path: Path, url: str):
-    """(format, {key: zarr.json document}), or None if the input is rejected."""
-    try:
-        fmt, out = zarrify(str(path), url=url)
-    except Rejected:
+def python_docs(key: str):
+    """(format, {key: zarr.json document}) of the store `zarrify` writes of the input `key` (the
+    session's, helpers.zarrified_fixture), or None if the input is rejected."""
+    out = zarrified_fixture(key)
+    if isinstance(out, Rejected):
         return None
-    if hasattr(out, "docs"):  # the zarr.json documents (not refkv_source/empty.json, which is not a node's)
-        return fmt, {k: v for k, v in out.docs.items() if k.endswith("zarr.json")}
-    entries = out.bytes_entries  # a file's, or a store IR's
-    return fmt, {k: json.loads(v) for k, v in entries.items() if k.endswith("zarr.json")}
+    return out.info["format"], {k: json.loads(v) for k, v in out.mapping.items()
+                                if k.endswith("zarr.json") and isinstance(v, bytes)}
 
 
 def declares(doc: object) -> bool:
@@ -113,14 +106,14 @@ def test_the_documents_cmos_are_the_ones_refkv_writes():
 def test_every_output_declares_its_profile_where_the_convention_says():
     # the browser code cannot list a directory, so it finds no name written in another case than the
     # file has (formats/lif/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)
-    cases = [c for c in inputs() if c[0].name != "lif_xlef_lowercase.xlef"]
+    cases = [c for c in inputs() if c[1].name != "lif_xlef_lowercase.xlef"]
     p = subprocess.run(["node", str(paths.JS_CONFORMANCE / "documents.ts")], cwd=ROOT,
-                       input=json.dumps([[str(path), url] for path, url in cases]), capture_output=True,
+                       input=json.dumps([[str(path), url] for _, path, url in cases]), capture_output=True,
                        text=True, check=True)
     web = json.loads(p.stdout)
     accepted: dict[str, int] = {}
-    for (path, url), w in zip(cases, web, strict=True):
-        py = python_docs(path, url)
+    for (fixture, path, url), w in zip(cases, web, strict=True):
+        py = python_docs(fixture)
         assert (py is None) == ("rejected" in w), (path.name, w.get("rejected"))
         if py is None:
             continue

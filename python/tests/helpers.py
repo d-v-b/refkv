@@ -2,6 +2,7 @@
 
 from functools import cache
 from pathlib import Path
+from urllib.parse import quote
 
 import corpus
 import paths
@@ -11,9 +12,11 @@ from obstore.store import LocalStore
 from virtualizarr import open_virtual_dataset
 from virtualizarr.parsers import HDFParser
 
+from refkv import ReferenceStore
 from refkv.build import NoIrError, Parsed, read
 from refkv.errors import Rejected
 from refkv.uri import file_uri
+from refkv.zarrify import zarrify as zarrify_store
 
 
 @cache
@@ -34,6 +37,27 @@ def accepted_fixtures() -> tuple[tuple[Path, Parsed], ...]:
         except (Rejected, NoIrError):  # a fixture its profile refuses, or an input with no IR
             continue
     return tuple(out)
+
+
+def fixture_url(key: str) -> str:
+    """The URL that names the fixture `key` (`<directory>/<path>`, a store's ending in `/`) in the
+    outputs the tests of every input share (`zarrified_fixture`): its segments percent-encoded, as
+    a `file:` URL's are, so that a name with a space is a valid URI reference."""
+    return f"https://data.test/{quote(key)}"
+
+
+@cache
+def zarrified_fixture(key: str) -> ReferenceStore | Rejected:
+    """What `refkv.zarrify.zarrify` makes of the fixture `key` (`<directory>/<path>`, a store's
+    ending in `/`), read from its path (a store's without the `/`) and named by
+    `fixture_url(key)`, without checksums; or the Rejected that refuses it. Zarrified once a
+    session, for the tests that check something of the output of every input of the corpus
+    (conformance/corpus.py) or of every accepted fixture: each would otherwise zarrify the corpus
+    again. A test must not change what it is given."""
+    try:
+        return zarrify_store(str(paths.fixture(key.removesuffix("/"))), url=fixture_url(key))
+    except Rejected as e:
+        return e
 
 
 def zarrify(path, loadable_variables=("time", "lat", "lon")) -> xr.Dataset:
