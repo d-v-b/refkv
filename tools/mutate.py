@@ -195,7 +195,7 @@ def names(data: bytes, name: str) -> bool:
         if needle not in data:
             continue
         for m in re.finditer(re.escape(needle), data):
-            before = data[max(m.start() - 3 * width, 0):m.start()].decode(encoding, "replace")
+            before = data[max(m.start() - 3 * width, m.start() % width):m.start()].decode(encoding, "replace")
             after = data[m.end():m.end() + width].decode(encoding, "replace")
             separated = re.fullmatch(r"%(5c|2f)", before, re.IGNORECASE) or not re.fullmatch(r"[\w.-]", before[-1:])
             if separated and not re.fullmatch(r"[\w-]", after):
