@@ -198,7 +198,8 @@ sources, from any host.
 
 31. **A non-string `key` or `prefix`** (number, null). This is not listed as malformed.
     *Choice:* malformed, so the CLI exits non-zero. A lone surrogate (`"\ud800"`) in a
-    query key is accepted; it can never match, so the key is `missing`.
+    query's `key` or `prefix` makes the query malformed too (HARNESS.md); before the reader was
+    brought to revision 12 it was accepted, as a key that is `missing`.
 
 32. **Order of checks in `read`.** The queries file is validated fully *before* the
     archive is opened, so an invalid queries file always exits non-zero, even when the
