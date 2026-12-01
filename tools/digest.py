@@ -195,11 +195,8 @@ def records(names: list[str], jobs: int) -> list[dict[str, Any]]:
 
 
 def inputs() -> list[str]:
-    """The corpus's inputs (conformance/corpus.py), but a file whose suffix the registry names only
-    with the one before it (`.nii.gz`, `.map.gz`: `.gz` is no profile's): the manifests do not yet
-    record those, which the corpus enumerated before had left out."""
-    ends = set(corpus.suffixes())
-    return sorted(k for k in corpus.inputs() if k.endswith("/") or PurePosixPath(k).suffix in ends)
+    """The corpus's inputs (conformance/corpus.py)."""
+    return sorted(corpus.inputs())
 
 
 def differences(was: dict[str, Any] | None, now: dict[str, Any] | None) -> list[str]:
