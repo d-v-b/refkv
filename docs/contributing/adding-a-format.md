@@ -23,6 +23,15 @@ name. The work has seven parts:
 pull request, and [§9](#9-the-mistakes-that-recurred) the mistakes that
 recurred across formats.
 
+A format's files have three homes: `formats/<p>/`, its Rust module
+`rust/refkv-core/src/formats/<m>/`, and, if it has Python code of its own,
+`python/src/refkv/formats/<m>/`
+([design/ARCHITECTURE.md §7](../../design/ARCHITECTURE.md#7-layout) says what
+goes where, and why). Once the format fits, `just new-format <p>` creates the
+directories of the first two (`tools/new_format.py`; git keeps none until a file
+is in it) and prints where each kind of file goes, which
+`uv run --no-project python tools/paths.py <kind> <p>` also tells.
+
 The rules themselves are in [spec/zarrify.md](../../spec/zarrify.md) (what every
 profile does) and [spec/conventions.md](../../spec/conventions.md) (what every
 hierarchy looks like). [design/TECHNIQUES.md](../../design/TECHNIQUES.md) is the best

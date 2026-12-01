@@ -466,8 +466,9 @@ directory and the Python source directory, not files beside them. Data can live 
 sdist build stages a copy of what it needs, as `python/tools/registry.py` does for the registry.
 So the shipped code stays in the packages, and everything else lives with the format.
 
-The [guide to adding a format](../docs/contributing/adding-a-format.md) says what to write in
-each home, in order.
+`just new-format <p>` creates a new format's two homes that every format has, and the directories
+below them (`tools/new_format.py`); the [guide to adding a format](../docs/contributing/adding-a-format.md)
+says what to write in each, in order.
 
 **Shared code, by role.** Code that serves every format names none, and lives by its role:
 
