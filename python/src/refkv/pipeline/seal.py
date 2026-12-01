@@ -19,7 +19,6 @@ from refkv import Concat, Range, ReferenceStore, Source, _core
 from refkv.entries import DOCUMENTS, MAX_OPEN, PAGE_ENTRY, STORED, _Counting, _deflate_bound
 from refkv.errors import ResolutionError
 from refkv.ir.output import PAGE_SIZE, Output, reading_own_files
-from refkv.ir.store import StoreIrOutput
 from refkv.policy import MAX_SOURCES, Policy, range_crc32c
 from refkv.reader import Registry, Resolver
 from refkv.uri import file_uri, resolve
@@ -52,13 +51,13 @@ class SealError(ValueError):
 
 def core_sealed(written: object) -> bool:
     """Whether `written` is an output refkv's own code sealed: a run's built-in output, which the
-    core's projection sealed (`Output`, `StoreIrOutput`), or a store form's, joined from its files'
+    core's projection sealed (an `Output`), or a store form's, joined from its files'
     (`refkv.pipeline.parse.Formed`). A layout plugin's output is never one (`refkv.layouts.apply`)."""
-    return isinstance(written, (Output, StoreIrOutput)) or (
+    return isinstance(written, Output) or (
         not isinstance(written, Mapping) and isinstance(written, Formed))
 
 
-def seal(written: Mapping[str, Any] | Output | StoreIrOutput | Formed, inputs: Sequence[Parsed], *,
+def seal(written: Mapping[str, Any] | Output | Formed, inputs: Sequence[Parsed], *,
          policy: Policy | None = None, registry: Registry | None = None, info: Mapping[str, object] | None = None,
          check_sources: bool = True) -> ReferenceStore:
     """The output `written` (a `Written`, or a mapping of keys to bytes or values) as a
@@ -85,7 +84,7 @@ def seal(written: Mapping[str, Any] | Output | StoreIrOutput | Formed, inputs: S
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy> rule 5), which
     `seal` does not hold an output to: another reader may allow more."""
     if core_sealed(written):
-        return _sealed_store(cast("Output | StoreIrOutput | Formed", written), inputs, policy, registry, info,
+        return _sealed_store(cast("Output | Formed", written), inputs, policy, registry, info,
                              check_sources)
     if not isinstance(written, Mapping):
         raise not_entries(written)
@@ -186,7 +185,7 @@ def not_entries(written: object) -> SealError:
     return SealError("value", None, f"an output is a mapping of keys to entries, not {type(written).__name__}")
 
 
-def _sealed_store(written: Output | StoreIrOutput | Formed, inputs: Sequence[Parsed], policy: Policy | None,
+def _sealed_store(written: Output | Formed, inputs: Sequence[Parsed], policy: Policy | None,
                   registry: Registry | None, info: Mapping[str, object] | None,
                   check_sources: bool) -> ReferenceStore:
     """An output the core sealed, as `seal` makes it a store (`seal`'s arguments)."""

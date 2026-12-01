@@ -134,7 +134,7 @@ def written(out: Output, prefix: str) -> tuple[dict[str, JSON], dict[str, Parts]
     for key, parts in out.refs.items():
         if key.startswith(f"{prefix}c/"):
             assert all(isinstance(p, tuple) and len(p) == 2 for p in parts), "ranges of the file alone"
-            chunks[key] = [(p[0], p[1]) for p in parts]
+            chunks[key] = [(p[0], p[1]) for p in parts if isinstance(p, tuple) and len(p) == 2]
     return members, chunks
 
 
@@ -144,7 +144,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     frames' description gives, and what the comparison saw."""
     d = described(path)
     out = d.out
-    assert isinstance(out, Output), "an ND2 is one file"
+    assert not out.store, "an ND2 is one file"
     seen: Counter = Counter()
     if d.stored.undescribed:
         return ("descriptions dropped for room",), seen

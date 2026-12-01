@@ -53,11 +53,18 @@ def test_header_pieces_are_data_sources():
         if key.startswith("refkv_source/") or len(ranges) == 1:  # the file, or a whole strip
             continue
         before, sof, after = ranges[:3]
+        assert isinstance(before, tuple), key
+        assert len(before) == 3, key
+        assert isinstance(after, tuple), key
+        assert len(after) == 3, key
         head, tail = data[before[0] - 1], data[after[0] - 1]
         assert before[1:] == (0, len(head)), key
         assert after[1:] == (0, len(tail)), key
         assert isinstance(sof, bytes), key
-        p = file.rfind(head + b"\xff\xc0" + sof[2:4], 0, ranges[3][0])  # this level's strip
+        strip = ranges[3]
+        assert isinstance(strip, tuple), key
+        assert len(strip) == 2, key
+        p = file.rfind(head + b"\xff\xc0" + sof[2:4], 0, strip[0])  # this level's strip
         assert head.startswith(b"\xff\xd8"), key
         assert p >= 0, key
         assert file[p + len(head) + len(sof):].startswith(tail), key

@@ -29,7 +29,6 @@ from refkv_reference import _legacy_common, virtualize  # the frozen reference (
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, integer
-from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
 
 NIIS = sorted(paths.of("nifti").fixtures.glob("*.nii"))
@@ -231,7 +230,7 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     monkeypatch.undo()
     fmt, out = via_named(header)
     assert fmt == copied_fmt == "nifti"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     root = zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
     copied_root = zarr.open_group(refkv.zarr.store(copied_out.to_store()), mode="r", zarr_format=3)
     array = root.get_array("0")

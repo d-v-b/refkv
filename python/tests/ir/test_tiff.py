@@ -437,8 +437,11 @@ def test_compressed_strips_are_the_inner_chunks_of_shards(case, tmp_path):
     # (a padded last strip holds its tail, and not all its bytes)
     whole = per - 1 if case == "a short last LZW strip" else per
     assert held[:whole, 1].tolist() == [int(n) for n in counts[:whole]]
-    assert first[0][0] == int(offsets[0])
-    assert first[0][1] >= sum(int(n) for n in counts[:whole])
+    strip = first[0]
+    assert isinstance(strip, tuple)  # a range of source 0
+    assert len(strip) == 2
+    assert strip[0] == int(offsets[0])
+    assert strip[1] >= sum(int(n) for n in counts[:whole])
     assert held[:, 0].tolist() == np.cumsum([0, *held[:-1, 1]]).tolist()
     assert (entries[per:] == 2**64 - 1).all()
     assert int.from_bytes(index[-4:], "little") == crc32c(index[:-4])

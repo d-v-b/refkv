@@ -1820,7 +1820,7 @@ array documents each.
 
 **Hosts.** `store.rs`'s `StoreRun` turns a parser's batches into one request
 per object (its ranges merged within 4 KiB), keeps whole reads, and holds them
-for held objects; `vzip_ir.StoreRun` and `refkv.ir.store` drive it through the
+for held objects; `vzip_ir.StoreRun` and `refkv.host.runs` drive it through the
 store readers (S3 or a directory, the reader policy, the store's workers),
 `vz_store_*` and `wasm/store.mjs` in wasm. Native and wasm agree on the 117
 fixture stores.

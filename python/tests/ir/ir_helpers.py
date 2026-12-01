@@ -56,7 +56,7 @@ def unreferenced(out) -> list[str]:
     order of their keys."""
     whole = {(p[1], p[3]) for parts in out.refs.values() for p in parts
              if isinstance(p, tuple) and len(p) == 4 and p[0] == "object" and p[2] == 0}
-    docs = {k: json.loads(v) for k, v in out.entries.items() if k in ("zarr.json", "refkv_source/zarr.json")}
+    docs = {k: json.loads(v) for k, v in out.bytes_entries.items() if k in ("zarr.json", "refkv_source/zarr.json")}
     profile = docs.get("zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get("profile")
     own = docs.get("refkv_source/zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get(profile, {})
     empty = set(own.get("empty", []))

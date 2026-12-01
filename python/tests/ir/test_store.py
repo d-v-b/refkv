@@ -1,4 +1,4 @@
-"""The host of a store run (refkv.ir.store; design/IR.md §4
+"""The host of a store run (refkv.host.runs, its output a `refkv.ir.output.Output`; design/IR.md §4
 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the listing and object
 reads of the store readers, under the reader policy, driving the Rust core's Zarr v2 store format
 (`zarr2`). One test of the runs over the Zarr v2 and OME-Zarr fixture stores (each node
@@ -25,7 +25,7 @@ from outputs import store_run
 from refkv import _core
 from refkv.errors import Rejected
 from refkv.host import object_url
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output, from_rust
 from refkv.pb import decode_source_table
 
 STORES = sorted(p for f in ("zarr2", "ome-zarr") for p in paths.of(f).fixtures.iterdir() if p.is_dir())
@@ -113,7 +113,7 @@ def test_a_store_run_reads_each_document_once_and_references_every_object(root, 
     out.to_store().save_vzip(str(tmp_path / "s.vzip"))
     # a local directory gives the same output
     local, _, _ = store_run(str(root), URL)
-    assert (local.entries, local.refs) == (out.entries, out.refs)
+    assert (local.bytes_entries, local.refs) == (out.bytes_entries, out.refs)
 
 
 def test_a_document_the_store_refuses_fails_the_run():
@@ -140,7 +140,7 @@ def test_the_ignored_keys_are_refkv_source_s_member_ignored():
     root = paths.of("zarr2").fixtures / "zarr2_hierarchy"
     s3 = FakeS3({**directory(root), "z//y": b"1", "./x": b"2", "é/../w": b"3"})
     out, _, _ = store_run(URL, opener=s3, workers=2)
-    own = json.loads(out.entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["zarr2"]
+    own = json.loads(out.bytes_entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["zarr2"]
     assert set(own) == {"ignored"}
     assert own["ignored"] == sorted(["z//y", "./x", "é/../w"], key=str.encode)
 
@@ -156,11 +156,11 @@ def test_a_store_output_numbers_its_sources_by_first_use():
     """One url source per object a reference uses, in order of first use (references by
     key, ranges in order), each pinning its listed size; then the data sources, by first
     use too; literals stay."""
-    out = StoreIrOutput(URL, refs={
+    out = Output(URL, refs={
         "b/c/0": [b"\x01", ("object", "x.jp2", 10, 4), (2, 0, 3)],
         "a/c/0": [("object", "y.jp2", 0, 8), (2, 0, 3), (1, 0, 2)],
         "z": [("object", "x.jp2", 0, 1)],
-    }, data=[b"ab", b"cde"], sizes={"x.jp2": 20, "y.jp2": 9})
+    }, data={b"ab": 1, b"cde": 2}, store=True, sizes={"x.jp2": 20, "y.jp2": 9})
     urls, data, refs = out.table()
     assert urls == [object_url(URL, "y.jp2"), object_url(URL, "x.jp2")]
     assert data == [b"cde", b"ab"]
@@ -170,8 +170,8 @@ def test_a_store_output_numbers_its_sources_by_first_use():
 
 def test_a_store_output_pins_its_objects_listed_sizes(tmp_path):
     """Each url source pins its object's listed size, and an object the listing lacks pins none."""
-    out = StoreIrOutput(URL, refs={"a": [("object", "x.jp2", 0, 4)], "b": [("object", "y.jp2", 0, 2)]},
-                        sizes={"x.jp2": 20})
+    out = Output(URL, refs={"a": [("object", "x.jp2", 0, 4)], "b": [("object", "y.jp2", 0, 2)]},
+                 store=True, sizes={"x.jp2": 20})
     out.to_store().save_vzip(str(tmp_path / "o.vzip"))
     sources = decode_source_table(zipfile.ZipFile(tmp_path / "o.vzip").read("__vz__/sources"))
     assert [(s.url, s.size) for s in sources] == [(object_url(URL, "x.jp2"), 20), (object_url(URL, "y.jp2"), None)]
@@ -179,5 +179,27 @@ def test_a_store_output_pins_its_objects_listed_sizes(tmp_path):
 
 def test_a_store_output_refuses_a_reference_to_source_0():
     with pytest.raises(AssertionError, match="source 0"):
-        # a range of source 0, which a store's output has no type for
-        StoreIrOutput(URL, refs={"a": [(0, 4)]}).table()  # pyrefly: ignore[bad-assignment]
+        # a range of source 0, which a store's output has none of
+        Output(URL, refs={"a": [(0, 4)]}, store=True).table()
+
+
+def test_a_file_output_keeps_the_cores_numbering():
+    """A file's output has one url source, source 0, the file: its (offset, length) parts are
+    source 0's, and its data sources keep their indexes."""
+    out = Output(URL, refs={"b": [(4, 2), (2, 0, 3)], "a": [b"\x01", (1, 0, 2)]}, data={b"ab": 1, b"cde": 2})
+    assert out.table() == ([URL], [b"ab", b"cde"], {"a": [b"\x01", (1, 0, 2)], "b": [(0, 4, 2), (2, 0, 3)]})
+
+
+def test_a_file_output_refuses_a_reference_to_an_object():
+    with pytest.raises(AssertionError, match="a store's object in a file's output"):
+        Output(URL, refs={"a": [("object", "x.jp2", 0, 4)]}).table()
+
+
+def test_a_file_output_refuses_data_sources_out_of_order():
+    with pytest.raises(AssertionError, match="data sources out of order"):
+        Output(URL, refs={"a": [(2, 0, 2)]}, data={b"ab": 2}).table()
+
+
+def test_a_core_output_refuses_a_data_source_given_twice():
+    with pytest.raises(AssertionError, match="a data source given twice"):
+        from_rust((URL, [], [], [b"ab", b"ab"], [], "{}"))

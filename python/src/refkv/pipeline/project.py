@@ -12,7 +12,6 @@ from typing import Any
 from refkv import Concat, Range, _sync
 from refkv.entries import SOURCE, chunk_coords, dump, undeclared
 from refkv.errors import Rejected
-from refkv.ir.store import StoreIrOutput
 from refkv.refstore import ReferenceStore
 
 from .read import Parsed
@@ -341,7 +340,7 @@ async def project_async(parsed: Parsed) -> Projected:
     def projected() -> Projected:
         store = out.to_store(policy=parsed.policy, registry=parsed.registry,
                              info={"format": parsed._fmt, **out.summary})  # noqa: SLF001
-        objects = out._numbered()[0] if isinstance(out, StoreIrOutput) else []  # noqa: SLF001
+        objects = out._numbered()[0] if out.store else []  # noqa: SLF001
         return Projected(parsed, store, objects, checksums=parsed.checksums)
 
     # the store and the values, on a thread: both grow with the chunks

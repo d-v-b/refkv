@@ -22,7 +22,7 @@ import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, mapping, ndarray, sequence, string
 from refkv.host import object_url
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
@@ -43,10 +43,10 @@ def duplicate_keys(monkeypatch):
 
 
 def zarrified(path: Path, url: str | None = None, policy: Policy | None = None,
-              chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, zarr.Group]:
+              chunking: _core.Chunking | None = None) -> tuple[Output, zarr.Group]:
     fmt, out = zarrify(str(path), url=url, policy=policy, chunking=chunking)
     assert fmt == "nrrd"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
 
 
@@ -100,7 +100,7 @@ def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     batch, and the array is still pynrrd's."""
     path = NRRD / "nrrd_chunk_edge.nrrd"
     out, root = zarrified(path, chunking=_core.Chunking(copy_threshold=8))
-    assert "0/c/2/0/0" in out.entries
+    assert "0/c/2/0/0" in out.bytes_entries
     assert "0/c/2/0/0" not in out.refs
     assert np.array_equal(ndarray(root.get_array("0")[...]), expected(path, root, tmp_path))
 
@@ -129,7 +129,7 @@ def test_over_http_the_data_file_is_probed_beside_the_header(server, tmp_path):
     path = NRRD / "nrrd_detached_gzip.nhdr"
     fmt, out = zarrify(server + path.name, policy=policy)
     assert fmt == "nrrd"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert set(out.sizes) == {"nrrd_detached_gzip.nhdr", "nrrd_detached_gzip_files/data.raw.gz"}
     assert out.url == server
     assert out.summary["listingRequests"] == 1

@@ -22,7 +22,7 @@ from outputs import zarrified as zarrify
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
 from refkv.host import object_url
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output
 
 try:
     import eccodes
@@ -67,10 +67,10 @@ GRIDS = {
 }
 
 
-def zarrified(path: Path) -> tuple[StoreIrOutput, zarr.Group]:
+def zarrified(path: Path) -> tuple[Output, zarr.Group]:
     fmt, out = zarrify(str(path))
     assert fmt == "grib"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
 
 
@@ -402,9 +402,9 @@ def test_an_index_changes_the_reads_not_the_output(tmp_path):
     assert at(root_a.attrs, "refkv_zarrified", "grib", "index") is None
     assert at(root_i.attrs, "refkv_zarrified", "grib", "index") == "f.grib2.idx"
     assert at(root_b.attrs, "refkv_zarrified", "grib", "index") == "f.index"
-    keep = lambda k: not k.startswith("refkv_source") and k != "zarr.json"  # noqa: E731
-    assert {k: v for k, v in out_a.entries.items() if keep(k)} == {k: v for k, v in out_i.entries.items() if keep(k)}
-    assert {k: v for k, v in out_a.entries.items() if keep(k)} == {k: v for k, v in out_b.entries.items() if keep(k)}
+    kept = lambda o: {k: v for k, v in o.bytes_entries.items() if not k.startswith("refkv_source") and k != "zarr.json"}  # noqa: E731
+    assert kept(out_a) == kept(out_i)
+    assert kept(out_a) == kept(out_b)
     assert fields(out_a.refs) == fields(out_i.refs) == fields(out_b.refs)
     for out, d in ((out_a, alone), (out_i, indexed), (out_b, both)):
         assert out.sizes == {p.name: p.stat().st_size for p in d.iterdir()}, d.name
@@ -466,8 +466,8 @@ def test_an_index_that_lists_an_offset_inside_a_message_changes_no_output(case, 
     out_a, _ = zarrified(alone / "f.grib2")
     out_i, root_i = zarrified(indexed / "f.grib2")
     assert at(root_i.attrs, "refkv_zarrified", "grib", "index") is None
-    keep = lambda k: not k.startswith("refkv_source") and k != "zarr.json"  # noqa: E731
-    assert {k: v for k, v in out_a.entries.items() if keep(k)} == {k: v for k, v in out_i.entries.items() if keep(k)}
+    kept = lambda o: {k: v for k, v in o.bytes_entries.items() if not k.startswith("refkv_source") and k != "zarr.json"}  # noqa: E731
+    assert kept(out_a) == kept(out_i)
     assert fields(out_a.refs) == fields(out_i.refs)
     assert sorted(k.split("/")[1] for k in fields(out_a.refs)) == ["t_surface"]
 

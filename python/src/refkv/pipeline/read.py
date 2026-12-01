@@ -30,7 +30,6 @@ from refkv.host.runs import StoreParse
 from refkv.host.urls import object_url, object_urls
 from refkv.ir import Ir, Kind
 from refkv.ir.output import Output, reading_own_files
-from refkv.ir.store import StoreIrOutput
 from refkv.pipeline import parse as stage
 from refkv.pipeline.options import Options, ReadOptions, keywords
 from refkv.policy import Policy
@@ -68,7 +67,7 @@ class Parsed:
         # file's mapping among them) until this is closed
         self._parse: stage.Parse | None = parse
         # the built-in output, once asked for: made by the first to ask, which the others wait for
-        self._made: concurrent.futures.Future[Output | StoreIrOutput] | None = None
+        self._made: concurrent.futures.Future[Output] | None = None
         self._making = threading.Lock()
         # the last error of a read of the input refkv made itself (a source's bytes, the built-in
         # output's reads), kept so that `refkv.build.apply` can tell it from a plugin's own
@@ -152,7 +151,7 @@ class Parsed:
             parse.close()
         self.closed = True
 
-    async def _output_async(self) -> Output | StoreIrOutput:
+    async def _output_async(self) -> Output:
         """The built-in output of the input, made once (`refkv.build.project`): an output only
         built from, so not held to the payload limit with checksums, which `seal` holds what is
         written to.
@@ -164,7 +163,7 @@ class Parsed:
         get its error."""
         return await asyncio.wrap_future(self._output())
 
-    def _output(self) -> concurrent.futures.Future[Output | StoreIrOutput]:
+    def _output(self) -> concurrent.futures.Future[Output]:
         """The future of the built-in output, its making started if it was not."""
         with self._making:
             if self._made is not None:
@@ -173,12 +172,12 @@ class Parsed:
                 raise ValueError(f"{self._location}: closed before its built-in output was asked for")
             # a future of its own, running: a waiter's cancellation, which asyncio passes on to
             # the future it waits for, neither cancels it nor reaches the task
-            made: concurrent.futures.Future[Output | StoreIrOutput] = concurrent.futures.Future()
+            made: concurrent.futures.Future[Output] = concurrent.futures.Future()
             made.set_running_or_notify_cancel()
             self._made = made
             task = _sync.submit(self._make(self._parse))
 
-        def settle(done: concurrent.futures.Future[Output | StoreIrOutput]) -> None:
+        def settle(done: concurrent.futures.Future[Output]) -> None:
             error = concurrent.futures.CancelledError() if done.cancelled() else done.exception()
             if error is None:
                 made.set_result(done.result())
@@ -190,12 +189,12 @@ class Parsed:
         task.add_done_callback(settle)
         return made
 
-    async def _make(self, parse: stage.Parse) -> Output | StoreIrOutput:
+    async def _make(self, parse: stage.Parse) -> Output:
         out = await parse.output_async(written=False)
         # the run's checksum function holds what read the input: `Parsed` reads its sources
         # itself, and `seal` checksums them
         out.checksum = None
-        if isinstance(out, Output):  # the pin, after the output's own reads
+        if not out.store:  # the pin, after the output's own reads
             self.sources = (dataclasses.replace(self.sources[0], etag=out.etag),)
             self._sources_read = None
         return out

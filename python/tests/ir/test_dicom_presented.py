@@ -238,7 +238,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     descriptions, and what the comparison saw."""
     d = described(path)
     out = d.out
-    assert isinstance(out, Output), "a DICOM file is one file"
+    assert not out.store, "a DICOM file is one file"
     ds = pydicom.dcmread(path)
     said: list[str] = []
     seen: Counter = Counter()

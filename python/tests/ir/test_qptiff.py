@@ -142,7 +142,12 @@ def test_layout_of_the_fluorescence_scan():
     assert len(first) == 1
     assert len(second) == 2
     assert isinstance(second[1], bytes)  # the strip's prefix, then the tail
-    assert second[0][0] == first[0][0] + first[0][1]  # the last strip follows the first
+    a, b = first[0], second[0]
+    assert isinstance(a, tuple)  # ranges of source 0
+    assert len(a) == 2
+    assert isinstance(b, tuple)
+    assert len(b) == 2
+    assert b[0] == a[0] + a[1]  # the last strip follows the first
     assert len(out.data) == 0  # no JPEG, no zeros: no data sources
 
 

@@ -29,7 +29,6 @@ from described import Described, described
 
 from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
-from refkv.ir.output import Output
 from refkv.ir.stored import Each, Given, Source, StoredArray, Value
 
 FILES = sorted(p for p in paths.of("hdf5").fixtures.iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
@@ -85,7 +84,7 @@ def zero_padded(d: Described, parts: list) -> bool:
     """Whether a reference's parts that are no ranges of the source are zeros: its literals and its
     ranges of a data source."""
     out = d.out
-    data = {i: b for b, i in out.data.items()} if isinstance(out, Output) else dict(enumerate(out.data, 1))
+    data = {i: b for b, i in out.data.items()}
     padding = [p if isinstance(p, bytes) else data[p[0]][p[1]:p[1] + p[2]]
                for p in parts if isinstance(p, bytes) or (len(p) == 3 and p[0] != 0)]
     return not any(any(b) for b in padding)
@@ -120,7 +119,7 @@ def presented(path: Path, chunking: _core.Chunking | None = None) -> tuple[Prese
     metadata node's."""
     d = described(path, chunking)
     out = d.out
-    entries = out.bytes_entries if isinstance(out, Output) else out.entries
+    entries = out.bytes_entries
     docs = {k[:-len("zarr.json")]: mapping(json.loads(v), k) for k, v in entries.items()
             if k.endswith("zarr.json") and not k.startswith("refkv_source/")}
     named = None if None in d.objects else path.name

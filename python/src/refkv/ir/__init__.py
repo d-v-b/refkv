@@ -2,8 +2,8 @@
 <https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#3-proposal-an-intermediate-representation>),
 as the Rust core (rust/refkv-core, the `refkv._core` module) gives it: the IR a run parses (`Ir`,
 its elements' kinds `Kind` and its stored arrays' units `Unit`), the core's sniffing of a file's
-format (`sniff`), the built-in outputs it projects (`output.py` into `Output`; `store.py` into
-`StoreIrOutput`), and the reader of the IR's stored-array descriptions (`stored.py`;
+format (`sniff`), the built-in outputs it projects, a file run's or a store run's (`output.py`, into
+`Output`), and the reader of the IR's stored-array descriptions (`stored.py`;
 spec/stored-array.md <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md>). The host
 that reads the input and drives the runs is `refkv.host` (`refkv.host.planner`, `refkv.host.runs`)."""
 
@@ -15,6 +15,8 @@ import enum
 from refkv import _core
 from refkv.ir.stored import Stored
 from refkv.ir.stored import read as _read_stored
+
+__all__ = ["Ir", "Kind", "Unit", "Value", "sniff"]
 
 
 class Kind(enum.IntEnum):

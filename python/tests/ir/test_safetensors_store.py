@@ -60,7 +60,7 @@ def test_writes_the_model_store(tmp_path):
     group per shard at its key, declaring the shard's own source metadata, the index's agreement,
     the configuration as written, and every other object referenced whole."""
     out, _ = zarrified("st_store_model", tmp_path)
-    meta = json.loads(out.entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]
+    meta = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]
     assert meta == {
         "files": [{"key": "model-00001-of-00002.safetensors", "path": "model-00001-of-00002.safetensors"},
                   {"key": "model-00002-of-00002.safetensors", "path": "model-00002-of-00002.safetensors"}],
@@ -68,9 +68,9 @@ def test_writes_the_model_store(tmp_path):
         "configs": [{"key": "config.json", "config": {
             "architectures": ["Tiny"], "quantization_config": {"expert_dtype": "fp4"}, "hidden_size": 4}}],
     }
-    shard = json.loads(out.entries["model-00002-of-00002.safetensors/zarr.json"])["attributes"]
+    shard = json.loads(out.bytes_entries["model-00002-of-00002.safetensors/zarr.json"])["attributes"]
     assert [t["name"] for t in shard["refkv_zarrified"]["safetensors"]["tensors"]] == ["norm", "layers.1.w"]
-    doc = json.loads(out.entries["model-00001-of-00002.safetensors/layers.0.w/zarr.json"])
+    doc = json.loads(out.bytes_entries["model-00001-of-00002.safetensors/layers.0.w/zarr.json"])
     assert doc["data_type"] == "refkv.float8_e4m3fn"
     # every object, none of which a chunk references whole (a shard's header is no tensor's)
     assert sorted(k for k in out.refs if k.startswith("refkv_source/objects/")) == [
@@ -87,7 +87,7 @@ def test_records_what_it_does_not_present(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#93-reading-and-checks>);
     a header past the first read is read in a second batch."""
     out, _ = zarrified("st_store_mixed", tmp_path)
-    meta = json.loads(out.entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]
+    meta = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"]
     assert {f["key"]: f.get("path", f.get("reason")) for f in meta["files"]} == {
         "__hidden/x.safetensors": "name: a segment of its key is not a Zarr node name",
         "long/model.safetensors": "long/model.safetensors",
@@ -105,7 +105,7 @@ def test_records_what_it_does_not_present(tmp_path):
         "refkv_source/objects/text/model.safetensors", "refkv_source/objects/text/model.safetensors.index.json",
         "refkv_source/objects/unet/config.json", "refkv_source/objects/unet/diffusion_pytorch_model.safetensors",
         "refkv_source/objects/vae/config.json", "refkv_source/objects/vae/diffusion_pytorch_model.safetensors"]
-    assert json.loads(out.entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"] == {
+    assert json.loads(out.bytes_entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"] == {
         "empty": ["empty.txt"]}
     assert mapping(out.summary["reads"])["batches"] == 2
     assert out.summary["unpresented"] == 2

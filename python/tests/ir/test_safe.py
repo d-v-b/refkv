@@ -11,8 +11,6 @@ from ir_helpers import unreferenced
 from outputs import zarrified as zarrify  # the profile output, not the store
 
 from refkv.host import object_url
-from refkv.ir.output import Output
-from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
 
 FIXTURES = paths.of("safe").fixtures
@@ -26,7 +24,7 @@ def test_both_forms_through_the_ir():
     d = FIXTURES / "safe_l1c"
     fmt, out = zarrify(str(d), url=URL.format("safe_l1c/"))
     assert fmt == "safe"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     urls, data, refs = out.table()
     firsts = []
     for k in sorted(refs, key=str.encode):
@@ -44,10 +42,10 @@ def test_both_forms_through_the_ir():
     z = FIXTURES / "safe_l1c.SAFE.zip"
     fmt, zout = zarrify(str(z), url=URL.format(z.name))
     assert fmt == "safe"
-    assert isinstance(zout, Output)
+    assert not zout.store
     assert zout.summary["form"] == "zip"
     assert {k for k in zout.bytes_entries if not k.startswith("refkv_source/")} == \
-        {k for k in out.entries if not k.startswith("refkv_source/")}
+        {k for k in out.bytes_entries if not k.startswith("refkv_source/")}
 
 
 def test_a_product_the_core_refuses_is_rejected():

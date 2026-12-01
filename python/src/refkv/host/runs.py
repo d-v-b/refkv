@@ -21,7 +21,7 @@ for. The core is sans-IO; the host reads what a run asks for and drives it.
     being one span), made at most `store.workers` at a time (the concurrency of #37's prefetch
     of documents), then `complete()`.
   - `parse_store_async(store, fmt)`: a listed store run (its ignored keys given to the core),
-    kept as a `StoreParse`, whose `output` is the built-in output (`refkv.ir.store.StoreIrOutput`):
+    kept as a `StoreParse`, whose `output` is the built-in output (`refkv.ir.output.Output`):
     it references objects through one url source per object some reference uses, its size
     pinned, in order of first use, and its data sources follow (spec/zarrify.md §1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>).
@@ -52,8 +52,6 @@ from refkv.host.planner import Transport, drive_async, new_run, open_transport
 from refkv.host.stores import Store
 from refkv.ir import sniff
 from refkv.ir.output import Output, from_rust
-from refkv.ir.store import StoreIrOutput
-from refkv.ir.store import from_rust as store_from_rust
 from refkv.policy import Policy
 from refkv.profiles import REGISTRY
 from refkv.uri import path_reference
@@ -298,7 +296,7 @@ class StoreParse:
         # how the run's parser and projection cut the store's arrays, given at its start
         self.chunking: _core.Chunking = run.chunking
 
-    def output(self, checksums: bool = False, written: bool = True) -> StoreIrOutput:
+    def output(self, checksums: bool = False, written: bool = True) -> Output:
         """The built-in output: the format's projection and the references to the store's
         objects under refkv_source, the summary's `listingRequests` the store's requests. A
         rejection by one of the output's checks names the profile the run decided. The output is
@@ -310,7 +308,7 @@ class StoreParse:
             t = self._run.project(self.url, bool(checksums) and written)
         except _core.Rejected as e:
             raise Rejected(str(e), format=self.profile) from None
-        out = store_from_rust(t, self.sizes)
+        out = from_rust(t, self.sizes)
         out.summary["listingRequests"] = self._listing_requests
         return out
 

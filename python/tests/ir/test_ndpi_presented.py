@@ -191,7 +191,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     descriptions, and what the comparison saw."""
     d = described(path)
     out = d.out
-    assert isinstance(out, Output), "an NDPI is one file"
+    assert not out.store, "an NDPI is one file"
     said: list[str] = []
     seen: Counter = Counter()
     if d.stored.undescribed:

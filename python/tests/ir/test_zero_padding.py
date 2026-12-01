@@ -21,7 +21,6 @@ from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import ndarray
-from refkv.ir.store import StoreIrOutput
 
 
 def ramp(shape: tuple[int, ...]) -> np.ndarray:
@@ -109,8 +108,8 @@ def test_nrrd_padding_is_a_range_of_one_zero_data_source(tmp_path):
     path.write_bytes(header.encode() + data.tobytes())
     fmt, out = zarrify(str(path))  # the archive names the file by its path, which it reads
     assert fmt == "nrrd"
-    assert isinstance(out, StoreIrOutput)
-    assert out.data == [bytes(4096)]
+    assert out.store
+    assert out.data == {bytes(4096): 1}
     padded = []
     for key, v in out.refs.items():
         if key.startswith("refkv_source/"):
@@ -127,6 +126,7 @@ def test_nrrd_padding_is_a_range_of_one_zero_data_source(tmp_path):
     assert np.array_equal(ndarray(root.get_array("0")[...]), data)
     shared, literal = tmp_path / "shared.vzip", tmp_path / "literal.vzip"
     out.to_store().save_vzip(str(shared))
-    refs = {k: [bytes(p[2]) if p[:1] == (1,) else p for p in v] for k, v in out.refs.items()}
-    dataclasses.replace(out, refs=refs, data=[]).to_store().save_vzip(str(literal))
+    refs = {k: [bytes(p[2]) if isinstance(p, tuple) and len(p) == 3 and p[0] == 1 else p for p in v]
+            for k, v in out.refs.items()}
+    dataclasses.replace(out, refs=refs, data={}).to_store().save_vzip(str(literal))
     assert shared.stat().st_size + 7 * 4096 <= literal.stat().st_size

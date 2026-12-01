@@ -26,7 +26,7 @@ from outputs import zarrified as zarrify
 import refkv.zarr
 from refkv._narrow import at, mapping, ndarray
 from refkv.host import object_url
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output
 from refkv.pipeline.profile_classes import EnviSource
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
@@ -43,10 +43,10 @@ TYPES = {1: "u1", 2: "i2", 3: "i4", 4: "f4", 5: "f8", 6: "c8", 9: "c16", 12: "u2
 ORDER = {"bsq": (0, 1, 2), "bil": (1, 0, 2), "bip": (1, 2, 0)}
 
 
-def zarrified(path: Path, url: str | None = None, policy: Policy | None = None) -> tuple[StoreIrOutput, zarr.Group]:
+def zarrified(path: Path, url: str | None = None, policy: Policy | None = None) -> tuple[Output, zarr.Group]:
     fmt, out = zarrify(str(path), url=url, policy=policy)
     assert fmt == "envi"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
 
 
@@ -142,7 +142,7 @@ def test_a_data_file_outside_the_scope_is_absent(tmp_path):
     for name in ("raster", "raster.dat"):
         shutil.copy(ENVI / "envi_bsq_uint8", tmp_path / name)
     _, out = zarrify(str(tmp_path / "raster.hdr"), scope=[str(tmp_path / "raster.dat")])
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert out.summary["dataFile"] == "raster.dat"
 
 
@@ -161,7 +161,7 @@ def test_over_http_the_data_file_is_probed_beside_the_header(server, tmp_path):
     path = ENVI / "envi_header_offset.hdr"
     fmt, out = zarrify(server + path.name, policy=policy)
     assert fmt == "envi"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert set(out.sizes) == {"envi_header_offset.hdr", "envi_header_offset.img"}
     assert out.url == server
     out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)

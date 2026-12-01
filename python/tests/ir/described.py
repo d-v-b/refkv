@@ -14,7 +14,6 @@ from outputs import zarrified
 from refkv import _core
 from refkv.ir import Ir, Kind
 from refkv.ir.output import Output
-from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import ElementPlace, Place, Stored
 
 pa = pytest.importorskip("pyarrow")
@@ -32,7 +31,7 @@ class Described:
     stored: Stored
     rows: dict[int, list[dict]]
     objects: dict[str | None, bytes]
-    out: Output | StoreIrOutput
+    out: Output
     keys: dict[int, str]
 
     def key(self, element: int) -> str | None:

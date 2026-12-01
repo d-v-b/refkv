@@ -23,7 +23,6 @@ from typing import cast
 
 from refkv import _sync
 from refkv.ir.output import Output
-from refkv.ir.store import StoreIrOutput
 from refkv.pipeline.options import Dataset, Image
 from refkv.pipeline.parse import Formed, Parse
 
@@ -62,12 +61,12 @@ class Convention:
             return None
         return [Image() if n == "image" else Dataset() for n in cast("list[str]", names)]
 
-    def write(self, inputs: Sequence[Parse], options: Mapping[str, object]) -> Output | StoreIrOutput | Formed:
+    def write(self, inputs: Sequence[Parse], options: Mapping[str, object]) -> Output | Formed:
         """`write_async`, the caller's thread waiting for it (`refkv._sync.run`)."""
         return _sync.run(self.write_async(inputs, options))
 
     async def write_async(self, inputs: Sequence[Parse],
-                          options: Mapping[str, object]) -> Output | StoreIrOutput | Formed:  # noqa: ARG002
+                          options: Mapping[str, object]) -> Output | Formed:  # noqa: ARG002
         """The output of the one input `inputs` holds: the core's projection of its IR, sealed, or
         the output its store form joined. The layouts it holds are those its parse was given
         (`options`' are read by the parse stage)."""

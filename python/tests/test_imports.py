@@ -170,7 +170,7 @@ def test_importing_refkv_imports_no_zip_code():
 
 
 @pytest.mark.parametrize("module", ["refkv.errors", "refkv.profiles", "refkv.entries", "refkv.ir", "refkv.ir.output",
-                                    "refkv.ir.stored", "refkv.ir.store", "refkv.host", "refkv.host.planner",
+                                    "refkv.ir.stored", "refkv.host", "refkv.host.planner",
                                     "refkv.host.beside", "refkv.host.inputs", "refkv.host.runs",
                                     "refkv.pipeline.parse"])
 def test_the_layers_below_zarrify_import_without_it(module):

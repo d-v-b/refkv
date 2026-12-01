@@ -43,7 +43,6 @@ from test_safe_stored import INPUTS, SIZ, SOC, SOT, Product, Range, lengths, rea
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
 from refkv.ir.output import Output
-from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import Source
 
 COD, COC, EOC, SOD = b"\xff\x52", b"\xff\x53", b"\xff\xd9", b"\xff\x93"
@@ -53,9 +52,9 @@ type Piece = tuple[str, bytes] | Range
 range of a file of the input, (key, offset, length), the key None for the zip file"""
 
 
-def pieces(out: Output | StoreIrOutput, parts: list) -> list[Piece]:
+def pieces(out: Output, parts: list) -> list[Piece]:
     """A reference's parts, of either form's output."""
-    data = dict(enumerate(out.data, 1)) if isinstance(out, StoreIrOutput) else {i: b for b, i in out.data.items()}
+    data = {i: b for b, i in out.data.items()}
     got: list[Piece] = []
     for p in parts:
         if isinstance(p, bytes):
@@ -213,8 +212,8 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     seen: Counter = Counter()
     if d.stored.undescribed:
         said.append("descriptions dropped for room")
-    seen["products in the directory form" if isinstance(out, StoreIrOutput) else "products in the zip form"] += 1
-    entries = out.entries if isinstance(out, StoreIrOutput) else out.bytes_entries
+    seen["products in the directory form" if out.store else "products in the zip form"] += 1
+    entries = out.bytes_entries
     # each row's bytes in the input, with its description
     units = [(*d.unit(r), k) for k, rows in d.rows.items() for r in rows]
     presented: list[int] = []

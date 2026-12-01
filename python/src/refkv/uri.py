@@ -15,6 +15,8 @@ from urllib.parse import quote, unquote, urlsplit
 
 from refkv import _core
 
+__all__ = ["file_path", "file_uri", "is_uri_reference", "is_url", "path_reference", "resolve"]
+
 _UNRESERVED = r"A-Za-z0-9\-._~"
 _SUB = r"!$&'()*+,;="
 # RFC 3986 Appendix B, of any string (DOTALL: a fragment may hold a newline): the parts the

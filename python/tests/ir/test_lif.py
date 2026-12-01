@@ -22,7 +22,7 @@ from refkv._narrow import at, integer, mapping, ndarray, number, sequence, strin
 from refkv.host import object_url
 from refkv.host.beside import VsiFiles, folded, found_key
 from refkv.host.runs import NamesSiblingsError, parse_async
-from refkv.ir.store import StoreIrOutput
+from refkv.ir.output import Output
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
@@ -169,11 +169,11 @@ PROJECTS = [
 ]
 
 
-def project_output(name: str) -> tuple[StoreIrOutput, zarr.Group]:
+def project_output(name: str) -> tuple[Output, zarr.Group]:
     fmt, out = zarrify(str(LIF / name))
     policy = None
     assert fmt == "lif"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     return out, zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
 
 
@@ -243,7 +243,7 @@ def test_a_project_is_read_with_the_keys_its_files_have(tmp_path):
         (other / k).parent.mkdir(parents=True, exist_ok=True)
         (other / k).write_bytes((LIF / k).read_bytes())
     _, moved = zarrify(str(other / "lif_xlef_lowercase.xlef"), url="https://data.test/set/lif_xlef_lowercase.xlef")
-    assert isinstance(moved, StoreIrOutput)
+    assert moved.store
     assert set(moved.sizes) == keys
 
 

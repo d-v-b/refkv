@@ -46,7 +46,6 @@ from test_safetensors import TYPES, expected
 
 from refkv.host.planner import open_transport
 from refkv.ir import Ir
-from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import Codec, Each, ElementPlace, Grid, Listed, Stored, Value
 
 pa = pytest.importorskip("pyarrow")
@@ -243,7 +242,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
         if len({a.element for a in arrays}) != 1 or arrays[0].path != header:
             said.append(f"{name}: descriptions keyed by {sorted({str(a.path) for a in arrays})}")
             continue
-        seen["shards not presented"] += isinstance(d.out, StoreIrOutput) and f"{key}/zarr.json" not in d.out.entries
+        seen["shards not presented"] += d.out.store and f"{key}/zarr.json" not in d.out.bytes_entries
         for k, t in zip(mine, tensors, strict=True):
             said += [f"{name}:{t.name}: {s}" for s in check_tensor(d, k, t, key, seen)]
     said += [f"{key}: {len(ks)} descriptions of an object that is no safetensors file" for key, ks in by_object.items()]

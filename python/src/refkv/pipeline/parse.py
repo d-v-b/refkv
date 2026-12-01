@@ -33,7 +33,6 @@ from refkv.host.runs import FileParse, NamesSiblingsError, StoreParse, sniffed
 from refkv.host.runs import parse_async as file_run_async
 from refkv.host.runs import parse_store_async as store_run_async
 from refkv.ir.output import Output
-from refkv.ir.store import StoreIrOutput
 from refkv.pipeline.options import Dataset, Image, Options, layout_names
 from refkv.policy import Policy, range_crc32c
 from refkv.profiles import BESIDE, CASE, ON_DEMAND, STORE_RUN
@@ -78,19 +77,19 @@ class Parse:
 
     fmt: str
     parse: FileParse | StoreParse | None
-    _output: Callable[[bool], Awaitable[Output | StoreIrOutput]]
+    _output: Callable[[bool], Awaitable[Output]]
     _close: Callable[[], None]
     formed: Formed | None = None
 
     @classmethod
     def of_form(cls, fmt: str, formed: Formed) -> Parse:
         """The parse of a store of the profile `fmt` that a store form joined into `formed`."""
-        async def output(_written: bool) -> Output | StoreIrOutput:
+        async def output(_written: bool) -> Output:
             raise TypeError(f"internal: {formed.noun} is its output already, with no IR")
 
         return cls(fmt, None, output, lambda: None, formed)
 
-    async def output_async(self, written: bool = True) -> Output | StoreIrOutput:
+    async def output_async(self, written: bool = True) -> Output:
         """The built-in output, its IR and (when the call asked for checksums) its checksum
         function set. `written`: the output is written as it is; false for one only built from,
         which is not held to the payload limit with checksums."""
@@ -186,11 +185,11 @@ async def parse_store_async(location: str, options: Options, *,
 
 
 def store_output(parsed: StoreParse, store: Listed,
-                 checksums: bool) -> Callable[[bool], Awaitable[StoreIrOutput]]:
+                 checksums: bool) -> Callable[[bool], Awaitable[Output]]:
     """A store parse's built-in output, as `Parse` gives it: its IR set (for refkv.build, which
     reads a store's IR as a file's), and, with `checksums`, its checksum function, which reads
     `store`'s objects."""
-    async def output(written: bool) -> StoreIrOutput:
+    async def output(written: bool) -> Output:
         out = await asyncio.to_thread(parsed.output, checksums, written)
         out.ir = parsed.ir
         if checksums:

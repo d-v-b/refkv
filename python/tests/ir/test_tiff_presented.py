@@ -35,7 +35,6 @@ import tifffile
 from described import Described, described
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
-from refkv.ir.output import Output
 from refkv.ir.stored import Codec, Each, ElementPlace, Source, StoredArray, Value
 
 # files the TIFF profile rejects, whose names do not say so
@@ -70,7 +69,7 @@ a data source)"""
 def pieces(d: Described, parts: list) -> list[Piece]:
     """A reference's parts: its ranges of the source, and the bytes of each other part."""
     out = d.out
-    data = {i: b for b, i in out.data.items()} if isinstance(out, Output) else dict(enumerate(out.data, 1))
+    data = {i: b for b, i in out.data.items()}
     got: list[Piece] = []
     for p in parts:
         if isinstance(p, bytes):
@@ -175,7 +174,7 @@ def levels(path: Path) -> tuple[Level, ...]:
     """The arrays the profile wrote of the file at `path`, but the source metadata node's."""
     d = described(path)
     out = d.out
-    entries = out.bytes_entries if isinstance(out, Output) else out.entries
+    entries = out.bytes_entries
     found = []
     for key, v in sorted(entries.items()):
         if not key.endswith("zarr.json") or key.startswith("refkv_source/"):

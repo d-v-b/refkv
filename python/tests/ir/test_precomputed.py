@@ -1,4 +1,4 @@
-"""Neuroglancer precomputed volumes through the IR (refkv.zarrify → refkv.ir.store →
+"""Neuroglancer precomputed volumes through the IR (refkv.zarrify → refkv.host.runs →
 rust/refkv-core/src/formats/precomputed/mod.rs; spec/zarrify/precomputed.md
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md>), read back through
 zarr-python and the codec `refkv.precomputed`. One test over the accepted fixture stores, every

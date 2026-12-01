@@ -30,7 +30,6 @@ from refkv_reference._legacy_common import grid_chunks
 from test_nrrd_stored import FILES
 
 from refkv._narrow import JSON, at, integer, mapping, sequence, string
-from refkv.ir.store import StoreIrOutput
 from refkv.ir.stored import Each, Source
 
 # the most bytes of a chunk of raw data (spec/zarrify/nrrd.md §4.1
@@ -51,14 +50,14 @@ def check(inp: Described, seen: Counter) -> list[str]:
     """What differs between the array the profile wrote of an input and what the input's
     description gives by the profile's rules."""
     d, out = inp, inp.out
-    assert isinstance(out, StoreIrOutput), "a NRRD input is read as a store"
+    assert out.store, "a NRRD input is read as a store"
     (a,) = d.stored.arrays
     (row,) = d.rows[0]
     assert a.shape is not None
     assert a.item_bits is not None
     assert a.grid is not None
-    root = mapping(json.loads(out.entries["zarr.json"]))
-    doc = mapping(json.loads(out.entries["0/zarr.json"]))
+    root = mapping(json.loads(out.bytes_entries["zarr.json"]))
+    doc = mapping(json.loads(out.bytes_entries["0/zarr.json"]))
     rank, item = len(a.shape), a.item_bits // 8
     said = []
     seen["arrays"] += 1
@@ -138,7 +137,7 @@ def check(inp: Described, seen: Counter) -> list[str]:
     if got_chunk != [chunk[stored.index(x)] for x in names]:
         said.append(f"chunks of {chunk} along {stored}; the profile's {got_chunk} along {names}")
     got = {k: [tuple(p) for p in parts] for k, parts in out.refs.items() if k.startswith("0/c/")}
-    if any(k.startswith("0/c/") for k in out.entries):
+    if any(k.startswith("0/c/") for k in out.bytes_entries):
         said.append("chunks the profile copied")
     if set(got) != set(want):
         said.append(f"chunks at {sorted(set(got) - set(want))} alone, and none at {sorted(set(want) - set(got))}")

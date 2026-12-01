@@ -21,7 +21,6 @@ import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray
 from refkv.build import read as read_input
 from refkv.host.beside import VsiFiles
-from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
@@ -78,7 +77,7 @@ def test_an_image_across_files_is_read_as_a_store(name, parts, want, tmp_path):
     URL, by a chunk or under `refkv_source/objects/`, and so is a source of the archive."""
     fmt, out = zarrify(str(CZI / name))
     assert fmt == "czi"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert set(out.sizes) == {name, *parts}
     assert all(size == (CZI / key).stat().st_size for key, size in out.sizes.items())
     assert unreferenced(out) == []
@@ -93,7 +92,7 @@ def test_a_complete_file_stays_a_file_input(tmp_path):
     for name in ("czi_gray8_single.czi", "czi_parts_stranger(1).czi"):
         fmt, out = zarrify(str(CZI / name))
         assert fmt == "czi"
-        assert not isinstance(out, StoreIrOutput)
+        assert not out.store
         assert "parts" not in mapping(at(read(out, tmp_path).attrs, "refkv_zarrified", "czi"))
 
 
@@ -125,7 +124,7 @@ def test_the_probes_stop_when_the_planes_are_found(tmp_path):
     for name, source in sources.items():
         (tmp_path / name).write_bytes((CZI / source).read_bytes())
     _, out = zarrify(str(tmp_path / "a.czi"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert set(out.sizes) == {"a.czi", "a(1).czi"}
 
 
@@ -137,7 +136,7 @@ def test_a_part_its_master_covers_is_not_walked_a_read_a_segment(tmp_path):
     data = write_fixtures.master(0, planes=200, more_entries=write_fixtures.named_by_master(p, 1, *range(199))).build()
     (tmp_path / "many.czi").write_bytes(data)
     _, out = zarrify(str(tmp_path / "many.czi"))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert integer(at(out.summary, "reads", "batches")) < 40
     assert np.array_equal(ndarray(read(out, tmp_path, tmp_path).get_array("0/0")[...]), planes(200))
 
@@ -148,7 +147,7 @@ def test_over_http_the_parts_are_probed_beside_the_input(server, tmp_path):
     name = "czi_parts_spaced.czi"
     fmt, out = zarrify(server + name, policy=policy)
     assert fmt == "czi"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert out.url == server
     out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
@@ -160,7 +159,7 @@ def test_a_url_of_the_directory_names_the_parts_there():
     """With `--url`, every object's URL is below the URL the named file is served from."""
     name = "czi_parts_walk.czi"
     _, out = zarrify(str(CZI / name), f"https://data.test/x/{name}")
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert sorted(out.table()[0][:2]) == ["https://data.test/x/czi_parts_walk(1).czi", "https://data.test/x/czi_parts_walk.czi"]
 
 

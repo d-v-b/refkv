@@ -19,7 +19,6 @@ from outputs import zarrified as zarrify
 
 import refkv.zarr
 from refkv._narrow import at, integer, ndarray, sequence
-from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
@@ -65,7 +64,7 @@ def test_an_image_across_files_is_read_as_a_store(name, files, want, tmp_path):
     by a chunk or under `refkv_source/objects/`, and so is a source of the archive."""
     fmt, out = zarrify(str(TIFF / name))
     assert fmt == "tiff"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert set(out.sizes) == set(files)
     assert all(size == (TIFF / key).stat().st_size for key, size in out.sizes.items())
     assert unreferenced(out) == []
@@ -85,7 +84,7 @@ def test_a_stack_in_one_file_stays_a_file_input(tmp_path):
     """A stack its own index map covers probes nothing, and its output is a file input's."""
     fmt, out = zarrify(str(TIFF / "mm_single_MMStack_Pos0.ome.tif"))
     assert fmt == "tiff"
-    assert not isinstance(out, StoreIrOutput)
+    assert not out.store
     root = read(out, tmp_path)
     assert np.array_equal(ndarray(root.get_array("0")[...]), ALL_OF_IT)
     micromanager = at(root.attrs, "refkv_zarrified", "tiff", "micromanager")
@@ -102,7 +101,7 @@ def test_over_http_the_siblings_are_probed_beside_the_input(server, tmp_path):
     name = "mm_split_MMStack_Pos0.ome.tif"
     fmt, out = zarrify(server + name, policy=policy)
     assert fmt == "tiff"
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert out.url == server
     out.to_store(policy=policy).save_vzip(str(tmp_path / "a.vzip"), policy=policy)
     g = zarr.open_group(refkv.zarr.open(str(tmp_path / "a.vzip"), policy=policy), mode="r", zarr_format=3)
@@ -120,7 +119,7 @@ def test_a_stack_of_many_planes_is_not_an_ifd_a_request(tmp_path, monkeypatch):
     write_set_fixtures.write(name, planes[:150], summary=summary, index=index[:150])
     write_set_fixtures.write("many_MMStack_Pos0_1.ome.tif", planes[150:], summary=summary, index=index[150:])
     _, out = zarrify(str(tmp_path / name))
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert integer(at(out.summary, "reads", "batches")) < 40
     assert np.array_equal(ndarray(read(out, tmp_path, tmp_path).get_array("0")[...]), np.stack(planes))
 
@@ -129,7 +128,7 @@ def test_a_url_of_the_directory_names_the_siblings_there():
     """With `--url`, every object's URL is below the URL the named file is served from."""
     name = "ome_set_a.ome.tif"
     _, out = zarrify(str(TIFF / name), f"https://data.test/x/{name}")
-    assert isinstance(out, StoreIrOutput)
+    assert out.store
     assert sorted(out.table()[0][:2]) == ["https://data.test/x/ome_set_a.ome.tif", "https://data.test/x/ome_set_b.ome.tif"]
 
 

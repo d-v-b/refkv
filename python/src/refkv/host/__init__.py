@@ -24,7 +24,7 @@ Not gathered here (each is imported as its module, `refkv.host.<name>`):
 - `runs`: the runs of the Rust core over a file (`parse_async`) or a store (`parse_store_async`).
 
 The Rust core parses every store format (rust/refkv-core/src/formats/: zarr2/, n5/, safe/, vsi/), driven
-by `runs`, and writes their outputs (`refkv.ir.store.StoreIrOutput`).
+by `runs`, and writes their outputs (`refkv.ir.output.Output`).
 """
 
 from __future__ import annotations

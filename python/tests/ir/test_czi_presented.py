@@ -48,7 +48,6 @@ from described import Described, described
 from test_czi_stored import FILES, jpeg_frame, jpegxr_format, writer, written, zstd1_header
 
 from refkv._narrow import JSON, at, mapping, string
-from refkv.ir.output import Output
 
 SERIES = "SBHIRV"
 # the most bytes of an uncompressed chunk, past which the profile cuts a tile into row bands
@@ -294,7 +293,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     descriptions give, and what the comparison saw."""
     d = described(path)
     out = d.out
-    entries = out.bytes_entries if isinstance(out, Output) else out.entries
+    entries = out.bytes_entries
     said: list[str] = []
     seen: Counter = Counter()
     if d.stored.undescribed:
@@ -404,7 +403,7 @@ def test_planes_the_fixtures_lack_are_placed_from_their_images_least(tmp_path):
     assert said == ()
     assert {k: v for k, v in seen.items() if v} == {"descriptions": 3, "arrays": 2, "levels": 2, "chunks of []": 3}
     out = described(tmp_path / "shorter" / "shorter.czi").out
-    assert isinstance(out, Output)
+    assert not out.store
     assert json.loads(out.bytes_entries["0/1/zarr.json"])["shape"] == [2, 4, 4]
     said, seen = compared(written(tmp_path, "later", later.build()))
     assert said == ()

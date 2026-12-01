@@ -193,7 +193,7 @@ def compared(path: Path, frames: int) -> tuple[tuple[str, ...], Counter]:
     d = described(path)
     chunking = _core.Chunking(chunk_frames=None if frames == MOST else frames)
     _, out = zarrified(str(path), scope=str(path.parent), chunking=chunking)
-    assert isinstance(out, Output), "an MP4 is one file"
+    assert not out.store, "an MP4 is one file"
     root = mapping(json.loads(out.bytes_entries["zarr.json"]), "root")
     tracks = sequence(at(root, "attributes", "refkv_zarrified", "mp4", "tracks"))
     moov = d.ir.at("moov")

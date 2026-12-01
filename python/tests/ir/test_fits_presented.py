@@ -422,7 +422,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     descriptions, and what the comparison saw."""
     d = described(path)
     out = d.out
-    assert isinstance(out, Output), "a FITS file is one file"
+    assert not out.store, "a FITS file is one file"
     said: list[str] = []
     seen: Counter = Counter()
     if d.stored.undescribed:
