@@ -13,7 +13,7 @@ reads each document (`read`, on its `source-read` event), it:
   so that no list of formats is committed;
 - points a link to a file the site does not render (code, a schema, a directory with no README)
   at that file on GitHub, and leaves a link to a path that does not exist for MyST to report
-  (but in a record of a past state, and a format's changelog pointer before its first change);
+  (but a format's changelog pointer before its first change);
 - adds the navigation (`toctree`): the README lists the guides (docs/*.md), the specification
   (spec/*.md and its bindings) and each entry of the registry's document; a format's document
   lists its user's README and its stored arrays.
@@ -40,7 +40,6 @@ import paths
 sys.path.insert(0, str(paths.SPEC_TOOLS))
 import blocks  # spec/tools, put on the path above
 import profiles
-import sections
 
 ROOT = paths.ROOT
 REPO = "https://github.com/d-v-b/refkv"
@@ -67,7 +66,7 @@ exclude_patterns = [f"{paths.rel(paths.DOCS_SITE)}/_build"]
 myst_heading_anchors = 6
 # `[]{#name}`: the target an HTML anchor of the documents becomes (`page`)
 myst_enable_extensions = ["strikethrough", "attrs_inline"]
-# the records of past states and each format's changelog are linked to, not in the navigation;
+# each format's changelog is linked to, not in the navigation;
 # a link to a heading that does not exist stays a warning, which `just docs` (-W) fails on
 # a JSON example that elides with "..." is not JSON, and stays unhighlighted
 suppress_warnings = ["toc.not_included", "misc.highlighting_failure"]
@@ -147,10 +146,9 @@ def page(text: str, here: str, docname: str, sources: set[str]) -> str:
         path, hash_, anchor = blocks.resolve(target, here).partition("#")
         if path in sources or path.startswith(".."):
             return target
-        # a path that does not exist stays as it is, which MyST reports, but in a record of a past
-        # state, whose links cite the documents as they were and which sections.py does not check,
-        # and a format's changelog pointer before its first change (spec/tools/changelog.py)
-        if not (ROOT / path).exists() and not sections.excluded(here) and not pending_changes(path):
+        # a path that does not exist stays as it is, which MyST reports, but a format's changelog
+        # pointer before its first change (spec/tools/changelog.py)
+        if not (ROOT / path).exists() and not pending_changes(path):
             return target
         if f"{path}/README.md" in sources:
             return link(f"{path}/README.md{hash_}{anchor}")

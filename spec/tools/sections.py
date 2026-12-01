@@ -15,9 +15,9 @@ section's heading, never a bare "§n":
 `check` fails on a bare reference outside the records of past states (EXCLUDED),
 and on a link (relative, or a full URL of this repository) to a document or
 heading that does not exist. A URL of a document at a tag of the records of past
-states (`https://github.com/d-v-b/refkv/blob/history/<name>/<path>#anchor`,
-design/HISTORY.md) is checked against the tag where the clone has it, and passes
-where it does not (a CI checkout fetches no tags). A reference to another standard ("RFC 9110 §5.6.7",
+states (`https://github.com/d-v-b/refkv/blob/history/<name>/<path>#anchor`) must
+name a tag design/HISTORY.md lists, and is checked against the tag (its path and
+its anchor) where the clone has it (a CI checkout fetches no tags). A reference to another standard ("RFC 9110 §5.6.7",
 "PS3.5 §6.2.2") is not one to this repository, and stays as it is.
 """
 
@@ -507,6 +507,14 @@ def broken_links(path: str, text: str) -> list[tuple[int, str, str]]:
 
 
 @cache
+def listed_tags() -> frozenset[str]:
+    """The tags of the records of past states that design/HISTORY.md lists, one a row."""
+    path = ROOT / paths.rel(paths.HISTORY_TAGS)
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    return frozenset(re.findall(r"^\| `(history/[^`]+)` \|", text, re.MULTILINE))
+
+
+@cache
 def tagged(tag: str) -> bool:
     """Whether this clone has the tag `tag`."""
     found = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
@@ -528,17 +536,21 @@ def tagged_anchors(tag: str, doc: str) -> frozenset[str] | None:
 
 
 def broken_tag_links(text: str) -> list[tuple[int, str, str]]:
-    """(line, link, why) for each URL of a document at a tag of the records of past states, of a
-    tag this clone has, that names a file or a heading the tag lacks."""
+    """(line, link, why) for each URL of a document at a tag of the records of past states that
+    names a tag design/HISTORY.md does not list, or, at a tag this clone has, a file or a heading
+    the tag lacks."""
     out = []
     for m in TAG_URL.finditer(text):
         tag, doc, anchor = m.group(1), m.group(2).rstrip(".,;:!"), m.group(3)
         if m.group(2) != doc:  # a sentence's punctuation after the URL, and so no anchor
             anchor = None
+        line = text.count("\n", 0, m.start()) + 1
+        if tag not in listed_tags():
+            out.append((line, m.group(0), f"no tag {tag} in {paths.rel(paths.HISTORY_TAGS)}"))
+            continue
         if not tagged(tag):
             continue
         found = tagged_anchors(tag, doc)
-        line = text.count("\n", 0, m.start()) + 1
         if found is None:
             out.append((line, m.group(0), f"no file {doc} at the tag {tag}"))
         elif anchor and doc.endswith(".md") and anchor not in found:

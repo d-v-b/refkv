@@ -13,6 +13,7 @@
     "docs_site": "docs-site",
     "design": "design",
     "proposals": "design/proposals",
+    "history_tags": "design/HISTORY.md",
     "fixtures": "fixtures",
     "generators": "fixtures/generators",
     "conformance": "conformance",

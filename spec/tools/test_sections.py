@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -59,7 +60,7 @@ def repo(tmp_path, monkeypatch):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
     monkeypatch.setattr(sections, "ROOT", tmp_path)
-    caches = (sections.headings, sections.anchors, sections.tagged, sections.tagged_anchors)
+    caches = (sections.headings, sections.anchors, sections.listed_tags, sections.tagged, sections.tagged_anchors)
     for f in caches:
         f.cache_clear()
     yield tmp_path
@@ -71,13 +72,18 @@ TAGGED = "https://github.com/d-v-b/refkv/blob/" "history/test-r1"  # a made-up r
 
 
 def tag(repo: Path) -> None:
-    """Make `repo` a git repository whose tag history/test-r1 has an old SPEC.md."""
+    """Make `repo` a git repository whose tag history/test-r1 has an old SPEC.md, and whose
+    design/HISTORY.md lists that tag and history/absent-r9, which it lacks."""
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
            "-c", "tag.gpgsign=false"]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}  # never the enclosing repository
     (repo / "SPEC.md").write_text('# Old\n\n## 3. Keys\n\n<a id="def"></a>\n', encoding="utf-8")
     for args in (["init", "-q"], ["add", "SPEC.md"], ["commit", "-q", "-m", "old"], ["tag", "history/test-r1"]):
-        subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True)
+        subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True, env=env)
     (repo / "SPEC.md").unlink()
+    (repo / "design").mkdir()
+    rows = "".join(f"| `history/{t}` | 0123456789ab | old | SPEC.md |\n" for t in ("test-r1", "absent-r9"))
+    (repo / "design" / "HISTORY.md").write_text(f"| Tag | Commit | Subject | Path |\n|---|---|---|---|\n{rows}")
 
 
 def test_slug():
@@ -198,6 +204,14 @@ def test_check_missing_document_at_tag(repo):
     tag(repo)
     assert write(repo, {"js/src/y.ts": f"// <{TAGGED}/HARNESS.md>\n"}) == [
         f"js/src/y.ts:1: broken link {TAGGED}/HARNESS.md (no file HARNESS.md at the tag history/test-r1)"
+    ]
+
+
+def test_check_unlisted_tag(repo):
+    tag(repo)
+    url = "https://github.com/d-v-b/refkv/blob/" "history/test-r77/SPEC.md#3-keys"
+    assert write(repo, {"js/src/y.ts": f"// §3 <{url}>\n"}) == [
+        f"js/src/y.ts:1: broken link {url} (no tag history/test-r77 in design/HISTORY.md)"
     ]
 
 

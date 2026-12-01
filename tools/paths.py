@@ -49,6 +49,7 @@ DOCS = ROOT / "docs"
 DOCS_SITE = ROOT / "docs-site"
 DESIGN = ROOT / "design"
 PROPOSALS = DESIGN / "proposals"
+HISTORY_TAGS = DESIGN / "HISTORY.md"  # the tags of the records of past states
 FIXTURES = ROOT / "fixtures"
 GENERATORS = FIXTURES / "generators"
 CONFORMANCE = ROOT / "conformance"

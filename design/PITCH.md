@@ -141,7 +141,7 @@ is believed complete, but it can change without regard for existing
 archives, and it has no production users, release history or support. The
 implementations in this repository are reference implementations written to
 test the specification, not libraries to build on. Changes are recorded in
-the [changelog](https://github.com/d-v-b/refkv/blob/history/vzip-revisions/spec/history/archive/REVISIONS.md). Feedback is welcome;
+the [changelog](../spec/REVISIONS.md). Feedback is welcome;
 dependence is not advised.
 
 ## Where the ideas come from

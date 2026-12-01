@@ -1,8 +1,10 @@
 # Records of past states
 
 The earlier revisions of the specifications (the archive spec SPEC.md and its harness, VIRTUALIZE.md
-and its IMS profile, and their revision logs), and the notes of each round of independent
-implementations, are no longer files of the tree: each is a git tag, `history/<name>`, at the
+and its IMS profile), their revision logs as they were when the records left the tree (the archive
+spec's continues in [spec/REVISIONS.md](../spec/REVISIONS.md); VIRTUALIZE.md's stopped at revision
+29, each format's document recording its own changes since), and the notes of each round of
+independent implementations, are no longer files of the tree: each is a git tag, `history/<name>`, at the
 commit of main at which the state it records was current. A link to one names its tag:
 `https://github.com/d-v-b/refkv/blob/<tag>/<path at the tag>#anchor`.
 
