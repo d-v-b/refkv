@@ -21,7 +21,6 @@
     "impls": "conformance/impls",
     "rust": "rust",
     "core": "rust/refkv-core",
-    "core_formats": "rust/refkv-core/src/formats",
     "cli": "rust/refkv-cli",
     "cli_tests": "rust/refkv-cli/tests",
     "bindings": "rust/refkv-python",

@@ -59,7 +59,6 @@ VZIP_CONFORMANCE = CONFORMANCE / "vzip"
 IMPLS = CONFORMANCE / "impls"
 RUST = ROOT / "rust"
 CORE = RUST / "refkv-core"  # the Rust core
-CORE_FORMATS = CORE / "src" / "formats"
 CLI = RUST / "refkv-cli"
 CLI_TESTS = CLI / "tests"
 BINDINGS = RUST / "refkv-python"  # the Python bindings' crate
