@@ -44,7 +44,8 @@ def judge(tmp_path, rep: dict, gaps: dict | None) -> tuple[int, str]:
 def test_verdict(tmp_path, rep, gaps):
     status, text = judge(tmp_path, rep, gaps)
     assert status == 0
-    assert "UNEXPECTED" not in text and "STALE" not in text
+    assert "UNEXPECTED" not in text
+    assert "STALE" not in text
 
 
 def test_verdict_unexpected_failure(tmp_path):
