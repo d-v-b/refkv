@@ -5,7 +5,9 @@ mod common;
 
 use common::fixtures;
 use refkv_core::formats::czi::Czi;
-use refkv_core::parse_bytes;
+use refkv_core::formats::czi::description::SetDescription;
+use refkv_core::formats::czi::plan::Plan;
+use refkv_core::{parse_bytes, parse_typed};
 
 // one test per case of conformance/zarrify/rejects/czi.json (build.rs), each the message its check
 // gives: the parser's, or that of refkv's plan of the image (`czi::plan`)
@@ -14,7 +16,7 @@ macro_rules! reject {
         #[test]
         fn $name() {
             let data = std::fs::read(fixtures().join(concat!("czi/", $input))).unwrap();
-            match parse_bytes::<Czi>(&data).and_then(|(_, d)| refkv_core::formats::czi::plan::plan(&d)) {
+            match parse_typed::<Czi>(&data).and_then(|p| refkv_core::formats::czi::plan::plan(&p.description)) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
             }
@@ -38,21 +40,18 @@ fn a_segment_id_with_bytes_after_its_nul_is_not_the_id() {
 }
 
 /// The IR, the description and refkv's plan of the input `key` of fixtures/czi (`described`).
-fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value)> {
-    let (ir, description) = described(key)?;
-    let plan = refkv_core::formats::czi::plan::plan(&description)?;
-    Ok((ir, description, plan))
-}
-
-/// The IR and the description of the input `key` of fixtures/czi: a file's by its parser, and, of
-/// a file that names siblings, a store run's, which finds its parts in the directory.
-fn described(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value)> {
+fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, Plan)> {
     use refkv_core::run::store::{StoreFormat, StoreRun};
     let dir = fixtures().join("czi");
     let data = std::fs::read(dir.join(key)).unwrap();
-    match parse_bytes::<Czi>(&data) {
+    match parse_typed::<Czi>(&data) {
         Err(m) if m.to_string().starts_with("the file names siblings") => {}
-        other => return other,
+        Err(m) => return Err(m),
+        Ok(p) => {
+            let plan = refkv_core::formats::czi::plan::plan(&p.description)?;
+            let (ir, description) = p.into_json_typed()?;
+            return Ok((ir, description, plan));
+        }
     }
     let mut files = std::collections::BTreeMap::from([(key.to_string(), data)]);
     let mut run = StoreRun::new(StoreFormat::Czi, vec![(key.to_string(), files[key].len() as u64)], 4)?;
@@ -70,8 +69,10 @@ fn described(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_jso
             run.complete(k, q.spans.iter().map(|&(a, b)| object[a as usize..b as usize].to_vec()).collect())?;
         }
     }
-    let (ir, facts, _, _) = run.finish()?.into_json()?;
-    Ok((ir, facts))
+    let parsed = run.finish()?;
+    let plan = refkv_core::formats::czi::plan::plan_set(parsed.description.get::<SetDescription>()?)?;
+    let (ir, facts, _, _) = parsed.into_json()?;
+    Ok((ir, facts, plan))
 }
 
 /// Every accepted fixture's plan names its subblocks' descriptions by their keys, the subblocks'
@@ -124,14 +125,13 @@ fn every_accepted_fixtures_plan_names_their_descriptions() {
         }
         assert_eq!(named.len(), s.arrays.len(), "{name}: a description no entry names");
         // each subblock the profile places, by its data element
-        let levels = facts["images"].as_array().unwrap().iter().flat_map(|im| im["levels"].as_array().unwrap());
-        let lists = levels.map(|lv| (&lv["cells"], &lv["declared_by"]));
-        let tiles = facts["tiles"].as_array().unwrap().iter().map(|t| (&t["members"], &t["declared_by"]));
+        let levels = facts.images.iter().flat_map(|im| &im.levels);
+        let lists = levels.map(|lv| (&lv.cells, &lv.declared_by));
+        let tiles = facts.tiles.iter().map(|t| (&t.members, &t.declared_by));
         for (members, declared) in lists.chain(tiles) {
-            let (members, declared) = (members.as_array().unwrap(), declared.as_array().unwrap());
             assert_eq!(members.len(), declared.len(), "{name}");
-            for (m, key) in members.iter().zip(declared) {
-                let (data, key) = (m[0].as_u64().unwrap() as u32, key.as_u64().unwrap() as u32);
+            for (m, &key) in members.iter().zip(declared) {
+                let data = m.el;
                 let at = format!("{name} {}", ir.path(data));
                 assert!(named.contains(&key), "{at}");
                 assert_eq!(ir.parent[data as usize], key, "{at}");

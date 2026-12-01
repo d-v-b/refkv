@@ -21,7 +21,7 @@ use crate::infra::json::{self, Jv};
 use crate::project::zarr3::is_chunk;
 use crate::rules::{self, Rules, Vars};
 use crate::formats::zarr3::{ancestors, doc_key, PROFILE, SOURCE_GROUP};
-use serde_json::{json, Value as J};
+use crate::formats::zarr3::description::{Counts, Description, Form, Read};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const MAX_SAFE: i64 = 9007199254740991;
@@ -31,29 +31,67 @@ fn schema() -> &'static Rules {
     rules::of(PROFILE)
 }
 
+/// refkv's plan of a Zarr v3 store, of either form, which the hierarchy is written from
+/// (`formats/zarr3/project.rs`): each node presented, with what it writes of it and its chunk
+/// keys, the nodes left out, the documents the IR holds, and, of the zip form, its stored
+/// objects and its entries' counts. A document the hierarchy writes is held as its JSON text,
+/// which the projection reads back within the bounds of a document (spec/zarrify.md §1.6
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>).
+pub struct Plan {
+    pub form: Form,
+    /// each node presented, in path order, then each implicit group
+    pub nodes: Vec<PlannedNode>,
+    /// the documents the IR holds, which are no other objects
+    pub documents: Vec<String>,
+    /// the zip form's stored objects but the documents held: (key, data start, size)
+    pub objects: Option<Vec<(String, u64, u64)>>,
+    /// the zip form's counts of its entries, which the summary holds
+    pub counts: Option<Counts>,
+    /// the number of nodes left out, if any
+    pub not_presented: Option<usize>,
+}
+
+/// A node the plan presents: its path, what it writes of it, and its source metadata `S` as
+/// JSON text, if it has any.
+pub struct PlannedNode {
+    pub path: String,
+    pub kind: PlannedKind,
+    pub s: Option<String>,
+}
+
+/// What the plan writes of a node.
+pub enum PlannedKind {
+    /// an array: its `zarr.json` before the declaration, as JSON text, its chunk keys, and
+    /// whether it is sharded
+    Array { doc: String, grid: Grid, sharded: bool },
+    /// an explicit group: its `zarr.json` before the declaration, as JSON text
+    Group { doc: String },
+    /// an implicit group
+    Implicit,
+}
+
 /// The plan the hierarchy is written from (`formats/zarr3/project.rs`), of the store's description:
 /// each node presented, with what it writes of it and its chunk keys, and the nodes left out and
 /// why. A root that fails rejects the store.
-pub fn hierarchy(description: &J) -> Res<J> {
-    let form = description["form"].as_str().unwrap_or("store");
+pub fn hierarchy(description: &Description) -> Res<Plan> {
+    let form = description.form;
     let mut cands = Vec::new();
     let mut docs: HashMap<String, crate::error::Res<Vec<u8>>> = HashMap::new();
-    for c in description["candidates"].as_array().into_iter().flatten() {
-        let path = c["path"].as_str().unwrap_or("").to_string();
-        let doc = match (c["json"].as_str(), c["unread"].as_str().or(c["error"].as_str())) {
-            (Some(text), _) => Ok(text.as_bytes().to_vec()),
-            (None, Some(why)) => Err(Error::rejected(why)),
-            (None, None) => Err(Error::internal(format!("the candidate {path:?} has no document in the description"))),
+    for c in &description.candidates {
+        let path = c.path.clone();
+        let doc = match &c.read {
+            Read::Json(text) => Ok(text.as_bytes().to_vec()),
+            Read::Unread(why) | Read::Error(why) => Err(Error::rejected(why)),
         };
         docs.insert(path.clone(), doc);
         cands.push(path);
     }
     let mut c = classify(&cands, &docs)?;
-    if form == "zip" {
+    if form == Form::Zip {
         // an array with a chunk that is not stored is left out: its chunks cannot be referenced
         let mut compressed: BTreeMap<String, String> = BTreeMap::new();
-        for e in description["compressed"].as_array().into_iter().flatten() {
-            let (key, method) = (e[0].as_str().unwrap_or(""), e[1].as_u64().unwrap_or(0));
+        for (key, method) in description.compressed.iter().flatten() {
+            let (key, method) = (key.as_str(), *method);
             if let Some(path) = c.chunk_of(key) {
                 compressed.entry(path.clone()).or_insert_with(|| {
                     let shown = if path.is_empty() { "/" } else { path.as_str() };
@@ -71,12 +109,9 @@ pub fn hierarchy(description: &J) -> Res<J> {
     }
     let mut planned = c.planned(form);
     // the documents the IR holds, as the parser held them: a document that is not JSON among them
-    planned["documents"] = description["documents"].clone();
-    for k in ["objects", "ignored", "counts"] {
-        if !description[k].is_null() {
-            planned[k] = description[k].clone();
-        }
-    }
+    planned.documents = description.documents.clone();
+    planned.objects = description.objects.clone();
+    planned.counts = description.counts;
     Ok(planned)
 }
 
@@ -88,12 +123,6 @@ pub struct Grid {
     pub v2: bool,
     pub sep: String,
     pub counts: Vec<u64>,
-}
-
-impl Grid {
-    fn json(&self) -> J {
-        json!({"v2": self.v2, "sep": self.sep, "counts": self.counts})
-    }
 }
 
 /// A positive integer of at most 2^53 − 1.
@@ -337,7 +366,7 @@ impl Classified {
     }
 
     /// The plan the projection reads: each node, and the documents held.
-    fn planned(&self, form: &str) -> J {
+    fn planned(&self, form: Form) -> Plan {
         let mut nodes = Vec::new();
         for (path, (doc, moved, array)) in &self.presented {
             let mut own = Jv::obj(vec![]);
@@ -348,25 +377,19 @@ impl Classified {
                 // only a group has nodes below it, and a root that fails rejects the store
                 own.set("not_presented", Jv::Arr(self.left_out.iter().map(|(p, r)| Jv::obj(vec![("path", Jv::str(p)), ("reason", Jv::str(r))])).collect()));
             }
-            let mut node = json!({"path": path, "kind": if array.is_some() { "array" } else { "group" }, "doc": doc.text()});
-            if let Some(a) = array {
-                node["grid"] = a.grid.json();
-                node["sharded"] = json!(a.sharded);
-            }
-            if !own.is_empty_object() {
-                node["s"] = json!(own.text());
-            }
-            nodes.push(node);
+            let kind = match array {
+                Some(a) => PlannedKind::Array { doc: doc.text(), grid: a.grid.clone(), sharded: a.sharded },
+                None => PlannedKind::Group { doc: doc.text() },
+            };
+            let s = (!own.is_empty_object()).then(|| own.text());
+            nodes.push(PlannedNode { path: path.clone(), kind, s });
         }
         for p in &self.implicit {
-            nodes.push(json!({"path": p, "kind": "implicit"}));
+            nodes.push(PlannedNode { path: p.clone(), kind: PlannedKind::Implicit, s: None });
         }
         let documents: Vec<String> = self.held.keys().map(|p| doc_key(p)).collect();
-        let mut planned = json!({"form": form, "profile": PROFILE, "nodes": nodes, "documents": documents});
-        if !self.left_out.is_empty() {
-            planned["notPresented"] = json!(self.left_out.len());
-        }
-        planned
+        let not_presented = (!self.left_out.is_empty()).then_some(self.left_out.len());
+        Plan { form, nodes, documents, objects: None, counts: None, not_presented }
     }
 }
 

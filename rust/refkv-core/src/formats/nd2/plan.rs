@@ -8,8 +8,8 @@
 use crate::error::Error;
 
 use crate::expr::V;
+use crate::formats::nd2::description::{Description, Plane, Planes};
 use crate::formats::nd2::schema::{self, Loop};
-use serde_json::Value as J;
 
 /// A loop of the plan: its kind, count and whether its index runs backward (a z loop whose
 /// `dZStep` is negative).
@@ -34,65 +34,45 @@ pub struct Plan {
     pub data_type: &'static str,
     pub loops: Vec<PlanLoop>,
     pub positions: u64,
-    /// the frames the loops count, `N`, as the summary writes it
-    pub frames: J,
+    /// the frames the loops count, `N` (None where it is not a finite number)
+    pub frames: Option<f64>,
     pub calibrated: bool,
     /// whether the time loop has a positive period and the z loop a positive step: whether their
     /// axes have a scale and a unit (§4.3
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#43-output>)
     pub timed: bool,
     pub stepped: bool,
-    /// the scales along `x`, `y`, `z` and `t` (s), each 1 where the convention gives none
-    pub scales: [J; 4],
-    /// each position's `{"x", "y"}` translation, or empty for none
-    pub translations: Vec<J>,
+    /// the scales along `x`, `y`, `z` and `t` (s), each 1 where the convention gives none (None
+    /// where the schema's quantity is not a number)
+    pub scales: [Option<f64>; 4],
+    /// each position's `(x, y)` translation, or empty for none
+    pub translations: Vec<(f64, f64)>,
     /// the channels' labels and colors (§4.2
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#42-channels>)
     pub labels: Vec<String>,
     pub colors: Vec<String>,
 }
 
-/// The description's loops as the schema's flattening gave them.
-fn loops(description: &J) -> Vec<Loop> {
-    let num = |v: &J| v.as_f64();
-    description["loops"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|l| Loop {
-            kind: l["kind"].as_str().unwrap_or("").to_string(),
-            count: num(&l["count"]).unwrap_or(0.0),
-            scale: num(&l["period"]).or_else(|| num(&l["step"])).unwrap_or(0.0),
-            depth: l["depth"].as_u64().unwrap_or(0) as u32,
-            flip: l["flip"].as_bool().unwrap_or(false),
-            stage: l["stage"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|q| (num(&q[0]), num(&q[1])))
-                .collect(),
-        })
-        .collect()
-}
-
-/// A JSON object's members as the schema's values.
-fn members(v: &J) -> Vec<(String, V)> {
-    v.as_object().into_iter().flatten().map(|(k, x)| (k.clone(), V::from_json(x))).collect()
+/// An object's members as the schema's values: the schema's expressions read the description's
+/// members by the names its JSON gives them.
+fn members<T: serde::Serialize>(v: &T) -> crate::error::Res<Vec<(String, V)>> {
+    let j = serde_json::to_value(v).map_err(Error::internal)?;
+    Ok(j.as_object().into_iter().flatten().map(|(k, x)| (k.clone(), V::from_json(x))).collect())
 }
 
 /// refkv's plan of the file the description describes.
-pub fn plan(description: &J) -> crate::error::Res<Plan> {
-    let loops = loops(description);
-    let picture = match &description["picture"] {
-        J::Null => schema::picture_defaults()?,
-        p => members(p),
+pub fn plan(description: &Description) -> crate::error::Res<Plan> {
+    let loops: Vec<Loop> = description.loops.iter().map(|l| l.schema()).collect();
+    let picture = match &description.picture {
+        None => schema::picture_defaults()?,
+        Some(p) => members(p)?,
     };
-    let mut env = schema::env(&members(&description["attributes"]));
+    let mut env = schema::env(&members(&description.attributes)?);
     env.extend(picture);
     schema::loop_env(&mut env, &loops);
     schema::derive(&mut env)?;
-    let get = |k: &str| env.get(k).map(|v| v.to_json()).unwrap_or(J::Null);
-    let num = |k: &str| env.get(k).and_then(|v| v.num()).unwrap_or(0.0);
+    let get = |k: &str| env.get(k).and_then(|v| v.num());
+    let num = |k: &str| get(k).unwrap_or(0.0);
     let bits = num("uiBpcInMemory") as u64;
     let data_type = match bits {
         8 => "uint8",
@@ -102,7 +82,7 @@ pub fn plan(description: &J) -> crate::error::Res<Plan> {
     };
     let components = num("uiComp") as u64;
     let (translations, _) = schema::translations(&env, &loops);
-    let (labels, colors) = channels(&description["picture"]["sPicturePlanes"], components);
+    let (labels, colors) = channels(description.picture.as_ref().map(|p| &p.planes), components);
     Ok(Plan {
         width: num("uiWidth") as u64,
         height: num("uiHeight") as u64,
@@ -115,12 +95,12 @@ pub fn plan(description: &J) -> crate::error::Res<Plan> {
         data_type,
         loops: loops.iter().map(|l| PlanLoop { kind: l.kind.clone(), count: l.count as u64, flip: l.flip }).collect(),
         positions: num("P") as u64,
-        frames: get("N"),
+        frames: get("N").filter(|x| x.is_finite()),
         calibrated: env.get("calibrated").is_some_and(|v| v.truthy()),
-        timed: env.get("t_scale").and_then(|v| v.num()).is_some_and(|x| x > 0.0),
-        stepped: env.get("z_scale").and_then(|v| v.num()).is_some_and(|x| x > 0.0),
+        timed: get("t_scale").is_some_and(|x| x > 0.0),
+        stepped: get("z_scale").is_some_and(|x| x > 0.0),
         scales: [get("scale_x"), get("scale_y"), get("scale_z"), get("scale_t")],
-        translations: translations.as_array().cloned().unwrap_or_default(),
+        translations: translations.unwrap_or_default(),
         labels,
         colors,
     })
@@ -130,21 +110,24 @@ pub fn plan(description: &J) -> crate::error::Res<Plan> {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#42-channels>): each plane's, where
 /// the planes are `a0` to `a<uiCount - 1>`, each of one or three components, together the image's;
 /// else `C<k>` in white.
-fn channels(planes: &J, comp: u64) -> (Vec<String>, Vec<String>) {
-    let count = planes["uiCount"].as_u64().unwrap_or(0);
-    let ps: Vec<&J> = (0..count).map_while(|i| planes["sPlaneNew"].get(format!("a{i}"))).collect();
-    let k = |p: &J| p["uiCompCount"].as_u64().unwrap_or(1);
+fn channels(planes: Option<&Planes>, comp: u64) -> (Vec<String>, Vec<String>) {
+    let count = planes.and_then(|p| p.count).unwrap_or(0);
+    let ps: Vec<&Plane> = match planes.and_then(|p| p.planes.as_ref()) {
+        Some(indexed) => (0..count).map_while(|i| indexed.get(i)).collect(),
+        None => Vec::new(),
+    };
+    let k = |p: &Plane| p.components;
     if count >= 1 && ps.len() as u64 == count && ps.iter().all(|p| k(p) == 1 || k(p) == 3) && ps.iter().map(|p| k(p)).sum::<u64>() == comp {
         let (mut labels, mut colors) = (Vec::new(), Vec::new());
         for p in ps {
-            let desc = p["sDescription"].as_str().unwrap_or("");
+            let desc = p.description.as_str();
             if k(p) == 3 {
                 for (l, c) in &crate::out::RGBA[..3] {
                     labels.push(format!("{desc} {l}"));
                     colors.push(c.to_string());
                 }
             } else {
-                let abgr = p["uiColor"].as_u64().unwrap_or(0xFF_FFFF);
+                let abgr = p.color;
                 labels.push(desc.to_string());
                 colors.push(format!("{:02X}{:02X}{:02X}", abgr & 255, (abgr >> 8) & 255, (abgr >> 16) & 255));
             }
@@ -157,30 +140,39 @@ fn channels(planes: &J, comp: u64) -> (Vec<String>, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::formats::nd2::description::{Along, Attributes, IndexedPlanes, Loop as DescribedLoop, Picture};
 
     /// The plan of a description takes the schema's derived quantities: a time loop's period in
     /// seconds, a calibrated image's scales, and the planes' labels and colors.
     #[test]
     fn a_plan_derives_the_convention_from_the_description() {
-        let d = json!({
-            "attributes": {"uiWidth": 5, "uiHeight": 6, "uiWidthBytes": 20, "uiComp": 2, "uiBpcInMemory": 16,
-                           "uiBpcSignificant": 12.0, "eCompression": 2, "uiTileWidth": 0, "uiTileHeight": 0},
-            "loops": [{"kind": "t", "count": 3, "depth": 0, "period": 2500.0},
-                      {"kind": "z", "count": 4, "depth": 1, "step": 0.5, "flip": true}],
-            "picture": {"bCalibrated": true, "dCalibration": 0.25, "dAspect": 2.0, "dStgLgCT11": 1.0,
-                        "dStgLgCT12": 0.0, "dStgLgCT21": 0.0, "dStgLgCT22": 1.0, "dXPos": null, "dYPos": null,
-                        "sPicturePlanes": {"uiCount": 2, "sPlaneNew": {
-                            "a0": {"sDescription": "DAPI", "uiColor": 16711680, "uiCompCount": 1},
-                            "a1": {"sDescription": "GFP", "uiColor": 65280, "uiCompCount": 1}}}},
-            "chunks": []
-        });
+        let attributes = Attributes {
+            ui_width: 5, ui_height: 6, ui_width_bytes: 20, ui_comp: 2, ui_bpc_in_memory: 16, ui_bpc_significant: 12.0,
+            e_compression: 2, ui_tile_width: 0, ui_tile_height: 0,
+        };
+        let plane = |description: &str, color: u64| Plane { description: description.into(), color, components: 1 };
+        let d = Description {
+            attributes: attributes.clone(),
+            loops: vec![
+                DescribedLoop { kind: "t".into(), count: 3, depth: 0, along: Along::Time { period: 2500.0 } },
+                DescribedLoop { kind: "z".into(), count: 4, depth: 1, along: Along::Z { step: 0.5, flip: true } },
+            ],
+            picture: Some(Picture {
+                calibrated: true, calibration: Some(0.25), aspect: 2.0, ct11: 1.0, ct12: 0.0, ct21: 0.0, ct22: 1.0,
+                x_pos: None, y_pos: None,
+                planes: Planes {
+                    count: Some(2),
+                    planes: Some(IndexedPlanes::of(vec![("0".into(), plane("DAPI", 16711680)), ("1".into(), plane("GFP", 65280))])),
+                },
+            }),
+            chunks: Vec::new(),
+        };
         let p = plan(&d).unwrap();
-        assert_eq!((p.row, p.compressed, p.data_type, p.positions, p.frames.as_f64()), (20, false, "uint16", 1, Some(12.0)));
-        assert_eq!(p.scales, [json!(0.25), json!(0.5), json!(0.5), json!(2.5)]);
+        assert_eq!((p.row, p.compressed, p.data_type, p.positions, p.frames), (20, false, "uint16", 1, Some(12.0)));
+        assert_eq!(p.scales, [Some(0.25), Some(0.5), Some(0.5), Some(2.5)]);
         assert!(p.calibrated && p.timed && p.stepped && p.translations.is_empty());
         assert_eq!((p.labels, p.colors), (vec!["DAPI".to_string(), "GFP".into()], vec!["0000FF".to_string(), "00FF00".into()]));
-        let none = json!({"attributes": d["attributes"], "loops": [], "picture": null, "chunks": []});
+        let none = Description { attributes, loops: Vec::new(), picture: None, chunks: Vec::new() };
         let p = plan(&none).unwrap();
         assert_eq!((p.calibrated, p.timed, p.stepped, p.labels), (false, false, false, vec!["C0".to_string(), "C1".into()]));
     }

@@ -18,6 +18,7 @@
 
 use crate::error::Error;
 
+pub mod description;
 pub mod elements;
 pub mod json;
 pub mod plan;
@@ -30,6 +31,7 @@ use crate::out::{payload_size, Part};
 use crate::rules::{self, Rules, Vars, flag, num, text};
 use crate::run::sans;
 use crate::infra::text::{is_decimal, latin1};
+use description::{Attributes, Description, Elements, Eot, Nested, PixelData, Span, Structure};
 use elements::*;
 use json::{dictionary_vr, is_integer, is_text, numeric, Pixel, Translator, EOT_TAGS, MAX_TEXT, PADDING};
 use serde_json::{json, Value as J};
@@ -303,7 +305,7 @@ pub struct Image {
     pub palette: Option<Palette>,
     /// the attributes the profile reads of the image, as it reads them (the description's
     /// `attributes`)
-    pub read: J,
+    pub read: Attributes,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -357,7 +359,7 @@ pub struct Dicom {
     chain: Option<Chain>,
     retries: u32,
     pub ir: Ir,
-    facts: Option<J>,
+    facts: Option<Description>,
     /// what the parse asked for
     pub counts: sans::Asked,
     pub held_max: u64,
@@ -738,17 +740,18 @@ impl Dicom {
         // the attributes as the profile reads them (the description's `attributes`, spec/zarrify/dicom.md §7.8
         // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>)
         let texts = |v: Option<&[u8]>| v.map(latin1);
-        let read = json!({
-            "sop_class_uid": texts(sop_class), "dimension_organization_type": texts(organization),
-            "samples_per_pixel": spp, "photometric_interpretation": texts(photometric), "planar_configuration": planar,
-            "number_of_frames": frames.map(|f| if f.fract() == 0.0 && f.abs() < 9e15 { json!(f as i64) } else { json!(f) }), "rows": rows, "columns": columns,
-            "bits_allocated": bits_allocated, "bits_stored": bits_stored, "high_bit": high_bit, "pixel_representation": representation,
-            "window_center": center, "window_width": width, "rescale_intercept": intercept, "rescale_slope": slope,
-            "total_pixel_matrix_columns": total_columns, "total_pixel_matrix_rows": total_rows,
-            "number_of_optical_paths": optical_paths, "total_pixel_matrix_focal_planes": focal_planes,
-            "frame_increment_pointer": increment.map(tag_key), "frame_time": frame_time,
-            "pixel_spacing": fg[0], "spacing_between_slices": fg[1],
-        });
+        let mut fg = fg.into_iter();
+        let read = Attributes {
+            sop_class_uid: texts(sop_class), dimension_organization_type: texts(organization),
+            samples_per_pixel: spp, photometric_interpretation: texts(photometric), planar_configuration: planar,
+            number_of_frames: frames, rows, columns,
+            bits_allocated, bits_stored, high_bit, pixel_representation: representation,
+            window_center: center, window_width: width, rescale_intercept: intercept, rescale_slope: slope,
+            total_pixel_matrix_columns: total_columns, total_pixel_matrix_rows: total_rows,
+            number_of_optical_paths: optical_paths, total_pixel_matrix_focal_planes: focal_planes,
+            frame_increment_pointer: increment.map(tag_key), frame_time,
+            pixel_spacing: fg.next().flatten(), spacing_between_slices: fg.next().flatten(),
+        };
 
         // spec/zarrify/dicom.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>
         let n = frames.unwrap_or(1.0);
@@ -1111,10 +1114,8 @@ impl Dicom {
         let size = self.b.size;
         let mut e = Emit { b: &self.b, ir: &mut self.ir, form: String::new() };
         let pixel_el = e.file(&img, &lay, tail)?;
-        let mut description = describe(&img, &lay, pixel_el);
-        description["dicom_json"] = model;
-        description["trailing"] = if tail < size { json!({"offset": tail, "bytes": size - tail}) } else { J::Null };
-        self.facts = Some(description);
+        let trailing = (tail < size).then(|| Span { offset: tail, bytes: size - tail });
+        self.facts = Some(describe(&img, &lay, pixel_el, model, trailing));
         Ok(())
     }
 
@@ -1122,16 +1123,19 @@ impl Dicom {
     /// `elements` give the stored arrays' keys: `pixel_data`, the top-level Pixel Data's element;
     /// `palette_tables`, the lookup tables' elements; and `nested`, each element that keys the
     /// Pixel Data of its items, with how many.
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
-        let facts = self.facts.unwrap_or(J::Null);
-        let crate::parsed::Parsed { mut ir, description: mut facts, stats } = sans::finish(self.phase == Phase::Done, self.ir, facts, self.counts.stats())?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
+        if self.phase != Phase::Done {
+            return Err(Error::internal("the parse is not done"));
+        }
+        let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let crate::parsed::Parsed { mut ir, description: mut facts, stats } = sans::finish(true, self.ir, facts, self.counts.stats())?;
         if let (Some(img), Some(lay)) = (&self.image, &self.layout) {
             let d = stored::described(&ir, img, lay)?;
-            if d.pixel as u64 != facts["elements"]["pixel_data"].as_u64().unwrap_or(u64::MAX) {
+            if d.pixel != facts.elements.pixel_data {
                 return Err(Error::internal("the Pixel Data's stored array is keyed by another element"));
             }
-            facts["elements"]["palette_tables"] = json!(d.palette.unwrap_or_default());
-            facts["elements"]["nested"] = d.nested.iter().map(|&(element, count)| json!({"element": element, "count": count})).collect();
+            facts.elements.palette_tables = Some(d.palette.clone().unwrap_or_default());
+            facts.elements.nested = Some(d.nested.iter().map(|&(element, count)| Nested { element, count }).collect());
             ir.describe(d.arrays, d.chains, d.map)?;
         }
         Ok(crate::parsed::Parsed { ir, description: facts, stats })
@@ -1324,40 +1328,47 @@ pub fn parts_of(ranges: &[(u64, u64)], adobe: Option<u8>) -> Vec<Part> {
 /// pixel data's structure, and the id of its element (`build` adds the file in the DICOM JSON Model
 /// and its trailing bytes). It holds none of the output's decisions: no axes, shape, chunks, data
 /// type, scales, units, window or root source metadata.
-fn describe(img: &Image, lay: &Layout, pixel: u32) -> J {
+fn describe(img: &Image, lay: &Layout, pixel: u32, dicom_json: J, trailing: Option<Span>) -> Description {
     let structure = if img.codec == "native" {
-        json!({
-            "frame_size": lay.frame_size, "stored": lay.stored,
-            "extra": lay.extra.map(|(o, n)| json!({"offset": o, "bytes": n})),
-        })
+        Structure::Native {
+            frame_size: lay.frame_size,
+            stored: lay.stored,
+            extra: lay.extra.map(|(offset, bytes)| Span { offset, bytes }),
+        }
     } else {
-        json!({
-            "items": lay.items.iter().map(|&(item, data, length)| json!([item, data, length])).collect::<Vec<_>>(),
-            "offset_table": lay.offset_table,
-            "bounds": lay.bounds,
-            "delimiter": lay.delimiter,
-            "extended_offset_table": lay.eot.as_ref().map(|(frames, headers, members)| json!({
-                "frames": frames.iter().map(|&(o, n)| json!([o, n])).collect::<Vec<_>>(), "headers": headers,
-                "skips": members.iter().any(|m| m.1 > 0),
-            })),
-        })
+        Structure::Encapsulated {
+            items: lay.items.clone(),
+            offset_table: lay.offset_table,
+            bounds: lay.bounds.clone(),
+            delimiter: lay.delimiter,
+            extended_offset_table: lay.eot.as_ref().map(|(frames, headers, members)| Eot {
+                frames: frames.clone(),
+                headers: *headers,
+                skips: members.iter().any(|m| m.1 > 0),
+            }),
+        }
     };
-    json!({
-        "transfer_syntax": img.syntax,
-        "explicit": img.enc.explicit, "little": img.enc.little,
-        "compression": img.codec,
-        "attributes": img.read,
-        "palette": img.palette.as_ref().map(|p| json!({
-            "entries": p.entries, "first_mapped": p.first_mapped, "bits": p.bits, "cell": p.cell, "tables": p.tables,
-        })),
-        "pixel_data": {
-            "vr": img.pixel.vr.map(|v| vr_str(&v).to_string()),
-            "offset": img.pixel.value, "length": img.pixel.length, "end": lay.end,
-            "encapsulated": img.codec != "native",
-            "structure": structure,
+    Description {
+        transfer_syntax: img.syntax.clone(),
+        explicit: img.enc.explicit,
+        little: img.enc.little,
+        compression: img.codec,
+        attributes: img.read.clone(),
+        palette: img.palette.as_ref().map(|p| description::Palette {
+            entries: p.entries, first_mapped: p.first_mapped, bits: p.bits, cell: p.cell, tables: p.tables,
+        }),
+        pixel_data: PixelData {
+            vr: img.pixel.vr.map(|v| vr_str(&v).to_string()),
+            offset: img.pixel.value,
+            length: img.pixel.length,
+            end: lay.end,
+            encapsulated: img.codec != "native",
+            structure,
         },
-        "elements": {"pixel_data": pixel},
-    })
+        elements: Elements { pixel_data: pixel, palette_tables: None, nested: None },
+        dicom_json,
+        trailing,
+    }
 }
 
 // ---- the IR (spec/zarrify/dicom.md §5
@@ -1725,16 +1736,16 @@ struct Names {
     pads: u64,
 }
 
-crate::parser!(Dicom);
+crate::parser!(Dicom, Description);
 
 /// The DICOM profile's file run (spec/zarrify/dicom.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        Ok(plan::plan(description))
     }
     /// `DICM` after the 128-byte preamble (tested first: a dual-personality file's preamble may
     /// hold a TIFF header).
@@ -1744,7 +1755,8 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Dicom>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::dicom::project(ir, description, url)
+    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::dicom::project(ir, description, &plan, url)
     }
 }

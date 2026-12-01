@@ -14,6 +14,8 @@ use crate::error::Error;
 use super::hdf5_nodes::{name_axes, node_name, nodes, Nodes};
 use super::vsi::object_url;
 use super::{arr, contiguous, key, Copied, CopiedChunk};
+use crate::formats::hdf5::description::{Description, File, Store};
+use crate::parsed::AnyDescription;
 use crate::run::beside::{written_key, Written};
 use crate::formats::hdf5;
 use crate::ir::Ir;
@@ -67,10 +69,10 @@ fn contiguous_chunks(a: &J, threshold: usize) -> crate::error::Res<Option<(Vec<u
 }
 
 /// The source's ranges of the contiguous edge chunks the projection copies.
-pub fn reads(_ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+pub fn reads(_ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let threshold = chunking.copy_threshold;
     let mut out = Vec::new();
-    for node in &nodes(description)?.nodes {
+    for node in &nodes(description.file()?)?.nodes {
         if let Some((_, chunks)) = contiguous_chunks(&node["array"], threshold)? {
             out.extend(contiguous::copy_reads(&chunks));
         }
@@ -202,8 +204,8 @@ fn run_of(chunk: &Chunk, item: u64) -> (u64, u64, u64) {
     }
 }
 
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let Nodes { nodes, summary } = nodes(description)?;
+pub fn project(ir: &Ir, description: &Description, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
+    let Nodes { nodes, summary } = nodes(description.file()?)?;
     build(ir, &nodes, summary, url, url, copied, chunking.copy_threshold, None)
 }
 
@@ -212,14 +214,14 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
 /// store run's (`store`): its nodes, and its documents and chunks as the projection writes them,
 /// but for the edge chunks it copies, which it gives apart, as ranges to copy: it reads nothing. The
 /// routine a layout calls for the convention's hierarchy (`refkv.build.hdf5_hierarchy`).
-pub fn hierarchy(ir: &Ir, description: &J, store: bool, chunking: &Chunking) -> crate::error::Res<(Vec<J>, Out, Vec<CopiedChunk>)> {
+pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunking: &Chunking) -> crate::error::Res<(Vec<J>, Out, Vec<CopiedChunk>)> {
     let mut copies = Vec::new();
     let (nodes, out) = if store {
-        let (nodes, summary, named) = store_nodes(description)?;
+        let (nodes, summary, named) = store_nodes(description.get()?)?;
         let out = build(ir, &nodes, summary, "", &named, &Copied::new(), usize::MAX, Some(&mut copies))?;
         (nodes, out)
     } else {
-        let Nodes { nodes, summary } = nodes(description)?;
+        let Nodes { nodes, summary } = nodes(description.get::<Description>()?.file()?)?;
         let out = build(ir, &nodes, summary, "", "", &Copied::new(), chunking.copy_threshold, Some(&mut copies))?;
         (nodes, out)
     };
@@ -285,10 +287,10 @@ fn linked_nodes(nodes: &[J], target: &str, at: &str) -> (Vec<J>, Vec<(String, Op
 /// The output of a file read as a store (spec/zarrify/hdf5.md §8.6
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#86-external-files>), its store
 /// URL `url`: the named file's hierarchy, with what each of its external links names at the link's
-/// path, one level deep, from the description of each file (`description["files"]`, by key); the root's
+/// path, one level deep, from the description of each file (`description.files`, by key); the root's
 /// `source.url` is the named file's object URL. A linked file whose hierarchy rejects it is not
 /// followed.
-pub fn project_store(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
+pub fn project_store(ir: &Ir, description: &Store, url: &str) -> crate::error::Res<Out> {
     let (nodes, summary, named_key) = store_nodes(description)?;
     let named = object_url(url, &named_key);
     // no edge chunk is copied: the run's reads have ended, and its padding is the zero data source's
@@ -296,14 +298,22 @@ pub fn project_store(ir: &Ir, description: &J, url: &str) -> crate::error::Res<O
 }
 
 /// The nodes of a store run's hierarchy (`project_store`), its summary, and the named file's key.
-fn store_nodes(description: &J) -> crate::error::Res<(Vec<J>, J, String)> {
-    let named_key = description["named_key"].as_str().unwrap_or("");
-    let Nodes { nodes: mut named_nodes, mut summary } = nodes(&description["files"][named_key])?;
+fn store_nodes(description: &Store) -> crate::error::Res<(Vec<J>, J, String)> {
+    let named_key = description.named_key.as_str();
+    // an Imaris file's description has no objects of the hierarchy
+    let empty = File { superblock: 0, user_block: 0, objects: Vec::new(), h5j: None };
+    fn file<'a>(d: Option<&'a Description>, empty: &'a File) -> &'a File {
+        match d {
+            Some(Description::Hdf5(f)) => f,
+            _ => empty,
+        }
+    }
+    let Nodes { nodes: mut named_nodes, mut summary } = nodes(file(description.files.get(named_key), &empty))?;
     let mut files: HashMap<&str, Vec<J>> = HashMap::new();
     files.insert(named_key, named_nodes.clone());
-    for (key, d) in description["files"].as_object().into_iter().flatten() {
+    for (key, d) in &description.files {
         if key != named_key {
-            if let Ok(n) = nodes(d) {
+            if let Ok(n) = nodes(file(Some(d), &empty)) {
                 files.insert(key, n.nodes);
             }
         }
@@ -339,7 +349,7 @@ fn store_nodes(description: &J) -> crate::error::Res<(Vec<J>, J, String)> {
         }
     }
     let (groups, arrays) = added.iter().fold((0u64, 0u64), |(g, a), n: &J| if n.get("array").is_some() { (g, a + 1) } else { (g + 1, a) });
-    let siblings = arr(&description["siblings"]);
+    let siblings = &description.siblings;
     if let Some(root) = named_nodes.first_mut().filter(|_| !siblings.is_empty()) {
         root["own"]["siblings"] = json!(siblings);
     }
@@ -564,7 +574,7 @@ fn build(ir: &Ir, nodes: &[J], mut summary: J, url: &str, source: &str, copied: 
 }
 
 /// The projection of the profile's store run (`StoreFormat`; crate::run::store).
-pub fn store_project(ir: &Ir, description: &J, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
+pub fn store_project(ir: &Ir, description: &Store, url: &str, _copied: &super::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<Out> {
     project_store(ir, description, url)
 }
 

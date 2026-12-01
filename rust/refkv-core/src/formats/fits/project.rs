@@ -10,7 +10,8 @@ use crate::error::Error;
 
 use super::{contiguous, key, Copied};
 use crate::infra::fed::Word;
-use crate::formats::fits::{card, parse_cards, row_struct, tile_cut, Card, Value};
+use crate::formats::fits::description::{Compression, Description, Descriptor, Hdu, Kind, Stream};
+use crate::formats::fits::{card, parse_cards, row_struct, tile_cut, Card, RowStruct, Value};
 use crate::formats::fits::codec::{prefix, TileRecord};
 use crate::ir::Ir;
 use crate::out::{array_json, blob_chunks, bytes_codec, declare_array, declared_group, grid_chunks, int_json, item_size, json_size, Chunk, Chunking, Out, Part};
@@ -19,21 +20,49 @@ use std::collections::HashMap;
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
-/// An array of an HDU with its chunks.
-struct Node {
-    path: String,
-    data_type: String,
-    shape: Vec<u64>,
-    dims: Vec<String>,
-    element: Option<u32>,
-    grid: Vec<u64>,
-    chunks: Vec<(Vec<u64>, Chunk)>,
+/// An array of an HDU with its chunks: its path, data type, shape and dimension names, the
+/// element its chunks are cut from, and its cut.
+pub struct Node {
+    pub path: String,
+    pub data_type: String,
+    pub shape: Vec<u64>,
+    pub dims: Vec<String>,
+    pub element: Option<u32>,
+    pub grid: Vec<u64>,
+    pub chunks: Vec<(Vec<u64>, Chunk)>,
     /// in a compressed file, the array's bytes of what it decodes to: (offset, length)
-    within: Option<(u64, u64)>,
+    pub within: Option<(u64, u64)>,
     /// a table's rows as a struct (§4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>): its data type,
     /// its fill value and whether a field has a byte order
-    row: Option<J>,
+    pub row: Option<RowStruct>,
+}
+
+/// refkv's plan of a file: each HDU's, in the file's order, made once for `reads` and once for
+/// `project`.
+pub struct Plan {
+    pub hdus: Vec<HduPlan>,
+}
+
+/// refkv's plan of an HDU: a table's rows as a struct or why they stay bytes (None: no table, or a
+/// tile-compressed image's), and its arrays with their cuts (none for a tile-compressed image,
+/// whose chunks are its heap's elements, `tiled_array`).
+pub struct HduPlan {
+    pub row: Option<Result<RowStruct, &'static str>>,
+    pub arrays: Vec<Node>,
+}
+
+/// refkv's plan of the file the description describes.
+pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let hdus = description.hdus.iter().map(|h| hdu_plan(ir, h, &cards_of(ir, h)?, description.stream.as_ref(), chunking.copy_threshold)).collect::<crate::error::Res<_>>()?;
+    Ok(Plan { hdus })
+}
+
+/// refkv's plan of HDU `h`, whose cards are `cards`.
+fn hdu_plan(ir: &Ir, h: &Hdu, cards: &[Card], stream: Option<&Stream>, threshold: usize) -> crate::error::Res<HduPlan> {
+    let row = row_of(h, cards);
+    let arrays = if h.compression.is_some() { Vec::new() } else { arrays(ir, h, row.as_ref().and_then(|r| r.as_ref().ok()).cloned(), threshold, stream)? };
+    Ok(HduPlan { row, arrays })
 }
 
 const PROFILE: &str = "fits";
@@ -98,26 +127,25 @@ fn string_or_number(cards: &[Card], keyword: &str) -> J {
 /// The Zarr data type of the values of `bitpix` (§3.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#31-the-array>), the profile's
 /// table of BITPIX.
-fn data_type(bitpix: &J) -> String {
+fn data_type(bitpix: i64) -> String {
     let table = rules::of(PROFILE).table("data_types");
-    table[bitpix.as_i64().unwrap_or(8).to_string()]["dtype"].as_str().unwrap_or("uint8").to_string()
+    table[bitpix.to_string()]["dtype"].as_str().unwrap_or("uint8").to_string()
 }
 
 /// A binary table's rows as a struct, or why they stay bytes (§4.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#41-rows-as-a-struct>), from its
 /// header's `TFORMn` and `TTYPEn`; an ASCII table's stay bytes (`ascii`). None for an HDU that is
 /// no table, or a tile-compressed image's table.
-fn row_of(h: &J, cards: &[Card]) -> Option<Result<J, &'static str>> {
-    if h["kind"] != "table" {
+fn row_of(h: &Hdu, cards: &[Card]) -> Option<Result<RowStruct, &'static str>> {
+    if h.kind != Kind::Table {
         return None;
     }
-    if h["type"] != "bintable" {
+    if h.hdu_type != "bintable" {
         return Some(Err("ascii"));
     }
-    let t = &h["table"];
-    let forms: Vec<String> = t["tform"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect();
+    let t = h.table.as_ref()?;
     let r = rules::of(PROFILE);
-    Some(row_struct(cards, &forms, t["row_bytes"].as_u64().unwrap_or(0), r.limit("max_row_fields") as u64, r.limit("max_row_bytes") as u64))
+    Some(row_struct(cards, &t.tform, t.row_bytes, r.limit("max_row_fields") as u64, r.limit("max_row_bytes") as u64))
 }
 
 /// The elements of the tile-compressed images' heaps (`hdus/<i>/heap/<j>`), by their HDU's node
@@ -128,32 +156,31 @@ fn heap_chunks(ir: &Ir) -> HashMap<(u32, u64), u32> {
 }
 
 /// The cards of HDU `h`, from its header element.
-fn cards_of(ir: &Ir, h: &J) -> crate::error::Res<Vec<Card>> {
-    let id = h["elements"]["header"].as_u64().ok_or_else(|| Error::internal("an HDU without a header"))? as u32;
-    let raw = ir.value_bytes(id).ok_or_else(|| Error::internal("the header is not held"))?;
-    Ok(parse_cards(raw, h["cards"].as_u64().unwrap_or(0) as usize))
+fn cards_of(ir: &Ir, h: &Hdu) -> crate::error::Res<Vec<Card>> {
+    let raw = ir.value_bytes(h.elements.header).ok_or_else(|| Error::internal("the header is not held"))?;
+    Ok(parse_cards(raw, h.cards))
 }
 
 /// An HDU node's source metadata (§5.2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#52-an-hdus-node>): its index, its cards (null past the budget), an
 /// image's scaling members, a table's columns.
-fn own_json(h: &J, cards: &[Card], row: Option<&Result<J, &'static str>>) -> J {
+fn own_json(h: &Hdu, cards: &[Card], row: Option<&Result<RowStruct, &'static str>>) -> J {
     let mut own = Map::new();
-    own.insert("index".into(), h["index"].clone());
+    own.insert("index".into(), json!(h.index));
     let cj = cards_json(cards);
     own.insert("cards".into(), if json_size(&cj) <= CARDS_BUDGET { cj } else { J::Null });
-    match h["kind"].as_str() {
-        Some("image") => {
+    match h.kind {
+        Kind::Image => {
             own.insert("bscale".into(), number(cards, "BSCALE"));
             own.insert("bzero".into(), number(cards, "BZERO"));
             own.insert("blank".into(), number(cards, "BLANK"));
             own.insert("bunit".into(), string(cards, "BUNIT"));
         }
-        Some("table") => {
-            let forms = h["table"]["tform"].as_array().cloned().unwrap_or_default();
+        Kind::Table => {
+            let forms: &[String] = h.table.as_ref().map_or(&[], |t| &t.tform);
             let fields = match row {
-                Some(Ok(r)) => r["fields"].clone(),
-                _ => J::Null,
+                Some(Ok(r)) => r.fields.as_slice(),
+                _ => &[],
             };
             let columns: Vec<J> = forms
                 .iter()
@@ -166,7 +193,7 @@ fn own_json(h: &J, cards: &[Card], row: Option<&Result<J, &'static str>>) -> J {
                         "scale": number(cards, &format!("TSCAL{n}")), "zero": number(cards, &format!("TZERO{n}")),
                         "null": string_or_number(cards, &format!("TNULL{n}")), "disp": string(cards, &format!("TDISP{n}")),
                         "bcol": number(cards, &format!("TBCOL{n}")),
-                        "field": fields[k],
+                        "field": fields.get(k).cloned().flatten(),
                     })
                 })
                 .collect();
@@ -176,7 +203,7 @@ fn own_json(h: &J, cards: &[Card], row: Option<&Result<J, &'static str>>) -> J {
                 _ => J::Null,
             });
         }
-        _ => {}
+        Kind::Empty => {}
     }
     J::Object(own)
 }
@@ -185,9 +212,9 @@ fn own_json(h: &J, cards: &[Card], row: Option<&Result<J, &'static str>>) -> J {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays> cuts
 /// contiguous values; in a compressed file, each one chunk, the file's `length` bytes (§2.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>).
-fn arrays(ir: &Ir, h: &J, row: Option<&J>, threshold: usize, stream: &J) -> crate::error::Res<Vec<Node>> {
+fn arrays(ir: &Ir, h: &Hdu, row: Option<RowStruct>, threshold: usize, stream: Option<&Stream>) -> crate::error::Res<Vec<Node>> {
     let mut out = cut_arrays(ir, h, row, threshold)?;
-    if let Some(length) = stream["length"].as_u64() {
+    if let Some(length) = stream.map(|s| s.length) {
         for a in &mut out {
             let (start, bytes) = a.element.map_or((0, 0), |e| (ir.start[e as usize], ir.len[e as usize]));
             a.within = Some((start, bytes));
@@ -202,26 +229,24 @@ fn arrays(ir: &Ir, h: &J, row: Option<&J>, threshold: usize, stream: &J) -> crat
     Ok(out)
 }
 
-fn cut_arrays(ir: &Ir, h: &J, row: Option<&J>, threshold: usize) -> crate::error::Res<Vec<Node>> {
-    let index = h["index"].as_u64().unwrap_or(0);
+fn cut_arrays(ir: &Ir, h: &Hdu, row: Option<RowStruct>, threshold: usize) -> crate::error::Res<Vec<Node>> {
+    let index = h.index;
     let mut out = Vec::new();
-    match h["kind"].as_str() {
-        Some("image") => {
-            let shape: Vec<u64> = h["naxis"].as_array().unwrap_or(&Vec::new()).iter().rev().map(|v| v.as_u64().unwrap_or(0)).collect();
+    match h.kind {
+        Kind::Image => {
+            let shape: Vec<u64> = h.naxis.iter().rev().copied().collect();
             let dims: Vec<String> = (1..=shape.len()).rev().map(|n| format!("axis{n}")).collect();
-            let item = h["bitpix"].as_i64().unwrap_or(8).unsigned_abs() / 8;
-            let element = h["elements"]["data"].as_u64().map(|v| v as u32);
+            let item = h.bitpix.unsigned_abs() / 8;
+            let element = h.elements.data;
             let offset = element.map_or(0, |e| ir.start[e as usize]);
             let (grid, chunks) = grid_chunks(offset, &shape, item, CHUNK_BYTES, threshold).ok_or_else(|| Error::internal("the data cannot be cut into chunks"))?;
-            out.push(Node { path: index.to_string(), data_type: data_type(&h["bitpix"]), shape, dims, element, grid, chunks, within: None, row: None });
+            out.push(Node { path: index.to_string(), data_type: data_type(h.bitpix), shape, dims, element, grid, chunks, within: None, row: None });
         }
-        Some("table") => {
-            let t = &h["table"];
-            let (rows, row_bytes, heap) = (t["rows"].as_u64().unwrap_or(0), t["row_bytes"].as_u64().unwrap_or(0), t["heap"].as_u64().unwrap_or(0));
-            let element = h["elements"]["rows"].as_u64().map(|v| v as u32);
+        Kind::Table => {
+            let (rows, row_bytes, heap) = h.table.as_ref().map_or((0, 0, 0), |t| (t.rows, t.row_bytes, t.heap));
+            let element = h.elements.rows;
             let offset = element.map_or(0, |e| ir.start[e as usize]);
             let path = format!("{index}/rows");
-            let row = row.cloned();
             // a struct's element is a row; bytes' a byte of a row
             let (shape, item, dims, data_type): (Vec<u64>, u64, Vec<String>, &str) = match row {
                 Some(_) => (vec![rows], row_bytes, vec!["row".into()], "struct"),
@@ -230,37 +255,25 @@ fn cut_arrays(ir: &Ir, h: &J, row: Option<&J>, threshold: usize) -> crate::error
             let (grid, chunks) = grid_chunks(offset, &shape, item, CHUNK_BYTES, threshold).ok_or_else(|| Error::internal("the rows cannot be cut into chunks"))?;
             out.push(Node { path, data_type: data_type.into(), shape, dims, element, grid, chunks, within: None, row });
             if heap > 0 {
-                let e = h["elements"]["heap"].as_u64().ok_or_else(|| Error::internal("a heap without an element"))? as u32;
+                let e = h.elements.heap.ok_or_else(|| Error::internal("a heap without an element"))?;
                 let (size, chunks) = blob_chunks(ir.start[e as usize], heap);
                 out.push(Node { path: format!("{index}/heap"), data_type: "uint8".into(), shape: vec![heap], dims: vec!["byte".into()], element: Some(e), grid: vec![size], chunks, within: None, row: None });
             }
         }
-        _ => {}
+        Kind::Empty => {}
     }
     Ok(out)
 }
 
 /// The source's ranges of the edge chunks the projection copies.
-pub fn reads(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-    let threshold = chunking.copy_threshold;
-    let mut out = Vec::new();
-    for h in description["hdus"].as_array().into_iter().flatten() {
-        if !h["compression"].is_null() {
-            continue;
-        }
-        let cards = cards_of(ir, h)?;
-        let row = row_of(h, &cards).and_then(Result::ok);
-        for a in arrays(ir, h, row.as_ref(), threshold, &description["stream"])? {
-            out.extend(contiguous::copy_reads(&a.chunks));
-        }
-    }
-    Ok(out)
+pub fn reads(plan: &Plan) -> Vec<(u64, u64)> {
+    plan.hdus.iter().flat_map(|h| &h.arrays).flat_map(|a| contiguous::copy_reads(&a.chunks)).collect()
 }
 
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &Chunking) -> crate::error::Res<Out> {
-    let threshold = chunking.copy_threshold;
-    let hdus = description["hdus"].as_array().cloned().unwrap_or_default();
-    let stream = &description["stream"];
+/// The output of the file `description` describes, as `plan` cuts it.
+pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied) -> crate::error::Res<Out> {
+    let hdus = &description.hdus;
+    let stream = description.stream.as_ref();
     let mut out = Out::new(url);
     // the root: the table of HDUs and the primary header's cards (§5.1
     // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#51-the-root>)
@@ -269,35 +282,33 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     let (mut cards_total, mut tables) = (0u64, 0u64);
     let mut docs: Vec<(String, J)> = Vec::new();
     let mut all_arrays = Vec::new();
-    let mut tiled: Vec<(J, J)> = Vec::new();
+    let mut tiled: Vec<(&Hdu, J)> = Vec::new();
     let mut primary_cards = J::Null;
-    for h in &hdus {
+    for (h, HduPlan { row, arrays: node_arrays }) in hdus.iter().zip(plan.hdus) {
         let cards = cards_of(ir, h)?;
         cards_total += cards.len() as u64;
-        let kind = h["kind"].as_str().unwrap_or("empty");
+        let kind = h.kind.name();
         let n = kinds.get(kind).and_then(|v| v.as_u64()).unwrap_or(0);
         kinds.insert(kind.to_string(), json!(n + 1));
         if kind == "table" {
             tables += 1;
         }
-        if h["index"] == 0 {
+        if h.index == 0 {
             let cj = cards_json(&cards);
             primary_cards = if json_size(&cj) <= CARDS_BUDGET { cj } else { J::Null };
         }
         table.push(json!({
-            "index": h["index"], "type": h["type"], "kind": kind, "name": h["name"], "version": h["version"],
-            "bitpix": h["bitpix"], "naxis": h["naxis"], "pcount": h["pcount"], "gcount": h["gcount"],
-            "offset": h["offset"], "header_bytes": h["header_bytes"], "data_offset": h["data_offset"], "data_bytes": h["data_bytes"],
-            "compression": compression_json(&h["compression"]),
+            "index": h.index, "type": h.hdu_type, "kind": kind, "name": h.name, "version": h.version,
+            "bitpix": h.bitpix, "naxis": h.naxis, "pcount": h.pcount, "gcount": h.gcount,
+            "offset": h.offset, "header_bytes": h.header_bytes, "data_offset": h.data_offset, "data_bytes": h.data_bytes,
+            "compression": h.compression.as_ref().map(compression_json),
         }));
-        let row = row_of(h, &cards);
         let own = own_json(h, &cards, row.as_ref());
-        let index = h["index"].as_u64().unwrap_or(0);
-        if !h["compression"].is_null() {
-            tiled.push((h.clone(), own));
+        let index = h.index;
+        if h.compression.is_some() {
+            tiled.push((h, own));
             continue;
         }
-        let node_arrays = arrays(ir, h, row.and_then(Result::ok).as_ref(), threshold, stream)?;
         if kind == "image" {
             // the array is the node itself: its document gets the declaration
         } else {
@@ -305,10 +316,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
         }
         all_arrays.push((kind == "image", own, node_arrays));
     }
-    let root_own = json!({"hdus": table, "cards": primary_cards, "stream": match stream.is_null() {
-        true => J::Null,
-        false => json!({"method": stream["method"], "size": stream["size"]}),
-    }});
+    let root_own = json!({"hdus": table, "cards": primary_cards, "stream": stream.map(|s| json!({"method": s.method, "size": s.size}))});
     out.json("zarr.json", &declared_group(Map::new(), PROFILE, Some(url), Some(root_own)));
     for (key, doc) in docs {
         out.json(&key, &doc);
@@ -341,11 +349,11 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
     // ranges; the `refkv.fits_tiles` codec decodes them
     let heaps = if tiled.is_empty() { HashMap::new() } else { heap_chunks(ir) };
     for (h, own) in tiled {
-        let Tiled { path, mut doc, chunks } = tiled_array(ir, &h, &heaps)?;
+        let Tiled { path, mut doc, chunks } = tiled_array(ir, h, &heaps)?;
         declare_array(&mut doc, PROFILE, own);
         refs.out.json(&format!("{path}/zarr.json"), &doc);
         summary_arrays.push(json!({"path": path, "shape": doc["shape"], "dataType": doc["data_type"],
-                                   "chunkShape": doc["chunk_grid"]["configuration"]["chunk_shape"], "compression": h["compression"]["type"]}));
+                                   "chunkShape": doc["chunk_grid"]["configuration"]["chunk_shape"], "compression": h.compression.as_ref().map(|c| &c.codec)}));
         for (coords, e, prefix) in chunks {
             let (start, length, form) = (ir.start[e as usize], ir.len[e as usize], ir.form_id(e).ok_or_else(|| Error::internal("a heap chunk has no form"))?);
             let mut parts = refs.parts(start, length, form)?;
@@ -355,7 +363,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
         }
     }
     let mut out = refs.out;
-    out.summary = json!({"hdus": hdus.len(), "kinds": kinds, "arrays": summary_arrays, "chunks": count, "cards": cards_total, "tables": tables, "stream": stream["method"]});
+    out.summary = json!({"hdus": hdus.len(), "kinds": kinds, "arrays": summary_arrays, "chunks": count, "cards": cards_total, "tables": tables, "stream": stream.map(|s| s.method)});
     Ok(out)
 }
 
@@ -364,12 +372,12 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, chunking: &
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>): its values
 /// big-endian, a table's rows as their struct where they are one, and in a compressed file the
 /// codecs that decode the file and skip to the array.
-fn node_doc(node: &Node, stream: &J) -> J {
-    let item = node.row.as_ref().map_or(item_size(&node.data_type), |r| if r["ordered"] == true { 2 } else { 1 });
+fn node_doc(node: &Node, stream: Option<&Stream>) -> J {
+    let item = node.row.as_ref().map_or(item_size(&node.data_type), |r| if r.ordered { 2 } else { 1 });
     let mut codecs = vec![bytes_codec(item, "big")];
     if let Some((length, keep)) = node.within {
         codecs.push(json!({"name": "refkv.skip", "configuration": {"length": length, "keep": keep}}));
-        codecs.push(match stream["method"].as_str() {
+        codecs.push(match stream.map(|s| s.method) {
             Some("gzip") => json!({"name": "gzip", "configuration": {"level": 1}}),
             _ => json!({"name": "numcodecs.bz2", "configuration": {"level": 1}}),
         });
@@ -377,8 +385,8 @@ fn node_doc(node: &Node, stream: &J) -> J {
     let dim_refs: Vec<&str> = node.dims.iter().map(|s| s.as_str()).collect();
     let mut doc = array_json(&node.shape, &node.data_type, json!(node.grid), J::Array(codecs), &dim_refs);
     if let Some(r) = &node.row {
-        doc["data_type"] = r["data_type"].clone();
-        doc["fill_value"] = r["fill_value"].clone();
+        doc["data_type"] = r.data_type.clone();
+        doc["fill_value"] = r.fill_value.clone();
     }
     doc
 }
@@ -394,25 +402,24 @@ struct Tiled {
     chunks: Vec<(Vec<u64>, u32, Vec<u8>)>,
 }
 
-fn tiled_array(ir: &Ir, h: &J, heaps: &HashMap<(u32, u64), u32>) -> crate::error::Res<Tiled> {
-    let c = &h["compression"];
-    let path = h["index"].as_u64().unwrap_or(0).to_string();
-    let ints = |v: &J| -> Vec<u64> { v.as_array().into_iter().flatten().map(|v| v.as_u64().unwrap_or(0)).collect() };
-    let (shape, tile) = (ints(&c["shape"]), ints(&c["tile"]));
+fn tiled_array(ir: &Ir, h: &Hdu, heaps: &HashMap<(u32, u64), u32>) -> crate::error::Res<Tiled> {
+    let c = h.compression.as_ref().ok_or_else(|| Error::internal("an HDU of no tile-compressed image"))?;
+    let path = h.index.to_string();
+    let (shape, tile) = (&c.shape, &c.tile);
     let dims: Vec<String> = (1..=shape.len()).rev().map(|n| format!("axis{n}")).collect();
     let dim_refs: Vec<&str> = dims.iter().map(|s| s.as_str()).collect();
-    let data_type = data_type(&c["zbitpix"]);
-    let item = c["zbitpix"].as_i64().unwrap_or(8).unsigned_abs() / 8;
-    let (chunk_shape, _, cut) = tile_cut(&shape, &tile, item);
-    let node = h["elements"]["header"].as_u64().map(|e| ir.parent[e as usize]).ok_or_else(|| Error::internal("an HDU without a header"))?;
+    let data_type = data_type(c.zbitpix);
+    let item = c.zbitpix.unsigned_abs() / 8;
+    let (chunk_shape, _, cut) = tile_cut(shape, tile, item);
+    let node = ir.parent[h.elements.header as usize];
     let config = json!({
-        "compression": c["type"], "parameters": c["parameters"], "zbitpix": c["zbitpix"],
-        "shape": c["shape"], "tile_shape": c["tile"], "quantize": c["quantize"],
-        "dither_seed": c["dither_seed"].as_i64().unwrap_or(0),
+        "compression": c.codec, "parameters": c.parameters, "zbitpix": c.zbitpix,
+        "shape": c.shape, "tile_shape": c.tile, "quantize": c.quantize,
+        "dither_seed": c.dither_seed.unwrap_or(0),
     });
     let codecs = json!([{"name": "refkv.fits_tiles", "configuration": config}]);
-    let doc = array_json(&shape, &data_type, json!(chunk_shape), codecs, &dim_refs);
-    let table = h["elements"]["table"].as_u64().and_then(|t| ir.value_bytes(t as u32)).unwrap_or(&[]);
+    let doc = array_json(shape, &data_type, json!(chunk_shape), codecs, &dim_refs);
+    let table = h.elements.table.and_then(|t| ir.value_bytes(t)).unwrap_or(&[]);
     let records = tile_records(c, table)?;
     let mut chunks = Vec::new();
     for (j, ch) in cut.into_iter().enumerate() {
@@ -428,14 +435,14 @@ fn tiled_array(ir: &Ir, h: &J, heaps: &HashMap<(u32, u64), u32>) -> crate::error
 /// (§5.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#53-cards>): each
 /// `[keyword, value, comment]`, whatever their JSON's size (the source metadata leaves them out
 /// past its budget).
-pub fn hdu_cards(ir: &Ir, description: &J, index: u64) -> crate::error::Res<J> {
+pub fn hdu_cards(ir: &Ir, description: &Description, index: u64) -> crate::error::Res<J> {
     Ok(cards_json(&cards_of(ir, hdu(description, index)?)?))
 }
 
 /// HDU `index` of the description, which lists the HDUs in the file's order, each at its index.
-fn hdu(description: &J, index: u64) -> crate::error::Res<&J> {
-    let h = usize::try_from(index).ok().and_then(|i| description["hdus"].get(i)).ok_or_else(|| Error::rejected(format!("no HDU {index}")))?;
-    if h["index"] != index {
+fn hdu(description: &Description, index: u64) -> crate::error::Res<&Hdu> {
+    let h = usize::try_from(index).ok().and_then(|i| description.hdus.get(i)).ok_or_else(|| Error::rejected(format!("no HDU {index}")))?;
+    if h.index != index {
         return Err(Error::internal(format!("the description's HDU {index} is not at its index")));
     }
     Ok(h)
@@ -475,10 +482,10 @@ pub struct HduArray {
 /// projection writes them but for their declarations (the routine of
 /// design/proposals/profile-plugins.md "The routines" for FITS): an image's, a table's rows and
 /// heap, a tile-compressed image's. None for an HDU of no data. `heaps` is the file's (`Heaps::of`).
-pub fn hdu_arrays(ir: &Ir, description: &J, index: u64, heaps: &Heaps, chunking: &Chunking) -> crate::error::Res<Vec<HduArray>> {
+pub fn hdu_arrays(ir: &Ir, description: &Description, index: u64, heaps: &Heaps, chunking: &Chunking) -> crate::error::Res<Vec<HduArray>> {
     let h = hdu(description, index)?;
     let under = |path: &str| path.strip_prefix(&index.to_string()).unwrap_or(path).trim_start_matches('/').to_string();
-    if !h["compression"].is_null() {
+    if h.compression.is_some() {
         let Tiled { path, doc, chunks } = tiled_array(ir, h, &heaps.0)?;
         let mut refs = Refs::new(ir, Out::new(""));
         let mut out = Vec::with_capacity(chunks.len());
@@ -498,9 +505,9 @@ pub fn hdu_arrays(ir: &Ir, description: &J, index: u64, heaps: &Heaps, chunking:
     }
     let cards = cards_of(ir, h)?;
     let mut out = Vec::new();
-    let row = row_of(h, &cards).and_then(Result::ok);
-    for node in arrays(ir, h, row.as_ref(), chunking.copy_threshold, &description["stream"])? {
-        let doc = node_doc(&node, &description["stream"]);
+    let stream = description.stream.as_ref();
+    for node in hdu_plan(ir, h, &cards, stream, chunking.copy_threshold)?.arrays {
+        let doc = node_doc(&node, stream);
         let chunks = node.chunks.into_iter().map(|(coords, chunk)| {
             let pieces = match chunk {
                 Chunk::Ranges(parts) => {
@@ -532,47 +539,44 @@ pub fn hdu_arrays(ir: &Ir, description: &J, index: u64, heaps: &Heaps, chunking:
 /// The root table's `compression` member of a tile-compressed image (§5.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#51-the-root>): null for
 /// any other HDU.
-fn compression_json(c: &J) -> J {
-    if c.is_null() {
-        return J::Null;
-    }
-    json!({"type": c["type"], "parameters": c["parameters"], "zbitpix": c["zbitpix"], "tile": c["tile"],
-           "quantize": c["quantize"], "dither_seed": c["dither_seed"], "zblank": c["zblank"], "tiles": c["tiles"]})
+fn compression_json(c: &Compression) -> J {
+    json!({"type": c.codec, "parameters": c.parameters, "zbitpix": c.zbitpix, "tile": c.tile,
+           "quantize": c.quantize, "dither_seed": c.dither_seed, "zblank": c.zblank, "tiles": c.tiles})
 }
 
 /// Every tile's record for the chunks' prefixes (§3.3
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>),
 /// from the main table's rows: its
 /// stream's length and column, its quantization.
-fn tile_records(c: &J, table: &[u8]) -> crate::error::Res<Vec<TileRecord>> {
-    let cols = &c["columns"];
-    let row_bytes = c["row_bytes"].as_u64().unwrap_or(0) as usize;
-    let rows = c["rows"].as_u64().unwrap_or(0) as usize;
+fn tile_records(c: &Compression, table: &[u8]) -> crate::error::Res<Vec<TileRecord>> {
+    let cols = &c.columns;
+    let row_bytes = c.row_bytes as usize;
+    let rows = c.rows as usize;
     if table.len() < rows * row_bytes {
         return Err(Error::internal("the tile table is not held"));
     }
-    let descriptor = |col: &J, r: usize| -> (u64, u64) {
-        let Some(at) = col["offset"].as_u64() else { return (0, 0) };
+    let descriptor = |col: Option<Descriptor>, r: usize| -> (u64, u64) {
+        let Some(Descriptor { offset: at, q }) = col else { return (0, 0) };
         let o = r * row_bytes + at as usize;
-        if col["q"].as_bool().unwrap_or(false) {
+        if q {
             (i64::be_at(table, o) as u64, i64::be_at(table, o + 8) as u64)
         } else {
             (i32::be_at(table, o) as u64, i32::be_at(table, o + 4) as u64)
         }
     };
-    let f64_at = |col: &J, r: usize| -> Option<f64> {
-        let at = col.as_u64()? as usize;
+    let f64_at = |col: Option<u64>, r: usize| -> Option<f64> {
+        let at = col? as usize;
         let o = r * row_bytes + at;
         Some(f64::be_at(table, o))
     };
-    let scaled = cols["ZSCALE"].is_u64() && cols["ZZERO"].is_u64();
-    let zblank_keyword = c["zblank"].as_i64();
+    let scaled = cols.zscale.is_some() && cols.zzero.is_some();
+    let zblank_keyword = c.zblank;
     let mut out = Vec::with_capacity(rows);
     for r in 0..rows {
-        let (n, _) = descriptor(&cols["COMPRESSED_DATA"], r);
-        let (gn, _) = descriptor(&cols["GZIP_COMPRESSED_DATA"], r);
+        let (n, _) = descriptor(cols.compressed, r);
+        let (gn, _) = descriptor(cols.gzip, r);
         let (length, kind) = if n != 0 { (n, 0) } else { (gn, 1) };
-        let zblank_column = cols["ZBLANK"].as_u64().map(|at| {
+        let zblank_column = cols.zblank.map(|at| {
             let o = r * row_bytes + at as usize;
             i32::be_at(table, o)
         });
@@ -586,8 +590,8 @@ fn tile_records(c: &J, table: &[u8]) -> crate::error::Res<Vec<TileRecord>> {
             kind,
             zblank,
             flags: (scaled as u32) | ((has_blank as u32) << 1),
-            zscale: if scaled { f64_at(&cols["ZSCALE"], r).unwrap_or(0.0) } else { 0.0 },
-            zzero: if scaled { f64_at(&cols["ZZERO"], r).unwrap_or(0.0) } else { 0.0 },
+            zscale: if scaled { f64_at(cols.zscale, r).unwrap_or(0.0) } else { 0.0 },
+            zzero: if scaled { f64_at(cols.zzero, r).unwrap_or(0.0) } else { 0.0 },
         });
     }
     Ok(out)
@@ -614,7 +618,14 @@ mod tests {
             "TNULL4  = -170141183460469231731687303715884105728",
             "TNULL5  = -1234567890123456789012345678901234567890",
         ]);
-        let h = json!({"index": 1, "kind": "table", "table": {"tform": ["I8", "J", "K", "K", "K"]}});
+        let table = crate::formats::fits::description::Table {
+            tfields: 5, tform: ["I8", "J", "K", "K", "K"].map(String::from).to_vec(), row_bytes: 0, rows: 0, theap: 0, gap: 0, heap: 0,
+        };
+        let h = Hdu {
+            index: 1, hdu_type: "table".into(), kind: Kind::Table, offset: 0, header_bytes: 0, cards: 5, data_offset: 0, data_bytes: 0,
+            pad: 0, bitpix: 8, naxis: vec![0, 0], pcount: 0, gcount: 1, name: None, version: None, table: Some(table), compression: None,
+            elements: Default::default(),
+        };
         let own = own_json(&h, &parse_cards(&raw, 5), None);
         let columns = own["columns"].as_array().unwrap();
         assert_eq!(columns[0]["null"], json!("N/A"));

@@ -57,9 +57,11 @@ use crate::run::sans;
 use crate::infra::xml::{self, Ev};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use description::{Description, McuStarts, MmEntry, Qpi};
 
 pub(crate) mod stored;
 mod describe;
+pub mod description;
 pub mod plan;
 pub mod lzw;
 pub mod set;
@@ -242,7 +244,7 @@ enum Phase {
 
 /// A loaded value, as the profile reads it.
 #[derive(Clone, Debug)]
-enum Loaded {
+pub enum Loaded {
     Ints(Vec<u64>),
     Pairs(Vec<(u64, u64)>),
     Bytes(Vec<u8>),
@@ -288,23 +290,10 @@ struct Family {
     ended: bool,
 }
 
-/// An entry of a Micro-Manager file's index map.
-#[derive(Clone, Copy)]
-struct MmEntry {
-    channel: u32,
-    slice: u32,
-    frame: u32,
-    position: u32,
-    ifd: u32,
-}
-
 /// A Micro-Manager stack file's own header (spec/zarrify/tiff.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>).
-#[derive(Clone)]
-struct Mm {
-    summary: J,
-    entries: Vec<MmEntry>,
-}
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>), as
+/// the description holds it.
+type Mm = description::MicroManager;
 
 impl Mm {
     /// The planes its summary says the stack has.
@@ -468,7 +457,7 @@ pub struct Tiff {
     ndpi_streams: HashMap<usize, stored::ReadStream>,
     /// the description of the file (`describe`), once the layout has read what it needs; the IR's
     /// elements it names are added when the parse is done (`finished_description`)
-    description: Option<J>,
+    description: Option<Description>,
 }
 
 /// The bytes of a row of `w` pixels of `samples` samples of `bits` bits each, which a row of packed
@@ -507,43 +496,6 @@ pub fn eer_bits(compression: u64, tag: impl Fn(u16, u64) -> u64) -> (u64, u64, u
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>).
 fn is_eer(compression: u64) -> bool {
     matches!(compression, 65000..=65002)
-}
-
-struct Level {
-    w: u64,
-    h: u64,
-    /// the chunk's width and height: the tile's, or, for a level in strips, the image's width
-    /// and the rows per strip
-    tw: u64,
-    th: u64,
-    ifds: Vec<usize>,
-    /// the level is in strips
-    strips: bool,
-    /// the strips of a chunk of the level, more than 1 when its uncompressed strips are joined
-    /// (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
-    join: u64,
-    /// the strips of a shard of the level, more than 1 when its compressed strips are the inner
-    /// chunks of shards (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
-    shard: u64,
-    /// the level's last strip is short and cannot be padded, so that its chunks are those of a
-    /// `rectilinear` grid (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>)
-    rectilinear: bool,
-    /// how a short last strip is padded to the chunk (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>):
-    /// `{"zeros": [{c, k, zeros}, ...]}` (uncompressed) or `{"lzw": [{c, k, prefix, tail}, ...]}`,
-    /// each strip keyed by its IFD's index in the level and its own; null when none
-    pad: J,
-}
-
-impl Level {
-    /// The rows of a chunk: a tile's or a strip's, or those of the strips it joins, at most the
-    /// image's length.
-    fn chunk_rows(&self) -> u64 {
-        if self.join > 1 { (self.th * self.join).min(self.h) } else { self.th }
-    }
 }
 
 /// What the parser found at the layout that the IR's elements follow.
@@ -1748,7 +1700,7 @@ impl Tiff {
             position: word(e, 12),
             ifd: word(e, 16),
         }).collect();
-        Ok(Some(Mm { summary, entries }))
+        Ok(Some(Mm::new(summary, entries)))
     }
 
     /// The next read of a Micro-Manager file's IFDs ahead of the main chain, so that a stack of
@@ -2446,10 +2398,14 @@ impl Tiff {
     }
 
     /// The finished IR, with the images its IFDs declare described (`stored.rs`), and the facts.
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let described = if self.phase == Phase::Done { Some(self.described()?) } else { None };
         // what the parser returns beside the IR is its description of the file
-        let facts = self.finished_description();
+        let facts = match self.finished_description() {
+            Some(d) => d,
+            None if self.phase == Phase::Done => return Err(Error::internal("a parse done without its description")),
+            None => return Err(Error::internal("the parse is not done")),
+        };
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, self.asked.stats())?;
         if let Some((arrays, chains, map)) = described {
             parsed.ir.describe(arrays, chains, map)?;
@@ -2465,7 +2421,7 @@ impl Tiff {
 
 /// An NDPI tag's values, as the profile reads them.
 #[derive(Clone, Debug)]
-enum Nv {
+pub enum Nv {
     Ints(Vec<u64>),
     Signed(Vec<i64>),
     Floats(Vec<f64>),
@@ -2501,19 +2457,6 @@ struct NdpiTiles {
     added: Vec<u16>,
 }
 
-/// A level's McuStarts with its McuStartsHighBytes (`derive_ndpi`).
-struct McuStarts {
-    /// McuStarts, plus McuStartsHighBytes × 2^32 when `added`.
-    starts: Vec<u64>,
-    /// McuStartsHighBytes is absent or has as many values as McuStarts.
-    same_length: bool,
-    /// Checked only when `same_length` (true otherwise): McuStarts is not one in-line LONG, or
-    /// McuStartsHighBytes is absent or holds its entry's high word, which its value has already.
-    high_word: bool,
-    /// McuStartsHighBytes is in `starts`: present, of the same length, and McuStarts not one
-    /// in-line LONG.
-    added: bool,
-}
 
 impl Tiff {
     /// The values of IFD `k`'s tags of NDPI's table (those of `only`, or all): a scalar's
@@ -2570,11 +2513,9 @@ impl Tiff {
 
     /// An entry's elements for the projection: its value, field type, and its high word when
     /// its value has it (`ndpi_high_word`).
-    fn ent_facts(&self, k: usize, tag: u16) -> J {
-        match self.ifds[k].field(tag) {
-            Some(e) => json!({"value": e.val, "type": e.typ, "high": if ndpi_high_word(e) { e.hi } else { None }}),
-            None => J::Null,
-        }
+    fn ent_facts(&self, k: usize, tag: u16) -> Option<description::EntryElements> {
+        let e = self.ifds[k].field(tag)?;
+        Some(description::EntryElements { value: e.val, typ: e.typ, high: if ndpi_high_word(e) { e.hi } else { None } })
     }
 
     /// The frame header of the strip at `s0` of `n` bytes, of a level without McuStarts
@@ -2731,17 +2672,6 @@ impl Tiff {
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>), as the profile
 // reads it
 
-/// What the layout reads of a `PerkinElmer-QPI-ImageDescription`: the root element's direct
-/// children ImageType, Name, Color and SlideID (the first of each), references decoded and
-/// white space trimmed.
-#[derive(Default, Debug, Clone)]
-struct Qpi {
-    image_type: Option<String>,
-    name: Option<String>,
-    color: Option<String>,
-    slide_id: Option<String>,
-}
-
 impl Qpi {
     fn is(&self, image_type: &str) -> bool {
         self.image_type.as_deref() == Some(image_type)
@@ -2820,12 +2750,8 @@ fn qpi_description(x: &str) -> Option<Qpi> {
     out
 }
 
-impl Tiff {
-
-}
-
 impl crate::Parser for Tiff {
-    type Description = J;
+    type Description = Description;
     fn new(size: u64) -> Self {
         Tiff::new(size)
     }
@@ -2835,7 +2761,7 @@ impl crate::Parser for Tiff {
     fn feed(&mut self, offset: u64, data: Vec<u8>) {
         Tiff::feed(self, offset, data)
     }
-    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         Tiff::finish(self)
     }
     fn found(&self) -> Option<&'static str> {
@@ -2854,10 +2780,10 @@ impl crate::Parser for Tiff {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = Description;
+    type Plan = plan::TiffPlan;
+    fn plan(&self, _: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
+        plan::plan_tiff(description)
     }
     /// A TIFF or BigTIFF header, in either byte order.
     fn detect(&self, head: &[u8]) -> bool {
@@ -2866,11 +2792,12 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Tiff>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::tiff::project(ir, description, url, copied)
+    fn project(&self, ir: &crate::ir::Ir, description: &Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::tiff::project(ir, &plan, url, copied)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, _chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::tiff::reads(ir, description)
+    fn reads(&self, ir: &crate::ir::Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        crate::project::tiff::reads(ir, &crate::run::FileProfile::plan(self, ir, description, chunking)?)
     }
 }
 
@@ -2881,8 +2808,7 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use super::plan::shard_strips;
+    use super::plan::{shard_strips, Level};
 
     #[test]
     fn compressed_strips_shard_within_the_limits() {
@@ -2910,7 +2836,7 @@ mod tests {
             (1344, 1000, 16, true, 8, 1, 1, 50000, 1),         // nor one of zstd
         ];
         for (w, h, th, strips, bits, spp, planar, compression, want) in cases {
-            let mut levels = [Level { w, h, tw: w, th, ifds: vec![], strips, join: 1, shard: 1, rectilinear: false, pad: J::Null }];
+            let mut levels = [Level::new(w, h, w, th, vec![], strips)];
             shard_strips(&mut levels, bits, spp, planar, compression);
             assert_eq!(levels[0].shard, want, "{w} x {h}, {th} rows, compression {compression}");
         }
@@ -2921,17 +2847,18 @@ mod tests {
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = description::FileSet;
+    type Plan = plan::TiffPlan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &description::FileSet, _: &crate::out::Chunking) -> crate::error::Res<plan::TiffPlan> {
+        plan::plan_set(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &description::FileSet, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::tiff::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::tiff::project_set(ir, &plan, url, copied)
     }
 }

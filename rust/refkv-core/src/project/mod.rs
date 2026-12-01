@@ -68,12 +68,9 @@ pub fn reads(format: Format, ir: &Ir, description: &dyn AnyDescription, chunking
 pub fn ome_image_reads(profile: &str, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
     match profile {
         "ims" => Ok(Vec::new()),
-        "qptiff" => qptiff::reads(ir, description.get()?),
-        "ndpi" => crate::formats::tiff::plan::plan("ndpi", description.get()?).map(|_| Vec::new()),
-        _ => {
-            let description: &J = description.get()?;
-            if description.get("files").is_some() { Ok(Vec::new()) } else { tiff::reads(ir, description) }
-        }
+        "qptiff" => qptiff::reads(ir, &crate::formats::tiff::plan::plan_qptiff(description.get()?)?),
+        "ndpi" => crate::formats::tiff::plan::plan_ndpi(description.get()?).map(|_| Vec::new()),
+        _ => tiff::ome_reads(ir, description),
     }
 }
 
@@ -93,16 +90,10 @@ pub fn ome_image(profile: &str, ir: &Ir, description: &dyn AnyDescription, copie
     // each profile's projection takes the description as its own type
     let mut out = match profile {
         "ims" => ims::project(ir, description.get()?, "")?,
-        "ndpi" => ndpi::project(ir, description.get()?, "")?,
-        "qptiff" => qptiff::project(ir, description.get()?, "", copied)?,
-        "tiff" => {
-            let description: &J = description.get()?;
-            if description.get("files").is_some() {
-                tiff::project_set(ir, description, "", copied)?
-            } else {
-                tiff::project(ir, description, "", copied)?
-            }
-        }
+        "ndpi" => ndpi::project(ir, &crate::formats::tiff::plan::plan_ndpi(description.get()?)?, "")?,
+        "qptiff" => qptiff::project(ir, &crate::formats::tiff::plan::plan_qptiff(description.get()?)?, "", copied)?,
+        // a file run's description, or a store run's of an image across files
+        "tiff" => tiff::ome_project(ir, description, "", copied)?,
         other => return Err(Error::internal(format!("no OME image of a {other} input"))),
     };
     crate::run::shard::apply_all(&mut out, !checksums)?;
@@ -255,14 +246,6 @@ fn translation(axes: &[&str], [x, y, z]: [J; 3]) -> J {
         "z" => z.clone(),
         _ => serde_json::json!(0),
     }).collect())
-}
-
-/// A store projection's summary with refkv's plan's `counts` after its own members.
-fn with_counts(mut summary: J, plan: &J) -> J {
-    if let (Some(m), Some(c)) = (summary.as_object_mut(), plan["counts"].as_object()) {
-        m.extend(c.clone());
-    }
-    summary
 }
 
 /// A chunk key: `prefix` and the coordinates, joined by "/".

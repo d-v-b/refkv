@@ -18,6 +18,7 @@
 //! bytes ([`Fail::Bad`]) is final; with misses before it, the round is retried (the outcome
 //! is the one a sequential reading would give).
 
+pub mod description;
 pub mod file;
 pub mod store;
 pub mod stored;
@@ -2392,16 +2393,18 @@ mod tests {
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
+    type Description = description::Store;
+    /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`), the plan of each file, are made
+    /// by `project` itself: a layout reads them as JSON (`crate::project::hdf5::hierarchy`).
     type Plan = ();
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+    fn plan(&self, _: &crate::ir::Ir, _: &description::Store, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Store, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         crate::project::hdf5::store_project(ir, description, url, copied, chunking)
     }

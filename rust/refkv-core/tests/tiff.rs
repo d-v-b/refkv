@@ -248,15 +248,15 @@ fn every_accepted_fixtures_planes_name_their_descriptions() {
     assert!(planes >= 200, "{planes} planes");
 }
 
-/// In a store run of an OME-TIFF set, each plane names its description as the store IR numbers
-/// it: the element of its IFD, in the file that holds the plane.
-#[test]
-fn a_sets_planes_name_their_descriptions_in_their_files() {
+/// The store run of the TIFF set the fixture `key` names, its listing having ignored the keys
+/// `ignored`.
+fn run_set(key: &str, ignored: Vec<String>) -> refkv_core::run::store::StoreParsed {
     use refkv_core::run::store::{StoreFormat, StoreRun};
     let dir = fixtures().join("tiff");
-    let key = "ome_set_a.ome.tif".to_string();
+    let key = key.to_string();
     let mut files = std::collections::BTreeMap::from([(key.clone(), std::fs::read(dir.join(&key)).unwrap())]);
     let mut run = StoreRun::new(StoreFormat::Tiff, vec![(key.clone(), files[&key].len() as u64)], 4).unwrap();
+    run.ignore(ignored, Vec::new()).unwrap();
     while let Some(reqs) = run.poll().unwrap() {
         if reqs.is_empty() {
             for k in run.probes() {
@@ -271,11 +271,44 @@ fn a_sets_planes_name_their_descriptions_in_their_files() {
             run.complete(k, q.spans.iter().map(|&(a, b)| data[a as usize..b as usize].to_vec()).collect()).unwrap();
         }
     }
-    let (ir, description, _, _) = run.finish().unwrap().into_json().unwrap();
-    let facts = refkv_core::formats::tiff::plan::plan("tiff", &description).unwrap();
-    let (planes, unmodeled, holders) = planes_name_their_descriptions(&key, &ir, &facts);
+    run.finish().unwrap()
+}
+
+/// In a store run of an OME-TIFF set, each plane names its description as the store IR numbers
+/// it: the element of its IFD, in the file that holds the plane.
+#[test]
+fn a_sets_planes_name_their_descriptions_in_their_files() {
+    let key = "ome_set_a.ome.tif";
+    let parsed = run_set(key, Vec::new());
+    let set = parsed.description.get::<refkv_core::formats::tiff::description::FileSet>().unwrap();
+    let facts = serde_json::to_value(refkv_core::formats::tiff::plan::plan_set(set).unwrap()).unwrap();
+    let (ir, _, _, _) = parsed.into_json().unwrap();
+    let (planes, unmodeled, holders) = planes_name_their_descriptions(key, &ir, &facts);
     assert!(planes >= 2 && unmodeled == 0, "{planes} planes, {unmodeled} with no grid");
     assert!(holders.len() >= 2 && holders.iter().all(|&o| ir.kind[o as usize] == refkv_core::ir::OBJECT), "planes in {holders:?}");
+}
+
+/// A store run's description of an OME-TIFF set names its named file and carries the keys its
+/// listing ignored, as its last member `ignored` (none without them), and its OME image is the
+/// set's, whose windows the run read.
+#[test]
+fn a_sets_description_names_its_file_and_carries_the_ignored_keys() {
+    let key = "ome_set_a.ome.tif";
+    for ignored in [vec![], vec!["z/./a".to_string()]] {
+        let parsed = run_set(key, ignored.clone());
+        assert_eq!(parsed.description.named_key(), Some(key));
+        assert_eq!(parsed.description.unlisted().ignored, ignored);
+        assert!(refkv_core::project::ome_image_reads("tiff", &parsed.ir, &*parsed.description).unwrap().is_empty());
+        let (nodes, _) = refkv_core::project::ome_image("tiff", &parsed.ir, &*parsed.description, &parsed.read.copied, false).unwrap();
+        assert_eq!(nodes[0]["path"], "");
+        let (_, description, _, _) = parsed.into_json().unwrap();
+        let last = description.as_object().unwrap().iter().last().map(|(k, v)| (k.as_str(), v.clone()));
+        if ignored.is_empty() {
+            assert_eq!(last.map(|l| l.0), Some("files"));
+        } else {
+            assert_eq!(last, Some(("ignored", serde_json::json!(ignored))));
+        }
+    }
 }
 
 // ---- which IFD is tiled, and the tables that list its tiles (spec/zarrify/tiff.md §2
@@ -376,11 +409,12 @@ fn tile_tables_without_a_tile_size_are_not_strips() {
 /// reads would have been, rather than an internal error.
 #[test]
 fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_message() {
+    use refkv_core::formats::tiff::description::{Description, LzwTail, Tail};
     let data = std::fs::read(fixtures().join("tiff/strips_uint16_lzw_short.tif")).unwrap();
-    let (_, mut description) = parse_bytes::<Tiff>(&data).unwrap();
-    let size = description["size"].clone();
+    let mut description = refkv_core::parse_typed::<Tiff>(&data).unwrap().description;
+    let Description::Tiff(file) = &mut description else { panic!("not a TIFF's description") };
     // the level's tail left out, and another range read to the file's size in its place
-    description["lzw_tails"] = serde_json::json!([{"ifd": 0, "strip": 999, "offset": 0, "read": size, "prefix": 0, "tail": ""}]);
+    file.lzw_tails = vec![LzwTail { ifd: 0, strip: 999, offset: 0, read: file.size, tail: Tail::Tail { prefix: 0, tail: Vec::new() } }];
     let e = refkv_core::formats::tiff::plan::plan("tiff", &description).unwrap_err();
     assert!(e.to_string().starts_with("the short last LZW strips would be read for their tails"), "{e}");
 }

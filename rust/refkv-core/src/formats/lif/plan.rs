@@ -11,10 +11,12 @@
 
 use crate::error::Error;
 
+use super::description::{Description, Document, File, Image, Lof, SetDescription};
 use super::{given, integer};
 use crate::expr::V;
 use crate::out::MAX_PAYLOAD;
 use crate::rules::{self, Rules, flag, num, text};
+use serde::Serialize;
 use serde_json::{Map, Value as J, json};
 use std::collections::{HashMap, HashSet};
 
@@ -22,17 +24,84 @@ use std::collections::{HashMap, HashSet};
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#34-rows-and-bands>).
 const BAND: u64 = 1 << 24;
 
-fn n(v: &J) -> u64 {
-    v.as_u64().unwrap_or(0)
+/// refkv's plan of a LIF, LOF or LIFEXT file: each image's layout and source metadata, the
+/// series, and the file's version `V` (spec/zarrify/lif.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>).
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub images: Vec<ImagePlan>,
+    pub series: u64,
+    pub version: u64,
 }
 
-fn arr(v: &J) -> &[J] {
-    v.as_array().map_or(&[], Vec::as_slice)
+/// refkv's plan of a LAS X project: the images it presents, those it leaves out, the LOFs no
+/// image uses (each one's key and size), the series and the LOFs' blocks.
+#[derive(Clone, Debug)]
+pub struct SetPlan {
+    pub images: Vec<ImagePlan>,
+    pub not_presented: Vec<NotPresented>,
+    pub unused: Vec<(String, u64)>,
+    pub series: u64,
+    pub blocks: usize,
 }
 
-/// An attribute of a description's attributes object.
-fn attr(m: &J, name: &str) -> Option<String> {
-    m.get(name).and_then(J::as_str).map(str::to_string)
+/// A document's image a project leaves out: the documents' names down to it, its key, and why,
+/// as the root's source metadata records it.
+#[derive(Clone, Debug, Serialize)]
+pub struct NotPresented {
+    pub path: Vec<Option<String>>,
+    pub document: String,
+    pub reason: String,
+}
+
+/// An image's plan (spec/zarrify/lif.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#3-placement> and §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#43-image-arrays>): its name,
+/// source metadata and array, its channels' colors and bits, its planes and bands, the memory
+/// block its planes lie in, its fields and their tiles, and its scales and units.
+#[derive(Clone, Debug)]
+pub struct ImagePlan {
+    /// its element's `Name`, or of a project's image its document's
+    pub name: Option<String>,
+    /// its source metadata (spec/zarrify/lif.md §5.2
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>), but a
+    /// field's index and tile
+    pub meta: Map<String, J>,
+    pub data_type: &'static str,
+    /// the bytes of a sample
+    pub item: u64,
+    pub interleaved: bool,
+    pub axes: Vec<&'static str>,
+    pub shape: Vec<u64>,
+    pub chunk_shape: Vec<u64>,
+    /// the channels' BytesInc, ascending, and each one's index in the XML
+    pub offsets: Vec<u64>,
+    pub order: Vec<usize>,
+    /// each channel's color and bits, in `offsets`' order
+    pub colors: Vec<&'static str>,
+    pub resolution: Vec<u64>,
+    /// (count, stride) of t and z (count 1 without the axis)
+    pub t: (u64, u64),
+    pub z: (u64, u64),
+    pub rows: u64,
+    pub row: u64,
+    pub y_stride: u64,
+    pub band: u64,
+    /// where the image's data starts, and the memory block (its index) that holds it
+    pub base: u64,
+    pub block: usize,
+    /// the bytes of the block the image needs
+    pub end: u64,
+    /// the field dimensions' DimIDs, and each field's indexes and offset
+    pub field_dims: Vec<u64>,
+    pub fields: Vec<(Vec<u64>, u64)>,
+    /// a mosaic's tiles' attributes, one for each field
+    pub tiles: Vec<Map<String, J>>,
+    /// the scale of each axis, as the OME metadata writes it (1 where none is known)
+    pub scale: J,
+    pub units: Map<String, J>,
+    /// of a project's image, the element of the LOF that holds its block
+    pub object: Option<u32>,
 }
 
 /// An attribute's decimal (whitespace trimmed), when finite.
@@ -92,85 +161,64 @@ fn color(tag: Option<u64>, lut: Option<&str>) -> &'static str {
     }
 }
 
-/// One image of a description, as the plan reads it.
-struct Image {
-    name: Option<String>,
-    memory: Option<String>,
-    /// DimID, NumberOfElements, BytesInc, Origin, Length, Unit, BitInc (attributes as given)
-    dims: Vec<[Option<String>; 7]>,
-    /// DataType, Resolution, BytesInc, ChannelTag, LUTName, BitInc (as given)
-    channels: Vec<[Option<String>; 6]>,
-    /// path, parent, attributes, memory, dimensions and channels, as the image's source metadata
-    /// gives them (spec/zarrify/lif.md §5.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>)
-    meta: Map<String, J>,
-    /// the TileScanInfo attachment's attributes, and its tiles'
-    scan: Option<(J, Vec<J>)>,
+/// The source metadata of an image (spec/zarrify/lif.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>): the names down
+/// to it, its parent block, attributes, `Memory`, dimensions and channels, as the XML writes them.
+fn source_meta(im: &Image) -> Map<String, J> {
+    let mut meta = Map::new();
+    meta.insert("path".into(), json!(im.path));
+    if let Some(parent) = &im.parent {
+        meta.insert("parent".into(), J::String(parent.clone()));
+    }
+    meta.insert("attributes".into(), J::Object(im.attributes.clone()));
+    if let Some(m) = &im.memory {
+        meta.insert("memory".into(), J::Object(m.attributes.clone()));
+    }
+    meta.insert("dimensions".into(), J::Array(im.dimensions.iter().map(|d| J::Object(d.attributes.clone())).collect()));
+    meta.insert("channels".into(), J::Array(im.channels.iter().map(|c| J::Object(c.attributes.clone())).collect()));
+    meta
 }
 
-impl Image {
-    fn of(d: &J) -> Image {
-        let mut meta = Map::new();
-        meta.insert("path".into(), d["path"].clone());
-        if !d["parent"].is_null() {
-            meta.insert("parent".into(), d["parent"].clone());
-        }
-        meta.insert("attributes".into(), d["attributes"].clone());
-        if !d["memory"].is_null() {
-            meta.insert("memory".into(), d["memory"].clone());
-        }
-        meta.insert("dimensions".into(), d["dimensions"].clone());
-        meta.insert("channels".into(), d["channels"].clone());
-        let dim_keys = ["DimID", "NumberOfElements", "BytesInc", "Origin", "Length", "Unit", "BitInc"];
-        let channel_keys = ["DataType", "Resolution", "BytesInc", "ChannelTag", "LUTName", "BitInc"];
-        Image {
-            name: d["name"].as_str().map(str::to_string),
-            memory: attr(&d["memory"], "MemoryBlockID"),
-            dims: arr(&d["dimensions"]).iter().map(|c| dim_keys.map(|k| attr(c, k))).collect(),
-            channels: arr(&d["channels"]).iter().map(|c| channel_keys.map(|k| attr(c, k))).collect(),
-            meta,
-            scan: d["tile_scan"].as_object().map(|s| (s["attributes"].clone(), arr(&s["tiles"]).to_vec())),
-        }
-    }
+/// The `MemoryBlockID` an image's `Memory` names.
+fn memory_block_id(im: &Image) -> Option<&str> {
+    im.memory.as_ref().and_then(|m| m.memory_block_id.as_deref())
 }
 
 /// refkv's plan of a LIF, LOF or LIFEXT file's description: each image's layout and source
 /// metadata (`images`), the series, and the file's version `V` (spec/zarrify/lif.md §5.1
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>): its root's, or 2 of
 /// an older writer's LOF, whose root has none and which is read as of version 2.
-pub fn plan(description: &J) -> crate::error::Res<J> {
+pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     let (images, series) = images(description, 0)?;
-    let version = description["version"].as_u64().unwrap_or(2);
-    Ok(json!({"images": images, "series": series, "version": version}))
+    Ok(Plan { images, series, version: description.version.unwrap_or(2) })
 }
 
 /// The images of a file's description, whose planes start `offset` bytes into their memory blocks'
 /// data (a project's `Block`'s `Offset`; 0 of a file input), checked in document order; the series.
-fn images(d: &J, offset: u64) -> crate::error::Res<(Vec<J>, u64)> {
+fn images(d: &Description, offset: u64) -> crate::error::Res<(Vec<ImagePlan>, u64)> {
     let rules = rules::of("lif");
-    let lof = d["file"] == "lof";
-    let size = n(&d["size"]);
-    let blocks = arr(&d["blocks"]);
+    let lof = d.file == File::Lof;
+    let size = d.size;
+    let blocks = &d.blocks;
     let mut named: Vec<Option<usize>> = vec![None; blocks.len()];
     // the blocks of each ID, in the file's order (a null ID names no block)
     let mut by_id: HashMap<&str, Vec<usize>> = HashMap::new();
     for (i, b) in blocks.iter().enumerate() {
-        if let Some(id) = b["id"].as_str() {
+        if let Some(id) = b.id.as_deref() {
             by_id.entry(id).or_default().push(i);
         }
     }
     let mut out = Vec::new();
     let mut series = 0u64;
-    for (k, j) in arr(&d["images"]).iter().enumerate() {
-        let im = Image::of(j);
+    for (k, im) in d.images.iter().enumerate() {
         let shown = im.name.clone().unwrap_or_default();
-        let mut f = image(rules, k, &shown, &im, lof, size)?;
+        let mut f = image(rules, k, &shown, im, lof, size)?;
         // a LOF's one block has no ID: its XML's MemoryBlockID, if it has one, names nothing
-        let id = if lof { "of the LOF".to_string() } else { im.memory.clone().unwrap_or_default() };
+        let id = if lof { "of the LOF".to_string() } else { memory_block_id(im).unwrap_or_default().to_string() };
         let found: &[usize] = if lof { &[0] } else { by_id.get(id.as_str()).map_or(&[], Vec::as_slice) };
         let block = found.first().copied();
         let other = block.and_then(|b| named[b]);
-        let held = block.map_or(0, |b| n(&blocks[b]["size"]));
+        let held = block.map_or(0, |b| blocks[b].size);
         let need = f.end + offset as u128;
         rules.check(
             "memory",
@@ -187,10 +235,10 @@ fn images(d: &J, offset: u64) -> crate::error::Res<(Vec<J>, u64)> {
         )?;
         let b = block.ok_or_else(|| Error::internal("no block"))?;
         named[b] = Some(k);
-        f.place(n(&blocks[b]["data"]) + offset, b);
+        f.place(blocks[b].data + offset, b);
         series += f.fields.len() as u64;
         rules.check("series", rules::env([("count", num(series as f64))]))?;
-        out.push(image_facts(&im, &f, k));
+        out.push(image_plan(im, f, k));
     }
     Ok((out, series))
 }
@@ -209,26 +257,26 @@ fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) 
     rules.check(
         "image",
         base(vec![
-            ("memory", flag(im.memory.is_some() || lof)),
-            ("dimensions", num(im.dims.len() as f64)),
+            ("memory", flag(memory_block_id(im).is_some() || lof)),
+            ("dimensions", num(im.dimensions.len() as f64)),
             ("channels", num(im.channels.len() as f64)),
         ]),
     )?;
     // (DimID, NumberOfElements, BytesInc)
     let mut dims: Vec<(u64, u64, u64)> = Vec::new();
-    for (j, d) in im.dims.iter().enumerate() {
+    for (j, d) in im.dimensions.iter().enumerate() {
         rules.check(
             "dimension",
             base(vec![
                 ("j", num(j as f64)),
-                ("dim_id", given(&d[0])),
-                ("elements", given(&d[1])),
-                ("bytes_inc", given(&d[2])),
-                ("bit_inc", given(&d[6])),
+                ("dim_id", given(&d.dim_id)),
+                ("elements", given(&d.number_of_elements)),
+                ("bytes_inc", given(&d.bytes_inc)),
+                ("bit_inc", given(&d.bit_inc)),
             ]),
         )?;
-        let int = |i: usize| integer(d[i].as_deref()).ok_or_else(|| Error::internal("a dimension's attribute is not an integer"));
-        dims.push((int(0)?, int(1)?, int(2)?));
+        let int = |a: &Option<String>| integer(a.as_deref()).ok_or_else(|| Error::internal("a dimension's attribute is not an integer"));
+        dims.push((int(&d.dim_id)?, int(&d.number_of_elements)?, int(&d.bytes_inc)?));
     }
     let mut channels: Vec<(u64, u64, u64)> = Vec::new(); // (DataType, item size, BytesInc)
     let mut resolutions = Vec::new();
@@ -237,15 +285,15 @@ fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) 
             "channel",
             base(vec![
                 ("j", num(j as f64)),
-                ("data_type", given(&c[0])),
-                ("resolution", given(&c[1])),
-                ("bytes_inc", given(&c[2])),
-                ("bit_inc", given(&c[5])),
+                ("data_type", given(&c.data_type)),
+                ("resolution", given(&c.resolution)),
+                ("bytes_inc", given(&c.bytes_inc)),
+                ("bit_inc", given(&c.bit_inc)),
             ]),
         )?;
-        let int = |i: usize| integer(c[i].as_deref()).ok_or_else(|| Error::internal("a channel's attribute is not an integer"));
-        let (dt, res) = (int(0)?, int(1)?);
-        channels.push((dt, item(res), int(2)?));
+        let int = |a: &Option<String>| integer(a.as_deref()).ok_or_else(|| Error::internal("a channel's attribute is not an integer"));
+        let (dt, res) = (int(&c.data_type)?, int(&c.resolution)?);
+        channels.push((dt, item(res), int(&c.bytes_inc)?));
         resolutions.push(res);
     }
     // the references a run may make (ir/refs.rs), which bound the planes before they are listed
@@ -381,10 +429,10 @@ impl Layout {
                     _ => return json!(1),
                 };
                 let Some(j) = used.iter().copied().find(|&j| dims[j].0 == id) else { return json!(1) };
-                let d = &im.dims[j];
-                let step = decimal(d[4].as_deref()).map(|l| (l / (dims[j].1 - 1) as f64).abs());
+                let d = &im.dimensions[j];
+                let step = decimal(d.length.as_deref()).map(|l| (l / (dims[j].1 - 1) as f64).abs());
                 let Some(step) = step.filter(|s| s.is_finite() && *s > 0.0) else { return json!(1) };
-                match (unit(d[5].as_deref().unwrap_or("")), a) {
+                match (unit(d.unit.as_deref().unwrap_or("")), a) {
                     (Some((_, Some(m))), "x" | "y" | "z") => {
                         let v = step * (m / 1e-6);
                         if !v.is_finite() || v <= 0.0 {
@@ -495,30 +543,49 @@ fn rows_payload(start: u64, stride: u64, length: u64, count: u64) -> u64 {
 }
 
 /// An image's plan: its source metadata and its layout, for the projection.
-fn image_facts(im: &Image, f: &Layout, k: usize) -> J {
+fn image_plan(im: &Image, f: Layout, k: usize) -> ImagePlan {
     // a mosaic's tiles: when its one field dimension is the mosaic's (DimID 10)
-    let tiles: &[J] = match &im.scan {
-        Some((_, tiles)) if f.field_dims.len() == 1 && f.field_dims[0].1 == 10 => tiles,
+    let tiles: &[Map<String, J>] = match &im.tile_scan {
+        Some(s) if f.field_dims.len() == 1 && f.field_dims[0].1 == 10 => &s.tiles,
         _ => &[],
     };
-    let colors: Vec<&str> = f.order.iter().map(|&j| color(integer(im.channels[j][3].as_deref()), im.channels[j][4].as_deref())).collect();
+    let colors: Vec<&'static str> =
+        f.order.iter().map(|&j| color(integer(im.channels[j].channel_tag.as_deref()), im.channels[j].lut_name.as_deref())).collect();
     let mut meta = Map::new();
     meta.insert("image".into(), json!(k));
-    meta.extend(im.meta.clone());
-    if let Some((scan, _)) = im.scan.as_ref().filter(|_| !tiles.is_empty()) {
-        meta.insert("tile_scan".into(), scan.clone());
+    meta.extend(source_meta(im));
+    if let Some(scan) = im.tile_scan.as_ref().filter(|_| !tiles.is_empty()) {
+        meta.insert("tile_scan".into(), J::Object(scan.attributes.clone()));
     }
-    json!({
-        "name": im.name, "meta": meta, "data_type": f.data_type, "item": f.item,
-        "interleaved": f.interleaved, "axes": f.axes, "shape": f.shape, "chunk_shape": f.chunk_shape,
-        "offsets": f.offsets, "order": f.order, "colors": colors, "resolution": f.resolution,
-        "t": [f.t.0, f.t.1], "z": [f.z.0, f.z.1], "rows": f.rows, "row": f.row, "y_stride": f.y_stride,
-        "band": f.band, "base": f.base, "block": f.block, "end": f.end as u64,
-        "field_dims": f.field_dims.iter().map(|d| d.1).collect::<Vec<_>>(),
-        "fields": f.fields.iter().map(|(i, o)| json!([i, o])).collect::<Vec<_>>(),
-        "tiles": tiles,
-        "scale": f.scale, "units": f.units,
-    })
+    ImagePlan {
+        name: im.name.clone(),
+        meta,
+        data_type: f.data_type,
+        item: f.item,
+        interleaved: f.interleaved,
+        axes: f.axes,
+        shape: f.shape,
+        chunk_shape: f.chunk_shape,
+        offsets: f.offsets,
+        order: f.order,
+        colors,
+        resolution: f.resolution,
+        t: f.t,
+        z: f.z,
+        rows: f.rows,
+        row: f.row,
+        y_stride: f.y_stride,
+        band: f.band,
+        base: f.base,
+        block: f.block,
+        end: f.end as u64,
+        field_dims: f.field_dims.iter().map(|d| d.1).collect(),
+        fields: f.fields,
+        tiles: tiles.to_vec(),
+        scale: J::Array(f.scale),
+        units: f.units,
+        object: None,
+    }
 }
 
 // ---- a LAS X project (spec/zarrify/lif.md §8
@@ -526,13 +593,12 @@ fn image_facts(im: &Image, f: &Layout, k: usize) -> J {
 
 /// Why a document's image is not presented (spec/zarrify/lif.md §8.4
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>).
-fn left_out(doc: &J) -> String {
-    let entries = arr(&doc["entries"]);
+fn left_out(doc: &Document) -> String {
+    let entries = &doc.entries;
     let Some(first) = entries.first() else {
         return "its Memory names no file".into();
     };
-    let file = first["file"].as_str().unwrap_or("");
-    let tag = first["tag"].as_str().unwrap_or("");
+    let (file, tag) = (first.file.as_str(), first.tag.as_str());
     let suffix = file.rfind('.').map_or("", |k| &file[k..]).to_ascii_lowercase();
     let n = entries.len();
     let (s, verb) = if n == 1 { ("", "is") } else { ("s", "are") };
@@ -544,33 +610,34 @@ fn left_out(doc: &J) -> String {
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>): the images it
 /// presents (`images`), those it leaves out (`not_presented`), the LOFs no image uses (`unused`),
 /// the series and the LOFs' blocks.
-pub fn plan_set(d: &J) -> crate::error::Res<J> {
+pub fn plan_set(d: &SetDescription) -> crate::error::Res<SetPlan> {
     let rules = rules::of("lif");
-    let docs = arr(&d["documents"]);
-    let lofs = arr(&d["lofs"]);
+    let docs = d.documents.as_slice();
+    let lofs = d.lofs.as_slice();
+    // the `Block` that names a LOF: its document's one entry
+    let block = |l: &Lof| docs[l.document].entries.first();
     // each LOF's images, checked as a file's, whose planes count from its Block's Offset
-    let mut planned: Vec<Vec<J>> = Vec::with_capacity(lofs.len());
+    let mut planned: Vec<Vec<ImagePlan>> = Vec::with_capacity(lofs.len());
     for l in lofs {
-        let key = l["key"].as_str().unwrap_or("");
-        let entry = &docs[n(&l["document"]) as usize]["entries"][0];
-        let offset = integer(entry["offset"].as_str()).unwrap_or(0);
-        let (images, _) = images(&l["description"], offset).map_err(|e| e.context(|m| format!("the LOF {key:?}: {m}")))?;
+        let key = l.key.as_str();
+        let offset = integer(block(l).and_then(|e| e.offset.as_deref())).unwrap_or(0);
+        let (images, _) = images(&l.description, offset).map_err(|e| e.context(|m| format!("the LOF {key:?}: {m}")))?;
         planned.push(images);
     }
     // each LOF against the Block that names it
     for (l, images) in lofs.iter().zip(&planned) {
-        let doc = &docs[n(&l["document"]) as usize];
-        let e = &doc["entries"][0];
-        let offset = integer(e["offset"].as_str()).unwrap_or(0) as u128;
-        let size = integer(e["size"].as_str()).unwrap_or(0) as u128;
-        let held = arr(&l["description"]["blocks"]).first().map_or(0, |b| n(&b["size"])) as u128;
-        let need = images.first().map_or(0, |im| n(&im["end"])) as u128;
-        let image = doc["image"].as_bool().unwrap_or(false);
+        let doc = &docs[l.document];
+        let e = block(l);
+        let offset = integer(e.and_then(|e| e.offset.as_deref())).unwrap_or(0) as u128;
+        let size = integer(e.and_then(|e| e.size.as_deref())).unwrap_or(0) as u128;
+        let held = l.description.blocks.first().map_or(0, |b| b.size) as u128;
+        let need = images.first().map_or(0, |im| im.end) as u128;
+        let image = doc.image;
         rules.check(
             "block_fits",
             rules::env([
-                ("document", text(doc["key"].as_str().unwrap_or(""))),
-                ("key", text(l["key"].as_str().unwrap_or(""))),
+                ("document", text(&doc.key)),
+                ("key", text(&l.key)),
                 ("end", text(&(offset + size).to_string())),
                 ("fits", flag(offset + size <= held)),
                 ("held", text(&held.to_string())),
@@ -585,12 +652,12 @@ pub fn plan_set(d: &J) -> crate::error::Res<J> {
     let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
     walk.visit(&stack)?;
     while let Some(top) = stack.last_mut() {
-        let Some(r) = arr(&docs[top.0]["references"]).get(top.1) else {
+        let Some(r) = docs[top.0].references.get(top.1) else {
             stack.pop();
             continue;
         };
         top.1 += 1;
-        let target = r["document"].as_u64().ok_or_else(|| Error::internal("a reference names no document"))? as usize;
+        let target = r.document;
         if !seen.insert(target) {
             continue;
         }
@@ -601,26 +668,24 @@ pub fn plan_set(d: &J) -> crate::error::Res<J> {
         walk.visit(&stack)?;
     }
     // the LOFs that no image's chunks reference, in the order they were found
-    let files = arr(&d["files"]);
-    let listed = |key: &J| files.iter().position(|f| f == key).map_or(0, |i| i + 1);
-    let mut unused: Vec<&J> = lofs.iter().zip(&walk.used).filter(|(_, u)| !**u).map(|(l, _)| l).collect();
-    unused.sort_by_key(|l| listed(&l["key"]));
-    let unused: Vec<J> = unused.iter().map(|l| json!([l["key"], l["size"]])).collect();
-    let blocks: usize = lofs.iter().map(|l| arr(&l["description"]["blocks"]).len()).sum();
-    Ok(json!({"images": walk.images, "not_presented": walk.not_presented, "unused": unused, "series": walk.series,
-              "blocks": blocks}))
+    let listed = |key: &str| d.files.iter().position(|f| f == key).map_or(0, |i| i + 1);
+    let mut unused: Vec<&Lof> = lofs.iter().zip(&walk.used).filter(|(_, u)| !**u).map(|(l, _)| l).collect();
+    unused.sort_by_key(|l| listed(&l.key));
+    let unused: Vec<(String, u64)> = unused.iter().map(|l| (l.key.clone(), l.size)).collect();
+    let blocks: usize = lofs.iter().map(|l| l.description.blocks.len()).sum();
+    Ok(SetPlan { images: walk.images, not_presented: walk.not_presented, unused, series: walk.series, blocks })
 }
 
 /// The walk over a project's documents.
 struct Walk<'a> {
     rules: &'static Rules,
-    docs: &'a [J],
-    lofs: &'a [J],
+    docs: &'a [Document],
+    lofs: &'a [Lof],
     /// each LOF's images, and whether an image of the output is its
-    planned: Vec<Vec<J>>,
+    planned: Vec<Vec<ImagePlan>>,
     used: Vec<bool>,
-    images: Vec<J>,
-    not_presented: Vec<J>,
+    images: Vec<ImagePlan>,
+    not_presented: Vec<NotPresented>,
     series: u64,
 }
 
@@ -629,27 +694,31 @@ impl Walk<'_> {
     fn visit(&mut self, stack: &[(usize, usize)]) -> crate::error::Res<()> {
         let d = stack.last().ok_or_else(|| Error::internal("no document"))?.0;
         let doc = &self.docs[d];
-        if !doc["image"].as_bool().unwrap_or(false) {
+        if !doc.image {
             return Ok(());
         }
-        let path: Vec<J> = stack.iter().map(|&(s, _)| self.docs[s]["name"].clone()).collect();
-        let lof = doc["lof"].as_u64().map(|l| l as usize).filter(|&l| !self.used[l]);
+        let path: Vec<Option<String>> = stack.iter().map(|&(s, _)| self.docs[s].name.clone()).collect();
+        let lof = doc.lof.filter(|&l| !self.used[l]);
         let Some(l) = lof else {
-            self.not_presented.push(json!({"path": path, "document": doc["key"], "reason": left_out(doc)}));
+            self.not_presented.push(NotPresented { path, document: doc.key.clone(), reason: left_out(doc) });
             return Ok(());
         };
         self.used[l] = true;
-        let mut image = self.planned[l].first_mut().ok_or_else(|| Error::internal("a presented LOF has no image"))?.take();
-        let meta = &mut image["meta"];
-        meta["image"] = json!(self.images.len());
-        meta["path"] = J::Array(path);
-        meta["attributes"] = doc["attributes"].clone();
-        if !doc["memory"].is_null() {
-            meta["memory"] = doc["memory"].clone();
+        // a LOF's first image, which no other document presents (`used`)
+        if self.planned[l].is_empty() {
+            return Err(Error::internal("a presented LOF has no image"));
         }
-        image["object"] = self.lofs[l]["object"].clone();
-        image["name"] = doc["name"].clone();
-        self.series += arr(&image["fields"]).len() as u64;
+        let mut image = self.planned[l].remove(0);
+        let meta = &mut image.meta;
+        meta.insert("image".into(), json!(self.images.len()));
+        meta.insert("path".into(), json!(path));
+        meta.insert("attributes".into(), J::Object(doc.attributes.clone()));
+        if let Some(m) = &doc.memory {
+            meta.insert("memory".into(), J::Object(m.clone()));
+        }
+        image.object = Some(self.lofs[l].object);
+        image.name = doc.name.clone();
+        self.series += image.fields.len() as u64;
         self.rules.check("series", rules::env([("count", num(self.series as f64))]))?;
         self.images.push(image);
         Ok(())

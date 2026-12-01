@@ -26,7 +26,8 @@ impl PyNetcdf3 {
         let (nodes, out, copies) = py
             .detach(|| refkv_core::project::netcdf3::hierarchy(&self.ir, self.description.get()?, &self.chunking))
             .map_err(refused)?;
-        Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?, copies))
+        let nodes = serde_json::to_string(&nodes).map_err(|e| refused(refkv_core::error::Error::internal(e)))?;
+        Ok((nodes, out_py(py, &out)?, copies))
     }
 }
 

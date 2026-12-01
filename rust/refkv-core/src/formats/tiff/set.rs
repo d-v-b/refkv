@@ -13,8 +13,8 @@ use crate::run::beside::Tree;
 use crate::ir::{Ir, Res};
 use crate::run::step::Step;
 use crate::run::store::{StoreParser, StoreStep};
+use crate::formats::tiff::description::{Description, FileSet, SetFile};
 use crate::formats::tiff::Tiff;
-use serde_json::{json, Value as J};
 
 #[derive(PartialEq, Clone, Copy)]
 enum Phase {
@@ -51,9 +51,11 @@ pub struct TiffSet {
     elems: Vec<u32>,
     phase: Phase,
     /// the parsed files, in the listing's order: each one's IR and description
-    parsed: Vec<(Ir, J)>,
+    parsed: Vec<(Ir, Description)>,
     /// the store IR and the facts, once the files' IRs have joined it
-    finished: Option<(Ir, J)>,
+    finished: Option<(Ir, FileSet)>,
+    /// the keys the listing ignored (`StoreParser::ignored`)
+    ignored: Vec<String>,
     /// the virtual offset of each range the windows sample, by its (object, offset)
     sampling: Vec<(usize, u64, u64)>,
     sampled: Vec<(u64, Vec<u8>)>,
@@ -76,6 +78,7 @@ impl TiffSet {
             phase: Phase::Named,
             parsed: Vec::new(),
             finished: None,
+            ignored: Vec::new(),
             sampling: Vec::new(),
             sampled: Vec::new(),
         })
@@ -119,7 +122,7 @@ impl TiffSet {
     /// those of the store IR. Then asks for the bytes the windows of refkv's plan sample.
     fn join(&mut self) -> Res<Option<StoreStep>> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
-        let mut facts = J::Null;
+        let mut named = None;
         let mut files = Vec::new();
         for (k, (mut file, mut d)) in std::mem::take(&mut self.parsed).into_iter().enumerate() {
             file.sort_values();
@@ -128,17 +131,17 @@ impl TiffSet {
             let at = ir.graft(&file, e)?;
             remap(&mut d, &at);
             if k == 0 {
-                facts = d;
+                named = Some(d);
             } else {
-                files.push(json!({"key": self.keys[k], "description": d}));
+                files.push(SetFile { key: self.keys[k].clone(), description: d });
             }
         }
-        facts["named_key"] = json!(self.named_key);
-        facts["files"] = J::Array(files);
+        let named = named.ok_or_else(|| Error::internal("no named file"))?;
+        let facts = FileSet { named, named_key: self.named_key.clone(), files, ignored: std::mem::take(&mut self.ignored) };
         let crate::parsed::Parsed { ir, description: facts, .. } = crate::run::sans::finish(true, ir, facts, Default::default())?;
         let sources = ir.sources();
         let mut asked = Vec::new();
-        let mut ranges = crate::project::tiff::set_reads(&ir, &facts)?;
+        let mut ranges = crate::project::tiff::set_reads(&ir, &super::plan::plan_set(&facts)?)?;
         ranges.sort_unstable();
         ranges.dedup();
         for (at, n) in ranges {
@@ -247,6 +250,10 @@ impl StoreParser for TiffSet {
         Ok(Some(e))
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
@@ -264,24 +271,29 @@ impl StoreParser for TiffSet {
 }
 
 /// A file's description with each IR element it names (`element`, `tiles`, `strips`, an ImageJ
-/// plane's) the store IR's, `at` mapping the file IR's to it.
-fn remap(d: &mut J, at: &[u32]) {
-    let map = |v: &mut J| {
-        if let Some(e) = v.as_u64() {
-            *v = json!(at.get(e as usize).copied().unwrap_or(e as u32));
+/// plane's) the store IR's, `at` mapping the file IR's to it. An NDPI's IFDs, which have no
+/// `strips`, are given a null one.
+fn remap(d: &mut Description, at: &[u32]) {
+    let map = |e: &mut u32| *e = at.get(*e as usize).copied().unwrap_or(*e);
+    match d {
+        Description::Tiff(t) => {
+            for f in &mut t.ifds {
+                map(&mut f.element);
+                f.tiles.iter_mut().chain(f.strips.iter_mut()).for_each(map);
+            }
+            let planes = t.structures.as_mut().and_then(|s| s.imagej.as_mut()).and_then(|ij| ij.planes.as_mut());
+            for p in planes.into_iter().flatten() {
+                map(&mut p.element);
+                map(&mut p.strips);
+                p.data.iter_mut().for_each(map);
+            }
         }
-    };
-    for f in d.get_mut("ifds").and_then(J::as_array_mut).into_iter().flatten() {
-        for name in ["element", "tiles", "strips"] {
-            map(&mut f[name]);
-        }
-    }
-    let planes = d.get_mut("imagej").and_then(|ij| ij.get_mut("planes")).and_then(J::as_array_mut);
-    for p in planes.into_iter().flatten() {
-        map(&mut p["element"]);
-        map(&mut p["strips"]);
-        for e in p["data"].as_array_mut().into_iter().flatten() {
-            map(e);
+        Description::Ndpi(n) => {
+            for f in &mut n.ifds {
+                map(&mut f.element);
+                f.tiles.iter_mut().for_each(map);
+                f.set_strips = Some(());
+            }
         }
     }
 }

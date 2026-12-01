@@ -21,7 +21,10 @@ use crate::run::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
 use serde_json::{Map, Value as J, json};
 
+pub mod description;
 mod stored;
+
+use description::{Description, Elements, File};
 
 /// Whether a file's first bytes are an ENVI header's (spec/zarrify/envi.md §8
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#8-envi-profile>): a first line
@@ -317,6 +320,8 @@ pub struct Envi {
     data: usize,
     got: std::collections::HashMap<(usize, u64), Vec<u8>>,
     batches: u64,
+    /// the keys the listing ignored, which the description carries (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 impl Envi {
@@ -339,6 +344,7 @@ impl Envi {
             data: 0,
             got: Default::default(),
             batches: 0,
+            ignored: Vec::new(),
         })
     }
 
@@ -368,7 +374,7 @@ impl Envi {
     /// The IR (design/source-models/envi.md
     /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/envi.md#elements>) and the
     /// description (§8.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>).
-    fn emit(&mut self) -> Res<J> {
+    fn emit(&mut self) -> Res<Description> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;
         let f = self.fields.clone().ok_or_else(|| Error::internal("no fields"))?;
         let (start, length) = self.place_data()?;
@@ -421,18 +427,19 @@ impl Envi {
         let (arrays, chains, map) = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         self.ir = Some(ir);
-        let file = |k: usize| json!({"key": self.keys[k].0, "size": self.keys[k].1});
-        Ok(json!({
-            "header_file": file(0),
-            "data_file": file(self.data),
-            "fields": J::Object(h.fields.iter().map(|(k, v)| (k.clone(), text_json(v))).collect()),
-            "comments": J::Array(h.comments.iter().map(|c| text_json(c)).collect()),
-            "samples": f.samples, "lines": f.lines, "bands": f.bands,
-            "interleave": f.interleave, "data_type": f.code, "byte_order": u8::from(f.big),
-            "header_offset": f.offset, "file_compression": u8::from(f.gzip),
-            "data_range": [start, length],
-            "elements": {"header": self.elems[0], "data": data},
-        }))
+        let file = |k: usize| File { key: self.keys[k].0.clone(), size: self.keys[k].1 };
+        Ok(Description {
+            header_file: file(0),
+            data_file: file(self.data),
+            fields: J::Object(h.fields.iter().map(|(k, v)| (k.clone(), text_json(v))).collect()),
+            comments: J::Array(h.comments.iter().map(|c| text_json(c)).collect()),
+            samples: f.samples, lines: f.lines, bands: f.bands,
+            interleave: f.interleave, data_type: f.code, byte_order: u8::from(f.big),
+            header_offset: f.offset, file_compression: u8::from(f.gzip),
+            data_range: [start, length],
+            elements: Elements { header: self.elems[0], data },
+            ignored: std::mem::take(&mut self.ignored),
+        })
     }
 
     fn advance(&mut self) -> Res<StoreStep> {
@@ -501,6 +508,10 @@ impl StoreParser for Envi {
         self.got.insert((object, offset), data.to_vec());
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn found(&mut self, key: &str, index: usize, size: Option<u64>) -> Res<Option<u32>> {
         let Some(size) = size else { return Ok(None) };
         let ir = self.ir.as_mut().ok_or_else(|| Error::internal("no IR"))?;
@@ -545,9 +556,10 @@ impl StoreParser for Envi {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
+    /// never made: the file run is refused (`parser`)
+    type Description = Description;
     type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
     /// A first line `ENVI` (`detect`).
@@ -557,7 +569,7 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, _size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::refused("an ENVI header is zarrified as a store run, with its data file")
     }
-    fn project(&self, _: &Ir, _: &J, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+    fn project(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         Err(Error::rejected("an ENVI input is zarrified as a store run"))
     }
 }
@@ -617,17 +629,18 @@ mod tests {
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = crate::project::envi::Image;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::envi::image(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::envi::store_project(ir, description, url, copied, chunking)
+        let image = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::envi::project(ir, &image, url)
     }
 }
