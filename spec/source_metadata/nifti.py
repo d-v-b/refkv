@@ -67,6 +67,4 @@ SCHEMA = {"anyOf": [{
     "required": ["nifti_version", "byte_order", "header"],
     "additionalProperties": False,
 },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

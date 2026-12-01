@@ -52,6 +52,11 @@ dev = [
     # the HDF4 fixture generator's writer; only where it has wheels (Linux x86_64, macOS 26 arm64,
     # Windows x86_64): its sdist needs the HDF4 library, and the tests skip without it
     "pyhdf>=0.11.7; (sys_platform == 'linux' and platform_machine == 'x86_64') or (sys_platform == 'darwin' and platform_machine == 'arm64' and platform_release >= '25') or (sys_platform == 'win32' and platform_machine == 'AMD64')",
+    # netCDF3: netCDF-C through netCDF4-python, and scipy's reader of CDF-1 and CDF-2 (scipy is
+    # listed with the VirtualiZarr parity harness, below), the reference readers the netCDF3 tests
+    # compare with; netCDF4-python also writes the files netCDF-C lays out
+    "netcdf4>=1.7.2",
+    "scipy-stubs>=1.16.0",
     "pyrefly>=1.4.0",
     "types-protobuf>=7.35.1.20260906",
     "types-jsonschema>=4.26.0.20261006",
@@ -76,6 +81,11 @@ bench = [
     "kerchunk>=0.2.10",
     "pyarrow>=25.0.1",
 ]
+docs = [
+    "furo>=2025.7",
+    "myst-parser>=4",
+    "sphinx>=8.2",
+]
 
 [tool.uv]
 # the root is a workspace, not a package: nothing to build here
@@ -96,8 +106,8 @@ refkv = { workspace = true }
 [tool.ruff]
 target-version = "py312"
 line-length = 120
-# the frozen reference implementation, kept as it was written (conformance/zarrify/reference/README.md),
-# and the experiments' records, kept as they ran
+# the frozen reference implementation, kept as it was written (conformance/zarrify/HARNESS.md says
+# why), and the experiments' records, kept as they ran
 extend-exclude = ["conformance/zarrify/reference", "design/experiments"]
 
 [tool.ruff.lint]
@@ -172,8 +182,10 @@ search-path = [
     "conformance/impls/python",
     "conformance/impls/python/tests",
     "rust/refkv-phkv/bench",
+    "rust/refkv-cli/tests",
     "spec",
     "spec/tools",
+    "tools",
 ]
 
 [tool.pyrefly.errors]

@@ -1,5 +1,5 @@
 """The FITS IR: the Rust parser and its schema, the projection (spec/zarrify/fits.md) against
-astropy's reading of every synthetic file, the mirror's rebuild, and the inputs the profile
+astropy's reading of every synthetic file, the references to the file, and the inputs the profile
 rejects. FITS has no frozen Python reference: astropy is the independent reader."""
 
 import bz2
@@ -9,10 +9,10 @@ import warnings
 from typing import cast
 
 import numpy as np
+import paths
 import pytest
 import zarr
 from astropy.io import fits
-from ir_helpers import FIXTURES
 from ir_helpers import zarrified as shared_zarrified
 from numpy.lib.recfunctions import structured_to_unstructured
 
@@ -21,7 +21,8 @@ from refkv.ir import zarrify as via_ir
 from refkv.zarrify import Rejected
 from refkv.zarrify.common import Output
 
-FILES = sorted(p for p in (FIXTURES / "fits").iterdir() if p.name.endswith((".fits", ".fz", ".fits.gz", ".fits.bz2")))
+FILES = sorted(p for p in paths.of("fits").fixtures.iterdir()
+               if p.name.endswith((".fits", ".fz", ".fits.gz", ".fits.bz2")))
 # a nameless column is valid FITS, which astropy cannot open (test_table_fields reads it)
 NOT_READ_BY_ASTROPY = {"fits_bintable_unnamed.fits"}
 ACCEPTED = [p for p in FILES if "reject" not in p.name and p.name not in NOT_READ_BY_ASTROPY]
@@ -43,8 +44,8 @@ def decoded_bytes(path) -> bytes:
 
 
 def zarrified(path, tmp_path) -> tuple[Output, zarr.Group]:
-    """(the output, the hierarchy's root group); the archive rebuilds the file
-    (ir_helpers.zarrified)."""
+    """(the output, the hierarchy's root group); the IR covers the file, which the output references
+    whole (ir_helpers.zarrified)."""
     out, root, _ = shared_zarrified(path, tmp_path, "fits")
     return out, root
 
@@ -99,10 +100,10 @@ def same_pixels(ours, theirs, what, table=None):
 
 
 @pytest.mark.parametrize("path", ACCEPTED, ids=lambda p: p.name)
-def test_matches_astropy_and_rebuilds(path, tmp_path):
+def test_matches_astropy(path, tmp_path):
     """Every HDU is a node of its index: an image's array is astropy's data (stored values),
     a table's rows and heap are the file's bytes, every node's cards are astropy's, the root
-    lists the HDUs with their offsets, and the file is rebuilt from the mirror."""
+    lists the HDUs with their offsets, and the output references the file whole."""
     out, root = zarrified(path, tmp_path)
     raw = decoded_bytes(path)
     meta = mapping(at(root.attrs, "refkv_zarrified", "fits"))
@@ -139,7 +140,7 @@ def test_matches_astropy_and_rebuilds(path, tmp_path):
                 assert at(entry, "compression", "type") == hdu.header["ZCMPTYPE"].replace("RICE_ONE", "RICE_1")
                 if same is not None:
                     ref, absent = same
-                    with fits.open(FIXTURES / "fits" / f"{ref}.fits", do_not_scale_image_data=True) as other:
+                    with fits.open(paths.of("fits").fixtures / f"{ref}.fits", do_not_scale_image_data=True) as other:
                         # astropy is unannotated (as above)
                         want = cast("fits.CompImageHDU", other[1]).data.copy()
                     if absent is not None:
@@ -234,7 +235,7 @@ def test_chunks(name, tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays>);
     an edge chunk is one range and its padding, a range of the zero data source."""
     path, shape, count, (key, parts) = CHUNKS[name]
-    out, root = zarrified(FIXTURES / "fits" / f"{name}.fits", tmp_path)
+    out, root = zarrified(paths.of("fits").fixtures / f"{name}.fits", tmp_path)
     assert list(root.get_array(path).chunks) == shape
     assert sum(1 for k in out.refs if k.startswith(f"{path}/c/")) == count
     assert len(out.refs[key]) == parts
@@ -251,9 +252,9 @@ def test_compressed_arrays_are_the_whole_file(name, method, codec, tmp_path):
     bytes of what it decodes to (spec/zarrify/fits.md §2.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>), and the
     arrays and their metadata are those of the same file not compressed, but for the chunks."""
-    path = FIXTURES / "fits" / name
+    path = paths.of("fits").fixtures / name
     out, root = zarrified(path, tmp_path)
-    plain, plain_root = zarrified(FIXTURES / "fits" / "fits_mef_sci_err_dq.fits", tmp_path)
+    plain, plain_root = zarrified(paths.of("fits").fixtures / "fits_mef_sci_err_dq.fits", tmp_path)
     decoded = decoded_bytes(path)
     assert at(root.attrs, "refkv_zarrified", "fits", "stream") == {"method": method, "size": len(decoded)}
     assert at(plain_root.attrs, "refkv_zarrified", "fits", "stream") is None
@@ -279,18 +280,18 @@ def test_compressed_arrays_are_the_whole_file(name, method, codec, tmp_path):
 def test_deflate_as_writers_compress(tmp_path):
     """A file gzip's deflate compressed, which the fixtures' stored blocks are not: a table's rows
     and its heap read as in the file."""
-    plain = (FIXTURES / "fits" / "fits_bintable_heap.fits").read_bytes()
+    plain = (paths.of("fits").fixtures / "fits_bintable_heap.fits").read_bytes()
     path = tmp_path / "deflated.fits.gz"
     path.write_bytes(gzip.compress(plain))
     _, root = zarrified(path, tmp_path)
-    _, want = zarrified(FIXTURES / "fits" / "fits_bintable_heap.fits", tmp_path)
+    _, want = zarrified(paths.of("fits").fixtures / "fits_bintable_heap.fits", tmp_path)
     for name in ("1/rows", "1/heap"):
         assert np.array_equal(ndarray(root.get_array(name)[...]), ndarray(want.get_array(name)[...]))
 
 
 def test_compressed_array_without_data_has_no_chunk(tmp_path):
     """An array of a size 0 has no chunk in a compressed file either."""
-    out, root = zarrified(FIXTURES / "fits" / "fits_gzip_no_data.fits.gz", tmp_path)
+    out, root = zarrified(paths.of("fits").fixtures / "fits_gzip_no_data.fits.gz", tmp_path)
     for name, array in root.members(max_depth=None):
         if isinstance(array, zarr.Array) and 0 in array.shape:
             assert not [k for k in out.refs if k.startswith(f"{name}/c/")]
@@ -301,13 +302,13 @@ def test_table_fields(tmp_path):
     has none; the rows' `not_struct` is null, or why they stay bytes (spec/zarrify/fits.md §4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#4-tables>)."""
     def own(name: str) -> dict:
-        _, root = zarrified(FIXTURES / "fits" / f"{name}.fits", tmp_path)
+        _, root = zarrified(paths.of("fits").fixtures / f"{name}.fits", tmp_path)
         return dict(mapping(at(root["1"].attrs, "refkv_zarrified", "fits")))
 
     unnamed = own("fits_bintable_unnamed")
     assert [mapping(c)["field"] for c in sequence(unnamed["columns"])] == ["a", "col2", "c", None]
     assert unnamed["not_struct"] is None
-    _, root = zarrified(FIXTURES / "fits" / "fits_bintable_unnamed.fits", tmp_path)
+    _, root = zarrified(paths.of("fits").fixtures / "fits_bintable_unnamed.fits", tmp_path)
     rows = ndarray(root.get_array("1/rows")[...])
     assert rows["a"].tolist() == [1, 2]
     assert rows["col2"].tolist() == [(1.5, 2.5), (3.5, 4.5)]
@@ -316,20 +317,20 @@ def test_table_fields(tmp_path):
     assert own("fits_bintable_short_form")["not_struct"] == "width"
     assert own("fits_asciitable")["not_struct"] == "ascii"
     # a descriptor column's field is its pair: the values stay in the heap
-    _, root = zarrified(FIXTURES / "fits" / "fits_bintable_heap.fits", tmp_path)
+    _, root = zarrified(paths.of("fits").fixtures / "fits_bintable_heap.fits", tmp_path)
     rows = ndarray(root.get_array("1/rows")[...])
     assert rows["var"].tolist() == [(3, 0), (0, 6), (1, 6)]
     assert rows["xyz"].tolist() == [(1, 2), (3, 4), (5, 6)]
 
 
 def test_summary(tmp_path):
-    out, _ = zarrified(FIXTURES / "fits" / "fits_mef_sci_err_dq.fits", tmp_path)
+    out, _ = zarrified(paths.of("fits").fixtures / "fits_mef_sci_err_dq.fits", tmp_path)
     s = out.summary
     assert s["hdus"] == 7
     assert s["kinds"] == {"empty": 1, "image": 6}
     assert s["tables"] == 0
     # one window holds the file
-    assert integer(at(s, "planner", "bytes")) <= (FIXTURES / "fits" / "fits_mef_sci_err_dq.fits").stat().st_size
+    assert integer(at(s, "planner", "bytes")) <= (paths.of("fits").fixtures / "fits_mef_sci_err_dq.fits").stat().st_size
 
 
 @pytest.mark.parametrize("path", REJECTED, ids=lambda p: p.name)

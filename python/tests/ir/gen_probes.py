@@ -11,7 +11,10 @@ import struct
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "fixtures/generators/czi")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))  # run as a script, outside pytest
+import paths
+
+sys.path.insert(0, str(paths.of("czi").generators))
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
 from write_fixtures import Att, Czi, Sb, plane, segment, time_stamps
 
@@ -220,7 +223,7 @@ J2K = b"1.2.840.10008.1.2.4.90"
 n = 2000 if small else 200000
 items = b"".join(item(el(0x0008, 0x0100, b"SH", b"CODE")) for _ in range(n))
 write("dicom_items_same.dcm", dcm(el(0x0040, 0x0275, b"SQ", items) + image(1, 1) + el(0x7FE0, 0x10, b"OB", b"\0\0")))
-# 2. n items of distinct values: no run, the mirror's column runs
+# 2. n items of distinct values: no run
 items = b"".join(item(el(0x0008, 0x0018, b"UI", f"1.2.3.{k}".encode())) for k in range(n))
 write("dicom_items_distinct.dcm",
       dcm(el(0x0040, 0x0275, b"SQ", items) + image(1, 1) + el(0x7FE0, 0x10, b"OB", b"\0\0")))

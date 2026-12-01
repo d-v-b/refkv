@@ -47,19 +47,19 @@ with `OME/zarr.json` listing the series.
   them), with the list of stacks beside it; on each image, its stack's
   properties (scale, origin, magnification, creation time, channels) and
   its tile file's headers. The `.vsi` file and every tile file are
-  described on `refkv_source` by the Rust core's IR mirror, each in place,
-  so that each is rebuilt from the slide's own bytes.
+  referenced whole under `refkv_source/objects/`, so anything else is read
+  from the slide's own files.
 - **The macro image and focus maps:** the JPEG photograph of the slide and
   the small `uint16` focus maps, stored as TIFF strips inside the `.vsi`
   file, as images of their own. One the layout can't present (a macro image
   in another compression, say) is left out, and the rest of the slide is
   presented. `refkv_zarrified.vsi.not_presented` on the root says which and
-  why, and its bytes stay in the mirror:
+  why, and its bytes stay in the file:
   `{"id": null, "name": "macro image", "ifd": 0, "reason": "IFD 0 (macro image) has compression 5"}`.
 
 **What is not expressed.** A sample mask and a focus points stack that
 have no pixels are listed but are no image; the thumbnails of each stack
-(its coarse IFDs) are in the mirror only; the z and time start values, the
+(its coarse IFDs) stay in the file; the z and time start values, the
 wavelengths and the full LUTs stay in the metadata.
 [spec/zarrify/vsi.md §8](../../../spec/zarrify/vsi.md#8-what-the-layout-does-not-express)
 lists them.
@@ -195,8 +195,7 @@ with more than one value, and a stack whose tile file is missing.
   its tile directory: a slide of `n` scans takes about `3n + 4` requests.
 - Reading a chunk is one range request of one tile, 20 to 200 KB for a
   512 × 512 JPEG tile.
-- The archive has one entry per tile, about 100 bytes each after the
-  mirror's folding, and the metadata tree on the root.
+- The archive has one entry per tile, and the metadata tree on the root.
 
 ## How it's verified
 
@@ -209,10 +208,8 @@ image with Bio-Formats (bioio-bioformats). `python/tests/ir/test_vsi.py`
 does the same through Python, and against Bio-Formats on the public samples
 when they are at hand. `compare.py` checks that the Python and browser
 outputs are equivalent on the synthetic slides and on the public slides of
-[corpus_vsi.txt](../../../conformance/zarrify/corpus_vsi.txt). Every file
-of each slide is rebuilt from the archive's mirror and compared with the
-original.
+[corpus_vsi.txt](../../../conformance/zarrify/corpus_vsi.txt).
 
 - Profile: [spec/zarrify/vsi.md](../../../spec/zarrify/vsi.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/vsi/](../../../rust/refkv-ir/src/vsi/)
+- Rust core: [rust/refkv-core/src/formats/vsi/](../../../rust/refkv-core/src/formats/vsi/)
 - Fixtures: [fixtures/vsi/](../../../fixtures/vsi/)

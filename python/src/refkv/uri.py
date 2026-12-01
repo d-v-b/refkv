@@ -1,8 +1,10 @@
-"""RFC 3986 URI references, strict resolution, and the file: rules of spec §5
+"""RFC 3986 URI references and their strict resolution, both the Rust core's
+(rust/refkv-uri), and the file: rules of spec §5
 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>."""
 
 from __future__ import annotations
 
+import json
 import ntpath
 import os
 import re
@@ -11,101 +13,33 @@ from types import ModuleType
 from typing import cast
 from urllib.parse import quote, unquote, urlsplit
 
-_PCT = r"%[0-9A-Fa-f]{2}"
+from refkv import _core
+
 _UNRESERVED = r"A-Za-z0-9\-._~"
 _SUB = r"!$&'()*+,;="
-_PCHAR = rf"(?:[{_UNRESERVED}{_SUB}:@]|{_PCT})"
-_SPLIT = re.compile(r"^(?:([^:/?#]+):)?(?://([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?\Z")
-_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*\Z")
-_USERINFO_HOST_PORT = re.compile(
-    rf"^(?:(?:[{_UNRESERVED}{_SUB}:]|{_PCT})*@)?"
-    rf"(?:\[[0-9A-Fa-f:.vV{_UNRESERVED}{_SUB}]+\]|(?:[{_UNRESERVED}{_SUB}]|{_PCT})*)"
-    r"(?::[0-9]*)?$"
-)
-_PATH = re.compile(rf"^(?:{_PCHAR}|/)*\Z")
-_QUERY = re.compile(rf"^(?:{_PCHAR}|[/?])*\Z")
+# RFC 3986 Appendix B, of any string (DOTALL: a fragment may hold a newline): the parts the
+# file: rules read
+_SPLIT = re.compile(r"^(?:([^:/?#]+):)?(?://([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?\Z", re.DOTALL)
 
 
 def is_uri_reference(ref: str) -> bool:
-    """Does `ref` match RFC 3986 URI-reference (RFC 3986 §4.1)?"""
-    m = _SPLIT.match(ref)
-    if not m or not ref.isascii():
+    """Does `ref` match RFC 3986 URI-reference (RFC 3986 §4.1)? The Rust core's rule
+    (rust/refkv-uri), so that every host accepts the same references."""
+    if not ref.isascii():  # as the core says, and before JSON, which holds no lone surrogate
         return False
-    scheme, authority, path, query, fragment = m.groups()
-    if scheme is not None and not _SCHEME.match(scheme):
-        return False
-    if authority is not None and not _USERINFO_HOST_PORT.match(authority):
-        return False
-    if not _PATH.match(path):
-        return False
-    if authority is not None and path and not path.startswith("/"):
-        return False
-    if scheme is None and authority is None:
-        first = path.split("/", 1)[0]
-        if ":" in first:  # relative-path reference: first segment has no colon
-            return False
-    return all(x is None or _QUERY.match(x) for x in (query, fragment))
-
-
-def _remove_dot_segments(path: str) -> str:
-    """RFC 3986 §5.2.4."""
-    out: list[str] = []
-    while path:
-        if path.startswith("../"):
-            path = path[3:]
-        elif path.startswith(("./", "/./")):
-            path = path[2:]
-        elif path == "/.":
-            path = "/"
-        elif path.startswith("/../"):
-            path = path[3:]
-            if out:
-                out.pop()
-        elif path == "/..":
-            path = "/"
-            if out:
-                out.pop()
-        elif path in (".", ".."):
-            path = ""
-        else:
-            i = path.find("/", 1)
-            seg, path = (path, "") if i < 0 else (path[:i], path[i:])
-            out.append(seg)
-    return "".join(out)
-
-
-def _compose(scheme: str | None, authority: str | None, path: str, query: str | None, fragment: str | None) -> str:
-    """RFC 3986 §5.3; a defined-but-empty component keeps its delimiter."""
-    s = f"{scheme}:" if scheme is not None else ""
-    if authority is not None:
-        s += "//" + authority
-    s += path
-    if query is not None:
-        s += "?" + query
-    if fragment is not None:
-        s += "#" + fragment
-    return s
+    return bool(json.loads(_core.coding("is_uri_reference", json.dumps({"ref": ref}))))
 
 
 def resolve(base: str, ref: str) -> str:
-    """Strict RFC 3986 §5.2.2 resolution (urllib's urljoin drops empty queries)."""
-    if not is_uri_reference(ref):
-        raise ValueError(f"not a valid URI reference: {ref!r}")
-    bs, ba, bp, bq, _ = cast("re.Match[str]", _SPLIT.match(base)).groups()  # which every string matches
-    rs, ra, rp, rq, rf = cast("re.Match[str]", _SPLIT.match(ref)).groups()
-    if rs is not None:
-        return _compose(rs, ra, _remove_dot_segments(rp), rq, rf)
-    if ra is not None:
-        return _compose(bs, ra, _remove_dot_segments(rp), rq, rf)
-    if rp == "":
-        return _compose(bs, ba, bp, rq if rq is not None else bq, rf)
-    if rp.startswith("/"):
-        path = _remove_dot_segments(rp)
-    elif ba is not None and bp == "":
-        path = _remove_dot_segments("/" + rp)
-    else:
-        path = _remove_dot_segments(bp[: bp.rfind("/") + 1] + rp)
-    return _compose(bs, ba, path, rq, rf)
+    """`ref` resolved against `base` as spec §5
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table> says (RFC 3986
+    §5.2.2, with a dot segment written with `%2E` removed too; urllib's urljoin drops empty
+    queries): the Rust core's (rust/refkv-uri), so that every host resolves a reference alike.
+    Raises ValueError when `ref` is not a URI reference or `base` not an absolute URI."""
+    try:
+        return cast("str", json.loads(_core.coding("resolve_reference", json.dumps({"base": base, "ref": ref}))))
+    except _core.Rejected as e:
+        raise ValueError(str(e)) from None
 
 
 # spec §5 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>: the bytes a

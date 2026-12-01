@@ -1,7 +1,7 @@
 # Proposal: the tools to build an output from the IR
 
 refkv's profiles turn a file into an output in two steps: a parser reads the
-file into an **IR** ([conventions §8](../../spec/conventions.md#8-the-ir-mirror))
+file into an **IR** ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror))
 and a set of **facts**, and a projection builds the convention's hierarchy
 from them. A projection is a Rust function of what the parser read, built
 from helpers that cut ranges, join strips, choose codecs, shard chunks and
@@ -24,19 +24,31 @@ It is a design note. It replaces this note's earlier versions;
 [What changes on main](#what-changes-on-main) says what of the plugin
 implementation stays.
 
-Status (2026-11-16): step 1 of the [order of work](#order-of-work) has landed,
-as `refkv.build` (d-v-b/refkv#283) and the core's `seal` (d-v-b/refkv#284);
-[docs/build.md](../../docs/build.md) is its user document. Steps 2 to 4 (the
-plan's machine, and each format's description and plan) have not, though
-NumPy's arrays, MP4's tracks and the stored arrays of every format in the
-scope of [ir-format-descriptions.md](ir-format-descriptions.md) are described,
-but for NumPy's deflated `.npz` members; those of the store profiles, MP3 and
-FLAC are not.
+Status (2026-11-22): landed, through d-v-b/refkv#378, which tracks what is
+left. Step 1 is `refkv.build` (d-v-b/refkv#283) and the core's `seal`
+(d-v-b/refkv#284), with [docs/build.md](../../docs/build.md) its user document.
+A run parses without projecting: `read` makes no output, and `project` makes
+the built-in one only when asked (d-v-b/refkv#354). A plugin is given the parsed
+inputs, `write(inputs, options)`, its output sealed as the built-in ones are,
+and the base is gone ([spec/layout.md](../../spec/layout.md), d-v-b/refkv#356).
+Every format document under [spec/zarrify/](../../spec/zarrify/) but those of
+IMS and H5J, files the HDF5 parser reads, specifies a description, checked
+against the format's reference reader; the projections build from the
+descriptions, the stored arrays, the chunk map and refkv's plan; and no
+shipped plugin but `bare` asks for the built-in output.
+The [rebuild test](#testing-that-the-tools-suffice) passes for NumPy, HDF5 and
+TIFF (d-v-b/refkv#359, d-v-b/refkv#368, d-v-b/refkv#382). Where the code departs from this note: a
+format's plan is computed in the core from its description and is not public
+as `refkv.build.plan`; a caller reaches the convention's decisions through the
+routines of `refkv.build` (`hdf5_hierarchy`, `ome_image` and the others), and
+`refkv.zarrify.layouts.plan` is still a plugin's checked options. Every core
+projection takes the parser's description; d-v-b/refkv#378's Phase D removed the parser's
+private facts.
 [The gap](#the-gap) describes main before step 1.
 [Open question 3](#open-questions) is settled: a reader follows symbolic links
 in a file's path and in a `file:` prefix
 ([spec/refkv.md §6.7](../../spec/refkv.md#67-reader-policy), d-v-b/refkv#266).
-The rest of this note is as it was proposed.
+The rest of this note is the design as it was proposed.
 
 **The design criterion: what a built-in projection can build, a caller can
 build with public tools.** Two tests check it
@@ -64,10 +76,10 @@ the entries it wants.
 - **Facts**: the JSON object a parser returns beside the IR today, the
   projection's other input; unspecified.
 - **Element**: a node of the IR, with a path, a kind and an extent in its
-  source ([conventions §8.1](../../spec/conventions.md#81-elements)). An
+  source ([conventions §8.1](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#81-elements)). An
   element's **form** may carry a **recipe**, the parts that make its bytes
   whole, such as a JPEG tile's tables spliced before its scan
-  ([conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)). An
+  ([conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)). An
   **alias** is an element whose bytes are another's (`ir.target(i)`), such as
   a TIFF IFD that shares an earlier one's tiles. A **derived** element is one
   whose bytes are computed rather than a source's; an element in a **derived
@@ -76,12 +88,12 @@ the entries it wants.
 - **Rounds**: the batches of reads a parser or a plan asks for, each after the
   last's bytes have come; a format bounds them (HDF5's 4096).
 - **Fill**: the run's read, after parsing, of the values the IR's view shows
-  that the parser did not keep ([conventions §8.7](../../spec/conventions.md#87-the-view)).
+  that the parser did not keep ([conventions §8.7](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#87-the-view)).
 - **Gap**: bytes of a source no element claims; the IR's leaves and gaps
-  together cover each source ([conventions §8.1](../../spec/conventions.md#81-elements)).
+  together cover each source ([conventions §8.1](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#81-elements)).
   **Room** is the bound a source model puts on how many elements an IR holds,
   past which more of a source is gaps
-  ([hdf5.md §7.3](../../spec/zarrify/hdf5.md#73-the-ir-mirror)); the **rows
+  ([hdf5.md §7.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/hdf5.md#73-the-ir-mirror)); the **rows
   budget** bounds the IR mirror's table
   ([zarrify §1.1](../../spec/zarrify.md#11-output-and-equivalence)).
 - **File run** and **store run**: refkv's reading of one file, and of a store
@@ -110,40 +122,40 @@ has, today:
 | what a projection uses | what a caller has today |
 |---|---|
 | **The IR**, with every element's path, kind, extent, form and value | `refkv.ir.parse(fmt, transport)` returns it with the facts and the planner's counts, unprojected, as the core's `Ir`, undocumented, for a file run; a store run has `StoreRun.finish` in the core and no such wrapper. The supported way, `layouts.base(path)`, runs the whole projection first and refuses store inputs |
-| **The facts**: what the parser decoded (TIFF's sample format, compression, OME channels, pyramid levels; HDF5's nodes) | `parse` returns them, unspecified, changing with every projection change. [spec/layout.md §2](../../spec/layout.md#2-the-base) withholds them from plugins, which copy the decoded result from the base's documents instead |
+| **The facts**: what the parser decoded (TIFF's sample format, compression, OME channels, pyramid levels; HDF5's nodes) | `parse` returns them, unspecified, changing with every projection change. [spec/layout.md §2](../../spec/layout.md#2-the-inputs) withholds them from plugins, which copy the decoded result from the base's documents instead |
 | **The convention's decisions**: how planes map to IFDs and which IFDs are levels, which strips join and how a level shards, which HDF5 datasets are presented and why the others are not, their dimension names | Only as the base's documents |
 | **Bytes read for the output**: edge chunks copied into it ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)), chunks sampled for `omero` windows ([tiff.md §4.4](../../spec/zarrify/tiff.md#44-arrays)), the Adler-32 of an HDF5 chunk a filter skipped ([hdf5.md §3.2](../../spec/zarrify/hdf5.md#32-chunks)), an LZW strip's tail ([tiff.md §4.5](../../spec/zarrify/tiff.md#45-strips)), HDF5 strings and records ([hdf5.md §4](../../spec/zarrify/hdf5.md#4-variable-length-strings)) | Nothing |
 | **The source table**, each source opened under the reader policy and its pins, with its size; data sources numbered as [zarrify §1.2](../../spec/zarrify.md#12-input) says | `Base.sources`, the base's table, through a base only |
-| **The helpers** of `rust/refkv-ir/src/out.rs`, `shard.rs` and `project/` | the codec routines of `refkv.zarrify.coding`; `cut`, `concat`, `payload_size`, `chunk_key`, `copy`, `array` and `group`. Virtual sharding, joining strips, framing HDF5's masked chunks, the OME and `omero` builders and the mirror are Rust's; the grid cut is Rust's and an internal Python port (`refkv.zarrify.common.grid_chunks`) |
+| **The helpers** of `rust/refkv-core/src/out.rs`, `shard.rs` and `project/` | the codec routines of `refkv.zarrify.coding`; `cut`, `concat`, `payload_size`, `chunk_key`, `copy`, `array` and `group`. Virtual sharding, joining strips, framing HDF5's masked chunks, the OME and `omero` builders and the mirror are Rust's; the grid cut is Rust's, reached from Python through `refkv.build.grid` (`_core.grid_chunks`); its Python port belongs to the frozen reference, outside the wheel (`refkv_reference._legacy_common.grid_chunks`) |
 
 Four gaps follow from it.
 
 - **The IR does not describe what the facts do.** In the HDF5 IR, every object
   header message but attributes and links (dataspace, datatype, layout,
   filters, fill value) is an opaque `bytes[n]` leaf
-  (`rust/refkv-ir/src/hdf5/walk.rs`); the dataset's shape, type and filters
+  (`rust/refkv-core/src/formats/hdf5/walk.rs`); the dataset's shape, type and filters
   are only in `facts.nodes`. A TIFF's OME-XML is an element with an extent,
   but its value is not decoded in the IR beyond 1024 bytes
-  ([tiff.md §5.3](../../spec/zarrify/tiff.md#53-values)), while the facts hold
+  ([TIFF's source model](../source-models/tiff.md#values)), while the facts hold
   what [tiff.md §3](../../spec/zarrify/tiff.md#3-ome-xml) reads from it. The
   rules that make the facts are specified; their result is not.
 - **The parsers make the convention's decisions, and read for them.** The
   TIFF parser maps planes to IFDs, scans for levels, decides which strips
   join into a chunk, when to shard and how to pad (`join_strips`,
-  `shard_strips`, `pad_strips` in `rust/refkv-ir/src/tiff.rs`), reads an LZW
+  `shard_strips`, `pad_strips` in `rust/refkv-core/src/formats/tiff/mod.rs`), reads an LZW
   strip's head to build its tail, and converts the image's position (OME's
   center, Aperio's corner, NDPI's offset from the slide's center) to the
   corner the convention uses; it reads every IFD's strip and tile tables
   for the mirror, and checks their values only for the IFDs those decisions
   use ([tiff.md §2](../../spec/zarrify/tiff.md#2-the-source),
-  [§5.3](../../spec/zarrify/tiff.md#53-values),
+  [TIFF's source model](../source-models/tiff.md#values),
   [§7.1](../../spec/zarrify/tiff.md#71-reading)). The HDF5 parser decides
   which datasets are presented (`decide()` in
-  `rust/refkv-ir/src/hdf5/file.rs`), writes each one's Zarr data type,
+  `rust/refkv-core/src/formats/hdf5/file.rs`), writes each one's Zarr data type,
   codecs, fill value and dimension names, reads a masked chunk's Adler-32
   (`read_skipped`) and the strings of the presented datasets, and describes
   their storage whatever the room, other objects only while room lasts
-  ([hdf5.md §7.3](../../spec/zarrify/hdf5.md#73-the-ir-mirror)). So which
+  ([hdf5.md §7.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/hdf5.md#73-the-ir-mirror)). So which
   elements are in the IR depends on the output.
 - **Nothing vouches for a store a caller builds.** `ReferenceStore(mapping,
   sources)` checks source indexes and key types, not that a range lies
@@ -163,7 +175,7 @@ elements.
 
 A profile's document specifies each structure's syntax: the IR element, its
 type, and so its typed value, `ir.value(i)` (the **source model**,
-[conventions §8](../../spec/conventions.md#8-the-ir-mirror)). For some
+[conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)). For some
 structures it also specifies their meaning. That gives each structure one of
 two kinds:
 
@@ -221,7 +233,7 @@ in the profile's document beside the rules that interpret them, with a JSON
 Schema in `spec/zarrify/<format>/description.json`, versioned with the
 profile's source model (which today shares one version with its
 convention). It names a structure by its IR path where it has one
-([tiff.md §5.1](../../spec/zarrify/tiff.md#51-elements)), and gives its
+([TIFF's source model](../source-models/tiff.md#elements)), and gives its
 extent where it may lie past the room. Where a known structure is large,
 such as an HDF5 dataset's chunk index, the parser walks and checks it as
 today, under the budgets of [hdf5.md §8.3](../../spec/zarrify/hdf5.md#83-checks),
@@ -280,7 +292,7 @@ from bytes it already read of one (a heap collection an HDF5 string names).
 For a zarr3 or SAFE store, the keys its mirror records as ignored, which
 today sit in the facts, are part of the description. The facts'
 test hook, `copy_threshold` (in the facts of every format whose projection
-copies edge chunks, overriding `MAX_PAYLOAD` of `rust/refkv-ir/src/out.rs`),
+copies edge chunks, overriding `MAX_PAYLOAD` of `rust/refkv-core/src/out.rs`),
 becomes a test-only setting of the plan.
 
 The parsers' checks sort the same way, each moving with what it checks. What
@@ -356,7 +368,7 @@ transport open for the reads below until it is closed. `parsed.sources`
 lists every source the run opened, the siblings it found among them with
 their sizes. A file read as a store (VSI, NRRD, an HDF5 file with external
 storage) gives the multi-source IR of
-[conventions §8.9](../../spec/conventions.md#89-stores), and so does a store
+[conventions §8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores), and so does a store
 input, through `StoreRun.finish`. `read` raises `Rejected` for the parser's
 own checks ([The description](#the-description)), and, once a format's plan
 has landed and its IR no longer depends on the output, for the rows budget;
@@ -467,7 +479,7 @@ entries. It is computed once per `Parsed`: a second call returns the same
 plan, so its reads, rounds and findings do not depend on how often, or after
 what, it is called. (`refkv.zarrify.layouts.plan`, a plugin's checked
 options today, becomes internal, and the read planner of
-`rust/refkv-ir/src/plan.rs` is the core's own.)
+`rust/refkv-core/src/run/plan.rs` is the core's own.)
 
 ```python
 plan = refkv.build.plan(parsed)
@@ -487,7 +499,7 @@ run's options.
 It reads them as a step machine (`poll` for ranges, `complete` with their
 bytes, in rounds, as a parser does), since a Rust projection is sans-I/O
 today (the run reads one batch it declares, `reads` in
-`rust/refkv-ir/src/project/mod.rs`): edge chunks copied, `omero` samples,
+`rust/refkv-core/src/project/mod.rs`): edge chunks copied, `omero` samples,
 masked chunks' Adler-32, LZW heads, HDF5 strings, each under its
 convention's bounds (one `omero` sample per channel of at most 2^26 bytes; at
 most 2^26 bytes of a dataset's masked chunks; an LZW strip's head of at most
@@ -629,7 +641,7 @@ store.save_vzip("out.vzip")
 
 `seal(written, inputs, *, policy=None, registry=None)` is the check that
 vouches for an output: the steps of
-[spec/layout.md §4](../../spec/layout.md#4-writing-the-output), for any
+[spec/layout.md §4](../../spec/layout.md#4-sealing-the-output), for any
 number of inputs and without a base, as a function of the core. `seal`:
 
 1. **Builds the source table** by first use over the references in key
@@ -678,10 +690,11 @@ it, and the rebuild test does the same. The references budget of
 presentation; a caller's output is not held to it, as a plugin's is not
 today.
 
-`hierarchy.check(written, inputs)`, the problems a Zarr reader would trip on, is a
+`hierarchy.check(written, inputs, bases=())`, the problems a Zarr reader would trip on, is a
 separate function for a caller's tests; for its `refkv` code (a declaration
-its subtree does not bear out) it runs `project` on the input the
-declaration names and compares the subtree with refkv's. An output keeping refkv's declarations claims to
+its subtree does not bear out) it compares the subtree with the input's IR
+mirror and with the refkv outputs (`project` of an input) the caller gives as
+`bases`. It runs `project` itself nowhere (landed with d-v-b/refkv#378). An output keeping refkv's declarations claims to
 follow refkv's convention, Structure only with it; `seal` does not check the
 claim. Structure only binds refkv's conventions; a caller's output that does
 not keep refkv's declarations claims nothing of them, whatever it read.
@@ -759,7 +772,7 @@ It needs no plan: writing a TIFF file is its own output's format, so encoding
 IFDs is the caller's code, not a restated rule of refkv's. For each page it
 walks the IFD's entries, a tag's repeats (`tags/<tag>~<k>`) included but for
 the tags it rewrites or leaves out, of which only the first entry counts
-([tiff.md §5.1](../../spec/zarrify/tiff.md#51-elements)), taking each
+([TIFF's source model](../source-models/tiff.md#elements)), taking each
 entry's tag, type and count from `ir.value` (a tag's first entry is the one
 [tiff.md §2](../../spec/zarrify/tiff.md#2-the-source) reads). Most tags are of unknown meaning
 to it and are copied uninterpreted, their values' bytes from `parsed.bytes`
@@ -769,7 +782,7 @@ run of strips (`concat(..., merge=True)`), as the example's is. The strip and
 tile tables (273, 279, 324, 325), which it rewrites, are known, so it takes
 them from the description once TIFF's lands, and from `ir.value` of
 `…/tags/273/value` and the others until then (tiff.md
-[§5.3](../../spec/zarrify/tiff.md#53-values) keeps the tables whole). It
+[TIFF's source model](../source-models/tiff.md#values) keeps the tables whole). It
 builds each strip's `Ref` from the tables, its offset and byte count checked
 against the file's size (`parsed.sources[0].size`), not from the IR's
 `strips/<j>` elements, which exist only for a strip of nonzero length within
@@ -777,7 +790,7 @@ the file. It leaves out what points elsewhere in the old file: SubIFDs,
 Exif, GPS and Interoperability IFDs, free space, the GlobalParametersIFD
 (330, 34665, 34853, 40965, 288, 289, 400), and every entry of field type IFD
 or IFD8 (13, 18), that is, every tag with an `ifd_<tag>` child in the IR
-([tiff.md §5.2](../../spec/zarrify/tiff.md#52-which-ifds)); and entries whose value's size cannot be told (a field type
+([TIFF's source model](../source-models/tiff.md#which-ifds)); and entries whose value's size cannot be told (a field type
 the model does not know) or that lie outside the file. It refuses an
 old-style JPEG's offset (513), a BigTIFF or mixed byte orders
 (`header/magic`, `header/byte_order`), a page without strips or tiles, a
@@ -888,7 +901,7 @@ them, and a Python projection is the test of the tools, not a replacement.
   the plan, with the checks and reads that go with them; the
   Rust projections' one batch of reads into the plan's rounds; the IR
   mirror's rows budget into `read`; TIFF's `ome/planes/<p>` aliases
-  ([tiff.md §5.1](../../spec/zarrify/tiff.md#51-elements)), which record the
+  ([TIFF's source model](../source-models/tiff.md#elements)), which record the
   plane mapping, out of the IR into the plan.
 - **Rewritten**: the `ome-zarr-06`, `tiff-pages`, `hdf5-rechunk` and
   `xarray-v2` examples, over the tools; `ome-zarr-06` moves off `project`
@@ -916,7 +929,7 @@ them, and a Python projection is the test of the tools, not a replacement.
 - **Specification**: spec/layout.md splits in two. The checks `seal` applies
   become a document of their own (what an output built from parsed inputs
   must satisfy, for any number of inputs); what is left is plugins, and its
-  [§2](../../spec/layout.md#2-the-base) no longer binds a plugin to Structure
+  [§2](../../spec/layout.md#2-the-inputs) no longer binds a plugin to Structure
   only by withholding reads: a plugin's output claims refkv's conventions
   only where it keeps their declarations ([zarrify §1.2](../../spec/zarrify.md#12-input)
   is amended with it). Each profile's document gains its known structures
@@ -1008,7 +1021,7 @@ refkv's model does not.
 (an Open Grid Forum standard, which Apache Daffodil compiles to a parser it
 runs) and Kaitai Struct (whose compiler writes a parser's source code)
 describe a format's layout in a machine-readable language. refkv's source
-models are partly machine-readable already: `rust/refkv-ir/schema/<format>.json`
+models are partly machine-readable already: `rust/refkv-core/src/formats/<format>/schema.json`
 gives each format's elements, limits and constraints as `require`
 expressions, which the parsers' checks apply. The parsers themselves stay
 hand-written, for their budgets and their reading order. The description

@@ -7,10 +7,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { fixtures } from "../src/paths_node.ts";
 import { zarrifyStore } from "../src/zarrify/index.ts";
 import { objectUrl, openHttpStore, Prefetch } from "../src/zarrify/store.ts";
+import { ir } from "../src/zarrify/ir/wasm.ts";
 
-const FIXTURES = path.join(import.meta.dirname, "../../fixtures");
+await ir(); // the store rules these tests call are the core's host rules
+
 const URL = "http://h/b/s/";
 const LISTING = "http://h/b/?list-type=2&prefix=s%2F";
 const utf8 = new TextEncoder();
@@ -74,8 +78,8 @@ async function outcome(s3: FakeS3, concurrency: number): Promise<unknown[]> {
   }
 }
 
-const stores = ["n5", "zarr2", "ome-zarr"].flatMap((f) =>
-  fs.readdirSync(path.join(FIXTURES, f)).map((n) => path.join(FIXTURES, f, n)).filter((p) => fs.statSync(p).isDirectory())
+const stores = ["n5", "zarr2", "ome-zarr"].map((f) => fileURLToPath(fixtures(f))).flatMap((dir) =>
+  fs.readdirSync(dir).map((n) => path.join(dir, n)).filter((p) => fs.statSync(p).isDirectory())
 );
 for (const root of stores) {
   test(`concurrent reads give the same outcome, each document read once: ${path.basename(root)}`, async () => {
@@ -143,7 +147,7 @@ test("a short read is the same failure", async () => {
 
 test("a failed read of a document fails the run, whatever the others say", async () => {
   // The Rust core reads every node's documents in one batch before it checks any (conventions
-  // §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): b/.zarray's
+  // design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): b/.zarray's
   // failed read fails the run, at any concurrency, though a/.zarray would reject it.
   const objects = new Map<string, Uint8Array | number>([[".zgroup", ZGROUP], ["a/.zarray", utf8.encode('{"zarr_format": 3}')],
     ["b/.zarray", 404]]);

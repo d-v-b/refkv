@@ -5,7 +5,7 @@
 // <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>), which refuses
 // private and special hosts unless --allow-private-hosts (UNSAFE; the harness serves
 // its inputs from 127.0.0.1); every format is zarrified by the Rust core
-// (rust/refkv-ir, as WebAssembly), which plans the requests.
+// (rust/refkv-core, as WebAssembly), which plans the requests.
 // Source 0 (or each store object's source) pins its size, and a file's its ETag
 // when every response gave the same strong one; --checksums also records the
 // CRC-32C of every range of a url source (spec/refkv.md §4.2
@@ -17,6 +17,7 @@
 
 import fs from "node:fs";
 import { isStoreUrl, zarrifySource, zarrifyStore } from "../src/zarrify/index.ts";
+import { ir } from "../src/zarrify/ir/wasm.ts";
 import { openHttpSource } from "../src/zarrify/ir/source.ts";
 import { openHttpStore, storeFetch } from "../src/zarrify/store.ts";
 import { RefkvError } from "../src/archive.ts";
@@ -63,6 +64,7 @@ let requests = 0;
 const t0 = performance.now();
 try {
   let virtual;
+  await ir(); // the host rules (`isStoreUrl`) are the core's
   if (isStoreUrl(url)) {
     const policy = { allowPrivateHosts };
     const send = storeFetch(url, policy, { "User-Agent": UA });

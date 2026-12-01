@@ -100,8 +100,6 @@ SCHEMA = {"anyOf": [
         "required": ["ref", "class", "interlace", "records", "fields"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}
 
 DEFS = {"hdf4AttributeType": _TYPE}

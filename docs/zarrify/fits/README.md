@@ -68,8 +68,8 @@ system cards describe for astropy and the viewers.
   integers, reals, strings with `CONTINUE` joined, `HIERARCH` keywords), in
   order with duplicates, up to 64 KB of JSON; the root carries the table of
   HDUs (type, name, version, offsets, compression) and the primary's cards.
-  The whole file is described on `refkv_source` by the Rust core's IR
-  mirror, from which it is rebuilt byte for byte.
+  The archive references the whole file at `refkv_source/file`, so
+  anything else is read from the file itself.
 
 **What is not expressed.** The world coordinate system is kept as cards,
 not interpreted (astropy.wcs reads them from the node's metadata); value
@@ -195,6 +195,6 @@ those files and on the public files of
 [corpus_fits.txt](../../../conformance/zarrify/corpus_fits.txt).
 
 - Convention and profile: [spec/zarrify/fits.md](../../../spec/zarrify/fits.md)
-- Rust core: [rust/refkv-ir/src/fits.rs](../../../rust/refkv-ir/src/fits.rs), the codec [rust/refkv-ir/src/fits_tiles.rs](../../../rust/refkv-ir/src/fits_tiles.rs)
+- Rust core: [rust/refkv-core/src/formats/fits/mod.rs](../../../rust/refkv-core/src/formats/fits/mod.rs), the codec [rust/refkv-core/src/formats/fits/codec.rs](../../../rust/refkv-core/src/formats/fits/codec.rs)
 - Fixtures: [fixtures/fits/](../../../fixtures/fits/)
 - Design: [design/plans/fits.md](../../../design/plans/fits.md)

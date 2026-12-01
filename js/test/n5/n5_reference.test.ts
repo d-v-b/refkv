@@ -5,8 +5,9 @@ import { directoryStore } from "../../conformance/directory_store.ts";
 import { virtualizeStore } from "../../../conformance/zarrify/reference/ts/index.ts";
 import { N5Error } from "../../../conformance/zarrify/reference/ts/n5/virtualize.ts";
 import { StoreError } from "../../../conformance/zarrify/reference/ts/legacy.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/n5/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("n5"));
 const URL_OF = (name: string) => `https://data.test/n5/${name}/`;
 
 async function zarrify(name: string) {

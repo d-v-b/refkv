@@ -32,8 +32,6 @@ SCHEMA = {
             "required": ["messages", "fields", "index", "unpresented"],
             "additionalProperties": False,
         },
-        {"$ref": "#/$defs/mirror"},
-        {"$ref": "#/$defs/mirrorView"},
     ]
 }
 

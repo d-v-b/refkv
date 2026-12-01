@@ -109,6 +109,4 @@ SCHEMA = {"anyOf": [
         "required": ["index", "cards"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

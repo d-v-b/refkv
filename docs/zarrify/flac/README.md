@@ -49,9 +49,9 @@ pictures, the group `pictures`.
   block's type and size; the Vorbis comments, whole and in order
   (`TITLE=...`); the cue sheet's tracks and index points; each picture's
   type, media type, description and size; the seek table's counts; the
-  ID3v2 and ID3v1 tags some tools add. The whole file is described on
-  `refkv_source` by the Rust core's IR mirror, from which it is rebuilt
-  byte for byte.
+  ID3v2 and ID3v1 tags some tools add. The archive references the whole
+  file at `refkv_source/file`, so anything else is read from the file
+  itself.
 - **No `ome` metadata:** the hierarchy is not an image; zarr-python, xarray
   and any Zarr v3 reader with the codec read it.
 
@@ -83,8 +83,7 @@ uv run refkv zarrify "https://raw.githubusercontent.com/ietf-wg-cellar/flac-test
 ```
 
 The archive is 21 KB: one shard's reference (a 4-byte header and a range
-per frame, and the 3.3 KB index) and the mirror's table of 205 frames. Read
-the recording:
+per frame, and the 3.3 KB index). Read the recording:
 
 ```python
 import zarr
@@ -152,8 +151,7 @@ Rejected:
 - Reading samples is one request of the frames that hold them, after the
   shard's index (at most 8 KB) is read once.
 - The archive has one entry per 512 frames, each at most about 21 KB (a
-  4-byte header and a range per frame, and 16 bytes of index per frame), and
-  the mirror's table describes every frame, folded where frames repeat.
+  4-byte header and a range per frame, and 16 bytes of index per frame).
 - zarr-python's sharding codec merges the byte ranges of a read whose gaps
   are under 1 MiB (`array.sharding_coalesce_max_gap_bytes`); frames are
   contiguous, so a read of a run of samples asks for no bytes it does not
@@ -172,6 +170,6 @@ only their frames.
 
 - Profile: [spec/zarrify/flac.md](../../../spec/zarrify/flac.md#part-2-the-profile)
 - Shards: [spec/zarrify.md §2.1](../../../spec/zarrify.md#21-virtual-shards)
-- Rust core: [rust/refkv-ir/src/flac.rs](../../../rust/refkv-ir/src/flac.rs)
+- Rust core: [rust/refkv-core/src/formats/flac/mod.rs](../../../rust/refkv-core/src/formats/flac/mod.rs)
 - Codec: [python/src/refkv/zarr/codecs/stream.py](../../../python/src/refkv/zarr/codecs/stream.py)
 - Fixtures: [fixtures/flac/](../../../fixtures/flac/)

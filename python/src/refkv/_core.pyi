@@ -25,12 +25,6 @@ type StorePart = tuple[Literal["object"], str, int, int] | tuple[int, int, int] 
 # prefixes, summary JSON).
 type Out[P] = tuple[str, list[tuple[str, bytes]], list[tuple[str, list[P]]], list[bytes], list[str], str]
 
-# `get(key)`: an archive's entry, or None.
-type Get = Callable[[str], bytes | None]
-
-# `read(offset, length)`: bytes of the source.
-type Read = Callable[[int, int], bytes]
-
 class Rejected(Exception):  # noqa: N818 (the core's name)
     """A parser, a run or a projection rejected its input."""
 
@@ -38,21 +32,24 @@ class SealRefused(ValueError):  # noqa: N818 (the core's name)
     """`seal` refuses an output: `args` are (code, key or None, message)."""
 
 class Failed(ValueError):  # noqa: N818 (the core's name)
-    """A run's output is not written, by no fault of the input: a payload over the limit only with
-    its checksums (spec/zarrify.md §1.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)."""
+    """refkv failed on an input it accepted, by no fault of the input (spec/zarrify.md §1.2
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): a payload over the limit only
+    with its checksums, a response that does not match its request, or a bug of refkv's (a broken
+    invariant, or a host's misuse of a run)."""
 
 class Violation(Exception):  # noqa: N818 (the core's name)
-    """An IR broke an invariant (conventions §8.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>)."""
+    """An IR broke an invariant (design/IR.md §1
+    <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>)."""
 
 class NoCodec(ValueError):  # noqa: N818 (the core's name)
     """No codec undoes the coding parameters a routine was given (`coding`)."""
 
 def coding(name: str, params: str) -> str:
     """A coding routine of `refkv.zarrify.coding` (spec/layout.md
-    <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>): the routine `name` of the
-    parameters `params` (JSON), its result as JSON. Raises NoCodec for parameters the format's
-    section rejects, ValueError for parameters that are not the routine's."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), or a host rule
+    (rust/refkv-core/src/host): the routine `name` of the parameters `params` (JSON), its result as
+    JSON. Raises NoCodec for parameters the format's section rejects, Rejected for an input a host
+    rule rejects, ValueError for parameters that are not the routine's."""
 
 @final
 class ChunkMap:
@@ -116,8 +113,8 @@ class Ir:
     def child(self, i: int, name: str) -> int | None: ...
     def check(self) -> None:
         """Coverage, injectivity, the root and the names, and the other invariants
-        (conventions §8.1
-        <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>); raises
+        (design/IR.md §1
+        <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>); raises
         Violation."""
     def leaves(self) -> list[tuple[int, int]]:
         """The leaves in source order, as ranges (adjacent ones merged)."""
@@ -129,7 +126,7 @@ class Ir:
         """The shared data sources recipes name."""
     def object_bases(self) -> list[tuple[str, int, int]]:
         """A store IR's objects in id order: (key, virtual offset of its byte 0, size) (conventions
-        §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), for reading
+        design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), for reading
         an object described in place at virtual offsets; empty for a file IR."""
     def digest(self) -> int:
         """A digest of every row (for comparing builds)."""
@@ -137,18 +134,18 @@ class Ir:
         """The arrays the source stores (spec/stored-array.md §2.5
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#25-the-json-form>): one JSON
         document, the chain table, the descriptions and the `undescribed` mark."""
+    def units(self, array: int) -> list[tuple[list[int], int | None, int | None, tuple[int, int] | None,
+                                              list[tuple[str | None, int, int]] | None, int | None, int | None]]:
+        """The chunk map's rows of the stored array at position `array`, each (coords, element,
+        member, range, ranges, chain, skips), as spec/stored-array.md §4.1
+        <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#41-the-arrow-schema> gives
+        the columns: `member` is the position of the run's member the element is in."""
     def chunk_map(self) -> ChunkMap:
         """The chunk map (spec/stored-array.md §4
         <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>): an object
         of the Arrow PyCapsule interface, one record batch."""
     def runs_count(self) -> int: ...
     def budget(self) -> dict[str, tuple[int, int]]: ...
-    @staticmethod
-    def from_archive(get: Get, read: Read) -> Ir:
-        """The IR a mirror's table describes (`refkv_source/ir/...`, its entries given by
-        `get(key) -> bytes | None`), its column runs expanded; `read(offset, length)`
-        gives bytes of the source, for the columns read from arrays in it. Raises
-        Violation for a bad table."""
     @staticmethod
     def from_table(
         size: int,
@@ -162,35 +159,28 @@ class Ir:
         name: Sequence[str] | None = None,
         nidx: Sequence[int | None] | None = None,
     ) -> Ir:
-        """An IR from a stored table (the mirror's), for checking and rebuilding: each
-        element's name (default `""`) and name index (default none) are `name` and
-        `nidx` when given. Raises ValueError for columns of different lengths."""
+        """An IR from its columns, for tests of the checker: each element's name (default `""`)
+        and name index (default none) are `name` and `nidx` when given. Raises ValueError for
+        columns of different lengths."""
 
-class Nd2Parser:
-    """The ND2 parser: `step()` gives the next batch of ranges (None when done),
-    `feed(offset, bytes)` gives one range's bytes, `finish()` the IR and the facts (JSON)."""
+@final
+class Chunking:
+    """How refkv's convention cuts a source into chunks (`out::Chunking`): the reference payload of
+    an edge chunk past which a projection copies it (`copy_threshold`, the payload limit), the
+    frames of an MP3 chunk and the most of an MP4 or H5J one (`chunk_frames`, 256), and the frames
+    of a FLAC shard (`shard_frames`, 512), each the convention's when not given, the frames at
+    least 1. A run holds one from its start (`Run(..., chunking=)`, `StoreRun(..., chunking=)`);
+    another than the convention's is for tests, so that small files reach the copy, several chunks
+    or several shards, and its output is not the convention's."""
 
-    def __init__(self, size: int) -> None: ...
-    def step(self) -> list[tuple[int, int]] | None: ...
-    def feed(self, offset: int, data: bytes) -> None: ...
-    def finish(self) -> tuple[Ir, str]: ...
-    def memory(self) -> int: ...
-
-class TiffParser:
-    """The TIFF parser: as `Nd2Parser` (`finish()` gives the IR and the facts as JSON)."""
-
-    def __init__(self, size: int) -> None: ...
-    def step(self) -> list[tuple[int, int]] | None: ...
-    def feed(self, offset: int, data: bytes) -> None: ...
-    def finish(self) -> tuple[Ir, str]: ...
-
-class CziParser:
-    """The CZI parser: as `Nd2Parser`."""
-
-    def __init__(self, size: int) -> None: ...
-    def step(self) -> list[tuple[int, int]] | None: ...
-    def feed(self, offset: int, data: bytes) -> None: ...
-    def finish(self) -> tuple[Ir, str]: ...
+    def __init__(self, *, copy_threshold: int | None = None, chunk_frames: int | None = None,
+                 shard_frames: int | None = None) -> None: ...
+    @property
+    def copy_threshold(self) -> int: ...
+    @property
+    def chunk_frames(self) -> int: ...
+    @property
+    def shard_frames(self) -> int: ...
 
 class Run:
     """A run: a format's parser and the read planner (sans-IO). The host loops
@@ -198,10 +188,12 @@ class Run:
     span a plain range request, several a multi-range one) and `complete(k,
     parts, seconds)` (each span's bytes, or None for a multi-range request the
     server did not answer with its ranges), until `poll()` gives None; then
-    `finish()` gives the IR, the facts (JSON) and the planner's counts (JSON).
+    `finish()` gives the IR, the parser's description (JSON) and the planner's counts, with the
+    parser's as `parser` (JSON).
 
-    The constructor raises ValueError for an unknown `format`; `poll` and `complete` raise
-    Rejected when the parser rejects the input."""
+    The constructor raises ValueError for an unknown `format`. A call raises Rejected when the
+    parser rejects the input, and Failed for a failure of refkv's on an input it accepted (a bug, a
+    host's misuse of the run, or a payload over the limit only with its checksums)."""
 
     def __init__(
         self,
@@ -212,7 +204,11 @@ class Run:
         amplification: float | None = None,
         byte_cost: float | None = None,
         whole_below: int | None = None,
+        chunking: Chunking | None = None,
     ) -> None: ...
+    @property
+    def chunking(self) -> Chunking:
+        """How the run's projection cuts the source, given at its start (default: the convention's)."""
     def poll(self) -> list[list[tuple[int, int]]] | None: ...
     def complete(self, k: int, parts: Sequence[bytes] | None, seconds: float) -> None: ...
     def observe(self, n: int, seconds: float) -> None:
@@ -232,28 +228,68 @@ class Run:
         """The run's format: "tiff" becomes "ndpi" once its parser finds the file is NDPI."""
     def stats(self) -> str:
         """The planner's counts and model (JSON)."""
-    def output(self, url: str, mirror: bool = True, layouts: list[str] | None = None,
+    def output(self, url: str, layouts: list[str] | None = None,
                checksums: bool = False, written: bool = True) -> tuple[Out[FilePart], Ir]:
-        """Finishes, projects and (with `mirror`) mirrors: (the output in `out_py`'s form,
-        the IR). `layouts`, when given, names the layouts the projection writes beside the
+        """Finishes and projects: (the output in `out_py`'s form, the IR). `layouts`, when given,
+        names the layouts the projection writes beside the
         image (a format's dataset layout, "dataset"; conventions §9
         <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>); by
         default, every one. `checksums`: the host records the ranges' checksums, so that a
         sharded array's ranges are not joined across inner chunks (spec/zarrify.md §2.1
         <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>)."""
     def finish(self) -> tuple[Ir, str, str]: ...
+    def defer_projection(self) -> None:
+        """Leaves the built-in projection's reads out of the run, before its first poll:
+        `poll()` gives None once the IR is whole, `ir()` gives it, and a host that wants the
+        built-in output calls `begin_projection()`, polls again until None, then `project(...)`,
+        as often as it likes."""
+    def begin_projection(self) -> None:
+        """Asks for the built-in projection's reads, of a run that left them out and is done."""
+    def description(self) -> str:
+        """The profile's description of the source (JSON), of a run that is done."""
+    def ir(self) -> Ir:
+        """The IR of a run that is done, shared with the run, which is kept."""
+    def view(self) -> object | None:
+        """The input as its format's own class gives it (rust/refkv-python/src/formats/<profile>.rs),
+        its IR and description shared with the run; None for a format that has none. A caller
+        narrows it with `isinstance`."""
+    def source(self) -> SourceEntries:
+        """What makes the references to the source's bytes of a run that is done: its IR and
+        description, shared with the run, which is kept."""
+    def project(self, url: str, layouts: list[str] | None = None,
+                checksums: bool = False, written: bool = True) -> Out[FilePart]:
+        """`output`, of a run that is kept: the output alone."""
+
+@final
+class SourceEntries:
+    """What makes the references to the bytes of an input a run parsed: its IR and its description,
+    shared with the run and never changed, so `entries()` may be called from any thread, as often as
+    the host likes, while the run is used for something else (its output) or after it is gone."""
+
+    def entries(self) -> Out[FilePart] | Out[StorePart]:
+        """The entries under `refkv_source` that reference the source's bytes (the url empty):
+        `refkv_source/file`, a file's; for a store, every object that is not empty under
+        `refkv_source/objects/`, with the keys of the empty objects and those its listing ignored on
+        `refkv_source`'s source metadata. A built-in output leaves out the objects its other entries
+        reference whole. Failed for a failure of refkv's."""
 
 class StoreRun:
     """A store run (src/store.rs): `StoreRun(format, listing, concurrency)` over the listing
     [(key, size)]; the host loops `poll()` (the requests to make now, concurrently: (object
     index, key, spans [(start, end)])) and `complete(k, parts)` (each span's bytes) until
-    `poll()` gives None; then `output(url, mirror)` or `finish()`. `ignore(keys, folders)`,
+    `poll()` gives None; then `output(url)` or `finish()`. `ignore(keys, folders)`,
     before the first poll, gives the keys the listing ignores.
 
-    The constructor raises ValueError for an unknown store `format`; it, `poll` and
-    `complete` raise Rejected when the store is rejected."""
+    The constructor raises ValueError for an unknown store `format`. A call raises Rejected when
+    the store is rejected, and Failed for a failure of refkv's on a store it accepted (a bug, a
+    host's misuse of the run, or a payload over the limit only with its checksums)."""
 
-    def __init__(self, format: str, listing: Sequence[tuple[str, int]], concurrency: int) -> None: ...  # noqa: A002 (the core's name)
+    def __init__(self, format: str, listing: Sequence[tuple[str, int]], concurrency: int,  # noqa: A002 (the core's name)
+                 chunking: Chunking | None = None) -> None: ...
+    @property
+    def chunking(self) -> Chunking:
+        """How the run's parser and projection cut the store's arrays, given at its start (default:
+        the convention's)."""
     def poll(self) -> list[tuple[int, str, list[tuple[int, int]]]] | None: ...
     def complete(self, k: int, parts: Sequence[bytes]) -> None: ...
     def stats(self) -> str:
@@ -277,14 +313,23 @@ class StoreRun:
         listing's the host may be asked to probe, each a key or a directory's key followed by `/`."""
     def profile(self) -> str:
         """The profile the run's store is decided to be so far (`StoreRun::profile`)."""
-    def output(self, url: str, mirror: bool = True, checksums: bool = False) -> tuple[Out[StorePart], Ir]: ...
+    def output(self, url: str, checksums: bool = False) -> tuple[Out[StorePart], Ir]: ...
     def finish(self) -> tuple[Ir, str, str]: ...
+    def parse(self) -> Ir:
+        """Finishes without an output: the IR, which the run keeps with its description and counts, so
+        that `project(...)` gives the built-in output of it, as often as the host likes."""
+    def description(self) -> str:
+        """The profile's description of the input (JSON), of a run `parse` finished."""
+    def source(self) -> SourceEntries:
+        """What makes the references to the store's objects of a run `parse` finished: its IR and
+        description, shared with the run."""
+    def view(self) -> object | None:
+        """The input as its format's own class gives it, of a run `parse` finished: its IR and
+        description shared with the run, with the bytes the run read for its projection; None for
+        a format that has none. A caller narrows it with `isinstance`."""
+    def project(self, url: str, checksums: bool = False) -> Out[StorePart]:
+        """`output`, of a run `parse` finished: the output alone."""
 
-def rebuild_store(get: Get) -> list[tuple[str, int, bytes | None]]:
-    """The rebuild of a store's mirror (conventions §8.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>) from an archive's
-    entries (`get(key)`: bytes or None): every object as (key, size, bytes), the bytes of a held
-    object rebuilt from its leaves, None for a referenced or empty one; or Rejected."""
 def plan_spans(
     ranges: Sequence[tuple[int, int]], threshold: int, cap: float, concurrency: int
 ) -> list[tuple[int, int]]:
@@ -297,20 +342,24 @@ type SealPiece = bytes | tuple[int, ...]
 def seal(urls: list[tuple[str, int | None, str | None]], data: list[bytes], first: int | None,
          documents: list[str], values: list[tuple[str, list[SealPiece]]], max_sources: int, checksums: bool,
          ) -> tuple[list[tuple[str, int]], list[tuple[str, list[tuple[int, int, int] | bytes]]]]:
-    """The core's seal (rust/refkv-ir/src/seal.rs) of the output whose bytes entries' keys are
+    """The core's seal (rust/refkv-core/src/run/seal.rs) of the output whose bytes entries' keys are
     `documents` and whose values are (key, pieces), the pieces naming `urls` (url, size,
     etag) and `data`, `first` the url that is source 0: (its table, each source ("url", index),
     ("data", index) or ("zeros", length); its values in key order, each (key, ranges), a range
     (source, offset, length) or bytes). Raises SealRefused."""
 
-def crc32c(data: bytes) -> int:
+def object_key(key: str) -> str:
+    """The key under `refkv_source/objects/` of a store's object `key`, its last segment escaped
+    (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)."""
+def crc32c(data: bytes, crc: int = 0) -> int:
     """CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>)."""
+    <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); given `crc`, the CRC-32C of
+    the bytes it is the CRC-32C of followed by `data`."""
 def sniff(head: bytes) -> str | None:
     """The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its
     profile's name."""
 def registry() -> str:
-    """The profile registry (spec/zarrify/profiles/, as the core holds it): its entries, by
+    """The profile registry (formats/*/profile.json, as the core holds it): its entries, by
     name, as a JSON array."""
 def h5_bitshuffle_decode(chunk: bytes, elementsize: int, block_size: int, lz4: bool) -> bytes:
     """The `refkv.h5_bitshuffle` codec (spec/zarrify/hdf5.md §3.4
@@ -325,46 +374,102 @@ def fits_tiles_decode(chunk: bytes, config: str, chunk_shape: Sequence[int]) -> 
     `chunk_shape`, from the chunk's bytes and the codec's configuration (JSON). Raises
     ValueError for a bad configuration or chunk."""
 def grib_decode(chunk: bytes, config: str, chunk_shape: Sequence[int]) -> bytes:
-    """The `refkv.grib` codec (spec/conventions.md §12
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#12-grib-messages>): the values
+    """The `refkv.grib` codec (spec/zarrify/grib.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): the values
     of a field of the GRIB message `chunk`, as little-endian float64 in C order over
     `chunk_shape`, NaN where missing, from the codec's configuration (JSON). Raises
     ValueError for a bad configuration or message."""
-def _set_copy_threshold(n: int | None = None) -> None:
-    """For tests: the reference payload past which a NIfTI or MRC edge chunk is copied (None:
-    the payload limit), so that small files reach the copy (spec/zarrify/nifti.md §7.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>,
-    spec/zarrify/mrc.md §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#82-chunks>)."""
-def _set_chunk_frames(n: int | None = None) -> None:
-    """For tests: the frames of an MP3 chunk (None: 256), so that small files have several chunks,
-    each with its lead-in (spec/zarrify/mp3.md §8.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>)."""
-def _set_shard_frames(n: int | None = None) -> None:
-    """For tests: the frames of a FLAC shard (None: 512), so that small files have several shards
-    (spec/zarrify/flac.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#82-shards>)."""
-def project(format: str, ir: Ir, facts: str, url: str) -> Out[FilePart]:  # noqa: A002 (the core's name)
-    """The image projection of an IR (`format` a name of `Format::from_name`; facts as JSON) as
-    Python objects (`out_py`), or Rejected. Raises ValueError for an unknown format, or facts
-    that are not JSON."""
-def mirror(ir: Ir, profile: str) -> tuple[Out[FilePart], str]:
-    """The mirror of an IR under `profile`'s convention (a name of spec/zarrify/profiles/): its
-    entries and references under `refkv_source` (`out_py`'s form, the url empty), and what the
-    table folded (JSON)."""
-def canonical_problem(get: Get, read: Read) -> str | None:
-    """What makes a stored mirror non-canonical (conventions §8.8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>), or None:
-    `get(key)` gives the archive's entries (bytes or None), `read(offset, length)` the source's
-    bytes."""
-def view_problem(keys: Sequence[str], get: Get, read: Read) -> str | None:
-    """Where a stored mirror's view differs from the one its table and the source give
-    (conventions §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>, the
-    validator's check), or None: `keys` are the archive's entry
-    names, `get(key)` its entries, `read(offset, length)` the source's bytes."""
-def synthetic(n: int, fold: bool, distinct: bool) -> tuple[int, int]:
-    """A synthetic stream of `n` segments (a struct and a 32-byte header value each),
-    emitted into a compact IR, folded into runs or not: the per-element cost."""
-def schema_text() -> str: ...
+def grid_chunks(offset: int, shape: list[int], item: int, limit: int,
+                copy_threshold: int) -> tuple[list[int], list[tuple[list[int], int, int, int, bool]]] | None:
+    """The C-order array of `shape`, of `item`-byte elements contiguous at `offset`, cut as
+    spec/conventions.md §7 cuts contiguous values into chunks of at most `limit` bytes: its chunk
+    shape, and each chunk's coordinates, its range (offset, length), the zero bytes that pad it,
+    and whether the range is to be copied, as it is past `copy_threshold` (a run's
+    `Chunking.copy_threshold`); None when an element is larger than `limit` or the
+    sizes overflow."""
+type FitsPiece = (tuple[Literal["src"], int, int] | tuple[Literal["lit"], bytes] | tuple[Literal["zeros"], int]
+                 | tuple[Literal["copy"], int, int])
+
+@final
+class Fits:
+    """A FITS file a run parsed (`Run.view()`): its IR and its description, shared with the run and
+    never changed, and its heaps' elements, found once."""
+
+    def arrays(self, index: int) -> list[tuple[str, str, list[tuple[list[int], list[FitsPiece]]]]]:
+        """The arrays of HDU `index` as the FITS convention writes them, but for their
+        declarations: each `(path, document JSON, chunks)`, `path` under the HDU's node (`""`,
+        `rows`, `heap`), each chunk `(coords, parts)`: `("src", offset, length)` of the file,
+        `("lit", bytes)`, `("zeros", length)` of an edge chunk's padding, or `("copy", offset,
+        length)` of the file, to be copied. ValueError for no HDU `index`."""
+    def cards(self, index: int) -> str:
+        """The cards of HDU `index` as the FITS convention writes them: JSON, each `[keyword,
+        value, comment]`. ValueError for no HDU `index`."""
+
+class Zarr:
+    """A Zarr v2 or v3 store a run parsed (`Run.view()` of a zipped Zarr v3 store,
+    `StoreRun.view()`): its IR and its description, shared with the run and never changed."""
+
+    def hierarchy(self) -> tuple[str, Out[FilePart | StorePart]]:
+        """The Zarr convention's hierarchy but for refkv's declarations and its `refkv_source/`
+        objects: its nodes as JSON, each its path, kind and source metadata as JSON text, and its
+        documents and chunks (`out_py`'s form, the url empty); or Rejected, and Failed for a
+        failure of refkv's."""
+
+class Hdf5:
+    """An HDF5 input a run parsed (`Run.view()`, `StoreRun.view()`): its IR and its description,
+    shared with the run and never changed."""
+
+    def hierarchy(self) -> tuple[str, Out[FilePart | StorePart], list[tuple[str, int, int, int]]]:
+        """The HDF5 convention's hierarchy: its nodes as JSON, its documents and chunks (`out_py`'s
+        form, the url empty) but for the edge chunks it copies, and those, each `(key, offset,
+        length, padding)` of the file; or Rejected, and Failed for a
+        failure of refkv's."""
+    def named_key(self) -> str | None:
+        """The key of the file a store run was named by; None for a file run."""
+
+@final
+class OmeImage:
+    """A TIFF, QPTIFF, NDPI or IMS input a run parsed (`Run.view()`, `StoreRun.view()`):
+    its IR and its description, shared with the run and never changed."""
+
+    @property
+    def profile(self) -> str:
+        """`tiff`, `qptiff`, `ndpi` or `ims`."""
+    def reads(self) -> list[tuple[int, int]]:
+        """The file's ranges the image's `omero` windows sample, `(offset, length)`; or Rejected,
+        and Failed for a failure of refkv's."""
+    def image(self, copied: list[tuple[tuple[int, int], bytes]],
+              checksums: bool = False) -> tuple[str, Out[FilePart | StorePart]]:
+        """The OME image: its nodes as JSON, its documents and chunks (`out_py`'s form, the url
+        empty), its arrays sharded; `copied` the bytes of the ranges `reads` gave; or Rejected, and Failed for a
+        failure of refkv's."""
+    def named_key(self) -> str | None:
+        """The key of the file a store run was named by; None for a file run."""
+
+@final
+class Netcdf3:
+    """A netCDF3 file a run parsed (`Run.view()`): its IR and its description, shared with the
+    run and never changed."""
+
+    def hierarchy(self) -> tuple[str, Out[FilePart], list[tuple[str, int, int, int]]]:
+        """The netCDF3 convention's hierarchy: its nodes as JSON, its documents and chunks
+        (`out_py`'s form, the url empty) but for the edge chunks it copies, and those, each `(key,
+        offset, length, padding)` of the file; or Rejected, and Failed for a
+        failure of refkv's."""
+
+class Envi:
+    """An ENVI raster a store run parsed (`StoreRun.view()`): its description, shared with the run
+    and never changed."""
+
+    def image(self) -> tuple[str, str, list[tuple[list[int], int, int]], str, str]:
+        """The ENVI convention's image: the root's source metadata (JSON), the array's document
+        (JSON, with no attributes), its chunks, each `(coords, offset, length)` of the data file,
+        and the header and data files' keys."""
+
+def gzip_frame(crc32: int, size: int) -> tuple[bytes, bytes]:
+    """What frames a raw deflate stream as a gzip member, as the built-in projections write one:
+    the 10-byte header, and the trailer, the stream's CRC-32 and the size of what it inflates to,
+    modulo 2^32."""
 def czi_xml_values(data: bytes) -> str:
     """The values the CZI layout reads from a metadata XML (JSON), as the parser streams them."""
 def czi_bands(h: int, h2: int, r: int, w: int, q: int, uncompressed: bool) -> tuple[str, int, int]:
@@ -433,3 +538,18 @@ class PhkvWriter:
     def set_property(self, key: str, name: str, kind: str, value: int | str | bytes) -> None: ...
     def set_metadata(self, name: str, value: bytes) -> None: ...
     def close(self) -> None: ...
+
+class VzipWriter:
+    """rust/refkv-vzip's archive writer, writing to the binary file object `f` as each entry is
+    added (`refkv.vzip.archive.VZipWriter` wraps it): sources as `refkv.pb.Source` messages,
+    ranges as `(source, offset, length, crc32c)` or literal bytes."""
+    def __init__(self, f: object, mirror_refs: bool = True, page_size: int | None = None) -> None: ...
+    def source(self, message: bytes) -> int: ...
+    def source_count(self) -> int: ...
+    def add_bytes(self, key: str, data: bytes, compress: bool, late: bool) -> None: ...
+    def add_hidden(self, name: str, data: bytes, compress: bool, late: bool) -> str: ...
+    def add_file(self, key: str, path: str) -> None: ...
+    def add_ranges(self, key: str, ranges: Sequence[tuple[int, int, int, int | None] | bytes]) -> None: ...
+    def add_url_refs(self, items: Sequence[tuple[str, str, int, int | None]], pin_size: bool) -> None: ...
+    def close(self) -> None: ...
+    def format_sizes(self) -> dict[str, int]: ...

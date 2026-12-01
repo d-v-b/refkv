@@ -1,5 +1,5 @@
 """The NumPy IR: the Rust parser and its schema, the projection (spec/zarrify/npy.md) against
-`np.load`'s reading of every synthetic `.npy` file and `.npz` archive, the mirror's rebuild,
+`np.load`'s reading of every synthetic `.npy` file and `.npz` archive, the references to the file,
 the members an archive does not present, and the edge chunks it copies. NumPy has no frozen
 Python reference: `np.load` is the independent reader."""
 
@@ -8,18 +8,18 @@ import struct
 import zipfile
 
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES
 from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core
 from refkv._narrow import mapping, ndarray, sequence, string
 
-ACCEPTED = sorted(p for p in (FIXTURES / "npy").iterdir() if "reject" not in p.name)
+ACCEPTED = sorted(p for p in paths.of("npy").fixtures.iterdir() if "reject" not in p.name)
 
 
-def zarrified(path, tmp_path):
-    return shared_zarrified(path, tmp_path, "npy")
+def zarrified(path, tmp_path, chunking=None):
+    return shared_zarrified(path, tmp_path, "npy", chunking=chunking)
 
 
 def as_stored(a: np.ndarray) -> np.ndarray:
@@ -47,9 +47,9 @@ def assert_same(got: np.ndarray, want: np.ndarray, where: str) -> None:
 # np.load warns of a header Python 2 wrote (npy_python2_long.npy), which it reads all the same
 @pytest.mark.filterwarnings("ignore:Reading `.npy` or `.npz` file required additional header parsing")
 @pytest.mark.parametrize("path", ACCEPTED, ids=[p.name for p in ACCEPTED])
-def test_matches_numpy_and_rebuilds(path, tmp_path):
-    """Every presented array is `np.load`'s, in its shape, type and values, and the mirror
-    rebuilds the file (zarrified checks it)."""
+def test_matches_numpy(path, tmp_path):
+    """Every presented array is `np.load`'s, in its shape, type and values, and the output
+    references the file whole (zarrified checks it)."""
     _, root, _ = zarrified(path, tmp_path)
     meta = mapping(mapping(root.attrs["refkv_zarrified"])["npy"])
     if path.suffix == ".npy":
@@ -70,7 +70,7 @@ def test_writes_the_root_and_array_documents(tmp_path):
     """The example of spec/zarrify/npy.md §6
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#6-example>, and its Fortran
     order twin's codecs and chunk."""
-    out, _, _ = zarrified(FIXTURES / "npy" / "npy_c_float64.npy", tmp_path)
+    out, _, _ = zarrified(paths.of("npy").fixtures / "npy_c_float64.npy", tmp_path)
     attributes = json.loads(out.bytes_entries["zarr.json"])["attributes"]
     assert list(attributes) == ["zarr_conventions", "refkv_zarrified"]
     assert attributes["refkv_zarrified"]["npy"] == {
@@ -91,7 +91,7 @@ def test_writes_the_root_and_array_documents(tmp_path):
         "attributes": {},
     }
     assert out.refs["array/c/0/0"] == [(128, 96)]
-    out, _, _ = zarrified(FIXTURES / "npy" / "npy_f_float64.npy", tmp_path)
+    out, _, _ = zarrified(paths.of("npy").fixtures / "npy_f_float64.npy", tmp_path)
     codecs = json.loads(out.bytes_entries["array/zarr.json"])["codecs"]
     assert codecs[0] == {"name": "transpose", "configuration": {"order": [1, 0]}}
 
@@ -111,12 +111,12 @@ def test_cuts_the_stored_shape(tmp_path):
         "npy_empty": ([0, 3], [1, 3], 0),
     }
     for name, (shape, chunk_shape, chunks) in cases.items():
-        out, _, _ = zarrified(FIXTURES / "npy" / f"{name}.npy", tmp_path)
+        out, _, _ = zarrified(paths.of("npy").fixtures / f"{name}.npy", tmp_path)
         (a,) = [mapping(x) for x in sequence(out.summary["arrays"])]
         assert (a["shape"], a["chunkShape"], a["chunks"]) == (shape, chunk_shape, chunks), name
-    out, _, _ = zarrified(FIXTURES / "npy" / "npy_scalar_int32.npy", tmp_path)
+    out, _, _ = zarrified(paths.of("npy").fixtures / "npy_scalar_int32.npy", tmp_path)
     assert "array/c" in out.refs
-    out, _, _ = zarrified(FIXTURES / "npy" / "npy_f_bytes.npy", tmp_path)
+    out, _, _ = zarrified(paths.of("npy").fixtures / "npy_f_bytes.npy", tmp_path)
     codecs = json.loads(out.bytes_entries["array/zarr.json"])["codecs"]
     assert codecs[0] == {"name": "transpose", "configuration": {"order": [1, 0, 2]}}
 
@@ -124,7 +124,7 @@ def test_cuts_the_stored_shape(tmp_path):
 def test_records_the_members_it_does_not_present(tmp_path):
     """An archive's members, presented or not, each with its reason (spec/zarrify/npy.md §4.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#42-an-npz-archive>)."""
-    out, _, _ = zarrified(FIXTURES / "npy" / "npz_mixed.npz", tmp_path)
+    out, _, _ = zarrified(paths.of("npy").fixtures / "npz_mixed.npz", tmp_path)
     members = json.loads(out.bytes_entries["zarr.json"])["attributes"]["refkv_zarrified"]["npy"]["members"]
     got = {m["name"]: m.get("path", m.get("reason")) for m in members}
     assert got == {
@@ -171,7 +171,7 @@ def test_writes_a_deflated_member_as_one_gzip_chunk(tmp_path):
     of its CRC-32 and size, decoded by `gzip` and then `refkv.skip`, which drops the NPY
     preamble and header (spec/zarrify/npy.md §8.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>)."""
-    path = FIXTURES / "npy" / "npz_compressed.npz"
+    path = paths.of("npy").fixtures / "npz_compressed.npz"
     out, _, _ = zarrified(path, tmp_path)
     array = json.loads(out.bytes_entries["fortran/zarr.json"])
     assert array["chunk_grid"]["configuration"]["chunk_shape"] == [3, 4, 5]
@@ -198,12 +198,8 @@ def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     copied, padding included (spec/zarrify/npy.md §8.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>): with a payload
     limit of 8 bytes, and the array is still `np.load`'s."""
-    path = FIXTURES / "npy" / "npy_chunk_edge.npy"
-    _core._set_copy_threshold(8)
-    try:
-        out, root, _ = zarrified(path, tmp_path)
-    finally:
-        _core._set_copy_threshold(None)
+    path = paths.of("npy").fixtures / "npy_chunk_edge.npy"
+    out, root, _ = zarrified(path, tmp_path, _core.Chunking(copy_threshold=8))
     assert "array/c/1/0" in out.bytes_entries
     assert "array/c/1/0" not in out.refs
     assert len(out.bytes_entries["array/c/1/0"]) == 262 * 2049

@@ -1,5 +1,5 @@
 """The TIFF IR (round 3): the Rust parser and its schema, the image projection against
-today's profile, the compact mirror, and the amplification probes."""
+today's profile, the references to the file, and the amplification probes."""
 
 import json
 import struct
@@ -8,10 +8,18 @@ from typing import Any
 
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 import tifffile
 import zarr
-from ir_helpers import FIXTURES, REVISED, as_the_reference, omero_and_expected_windows, same_hierarchy, zarrified
+from ir_helpers import (
+    REVISED,
+    SOURCE_FILE,
+    as_the_reference,
+    omero_and_expected_windows,
+    same_hierarchy,
+    zarrified,
+)
 from PIL import Image
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 
@@ -22,11 +30,11 @@ from refkv.ir import zarrify as via_ir
 from refkv.policy import crc32c
 from refkv.zarrify import Rejected
 
-TIFFS = sorted((FIXTURES / "tiff").iterdir())
+TIFFS = sorted(paths.of("tiff").fixtures.iterdir())
 
 
 @pytest.mark.parametrize("path", [p for p in TIFFS if p.name not in REVISED], ids=lambda p: p.name)
-def test_projects_as_today_and_rebuilds(path, tmp_path):
+def test_projects_as_today(path, tmp_path):
     as_the_reference(path, tmp_path, "tiff")
 
 
@@ -38,7 +46,7 @@ RGB = channels(("R", "FF0000"), ("G", "00FF00"), ("B", "0000FF"))
 
 
 def root_ome(path) -> dict:
-    _, out, _ = via_ir(str(path), "u", mirror=False)
+    _, out, _ = via_ir(str(path), "u")
     return json.loads(out.bytes_entries["zarr.json"])["attributes"]["ome"]
 
 
@@ -58,7 +66,7 @@ def test_omero(name, omero):
     """§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>: the
     samples, R, G, B when they decode to RGB; else the OME-XML Channels' names and colors
     (test_omero_windows_sample_the_coarsest_level checks the windows)."""
-    ome = root_ome(FIXTURES / "tiff" / name)
+    ome = root_ome(paths.of("tiff").fixtures / name)
     assert list(ome) == ["version", "multiscales", "omero"]
     assert [{k: v for k, v in c.items() if k != "window"} for c in ome["omero"]["channels"]] == omero
 
@@ -104,7 +112,7 @@ TYPE_RANGE = {"uint16": {"min": 0, "max": 65535, "start": 0, "end": 65535}}
 
 def test_windows_of_a_codec_the_core_does_not_decode_are_the_type_range():
     """JPEG tiles are not decoded: a gray JPEG image's window is uint8's range."""
-    ome = root_ome(FIXTURES / "tiff" / "jpeg_gray.tif")
+    ome = root_ome(paths.of("tiff").fixtures / "jpeg_gray.tif")
     assert ome["omero"]["channels"][0]["window"] == {"min": 0, "max": 255, "start": 0, "end": 255}
 
 
@@ -159,9 +167,9 @@ def test_probes_decide_as_today(probes):
             _, today = virtualize(str(path), url)
         except Rejected:
             with pytest.raises(Rejected):
-                via_ir(str(path), url, mirror=False)
+                via_ir(str(path), url)
             continue
-        _, out, ir = via_ir(str(path), url, mirror=False)
+        _, out, ir = via_ir(str(path), url)
         ir.check()
         same_hierarchy(today, out)
 
@@ -171,19 +179,18 @@ def kinds(ir, prefix):
 
 
 def test_planes_and_tiles_that_share_bytes_are_aliases(probes):
-    _, out, ir = via_ir(str(probes / "tiff_amp_100_100.tif"), "u", mirror=False)
-    planes = [i for i in range(len(ir)) if ir.path(i).startswith("ome/planes")]
-    assert len(planes) == 100
-    assert all(ir.kind(i) == 4 for i in planes)
+    _, out, ir = via_ir(str(probes / "tiff_amp_100_100.tif"), "u")
+    # which IFD holds which plane is refkv's plan's, not the IR's
+    assert not [i for i in range(len(ir)) if ir.path(i).startswith("ome/planes")]
     tiles = integer(ir.child(integer(ir.child(0, "ifds/0")), "tiles"))
     ks, starts, _lengths, _ = ir.members(tiles)
     assert len(ks) == 100
     assert set(starts) == {starts[0]}
-    assert len(out.refs) == 100 * 100
+    assert len([k for k in out.refs if k.startswith("0/c/")]) == 100 * 100
 
 
 def test_ifds_that_share_a_tile_table_name_it_by_alias(probes):
-    _, _out, ir = via_ir(str(probes / "tiff_shared_1000_1024.tif"), "u", mirror=False)
+    _, _out, ir = via_ir(str(probes / "tiff_shared_1000_1024.tif"), "u")
     tiles = [integer(ir.child(integer(ir.child(0, f"ifds/{k}")), "tiles")) for k in range(1000)]
     assert ir.kind(tiles[0]) == 0
     assert all(ir.kind(t) == 4 and ir.target(t) == tiles[0] for t in tiles[1:])
@@ -225,11 +232,11 @@ def test_strips_and_lzw_are_the_images_pixels(tmp_path):
     RowsPerStrip rows by the image's width, one strip each, and a short last strip is padded to
     the inner chunk with a literal tail of its LZW stream, while uncompressed strips join
     (test_uncompressed_strips_join_into_larger_chunks); interleaved or planar samples, the planes
-    of an OME-TIFF and a SubIFD level alike. Each level reads as tifffile reads it, and the mirror
-    rebuilds the file."""
+    of an OME-TIFF and a SubIFD level alike. Each level reads as tifffile reads it, and the IR covers
+    the file."""
     for name, (levels, codecs, padding) in STRIPS.items():
         zero_sources = set()
-        path = FIXTURES / "tiff" / name
+        path = paths.of("tiff").fixtures / name
         out, g, _ = zarrified(path, tmp_path, "tiff")
         ms = mapping(at(g.attrs, "ome", "multiscales", 0))
         names = [string(at(a, "name")) for a in sequence(ms["axes"])]
@@ -322,7 +329,7 @@ def test_strips_join_with_a_range_per_run_of_the_file(tmp_path):
     """§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>: strips that
     do not meet in the file are a chunk of several ranges, in the strips' order, those that meet
     merged."""
-    path = FIXTURES / "tiff" / "edge_strips_apart.tif"
+    path = paths.of("tiff").fixtures / "edge_strips_apart.tif"
     out, g, _ = zarrified(path, tmp_path, "tiff")
     with tifffile.TiffFile(path) as tf:
         page = tf.pages[0]
@@ -338,7 +345,7 @@ def test_a_level_with_an_absent_strip_stays_one_strip_a_chunk(tmp_path):
     """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: a level with
     a strip that does not hold exactly its rows stays one strip a chunk, and its absent strip is
     the fill value."""
-    out, g, _ = zarrified(FIXTURES / "tiff" / "edge_strips_absent.tif", tmp_path, "tiff")
+    out, g, _ = zarrified(paths.of("tiff").fixtures / "edge_strips_absent.tif", tmp_path, "tiff")
     assert json.loads(out.bytes_entries["0/zarr.json"])["chunk_grid"]["configuration"]["chunk_shape"] == [2, 8]
     assert "0/c/1/0" not in out.refs
     assert ndarray(g.get_array("0")[2:4]).max() == 0
@@ -396,7 +403,7 @@ def test_compressed_strips_are_the_inner_chunks_of_shards(case, tmp_path):
     spec/zarrify.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>: a
     level's LZW, Deflate and zstd strips are the inner chunks of shards, at most 2^10 strips and as
     even as whole strips allow, each shard one range where its strips meet and a literal index of
-    their lengths. Each level reads as tifffile reads it, and the mirror rebuilds the file."""
+    their lengths. Each level reads as tifffile reads it, and the IR covers the file."""
     data, kw, inner, shard, shards = SHARDED[case]
     path = tmp_path / "s.tif"
     tifffile.imwrite(path, data, metadata=None, **kw)
@@ -587,7 +594,7 @@ def test_a_short_last_strip_that_cannot_be_padded_has_a_rectilinear_grid(tmp_pat
     and the short one, a chunk a strip, unsharded. Every level reads as tifffile reads it (the
     windows: test_omero_windows_sample_the_coarsest_level)."""
     for name, levels in RECTILINEAR.items():
-        path = FIXTURES / "tiff" / name
+        path = paths.of("tiff").fixtures / name
         out, g, _ = zarrified(path, tmp_path, "tiff")
         ms = mapping(at(g.attrs, "ome", "multiscales", 0))
         names = [string(at(a, "name")) for a in sequence(ms["axes"])]
@@ -634,7 +641,7 @@ def test_the_short_last_strips_of_common_writers_read_back(tmp_path):
 def test_a_read_of_part_of_a_rectilinear_level_decodes_its_short_chunk(tmp_path):
     """§4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>: the short chunk
     decodes to its own rows, alone and across its neighbor."""
-    path = FIXTURES / "tiff" / "strips_uint16_deflate_short.tif"
+    path = paths.of("tiff").fixtures / "strips_uint16_deflate_short.tif"
     _, g, _ = zarrified(path, tmp_path, "tiff")
     a = g.get_array("0")
     with tifffile.TiffFile(path) as tf:
@@ -672,7 +679,7 @@ def test_predictor_2_is_summed_back_by_imagecodecs_delta(tmp_path):
     tiles and strips (a short last one padded) alike. Every level reads as tifffile reads it
     (the windows: test_omero_windows_sample_the_coarsest_level)."""
     for name, codecs in PREDICTOR.items():
-        path = FIXTURES / "tiff" / name
+        path = paths.of("tiff").fixtures / name
         out, g, _ = zarrified(path, tmp_path, "tiff")
         ms = mapping(at(g.attrs, "ome", "multiscales", 0))
         names = [string(at(a, "name")) for a in sequence(ms["axes"])]
@@ -717,7 +724,7 @@ def test_predictor_3_is_undone_by_imagecodecs_floatpred(tmp_path):
     and planar samples, tiles and strips (a short last one padded) alike. Every level reads as
     tifffile reads it (the windows: test_omero_windows_sample_the_coarsest_level)."""
     for name, codecs in PREDICTOR_3.items():
-        path = FIXTURES / "tiff" / name
+        path = paths.of("tiff").fixtures / name
         out, g, _ = zarrified(path, tmp_path, "tiff")
         ms = mapping(at(g.attrs, "ome", "multiscales", 0))
         names = [string(at(a, "name")) for a in sequence(ms["axes"])]
@@ -737,7 +744,7 @@ def test_predictor_3_of_an_integer_type_is_rejected():
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
     the floating-point predictor is for float types, which is all libtiff writes it with."""
     with pytest.raises(Rejected, match="predictor 3 with SampleFormat 1"):
-        via_ir(str(FIXTURES / "tiff" / "edge_reject_predictor3_integer.tif"), "u")
+        via_ir(str(paths.of("tiff").fixtures / "edge_reject_predictor3_integer.tif"), "u")
 
 
 def test_predictor_3_without_compression_is_rejected():
@@ -745,13 +752,13 @@ def test_predictor_3_without_compression_is_rejected():
     libtiff applies a predictor only inside a compression's coder, so that readers disagree on what
     uncompressed bytes hold."""
     with pytest.raises(Rejected, match="predictor 3 with compression 1"):
-        via_ir(str(FIXTURES / "tiff" / "edge_reject_predictor3_uncompressed.tif"), "u")
+        via_ir(str(paths.of("tiff").fixtures / "edge_reject_predictor3_uncompressed.tif"), "u")
 
 
 def test_a_predictor_tiff_does_not_define_is_rejected():
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>."""
     with pytest.raises(Rejected, match="unsupported predictor 4"):
-        via_ir(str(FIXTURES / "tiff" / "edge_reject_predictor_unknown.tif"), "u")
+        via_ir(str(paths.of("tiff").fixtures / "edge_reject_predictor_unknown.tif"), "u")
 
 
 LERC = {"name": "imagecodecs_lerc"}
@@ -790,7 +797,7 @@ def test_lerc_webp_jpeg_xl_and_lzma_read_as_tifffile_reads_them(tmp_path):
     compressions are chunks of imagecodecs' codecs, a tile or strip each. Every level reads as
     tifffile reads it, and an RGBA tile whose alpha is opaque keeps it."""
     for name, codecs in MORE_CODECS.items():
-        path = FIXTURES / "tiff" / name
+        path = paths.of("tiff").fixtures / name
         out, g, _ = zarrified(path, tmp_path, "tiff")
         ms = mapping(at(g.attrs, "ome", "multiscales", 0))
         names = [string(at(a, "name")) for a in sequence(ms["axes"])]
@@ -801,7 +808,7 @@ def test_lerc_webp_jpeg_xl_and_lzma_read_as_tifffile_reads_them(tmp_path):
         letters = [AXIS[a] for a in axes]
         want = np.transpose(data, [letters.index(a) for a in names])
         assert np.array_equal(ndarray(g.get_array("0")[...]), want), name
-    with tifffile.TiffFile(FIXTURES / "tiff" / "webp_rgba_opaque_tile.tif") as tf:
+    with tifffile.TiffFile(paths.of("tiff").fixtures / "webp_rgba_opaque_tile.tif") as tf:
         assert tf.asarray()[0, 0, 3] == 255  # the opaque tile that a WebP stream may leave out
 
 
@@ -816,7 +823,7 @@ def test_lerc_webp_jpeg_xl_and_lzma_read_as_tifffile_reads_them(tmp_path):
 def test_what_the_new_decoders_do_not_hold_is_rejected(name, message):
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>."""
     with pytest.raises(Rejected, match=message):
-        via_ir(str(FIXTURES / "tiff" / name), "u")
+        via_ir(str(paths.of("tiff").fixtures / name), "u")
 
 
 def packints(bits, runlen):
@@ -854,7 +861,7 @@ def test_packed_samples_packbits_and_ccitt_read_as_tifffile_reads_them(tmp_path)
     `runlen` the samples of a row; a file without tag 258 is 1-bit, as TIFF 6.0 says; PackBits and CCITT
     Group 4 are their imagecodecs codecs. Each reads as tifffile reads it, 1 bit as 0 and 1."""
     for name, (data_type, codecs) in PACKED.items():
-        path = FIXTURES / "tiff" / name
+        path = paths.of("tiff").fixtures / name
         out, g, _ = zarrified(path, tmp_path, "tiff")
         meta = json.loads(out.bytes_entries["0/zarr.json"])
         assert meta["data_type"] == data_type, name
@@ -873,7 +880,7 @@ def test_the_window_of_packed_samples_is_their_own_range():
     """§4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>: a `uint8` of 1 bit
     or a `uint16` of 12 would show dark in its type's range."""
     for name, top in (("bilevel.tif", 1), ("uint12_strips.tif", 4095)):
-        channel = sequence(at(root_ome(FIXTURES / "tiff" / name), "omero", "channels"))[0]
+        channel = sequence(at(root_ome(paths.of("tiff").fixtures / name), "omero", "channels"))[0]
         assert at(channel, "window") == {"min": 0, "max": top, "start": 0, "end": top}, name
 
 
@@ -885,7 +892,7 @@ def test_eer_frames_are_the_t_axis(name, bits, tmp_path):
     IFDs are frames along `t`, `imagecodecs_eer` the codec, its bits the compression's or, of 65002, the
     tags'. tifffile reads EER only from an acquisition's metadata, so each frame is checked against
     imagecodecs' decoding of that strip."""
-    path = FIXTURES / "tiff" / name
+    path = paths.of("tiff").fixtures / name
     out, g, _ = zarrified(path, tmp_path, "tiff")
     with tifffile.TiffFile(path) as tf:
         pages = [p for p in tf.pages if isinstance(p, tifffile.TiffPage)]
@@ -921,14 +928,14 @@ def test_what_packed_samples_and_their_codecs_do_not_hold_is_rejected(name, mess
     stack of bilevel pages, without tag 258, §4.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#42-pyramid-levels>."""
     with pytest.raises(Rejected, match=message):
-        via_ir(str(FIXTURES / "tiff" / name), "u")
+        via_ir(str(paths.of("tiff").fixtures / name), "u")
 
 
 def test_predictor_2_of_a_float_type_is_rejected():
     """§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>:
     a float's differences are taken on its bits, which imagecodecs_delta does not sum back."""
     with pytest.raises(Rejected, match="predictor 2 with SampleFormat 3"):
-        via_ir(str(FIXTURES / "tiff" / "unsupported_predictor_2_float.tif"), "u")
+        via_ir(str(paths.of("tiff").fixtures / "unsupported_predictor_2_float.tif"), "u")
 
 
 @pytest.mark.parametrize(("name", "compression"), [("edge_reject_predictor_uncompressed.tif", 1),
@@ -938,7 +945,7 @@ def test_predictor_2_without_lzw_deflate_or_zstd_is_rejected(name, compression):
     readers disagree on whether uncompressed bytes hold differences, and a JPEG stream does not
     use them."""
     with pytest.raises(Rejected, match=f"predictor 2 with compression {compression}"):
-        via_ir(str(FIXTURES / "tiff" / name), "u")
+        via_ir(str(paths.of("tiff").fixtures / name), "u")
 
 
 def test_rows_per_strip_0_is_rejected(tmp_path):
@@ -1018,10 +1025,15 @@ def test_an_ifd_with_a_tile_size_is_tiled_and_read_by_its_tile_tables(tmp_path):
 
     def layout(path) -> tuple[dict[str, Any], dict, np.ndarray]:
         """The documents and the references of the file at `path`, zarrified under one URL, and
-        the pixels of its array, read through zarr; its IR is valid and rebuilds the file."""
-        _, out, _ = via_ir(str(path), "https://data.test/image.tif", mirror=False)
+        the pixels of its array, read through zarr; its IR is valid and covers the file, which the
+        output references whole (left out of the references given, with the root's record of its
+        size: the files differ in size)."""
+        _, out, _ = via_ir(str(path), "https://data.test/image.tif")
         _, g, _ = zarrified(path, tmp_path, "tiff")
-        return {k: json.loads(v) for k, v in out.bytes_entries.items()}, out.refs, ndarray(g.get_array("0")[...])
+        refs = {k: v for k, v in out.refs.items() if k != SOURCE_FILE}
+        documents = {k: json.loads(v) for k, v in out.bytes_entries.items()}
+        del documents["zarr.json"]["attributes"]["refkv_zarrified"]["source"]["size"]
+        return documents, refs, ndarray(g.get_array("0")[...])
 
     # a tile a chunk; four strips of 256 bytes, which meet in the file, joined into one chunk of one range
     kinds = [(TILED, [16, 16], {f"0/c/{r}/{c}": [(8 + 256 * (2 * r + c), 256)] for r in (0, 1) for c in (0, 1)}),
@@ -1250,8 +1262,8 @@ def test_imagej_hyperstacks_are_their_planes(name, tmp_path):
     """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: an ImageJ
     hyperstack's planes, one IFD each or, in one IFD, IFD 0's strips repeated after it, are the array
     tifffile reads, over t, c and z (channels first in ImageJ's order); in one IFD, each plane's
-    chunk is IFD 0's strips shifted by the plane's bytes, and the mirror rebuilds the file."""
-    path = FIXTURES / "tiff" / name
+    chunk is IFD 0's strips shifted by the plane's bytes, and the IR covers the file."""
+    path = paths.of("tiff").fixtures / name
     out, g, _ = zarrified(path, tmp_path, "tiff")
     ms = mapping(at(g.attrs, "ome", "multiscales", 0))
     names = [string(at(a, "name")) for a in sequence(ms["axes"])]
@@ -1284,13 +1296,13 @@ def test_what_an_imagej_description_does_not_hold_is_rejected(name, message):
     past the file's end, sizes that do not make the images, pages that are not the images, and channels
     of several samples each."""
     with pytest.raises(Rejected, match=message):
-        via_ir(str(FIXTURES / "tiff" / name), "u")
+        via_ir(str(paths.of("tiff").fixtures / name), "u")
 
 
 def test_an_imagej_stack_in_one_ifd_of_no_rows_is_rejected(tmp_path):
     """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: an ImageLength of
     0 leaves IFD 0's strips more than their rows, which is a rejection, not a division by no strips."""
-    src = FIXTURES / "tiff" / "imagej_contiguous_zyx.tif"
+    src = paths.of("tiff").fixtures / "imagej_contiguous_zyx.tif"
     b = bytearray(src.read_bytes())
     with tifffile.TiffFile(src) as tf:
         t = tf.pages.first.tags[257]
@@ -1360,7 +1372,7 @@ def test_an_imagej_stack_in_one_ifd_whose_strips_are_apart_is_rejected(tmp_path)
     """§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>: each strip of IFD
     0 of a stack in one IFD starts where the one before it ends; strip 1 here starts 2 bytes later,
     its bytes still each exactly its rows and the planes still within the file."""
-    src = FIXTURES / "tiff" / "imagej_contiguous_tzcyx_uint16_be.tif"
+    src = paths.of("tiff").fixtures / "imagej_contiguous_tzcyx_uint16_be.tif"
     b = bytearray(src.read_bytes())
     with tifffile.TiffFile(src) as tf:
         page = tf.pages.first

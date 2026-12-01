@@ -372,7 +372,7 @@ with about 150 bytes per entry, 433 HDUs are 65 KB, the largest known case.
 
 Elements, with `k` the HDU's header blocks, `D` its data bytes, `p` its
 padding, and types of
-[conventions §8.6](../../spec/conventions.md#86-types):
+[conventions §8.6](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#86-types):
 
 | path | kind | type | extent: what |
 |---|---|---|---|
@@ -489,7 +489,7 @@ and `tables`.
 All parsing and projection is in the Rust core, as for MRC; the hosts add
 detection and the codec.
 
-### 4.1 Rust core (`rust/refkv-ir`)
+### 4.1 Rust core (`rust/refkv-core`)
 
 | file | what |
 |---|---|
@@ -673,7 +673,7 @@ stress cases for `--quick`-less runs, readable by header walk alone.
   the Pan-STARRS skycell or the HST `_drc` on S3 (CORS to confirm), with
   credits in the footer. A `.fz` example displays only once the Neuroglancer
   fork has the codec.
-- `rust/refkv-ir/wasm/run.mjs`: the sample fixture (via `profiles.py
+- `rust/refkv-core/wasm/run.mjs`: the sample fixture (via `profiles.py
   sample`).
 
 ## 10. Order of work

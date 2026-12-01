@@ -3,7 +3,7 @@ every input of the fixture corpus, and must give the same exit status and, on su
 archive, byte for byte, and the same summary.
 
 The corpus is conformance/zarrify/compare.py's synthetic one: every file under fixtures/ with
-the suffix of a profile of the registry (spec/zarrify/profiles/), and every store directory
+the suffix of a profile of the registry (formats/*/profile.json), and every store directory
 under a store profile's fixtures/<p> (the rejected inputs included: both must reject them). Each
 input is converted:
 
@@ -22,11 +22,12 @@ input is converted:
   it would refuse, a missing file or object, an invalid store URL, an empty file), whose exit
   statuses must be the same.
 
-    uv run python rust/refkv-cli/tests/identical.py [--vzip rust/refkv-cli/target/release/vzip]
-        [--only <substring>] [--modes local,http,ranges,checksums,errors] [--jobs N]
+    uv run python rust/refkv-cli/tests/identical.py [--vzip rust/target/release/vzip]
+        [--only <substring>] [--modes local,http,ranges,checksums,errors] [--jobs N] [--shard k/n]
 
 The summaries are compared without the read planner's counts and model (`planner`), which depend on
-the time requests take, for an input read over HTTP. Exits with status 1 if any input differs.
+the time requests take, for an input read over HTTP. `--shard k/n` runs every n-th conversion from
+the k-th (1-based), one of n parallel CI jobs. Exits with status 1 if any input differs.
 """
 
 from __future__ import annotations
@@ -45,14 +46,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import override
 
-ROOT = Path(__file__).resolve().parents[3]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 
 from proxy import Server, Upstream, make_handler  # noqa: E402
 
 from refkv._narrow import sequence, string  # noqa: E402
-from refkv.zarrify.profiles import REGISTRY  # noqa: E402
+from refkv.profiles import REGISTRY  # noqa: E402
 
 STORE_FORMATS = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
 SUFFIXES = tuple(string(s) for e in REGISTRY for s in sequence(e["suffixes"]))
@@ -61,17 +64,19 @@ PAGE = 7  # keys a listing page holds
 
 def corpus() -> tuple[list[str], list[str]]:
     """(files, stores), as paths relative to fixtures/ with `/` separators."""
-    stores = sorted(d for f in STORE_FORMATS if (FIXTURES / f).is_dir() for d in (FIXTURES / f).iterdir() if d.is_dir())
-    files = sorted(p for p in FIXTURES.rglob("*") if p.suffix in SUFFIXES and p.is_file()
-                   and not any(p.is_relative_to(s) for s in stores))
-    return [p.relative_to(FIXTURES).as_posix() for p in files], [s.relative_to(FIXTURES).as_posix() for s in stores]
+    stores = sorted(d for f in STORE_FORMATS if paths.of(f).fixtures.is_dir() for d in paths.of(f).fixtures.iterdir()
+                    if d.is_dir())
+    files = sorted(p for d in paths.fixture_dirs() for p in paths.of(d).fixtures.rglob("*")
+                   if p.suffix in SUFFIXES and p.is_file() and not any(p.is_relative_to(s) for s in stores))
+    return [paths.fixture_key(p) for p in files], [paths.fixture_key(s) for s in stores]
 
 
 def server(cache: Path):
     """A server of the fixtures on 127.0.0.1: proxy.py's (files by single ranges, stores by S3
     listings), and besides: a strong ETag on every file, several ranges in one multipart/byteranges
     answer, and `/r/<path>`, a redirect to `/<path>`."""
-    base = make_handler(FIXTURES, Upstream(cache), page_size=PAGE)
+    tree = paths.fixture_tree()
+    base = make_handler(tree, Upstream(cache), page_size=PAGE)
 
     class Handler(base):
         @override
@@ -102,8 +107,8 @@ def server(cache: Path):
         def _send(self, status, headers, body=b""):
             parts = self.path.split("?")[0].split("/")
             if status in (200, 206) and len(parts) >= 3 and parts[1] == "f" and not self.path.endswith("/"):
-                path = FIXTURES / urllib.parse.unquote("/".join(parts[2:]))
-                if path.is_file():
+                path = tree.path(urllib.parse.unquote("/".join(parts[2:])))
+                if path is not None and path.is_file():
                     etag = hashlib.sha1(path.read_bytes(), usedforsecurity=False).hexdigest()[:16]
                     headers = {**headers, "ETag": f'"{etag}"'}
             super()._send(status, headers, body)
@@ -118,9 +123,9 @@ def encoded_inputs(tmp: Path) -> list[str]:
     percent-encode: their paths."""
     d = tmp / "a b %#é"
     d.mkdir()
-    shutil.copy(FIXTURES / "nifti" / "nifti_block_x_split.nii", d / "x y#1%é.nii")
-    shutil.copy(FIXTURES / "vsi" / "vsi_raw_bgr.vsi", d)
-    shutil.copytree(FIXTURES / "vsi" / "_vsi_raw_bgr_", d / "_vsi_raw_bgr_")
+    shutil.copy(paths.fixture("nifti/nifti_block_x_split.nii"), d / "x y#1%é.nii")
+    shutil.copy(paths.fixture("vsi/vsi_raw_bgr.vsi"), d)
+    shutil.copytree(paths.fixture("vsi/_vsi_raw_bgr_"), d / "_vsi_raw_bgr_")
     return [str(d / "x y#1%é.nii"), str(d / "vsi_raw_bgr.vsi")]
 
 
@@ -131,9 +136,31 @@ def cases(files: list[str], stores: list[str], base: str, modes: set[str],
     out = []
     if "local" in modes:
         out += [(f"local {p}", [p], False, {}) for p in encoded]
+        # inputs by their `file:` URLs, read as the local paths they name (spec/zarrify.md §1.2
+        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): a file, a store
+        # directory, and a file read with the one beside it, its scope a `file:` URL too; and in RFC
+        # 8089's minimal form (`file:/x`), a VSI slide under a percent-encoded directory scoped to
+        # its tile directory, and the NRRD scoped to its data file, whose keys the URL form gives
+        nrrd = paths.fixture("nrrd/nrrd_detached_raw.nhdr")
+        vsi = Path(encoded[1])
+
+        def minimal(p: Path, slash: str = "") -> str:
+            return "file:/" + p.absolute().as_uri().removeprefix("file:///") + slash
+
+        out += [
+            ("local file: a file", [paths.fixture(files[0]).absolute().as_uri()], False, {}),
+            ("local file: a store", [paths.fixture(stores[0]).absolute().as_uri() + "/", "--url",
+                                     f"https://data.example/{urllib.parse.quote(stores[0])}/"], False, {}),
+            ("local file: a scope", [nrrd.absolute().as_uri(), "--scope", nrrd.parent.absolute().as_uri() + "/"],
+             False, {}),
+            ("local file:/ a scope of a subdirectory",
+             [minimal(vsi), "--scope", minimal(vsi.parent / "_vsi_raw_bgr_", "/")], False, {}),
+            ("local file:/ a scope of a file",
+             [minimal(nrrd), "--scope", minimal(nrrd.with_suffix(".raw"))], False, {}),
+        ]
     for i, f in enumerate(files):
         if "local" in modes:
-            out.append((f"local {f}", [f"fixtures/{f}"], False, {}))
+            out.append((f"local {f}", [paths.rel(paths.fixture(f))], False, {}))
         url = base + ("r/f/" if i % 4 == 1 else "f/") + urllib.parse.quote(f)
         extra = ["--url", f"https://data.example/{f}"] if i % 4 == 2 else []
         if "http" in modes:
@@ -143,7 +170,7 @@ def cases(files: list[str], stores: list[str], base: str, modes: set[str],
     for i, s in enumerate(stores):
         url = f"https://data.example/{urllib.parse.quote(s)}/"
         if "local" in modes:
-            out.append((f"local {s}/", [f"fixtures/{s}", "--url", url], False, {}))
+            out.append((f"local {s}/", [paths.rel(paths.fixture(s)), "--url", url], False, {}))
         if "http" in modes:
             extra = ["--url", url] if i % 4 == 2 else []
             out.append((f"http {s}/", [base + "f/" + urllib.parse.quote(s) + "/", "--allow-private-hosts", *extra],
@@ -152,7 +179,7 @@ def cases(files: list[str], stores: list[str], base: str, modes: set[str],
         out += [(f"checksums {n}", [*args, "--checksums"], remote, env)
                 for n, args, remote, env in cases(files, stores, base, {"local", "http"}, encoded)]
     if "errors" in modes:
-        f, s = f"fixtures/{files[0]}", f"fixtures/{stores[0]}"
+        f, s = paths.rel(paths.fixture(files[0])), paths.rel(paths.fixture(stores[0]))
         out += [(f"errors {n}", args, False, {}) for n, args in [
             ("no output", [NO_OUTPUT, f]),
             ("two inputs", [f, f]),
@@ -164,7 +191,8 @@ def cases(files: list[str], stores: list[str], base: str, modes: set[str],
             ("a private store", [base + "f/" + urllib.parse.quote(stores[0]) + "/"]),
             ("a private source", [f, "--url", "http://127.0.0.1/x.tif"]),
             ("a source that is no URI reference", [f, "--url", "a b.tif"]),
-            ("a missing file", ["fixtures/no such file.tif"]),
+            ("a missing file", [paths.rel(paths.fixture(files[0]).with_name("no such file.tif"))]),
+            ("a URL of another scheme", ["s3://bucket/x.tif"]),
             ("a missing object", [base + "f/tiff/none.tif", "--allow-private-hosts"]),
             ("a store with nothing", [base + "f/none/", "--allow-private-hosts"]),
             ("a store URL without its slash", [s, "--url", "https://data.example/s"]),
@@ -173,6 +201,9 @@ def cases(files: list[str], stores: list[str], base: str, modes: set[str],
     return out
 
 
+# the cases whose names hold this convert (exit 0) in both hosts: the `file:` inputs, whose
+# rules the hosts share through the core, so that agreeing on a refusal would hide a regression
+CONVERTS = "local file:"
 # a case without the output argument
 NO_OUTPUT = "<no output>"
 # an empty file (`main` makes it)
@@ -200,11 +231,15 @@ def convert(cmd: list[str], args: list[str], out: Path, env: dict) -> tuple[int,
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vzip", default=str(ROOT / "rust" / "refkv-cli" / "target" / "release" / "vzip"))
+    ap.add_argument("--vzip", default=str(paths.TARGET / "release" / "vzip"))
     ap.add_argument("--only", default="")
     ap.add_argument("--modes", default="local,http,ranges,checksums,errors")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--shard", default="1/1", help="k/n: every n-th conversion from the k-th (1-based)")
     opts = ap.parse_args()
+    k, n = map(int, opts.shard.split("/"))
+    if not 1 <= k <= n:
+        ap.error(f"--shard {opts.shard}: k must be from 1 to n")
     vzip = Path(opts.vzip)
     if os.name == "nt" and not vzip.suffix:
         vzip = vzip.with_suffix(".exe")
@@ -215,6 +250,7 @@ def main() -> int:
         srv, base = server(tmp / "cache")
         encoded = encoded_inputs(tmp)
         todo = [c for c in cases(files, stores, base, set(opts.modes.split(",")), encoded) if opts.only in c[0]]
+        todo = todo[k - 1::n]
 
         def one(k_case):
             k, (name, args, remote, env) = k_case
@@ -229,6 +265,8 @@ def main() -> int:
                     problems.append(f"the archives differ ({len(py[1] or b'')} and {len(rs[1] or b'')} bytes)")
                 if summary(py[2], remote) != summary(rs[2], remote):
                     problems.append(f"the summaries differ\n  python: {py[2].strip()}\n  rust: {rs[2].strip()}")
+            if CONVERTS in name and py[0] != 0:  # agreeing is not enough: these inputs convert
+                problems.append(f"exit {py[0]}, not 0, for an input that converts\n  python: {py[3].strip()[-400:]}")
             for p in (tmp / f"{k}.py.vzip", tmp / f"{k}.rs.vzip"):
                 p.unlink(missing_ok=True)
             if py[0] not in (0, 3) and not problems:  # both failed alike: shown, not a difference

@@ -6,8 +6,8 @@ through the reference reader and zarr-python and must equal mrcfile's data, in i
 shape (an image, a stack of images, a volume, or a stack of volumes) and type, and
 every header field must be mrcfile's reading of the header (spec/zarrify/mrc.md §5
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#5-source-metadata>). The
-file must be rebuilt byte for byte from the archive's IR mirror (refkv_source, §5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#52-the-ir-mirror>).
+archive must reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `mrc_reject_*` files must be rejected.
 
 Usage: uv run python js/test/mrc/verify.py [<dir of .mrc files>]
@@ -28,18 +28,16 @@ import numpy as np
 import xarray as xr
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import at, mapping, ndarray  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import at, mapping, ndarray
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 CANONICAL_NAN = 0x7FC00000
 
@@ -170,7 +168,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
         if (ds[axis].encoding.get("dtype") != np.dtype("uint32")
                 or ds[axis].encoding.get("scale_factor") != cella / grid):
             problems.append(f"coordinate {axis} is not the index with a scale factor: {ds[axis].encoding}")
-    return problems + mirror_problems(out, path)
+    return problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:
@@ -179,4 +177,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "mrc"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("mrc").fixtures))

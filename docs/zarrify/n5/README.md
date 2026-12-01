@@ -40,13 +40,10 @@ A Zarr v3 hierarchy with a node at the path of every N5 group and dataset.
 - **Other objects:** any object of the store that is neither an
   `attributes.json` nor a block (a README, say) is kept whole, referenced in
   place, under `refkv_source/objects/`.
-- **The store itself:** `refkv_source` is the store's IR mirror
-  ([conventions §8.9](../../../spec/conventions.md#89-stores)): the listing (every
-  object's key and size, empty ones included) and every node's
-  `attributes.json`, byte for byte, with a view of each document's members
-  under `refkv_source/tree`. The Rust core ([rust/refkv-ir](../../../rust/refkv-ir/))
-  reads and checks the documents and writes it, natively from Python and as
-  WebAssembly in the browser.
+- **The store itself:** every node's `attributes.json` is referenced whole under
+  `refkv_source/objects/` too, and `refkv_source`'s source metadata lists the
+  empty objects, so the listing is recovered from the hierarchy
+  ([conventions §8](../../../spec/conventions.md#8-the-sources-bytes)).
 - **Multiscales:** a group with COSEM `multiscales` (as on OpenOrganelle) or
   n5-viewer `scales`/`downsamplingFactors` (BigDataViewer, Paintera) also
   gets `"ome"`: an OME-NGFF 0.5 multiscale with axes, units, scales and
@@ -79,7 +76,7 @@ This took 5 s and wrote a 198 KB archive, at spec/zarrify.md revision 16
 ([overview](../README.md#formats)). (`otherObjects`, the objects kept under
 `refkv_source/objects/`, is new since then; it is 0 here, as the store's 1618
 objects are its 6 documents and 1612 blocks. Since revision 26 the summary also
-has the store run's `reads`, the IR's `elements` and the mirror's `folded`.)
+has the store run's `reads` and the IR's `elements`.)
 
 ```python
 import zarr
@@ -197,8 +194,8 @@ stores of [corpus_n5.txt](../../../conformance/zarrify/corpus_n5.txt)
 (the full-resolution level with the Python command only).
 
 - Profile: [spec/zarrify/n5.md](../../../spec/zarrify/n5.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/n5.rs](../../../rust/refkv-ir/src/n5.rs)
-  (the parser) and [rust/refkv-ir/src/project/n5.rs](../../../rust/refkv-ir/src/project/n5.rs)
+- Rust core: [rust/refkv-core/src/formats/n5/mod.rs](../../../rust/refkv-core/src/formats/n5/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/n5/project.rs](../../../rust/refkv-core/src/formats/n5/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/store.py](../../../python/src/refkv/ir/store.py); browser host:
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)

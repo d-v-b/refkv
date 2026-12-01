@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import override
 
+import paths
 import pytest
 
 import refkv.policy
@@ -24,11 +25,15 @@ import refkv.reader
 from refkv._sync import run
 from refkv.errors import ArchiveError, BodyError, RequestError, ResolutionError
 from refkv.pb import Concat, Range, Source, decode_table
-from refkv.policy import Policy, address_class, crc32c, matches_prefix
+from refkv.policy import Policy, address_class, crc32c, matches_prefix, range_crc32c
 from refkv.reader import RangeRequest, http_range
 from refkv.refstore import ReferenceStore
+from refkv.uri import file_uri
 from refkv.vzip.archive import SPEC_REVISION, VZipWriter
 from refkv.vzip.store import VZipStore
+
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+from python_writer import VZipWriter as PyVZipWriter
 
 BLOB = bytes(range(256)) * 64  # 16 KiB
 # The test server is on 127.0.0.1, which spec §6.7
@@ -41,7 +46,7 @@ def _get(store, key, request=None):
     return store.get(key, request)
 
 
-class _Writer(VZipWriter):
+class _Writer(PyVZipWriter):
     """The writer with the test hooks it reads by getattr declared."""
 
     _skip_checks: bool = False
@@ -104,10 +109,27 @@ def test_crc32c_check_value():
     assert crc32c(b"") == 0
 
 
+def test_a_range_read_in_pieces_has_the_crc32c_of_its_bytes():
+    """A long range (a whole file's reference) is read in pieces, its CRC-32C that of its bytes."""
+    data = bytes(i * 7 % 251 for i in range(1000))
+    asked: list[int] = []
+
+    def read(offset: int, length: int) -> bytes:
+        asked.append(length)
+        return data[offset:offset + length]
+
+    for offset, length, block in [(0, 1000, 1000), (0, 1000, 7), (3, 500, 64), (10, 0, 4), (999, 1, 1)]:
+        asked.clear()
+        assert range_crc32c(read, offset, length, block) == crc32c(data[offset:offset + length])
+        assert all(n <= block for n in asked)
+        assert sum(asked) == length
+
+
 def test_policy_allows_these_urls(tmp_path):
     local, remote = "file:///d/a.vzip", "https://h.example/a.vzip"
     files = tmp_path.as_uri()  # a path this system has: a file: URL it cannot map is refused
     named = f"file://localhost{files.removeprefix('file://')}"
+    odd = tmp_path / "a (b)"  # as_uri writes %28b%29, a source URL (b): file_uri's spelling
     allowed = Policy(schemes=frozenset({"file"}))
     cases = [
         # (policy, archive base, source url)
@@ -129,6 +151,10 @@ def test_policy_allows_these_urls(tmp_path):
         (Policy(prefixes=("https://data.example/a",)), local, "https://data.example/a?x=1"),
         (Policy(prefixes=("file:///d/", "https://g/")), remote, "file:///d/x"),
         (allowed, local, f"{named}/blob.bin"),
+        (Policy(prefixes=(f"{named}/",)), local, f"{named}/blob.bin"),
+        (Policy(prefixes=(f"{odd.as_uri()}/",)), local, f"{file_uri(odd)}/blob.bin"),
+        (Policy(prefixes=(f"{file_uri(odd)}/",)), local, f"{file_uri(odd)}/blob.bin"),
+        (Policy(prefixes=(odd.as_uri(),)), local, f"{file_uri(odd)}/blob.bin"),
         # public literals, and names (checked when they are resolved)
         (Policy(), remote, "http://93.184.215.14/x"),
         (Policy(), remote, "http://[2606:4700::1111]/x"),
@@ -685,7 +711,7 @@ def test_refuses_an_inflation_bomb(tmp_path):
 
 def test_refuses_a_bytes_entry_that_inflates_past_its_size(tmp_path):
     path = tmp_path / "a.vzip"
-    with open(path, "wb") as f, VZipWriter(f) as w:
+    with open(path, "wb") as f, PyVZipWriter(f) as w:
         c = zlib.compressobj(9, zlib.DEFLATED, -15)
         w._entry_raw("bomb", b"x" * 10, c.compress(b"x" * (1 << 20)) + c.flush())
     with pytest.raises(BodyError, match="inflates to more than 10 bytes"):

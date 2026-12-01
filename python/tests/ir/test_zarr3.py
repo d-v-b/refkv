@@ -1,4 +1,4 @@
-"""Zarr v3 stores, listed and zipped, through the Rust IR (rust/refkv-ir/src/zarr3.rs;
+"""Zarr v3 stores, listed and zipped, through the Rust IR (rust/refkv-core/src/formats/zarr3/mod.rs;
 spec/zarrify/zarr3.md), against zarr-python, the independent reader: every array the archive
 presents reads, through refkv.zarr and zarr-python, as zarr-python reads it from the store
 itself, with the same metadata and attributes but the convention's declaration. The store is
@@ -6,8 +6,8 @@ read from a copy without its empty objects, which the profile reads as absent ch
 zarr-python fails on; a zip file is extracted, the last entry of a name winning, as Python's
 zipfile reads it.
 
-The hierarchies' structure, the attributes moved, the nodes left out and the mirror are tested
-in rust/refkv-ir/tests/zarr3.rs; the rejected fixtures in test_rejects.py; the browser code's
+The hierarchies' structure, the attributes moved, the nodes left out and `refkv_source` are tested
+in rust/refkv-core/tests/zarr3.rs; the rejected fixtures in test_rejects.py; the browser code's
 output against this one by conformance/zarrify/compare.py.
 """
 
@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 from zarr.storage import LocalStore
@@ -27,10 +28,10 @@ from refkv._narrow import mapping, ndarray
 from refkv.policy import Policy
 from refkv.zarrify import _zarrify as zarrify
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "zarr3"
+FIXTURES = paths.of("zarr3").fixtures
 DECLARATION = ("zarr_conventions", "refkv_zarrified")
 # a codec no reader has, which the profile passes through: zarr-python cannot read either side
 UNKNOWN_CODEC = "custom"
@@ -54,9 +55,9 @@ def source(name: str, tmp: Path) -> LocalStore:
 
 @pytest.mark.parametrize("name", INPUTS)
 def test_the_arrays_read_as_zarr_python_reads_the_store(name, tmp_path):
-    base = Proxy(FIXTURES.parents[1], tmp_path).base
+    base = Proxy(FIXTURES, tmp_path).base
     policy = Policy(allow_private_hosts=True)
-    url = f"{base}f/fixtures/zarr3/{name}" + ("" if name.endswith(".zip") else "/")
+    url = f"{base}f/{name}" + ("" if name.endswith(".zip") else "/")
     fmt, out = zarrify(url, policy=policy)
     assert fmt == "zarr3"
     got, want = refkv.zarr.store(out.to_store(policy=policy)), source(name, tmp_path)

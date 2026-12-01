@@ -1,27 +1,25 @@
 """The ND2 IR (round 2): the Rust parser and its schema, the image projection
-against today's profile, the compact mirror, and the read planner."""
+against today's profile, a file of many records, and the read planner."""
 
 import importlib.util
-import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar, override
 
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT, as_the_reference
+from ir_helpers import as_the_reference, assert_covers, assert_references_the_file
 
 from refkv._narrow import integer
 from refkv.errors import ResolutionError
 from refkv.ir import parse
 from refkv.ir import zarrify as via_ir
-from refkv.ir.cmirror import Archive, canonical_problem, rebuild_from_archive, view_problem
 from refkv.ir.planner import FileTransport, HttpTransport
 from refkv.policy import Policy
-from refkv.zarrify import zarrify
 
 LOOPBACK = Policy(allow_private_hosts=True)  # the test servers are on 127.0.0.1
-ND2S = sorted((FIXTURES / "nd2").glob("*.nd2"))
+ND2S = sorted(paths.of("nd2").fixtures.glob("*.nd2"))
 
 
 @pytest.mark.parametrize("path", ND2S, ids=lambda p: p.name)
@@ -29,11 +27,10 @@ def test_projects_as_today_and_rebuilds(path, tmp_path):
     as_the_reference(path, tmp_path, "nd2")
 
 
-def test_a_mirror_past_the_derived_budget_rebuilds(tmp_path):
-    """More LV records than a table keeps of derived spaces (conventions §8.8
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>): the last
-    chunks' records are left out, and the mirror still reads, is canonical and rebuilds the file."""
-    writer = ROOT / "fixtures" / "generators" / "nd2" / "write_fixtures.py"
+def test_a_file_of_many_records_is_zarrified(tmp_path):
+    """More than a million LV records, in 40 compressed chunks: the IR is valid and covers the
+    file, and the output references it whole."""
+    writer = paths.of("nd2").generators / "write_fixtures.py"
     spec = importlib.util.spec_from_file_location("nd2_fixtures", writer)
     assert spec is not None
     assert spec.loader is not None
@@ -48,26 +45,15 @@ def test_a_mirror_past_the_derived_budget_rebuilds(tmp_path):
         f.chunk(f"Extra{k}LV!", w.compressed(w.level("big", [w.lv(f"k{i}", 1) for i in range(records)])))
     path = tmp_path / "big.nd2"
     f.finish(path)
-    store = zarrify(str(path))
-    node = store.get("refkv_source/zarr.json")
-    assert node is not None
-    assert json.loads(node)["attributes"]["refkv_zarrified"]["nd2"]["ir"]["elements"] < chunks * records
-    archive = tmp_path / "big.vzip"
-    store.save(archive)
+    fmt, out, ir = via_ir(str(path))
+    assert fmt == "nd2"
     data = path.read_bytes()
-
-    def read(o: int, n: int) -> bytes:
-        return data[o:o + n]
-
-    assert canonical_problem(Archive(str(archive), read)) is None
-    assert view_problem(Archive(str(archive), read)) is None
-    rebuilt = bytearray()
-    assert rebuild_from_archive(str(archive), read, rebuilt.extend) == len(data)
-    assert rebuilt == data
+    assert_covers(ir, len(data))
+    assert_references_the_file(out, data, tmp_path)
 
 
 def test_frames_fold_into_one_run():
-    _, _, ir = via_ir(str(FIXTURES / "nd2" / "nd2_tz_uint16.nd2"), "u", mirror=False)
+    _, _, ir = via_ir(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2"), "u")
     frames = ir.children(integer(ir.child(0, "frames")))
     assert len(frames) == 1
     run = ir.run(frames[0])
@@ -183,12 +169,12 @@ def test_transport_refuses_a_private_host_by_default(server):
 
 def test_drive_reads_through_the_planner(server):
     """A run over the server: each batch's bytes as asked, the planner's counts."""
-    nd2 = (FIXTURES / "nd2" / "nd2_tz_uint16.nd2").read_bytes()
+    nd2 = (paths.of("nd2").fixtures / "nd2_tz_uint16.nd2").read_bytes()
     _Ranges.data = nd2
     try:
         t = HttpTransport(server, LOOPBACK)
         ir, facts, stats = parse("nd2", t, 4)
-        local = parse("nd2", FileTransport(str(FIXTURES / "nd2" / "nd2_tz_uint16.nd2")), 4)
+        local = parse("nd2", FileTransport(str(paths.of("nd2").fixtures / "nd2_tz_uint16.nd2")), 4)
         assert ir.digest() == local[0].digest()
         assert facts == local[1]
         # the file is smaller than the request that opened it: every range is served from it

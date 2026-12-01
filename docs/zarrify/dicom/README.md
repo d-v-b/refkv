@@ -37,7 +37,7 @@ store.save_vzip("series.vzip")
   Instance Number when a file has none. `z` has a scale in millimeters when the gaps are uniform.
 - **A whole-slide image** becomes multiscales, `0` the largest level; thumbnails and labels stay
   out of them.
-- **Each file stays too**, under `instances/<j>`, with its own attributes and mirror. Nothing is
+- **Each file stays too**, under `instances/<j>`, with its own attributes. Nothing is
   copied: both views reference the same bytes.
 
 A series that cannot be joined keeps its files under `instances/` with its `reason`: positions that
@@ -63,7 +63,7 @@ gives its own archive, unless you zarrify their prefix ([a series](#a-series)).
 - **Palette images** (`PALETTE COLOR`): `0` holds the stored indices, and the array
   `palette` the red, green and blue lookup tables, shape `[3, entries]`, with the
   first mapped value in the root's `refkv_zarrified.dicom.palette`, unless the tables are segmented: they then
-  stay in the mirror. No color is applied.
+  stay in the file, unread. No color is applied.
 - **Native and RLE `YBR_FULL`:** channels `Y`, `Cb` and `Cr`, as stored, not converted.
 - **Data types:** `uint8`, `int8`, `uint16`, `int16`, `uint32`, `int32` (the
   stored cells, not rescaled), and `bool` for Bits Allocated 1, as
@@ -88,8 +88,9 @@ gives its own archive, unless you zarrify their prefix ([a series](#a-series)).
 - **Metadata:** the file's elements, private ones included, in the DICOM
   JSON Model under the root's `refkv_zarrified.dicom`, but for
   [those the convention omits](../../../spec/zarrify/dicom.md#52-the-datasets-as-json)
-  (group lengths and trailing padding, for example); the whole file, and
-  the members that would make the root large, are on `refkv_source`, its IR mirror.
+  (group lengths and trailing padding, for example). The members that would make the root
+  large name their bytes in the file, `refkv_source/file?offset=<o>&length=<n>`, and the
+  archive references the whole file at `refkv_source/file`.
 
 ## Try it
 
@@ -261,8 +262,8 @@ tiles. `python/tests/ir/test_dicom.py` compares the lossless JPEG fixtures'
 pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
 
 - Profile: [spec/zarrify/dicom.md](../../../spec/zarrify/dicom.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/dicom/](../../../rust/refkv-ir/src/dicom/)
-  (the parser) and [rust/refkv-ir/src/project/dicom.rs](../../../rust/refkv-ir/src/project/dicom.rs)
+- Rust core: [rust/refkv-core/src/formats/dicom/](../../../rust/refkv-core/src/formats/dicom/)
+  (the parser) and [rust/refkv-core/src/formats/dicom/project.rs](../../../rust/refkv-core/src/formats/dicom/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)

@@ -1,7 +1,8 @@
 // N5 stores through the Rust core in the browser's host (src/zarrify/ir/store.ts): every
 // accepted fixture store gives the frozen TypeScript N5 zarrifier's hierarchy outside
-// refkv_source (conformance/zarrify/reference/ts/n5, revision 25), the same sources and
-// references, and a store mirror under refkv_source; every rejected one is rejected by both.
+// refkv_source (conformance/zarrify/reference/ts/n5, revision 25), the same references, and
+// every object of the store referenced whole (under refkv_source/objects/ when no other entry
+// does) or listed as empty; every rejected one is rejected by both.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -16,8 +17,10 @@ import { currentNames, SOURCE_NODE as LEGACY_NODE } from "../../../conformance/z
 import { zarrifyStore } from "../../src/zarrify/index.ts";
 import { StoreError } from "../../src/zarrify/store.ts";
 import type { ArchiveDesc } from "../../src/writer.ts";
+import { unreferenced } from "./compare.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/n5/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("n5"));
 const URL_OF = (name: string) => `https://data.test/n5/${name}/`;
 const STORES = fs.readdirSync(FIXTURES).filter((n) => fs.statSync(FIXTURES + n).isDirectory()).sort();
 
@@ -42,7 +45,7 @@ function hierarchy(desc: ArchiveDesc, frozen?: number): Map<string, unknown> {
   return out;
 }
 
-test("N5 stores through the core have the frozen zarrifier's hierarchy and a store mirror", async () => {
+test("N5 stores through the core have the frozen zarrifier's hierarchy and reference every object", async () => {
   let accepted = 0;
   for (const name of STORES) {
     if (name.startsWith("n5_reject_")) continue;
@@ -50,37 +53,32 @@ test("N5 stores through the core have the frozen zarrifier's hierarchy and a sto
     const got = await zarrifyStore(directoryStore(FIXTURES + name, URL_OF(name)));
     assert.equal(got.format, "n5", name);
     assert.ok(isDeepStrictEqual(hierarchy(got), hierarchy(want, FROZEN)), name);
-    assert.deepEqual(got.sources, want.sources, name);
-    const src = got.entries.find((e) => e.key === "refkv_source/zarr.json");
-    assert.ok(src && "bytes" in src, name);
-    const own = JSON.parse(new TextDecoder().decode(src.bytes)).attributes.refkv_zarrified.n5;
-    assert.equal(typeof own.ir.objects, "number", name);
-    assert.ok(got.entries.some((e) => e.key === "refkv_source/ir/held/data/c/0"), name);
-    if (!got.entries.some((e) => "ranges" in e)) assert.deepEqual(got.sources, [], name); // no reference, no source
+    assert.deepEqual(unreferenced(got, URL_OF(name), directoryStore(FIXTURES + name, URL_OF(name)).objects), [], name);
     accepted++;
   }
   assert.equal(accepted, 17);
 });
 
-test("under a root dataset, the mirror's keys and the other objects are plain keys of refkv_source/", async () => {
+test("under a root dataset, the other objects are plain keys of refkv_source/objects/", async () => {
   // spec/zarrify/n5.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>:
-  // no node is a child of the root array; the empty block is in the mirror's listing, not in empty.json
+  // no node is a child of the root array; the empty block is listed as empty under refkv_source
   for (const name of ["n5_root_dataset_objects", "n5_root_dataset_empty_block"]) {
     const v = await zarrifyStore(directoryStore(FIXTURES + name, URL_OF(name)));
     const keys = v.entries.map((e) => e.key);
-    assert.ok(keys.includes("refkv_source/zarr.json") && !keys.includes("refkv_source/empty.json"), name);
     assert.deepEqual(keys.filter((k) => k.endsWith("zarr.json") && !k.startsWith("refkv_source/")), ["zarr.json"], name);
+    assert.deepEqual(unreferenced(v, URL_OF(name), directoryStore(FIXTURES + name, URL_OF(name)).objects), [], name);
   }
   const v = await zarrifyStore(directoryStore(FIXTURES + "n5_root_dataset_objects", URL_OF("x")));
   assert.ok(v.entries.some((e) => e.key === "refkv_source/objects/README" && "ranges" in e));
 });
 
-test("a store that references no object has no source", async () => {
+test("a store whose hierarchy references no object has the source of each object it references under refkv_source", async () => {
   const dir = fs.mkdtempSync(`${fs.realpathSync(os.tmpdir())}/n5-`);
-  fs.writeFileSync(`${dir}/attributes.json`, '{"dimensions": [4], "blockSize": [2], "dataType": "uint8", "compression": {"type": "raw"}}');
+  const attributes = '{"dimensions": [4], "blockSize": [2], "dataType": "uint8", "compression": {"type": "raw"}}';
+  fs.writeFileSync(`${dir}/attributes.json`, attributes);
   const v = await zarrifyStore(directoryStore(dir, "https://data.test/n5/none/"));
-  assert.deepEqual(v.sources, []);
-  assert.ok(!v.entries.some((e) => "ranges" in e));
+  assert.deepEqual(v.sources, [{ url: "https://data.test/n5/none/attributes.json", size: BigInt(attributes.length) }]);
+  assert.deepEqual(v.entries.filter((e) => "ranges" in e).map((e) => e.key), ["refkv_source/objects/attributes.json"]);
   fs.rmSync(dir, { recursive: true });
 });
 

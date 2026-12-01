@@ -5,8 +5,8 @@ its module). Importing this package imports them all; a module whose name starts
 holds what codecs share.
 
 zarr also finds each one by name, without this package being imported first, through the
-`zarr.codecs` entry points of python/pyproject.toml, which name every module here: a codec
-added here is added there too (tests/test_codec_entry_points.py checks they agree). Loading
+`zarr.codecs` entry points of python/pyproject.toml, which spec/tools/profiles.py writes from each
+module's `register_codec` call (`just profiles`; `just sections` fails until they are written). Loading
 one imports `refkv.zarr`, whose import turns on zarr's `array.rectilinear_chunks`; zarr checks
 an array's chunk grid before it loads its codecs, so a reader of a rectilinear array sets that
 flag before opening it (docs/zarrify/README.md).

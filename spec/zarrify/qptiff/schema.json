@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/spec/zarrify/qptiff/schema.json",
+  "$id": "https://d-v-b.github.io/refkv/conventions/qptiff/schema.json",
   "title": "refkv QPTIFF convention, version 0",
-  "description": "The zarr.json of a node that declares the refkv QPTIFF convention (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md)",
+  "description": "The zarr.json of a node that declares the refkv QPTIFF convention (https://d-v-b.github.io/refkv/conventions/qptiff/)",
   "type": "object",
   "properties": {
     "zarr_format": {
@@ -65,11 +65,11 @@
         },
         "schema_url": {
           "type": "string",
-          "const": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/spec/zarrify/qptiff/schema.json"
+          "const": "https://d-v-b.github.io/refkv/conventions/qptiff/schema.json"
         },
         "spec_url": {
           "type": "string",
-          "const": "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md"
+          "const": "https://d-v-b.github.io/refkv/conventions/qptiff/"
         },
         "name": {
           "type": "string",
@@ -107,6 +107,11 @@
             "url": {
               "type": "string",
               "description": "The URL of the source file"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "A file input's size in bytes (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)"
             }
           },
           "required": [
@@ -137,30 +142,31 @@
     "sourceMetadata": {
       "anyOf": [
         {
-          "type": "object",
-          "description": "The root's: the file's byte order and variant (spec/zarrify/qptiff.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#5-source-metadata>)",
-          "properties": {
-            "byte_order": {
-              "enum": [
-                "little",
-                "big"
-              ]
-            },
-            "bigtiff": {
-              "type": "boolean"
+          "anyOf": [
+            {
+              "type": "object",
+              "description": "The root's: the file's byte order and variant (spec/zarrify/qptiff.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#5-source-metadata>)",
+              "properties": {
+                "byte_order": {
+                  "enum": [
+                    "little",
+                    "big"
+                  ]
+                },
+                "bigtiff": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "byte_order",
+                "bigtiff"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "byte_order",
-            "bigtiff"
-          ],
-          "additionalProperties": false
+          ]
         },
         {
-          "$ref": "#/$defs/mirror"
-        },
-        {
-          "$ref": "#/$defs/mirrorView"
+          "$ref": "#/$defs/storeSource"
         }
       ]
     },
@@ -208,147 +214,37 @@
         }
       ]
     },
-    "mirror": {
+    "storeSource": {
       "type": "object",
-      "description": "refkv_source's: the IR mirror's description (spec/conventions.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#82-the-table>)",
+      "description": "refkv_source's: the keys its references to a store's objects, or an archive file's entries, do not name (spec/conventions.md §8 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>)",
       "properties": {
-        "ir": {
-          "type": "object",
-          "properties": {
-            "version": {
-              "const": 2
-            },
-            "size": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "The source's size in bytes (a store IR's: its objects' sizes, summed)"
-            },
-            "objects": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "A store IR's objects (spec/conventions.md §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>); a file IR has none"
-            },
-            "elements": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "The elements, column runs expanded"
-            },
-            "rows": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "The rows the table stores"
-            },
-            "names": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "minItems": 1,
-              "prefixItems": [
-                {
-                  "const": ""
-                }
-              ],
-              "description": "The interned names, sorted; the first, \"\", is the root's (conventions §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>)"
-            },
-            "types": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "minItems": 1,
-              "prefixItems": [
-                {
-                  "const": ""
-                }
-              ],
-              "description": "The interned types (§8.6 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#86-types>)"
-            },
-            "forms": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "The interned forms, each a JSON text (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)"
-            }
+        "empty_dirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
           },
-          "required": [
-            "version",
-            "size",
-            "elements",
-            "rows",
-            "names",
-            "types",
-            "forms"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "ir"
-      ],
-      "additionalProperties": false
-    },
-    "mirrorView": {
-      "type": "object",
-      "description": "A view group's (refkv_source/tree/...): a struct's view document (spec/conventions.md §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>)",
-      "properties": {
-        "$vz": {
-          "const": "derived",
-          "description": "A derived element's document"
+          "minItems": 1,
+          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
         },
-        "$form": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "A derived element's form (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#85-forms-and-recipes>)"
+        "empty": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The keys of the objects of size 0, in the order of their UTF-8 bytes"
         },
-        "$partial": {
-          "const": true,
-          "description": "The document stops short of the struct's children"
+        "ignored": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "The recorded keys of the listed objects that spec/zarrify.md §1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs> ignores, in the order of their UTF-8 bytes"
         }
       },
       "minProperties": 1,
-      "additionalProperties": {
-        "$ref": "#/$defs/viewValue"
-      }
-    },
-    "viewValue": {
-      "description": "A child's view: a JSON value, a nested document, or a $vz form",
-      "anyOf": [
-        {
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "null",
-            "array"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "$vz": {
-              "enum": [
-                "alias",
-                "group",
-                "element",
-                "derived",
-                "float",
-                "bytes",
-                "utf16"
-              ]
-            }
-          },
-          "required": [
-            "$vz"
-          ]
-        },
-        {
-          "type": "object"
-        }
-      ]
+      "additionalProperties": false
     },
     "nodeProperty": {
       "type": "object",

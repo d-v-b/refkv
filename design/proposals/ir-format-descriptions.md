@@ -1,6 +1,9 @@
 # Proposal: every format describes its stored arrays
 
-Status (2026-11-16): landed, but for NumPy's deflated `.npz` members. The describe-only PRs are
+Status (2026-11-20): landed. NumPy's deflated `.npz` members, the last, are described as
+[§Gzipped files](#gzipped-files) planned: the `deflate` form's `prefix`, and their `header` and
+`data` in the member's derived space. NIfTI and MRC did not take that section's derived element for
+their gzipped files, so `gunzip` has no prefix. The describe-only PRs are
 d-v-b/refkv#296 (HDF5 and IMS), #297 (TIFF and QPTIFF), #300 (NDPI), #303 (MP4), #305
 (safetensors), #306 (NRRD), #307 (NIfTI), #308 (MRC), #309 (ND2), #311 (FITS), #312 (SAFE), #313
 (CZI), #314 (VSI), #315 (LIF), #316 (DICOM) and #317 (GRIB), with the fallback at the
@@ -299,8 +302,8 @@ Their spec edits, each to a sentence the plan would otherwise contradict:
 - **[§7](../../spec/stored-array.md#7-the-formats).** One heading per format, in the order of [§The
   formats](#the-formats), each holding a line that the format is not described yet, so that each
   format PR fills its own heading and none appends to the end of the file.
-- **Conventions.** [§8.5](../../spec/conventions.md#85-forms-and-recipes)'s derived-form members
-  gain the prefix length, and [§8.8](../../spec/conventions.md#88-canonical-form) changes as
+- **Conventions.** [§8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)'s derived-form members
+  gain the prefix length, and [§8.8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form) changes as
   [§Gzipped files](#gzipped-files) says.
 
 ### A codec sees the unit's shape
@@ -564,7 +567,7 @@ it uses, and edits no shared file. How the helper decodes where imagecodecs lack
   management 2, whose two substitutes eccodes merges, decoded in Python, as PNG packing is; PNG
   packing, on which eccodes aborts for 1, 2 and 4 bits, decoded in Python (`png_decode` of section
   7, whose samples of b bits come scaled to 8 and are divided back by 255 / (2^b − 1), then the
-  arithmetic of [conventions §12](../../spec/conventions.md#12-grib-messages));
+  arithmetic of [grib §3.4](../../spec/zarrify/grib.md#34-the-codec-refkvgrib));
 - `jpeg`: the stream's SOF read first and compared with the unit, raising where the frame does not
   match it as step 0 says; the SOF set to the unit's shape only in the case that allows a smaller
   frame (a baseline frame, interleaved or of one component at 1×1 sampling, fewer rows or columns
@@ -682,8 +685,8 @@ the rule. A name also covers two framings where their standard tells them apart 
   TIFF's document names it there.
 - `dicom_rle` rebuilds each sample from its byte planes, so it makes planar samples of Bits
   Allocated / 8 bytes, little-endian.
-- `grib_unpack` makes 64-bit floats, little-endian, by step 2's unpacking of [conventions
-  §12](../../spec/conventions.md#12-grib-messages) (its float operations included), the values
+- `grib_unpack` makes 64-bit floats, little-endian, by step 2's unpacking of [grib
+  §3.4](../../spec/zarrify/grib.md#34-the-codec-refkvgrib) (its float operations included), the values
   section 7 codes, in their stored order, with no reordering: alternate rows reversed under bit 0x10
   stay reversed, and the scanning mode is a declaration for the plan. For a field with no bitmap,
   those are every point, the array's storage order: columns first (bit 0x20) is shape `[Ni, Nj]`
@@ -692,7 +695,7 @@ the rule. A name also covers two framings where their standard tells them apart 
   ([§GRIB](#grib)); placing them on the grid, and the value a masked point shows, is the plan's.
   Complex packing's missing values (templates 5.2 and 5.3, octet 23 not 0) come out as section 5's
   own primary and secondary substitutes, converted exactly to float64; the NaN that
-  [conventions §12](../../spec/conventions.md#12-grib-messages) gives them, like a masked point's,
+  [grib §3.4](../../spec/zarrify/grib.md#34-the-codec-refkvgrib) gives them, like a masked point's,
   is the plan's output.
 
 `source` stays the fallback: old-style JPEG, a compression or filter refkv has no name for, and a
@@ -919,7 +922,7 @@ Medium-large (about 500 lines).
   eccodes does not apply, is read by eccodes with multi-field support on, its values the coded
   values in order. The three fixtures on which eccodes aborts (the PNG packings of 1, 2 and 4 bits)
   compare against `fixtures/grib/expected` mapped back to coded values in stored order (the points
-  the bitmap masks dropped and [conventions §12](../../spec/conventions.md#12-grib-messages)'s
+  the bitmap masks dropped and [grib §3.4](../../spec/zarrify/grib.md#34-the-codec-refkvgrib)'s
   ordering undone), since those arrays hold the codec's placed output.
 
 ### Gzipped files
@@ -930,7 +933,7 @@ with `header` and the voxels in its derived space, as
 [ir-array-model.md](ir-array-model.md#the-description) planned and as a `.fits.gz` already has.
 Validating the mirror's view of the header re-derives the stream, while the parser reads only its
 start. Validation re-derives a space with `Transform::rederive`, which decodes the whole stream, and
-[conventions §8.8](../../spec/conventions.md#88-canonical-form) allows `deflate` no shown values, so
+[conventions §8.8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form) allows `deflate` no shown values, so
 step 0 revises both: the gunzip and `deflate` forms gain an optional prefix length, the whole stream
 when absent (as a `.fits.gz`'s stays), and a `deflate` space may hold shown values. The prefix is a
 value of the source alone, the inflated offset where the array's data begins (NIfTI's `vox_offset`,

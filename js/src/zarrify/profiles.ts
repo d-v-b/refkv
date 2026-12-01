@@ -1,5 +1,5 @@
-// The profile registry, spec/zarrify/profiles/<name>.json (one file per profile), as `#profiles`
-// gives it: read from the spec in Node (profiles_node.ts) and inlined into the bundles by
+// The profile registry, formats/<name>/profile.json (one file per profile), as `#profiles`
+// gives it: read from the repository in Node (profiles_node.ts) and inlined into the bundles by
 // build.mjs (profiles_bundled.ts), so that adding a profile adds its file and edits nothing here.
 
 import { REGISTRY as ENTRIES } from "#profiles";
@@ -16,13 +16,26 @@ export interface ProfileEntry {
   kind: "file" | "store" | "both" | "layout";
   /** The profile's store run in the core, or null: a store a listing finds, or a file read with the
    * files beside it, always or on demand (spec/tools/profiles.py). */
-  store_run: { form: "listed" } | { form: "always" | "on_demand"; named: string; section: string; case?: true } | null;
+  store_run:
+    | {
+        form: "listed";
+        /** The keys that choose the profile for a store (spec/zarrify.md §1.4
+         * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>): its
+         * precedence (lower first), and keys at the root any one of which chooses it, or a suffix
+         * a key at any depth chooses it by. */
+        root_keys: { precedence: number } & ({ names: string[] } | { suffix: string });
+      }
+    | { form: "always" | "on_demand"; named: string; section: string; case?: true }
+    | null;
   /** Where the file profile's signature is tested among the others (lower first; ties by name),
    * or null for one a file's first bytes never select. */
   sniff: number | null;
-  /** The profile whose reading chooses a file profile with no signature (the TIFF profile's
-   * chooses NDPI and QPTIFF), or null. */
+  /** The profile whose reading chooses a profile that no signature or root keys choose, its
+   * family's (the TIFF profile's chooses NDPI and QPTIFF, the Zarr v2 profile's OME-Zarr), or null. */
   chosen_by: Profile | null;
+  /** The coded streams the profile's arrays hold, which the refkv.stream codec decodes: audio for a
+   * profile of audio streams alone, video for one whose streams include video; or null. */
+  media: "audio" | "video" | null;
   suffixes: string[];
   reference: number | null;
   source: string;

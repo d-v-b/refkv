@@ -1361,3 +1361,73 @@ store of theirs could hold.
   generated or checked it.
 - **The kit's descriptors** (conformance/vzip/pbref.py) build the two files
   and packages the same way.
+
+## Revision 11.9: a `file:` prefix in another spelling
+
+Format version 0, specification revision 11.9. **Status: provisional.** No
+store's values change, and every reader that conformed to revision 11.8
+still does, so the revision 11 conformance suite applies unchanged; stores
+still record revision 11.
+
+**What prompted it.** [§6.7](../../refkv.md#67-reader-policy) rule 2
+compares a URL with a prefix as strings, and resolution spells a local
+path's URI with `(`, `)` and the other sub-delims as they are
+([§5](../../refkv.md#5-source-table)). Python's `Path.as_uri()`, which the
+docs used to write a directory's prefix, percent-encodes them, so a prefix
+for a directory named `a (b)` matched none of its files. A review of the
+TIFF stack example found it.
+
+**The change.** Rule 2 lets a reader also match a `file:` prefix in the
+spelling resolution gives its path. The comparison is still exact, against
+that spelling, and the prefix's real path still binds the file read. refkv's
+Python reader does this: `refkv.Policy` matches a `file:` prefix as given and
+in `refkv.uri.file_uri`'s spelling.
+
+## Revision 12: references resolve as the strict RFC 3986 libraries resolve them
+
+Format version 0, specification revision 12. **Status: provisional.**
+**Incompatible:** a `url` source that names its object through a dot
+segment written with `%2E`, which was a resolution error, now reads the
+object the segment leads to, and a source resolved against a base URI that
+is not an absolute URI, which resolved, is now a resolution error. Every
+other result of a store valid under 11.9 is the same. Stores record
+revision 12.
+
+**What prompted it.** refkv's three hosts each carried their own copy of
+RFC 3986's grammar and §5.2 resolution (Python and JavaScript regular
+expressions, and Rust), and none was a library's. A comparison of the Rust
+copy with the maintained crates `iri-string` and `fluent-uri`, over 550,460
+pairs of base and reference
+([#476](https://github.com/d-v-b/refkv/pull/476)), found that they agreed
+everywhere except where refkv's text or its copies were wrong:
+
+- **IP literals.** The copies accepted any unreserved or sub-delim
+  characters between `[` and `]` (`//[hello]`, `//[1::2::3]`), though
+  [§5](../../refkv.md#5-source-table) already required RFC 3986's grammar,
+  whose IP literal is an IPv6 address or an IPvFuture. The libraries were
+  right; no text changes for this.
+- **Encoded dot segments.** RFC 3986 §5.2.4 removes `.` and `..` as written;
+  `%2E` is the same character (§2.3), and the libraries, like the WHATWG URL
+  Standard, remove `%2E%2E` as `..`. A browser's `fetch` does so in any
+  case, so a browser reader could not keep the encoded segment that the
+  text kept.
+- **`//` with no authority.** §5.2's algorithm turns `foo:/` and `.//b` into
+  `foo://b`, which parses back with `b` as its host. The libraries and the
+  WHATWG URL Standard write `foo:/.//b`.
+- **The base URI.** RFC 3986 §5.1 requires an absolute URI; refkv resolved
+  against any string.
+
+**The change.** [§5](../../refkv.md#5-source-table) states the two rules
+that close the gaps (encoded dot segments, and `/.` before `//`), requires
+the base URI to be an absolute URI without its fragment, and says why the
+`file:` rule against encoded dot segments remains (a store's own location,
+which nothing resolves). [§5.2](../../refkv.md#52-reading-over-http)
+resolves a redirect's `Location` as a `url` source.
+[§1.3](../../refkv.md#13-versioning) announces the incompatible change.
+refkv's hosts take validation and resolution from `iri-string`, through the
+Rust core: the CLI directly, Python through the core's host rules, and the
+browser code through refkv-uri's own wasm32 module.
+
+**Conformance.** The suite tests revision 12: cases 25 (`data/%2E%2E/data/blob.bin`)
+and 26 (`data/%2e/blob.bin`) of the read description now read
+`data/blob.bin`, where they were errors.

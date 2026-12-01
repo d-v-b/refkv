@@ -16,13 +16,15 @@ A profile works in two stages. The parser reads the file into an **IR**, and a
 projection builds the output from it. The IR describes the source, and the
 projection decides the output. Read these before designing a parser:
 
-- [conventions §8](../../../spec/conventions.md#8-the-ir-mirror), the IR mirror: the
-  normative rules for the IR's elements, its table and its canonical form.
+- [design/IR.md](../../../design/IR.md): the rules for the IR's elements, which the
+  core's checker enforces, so that the IR's leaves partition the source. The IR is
+  internal: no output holds it, and every output references the source's bytes
+  instead (each format document's section **The source's bytes**).
 - [spec/stored-array.md](../../../spec/stored-array.md): how the IR describes each array
   the source stores, at the byte level. [§6](../../../spec/stored-array.md#6-in-the-ir)
   says when a parser builds the descriptions, and
-  [§7](../../../spec/stored-array.md#7-the-formats) has one paragraph per format that
-  describes its arrays.
+  [§7](../../../spec/stored-array.md#7-the-formats) says each format specifies its stored
+  arrays in its own `spec/zarrify/<p>/stored-arrays.md`.
 - [design/ARCHITECTURE.md §3](../../../design/ARCHITECTURE.md#3-proposal-an-intermediate-representation):
   why the IR exists and what its invariants are.
 - [docs/build.md](../../../docs/build.md): `refkv.build`, which builds outputs other than
@@ -48,20 +50,27 @@ feasibility.
    Settle each decision there, with the spec section that governs it.
 4. **Write `spec/zarrify/<p>.md`** and `spec/source_metadata/<p>.py`. See
    [§4](../../../docs/adding-a-format.md#4-write-the-document).
-   - Add the format's paragraph to
-     [stored-array §7](../../../spec/stored-array.md#7-the-formats): the structures that
+   - Write `spec/zarrify/<p>/stored-arrays.md`
+     ([stored-array §7](../../../spec/stored-array.md#7-the-formats)): the structures that
      are its stored arrays, how each is keyed, what its declarations are, and
      what is not described yet.
+   - Edit only the format's own files. Never add the format to a list of formats in a
+     shared file, in prose or in code: state a rule that names no format, and let the
+     registry or a test enumerate them. `just independence origin/main --strict` (a
+     warning in `just preflight`) lists any file the branch changes outside the
+     format's paths and the files shared on purpose; see
+     [§8](../../../docs/adding-a-format.md#8-before-opening-the-pull-request).
 5. **Implement.** See [§5](../../../docs/adding-a-format.md#5-implement-it).
    - The registry file, then `just profiles`.
-   - The Rust module, its projection and its source model.
+   - The Rust module, its typed description, its projection and its source model (`src/formats/<m>/` in `rust/refkv-core`: `mod.rs`, `description.rs`, `project.rs`, `schema.json`; and its
+     prose in `design/source-models/<p>.md`; the format's spec document has no IR section).
    - The parser builds a stored-array description of every array it reaches
      when its IR is finished ([stored-array §6](../../../spec/stored-array.md#6-in-the-ir)).
    - For a file read as a store, or a store input: the registry's `store_run`,
-     `store_parser` and `store_project`. The hosts read the rest from the registry.
+     and a `pub struct Store` implementing `StoreProfile`. The hosts read the rest from the registry.
    - A codec, only if none fits. Every codec the profile writes, even another
-     package's, needs a row in the codec names table of
-     [conventions §3](../../../spec/conventions.md#3-arrays).
+     package's, needs a row in the codec names table of the format document's
+     section **Arrays** (its Part 3, the convention's general rules).
 6. **Fixtures, tests and verification.** See
    [§6](../../../docs/adding-a-format.md#6-fixtures-tests-and-verification).
 7. **Docs and the demo.** See [§7](../../../docs/adding-a-format.md#7-docs-and-the-demo).
@@ -75,7 +84,7 @@ feasibility.
   Those are the projection's decisions. A description borrows from Zarr's array
   model where that fits, but it isn't Zarr. An element's form is the older
   place for a unit's geometry, and it still names a data type
-  ([conventions §8.5](../../../spec/conventions.md#85-forms-and-recipes)).
+  ([design/IR.md §2](../../../design/IR.md#2-forms-and-recipes)).
 - **Fall back instead of guessing.** Where a description can't interpret something, keep
   it general: bytes, or where the source holds them
   ([§2.2](../../../spec/stored-array.md#22-places-and-parameters)), a codec under the
@@ -84,8 +93,8 @@ feasibility.
 - **Describe every array the parser reaches,** whether or not the profile
   presents it ([stored-array §1](../../../spec/stored-array.md#1-stored-arrays)): an
   output built with `refkv.build` may present an array the profile leaves out.
-  The descriptions are not in the IR mirror, which only has to rebuild the file's
-  non-data bytes exactly ([conventions §8](../../../spec/conventions.md#8-the-ir-mirror)).
+  The IR is internal ([design/IR.md](../../../design/IR.md)): no output holds it, so a
+  description costs the profile's own output nothing.
 
 - **Real files over the standard.** Headers and tags lie, and writers deviate
   from standards. Derive facts from the coded stream. Follow de facto
@@ -105,7 +114,7 @@ feasibility.
 - **Many small units: consider a virtual shard first.** Frames, strips or small
   tiles on a regular grid can be the inner chunks of the stock `sharding_indexed`
   codec: call `Out::shard(path, shape)` from the projection, and
-  `rust/refkv-ir/src/shard.rs` writes the reference and its literal index. No new
+  `rust/refkv-core/src/run/shard.rs` writes the reference and its literal index. No new
   codec, nothing decoded, compressed units allowed, and partial reads stay exact.
   Only zarr-python makes fewer requests from it, so measure before promising speed.
   See [§3](../../../docs/adding-a-format.md#3-decide-the-layout).
@@ -137,5 +146,6 @@ feasibility.
 - **Stale builds give false results.** Rebuild after `just profiles` or any
   Rust change. Run `just js::wasm` after a rebase, and in a fresh worktree
   also `npm ci` in `js/`.
-- **Pull requests** go against `main`, never stacked. Name the fork PR and
+- **Pull requests** follow the "Pull requests" section of `CLAUDE.md`: one
+  that depends on an unmerged PR targets its branch. Name the fork PR and
   the merge order in the description.

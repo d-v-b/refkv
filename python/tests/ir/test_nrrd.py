@@ -1,8 +1,8 @@
 """The NRRD IR: the Rust parser and its schema, the image projection (spec/zarrify/nrrd.md) against
-pynrrd's reading of every accepted input, the mirror's rebuild of every file, the edge chunks
+pynrrd's reading of every accepted input, the references to every file, the edge chunks
 copied past a payload, and the host's side: a detached header's data file probed beside it, from
 a local directory and over HTTP, where a missing file is a 404. NRRD has no frozen Python
-reference; rust/refkv-ir/tests/nrrd.rs checks the layout's details and each rejection's message."""
+reference; rust/refkv-core/tests/nrrd.rs checks the layout's details and each rejection's message."""
 
 from __future__ import annotations
 
@@ -12,23 +12,24 @@ from pathlib import Path
 
 import nrrd
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT, core_setting
+from ir_helpers import unreferenced
 
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, mapping, ndarray, sequence, string
+from refkv.host import object_url
 from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
-from refkv.zarrify.store import object_url
 
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-NRRD = FIXTURES / "nrrd"
+NRRD = paths.of("nrrd").fixtures
 INPUTS = sorted(p for p in NRRD.iterdir() if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)
 URL = "https://data.test/nrrd/{}"
 pytestmark = pytest.mark.filterwarnings("ignore:Duplicate header field")
@@ -41,8 +42,9 @@ def duplicate_keys(monkeypatch):
     monkeypatch.setattr(nrrd.reader, "ALLOW_DUPLICATE_FIELD", True)
 
 
-def zarrified(path: Path, url: str | None = None, policy: Policy | None = None) -> tuple[StoreIrOutput, zarr.Group]:
-    fmt, out = zarrify(str(path), url=url, policy=policy)
+def zarrified(path: Path, url: str | None = None, policy: Policy | None = None,
+              chunking: _core.Chunking | None = None) -> tuple[StoreIrOutput, zarr.Group]:
+    fmt, out = zarrify(str(path), url=url, policy=policy, chunking=chunking)
     assert fmt == "nrrd"
     assert isinstance(out, StoreIrOutput)
     return out, zarr.open_group(refkv.zarr.store(out.to_store(policy=policy)), mode="r", zarr_format=3)
@@ -70,29 +72,23 @@ def expected(path: Path, root: zarr.Group, tmp: Path) -> np.ndarray:
 
 
 @pytest.mark.parametrize("path", INPUTS, ids=lambda p: p.name)
-def test_inputs_match_pynrrd_and_rebuild(path, tmp_path):
+def test_inputs_match_pynrrd_and_reference_every_file(path, tmp_path):
     """Every accepted input's array, read back through zarr-python, is pynrrd's (values, data
-    type, axes in the image's order); every file of the input is rebuilt from the mirror alone:
-    the files the chunks reference are described in place (from their own bytes, each a source of
-    the archive), and a detached header's file, which no chunk references, is held."""
+    type, axes in the image's order); every file of the input is referenced whole, each a source of
+    the archive: a detached header's file, which no chunk references, under `refkv_source/objects/`."""
     out, root = zarrified(path)
     got = ndarray(root.get_array("0")[...])
     want = expected(path, root, tmp_path)
     assert got.dtype == want.dtype.newbyteorder("=")
     assert got.shape == want.shape
     assert np.array_equal(got, want, equal_nan=got.dtype.kind == "f")
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k for k, _, _ in rebuilt} == set(out.sizes)
+    assert all(n == (path.parent / k).stat().st_size for k, n in out.sizes.items())
+    assert path.name in out.sizes
+    assert unreferenced(out) == []
     sources = out.table()[0]
-    detached = "data_file" in mapping(at(root.attrs, "refkv_zarrified", "nrrd"))
-    for key, size, held in rebuilt:
-        data = (path.parent / key).read_bytes()
-        assert size == len(data), key
-        if detached and key == path.name:  # the header file, which no chunk references
-            assert held == data, key
-        else:
-            assert held is None, key
-            assert object_url(out.url, key) in sources, key
+    assert all(object_url(out.url, k) in sources for k in out.sizes)
+    if "data_file" in mapping(at(root.attrs, "refkv_zarrified", "nrrd")):  # the header file, which no chunk references
+        assert out.refs[f"refkv_source/objects/{path.name}"] == [("object", path.name, 0, out.sizes[path.name])]
     out.write(str(tmp_path / "a.vzip"))
 
 
@@ -103,8 +99,7 @@ def test_edge_chunks_past_the_payload_are_copied(tmp_path):
     limit of 8 bytes, the padded edge chunk of nrrd_chunk_edge.nrrd is copied, by the run's last
     batch, and the array is still pynrrd's."""
     path = NRRD / "nrrd_chunk_edge.nrrd"
-    with core_setting(_core._set_copy_threshold, 8):
-        out, root = zarrified(path)
+    out, root = zarrified(path, chunking=_core.Chunking(copy_threshold=8))
     assert "0/c/2/0/0" in out.entries
     assert "0/c/2/0/0" not in out.refs
     assert np.array_equal(ndarray(root.get_array("0")[...]), expected(path, root, tmp_path))

@@ -14,6 +14,7 @@ job.
 from __future__ import annotations
 
 import functools
+import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -42,31 +43,21 @@ from virtualizarr.parsers import (
     ZippedZarrParser,
 )
 
-from refkv.errors import ResolutionError
 from refkv.virtualizarr import RefkvParser
-from refkv.zarrify import zarrify
-from refkv.zarrify.common import Rejected
 
-ROOT = Path(__file__).resolve().parents[2]
-
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 
 
 @dataclass(frozen=True)
 class Gap:
-    """A gap of https://github.com/d-v-b/refkv/issues/271, by the heading of its item, and the
-    exception a comparison fails with while it is open."""
+    """A gap of https://github.com/d-v-b/refkv/issues/271, by the heading of its item (or, for
+    one the issue does not list yet, what differs), and the exception a comparison fails with
+    while it is open."""
 
     reason: str
     raises: type[BaseException] = AssertionError
 
-
-SOURCE_METADATA = Gap("#271 'Separate source metadata from dataset attributes'")
-FITS_NAMES = Gap("#271 'Decide array names for FITS': refkv names the primary HDU '0', FITSParser 'PRIMARY'")
-NETCDF3 = Gap("#271 'Support the missing formats': netCDF3 is not a file of any supported format", Rejected)
-ENVI = Gap("#271 'Support the missing formats': ENVI is not a file of any supported format", Rejected)
-ZARR_DIRECTORIES = Gap("#271 'Support local Zarr directories': a local directory needs url", ValueError)
-FILE_URLS = Gap("#271 'Accept file: URLs as inputs': zarrify refuses a local file's file: URL", ResolutionError)
-NUMPY_FLOOR = Gap("#271 'Reconcile the numpy floor': refkv requires a newer numpy than VirtualiZarr")
 
 ASPECTS = ("arrays", "shape", "data type", "fill value", "dimension names", "attributes",
            "byte ranges", "values", "root attributes")
@@ -182,24 +173,7 @@ CASES = {
 }
 
 ALL = "*"
-KNOWN_GAPS: dict[tuple[str, str], Gap] = {
-    ("netCDF4 chunked and gzip", "attributes"): SOURCE_METADATA,
-    ("netCDF4 chunked and gzip", "root attributes"): SOURCE_METADATA,
-    ("netCDF4 packed with fill", "attributes"): SOURCE_METADATA,
-    ("netCDF4 packed with fill", "root attributes"): SOURCE_METADATA,
-    ("netCDF4 vlen strings", "attributes"): SOURCE_METADATA,
-    ("netCDF4 vlen strings", "root attributes"): SOURCE_METADATA,
-    ("netCDF4 in a group", "attributes"): SOURCE_METADATA,
-    ("netCDF4 in a group", "root attributes"): SOURCE_METADATA,
-    ("HDF5 without dimension scales", "attributes"): SOURCE_METADATA,
-    ("HDF5 without dimension scales", "root attributes"): SOURCE_METADATA,
-    ("zipped Zarr v3", "root attributes"): SOURCE_METADATA,
-    ("netCDF3", ALL): NETCDF3,
-    ("ENVI", ALL): ENVI,
-    ("FITS image", ALL): FITS_NAMES,
-    ("Zarr v2 directory", ALL): ZARR_DIRECTORIES,
-    ("Zarr v3 directory", ALL): ZARR_DIRECTORIES,
-}
+KNOWN_GAPS: dict[tuple[str, str], Gap] = {}
 """The differences #271 tracks, by (case, aspect), `*` for every aspect of a case."""
 
 
@@ -268,8 +242,10 @@ def differences(theirs: ManifestStore, ours: ManifestStore, aspect: str) -> list
         if aspect == "shape":
             same, shown = x.metadata.shape == y.metadata.shape, (x.metadata.shape, y.metadata.shape)
         elif aspect == "data type":
-            same, shown = str(x.metadata.data_type) == str(y.metadata.data_type), (
-                x.metadata.data_type, y.metadata.data_type)
+            # as the metadata document writes it: zarr-python's data type object also holds the
+            # byte order of the dtype a parser built it from, which Zarr v3 gives the `bytes` codec
+            dx, dy = (m.metadata.data_type.to_json(zarr_format=3) for m in (x, y))
+            same, shown = dx == dy, (dx, dy)
         elif aspect == "fill value":
             same, shown = str(x.metadata.fill_value) == str(y.metadata.fill_value), (
                 x.metadata.fill_value, y.metadata.fill_value)
@@ -301,13 +277,21 @@ def test_parity(parsed: Callable[[str], Any], case: str, aspect: str) -> None:
     assert differences(theirs, ours, aspect) == []
 
 
-@pytest.mark.xfail(strict=True, reason=FILE_URLS.reason, raises=FILE_URLS.raises)
-def test_zarrify_takes_file_url(tmp_path: Path, registry: ObjectStoreRegistry) -> None:
-    """RefkvParser turns a file: URL back into a path for now; zarrify should take it as given."""
-    zarrify(hdf5_plain(tmp_path).as_uri(), registry=registry)
+@pytest.mark.parametrize("header", ["e.hdr", "e.img.hdr"])
+def test_envi_by_data_file(tmp_path: Path, registry: ObjectStoreRegistry, header: str) -> None:
+    """RefkvParser, given an ENVI raster's data file as ENVIParser is, finds the header beside
+    it by either of ENVIParser's conventions, and gives the same array whatever its name."""
+    data = envi(tmp_path)
+    (tmp_path / "e.hdr").rename(tmp_path / header)
+    theirs = ENVIParser()(data.as_uri(), registry)
+    ours = RefkvParser()(data.as_uri(), registry)
+    [(x_name, x)] = theirs._group.arrays.items()
+    [(y_name, y)] = ours._group.arrays.items()
+    assert (y.metadata.shape, str(y.metadata.data_type)) == (x.metadata.shape, str(x.metadata.data_type))
+    assert manifest_ranges(y.manifest) == manifest_ranges(x.manifest)
+    np.testing.assert_array_equal(read(ours, y_name), read(theirs, x_name), strict=True)
 
 
-@pytest.mark.xfail(strict=True, reason=NUMPY_FLOOR.reason, raises=NUMPY_FLOOR.raises)
 def test_numpy_floor() -> None:
     """refkv's lowest numpy is no higher than VirtualiZarr's, so replacing its parsers does not
     raise VirtualiZarr's."""
@@ -316,6 +300,6 @@ def test_numpy_floor() -> None:
         numpy = next(r for r in map(Requirement, requirements) if r.name == "numpy" and not r.marker)
         return next(s.version for s in numpy.specifier if s.operator == ">=")
 
-    ours = tomllib.loads((ROOT / "python" / "pyproject.toml").read_text())["project"]["dependencies"]
+    ours = tomllib.loads(paths.PYPROJECT.read_text())["project"]["dependencies"]
     theirs = requires("virtualizarr") or []
     assert Version(floor(ours)) <= Version(floor(theirs))

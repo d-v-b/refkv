@@ -114,7 +114,7 @@ implementation that wrote it.
 ## Test inputs
 
 The synthetic files in `fixtures/`, one directory per profile of the registry
-(`spec/zarrify/profiles/`; a file profile's files have its suffixes, a
+(`formats/*/profile.json`; a file profile's files have its suffixes, a
 store profile's directory holds one directory per store), are good first inputs. Their names say what they
 exercise, and `unsupported_*`, `edge_reject_*` and `<profile>_reject_*`
 inputs must be rejected. `conformance/zarrify/rejects/<directory>.json` lists
@@ -149,7 +149,8 @@ include:
 
 `compare.py --fixtures <dir>` compares only the fixture files and stores under `<dir>` (as
 `mutate.py` writes them): a store is a directory directly under `<dir>/<p>/`, for each profile
-`<p>` of the registry whose kind is `store` or `both`. `--large` adds the corpus
+`<p>` of the registry whose kind is `store` or `both`. `compare.py --local` compares only the
+repository's own fixtures, as CI does. `--large` adds the corpus
 inputs marked `py-only`, which every implementation but the browser's runs. A mutant of a
 fixture in [`revised/`](revised/README.md) compares as its fixture does: without the frozen reference.
 
@@ -174,7 +175,7 @@ with the first's:
   shipped before these formats moved to the IR). What they share with the shipped code
   still is the shipped code, through `refkv_reference/legacy.py`, and their own modules
   changed only in their import paths and as the paragraphs below say. It has no other profile: it rejects any other file. A profile added since
-  (its registry entry's `reference` is null, spec/zarrify/profiles/) was
+  (its registry entry's `reference` is null, formats/*/profile.json) was
   never implemented outside the core, so it has no reference: its inputs
   (`no-ref` in the corpus) compare `py` with `web` alone. So do the fixtures whose
   layout or verdict a profile changed after the freeze ([`revised/`](revised/README.md)), the stores
@@ -185,13 +186,14 @@ with the first's:
   --allow-private-hosts`.
 
 For every profile, `py` and `web` are one implementation: the Rust core
-`rust/refkv-ir` (its parsers, schemas, read planner, projections and mirror),
+`rust/refkv-core` (its parsers, schemas, read planner and projections),
 built natively for Python and as wasm32 for the browser, each with a host of its
 own (the I/O, the reader policy, a store's listing and the choice of its profile, and
 the archive writer). The CLI (`rust/refkv-cli`) is a third host of the same core, which
 `compare.py` does not run: `just cli-identical` checks that it writes `py`'s archives,
-byte for byte. Their `refkv_source` is the IR's mirror,
-which the reference does not write. So:
+byte for byte. Their `refkv_source` references the source's bytes
+([conventions §8](../../spec/conventions.md#8-the-sources-bytes)), which the reference does not
+write. So:
 
 - `ref` against `py` and `web`, outside `refkv_source`: proves that the IR path
   writes the hierarchy, references and data sources an independent
@@ -208,26 +210,13 @@ which the reference does not write. So:
   writers, listings and choosers). It no longer proves that two independent
   implementations of the convention agree: the parsers, checks and projections
   exist once. That independence now rests on the frozen reference, which stops at
-  what it does today: the mirror (`refkv_source`) has no second implementation. Its
-  checks are `compare.py`'s (below), and the byte-exact rebuild of the source from
-  it, which the Rust tests and the verify scripts run on a file's mirror
-  (`js/test/ir_mirror.py`).
+  what it does today.
 
-Since revision 21, `refkv_source` of TIFF, ND2 and CZI is the IR mirror of
-[conventions §8](../../spec/conventions.md#8-the-ir-mirror), and since revision 26 those of DICOM, NIfTI, IMS, NDPI, SAFE, Zarr v2, OME-Zarr and N5 too; since revision 22 the mirror is canonical ([conventions §8.8](../../spec/conventions.md#88-canonical-form))
-and [spec/zarrify.md §1.1](../../spec/zarrify.md#11-output-and-equivalence) compares it entry for entry, as `py` against `web`
-does. `compare.py` also checks each archive's mirror on its own, in addition
-to that comparison: it loads the table, checks its invariants (conventions
-[§8.4](../../spec/conventions.md#84-reading-the-source-back)), checks that it describes a source of the size source 0 pins, that its view is the one its table and the source give, and
-checks that it is canonical (folded again from what it loads, it is the same
-table, entry for entry); a mirror that fails is a crash of the
-implementation that wrote it. A store IR's mirror (that of a store input, or of a VSI, NRRD or GRIB
-file, which its profile reads as a store, [spec/zarrify.md §1.8](../../spec/zarrify.md#18-files-read-as-stores);
-[conventions §8.9](../../spec/conventions.md#89-stores)) is checked likewise, with
-the store in place of source 0: every held object it rebuilds is the store's
-object byte for byte, every url source pins its object's listed size, it is
-canonical, and its view is the one it rebuilds, the values of an object
-described in place read from that object, each its own range.
+From revision 21 (TIFF, ND2, CZI) and 26 (the other profiles the reference has) until refkv#459
+step 2d, `refkv_source` was the source's IR mirror, and `compare.py` checked it on its own: that
+it loaded, rebuilt the source and was canonical. Since step 2d it references the source's bytes,
+whole, and holds no IR; the core proves that every IR's leaves partition its source
+(`rust/refkv-core/tests/partition.rs`).
 
 **The frozen reference records the revision it implements.** The frozen
 profiles have their own revision constants
@@ -243,7 +232,7 @@ implement), but for the frozen IMS code's citations of the subsections of revisi
 at that snapshot, since [IMS §5](../../spec/zarrify/ims.md#5-source-metadata) no longer has
 them. `compare.py` drops the frozen revision a reference root records (the shipped
 code records none since revision 29). For NIfTI it also leaves out of
-that root's source metadata the members the mirror now holds instead (`header_rest`,
+that root's source metadata the members the mirror held instead, until step 2d (`header_rest`,
 `extender`, `extensions`, `extensions_truncated`, `unparsed` and `trailing`: raw
 bytes, and paths of the reference's `vzip_source` arrays), and reads the shipped
 code's NIfTI edge-chunk padding, a range of the output's zero data source since
@@ -266,9 +255,13 @@ typed values in a gathered sequence's bounds since then
 ([dicom.md §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json)), so a sequence whose
 bounds that changes is gathered by one and not the other, and diverges; no input of the corpus
 has one.
+It drops the size the shipped root's `source` gives a file, and reads DICOM's `BulkDataURI`,
+`pixel_extra`, `trailing`, `pixel_unreferenced` and `pixel_fragments` away on both sides: the
+reference names paths of its `vzip_source`, the shipped code byte ranges of the file.
 So these are the only differences it does not report, outside `refkv_source`: the revision
 number, the names the reference keeps (below), those members, that `omero`, the padding's
-form, those integers, and the sources no compared entry uses, with the order of the url sources (above). A
+form, those integers, the source's size, DICOM's bulk data, and the sources no compared entry
+uses, with the order of the url sources (above). A
 profile added since (such as MRC) has no reference, and compares `py` with `web` alone, as
 does a fixture of [`revised/`](revised/README.md).
 
@@ -286,14 +279,6 @@ had that profile. `compare.py` does not run them; the Node tests and some verify
 OME-Zarr goes through the `zarr2` store format: after reading the node documents it decides
 whether the root declares OME-NGFF 0.4, and its OME layer gives OME-Zarr's hierarchy. The
 safetensors store form has no reference, and compares `py` with `web` alone.
-
-A store's mirror is checked on its own as a store IR's
-([conventions §8.9](../../spec/conventions.md#89-stores)): it loads and checks,
-rebuilds the listing (every url source an object of it, of the size the source
-pins, and every referenced object named by a source) and every held object byte
-for byte as the store serves it, is canonical, and its view is the one its table
-and the store give (a SAFE band file's values, described in place, read from the
-store at their virtual offsets), with no source 0 read.
 
 **The frozen reference keeps the names of its revisions.** Revision 27 renamed
 the source metadata node `vzip_source` to `refkv_source`, the convention's

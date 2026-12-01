@@ -55,6 +55,4 @@ SCHEMA = {"anyOf": [{
     "required": ["byte_order", "kind", "data_type", "header", "axis_map"],
     "additionalProperties": False,
 },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

@@ -3,7 +3,7 @@
 
 The policy (what to request for a parser's batch: coalescing by cost, the
 amplification cap, multi-range packing, read-ahead, the budget) is the Rust
-core's (`rust/refkv-ir/src/plan.rs`), behind `refkv._core.Run`. This module only
+core's (`rust/refkv-core/src/run/plan.rs`), behind `refkv._core.Run`. This module only
 performs the requests a run asks for and reports each one's bytes and time:
 
 - `FileTransport`: a local file, mapped; its requests are served in the calling
@@ -39,6 +39,7 @@ import os
 import random
 import re
 import socket
+import threading
 import time
 from collections.abc import Buffer, Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -48,15 +49,46 @@ from urllib.parse import urljoin, urlparse
 
 from refkv import _core, _sync
 from refkv._narrow import integer
-from refkv.errors import ResolutionError
+from refkv._rules import DEFAULTS
+from refkv.errors import Rejected, ResolutionError
 from refkv.policy import Policy
 from refkv.reader import _POOL, Check, Resolver, _check_http_url, _connect, _proxy
 from refkv.reader import _send as reader_send
-from refkv.zarrify.common import UA, EtagLog, Rejected
 
-RETRY = (429, 500, 502, 503, 504)
-REDIRECTS = (301, 302, 303, 307, 308)
-OPEN = 1 << 16  # the bytes the request that opens a remote source reads
+
+class EtagLog:
+    """The ETag of every response for one object, for its `etag` pin (spec/zarrify.md §1.2
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>)."""
+
+    def __init__(self) -> None:
+        self.seen: set[str | None] = set()
+        self._lock = threading.Lock()
+
+    def saw(self, etag: str | None) -> None:
+        with self._lock:
+            self.seen.add(etag)
+            strong = {e for e in self.seen if e is not None and not e.startswith("W/")}
+        if len(strong) > 1:  # the object changed while it was read: a failure, not a rejection
+            raise OSError(f"the object changed while it was read (ETags {sorted(strong)})")
+
+    def pin(self) -> str | None:
+        """The object's strong ETag, if every response gave the same one, else None."""
+        if len(self.seen) != 1:
+            return None
+        (etag,) = self.seen
+        return etag if etag is not None and STRONG_ETAG.match(etag) else None
+
+
+STRONG_ETAG = re.compile(r'^"[\x21\x23-\x7e]*"$')
+
+
+# Some servers (Mendeley Data) refuse urllib's default User-Agent; the store reads send this one.
+UA: str = DEFAULTS["user_agent"]
+
+
+RETRY: tuple[int, ...] = tuple(DEFAULTS["retry"])
+REDIRECTS: tuple[int, ...] = tuple(DEFAULTS["redirects"])
+OPEN: int = DEFAULTS["open"]  # the bytes the request that opens a remote source reads
 _SCHEME = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://")
 
 
@@ -122,6 +154,11 @@ class FileTransport:
     def fetch(self, spans: list[tuple[int, int]]) -> tuple[list[bytes], float]:
         return [self.get(a, b) for a, b in spans], 0.0
 
+    def close(self) -> None:
+        """Unmaps the file: a read after it is a ValueError. Closing twice does nothing more."""
+        if isinstance(self.data, mmap.mmap):
+            self.data.close()
+
 
 class ObjectTransport:
     """The object at `path` of a store the application registered for a prefix of `url`
@@ -159,6 +196,9 @@ class ObjectTransport:
             if len(data) != b - a:
                 raise OSError(f"{self.url}: {len(data)} bytes for [{a}, {b})")
         return got, time.perf_counter() - t
+
+    def close(self) -> None:
+        """Nothing to release: the store is the application's, and keeps its own connections."""
 
 
 class HttpTransport:
@@ -295,6 +335,9 @@ class HttpTransport:
         got = [self.get(*spans[0])] if len(spans) == 1 else self.get_many(spans)
         return got, time.perf_counter() - t
 
+    def close(self) -> None:
+        """Nothing to release: each request makes and closes its own connection."""
+
 
 def _send(url: str, headers: dict[str, str], check: Check | None, unchecked_proxy: bool,
           multipart: bool) -> tuple[int, Message, bytes]:
@@ -390,6 +433,11 @@ class Transport(Protocol):
         """The bytes of `spans`, and the seconds the read took."""
         ...
 
+    def close(self) -> None:
+        """Releases what the transport holds of the source (a local file's mapping); it is not
+        read through after. Whoever opened it closes it, once nothing reads through it."""
+        ...
+
 
 def open_transport(location: str, policy: Policy | None = None,
                    registry: Resolver | None = None) -> FileTransport | HttpTransport | ObjectTransport:
@@ -408,7 +456,7 @@ def open_transport(location: str, policy: Policy | None = None,
     return FileTransport(location)
 
 
-CONNECTIONS = 8  # requests at a time to a remote host, by default (a browser has 6)
+CONNECTIONS: int = DEFAULTS["connections"]  # requests at a time to a remote host, by default (a browser has 6)
 
 
 def concurrency(transport: Transport, connections: int | None = None) -> int:
@@ -422,17 +470,19 @@ def concurrency(transport: Transport, connections: int | None = None) -> int:
     return int(env) if env else CONNECTIONS
 
 
-def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: float | None = None) -> _core.Run:
+def new_run(fmt: str, transport: Transport, conc: int | None = None, byte_cost: float | None = None,
+            chunking: _core.Chunking | None = None) -> _core.Run:
     """A Rust run of format `fmt` over the transport, seeded with the bytes that opened
     it. `byte_cost`: seconds of wall time a byte fetched costs the planner (default:
-    the core's, 0.1 s per MB); REFKV_BYTE_COST (seconds per MB) sets it for experiments."""
+    the core's, 0.1 s per MB); REFKV_BYTE_COST (seconds per MB) sets it for experiments.
+    `chunking`: how the run's projection cuts the source (default: the convention's)."""
     amp = os.environ.get("REFKV_AMPLIFICATION")  # for experiments
     env_cost = os.environ.get("REFKV_BYTE_COST")
     if byte_cost is None and env_cost:
         byte_cost = float(env_cost) * 1e-6
     whole = os.environ.get("REFKV_WHOLE_BELOW")  # for experiments: the size read whole (bytes)
     run = _core.Run(fmt, transport.size, transport.remote, concurrency(transport, conc),
-                      float(amp) if amp else None, byte_cost, int(whole) if whole else None)
+                      float(amp) if amp else None, byte_cost, int(whole) if whole else None, chunking)
     if os.environ.get("REFKV_MULTIRANGE") == "0":
         run.multirange = False
     o, head, dt = transport.head

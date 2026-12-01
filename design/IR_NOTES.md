@@ -5,11 +5,11 @@ was true when it was written, so a section's numbers and limits may since have c
 Its names are a mix: many are of its time (`vzip_source`, `vzip_ir`, `virtualize`, the
 old Python profiles' paths), and some later renames of packages and paths were applied
 to it, so check a name against the tree before relying on it. Every profile
-now goes through the Rust core, [rust/refkv-ir](../rust/refkv-ir/).
+now goes through the Rust core, [rust/refkv-core](../rust/refkv-core/).
 
 - The design as built is [ARCHITECTURE.md](ARCHITECTURE.md).
 - The normative text is
-  [spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror), the IR mirror, and
+  [spec/conventions.md §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror), the IR mirror, and
   [spec/stored-array.md](../spec/stored-array.md), the stored-array descriptions, which are
   later than this log. This log adds no rules.
 - A **Now:** note below corrects a claim that still reads as current. Earlier text
@@ -68,7 +68,7 @@ size, read calls ≤ 2^20 + size / 64, references ≤ 2^22 + 4 × size, repeated
 references ≤ 2^20, mirror documents ≤ 2^24 bytes.
 
 **Now:** records ≤ 2^22 + size / 4, and elements, with runs expanded, ≤ 2^30 + size
-(`Budget::new`, `rust/refkv-ir/src/ir.rs`). There is no longer one budget: the limits
+(`Budget::new`, `rust/refkv-core/src/ir/mod.rs`). There is no longer one budget: the limits
 are kept where each quantity is counted, and `Budget`'s `read` and `reads` are not
 charged
 ([ARCHITECTURE.md §3.5](ARCHITECTURE.md#35-resources-and-io)).
@@ -133,9 +133,9 @@ count, and the offset when out of line) and its `value` (in line: the bytes
 of the value field it uses, the rest of the field is a gap; out of line: at
 its offset), and `next_ifd`; strips and tiles as `data` (`tiles/<k>`,
 `strips/<k>`) with geometry, codec and recipe, JPEG tiles framed with the
-Adobe marker and JPEGTables as a shared data source in the recipe; for an
-OME-TIFF, `ome/planes/<p>` as aliases of the main-chain IFDs (OME-TIFF's
-TiffData mapping). An IFD whose TileOffsets and TileByteCounts are the same
+Adobe marker and JPEGTables as a shared data source in the recipe (an
+OME-TIFF's TiffData mapping of planes to IFDs is refkv's plan's, not the IR's,
+since 2026-11-21). An IFD whose TileOffsets and TileByteCounts are the same
 values as an earlier IFD's (and whose codec and framing agree) names its
 `tiles` by alias. The parser rejects only a file whose header is not TIFF.
 
@@ -300,7 +300,7 @@ reference.
 
 ## 8. What was built
 
-**The crate** (`rust/refkv-ir/`, `just ir-build`, `just ir-test`, `just ir-wasm`):
+**The crate** (`rust/refkv-core/`, `just ir-build`, `just ir-test`, `just ir-wasm`):
 
 | file | what |
 |---|---|
@@ -388,7 +388,7 @@ content.
 - Each `derived` element whose form gives its size is checked separately: its
   space's leaves partition `[0, size)`.
 
-Tests: `rust/refkv-ir/tests/core.rs` (one test over contiguous runs, runs with
+Tests: `rust/refkv-core/tests/core.rs` (one test over contiguous runs, runs with
 holes, a single after, inside and before a run; one per violation).
 
 **Do runs fit the invariants cleanly?** Yes, with one rule (tiles) and two
@@ -594,7 +594,7 @@ server (multipart):
 
 ## 13. Schema-driven validation
 
-`rust/refkv-ir/schema/nd2.json` is ND2's source model as data: the element
+`rust/refkv-core/src/formats/nd2/schema.json` is ND2's source model as data: the element
 vocabulary the parser emits; the limits (budgets, depths, counts); the three
 objects the convention reads with each member's kind (number, integer, color,
 flag, string, object, list, members), `required` (with its message),
@@ -747,7 +747,7 @@ names every expression can use.
 
 Every rejection of today's profiles is one of these constraints: the 40 TIFF
 and 39 CZI fixtures today rejects are rejected here, each with its role's
-message (`rust/refkv-ir/tests/parsers.rs`: one test per fixture), and the
+message (`rust/refkv-core/tests/parsers.rs`: one test per fixture), and the
 rejections match today's on every input below. The projections check nothing:
 `tiff/image.py` and `czi/image.py` read facts and elements, and the only checks
 left in Python are the budget's (references and repeated references, in
@@ -1087,25 +1087,25 @@ moved into the parser with the checks. The source-metadata translators
   parser that asks for headers rarely makes.
   **Now:** closed. Until calibrated the planner plans conservatively (4 KiB, cap 4),
   and sends a request to measure the bandwidth
-  ([§29](#29-the-read-cap-per-server), `rust/refkv-ir/src/plan.rs`).
+  ([§29](#29-the-read-cap-per-server), `rust/refkv-core/src/run/plan.rs`).
 - **The Python core of round 1** (`model.py`, `check.py`, `emit.py`,
   `mirror.py`) was kept for its tests and the mirror's helpers; nothing
   parsed with it any more, and the repository's reorganization removed it.
 - **Pointer IFDs** (EXIF, GPS, private IFD tags) are described for the IR only;
   they are read after the layout, so they add rounds (one per depth) but no
   checks.
-  **Now:** still so (`Phase::Pointers`, `rust/refkv-ir/src/tiff.rs`).
+  **Now:** still so (`Phase::Pointers`, `rust/refkv-core/src/formats/tiff/mod.rs`).
 
 ## 27. Tests
 
 `just ir-test` runs them all (Rust, then Python):
 
-- `rust/refkv-ir/tests/rules.rs` (9): the expression language over valid
+- `rust/refkv-core/tests/rules.rs` (9): the expression language over valid
   combinations, and one test per error (an unterminated string, an unclosed
   list, trailing tokens); roles derive then check in order, and one test per
   error (an unknown role, a constraint without a message, a bad expression);
   both schemas load.
-- `rust/refkv-ir/tests/parsers.rs` (88): every accepted TIFF and CZI fixture is
+- `rust/refkv-core/tests/parsers.rs` (88): every accepted TIFF and CZI fixture is
   a valid IR whose leaves rebuild it; one test per rejected fixture (79, each
   asserting its role's message); the TIFF probes built in Rust (one test over
   accepted probes, one per rejection: a chain that loops, an IFD that is its
@@ -1144,7 +1144,7 @@ paths, as frozen reference oracles out of the shipped trees.
 
 ## 29. The read cap, per server
 
-`rust/refkv-ir/src/plan.rs` (the policy, sans-IO) and `python/src/refkv/ir/planner.py` /
+`rust/refkv-core/src/run/plan.rs` (the policy, sans-IO) and `python/src/refkv/ir/planner.py` /
 `js/src/zarrify/ir/source.ts` (the I/O). The cost model: a request costs a
 latency `L`, a byte `1 / B` per connection; merging two ranges pays when the gap
 `g < L × B`. What the planner learns about the server sets the threshold and the
@@ -1224,7 +1224,7 @@ which prefetches 32 at a time; wall clock of one process):
 
 ## 30. The mirror: column runs, and its size
 
-`rust/refkv-ir/src/mirror.rs` (documented there). The mirror's table (version 2)
+`rust/refkv-core/src/mirror.rs` (documented there). The mirror's table (version 2)
 stores the IR's rows depth-first and folds consecutive siblings of one shape (kinds,
 names, spaces, parents; one to four sibling subtrees a member, so a CZI directory's
 alternating entries and dimensions fold too) into **column runs**: member 0 is
@@ -1333,7 +1333,7 @@ over entries, references and data sources, and each host writes them.
   that makes the mirror normative (or keeps §5 and ports the translators) is the
   user's decision.
 
-**The browser bundle.** The module is a sibling file (`dist/refkv_ir.wasm`, fetched
+**The browser bundle.** The module is a sibling file (`dist/refkv_core.wasm`, fetched
 beside the script, compiled while it streams; under Node read from the cargo build),
 not inlined (base64 would add 2.1 MB to the service worker):
 
@@ -1341,7 +1341,7 @@ not inlined (base64 would add 2.1 MB to the service worker):
 |---|---|---|
 | `vzip-sw.js` | 634,713 B (171,479 gzip) | 507,272 B (137,982 gzip) |
 | `demo.js` | 65,775 B (23,294 gzip) | 62,803 B (22,116 gzip) |
-| `refkv_ir.wasm` | — | 1,579,717 B (498,119 gzip) |
+| `refkv_core.wasm` | — | 1,579,717 B (498,119 gzip) |
 
 So a page that virtualizes loads about 463 KB more (gzip). Startup under Node:
 instantiating the module 2.3 ms cold; the first virtualization of a small TIFF
@@ -1392,7 +1392,7 @@ ready in 51 ms, the module's fetch and compilation included.
   ([§37](#37-connections-the-cost-of-bytes-small-files)).
 - **Multi-range packs** are 100 ranges (half of Apache's default MaxRanges); at 6
   connections xt.czi needs 1,005 of them.
-  **Now:** still so (`MAX_RANGES`, `rust/refkv-ir/src/plan.rs`).
+  **Now:** still so (`MAX_RANGES`, `rust/refkv-core/src/run/plan.rs`).
 - **wasm size**: 1.58 MB (498 KB gzip), built at opt-level 3 without LTO or
   wasm-opt.
   **Now:** closed. The build has LTO and `wasm-opt`
@@ -1415,7 +1415,7 @@ On `feat/virtualize-conventions-v2-work`, after 4a4e08e:
 
 ## 36. The mirror is normative (VIRTUALIZE revision 21)
 
-[spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror)
+[spec/conventions.md §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror)
 specifies the mirror format-free: elements, runs and invariants (§8.1), the
 table and `vzip_source`'s source metadata `{"ir": {...}}` (§8.2), column runs
 and their four encodings (§8.3), the checks and the byte-exact rebuild (§8.4),
@@ -1494,10 +1494,10 @@ and keep their extra rounds: reading 7 MB whole costs more at 2.5 MB/s.
 
 ## 38. The wasm module
 
-`rust/refkv-ir/wasm/build.sh`: cargo's `wasm` profile (LTO, one codegen unit,
+`rust/refkv-core/wasm/build.sh`: cargo's `wasm` profile (LTO, one codegen unit,
 opt-level 2, panic=abort), then binaryen's `wasm-opt -O3` when installed
 (installed here with Homebrew; CI installs it with apt), into
-`rust/refkv-ir/target/web/refkv_ir.wasm`. Measured with
+`rust/refkv-ir/target/web/refkv_ir.wasm` (the crate's name and directory then). Measured with
 `design/experiments/ir_adopt/wasm_bench.ts` under Node (compile and instantiate cold;
 the 220 fixtures through the shipped driver twice; four files from disk):
 
@@ -1513,7 +1513,7 @@ Instantiation is 0.05 ms in every build (V8 compiles lazily). The chosen build
 is 27% smaller (12% gzipped) at the same speed; opt-level `s` or `z` would
 save 9–20% more for 20–50% slower parsing. `wasm-opt -Oz` is no smaller than
 `-O3` at opt-level 2 (1,175,444 against 1,179,971 at opt-level 3), so `-O3`.
-`dist/refkv_ir.wasm` is the chosen build. Native and wasm32 parity: 1,971 of
+`dist/refkv_core.wasm` is the chosen build. Native and wasm32 parity: 1,971 of
 1,971 parser digests (fixtures, probes, mutants), and `py` and `web` give the
 same archives on every fixture and mutant.
 
@@ -1543,7 +1543,7 @@ same archives on every fixture and mutant.
 
 ## 41. The canonical mirror (VIRTUALIZE revision 22)
 
-[spec/conventions.md §8.8](../spec/conventions.md#88-canonical-form)
+[spec/conventions.md §8.8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#88-canonical-form)
 specifies how a producer folds the IR into the mirror's table, one way only,
 and §8.7 makes the view a function of the IR too. In short:
 
@@ -1642,7 +1642,7 @@ The user's answers to §41's open questions:
   parsers accept comes near it (fewer than one element per four bytes); the
   tests craft an IR (Rust) and a table (Python) past it. **Now:** a source can
   describe more than one element per four bytes, as a TIFF of many small IFDs does
-  ([conventions §8.3](../spec/conventions.md#83-column-runs)).
+  ([conventions §8.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#83-column-runs)).
 - **The view check** (`view_problem`, compare.py): the view rebuilt from the
   table and the source (LV inflated, XML references decoded), compared group
   by group and member by member.
@@ -1674,7 +1674,7 @@ The validator on the corpus's 250 IR archives (local cache): load and check
   directory, and `just js::test` builds and uses it
   (`js/test/ir/budget.test.ts`: the exact message, as an ImageError, the
   browser's rejection; and no `vz_test_` export in the shipped module). The
-  shipped `refkv_ir.wasm` is byte-identical with and without the hook's code
+  shipped `refkv_core.wasm` is byte-identical with and without the hook's code
   (1,181,746 bytes, the same 24 exports).
 - **Derived transforms** (`transform.rs`): every transform a parser emits is a
   variant of `Transform` (`ALL`, kept complete by `index`), parsers write
@@ -1781,7 +1781,7 @@ The offline corpus was not run (no EBI access in this round).
 
 The store profiles move onto the IR in revision 26; this round gives the core
 what they need, specified in conventions
-[§8.9](../spec/conventions.md#89-stores), and switches no format.
+[§8.9](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#89-stores), and switches no format.
 
 **The model.** Each object of a store is a source: an element of kind 6
 (`OBJECT`) whose extent `(0, s)` its descendants' extents index, so an element
@@ -1962,7 +1962,7 @@ reader (rounds replayed over structures memoized by address, misses
 collected across independent structures so that a round asks for all of
 them), and `ims.rs`, the layout of [IMS §2–§4](../spec/zarrify/ims.md#2-the-source)
 against `schema/ims.json` and the walk of
-[IMS §5.3](../spec/zarrify/ims.md#53-the-walk), whose elements are every HDF5
+[IMS §5.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#53-the-walk), whose elements are every HDF5
 structure it reads. The revision-25 Python and TypeScript profiles are frozen
 in `conformance/zarrify/reference/` (`IMS_REVISION`).
 

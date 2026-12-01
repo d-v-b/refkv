@@ -1,8 +1,8 @@
 """The GRIB IR: the Rust parser and its schema, and the projection (spec/zarrify/grib.md) against
 ecCodes' reading of every accepted fixture: every field is a chunk at the coordinates ecCodes gives
-its message (its reference time, step, level and member), and holds ecCodes' values; the mirror
-rebuilds the file; an index beside the file changes the reads, not the output; and xarray opens a
-grid's group as a dataset. GRIB has no frozen Python reference; rust/refkv-ir/tests/grib.rs checks
+its message (its reference time, step, level and member), and holds ecCodes' values; every file
+read is referenced whole; an index beside the file changes the reads, not the output; and xarray opens a
+grid's group as a dataset. GRIB has no frozen Python reference; rust/refkv-core/tests/grib.rs checks
 the IR and each rejection's message, and python/tests/test_grib_codec.py the codec's values."""
 
 from __future__ import annotations
@@ -12,24 +12,24 @@ import struct
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import xarray as xr
 import zarr
-from ir_helpers import FIXTURES
+from ir_helpers import unreferenced
 
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, sequence, string
+from refkv.host import object_url
 from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import _zarrify as zarrify
-from refkv.zarrify.store import object_url
 
 try:
     import eccodes
 except (ImportError, RuntimeError):  # no ecCodes library for this platform
     eccodes = None
 
-GRIB = FIXTURES / "grib"
+GRIB = paths.of("grib").fixtures
 # every fixture a field of which is presented
 INPUTS = sorted(p for p in GRIB.glob("*.grib2") if "reject" not in p.name)
 # the fixtures ecCodes 2.50 cannot decode (python/tests/test_grib_codec.py): their values are the
@@ -74,6 +74,11 @@ def zarrified(path: Path) -> tuple[StoreIrOutput, zarr.Group]:
     return out, zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3)
 
 
+def fields(refs: dict) -> dict:
+    """The references outside refkv_source: the fields' chunks."""
+    return {k: v for k, v in refs.items() if not k.startswith("refkv_source/")}
+
+
 def chunk_bytes(parts: list, directory: Path) -> bytes:
     """A chunk's bytes, from its parts: ranges of the input's files, and literal bytes."""
     out = b""
@@ -89,8 +94,8 @@ def chunk_bytes(parts: list, directory: Path) -> bytes:
 
 
 def ordered(values: np.ndarray, ni: int, nj: int, scan: int) -> np.ndarray:
-    """ecCodes' values, in the file's order, in the codec's (spec/conventions.md §12
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#12-grib-messages>): a grid with
+    """ecCodes' values, in the file's order, in the codec's (spec/zarrify/grib.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): a grid with
     no rows' as they are."""
     if ni == ROWLESS:
         return values
@@ -140,16 +145,16 @@ def read_message(message: bytes, values: bool) -> dict[str, object]:
 
 @needs_eccodes
 @pytest.mark.parametrize("path", INPUTS, ids=lambda p: p.name)
-def test_fields_are_eccodes_at_their_coordinates_and_the_file_rebuilds(path):
+def test_fields_are_eccodes_at_their_coordinates_and_the_file_is_referenced(path):
     """Every chunk is a message of one field (the field's own, or one made of its sections), which
     ecCodes reads as the variable's values at the chunk's coordinates: the group's `time`, `step`,
-    level and `number` there are the message's; every presented field is a chunk; and the mirror
-    rebuilds the file, the only source, described in place."""
+    level and `number` there are the message's; every presented field is a chunk; and the file, the
+    only object read, is referenced whole, by a chunk or under `refkv_source/objects/`."""
     out, root = zarrified(path)
     meta = mapping(at(root.attrs, "refkv_zarrified", "grib"))
     unpresented = len(sequence(meta["unpresented"]))
-    assert len(out.refs) == integer(meta["fields"]) - unpresented
-    for key, parts in sorted(out.refs.items()):
+    assert len(fields(out.refs)) == integer(meta["fields"]) - unpresented
+    for key, parts in sorted(fields(out.refs).items()):
         group, variable, _, *coords = key.split("/")
         array = root.get_array(f"{group}/{variable}")
         dims = [string(d) for d in sequence(at(array.metadata.to_dict(), "dimension_names"))]
@@ -171,12 +176,9 @@ def test_fields_are_eccodes_at_their_coordinates_and_the_file_rebuilds(path):
             assert coordinate["number"][at_index["number"]] == want["member"], key
         if path.stem not in UNDECODED:
             np.testing.assert_array_equal(got, want["values"], err_msg=key)
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k for k, _, _ in rebuilt} == {path.name}
-    for k, size, held in rebuilt:
-        assert size == path.stat().st_size, k
-        assert held is None, k
-        assert object_url(out.url, k) in out.table()[0], k
+    assert out.sizes == {path.name: path.stat().st_size}
+    assert unreferenced(out) == []
+    assert out.table()[0] == [object_url(out.url, path.name)]
 
 
 def eccodes_positions(path: Path, *, unrotate: bool = True) -> tuple[np.ndarray, np.ndarray]:
@@ -376,10 +378,10 @@ def test_a_gaussian_grid_has_no_affine_transform():
 
 
 def test_an_index_changes_the_reads_not_the_output(tmp_path):
-    """A NOAA index beside the file is read and held in the mirror, and named in the root's source
-    metadata; the hierarchy is the one without it, and the run reads each listed message's head at
-    once rather than walking the file. With two indexes, the first of which lists no offsets, both
-    are held and the second, whose offsets the run used, is named."""
+    """A NOAA index beside the file is read and referenced whole under `refkv_source/objects/`, and
+    named in the root's source metadata; the hierarchy is the one without it, and the run reads each
+    listed message's head at once rather than walking the file. With two indexes, the first of which
+    lists no offsets, both are referenced and the second, whose offsets the run used, is named."""
     alone = tmp_path / "alone"
     indexed = tmp_path / "indexed"
     both = tmp_path / "both"
@@ -403,14 +405,16 @@ def test_an_index_changes_the_reads_not_the_output(tmp_path):
     keep = lambda k: not k.startswith("refkv_source") and k != "zarr.json"  # noqa: E731
     assert {k: v for k, v in out_a.entries.items() if keep(k)} == {k: v for k, v in out_i.entries.items() if keep(k)}
     assert {k: v for k, v in out_a.entries.items() if keep(k)} == {k: v for k, v in out_b.entries.items() if keep(k)}
-    assert out_a.refs == out_i.refs == out_b.refs
-    held = {k: h for k, _, h in _core.rebuild_store(out_b.entries.get)}
-    assert held["f.grib2.idx"] == b"not an index\n"
-    assert held["f.index"] == (both / "f.index").read_bytes()
+    assert fields(out_a.refs) == fields(out_i.refs) == fields(out_b.refs)
+    for out, d in ((out_a, alone), (out_i, indexed), (out_b, both)):
+        assert out.sizes == {p.name: p.stat().st_size for p in d.iterdir()}, d.name
+        assert unreferenced(out) == [], d.name
+    for name in ("f.grib2.idx", "f.index"):
+        assert out_b.refs[f"refkv_source/objects/{name}"] == [("object", name, 0, (both / name).stat().st_size)]
+    assert out_i.refs["refkv_source/objects/f.grib2.idx"] == [
+        ("object", "f.grib2.idx", 0, (indexed / "f.grib2.idx").stat().st_size)]
     # the same field three times: the first in the variable, the others its copies
-    assert sorted(k.split("/")[1] for k in out_a.refs) == ["t_surface", "t_surface_2", "t_surface_3"]
-    rebuilt = {k: held for k, _, held in _core.rebuild_store(out_i.entries.get)}
-    assert rebuilt["f.grib2.idx"] == (indexed / "f.grib2.idx").read_bytes()
+    assert sorted(k.split("/")[1] for k in fields(out_a.refs)) == ["t_surface", "t_surface_2", "t_surface_3"]
 
 
 
@@ -464,8 +468,8 @@ def test_an_index_that_lists_an_offset_inside_a_message_changes_no_output(case, 
     assert at(root_i.attrs, "refkv_zarrified", "grib", "index") is None
     keep = lambda k: not k.startswith("refkv_source") and k != "zarr.json"  # noqa: E731
     assert {k: v for k, v in out_a.entries.items() if keep(k)} == {k: v for k, v in out_i.entries.items() if keep(k)}
-    assert out_a.refs == out_i.refs
-    assert sorted(k.split("/")[1] for k in out_a.refs) == ["t_surface"]
+    assert fields(out_a.refs) == fields(out_i.refs)
+    assert sorted(k.split("/")[1] for k in fields(out_a.refs)) == ["t_surface"]
 
 def test_xarray_opens_a_grid_as_a_dataset():
     """A grid's group opens in xarray, its time decoded as datetimes and its grid's coordinates

@@ -12,7 +12,7 @@ profile's own message, and holds the input's read options:
     zarrify(Zarr2Store("https://example.org/data.zarr"))  # a store, though its URL has no "/"
     zarrify(MrcSource("emd.map"), layouts=[Image()])      # the image, without the dataset
 
-There is one class per profile of the registry (spec/zarrify/profiles/), in
+There is one class per profile of the registry (formats/*/profile.json), in
 `refkv.zarrify.profile_classes`, which spec/tools/profiles.py writes from it (`just profiles`):
 `<Name>Source` for a file profile (`TiffSource`, `Mp4Source`, `NdpiSource`, ...), `<Name>Store`
 for a store profile (`Zarr2Store`, `N5Store`, `OmeZarrStore`), and both for a profile whose
@@ -27,12 +27,12 @@ from typing import ClassVar
 from urllib.parse import urlsplit
 
 from refkv._narrow import string
+from refkv.host import WORKERS
+from refkv.host.beside import Scope
 from refkv.ir.planner import url_scheme
 from refkv.policy import Policy
+from refkv.profiles import REGISTRY
 from refkv.reader import Registry
-from refkv.zarrify.profiles import REGISTRY
-from refkv.zarrify.store import WORKERS
-from refkv.zarrify.store.beside import Scope
 
 
 @dataclass(frozen=True)

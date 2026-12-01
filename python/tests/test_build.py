@@ -1,16 +1,21 @@
 """refkv.build, the tools to build an output from the IR (the design of d-v-b/refkv#278): `read`
 and `Parsed`, values, `Array` and `Written`, `seal` and `project`."""
 
+import asyncio
 import dataclasses
+import functools
+import gc
 import importlib
 import io
 import json
 import struct
-from pathlib import Path
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, BinaryIO, cast
 
 import h5py
 import numpy as np
+import paths
 import pytest
 import tifffile
 
@@ -33,20 +38,22 @@ from refkv.build import (
     fits,
     payload_size,
     project,
+    project_async,
     read,
+    read_async,
     seal,
     value,
 )
-from refkv.errors import RequestError
-from refkv.policy import Policy
+from refkv.entries import _Counting
+from refkv.errors import RequestError, ResolutionError
+from refkv.pb import Range
+from refkv.pb import parts as reference_parts
+from refkv.policy import Policy, crc32c, range_crc32c
 from refkv.zarrify import zarrify
 from refkv.zarrify.common import PAGE_SIZE
-from refkv.zarrify.layouts import _Counting
 
 # the module, which the package's `seal` function shadows as an attribute
 seal_module = importlib.import_module("refkv.build.seal")
-ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "fixtures"
 
 # a fixture or two of each file profile (and files read as stores), and whether the call asks for checksums
 CASES = [
@@ -55,7 +62,7 @@ CASES = [
     ("nifti/nifti_block_rows_edge_rgba.nii", False),
     ("zarr2/zarr2_codecs/", False),  # a store, named under a URL it is served from
     ("n5/n5_compressions/", False),
-    ("zarr2/zarr2_root_array_objects/", False),  # a root array, its mirror's objects below it
+    ("zarr2/zarr2_root_array_objects/", False),  # a root array, refkv_source's objects below it
     ("dicom/dicom_bigendian_mono16.dcm", False),
     ("fits/fits_gzip_image.fits.gz", False),
     ("flac/flac_mono_16.flac", False),
@@ -84,16 +91,196 @@ def test_seal_of_the_built_in_output_reads_what_zarrify_writes(name, checksums):
     """`seal` of `project`'s output is the store `zarrify` writes: the same source table, numbered
     by the core's one rule for both, and the same entries, the values the built-in projection made
     as values of the input's sources."""
-    path = str(FIXTURES / name) + ("/" if name.endswith("/") else "")
+    path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
     url = f"https://example.invalid/{name}" if name.endswith("/") else None  # a local store needs one
     with read(path, url, checksums=checksums) as p:
         pr = project(p)
         store = seal(pr.written, [p])
         built = zarrify(path, url, checksums=checksums)
-        assert pr.base.checksums is checksums
+        assert pr.checksums is checksums
         assert store.sources == built.sources
         assert store.mapping == built.mapping
         assert sorted(store.read_at_open) == sorted(built.read_at_open)
+
+
+def test_seal_checksums_a_whole_file_in_pieces(monkeypatch):
+    """The reference to a whole file (`refkv_source/file`) is read in pieces to checksum it, never
+    in one read, and its checksum is the file's CRC-32C."""
+    path = paths.of("tiff").fixtures / "strips_uint8.tif"
+    sealing = importlib.import_module("refkv.build.seal")  # the module: `refkv.build.seal` is its function
+    monkeypatch.setattr(sealing, "range_crc32c", functools.partial(range_crc32c, block=1000))
+    with read(str(path), checksums=True) as p:
+        asked: list[int] = []
+        reads = p._read_ranges
+        monkeypatch.setattr(p, "_read_ranges", lambda ranges: asked.extend(n for *_, n in ranges) or reads(ranges))
+        store = seal(project(p).written, [p])
+    whole = store.mapping["refkv_source/file"]
+    assert isinstance(whole, Range)
+    [r] = reference_parts(whole)
+    assert r.crc32c == crc32c(path.read_bytes())
+    assert asked
+    assert max(asked) <= 1000
+
+
+@pytest.mark.parametrize("name", [
+    "npy/npy_c_float64.npy",
+    "tiff/edge_aperio_position.tif",  # its built-in output reads a chunk, for its omero windows
+    "nrrd/nrrd_detached_raw.nhdr",  # a file read with the one beside it
+    "zarr2/zarr2_codecs/",  # a store, whose run decides its profile
+])
+def test_read_makes_no_output_and_project_makes_it_when_asked(name):
+    """`read` parses and stops: the input's profile and its convention's version are the run's,
+    not read from an output; `project` makes the built-in output when asked, once, and gives it
+    again after the input is closed."""
+    path = str(paths.fixture(name)) + ("/" if name.endswith("/") else "")
+    url = f"https://example.invalid/{name}" if name.endswith("/") else None
+    with read(path, url) as p:
+        first = project(p)
+        declared = json.loads(cast("bytes", first.written["zarr.json"]))["attributes"]["refkv_zarrified"]
+        assert (p.profile, p.version) == (declared["profile"], declared["version"])
+        assert dict(project(p).written) == dict(first.written)
+    assert dict(project(p).written) == dict(first.written)
+    assert seal(first.written, [p]).mapping == zarrify(path, url).mapping
+
+
+def test_project_asked_for_together_makes_one_output():
+    """Callers that ask for an input's built-in output at once, from threads or from one loop, get
+    the one output: the first makes it, with its reads, and the others wait for it."""
+    path = paths.of("tiff").fixtures / "edge_aperio_position.tif"  # its built-in output reads a chunk
+    with read(path) as p, ThreadPoolExecutor(4) as pool:
+        from_threads = list(pool.map(project, [p] * 4))
+        assert all(dict(x.written) == dict(from_threads[0].written) for x in from_threads)
+
+    async def together(q):
+        return await asyncio.gather(project_async(q), project_async(q), project_async(q))
+
+    with read(path) as q:
+        from_a_loop = asyncio.run(together(q))
+        assert all(x.keys() == from_threads[0].keys() for x in from_a_loop)
+        assert seal(from_a_loop[0].written, [q]).mapping == zarrify(str(path)).mapping
+
+
+def test_a_cancelled_caller_of_project_leaves_the_others_their_output():
+    """The built-in output is made by a task of its own, not by the caller that asked first: of
+    two callers that ask together, whichever is cancelled, while a thread of the work is inside
+    the run, stops waiting; the work goes on, once, the other gets the output, and it is there
+    for a later call."""
+    path = paths.of("tiff").fixtures / "edge_aperio_position.tif"
+
+    async def two_callers(cancel: str) -> tuple[int, list[str]]:
+        with read(path) as p:
+            real, gate, calls = cast("Any", p._parse), threading.Event(), 0
+
+            class Held:
+                """The parse, its output held back on a thread until `gate` opens."""
+
+                async def output_async(self, written: bool = True):
+                    nonlocal calls
+                    calls += 1
+                    await asyncio.to_thread(gate.wait)
+                    return await real.output_async(written)
+
+                def close(self) -> None:
+                    real.close()
+
+            cast("Any", p)._parse = Held()
+            tasks = {"first": asyncio.create_task(project_async(p))}
+            await asyncio.sleep(0)  # the first has asked, and the work has begun
+            tasks["second"] = asyncio.create_task(project_async(p))
+            await asyncio.sleep(0)
+            tasks[cancel].cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await tasks[cancel]
+            gate.set()
+            other = await tasks["second" if cancel == "first" else "first"]
+            again = await project_async(p)
+            assert dict(again.written) == dict(other.written)
+            return calls, sorted(other.written)
+
+    once, keys = asyncio.run(two_callers("second"))
+    once_too, same_keys = asyncio.run(two_callers("first"))
+    assert (once, once_too) == (1, 1)
+    assert keys == same_keys == sorted(project(read_closing(path)).written)
+
+
+def test_a_failed_built_in_output_is_made_again_when_next_asked_for():
+    with read(paths.of("npy").fixtures / "npy_c_float64.npy") as p:
+        real, failures = cast("Any", p._parse), [OSError("the read failed")]
+
+        class Failing:
+            """The parse, whose output fails the first time."""
+
+            async def output_async(self, written: bool = True):
+                if failures:
+                    raise failures.pop()
+                return await real.output_async(written)
+
+            def close(self) -> None:
+                real.close()
+
+        cast("Any", p)._parse = Failing()
+        with pytest.raises(OSError, match="the read failed"):
+            project(p)
+        assert "zarr.json" in project(p).written
+
+
+def read_closing(path):
+    """A `Parsed` of `path` that a test projects once and leaves closed."""
+    with read(path) as p:
+        project(p)
+    return p
+
+
+def test_project_refuses_an_input_closed_before_its_output_was_asked_for():
+    p = read(paths.of("npy").fixtures / "npy_c_float64.npy")
+    p.close()
+    with pytest.raises(ValueError, match="closed before its built-in output was asked for"):
+        project(p)
+
+
+def test_a_parsed_input_holds_its_file_until_it_is_closed(tmp_path):
+    """`read` keeps the input open, for `project`: a local file is mapped until the `Parsed` is
+    closed, by `with`, by `async with` or by `close()` (twice is once), and one collected
+    unclosed warns and releases it."""
+    path = tmp_path / "x.npy"
+    np.save(path, np.arange(64, dtype=np.uint8))
+
+    def mapping(parsed):
+        return cast("Any", parsed._parse).parse._transport.data  # the file's mapping, which the run read through
+
+    with read(path) as p:
+        held = mapping(p)
+        assert not held.closed
+        assert p.bytes((0, 128, 2)) == b"\x00\x01"
+    assert (p.closed, held.closed) == (True, True)
+    p.close()
+
+    async def with_async():
+        async with await read_async(path) as q:
+            inside = mapping(q)
+            assert not inside.closed
+        return q, inside
+
+    q, held = _sync.run(with_async())
+    assert (q.closed, held.closed) == (True, True)
+
+    left = [read(path)]
+    held = mapping(left[0])
+
+    def forget():
+        left.clear()
+        gc.collect()
+
+    with pytest.warns(ResourceWarning, match="unclosed refkv.build.Parsed"):
+        forget()
+    assert held.closed
+
+    # a file read with the one beside it: both are released
+    with read(paths.of("nrrd").fixtures / "nrrd_detached_raw.nhdr") as beside:
+        files = cast("Any", beside._parse)._close.__self__.transports  # the files the run opened, by key
+        assert len(files) == 2
+        assert not any(t.data.closed for t in files.values())
+    assert all(t.data.closed for t in files.values())
 
 
 # ---- the TIFF stack, built from the IR: one TIFF file of every page of several (test case 2)
@@ -172,9 +359,9 @@ def stack(inputs):
 def test_a_stack_of_tiffs_built_from_the_ir(tmp_path, byteorder):
     """One TIFF of the pages of several, every tag but the pointers copied from the IR's bytes:
     its pages read back equal to the files', in both byte orders, across strips, tiles, zlib with
-    a predictor, RGB, floats, and an OME-TIFF of several pages. A file of pages with neither OME-XML nor an
-    ImageJ description is not among them: until TIFF's plan lands, `read` still raises the image layout's rejection
-    of it (the design of d-v-b/refkv#278, "What a caller writes")."""
+    a predictor, RGB, floats, an OME-TIFF of several pages, and a file of pages with neither OME-XML nor an
+    ImageJ description, which refkv's own image rejects and `read` reads (the design of d-v-b/refkv#278, "What a
+    caller writes")."""
     rng = np.random.default_rng(0)
     plane = rng.integers(0, 4000, (64, 96), dtype=np.uint16)
     inputs: dict[str, tuple[np.ndarray, dict[str, Any]]] = {
@@ -183,6 +370,7 @@ def test_a_stack_of_tiffs_built_from_the_ir(tmp_path, byteorder):
         "c": (plane, {"tile": (32, 32)}),
         "d": (rng.integers(0, 255, (64, 96, 3), dtype=np.uint8), {"photometric": "rgb", "compression": "zlib"}),
         "e": (rng.random((3, 64, 96), dtype=np.float32), {"ome": True}),  # three planes, as OME-XML maps them
+        "f": (rng.integers(0, 4000, (2, 64, 96), dtype=np.uint16), {"metadata": None}),  # two pages, nothing more
     }
     paths = []
     for name, (array, options) in inputs.items():
@@ -204,7 +392,7 @@ def test_a_stack_of_tiffs_built_from_the_ir(tmp_path, byteorder):
     with tifffile.TiffFile(io.BytesIO(data)) as tf:
         assert tf.byteorder == byteorder
         got = [page.asarray() for page in tf.pages]
-    assert len(got) == len(expected) == 7
+    assert len(got) == len(expected) == 9
     for g, e in zip(got, expected, strict=True):
         np.testing.assert_array_equal(g, e)
     assert len(store.sources) == len(paths) + 1  # each file, then the header's data source
@@ -273,7 +461,9 @@ def test_parsed(tmp_path):
         assert p.profile == "tiff"
         assert p.version == 0
         assert p.plain_file
-        assert p.description is None
+        d = p.description
+        assert d is not None
+        assert (d["chain"], d["ifds"][0]["offset"], d["ifds"][0]["tags"]["278"]["value"]) == ([0], page.offset, [16])
         assert p.sources[0].size == path.stat().st_size
         strip = p.ir.index("ifds/0/strips/1")
         assert p.reference(strip) == Value((Ref(p, 0, page.dataoffsets[1], page.databytecounts[1]),))
@@ -377,10 +567,10 @@ def test_seal_refuses_inputs_read_with_and_without_checksums(tmp_path):
 
 def test_seal_refuses_one_file_read_with_two_sizes(tmp_path):
     path = _npy(tmp_path)
-    p = read(path)
+    with read(path) as p:  # closed, it still knows the size it read
+        pass
     _npy(tmp_path, n=8192)  # the file changes between two reads of it
-    q = read(path)
-    with pytest.raises(SealError) as e:
+    with read(path) as q, pytest.raises(SealError) as e:
         seal(Written({"v": concat(Ref(p, 0, 0, 4), Ref(q, 0, 0, 4))}), [p, q])
     assert e.value.code == "inputs"
 
@@ -432,7 +622,7 @@ def test_seal_fails_an_archive_past_its_limits_only_with_its_checksums(tmp_path)
 def test_seal_refuses_the_built_in_output_past_the_limit_with_its_checksums():
     """`read` with checksums reads an input whose built-in output passes the limit only with them,
     which `zarrify` fails: a caller may build another output, and `seal` refuses that one."""
-    with read(str(FIXTURES / "nd2" / "nd2_edge_tall_padded.nd2"), checksums=True) as p:
+    with read(str(paths.of("nd2").fixtures / "nd2_edge_tall_padded.nd2"), checksums=True) as p:
         assert seal(Written({"v": Ref(p, 0, 0, 16)}), [p]).sources[0].size == p.sources[0].size
         with pytest.raises(SealError) as e:
             seal(project(p).written, [p])
@@ -555,18 +745,26 @@ def test_seal_refuses_a_zero_source_past_a_source_table(tmp_path, n):
     assert e.value.code == "archive"
 
 
-def test_seal_refuses_a_range_it_cannot_read_to_checksum(tmp_path):
-    path = _npy(tmp_path)
-    with read(path, checksums=True) as p:
-        path.write_bytes(path.read_bytes()[:64])  # the file shrinks after it was read
-        with pytest.raises(SealError) as e:
-            seal(Written({"v": Ref(p, 0, 100, 4)}), [p])
+@pytest.mark.parametrize("error", [OSError("the source went away"), ResolutionError("the source went away")],
+                         ids=["unreadable", "changed-under-its-pin"])
+def test_seal_refuses_a_range_it_cannot_read_to_checksum(tmp_path, monkeypatch, error):
+    """A read that fails as the system's does, or as the reader's does for a source that is no
+    longer what its pin says (a file cut short after it was read)."""
+    async def unread(_self, _key):
+        raise error
+
+    # the read is made to fail, not the file cut short: an open input holds a local file mapped,
+    # and Windows refuses to shrink a mapped file
+    monkeypatch.setattr(refkv.ReferenceStore, "get_async", unread)
+    with read(_npy(tmp_path), checksums=True) as p, pytest.raises(SealError) as e:
+        seal(Written({"v": Ref(p, 0, 100, 4)}), [p])
     assert e.value.code == "checksums"
+    assert "the source went away" in str(e.value)
 
 
 def test_a_store_named_by_a_url_is_read_where_it_was_opened(tmp_path):
     """A file read with its siblings, named under another URL, reads them where `read` opened them."""
-    for f in (FIXTURES / "nrrd").glob("nrrd_detached_raw.*"):
+    for f in paths.of("nrrd").fixtures.glob("nrrd_detached_raw.*"):
         (tmp_path / f.name).write_bytes(f.read_bytes())
     nhdr = tmp_path / "nrrd_detached_raw.nhdr"
     with read(nhdr, "https://example.invalid/data/nrrd_detached_raw.nhdr") as p:
@@ -708,17 +906,18 @@ def test_a_value_is_made_of_parts():
 
 
 def test_reference_refuses_an_alias_of_a_struct():
-    with read(FIXTURES / "tiff/edge_shared_tables.tif") as p, pytest.raises(ValueError, match="no bytes of its own"):
+    with (read(paths.fixture("tiff/edge_shared_tables.tif")) as p,
+          pytest.raises(ValueError, match="no bytes of its own")):
         p.reference(p.ir.index("ifds/2/strips"))
 
 
 def test_reference_refuses_a_chunk_whose_form_skips_filters():
-    with read(FIXTURES / "hdf5/hdf5_masks.h5") as p, pytest.raises(ValueError, match="skips filters"):
+    with read(paths.fixture("hdf5/hdf5_masks.h5")) as p, pytest.raises(ValueError, match="skips filters"):
         p.reference(p.ir.index("objects/2/chunks/0"))
 
 
 def test_bytes_refuses_an_element_in_a_derived_space():
-    with read(FIXTURES / "fits/fits_gzip_image.fits.gz") as p, pytest.raises(ValueError, match="derived space"):
+    with read(paths.fixture("fits/fits_gzip_image.fits.gz")) as p, pytest.raises(ValueError, match="derived space"):
         p.bytes(p.ir.index("stream/hdus/0/data"))  # in the inflated stream, its bytes not kept
 
 
@@ -740,7 +939,7 @@ def test_bytes_refuses_a_range_past_its_source(tmp_path):
 
 
 def test_reference_refuses_a_member_the_element_does_not_have():
-    with read(FIXTURES / "tiff/strips_uint8.tif") as p, pytest.raises(KeyError):
+    with read(paths.fixture("tiff/strips_uint8.tif")) as p, pytest.raises(KeyError):
         p.reference(p.ir.index("ifds/0/strips"), member=10**6)
 
 
@@ -766,13 +965,13 @@ def test_an_array_of_a_data_type_that_is_neither_a_name_nor_an_object():
 
 def test_read_refuses_an_input_whose_run_keeps_no_ir():
     with pytest.raises(ValueError, match="keeps no IR"):
-        read(str(min(p for p in (FIXTURES / "dicom_series").iterdir() if p.is_dir())) + "/",
+        read(str(min(p for p in paths.of("dicom_series").fixtures.iterdir() if p.is_dir())) + "/",
              "https://example.invalid/series/")
 
 
 def test_bytes_refuses_a_decoded_value_in_a_derived_space():
     """An element whose kept bytes are a decoded value (unescaped XML text), not its own, has no bytes."""
-    with read(FIXTURES / "nd2/nd2_streams.nd2") as p, pytest.raises(ValueError, match="derived space"):
+    with read(paths.fixture("nd2/nd2_streams.nd2")) as p, pytest.raises(ValueError, match="derived space"):
         p.bytes(p.ir.index("chunks/CustomDataVar|AppInfo_V1_0!/xml/variant/no_name/Version"))
 
 
@@ -783,7 +982,7 @@ def test_bytes_refuses_a_range_of_no_source(tmp_path):
 
 def test_source_of_refuses_an_element_in_no_object():
     url = "https://example.invalid/zarr2_codecs/"
-    with read(str(FIXTURES / "zarr2/zarr2_codecs") + "/", url) as p, pytest.raises(ValueError, match="no object"):
+    with read(str(paths.fixture("zarr2/zarr2_codecs")) + "/", url) as p, pytest.raises(ValueError, match="no object"):
         p.source_of(0)
 
 
@@ -827,13 +1026,13 @@ def test_a_value_holds_parts_only():
 @pytest.mark.parametrize(("fixture", "path", "attributes", "separator"), [
     ("zarr3/zarr3_hierarchy.zip", "a", {"units": "m"}, "/"),
     ("zarr3/zarr3_hierarchy.zip", "g/dot", None, "."),
-    ("zarr2/zarr2_root_array_objects/", "", None, "."),  # a root array, the IR mirror below it
+    ("zarr2/zarr2_root_array_objects/", "", None, "."),  # a root array, refkv_source below it
 ])
 def test_project_arrays_keep_their_documents(fixture, path, attributes, separator):
     """An array of the built-in output, written again from `Projected.array`, keeps its attributes
     and its chunk key encoding, so its chunks keep their keys; a root array's chunks are its own."""
     url = f"https://example.invalid/{fixture}" if fixture.endswith("/") else None
-    with read(str(FIXTURES / fixture) + ("/" if url else ""), url) as p:
+    with read(str(paths.fixture(fixture)) + ("/" if url else ""), url) as p:
         pr = project(p)
         doc_key = f"{path}/zarr.json" if path else "zarr.json"
         original = json.loads(pr.written[doc_key])  # type: ignore[arg-type]

@@ -13,11 +13,11 @@ import h5netcdf
 import h5py
 import hdf5plugin  # noqa: F401  (h5py reads the fixtures' third-party filters through it)
 import numpy as np
+import paths
 import pytest
 import xarray as xr
 import zarr
 from hdmf_zarr.nwb import NWBZarrIO
-from ir_helpers import FIXTURES
 from pynwb import NWBHDF5IO
 from virtualizarr.manifests import ChunkManifest, ManifestArray, ManifestGroup
 from zarr.core.metadata import ArrayV3Metadata
@@ -28,7 +28,8 @@ from refkv.ir import sniff
 from refkv.zarrify import zarrify
 
 USER_BLOCKS = {"hdf5_user_block_512.h5": 512, "hdf5_user_block_1024.h5": 1024, "hdf5_user_block_4096.h5": 4096}
-ACCEPTED = sorted(p for p in (FIXTURES / "hdf5").iterdir() if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
+ACCEPTED = sorted(p for p in paths.of("hdf5").fixtures.iterdir()
+                  if p.suffix in (".h5", ".nwb") and "reject" not in p.name)
 
 # the objects each fixture holds that the hierarchy does not present, by path, with the reason
 UNPRESENTED = {
@@ -133,7 +134,7 @@ def test_datasets_are_what_h5py_reads(path, monkeypatch):
 
 
 def test_attributes_and_links_are_hdmf_zarr_members():
-    root, _ = opened(FIXTURES / "hdf5" / "hdf5_links_earliest.h5")
+    root, _ = opened(paths.of("hdf5").fixtures / "hdf5_links_earliest.h5")
     assert root.attrs["main"] == {"_REFERENCE": {"source": ".", "path": "/acquisition/alias"}}
     assert root.attrs["pair"] == [{"_REFERENCE": {"source": ".", "path": "/general/devices/probe"}},
                                   {"_REFERENCE": {"source": ".", "path": "/acquisition/alias"}}]
@@ -145,16 +146,16 @@ def test_attributes_and_links_are_hdmf_zarr_members():
     assert own(es)["external_links"] == [{"name": "external", "type": 64, "file": "other.h5", "path": "/a/b"}]
     # the second hard link to /acquisition/data: its canonical path is /acquisition/alias
     assert root["acquisition"].attrs["_LINKS"] == [{"name": "data", "source": ".", "path": "/acquisition/alias"}]
-    a = opened(FIXTURES / "hdf5" / "hdf5_attributes.h5")[0]["attrs"].attrs
+    a = opened(paths.of("hdf5").fixtures / "hdf5_attributes.h5")[0]["attrs"].attrs
     names = ("int", "uint64_big", "float", "array", "text", "texts", "fixed", "latin1", "bool", "empty",
              "compound", "nan_text")
     assert {k: a[k] for k in names} == {
         "int": -3, "uint64_big": 2**63 + 5, "float": 0.1, "array": [[0, 1, 2], [3, 4, 5]],
         "text": "vlen text", "texts": ["a", "é", ""], "fixed": "fixed", "latin1": {"latin1": "café"}, "bool": True,
         "empty": None, "compound": {"i": 1, "f": 2.5}, "nan_text": "NaN"}
-    assert own(opened(FIXTURES / "hdf5" / "hdf5_attributes.h5")[0]["attrs"])["unpresented_attributes"] == {
+    assert own(opened(paths.of("hdf5").fixtures / "hdf5_attributes.h5")[0]["attrs"])["unpresented_attributes"] == {
         "_LINKS": "reserved", "refkv_zarrified": "reserved", "sequence": "datatype"}
-    big = opened(FIXTURES / "hdf5" / "hdf5_attributes.h5")[0]
+    big = opened(paths.of("hdf5").fixtures / "hdf5_attributes.h5")[0]
     assert "big" not in big["big"].attrs
     assert own(big["big_and_small"])["unpresented_attributes"] == {"big": "budget"}
     assert big["big_and_small"].attrs["small"] == 1
@@ -163,7 +164,7 @@ def test_attributes_and_links_are_hdmf_zarr_members():
 def test_float_attributes_read_as_h5py_reads_them():
     """The archive holds a float attribute that JSON has no number for as a string; refkv.zarr
     decodes it where the node's datatypes record a float (a string "NaN" stays a string)."""
-    path = FIXTURES / "hdf5" / "hdf5_attributes.h5"
+    path = paths.of("hdf5").fixtures / "hdf5_attributes.h5"
     store = zarrify(str(path))
     held = mapping(mapping(json.loads(store.get("attrs/zarr.json") or b"{}"))["attributes"])
     assert [held[k] for k in ("nan", "floats", "half_nan", "compound_inf", "nan_text")] == [
@@ -189,7 +190,7 @@ def test_fill_values_past_2_to_the_53_are_exact_json_integers():
     or a compound's member, is a JSON integer, exact, as Zarr v3 writes it (spec/zarrify/hdf5.md §3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>); h5py reads the
     unallocated chunks as it (test_datasets_are_what_h5py_reads)."""
-    store = zarrify(str(FIXTURES / "hdf5" / "hdf5_big_fills.h5"))
+    store = zarrify(str(paths.of("hdf5").fixtures / "hdf5_big_fills.h5"))
     fills = {name: mapping(json.loads(store.get(f"{name}/zarr.json") or b"{}"))["fill_value"]
              for name in ("int64", "enum_u64", "compound")}
     assert fills == {"int64": -(2**60), "enum_u64": 2**60, "compound": {"i": 2**60, "f": 1.5}}
@@ -204,7 +205,7 @@ def test_a_netcdf_fill_value_is_xarray_s_integer():
     float_max = int(np.finfo("<f4").max)  # 340282346638528859811704183484516925440
     for name, key, want in [("hdf5_big_fills.h5", "int64", -(2**60)), ("hdf5_fill_out_of_range.h5", "uint8", 300),
                             ("hdf5_fill_out_of_range.h5", "int32", float_max)]:
-        store = zarrify(str(FIXTURES / "hdf5" / name))
+        store = zarrify(str(paths.of("hdf5").fixtures / name))
         attrs = mapping(mapping(json.loads(store.get(f"{key}/zarr.json") or b"{}"))["attributes"])
         assert attrs["_FillValue"] == want, name
         assert type(attrs["_FillValue"]) is int, name  # every digit, not a float's notation
@@ -257,19 +258,19 @@ def test_nwb_files_read_as_pynwb_reads_the_source(path):
 
 
 def test_the_summary_names_an_nwb_file():
-    _, info = opened(FIXTURES / "hdf5" / "nwb_ophys.nwb")
+    _, info = opened(paths.of("hdf5").fixtures / "nwb_ophys.nwb")
     assert info["nwb"]["version"] == "2.11.0"
     assert set(info["nwb"]["namespaces"]) == {"core", "hdmf-common", "hdmf-experimental"}
     assert info["unpresented"] == {}
 
 
 def test_an_imaris_file_is_the_ims_profiles():
-    _, info = opened(FIXTURES / "ims" / "ims_earliest_uint16_deflate.ims")
+    _, info = opened(paths.of("ims").fixtures / "ims_earliest_uint16_deflate.ims")
     assert info["format"] == "ims"
 
 
 def test_external_links_and_storage_read_as_h5py_reads_them(monkeypatch):
-    path = FIXTURES / "hdf5" / "hdf5_external.h5"
+    path = paths.of("hdf5").fixtures / "hdf5_external.h5"
     monkeypatch.chdir(path.parent)  # HDF5 finds external storage from the working directory
     root, _ = opened(path)
     assert own(root)["siblings"] == ["hdf5_external_a.bin", "hdf5_external_b.bin", "hdf5_external_target.h5"]
@@ -282,7 +283,7 @@ def test_external_links_and_storage_read_as_h5py_reads_them(monkeypatch):
 
 
 def test_what_a_linked_file_cannot_give_stays_recorded():
-    root, _ = opened(FIXTURES / "hdf5" / "hdf5_external.h5")
+    root, _ = opened(paths.of("hdf5").fixtures / "hdf5_external.h5")
     linked = {link["name"] for link in own(root)["external_links"]}
     assert {"dangling", "absolute", "not_hdf5", "no_target"} <= linked
     for name in ("dangling", "absolute", "not_hdf5", "no_target"):
@@ -290,7 +291,7 @@ def test_what_a_linked_file_cannot_give_stays_recorded():
 
 
 def test_a_linked_file_follows_no_further():
-    root, _ = opened(FIXTURES / "hdf5" / "hdf5_external.h5")
+    root, _ = opened(paths.of("hdf5").fixtures / "hdf5_external.h5")
     group = root["linked_group"]
     assert "far" not in group
     assert [link["name"] for link in own(group)["external_links"]] == ["far"]
@@ -298,12 +299,12 @@ def test_a_linked_file_follows_no_further():
 
 
 def test_a_file_that_names_no_sibling_stays_a_file_input():
-    assert "siblings" not in own(opened(FIXTURES / "hdf5" / "hdf5_numbers.h5")[0])
+    assert "siblings" not in own(opened(paths.of("hdf5").fixtures / "hdf5_numbers.h5")[0])
 
 
 @pytest.mark.parametrize(("name", "size"), USER_BLOCKS.items())
 def test_a_user_block_is_recorded_and_its_file_sniffed(name, size):
-    path = FIXTURES / "hdf5" / name
+    path = paths.of("hdf5").fixtures / name
     root, _ = opened(path)
     assert own(root)["user_block"] == size
     head = path.read_bytes()
@@ -313,12 +314,12 @@ def test_a_user_block_is_recorded_and_its_file_sniffed(name, size):
 
 
 def test_a_file_without_a_user_block_records_none():
-    root, _ = opened(FIXTURES / "hdf5" / "hdf5_numbers.h5")
+    root, _ = opened(paths.of("hdf5").fixtures / "hdf5_numbers.h5")
     assert "user_block" not in own(root)
 
 
 def test_a_netcdf4_file_reads_as_its_dimensions_and_coordinates():
-    path = FIXTURES / "hdf5" / "hdf5_netcdf4.h5"
+    path = paths.of("hdf5").fixtures / "hdf5_netcdf4.h5"
     store = refkv.zarr.store(zarrify(str(path)))
     for group in (None, "inner"):
         want = xr.open_dataset(path, engine="h5netcdf", group=group, decode_cf=False)
@@ -335,7 +336,7 @@ def test_a_netcdf4_file_reads_as_its_dimensions_and_coordinates():
 
 
 def test_a_netcdf4_file_decodes_as_xarray_decodes_it():
-    path = FIXTURES / "hdf5" / "hdf5_netcdf4.h5"
+    path = paths.of("hdf5").fixtures / "hdf5_netcdf4.h5"
     want = xr.open_dataset(path, engine="h5netcdf")
     got = xr.open_zarr(refkv.zarr.store(zarrify(str(path))), consolidated=False, zarr_format=3)
     for name in ("sst", "counts", "time"):
@@ -346,7 +347,7 @@ def test_a_netcdf4_file_decodes_as_xarray_decodes_it():
 
 
 def test_a_netcdf4_dimension_without_a_variable_is_not_presented():
-    root, _ = opened(FIXTURES / "hdf5" / "hdf5_netcdf4.h5")
+    root, _ = opened(paths.of("hdf5").fixtures / "hdf5_netcdf4.h5")
     assert own(root)["unpresented"]["x"] == "dimension_only"
     assert "x" not in root
 
@@ -360,7 +361,7 @@ def test_a_netcdf4_dimension_without_a_variable_is_not_presented():
     ("inner/y", ["y"]),
 ])
 def test_dimension_names_come_from_the_scales(name, want):
-    root, _ = opened(FIXTURES / "hdf5" / "hdf5_netcdf4.h5")
+    root, _ = opened(paths.of("hdf5").fixtures / "hdf5_netcdf4.h5")
     array = root[name]
     assert isinstance(array, zarr.Array)
     assert isinstance(array.metadata, ArrayV3Metadata)
@@ -373,7 +374,7 @@ H5NETCDF_REFUSES = {"hdf5_attributes.h5", "hdf5_external.h5", "hdf5_external_tar
 
 
 def groups(root: zarr.Group) -> list[tuple[str, zarr.Group]]:
-    """The hierarchy's groups but the IR mirror, by path."""
+    """The hierarchy's groups but `refkv_source`, by path."""
     out, stack = [], [("", root)]
     while stack:
         path, g = stack.pop()
@@ -408,7 +409,7 @@ def test_a_linked_dataset_is_numbered_in_the_linking_group(monkeypatch):
     it (which refuses this file for its dangling links), presented or not: the root's lengths 4
     (absent_file), 5, 3, 1 (linked_references) and 12, then the linked group's 6, 4, 1 (references)
     and 2."""
-    path = FIXTURES / "hdf5" / "hdf5_external.h5"
+    path = paths.of("hdf5").fixtures / "hdf5_external.h5"
     monkeypatch.chdir(path.parent)
     root, _ = opened(path)
     want = {
@@ -423,7 +424,7 @@ def test_a_linked_dataset_is_numbered_in_the_linking_group(monkeypatch):
 
 
 def test_unscaled_datasets_share_names_by_length_within_a_group():
-    root, _ = opened(FIXTURES / "hdf5" / "hdf5_phony_dims.h5")
+    root, _ = opened(paths.of("hdf5").fixtures / "hdf5_phony_dims.h5")
     want = {
         "a": ["phony_dim_0", "phony_dim_1"], "b": ["phony_dim_1", "phony_dim_2"], "c": ["phony_dim_3"],
         "text": ["phony_dim_0", "string4"], "z": ["phony_dim_4"], "g/d": ["phony_dim_5", "phony_dim_6"],

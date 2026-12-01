@@ -2,24 +2,23 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#9-the-store-form>): a store of
 safetensors files zarrified as one group, each presented shard a group of its tensors compared with
 the safetensors library's reading of that file; the store's source metadata (shards not presented,
-indexes and configurations); the reads; and the mirror's listing and held documents."""
+indexes and configurations); the reads; and the references to every object of the store."""
 
 import json
-import zipfile
 
+import paths
 import safetensors
 import zarr
-from ir_helpers import FIXTURES
+from ir_helpers import unreferenced
 from obstore.store import LocalStore
 from test_safetensors import expected, same_bits
 
 import refkv
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import mapping, ndarray, sequence, string
 from refkv.ir.store import zarrify_store
 
-STORES = FIXTURES / "safetensors"
+STORES = paths.of("safetensors").fixtures
 
 
 def zarrified(name: str, tmp_path):
@@ -32,13 +31,12 @@ def zarrified(name: str, tmp_path):
     return out, zarr.open_group(refkv.zarr.store(reader), mode="r")
 
 
-def test_matches_the_library_and_rebuilds(tmp_path):
-    """Every presented shard's tensors are the library's reading of that file, bit for bit; the
-    other objects are referenced whole; the mirror lists every object and holds each document
-    the store form read whole, byte for byte."""
+def test_matches_the_library_and_references_every_object(tmp_path):
+    """Every presented shard's tensors are the library's reading of that file, bit for bit; every
+    object of the store is referenced whole, or listed as empty."""
     for name in ("st_store_model", "st_store_mixed"):
         root_dir = STORES / name
-        _, root = zarrified(name, tmp_path)
+        out, root = zarrified(name, tmp_path)
         meta = mapping(mapping(root.attrs["refkv_zarrified"])["safetensors"])
         files = [mapping(f) for f in sequence(meta["files"])]
         for f in files:
@@ -51,15 +49,9 @@ def test_matches_the_library_and_rebuilds(tmp_path):
                 lib = library[string(t["name"])]
                 got = ndarray(group.get_array(string(t["path"]))[...])
                 same_bits(got, expected(lib["dtype"], lib["shape"], lib["data"]), f"{name}:{f['key']}:{t['name']}")
-        stored = {p.relative_to(root_dir).as_posix(): p.read_bytes() for p in root_dir.rglob("*") if p.is_file()}
-        with zipfile.ZipFile(tmp_path / f"{name}.vzip") as z:
-            names = set(z.namelist())
-            rebuilt = _core.rebuild_store(lambda k, z=z, names=names: z.read(k) if k in names else None)
-        assert {k: n for k, n, _ in rebuilt} == {k: len(v) for k, v in stored.items()}, name
-        held = {k: b for k, _, b in rebuilt if b is not None}
-        refused = {string(c["key"]) for c in map(mapping, sequence(meta.get("configs", []))) if "problem" in c}
-        documents = {k for k in stored if k.endswith((".safetensors.index.json", "config.json")) and k not in refused}
-        assert held == {k: stored[k] for k in documents}, name
+        stored = {p.relative_to(root_dir).as_posix(): p.stat().st_size for p in root_dir.rglob("*") if p.is_file()}
+        assert out.sizes == stored, name
+        assert unreferenced(out) == [], name
 
 
 def test_writes_the_model_store(tmp_path):
@@ -80,8 +72,11 @@ def test_writes_the_model_store(tmp_path):
     assert [t["name"] for t in shard["refkv_zarrified"]["safetensors"]["tensors"]] == ["norm", "layers.1.w"]
     doc = json.loads(out.entries["model-00001-of-00002.safetensors/layers.0.w/zarr.json"])
     assert doc["data_type"] == "refkv.float8_e4m3fn"
+    # every object, none of which a chunk references whole (a shard's header is no tensor's)
     assert sorted(k for k in out.refs if k.startswith("refkv_source/objects/")) == [
-        "refkv_source/objects/README.md", "refkv_source/objects/inference/generate.py"]
+        "refkv_source/objects/README.md", "refkv_source/objects/config.json",
+        "refkv_source/objects/inference/generate.py", "refkv_source/objects/model-00001-of-00002.safetensors",
+        "refkv_source/objects/model-00002-of-00002.safetensors", "refkv_source/objects/model.safetensors.index.json"]
     assert out.summary["chunks"] == 5
 
 
@@ -106,7 +101,11 @@ def test_records_what_it_does_not_present(tmp_path):
     assert meta["configs"] == [{"key": "unet/config.json", "config": {"in_channels": 4}},
                                {"key": "vae/config.json", "problem": "invalid JSON: expecting a value at byte 11"}]
     assert sorted(k for k in out.refs if k.startswith("refkv_source/objects/")) == [
-        "refkv_source/objects/__hidden/x.safetensors", "refkv_source/objects/vae/config.json",
-        "refkv_source/objects/vae/diffusion_pytorch_model.safetensors"]
+        "refkv_source/objects/__hidden/x.safetensors", "refkv_source/objects/long/model.safetensors",
+        "refkv_source/objects/text/model.safetensors", "refkv_source/objects/text/model.safetensors.index.json",
+        "refkv_source/objects/unet/config.json", "refkv_source/objects/unet/diffusion_pytorch_model.safetensors",
+        "refkv_source/objects/vae/config.json", "refkv_source/objects/vae/diffusion_pytorch_model.safetensors"]
+    assert json.loads(out.entries["refkv_source/zarr.json"])["attributes"]["refkv_zarrified"]["safetensors"] == {
+        "empty": ["empty.txt"]}
     assert mapping(out.summary["reads"])["batches"] == 2
     assert out.summary["unpresented"] == 2

@@ -25,14 +25,14 @@ from pathlib import Path
 
 import av
 import numpy as np
+import paths
 import pytest
 import soundfile
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Each, ElementPlace, Source
 
-FILES = sorted(p for p in (FIXTURES / "flac").glob("*.flac") if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("flac").fixtures.glob("*.flac") if "reject" not in p.name)
 SOUNDFILE_BITS = (8, 16, 24)
 
 

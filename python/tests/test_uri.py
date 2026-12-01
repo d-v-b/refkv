@@ -209,3 +209,30 @@ def test_file_uri_refuses_a_unc_path_without_a_plain_host_or_a_share():
 def test_path_reference_on_windows_refuses_a_device_path():
     with pytest.raises(ValueError, match="device path"):
         path_reference("\\\\.\\COM1", pathmod=W)
+
+
+def test_references_are_the_cores():
+    """is_uri_reference and resolve give the Rust core's results (rust/refkv-uri)."""
+    for ref, ok in [("a/b?q#f", True), ("./a:b", True), ("a:b", True), ("a b", False), ("x%2", False),
+                    ("//h\n", False), ("é", False), ("\udcff", False), ("//[hello]", False),
+                    ("//[v1.x]", True)]:
+        assert is_uri_reference(ref) is ok, ref
+    base = "http://a/b/c/d;p?q"
+    for ref, want in [("g", "http://a/b/c/g"), ("../g", "http://a/b/g"), ("//g", "http://g"), ("", base),
+                      ("#s", base + "#s"), ("g:h", "g:h")]:
+        assert resolve(base, ref) == want, ref
+    # the dot segments, `/.`, and base fragment of spec §5
+    # <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#5-source-table>
+    for b, ref, want in [("x:/bar/baz/", "%2E%2E/y", "x:/bar/y"), ("foo:/", ".//b", "foo:/.//b"),
+                         ("http://a/b#f", "c", "http://a/c")]:
+        assert resolve(b, ref) == want, (b, ref)
+
+
+def test_resolve_refuses_a_string_that_is_no_reference():
+    with pytest.raises(ValueError, match="not a valid URI reference"):
+        resolve("http://h/", "a b")
+
+
+def test_resolve_refuses_a_base_that_is_no_uri():
+    with pytest.raises(ValueError, match="not a valid base URI"):
+        resolve("é/x", "g")

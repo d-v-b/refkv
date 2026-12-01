@@ -1,0 +1,40 @@
+# Tags each convention's version after a merge to main (spec/zarrify.md, Profiles, **Conventions
+# and versions**): `zarrify-<profile>-v<N>` for every profile of the registry
+# (formats/*/profile.json) at a version of 1 or more that has no tag yet, at the merge that set the
+# version (spec/tools/versions.py tag). The tags come from the registry's JSON alone, so nothing is
+# built. A tag is made once and never moved: a version's files never change. Version 0, a draft,
+# has no tag.
+#
+# CI's `sections` job checks the other half on every pull request (`just sections`): a tagged
+# convention whose outputs change raises its version (spec/tools/versions.py check).
+
+name: tag-conventions
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# one run at a time. GitHub keeps one pending run of the group and drops an older one, but each run
+# tags every version that has no tag at the commit that set it, so a dropped run's tags are made by
+# the next, at the same commits
+concurrency:
+  group: tag-conventions
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: tag the new versions
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 spec/tools/versions.py tag --push

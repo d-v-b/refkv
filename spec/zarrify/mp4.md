@@ -2,46 +2,59 @@
 
 The Zarr layout of an MP4 or QuickTime file (`.mp4`, `.m4a`, `.m4v`,
 `.mov`: ISO/IEC 14496-12, 14496-14 and Apple's QuickTime file format), and
-the translation of its boxes and tracks into JSON. What all of refkv's
-conventions share is in [spec/conventions.md](../conventions.md), cited here
-as "conventions §n". How refkv produces this layout as a reference store,
+the translation of its boxes and tracks into JSON. The rules it shares with refkv's
+other conventions are stated for it in
+[Part 3](#part-3-the-conventions-general-rules). How refkv produces this layout as a reference store,
 and which files it accepts, is the MP4 profile, [Part 2](#part-2-the-profile)
 below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `bbe3f6b9-488d-4d8d-85ce-60a1649dd27e` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `bbe3f6b9-488d-4d8d-85ce-60a1649dd27e` ·
 Schema: [schema.json](mp4/schema.json)
 
 Changes: [changes/mp4/](changes/mp4/), one file per change.
 
 Added 2026-10-23.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
 An MP4 file is not an image. The hierarchy holds each track it zarrifies
 as a group: an H.264, HEVC, AV1 or VP9 video track as the Y, U and V planes of its pictures
 and their presentation times, a Motion JPEG track as its pictures and their presentation
 times, an AAC, MP3 or PCM audio track as its samples. The
 pictures and samples stay in the file as coded frames; the arrays' codec,
-`refkv.stream` ([conventions §10](../conventions.md#10-coded-streams)) or
+`refkv.stream` ([§13](#13-coded-streams)) or
 `imagecodecs_jpeg`, decodes them when a chunk is read. A PCM track's samples are not coded, and its
 chunks are the file's bytes.
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§12](#12-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mp4"`, `version` `0`, `source.url` the file's URL |
+| `zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | the root ([§4](#4-the-layout)): no `ome` member |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"mp4"`, `version` `0`, `source.url` the file's URL, `source.size` its size |
 | `zarr.json#/attributes/refkv_zarrified/mp4` | attribute | [`Mp4Root`](#type-mp4root) | the root's source metadata ([§5.1](#51-the-root)) |
-| `tracks/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), attributes `{}` | the group of the tracks ([§4](#4-the-layout)) |
-| `tracks/<id>/zarr.json` | group | [`GroupDocument`](../conventions.md#type-groupdocument), its attributes a [`Declaration`](../conventions.md#type-declaration) and nothing else | a track the profile zarrifies ([§4](#4-the-layout), [§8.2](#82-tracks)) |
-| `tracks/<id>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `tracks/<id>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](../conventions.md#type-nodeproperty) | the track's property |
+| `tracks/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes `{}` | the group of the tracks ([§4](#4-the-layout)) |
+| `tracks/<id>/zarr.json` | group | [`GroupDocument`](#type-groupdocument), its attributes a [`Declaration`](#type-declaration) and nothing else | a track the profile zarrifies ([§4](#4-the-layout), [§8.2](#82-tracks)) |
+| `tracks/<id>/zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `tracks/<id>/zarr.json#/attributes/refkv_zarrified` | attribute | [`NodeProperty`](#type-nodeproperty) | the track's property |
 | `tracks/<id>/zarr.json#/attributes/refkv_zarrified/mp4` | attribute | [`Mp4VideoTrack`](#type-mp4videotrack), [`Mp4JpegTrack`](#type-mp4jpegtrack) or [`Mp4AudioTrack`](#type-mp4audiotrack) | the track's source metadata ([§5.2](#52-the-tracks)) |
 | `tracks/<id>/<plane>/zarr.json` | array | [`Mp4PlaneArray`](#type-mp4planearray) | a video track's plane ([§4.1](#41-video-tracks)) |
 | `tracks/<id>/<plane>/c/<q>/0/0` | chunk | [`Mp4VideoChunk`](#type-mp4videochunk) | every chunk of a plane ([§8.3](#83-chunks)) |
@@ -51,7 +64,7 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 | `tracks/<id>/pictures/c/<q>/0/0`, `tracks/<id>/pictures/c/<q>/0/0/0` | chunk | [`Mp4JpegChunk`](#type-mp4jpegchunk) | every chunk of the pictures ([§8.3](#83-chunks)) |
 | `tracks/<id>/samples/zarr.json` | array | [`Mp4AudioArray`](#type-mp4audioarray), or [`Mp4PcmArray`](#type-mp4pcmarray) for PCM | an audio track's samples ([§4.2](#42-audio-tracks)) |
 | `tracks/<id>/samples/c/<q>/0` | chunk | [`Mp4AudioChunk`](#type-mp4audiochunk), or [`Mp4PcmChunk`](#type-mp4pcmchunk) for PCM | every chunk of the samples ([§8.3](#83-chunks)) |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([conventions §11.3](../conventions.md#113-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | [the reference `(0, 0, Z)`](#table-source) | the file's bytes, whole, `Z` its size; present when `Z` is not 0 ([§12](#12-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
@@ -62,19 +75,32 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
-metadata of [§5.1](#51-the-root) as the member `"mp4"`. Its CMO is:
+The root declares the convention
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
+metadata of [§5.1](#51-the-root) as the member `"mp4"`; `refkv_source` has no source metadata. Its CMO is:
 
 ```json
 {
   "uuid": "bbe3f6b9-488d-4d8d-85ce-60a1649dd27e",
-  "schema_url": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/spec/zarrify/mp4/schema.json",
-  "spec_url": "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md",
+  "schema_url": "https://d-v-b.github.io/refkv/conventions/mp4/schema.json",
+  "spec_url": "https://d-v-b.github.io/refkv/conventions/mp4/",
   "name": "refkv_zarrified",
   "description": "The Zarr layout of a MP4 source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"bbe3f6b9-488d-4d8d-85ce-60a1649dd27e"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp4/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mp4-v<N>/spec/zarrify/mp4/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mp4/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mp4-v<N>/spec/zarrify/mp4.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a MP4 source zarrified by refkv, and the source's metadata"` |
+
+There are no other members. The convention's version is in the URLs, and changes as
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
 
 The root's attributes are `zarr_conventions` and `refkv_zarrified` and
 nothing else: there is no `ome` member. Each track's group declares the
@@ -94,8 +120,8 @@ whose payload is boxes, the **containers**, are `moov`, `trak`, `mdia`,
 `traf` box than `tfhd`, `tfdt` and `trun`, is opaque. A full box's payload starts with
 a byte of version and 3 bytes of flags. All numbers are big-endian.
 
-The convention reads these boxes. Types are those of
-[conventions §8.6](../conventions.md#86-types); `n` is a table's entry
+The convention reads these boxes. Types are those of refkv's IR
+([design/IR.md §3](../../design/IR.md#3-types)); `n` is a table's entry
 count, from the box's fields.
 
 | box | fields | table |
@@ -190,7 +216,7 @@ The hierarchy is a group at the root, `{"zarr_format": 3, "node_type":
 ([spec/zarrify.md §8.2](#82-tracks)), a group `tracks/<id>`, `<id>`
 the track's ID, which declares the convention with the track's source
 metadata, and its arrays below. Every array's `zarr.json` is
-[conventions §3](../conventions.md#3-arrays)'s, with the fill value 0.
+[§10](#10-arrays)'s, with the fill value 0.
 
 ### 4.1 Video tracks
 
@@ -216,7 +242,7 @@ leading pictures (those after it in decode order and presented before
 it) are in the chunk before it. Its key is `<plane>/c/<q>/0/0`.
 
 <a id="type-mp4planearray"></a>**`Mp4PlaneArray`**, the `zarr.json` of `y`, `u` and `v`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members, `L_q` the length
+[`ArrayDocument`](#type-arraydocument) with these members, `L_q` the length
 of chunk `q`:
 
 | member | type | presence | value |
@@ -224,7 +250,7 @@ of chunk `q`:
 | `shape` | array of integer | required | `[N, H, W]` for `y`; for `u` and `v`, `[N, ceil(H / 2), ceil(W / 2)]` of a 4:2:0 picture and `[N, H, ceil(W / 2)]` of a 4:2:2 one |
 | `data_type` | string | required | `"uint8"` when `D` is 8, `"uint16"` when it is 10 or 12 (the decoder's samples, from 0 to 2^D − 1) |
 | `chunk_grid` | object | required | when every `L_q` but the last is `L_0` and the last at most `L_0`, the regular grid of chunk shape `[L_0, H, W]` (or the chroma planes' sizes); otherwise the zarr-extensions `rectilinear` grid ([chunk-grids/rectilinear](https://github.com/zarr-developers/zarr-extensions/tree/main/chunk-grids/rectilinear)), exactly `{"name": "rectilinear", "configuration": {"kind": "inline", "chunk_shapes": [T, H, W]}}` (or the chroma planes' sizes), `T` the lengths in order, each run of `r > 1` equal lengths `L` written `[L, r]`, as the CZI convention writes a clipped axis ([zarrify/czi.md §4.3](czi.md#43-image-arrays)) |
-| `codecs` | array of object | required | `[{"name": "refkv.stream", "configuration": {"format": V, "setup": S, "plane": P}}]`, a [`StreamConfiguration`](../conventions.md#type-streamconfiguration), `V` `"h264"` for H.264 and `"hevc"` for HEVC, `S` the base64 of the payload of the sample entry's `avcC` box (H.264) or `hvcC` box (HEVC), and `P` the array's name |
+| `codecs` | array of object | required | `[{"name": "refkv.stream", "configuration": {"format": V, "setup": S, "plane": P}}]`, a [`StreamConfiguration`](#type-streamconfiguration), `V` `"h264"` for H.264 and `"hevc"` for HEVC, `S` the base64 of the payload of the sample entry's `avcC` box (H.264) or `hvcC` box (HEVC), and `P` the array's name |
 | `dimension_names` | array of string | required | `["time", "y", "x"]` |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
@@ -235,7 +261,7 @@ once `zarr.config.set({"array.rectilinear_chunks": True})` is set.
 
 <a id="type-mp4timearray"></a>**`Mp4TimeArray`**, the `zarr.json` of `time`, the pictures'
 presentation times, in the media timescale: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -261,14 +287,14 @@ samples of each of its `C` channels (`S` is 1024 for AAC, 2048 for HE-AAC, 1152 
 32 kHz and more and 576 below), holds its samples in one array, `samples`:
 
 <a id="type-mp4audioarray"></a>**`Mp4AudioArray`**, the `zarr.json` of `samples` of an AAC or MP3
-track: an [`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+track: an [`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `shape` | array of integer | required | `[N × S, C]` |
 | `data_type` | string | required | `"float32"` |
 | `chunk_grid` | object | required | regular, its chunk shape `[256 × S, C]`: 256 frames a chunk |
-| `codecs` | array of object | required | `[{"name": "refkv.stream", "configuration": {"format": F, "setup": A}}]`, a [`StreamConfiguration`](../conventions.md#type-streamconfiguration), `F` `"aac"` or `"mp3"`, and for AAC `A` the base64 of the AudioSpecificConfig of the sample entry's `esds` box (an MP3 track's configuration has no `setup`) |
+| `codecs` | array of object | required | `[{"name": "refkv.stream", "configuration": {"format": F, "setup": A}}]`, a [`StreamConfiguration`](#type-streamconfiguration), `F` `"aac"` or `"mp3"`, and for AAC `A` the base64 of the AudioSpecificConfig of the sample entry's `esds` box (an MP3 track's configuration has no `setup`) |
 | `dimension_names` | array of string | required | `["time", "channel"]` |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
@@ -276,7 +302,7 @@ Every decoded sample is in the array, the encoder's priming and padding
 included: AAC encoders start a stream with 1024 or 2112 samples of priming,
 which the edit list records, and MP3 encoders with their encoder delay.
 The samples of an AAC track coded with perceptual noise substitution are
-those of [conventions §10](../conventions.md#10-coded-streams): in the
+those of [§13](#13-coded-streams): in the
 noise bands, a chunk's noise is its own.
 
 A **PCM** track holds `N` frames of `C` channels, `N` its samples' bytes over the bytes of a frame
@@ -285,7 +311,7 @@ the file stores them:
 
 <a id="type-mp4pcmarray"></a>**`Mp4PcmArray`**, the `zarr.json` of `samples` of a PCM track, `P`
 2^18 frames, the samples of a chunk of `Mp4AudioArray` of AAC: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -302,7 +328,7 @@ A Motion JPEG track of `N` pictures of width `W` and height `H`, each of `C` com
 holds its pictures in one array, `pictures`, in presentation order, a picture a chunk:
 
 <a id="type-mp4jpegarray"></a>**`Mp4JpegArray`**, the `zarr.json` of `pictures`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -322,12 +348,12 @@ a video track's planes, a picture's color conversion is the codec's. `time` is
 The root's and each track group's source metadata are objects with the
 members below ([`Mp4Root`](#type-mp4root), [`Mp4VideoTrack`](#type-mp4videotrack),
 [`Mp4JpegTrack`](#type-mp4jpegtrack), [`Mp4AudioTrack`](#type-mp4audiotrack)), in that order, translated by
-[conventions §6](../conventions.md#6-source-metadata-as-json). Everything
-the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.3](#53-elements)), from which the file is rebuilt byte for byte. A **four-character
+[§11](#11-source-metadata-as-json). Everything
+else the file holds is in its bytes, which the hierarchy references at `refkv_source/file`
+([§12](#12-the-sources-bytes)). A **four-character
 code** (a brand, a handler, a sample entry's type) is written as text: a string of its 4 bytes,
 each the character whose code point is its value (ISO 8859-1), whatever the bytes are, rather
-than a text value of [conventions §6](../conventions.md#6-source-metadata-as-json), which would tag bytes that are not UTF-8.
+than a text value of [§11](#11-source-metadata-as-json), which would tag bytes that are not UTF-8.
 
 ### 5.1 The root
 
@@ -337,7 +363,7 @@ than a text value of [conventions §6](../conventions.md#6-source-metadata-as-js
 |---|---|---|---|
 | `brand` | [`Mp4Brand`](#type-mp4brand) | optional | when the file has an `ftyp` box of at most 4096 bytes (the first, [§8.1](#81-boxes)); absent otherwise |
 | `timescale` | integer | required | the `mvhd` box's |
-| `duration` | [`Integer`](../conventions.md#type-integer) | required | the `mvhd` box's |
+| `duration` | [`Integer`](#type-integer) | required | the `mvhd` box's |
 | `tracks` | array of [`Mp4TrackListing`](#type-mp4tracklisting) | required | one object per track, in the order of the `trak` boxes |
 
 <a id="type-mp4brand"></a>**`Mp4Brand`**, the `ftyp` box's brands, each brand a
@@ -374,7 +400,7 @@ are the same up to `frames` and at the end, `chunk_frames`.
 | `codec` | string | required | its sample entry's type |
 | `format` | string | required | `"h264"` or `"hevc"` |
 | `timescale` | integer | required | the media's timescale |
-| `duration` | [`Integer`](../conventions.md#type-integer) | required | the media's duration: its `mdhd` box's, or, when the decode time past its last fragment's sample is greater, that |
+| `duration` | [`Integer`](#type-integer) | required | the media's duration: its `mdhd` box's, or, when the decode time past its last fragment's sample is greater, that |
 | `edits` | array of [`Mp4Edit`](#type-mp4edit) | required | its `elst` box's entries |
 | `frames` | integer | required | its sample count `N` |
 | `width` | integer | required | `W` ([§4.1](#41-video-tracks)) |
@@ -395,7 +421,7 @@ are the same up to `frames` and at the end, `chunk_frames`.
 | `codec` | string | required | its sample entry's type |
 | `format` | string | required | `"mjpeg"` |
 | `timescale` | integer | required | the media's timescale |
-| `duration` | [`Integer`](../conventions.md#type-integer) | required | the media's duration, as an [`Mp4VideoTrack`](#type-mp4videotrack)'s |
+| `duration` | [`Integer`](#type-integer) | required | the media's duration, as an [`Mp4VideoTrack`](#type-mp4videotrack)'s |
 | `edits` | array of [`Mp4Edit`](#type-mp4edit) | required | its `elst` box's entries |
 | `frames` | integer | required | its sample count `N` |
 | `width` | integer | required | `W` ([§4.3](#43-motion-jpeg-tracks)) |
@@ -412,7 +438,7 @@ are the same up to `frames` and at the end, `chunk_frames`.
 | `codec` | string | required | its sample entry's type |
 | `format` | string | required | `"aac"`, `"mp3"` or `"pcm"` |
 | `timescale` | integer | required | the media's timescale |
-| `duration` | [`Integer`](../conventions.md#type-integer) | required | the media's duration, as an [`Mp4VideoTrack`](#type-mp4videotrack)'s |
+| `duration` | [`Integer`](#type-integer) | required | the media's duration, as an [`Mp4VideoTrack`](#type-mp4videotrack)'s |
 | `edits` | array of [`Mp4Edit`](#type-mp4edit) | required | its `elst` box's entries |
 | `frames` | integer | required | `N`: its sample count, or a PCM track's frames ([§4.2](#42-audio-tracks)) |
 | `sample_rate` | integer | required | its sample rate ([§8.2](#82-tracks)) |
@@ -425,48 +451,9 @@ are the same up to `frames` and at the end, `chunk_frames`.
 
 | member | type | presence | value |
 |---|---|---|---|
-| `duration` | [`Integer`](../conventions.md#type-integer) | required | its segment duration |
-| `media_time` | [`Integer`](../conventions.md#type-integer) | required | its media time |
+| `duration` | [`Integer`](#type-integer) | required | its segment duration |
+| `media_time` | [`Integer`](#type-integer) | required | its media time |
 | `rate` | number | required | the media rate and fraction as one number |
-
-### 5.3 Elements
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)). Paths are relative to
-the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file |
-| `<box>` | struct | | a box: the whole box; a top-level box at the root, a child box under its parent box |
-| `<box>/header` | value | `{size:>u4,type:ascii[4]}` or `{size:>u4,type:ascii[4],largesize:>u8}` | the box's header |
-| `<box>/fields`, `<box>/fields_v1`, `<box>/fields_v2` | value | the box's fields ([§2](#2-boxes)) | after the header |
-| `<box>/entries` | value | the box's table ([§2](#2-boxes)) | after the fields |
-| `<box>/name` | value | `cstr[k]` | an `hdlr` box's name |
-| `<box>/data` | value | `bytes[k]` | the payload of a box the convention does not parse, opaque |
-| `<box>/rest` | value | `bytes[k]` | bytes of a box that are none of its fields, table or boxes |
-| `samples` | struct | | the samples of the file's tracks |
-| `samples/<T>` | struct | | track `T`'s samples |
-| `samples/<T>/<j>` | data | | sample `j` of track `T`, `(offset, size)`, or, for a PCM track of one sample size, the samples of its table's chunk `j` together, and of a `trun` box with no table of its track fragments; its form's geometry is `{"width", "height", "planes", "data_type", "chroma"}` for a video track, `planes` 1 for 4:0:0 and 3 otherwise, `{"width", "height", "channels", "data_type"}` for a Motion JPEG track, its data type the planes' (`"uint8"` or `"uint16"`), `{"samples", "channels", "data_type": "float32"}` for an audio track and `{"channels", "data_type"}` for a PCM one (null for a track the profile does not zarrify), its codec `{"name": E, "format": F}` (`F` null for such a track), its recipe `[["src", 0, null]]` |
-| `gaps/<offset>` | gap | | bytes no other element claims: the media data in no sample, and fewer than 8 bytes after the last box |
-
-A box is named by its type: printable ASCII as it is but for `/`, `~`, `%`
-and the space, every other byte as `%XX` (so `©nam` is `%A9nam`); a second
-box of one type among its siblings, or one whose name is one of a box's own
-values (`header`, `fields`, `fields_v1`, `fields_v2`, `entries`, `name`, `data`, `rest`,
-`gaps`), is named as [conventions §8.1](../conventions.md#81-elements) names
-a repeated source name (`trak~` with the index 1 for the second `trak`). A
-top-level box named `samples` would be so too. The `mdat` box has its header
-alone: its payload is the samples and gaps. The view
-([conventions §8.7](../conventions.md#87-the-view)) shows every box's header,
-fields and table, its `hdlr` name and its sample entries' fields, each that
-is at most 1024 bytes; opaque payloads are not shown.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -479,7 +466,7 @@ A 3-second MP4 at `https://example.org/clip.mp4` (the fixture
 {
   "profile": "mp4",
   "version": 0,
-  "source": {"url": "https://example.org/clip.mp4"},
+  "source": {"url": "https://example.org/clip.mp4", "size": 20107},
   "mp4": {
     "brand": {"major": "isom", "minor": 512, "compatible": ["isom", "iso2", "avc1", "mp41"]},
     "timescale": 16000,
@@ -520,21 +507,21 @@ This section is informative.
   reader aligning two tracks applies it.
 - **Color.** The planes are the decoder's Y, U and V samples. Their color
   primaries, transfer function, matrix and range (the SPS's VUI, a `colr`
-  box) are in the mirror; converting to RGB is the reader's. So is an HDR
+  box) are in the file; converting to RGB is the reader's. So is an HDR
   stream's transfer function: an iPhone's HDR video is 10-bit HEVC with
   HLG's, and its Dolby Vision metadata (a `dvcC` or `dvvC` box, and RPU NAL
-  units in the samples, which an HEVC decoder ignores) is in the mirror,
+  units in the samples, which an HEVC decoder ignores) is in the file,
   not applied: the planes are the HLG base layer's.
 - **Orientation.** The `tkhd` box's matrix, which turns a phone's portrait
-  video upright on the movie's display, is in the mirror, not applied: the
+  video upright on the movie's display, is in the file, not applied: the
   planes are as coded.
 - **Other tracks and codecs.** AV1 of the Professional and High profiles, Motion JPEG B, Dolby Vision's
   own sample entries (`dvh1`, `dvhe`), 4:2:2 H.264, 4:4:4 H.264, HEVC and VP9,
   24-bit PCM, which `bytes` has no data type for, other audio codecs, timecode, text, chapter and metadata tracks are
   recorded in `tracks` with the reason the profile does not zarrify them,
-  and kept whole in the mirror.
+  and left in the file.
 - **Metadata.** `udta` and `meta` boxes (titles, iTunes tags, GPS) are
-  opaque in the mirror.
+  left in the file, not read.
 
 # Part 2. The profile
 
@@ -547,7 +534,7 @@ tracks are zarrified.
 ### 8.1 Boxes
 
 The input is an MP4 or QuickTime file, fragmented or not, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/mp4.json](profiles/mp4.json), before MRC's) chose: bytes 0–3 of `H` are a
+[formats/mp4/profile.json](../../formats/mp4/profile.json), before MRC's) chose: bytes 0–3 of `H` are a
 32-bit big-endian size of at least 8, or 1, and bytes 4–7 are `ftyp`, `moov`,
 `mdat`, `wide`, `free` or `skip`. A zarrifier reads the
 top-level boxes' headers, then the whole `moov` box and each whole `moof` box (and the `ftyp`
@@ -585,7 +572,7 @@ that fails.
   within the file (from its start to its end).
 - **Samples:** for every track: at most 2^24 samples, with its track fragments', but for a PCM
   track of one sample size, which has an element a chunk of its table and a `trun` box with no
-  table ([§5.3](#53-elements)); and for one with an `stsz` box: its
+  table ([design/source-models/mp4.md](../../design/source-models/mp4.md)); and for one with an `stsz` box: its
   `stts` box, its `ctts` box (when it has one) and its sample-to-chunk
   layout count as many samples as its `stsz` box; its `stsc` table is not
   empty (when it has samples), starts at chunk 1, its `first_chunk`s
@@ -603,7 +590,7 @@ is not checked: its payload is opaque.
 
 A track is zarrified unless one of these holds, checked in this order;
 the first that holds is its **reason** ([the convention §5.1](#51-the-root)),
-and the track is kept in the mirror but has no group:
+and the track has no group:
 
 - its handler is neither `vide` nor `soun` (`a text track`);
 - its sample sizes are in an `stz2` box;
@@ -624,7 +611,8 @@ and the track is kept in the mirror but has no group:
   allow), or its first SPS cannot be read to its bit depths (ITU-T H.265
   §7.3.2.2), or the SPS is not 4:0:0, 4:2:0 or 4:2:2 of 8, 10 or 12 bits (`chroma_format_idc` 0, 1 or 2 and
   both bit depths 8, both 10 or both 12, or for 0 the luma bit depth alone: Main, Main 10 and range extensions); or its width or
-  height is 0; or its first sample is not a sync
+  height is 0; or its `stts` box and track fragments do not give each of its samples a time (a
+  description with no `pts`, [§8.5](#85-the-description)); or its first sample is not a sync
   sample; or its sync samples do not increase, or one is past its last
   sample; or two samples share a presentation time; or two sync samples
   (or the last one and the end) are more than 1024 samples apart; or a
@@ -638,8 +626,9 @@ and the track is kept in the mirror but has no group:
   type indication 0x6C; and its first sample has no JPEG frame header in its first 1 MiB; or its
   width or height is 0; or the frame header (ITU T.81 §B.2.2) is not baseline, extended sequential or
   progressive of 8 bits (marker 0xC0 to 0xC2); or has other than 1 or 3 components; or its size is
-  not the sample entry's, as an interlaced picture's fields are, a JPEG stream each; or two samples
-  share a presentation time. `mjpb` (Motion JPEG B, whose streams have no markers) and any other `mp4v`
+  not the sample entry's, as an interlaced picture's fields are, a JPEG stream each; or its `stts`
+  box and track fragments do not give each of its samples a time; or two samples share a
+  presentation time. `mjpb` (Motion JPEG B, whose streams have no markers) and any other `mp4v`
   are other video codecs;
 - **audio:** its sample entry is a QuickTime sound description of version 2, unless of
   type `lpcm`; or it is none of `mp4a`, `.mp3` and the PCM entries below; or, for a PCM entry, the
@@ -717,7 +706,7 @@ its first picture in decode order, so its reference fits in a payload
 ### 8.3 Chunks
 
 Every chunk of every array of a zarrified track is present. A chunk of a plane or of
-`samples` is the `refkv.stream` chunk ([conventions §10](../conventions.md#10-coded-streams))
+`samples` is the `refkv.stream` chunk ([§13](#13-coded-streams))
 of these samples, in decode order, a range per run of samples that follow
 each other in the file:
 
@@ -755,7 +744,7 @@ pictures `a` to `b − 1`:
 
 | part | range | presence | value |
 |---|---|---|---|
-| the header | literal | required | the [`StreamChunk`](../conventions.md#type-streamchunk) header of the samples from `s` to the last of the pictures in decode order: their count, then each one's size and its position, its presentation index less `a` when that is from 0 to `b − a − 1`, else −1 |
+| the header | literal | required | the [`StreamChunk`](#type-streamchunk) header of the samples from `s` to the last of the pictures in decode order: their count, then each one's size and its position, its presentation index less `a` when that is from 0 to `b − a − 1`, else −1 |
 | the samples | source ranges `(0, offset, length)` | required | those samples, in decode order, a range per run of samples that follow each other in the file |
 
 <a id="type-mp4jpegchunk"></a>**`Mp4JpegChunk`**, chunk `q` of `pictures`:
@@ -769,7 +758,7 @@ pictures `a` to `b − 1`:
 
 | part | range | presence | value |
 |---|---|---|---|
-| the header | literal | required | the [`StreamChunk`](../conventions.md#type-streamchunk) header of the frames `l` to `b − 1`: their count, then each one's size and its position, −1 when `j < a` and `(j − a) × S` otherwise |
+| the header | literal | required | the [`StreamChunk`](#type-streamchunk) header of the frames `l` to `b − 1`: their count, then each one's size and its position, −1 when `j < a` and `(j − a) × S` otherwise |
 | the frames | source ranges `(0, offset, length)` | required | frames `l` to `b − 1`, in order, a range per run of frames that follow each other in the file |
 
 <a id="type-mp4pcmchunk"></a>**`Mp4PcmChunk`**, chunk `q` of `samples` of a PCM track, of the
@@ -786,10 +775,10 @@ frames `q × P` to `min(N, (q + 1) × P) − 1`:
 | the times | `bytes` | required | the presentation times of the pictures `k × c` to `min(N, (k + 1) × c) − 1`, `c` the chunk shape's, as the array's codecs encode them: `int64` little-endian, the last chunk padded with zeros to the chunk shape, then gzip |
 
 The `time` array's chunks are bytes entries. The output has no data
-sources: its source table is source 0 alone. `refkv_source` is the IR mirror
-([the convention §5.3](#53-elements)). The archive has no other entries than
+sources: its source table is source 0 alone. The archive has no other entries than
 the root's, `tracks`' and each track group's `zarr.json`, the arrays' and
-their chunks, and the mirror's.
+their chunks, and the reference to the file's bytes, `refkv_source/file`
+([§12](#12-the-sources-bytes)).
 
 ### 8.4 Summary
 
@@ -801,3 +790,372 @@ summary, with these members:
 | `brand` | the major brand, or `null` |
 | `tracks` | for each track zarrified, its `id`, `format`, `path`, `frames`, `chunkFrames` and `chunks` |
 | `skipped` | for each other, its `id`, `codec` and `reason` |
+
+### 8.5 The description
+
+This section is not part of the convention: nothing it specifies is written in an output. The
+parser returns, beside the IR, a **description** of the file: what it found of the source, for a
+projection to read with the IR and its stored arrays
+([spec/stored-array.md §7](../stored-array.md#7-the-formats)). It holds none of an output's
+decisions: which tracks are zarrified and each one's reason ([§8.2](#82-tracks)), and the arrays'
+data types, shapes, chunks and codecs ([§4](#4-the-layout)) are the projection's. Its JSON Schema
+is [`mp4/description.json`](mp4/description.json). It is a JSON object with these members:
+
+| member | value |
+|---|---|
+| `brand` | the `ftyp` box's brands, an [`Mp4Brand`](#type-mp4brand), or null without one |
+| `timescale`, `duration` | the `mvhd` box's |
+| `tracks` | each track, in the order of the `trak` boxes, as below |
+
+A track has these members:
+
+| member | value |
+|---|---|
+| `index` | its position among the `trak` boxes |
+| `id` | its `tkhd` box's track ID |
+| `handler` | its `hdlr` box's handler type, as text |
+| `timescale`, `duration` | its `mdhd` box's |
+| `edits` | its `elst` box's entries, each an [`Mp4Edit`](#type-mp4edit) |
+| `samples` | its samples: its tables', then its track fragments' ([§3](#3-tracks-and-samples)) |
+| `sizes` | its samples' distinct sizes, in bytes, in the order each first appears |
+| `bytes` | its samples' bytes |
+| `stz2` | whether its sample sizes are in an `stz2` box |
+| `stsz_sample_size` | its `stsz` box's `sample_size`, or null when the box has none or gives each sample's |
+| `sample_descriptions` | its `stsd` box's entry count |
+| `entries` | the sample entries the profile read |
+| `other_description` | whether an `stsc` entry or a track fragment names a sample description other than the first |
+| `entry` | its first sample entry, as below, or null without one |
+| `pts` | of a `vide` track, or one whose sample entry is a Motion JPEG one ([§8.2](#82-tracks)), each sample's presentation time in its timescale, in decode order (its `stts` and `ctts` boxes', then its fragments'), when its `stts` box and fragments count its samples; else null |
+| `sync` | of a track that has `pts`, its sync samples' indexes in decode order, from 0 (every sample when it has no `stss` box); else null |
+| `elements` | the ids of IR elements ([design/source-models/mp4.md](../../design/source-models/mp4.md)) by name: `trak`, its `trak` box, which keys a `vide` or `soun` track's stored arrays ([spec/stored-array.md §7](../stored-array.md#7-the-formats)), and `first`, its first sample's `data` element, which the others follow, or null without samples |
+
+and a sample entry these:
+
+| member | value |
+|---|---|
+| `type` | its type, as text: `avc1`, `mp4a`, `sowt` and so on |
+| `width`, `height` | a visual sample entry's, else 0 |
+| `channels`, `sample_rate`, `sample_size`, `sound_version` | an audio sample entry's `channel_count`, sample rate (a version 2 QuickTime sound description's `audio_sample_rate`), `sample_size` (its `const_bits_per_channel`) and version, else 0 |
+| `lpcm_flags`, `lpcm_packet` | a version 2 QuickTime sound description's `format_specific_flags` and `const_bytes_per_audio_packet`, else 0 |
+| `video_config` | the configuration box its type names, `avcC` of `avc1`, `hvcC` of `hvc1` and `hev1`, `av1C` of `av01` and `vpcC` of `vp09`: `box`, its type; `data`, its payload in base64; and `fields`, what the profile reads of it (`profile`, `level`, `chroma`, the `chroma_format_idc`, and `luma_bits` and `chroma_bits`, the bit depths), or null when it cannot; null for another type, or without the box |
+| `esds` | its `esds` box's decoder configuration (in a QuickTime `wave` box or not): `object_type_indication`, `config`, the decoder specific information in base64, and `aac`, the AudioSpecificConfig's `object_type`, `sample_rate`, `channels`, `short_frames` (960-sample frames), `sbr_sample_rate` (null without SBR) and `parametric_stereo`, or null when it cannot be read; `object_type_indication`, `config` and `aac` each null when the box cannot be read; null without one |
+| `pcmC` | its `pcmC` box's `format_flags` and `sample_size`, or null |
+| `enda` | its `enda` box's flag, `true` for little-endian, or null |
+| `jpeg` | of a Motion JPEG sample entry, its track's first sample's JPEG frame header (ITU T.81 §B.2.2): `marker`, `precision`, `width`, `height` and `components`, or null |
+
+The projection reads the root's and each track's source metadata ([§5](#5-source-metadata)) from
+the description, and makes **refkv's plan** of the file from the description alone: `tracks`, each
+track's `reason` ([§8.2](#82-tracks)), null for a track it zarrifies, and of such a track its
+`format`, its samples' `geometry` (the arrays' data type among it) and what its arrays read
+(`setup`, `profile`, `level` and `bit_depth` of a video track, `sample_rate`, `channels` and `spf`
+of an audio one, `endian`, `bytes` and `frames` of a PCM one); and `chunk_frames`, the most frames
+of a chunk ([§8.3](#83-chunks)). It rejects the file, with the check of [§8.2](#82-tracks), when no
+track is zarrified. The plan belongs to refkv's convention, not to the IR.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 9. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): in this
+convention, each track's group ([§1](#1-declaration)). A node that declares it has, in its
+attributes, the members of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on a track's group |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "mp4", "version": N, "source": {"url": "<U>", "size": Z}, "mp4": S}
+```
+
+and on any other node `{"mp4": S}`. `N` is the convention's version, and `S` is the node's
+**source metadata**, an object whose content [§5](#5-source-metadata) specifies: what the file's
+boxes hold for that node, translated by [§11](#11-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"mp4"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"mp4"` | [`Mp4Root`](#type-mp4root) | required | `S`, the root's source metadata ([§5.1](#51-the-root)) |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, a track's group's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"mp4"` | [`Mp4VideoTrack`](#type-mp4videotrack), [`Mp4JpegTrack`](#type-mp4jpegtrack) or [`Mp4AudioTrack`](#type-mp4audiotrack) | required | `S`, the track's source metadata ([§5.2](#52-the-tracks)) |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the file |
+| `size` | integer | required | `Z`, the file's size in bytes, after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§12](#12-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the format
+writes. A reader ignores the members it does not know, and the convention's JSON Schema accepts them
+without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, would hold the
+source's metadata that grows with the data and the source's values kept as arrays. This convention
+keeps neither, so the node's `zarr.json`, which exists only when it has source metadata or arrays,
+does not exist. The references to the source's bytes are under it, as keys that are not nodes
+([§12](#12-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where the convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 10. Arrays
+
+Every array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members, and the values [§4](#4-the-layout) gives (a `chunk_grid` of the
+`rectilinear` grid where [§4.1](#41-video-tracks) and [§4.2](#42-audio-tracks) say so). Chunk keys
+are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the file does not contain has no entry (it
+reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which this convention gives ([§4](#4-the-layout)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis, or, for a video track's planes whose chunks differ in length and a PCM track's samples whose last chunk is shorter, the zarr-extensions `rectilinear` grid [§4.1](#41-video-tracks) and [§4.2](#42-audio-tracks) give |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `0` |
+| `codecs` | array of object | required | the codecs below |
+| `dimension_names` | array of string | required | the axes' names, in order: this convention's own ([§4](#4-the-layout)) |
+| `attributes` | object | required | `{}` ([§1](#1-declaration)) |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | a [`Declaration`](#type-declaration) on the root and on a track's group ([§9](#9-attributes)); `{}` on `tracks` |
+
+This document names its arrays' types after this one, by the members it gives (`shape`,
+`data_type`, `chunk_grid`, `codecs`, `dimension_names` and `attributes`):
+[`Mp4PlaneArray`](#type-mp4planearray), [`Mp4TimeArray`](#type-mp4timearray),
+[`Mp4AudioArray`](#type-mp4audioarray), [`Mp4PcmArray`](#type-mp4pcmarray) and
+[`Mp4JpegArray`](#type-mp4jpegarray); the members it does not name are as here.
+
+**Codecs.** `codecs` is, by the array:
+
+| array | codecs |
+|---|---|
+| a video track's planes, an AAC or MP3 track's `samples` | the codec `refkv.stream` of [§13](#13-coded-streams) |
+| a Motion JPEG track's `pictures` | `{"name": "imagecodecs_jpeg"}`: JPEG, one complete JPEG stream per chunk, ISO/IEC 10918-1 with the JFIF/Adobe color conventions, decoding to the chunk's picture, each chunk one picture along a first dimension of 1 |
+| a track's `time` | `{"name": "bytes", "configuration": {"endian": "little"}}`, then `{"name": "gzip", "configuration": {"level": 6}}` |
+| a PCM track's `samples` | `{"name": "bytes"}` (no `configuration`) for a 1-byte data type, and `{"name": "bytes", "configuration": {"endian": E}}`, `E` `"little"` or `"big"`, for a larger one |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, imagecodecs-zarr's, or refkv's own, which are named `refkv.<codec>`:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `gzip` | zarr-python | zarr-python |  |
+| `imagecodecs_jpeg` | imagecodecs-zarr | imagecodecs-zarr |  |
+| `refkv.stream` | refkv | refkv | [§13](#13-coded-streams) |
+
+refkv names a codec of its own only where none of the others decodes the chunks as the convention
+says: none decodes a run of frames after their lead-in ([§13](#13-coded-streams)). refkv's Python
+package provides its own codecs to zarr-python through the `zarr.codecs` entry points, and the
+`images` extra installs imagecodecs-zarr.
+
+## 11. Source metadata as JSON
+
+[§5](#5-source-metadata) lists, for each node, the file's fields and how each becomes a member of
+`S`. Unless it says otherwise:
+
+- **Names.** A field's member is named as the format's own specification names the field, and
+  members appear in the order the section lists them. A field the source does not have is absent
+  (not `null`). The order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | an array of values | `array of T` | an array, in order |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered. A four-character code is not a text
+  value but a string of its bytes, as [§5](#5-source-metadata) says.
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)).
+
+An `Integer` past 2^53 − 1 in magnitude has more digits than a binary64 value holds, so a consumer
+that needs its exact value parses integers as big integers. In JavaScript, `JSON.parse` with a
+reviver that turns into a `BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any other number, one with a
+fraction or an exponent among them, stays a binary64); an engine whose `JSON.parse` gives a reviver
+no source text needs a lossless JSON parser instead. Python's `json` module reads every integer
+exactly. An integer of the source's binary fields is within its field's width.
+
+## 12. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by the format's own
+specification. An MP4 source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)): the entry
+`refkv_source/file` is a reference whose single range is `(0, 0, Z)`, the whole file, `Z` its size,
+and the root's [`Source`](#type-source) has the member `size`, `Z`. There is no such entry when `Z`
+is 0.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the file's bytes, whole; present when `Z` is not 0 |
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins the reference's source
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it would reject the input; this convention presents none there, its nodes other than the root
+being under `tracks` ([§4](#4-the-layout)).
+
+## 13. Coded streams
+
+Audio and video formats code each frame (an MP3 or AAC frame, an H.264, HEVC, AV1 or VP9 picture)
+into a run of bytes that a decoder can only decode after the frames it depends on: an MP3 frame's
+bit reservoir reaches into the frames before it, an AAC frame overlaps the one before it, and an
+H.264 or HEVC picture is predicted from other pictures, back to the last keyframe. A chunk of such a
+stream's samples therefore holds the frames it decodes to and the frames before them that a decoder
+must decode first, its **lead-in**. The array-to-bytes codec `refkv.stream` decodes such a chunk.
+
+**The codec.** `{"name": "refkv.stream", "configuration": C}`, where `C` is a
+<a id="type-streamconfiguration"></a>**`StreamConfiguration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `format` | string | required | the coding of the frames: `"mp3"` (MPEG-1, 2 or 2.5 Layer III frames), `"aac"` (raw AAC frames, without ADTS headers), `"h264"` (H.264 access units as an MP4 file holds them: each NAL unit preceded by its length, in the length's size the setup gives), `"hevc"` (HEVC access units, the same way), `"av1"` (AV1 temporal units as an MP4 file holds them: OBUs with their sizes) or `"vp9"` (VP9 frames or superframes) |
+| `setup` | string | optional | when the format has one: the decoder's configuration, base64 ([RFC 4648 §4](https://www.rfc-editor.org/rfc/rfc4648#section-4)): for `"aac"` the AudioSpecificConfig (ISO/IEC 14496-3 §1.6.2.1), HE-AAC's and HE-AAC v2's with it, for `"h264"` the AVCDecoderConfigurationRecord (an MP4 file's avcC box, ISO/IEC 14496-15 §5.3.3.1), which holds the parameter sets, for `"hevc"` the HEVCDecoderConfigurationRecord (an MP4 file's hvcC box, ISO/IEC 14496-15 §8.3.3.1), which holds the VPS, SPS and PPS and the NAL unit lengths' size (the form WebCodecs' `description` takes for both) |
+| `plane` | string | optional | for `"h264"`, `"hevc"`, `"av1"` and `"vp9"` only: the plane of a decoded picture the array holds, `"y"`, `"u"` or `"v"` (`"y"` of a 4:0:0 picture, which has no other) |
+
+There are no other members.
+
+<a id="type-streamchunk"></a>**A chunk's bytes** (a **`StreamChunk`**) are a header, then the
+frames, in this order:
+
+| part | encoding | value |
+|---|---|---|
+| count | varint | `n`, the frames' count |
+| for each frame, in the order of the frames | varint, then zigzag varint | its `size`, then its `position` less the previous frame's (the first frame's less −1) |
+| the frames | bytes | the `n` frames, each `size` bytes, one after the other, in decode order |
+
+A **varint** is an unsigned integer as protobuf encodes it, 7 bits a byte, the least significant
+first, the high bit set on every byte but the last; a **zigzag varint** is the varint of `2d` for
+`d ≥ 0` and of `−2d − 1` for `d < 0`. So a lead-in frame (−1 after −1) costs one byte for its
+position, and a frame whose output follows the one before it (`s` samples on, or one picture on) one
+or two. A header that ends inside a varint, or whose sizes do not add up to the bytes after it, is
+an error.
+
+**Decoding a chunk.** A decoder of the format, set up with `setup` and in its initial state, is
+given the frames in order, one frame each time. Each frame decodes to some outputs: for audio, `s`
+samples of each channel; for video, one picture. The output of frame `k` goes to the chunk's row
+`position[k]` on, along the array's first axis: for audio, the `s` rows from `position[k]`,
+`[s, channels]`; for video, the one row `position[k]`, `[1, height, width]` of the plane. A frame of
+position −1 is decoded and its output dropped: it is the chunk's lead-in. Every row no frame fills
+is the fill value: the rows past the array's end in its last chunk, and the rows of a frame the
+decoder gives no output for. An output that does not fit its rows, or whose shape is not the
+array's, is an error, and so is a `plane` of `"u"` or `"v"` of a stream whose pictures are 4:0:0,
+which have no such plane. The outputs are the decoder's own samples, with no conversion: `float32`
+for MP3 and AAC, and the planes of a 4:2:0 or 4:2:2 picture for H.264, HEVC, AV1 and VP9 (`u` and
+`v` half the size of `y` along each axis, or along `x` alone for 4:2:2, rounded up), or the `y`
+plane alone of a 4:0:0 HEVC picture, `uint8` for 8 bits a sample and `uint16` for 10 or 12, the
+sample's value (from 0 to 2^bits − 1, not scaled to the type's range).
+
+The outputs are placed by the frame each comes from, whatever order the decoder gives them in: an
+H.264 or HEVC decoder outputs pictures in presentation order, after a delay, and may emit nothing
+for a frame it cannot decode (an HEVC decoder skips the RASL pictures of the CRA picture it starts
+from, and those of a BLA picture). A decoder that cannot say which frame an output comes from does
+not decode this codec. Nor does one whose output for a frame depends on more than a bounded run of
+the frames before it, such as ffmpeg's fixed-point MP3 decoder, which carries its rounding error
+from frame to frame, so a chunk it decodes from the lead-in differs from the stream by a unit here
+and there. ffmpeg's float MP3 decoder, its AAC decoder, its H.264, HEVC and VP9 decoders and
+libdav1d for AV1 (the implementations' decoders, through PyAV) decode it.
+
+**Determinism.** A chunk decodes to the same values every time, and, for MP3, H.264, HEVC, AV1 and
+VP9, to the values a decoder of the whole stream gives (H.264, HEVC, AV1 and VP9 decoding is exact
+by their standards). AAC's perceptual noise substitution fills a band with noise from a
+pseudo-random generator whose state runs on from frame to frame, so a chunk's noise bands differ
+from those of a decoder of the whole stream; every other value is the same. So does HE-AAC's SBR,
+whose added noise and tones run on likewise, in every band it fills: the top half of the spectrum.
+A chunk's values are its own there, of the stream's level, and the low band's are the stream's less
+the error the SBR's filter banks leave (about 70 dB below a tone, measured with ffmpeg's decoder, a
+lead-in of at least 32 frames reaching HE-AAC v2's parametric stereo headers).
+
+**Producing a chunk.** This convention says which frames are a chunk's own, where each one's output
+goes, and which frames before them are its lead-in ([§8.3](#83-chunks)). A zarrifier writes the
+header as a literal range, then the frames as ranges of the source, a frame that starts where the
+one before it ends extending that one's range. The bytes between two frames of the source are in no
+range, so a decoder never sees them: one that looked for a run of frames to lock onto would drop the
+frames before them, and one that reset its state would decode the frame after them from nothing.
+The header holds the frames' sizes and positions, which are the source's structure, not its samples
+([spec/zarrify.md §1.2](../zarrify.md#12-input)).

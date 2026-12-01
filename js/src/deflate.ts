@@ -29,10 +29,11 @@ const CRC32C_TABLE = (() => {
 
 /**
  * CRC-32C of `data`, the range checksum of spec §4.2
- * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>.
+ * <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>; given `crc`, the CRC-32C of
+ * the bytes it is the CRC-32C of followed by `data`, so that a long range is checked in pieces.
  */
-export function crc32c(data: Uint8Array): number {
-  let c = 0xffffffff;
+export function crc32c(data: Uint8Array, crc = 0): number {
+  let c = (crc ^ 0xffffffff) >>> 0;
   for (let i = 0; i < data.length; i++) c = CRC32C_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }

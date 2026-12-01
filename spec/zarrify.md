@@ -27,40 +27,11 @@ output from the same input.
 This document holds what every profile shares: the input, the output and how
 outputs compare ([§1](#1-introduction)), and the common parts of the output ([§2](#2-the-zarr-layout)). Each profile
 is a document of its own, `zarrify/<name>.md`, numbered on its own and cited by its name
-([Profiles](#profiles)); its registry entry, `zarrify/profiles/<name>.json`, holds its identity.
-The table, generated from the registry, lists them:
+([Profiles](#profiles)); its registry entry, `formats/<name>/profile.json`, holds its identity.
+The table, rendered from the registry, lists them:
 
 <!-- profiles:spec-table -->
-| profile | input | inputs |
-|---|---|---|
-| [CZI](zarrify/czi.md#part-2-the-profile) | file | Zeiss CZI files (ZISRAW, file version 1), with uncompressed, JPEG, JPEG XR and Zstd subblocks, mosaics and pyramids, in one file or across numbered files |
-| [DICOM](zarrify/dicom.md#part-2-the-profile) | file | DICOM Part 10 files with native, JPEG, lossless JPEG, JPEG-LS, RLE, JPEG 2000 or HTJ2K pixel data, including whole-slide images |
-| [FITS](zarrify/fits.md#part-2-the-profile) | file | FITS files: images, multi-extension files, binary and ASCII tables |
-| [FLAC](zarrify/flac.md#part-2-the-profile) | file | FLAC files (`.flac`) of a fixed block size, with their metadata blocks and ID3v2 and ID3v1 tags; one sharded array of integer samples, not an image |
-| [GRIB](zarrify/grib.md#part-2-the-profile) | file | GRIB edition 2 files of gridded fields, such as NOAA's and ECMWF's forecasts, whose fields on latitude/longitude, Gaussian, rotated, Lambert conformal, polar stereographic, Mercator, reduced and unstructured grids it presents |
-| [H5J](zarrify/h5j.md#part-2-the-profile) | file | Janelia H5J files (HDF5 whose channels are MP4 files of monochrome HEVC): a confocal stack an image a channel |
-| [HDF4](zarrify/hdf4.md#part-2-the-profile) | file | HDF4 files, HDF-EOS2 ones among them: the scientific datasets of numbers and text the SD interface wrote, plain, linked, deflated or chunked, the writer's Vdata tables, their attributes, and the writer's Vgroups |
-| [HDF5](zarrify/hdf5.md#part-2-the-profile) | file | HDF5 files, NWB files first among them: every group, dataset, attribute, link and object reference the profile can present, in hdmf-zarr's Zarr v3 form |
-| [IMS](zarrify/ims.md#part-2-the-profile) | file | Imaris IMS files (HDF5) |
-| [LIF](zarrify/lif.md#part-2-the-profile) | file | Leica LIF files (LAS X and LAS AF, versions 1 and 2), its object files (LOF) and extension files (LIFEXT), and LAS X projects of XLEF, XLCF, XLIF and XLLF documents and LOFs: every image of the element tree, with interleaved or planar channels, z-stacks, time series and mosaics, uncompressed |
-| [MP3](zarrify/mp3.md#part-2-the-profile) | file | MPEG-1, MPEG-2 and MPEG-2.5 Layer III audio files (`.mp3`), with their ID3v2, ID3v1 and APE tags; one array of samples, not an image |
-| [MP4](zarrify/mp4.md#part-2-the-profile) | file | MP4 and QuickTime files (`.mp4`, `.m4a`, `.m4v`, `.mov`) with H.264, HEVC, AV1, VP9 or Motion JPEG video and AAC, HE-AAC, MP3 or PCM audio tracks; a group per track, not an image |
-| [MRC](zarrify/mrc.md#part-2-the-profile) | file | MRC2014 files (CCP4 maps, image stacks, volumes and volume stacks), gzipped or not |
-| [N5](zarrify/n5.md#part-2-the-profile) | store | N5 containers, default-mode blocks |
-| [ND2](zarrify/nd2.md#part-2-the-profile) | file | Nikon ND2, format version 3 and later |
-| [NDPI](zarrify/ndpi.md#part-2-the-profile) | file | Hamamatsu NDPI slides, a TIFF variant with 64-bit offsets |
-| [NIfTI](zarrify/nifti.md#part-2-the-profile) | file | NIfTI-1 and NIfTI-2 single files (`.nii`, `.nii.gz`) and header-and-image pairs (`.hdr`, `.img`) |
-| [NumPy](zarrify/npy.md#part-2-the-profile) | file | NumPy `.npy` files, and `.npz` archives of them (`np.savez`, `np.savez_compressed`), whose stored and deflated members it presents |
-| [NRRD](zarrify/nrrd.md#part-2-the-profile) | file | NRRD files (`.nrrd`) and detached headers with one data file (`.nhdr`), raw or gzip-encoded |
-| [OME-Zarr](zarrify/ome-zarr.md#part-2-the-profile) | store | OME-Zarr 0.4 hierarchies on Zarr v2, migrated to OME-Zarr 0.5 |
-| [Neuroglancer precomputed](zarrify/precomputed.md#part-2-the-profile) | store | Neuroglancer precomputed volumes, unsharded or with identity-hashed shards |
-| [QPTIFF](zarrify/qptiff.md#part-2-the-profile) | file | Akoya (PerkinElmer) Vectra QPTIFF slides and inForm component data, a TIFF with an XML description per image, in LZW, JPEG or uncompressed tiles or strips |
-| [Sentinel-2 SAFE](zarrify/safe.md#part-2-the-profile) | file or store | Sentinel-2 Level-1C and Level-2A products: a `.SAFE` directory (a store) or a `.SAFE.zip` file |
-| [safetensors](zarrify/safetensors.md#part-2-the-profile) | file or store | safetensors files of a model's tensors (`model.safetensors`), in every data type the library defines, `BF16`, `F8_*`, `F4` and `F6_*` included; and stores of them, such as a model's repository of shards with its index |
-| [TIFF](zarrify/tiff.md#part-2-the-profile) | file | TIFF and BigTIFF, including OME-TIFF across files, Micro-Manager stacks and JPEG-tiled slides such as Aperio SVS |
-| [VSI](zarrify/vsi.md#part-2-the-profile) | file | Olympus cellSens VSI slides: a `.vsi` file and the tile files beside it, probed by key (uncompressed, JPEG, JPEG 2000, lossless JPEG, PNG and BMP tiles) |
-| [Zarr v2](zarrify/zarr2.md#part-2-the-profile) | store | Zarr v2 hierarchies |
-| [Zarr v3](zarrify/zarr3.md#part-2-the-profile) | file or store | Zarr v3 hierarchies: a store (a URL or a directory) or a zipped store (`.zip`) |
+The table is rendered from the registry, [formats/](../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#1-introduction).
 <!-- /profiles -->
 
 The table says which profiles read a single file (a **file input**), which a store of many
@@ -125,17 +96,12 @@ sources with identical bytes), the same set of keys, and for every key:
   chunk of a dataset layout ([conventions §9](conventions.md#9-dataset-layouts)),
   compared by the values it decodes to.
 
-**IR mirrors.** For a file input, `refkv_source` is the
-source's IR mirror ([conventions §8](conventions.md#8-the-ir-mirror)); for
-a store input (a SAFE directory included) or a file read as a store ([§1.8](#18-files-read-as-stores)),
-a store IR's ([conventions §8.9](conventions.md#89-stores), whose limits replace those below).
-Its table and view are canonical: a function of the source's IR, folded and
-encoded one way only ([conventions §8.8](conventions.md#88-canonical-form)).
-Mirrors are therefore compared entry for entry, as above, like the rest of the
-output. A zarrifier **rejects** a source whose mirror would have more than
-`N = 2^22 + floor(size / 4)` rows, the runs expanded and the derived spaces
-left out ([conventions §8.3](conventions.md#83-column-runs), limits),
-with the message `budget: the mirror would have more than N rows`.
+**The source's bytes.** Every output a profile writes references the source's bytes under
+`refkv_source`, as [conventions §8](conventions.md#8-the-sources-bytes) says: a file whole, at
+`refkv_source/file`, or each object of a store that no other entry references whole, at
+`refkv_source/objects/<k>`. They are compared entry for entry, like the rest of the output. They
+record nothing of how a zarrifier read the source, so two zarrifiers that read it differently
+give the same entries.
 
 The archive's byte layout (entry order, compression, page index) is the
 writer's choice and is not part of the output. Neither are the sources'
@@ -191,7 +157,7 @@ in the output. An output whose payload exceeds 65519 bytes only because of
 its checksums is a failure, not a rejection: for an output a profile writes without a plugin,
 each range of a `url` source is counted with the most bytes its `crc32c` field takes, 6 (a tag,
 and a varint of 32 bits), so whether it fails depends on the output's ranges, never on the bytes
-they read (a plugin's output is measured as [spec/layout.md §4](layout.md#4-writing-the-output)
+they read (a plugin's output is measured as [spec/layout.md §4](layout.md#4-sealing-the-output)
 says). A data source is a `data` source
 ([spec/refkv.md §5](refkv.md#5-source-table)) holding a byte string that a profile names as **shared**: one
 that many references would otherwise each read from the file, or each carry
@@ -228,7 +194,7 @@ for a profile that defines none, the table is source 0 alone.
 **Choosing the profile.** The file's first bytes decide. `H` is the file's first
 `min(552, size)` bytes; a test that needs a byte beyond `H` does not match. Each file profile's
 document states its **signature**, a test on `H`, and its registry entry
-(`zarrify/profiles/<name>.json`) the signature's precedence, `sniff`. The signatures are
+(`formats/<name>/profile.json`) the signature's precedence, `sniff`. The signatures are
 tested in ascending precedence, those of equal precedence in order of the profiles' names,
 and the first that matches chooses the profile. When none matches, the same is done with the
 late signatures of those documents that state one, tests on `L`, the file's first
@@ -237,34 +203,14 @@ late signatures of those documents that state one, tests on `L`, the file's firs
 (`1F 8B 08`), is tested again, by the signatures of the profiles whose documents say they read a
 file gzipped whole: `H` is then what those bytes inflate to, at most its first 552 bytes, in the
 same order. Any other file that no signature matches is rejected.
-A profile whose `sniff` is null has no signature: the reading of another profile, its registry
+A file profile whose `sniff` is null has no signature: the reading of another profile, its registry
 entry's `chosen_by`, chooses it (the TIFF profile's chooses NDPI and QPTIFF, the HDF5 profile's
-IMS). The precedences, generated from the registry, by
+IMS and H5J). A store profile is chosen the same way when no root keys choose it: the Zarr v2
+profile's run chooses OME-Zarr ([§1.4](#14-store-inputs)). The precedences, rendered from the registry, by
 profile name:
 
 <!-- profiles:sniff-table -->
-| profile | `sniff` |
-|---|---|
-| CZI ([czi.md §7](zarrify/czi.md#7-czi-profile)) | 50 |
-| DICOM ([dicom.md §7](zarrify/dicom.md#7-dicom-profile)) | 10 |
-| FITS ([fits.md §9](zarrify/fits.md#9-fits-profile)) | 110 |
-| FLAC ([flac.md §8](zarrify/flac.md#8-flac-profile)) | 95 |
-| GRIB ([grib.md §8](zarrify/grib.md#8-grib-profile)) | 65 |
-| HDF4 ([hdf4.md §9](zarrify/hdf4.md#9-hdf4-profile)) | 68 |
-| HDF5 ([hdf5.md §8](zarrify/hdf5.md#8-hdf5-profile)) | 70 |
-| LIF ([lif.md §7](zarrify/lif.md#7-lif-profile)) | 55 |
-| MP3 ([mp3.md §8](zarrify/mp3.md#8-mp3-profile)) | 100 |
-| MP4 ([mp4.md §8](zarrify/mp4.md#8-mp4-profile)) | 85 |
-| MRC ([mrc.md §8](zarrify/mrc.md#8-mrc-profile)) | 90 |
-| ND2 ([nd2.md §7](zarrify/nd2.md#7-nd2-profile)) | 20 |
-| NIfTI ([nifti.md §7](zarrify/nifti.md#7-nifti-profile)) | 60 |
-| NumPy ([npy.md §8](zarrify/npy.md#8-numpy-profile)) | 75 |
-| NRRD ([nrrd.md §8](zarrify/nrrd.md#8-nrrd-profile)) | 95 |
-| Sentinel-2 SAFE ([safe.md §8](zarrify/safe.md#8-safe-profile)) | 80 |
-| safetensors ([safetensors.md §8](zarrify/safetensors.md#8-safetensors-profile)) | 35 |
-| TIFF ([tiff.md §7](zarrify/tiff.md#7-tiff-profile)) | 40 |
-| VSI ([vsi.md §9](zarrify/vsi.md#9-vsi-profile)) | 30 |
-| Zarr v3 ([zarr3.md §7](zarrify/zarr3.md#7-zarr-v3-profile)) | 78 |
+The precedences are rendered from the registry, [formats/](../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#12-input).
 <!-- /profiles -->
 
 **Rejection.** A zarrifier MUST reject an input the profile does not
@@ -276,6 +222,13 @@ network error) is not a rejection; the zarrifier fails instead. An
 implementation MAY also fail, rather than reject, when an input exceeds a
 resource limit that it states ([Appendix A](#appendix-a-conformance)); a failure is not an output, so it does
 not affect equivalence.
+
+**Budgets.** A source of `Z` bytes is rejected when refkv's parse of it would describe more than
+`N = 2^22 + floor(Z / 4)` structures, counting a repeated structure once (`budget: more than N IR
+records`), or more than `M = 2^30 + Z` counting each repeat (`budget: more than M IR elements`), `N`
+and `M` in decimal; for a store, or a file read as a store, of `o` objects of `Z` bytes in all,
+`N = 2^22 + floor(Z / 4) + 4 × o` and `M = 2^30 + floor(Z / 4) + 4 × o`. These bound what a small
+input makes refkv do; how refkv counts is its own ([design/IR.md](../design/IR.md), **Limits**).
 
 **Reader policy.** A zarrifier reads a remote input under a reader policy
 ([spec/refkv.md §6.7](refkv.md#67-reader-policy)) that the application chooses,
@@ -308,7 +261,7 @@ the whole source), every reference entry's
 payload MUST be at most 65519 bytes, and every key MUST be at most 65535 bytes in UTF-8 and MUST
 NOT start with `__vz__/` (the ZIP binding's own, [spec/bindings/vzip.md](bindings/vzip.md));
 otherwise the input is rejected. The first two hold for every
-reference of a plugin's output ([spec/layout.md §4](layout.md#4-writing-the-output)), where a
+reference of a plugin's output ([spec/layout.md §4](layout.md#4-sealing-the-output)), where a
 range of a data source may be any bytes within it, and one that breaks them is a failure of the
 call, not a rejection of the input. The
 payload ([spec/refkv.md §4.4](refkv.md#44-reference-payloads), [§4](refkv.md#4-messages)) of a single range is its `Range` message: for a
@@ -319,18 +272,18 @@ ranges is a `Concat` message: for each range, `0x0A varint(len(r)) r`, where
 `r` is that range's `Range` message. `varint` is the protobuf base-128
 encoding (1 byte below 2^7, 2 below 2^14, and so on).
 
-**The references' budget.** A profile that references the elements of the source's IR
-([conventions §8](conventions.md#8-the-ir-mirror)) bounds how many references it writes,
+**The references' budget.** A profile bounds how many references it writes,
 so that a small input cannot make a large output. Each chunk it references is one
 **reference** (for a sharded array, each inner chunk, counted before the chunks are put in
 shards, [§2.1](#21-virtual-shards)), but for a chunk that joins strips
 ([tiff.md §7.3](zarrify/tiff.md#73-chunks)) each strip it joins is one, and the chunk none of its
 own; a reference whose ranges of the file (or of the store's objects) are, in order,
-an earlier reference's, whatever elements or pieces of elements they are cut from, is also one
-**repeat** (a reference of no such range is none), as when two chunks name one element that two structures share
-(an alias, [conventions §8.1](conventions.md#81-elements)). A zarrifier MUST reject an input
+an earlier reference's, whatever structures or pieces of structures they are cut from, is also one
+**repeat** (a reference of no such range is none), as when two chunks name one structure of the
+source that two others share. The references to the source's bytes
+([conventions §8](conventions.md#8-the-sources-bytes)) are not counted. A zarrifier MUST reject an input
 whose output would have more than `2^22 + 4 × Z` references, `Z` the source's size (for a
-store IR, its objects' total size), with the message `budget: more than N refs`, or more than
+store, its objects' total size), with the message `budget: more than N refs`, or more than
 2^20 repeats, with the message `budget: more than 1048576 repeats` (`N` in decimal). The budget bounds the base a plugin layout is built from, not the plugin's
 output, which may put one reference at many keys and make references of its own. The
 budget applies to the CZI, DICOM, FITS, FLAC, HDF5, IMS, LIF, MP3, MP4, MRC, NDPI, NIfTI,
@@ -375,15 +328,14 @@ begins with the prefix `P` ([§1.5](#15-listing-a-store)); its **relative key** 
 (segments are the parts between `/`). An ignored object is not read, and
 its relative key is **recorded** unless its size is 0 and its relative key
 is empty or ends in `/` (a folder marker, which some tools write): the
-store conventions keep the recorded keys
-([the Zarr v2 convention §5](zarrify/zarr2.md#5-other-objects),
-[the N5 convention §6](zarrify/n5.md#6-other-objects)), so that
+output keeps the recorded keys ([conventions §8](conventions.md#8-the-sources-bytes)), so that
 no listed object is dropped without a trace. The store's objects are the
 listed objects that are not ignored, each with its relative key and its
 **size**, the listed size. From here on "key" means the relative key. A **directory**
 is a key prefix that ends just before a `/`: the store's directories are
 the root (the empty path) and every `d` such that some key starts with
-`d/`. The path of a node of the output is a directory's path.
+`d/`. The path of a node of the output is a directory's path. A store of more than 2^24 objects
+is rejected, with the message `budget: more than 16777216 objects`.
 
 **Choosing the profile.** The keys at the root (keys without a `/`)
 decide, by the first row that matches:
@@ -465,16 +417,12 @@ and the key `config.json` of the Hub store
 objects** of each array: objects whose keys are chunk keys of the array,
 and the other objects it references whole ([ome-zarr.md §11.2](zarrify/ome-zarr.md#112-chunks-and-ome-xml), the only one that does).
 Of these, an object of size 0 is not used: it has no entry (so the chunk
-reads as the fill value) and no source, and the store conventions keep its
-key (with the empty objects' keys, or, for the Zarr v2, Zarr v3, N5 and OME-Zarr profiles,
-as an object of size 0 of the store's IR mirror,
-[the Zarr v2 convention §4.1](zarrify/zarr2.md#41-elements),
-[the N5 convention §5.2](zarrify/n5.md#52-elements)). Every other chunk object `k` gives
+reads as the fill value) and no source, and its key is among the empty objects' keys
+([conventions §8](conventions.md#8-the-sources-bytes)). Every other chunk object `k` gives
 one entry, whose key is `k` itself, referencing the whole object. Every
-other object of the store that the hierarchy doesn't represent (the store
-conventions' "Other objects") gives one entry `refkv_source/objects/<k>` (with
-the last segment escaped as those conventions say, so that no entry reads as
-a Zarr document), referencing it whole in the same way. The
+other object of the store whose size is not 0 gives one entry `refkv_source/objects/<k>` (with
+the last segment escaped as [conventions §8](conventions.md#8-the-sources-bytes) says, so that no
+entry reads as a Zarr document), referencing it whole in the same way. The
 source table is one `url` source per such entry, with a `size` pin, the
 object's listed size ([§1.5](#15-listing-a-store)): the URL of its object. The sources are in ascending order of their entries' keys,
 compared as UTF-8 byte strings (which is the order of Unicode code points),
@@ -776,16 +724,7 @@ file and the files beside it (a slide's tile files, a detached header's data fil
 files, a project's documents and LOFs) as a store ([§1.4](#14-store-inputs)).
 
 <!-- profiles:beside-table -->
-| profile | read as a store | the named file | specified in |
-|---|---|---|---|
-| CZI | on demand | CZI file | [czi.md §7.9](zarrify/czi.md#79-several-files) |
-| GRIB | always | GRIB file | [grib.md §8](zarrify/grib.md#8-grib-profile) |
-| HDF5 | on demand | HDF5 file | [hdf5.md §8.6](zarrify/hdf5.md#86-external-files) |
-| LIF | on demand | named document | [lif.md §8](zarrify/lif.md#8-las-x-documents) |
-| NIfTI | on demand | header file | [nifti.md §7.5](zarrify/nifti.md#75-header-and-image-pairs) |
-| NRRD | always | header file | [nrrd.md §8](zarrify/nrrd.md#8-nrrd-profile) |
-| TIFF | on demand | TIFF file | [tiff.md §7.4](zarrify/tiff.md#74-several-files) |
-| VSI | always | .vsi file | [vsi.md §9](zarrify/vsi.md#9-vsi-profile) |
+The table is rendered from the registry, [formats/](../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#18-files-read-as-stores).
 <!-- /profiles -->
 
 Such a **file read as a store** is read as follows; the profile's
@@ -813,7 +752,10 @@ document says which keys it probes and how it reads each object, under the rules
 - **`source.url`** ([§2](#2-the-zarr-layout)) is the named file's object URL, the store URL
   followed by the key encoded as [§1.4](#14-store-inputs) says. It is not `U` as given when
   `U` encodes the key otherwise (`%7E` for `~`, or lowercase hex digits).
-- **The mirror** is a store IR ([conventions §8.9](conventions.md#89-stores)), with its limits.
+- **The source's bytes** are a store's ([conventions §8](conventions.md#8-the-sources-bytes)):
+  each of its objects (the named file, and every file it found) that is not empty and that no other
+  entry references whole is referenced at `refkv_source/objects/<k>`, a file the profile never reads
+  among them, and an empty one's key is in `refkv_source`'s `empty`.
 - **Rejection.** [§1.4](#14-store-inputs)'s rejection and failure rules apply to every object
   read, and [§1.2](#12-input)'s **References stay in the file** to every range, within its
   object.
@@ -829,10 +771,9 @@ but its profile follows **Pins**, **Identity** and **Bounds** for the objects on
 **When an input is read as a store.** A profile says which of two forms it has, as the table of
 [§1.8](#18-files-read-as-stores) lists:
 
-- **Always:** every input is a file read as a store, and its mirror is a store IR even when the named
-  file is the only object.
+- **Always:** every input is a file read as a store, even when the named file is the only object.
 - **On demand:** an input whose bytes name no sibling is a file input ([§1.2](#12-input)): source 0
-  is `U`, and its mirror is a file IR. An input that names one is a file read as a store. So a file
+  is `U`, and its bytes are `refkv_source/file`. An input that names one is a file read as a store. So a file
   that names only itself, such as an OME-TIFF whose `TiffData` elements give its own file name, has
   the output it would have had if it named none. A zarrifier MAY read the named file again when it
   finds a sibling: requests are not part of the output.
@@ -880,7 +821,7 @@ whose format's writers do this says so, and for it a host that can list the stor
 (a local directory, or a store [§1.5](#15-listing-a-store) lists) resolves a key it finds absent, one
 segment at a time: the entry of the directory equal to the segment, else the only one equal to it
 ignoring case (by Unicode's simple case folding). The found key, not the written one, is the object's
-key, in the mirror and in its URL. Two such entries reject the input: `the <noun> "<key>" matches
+key, in the output and in its URL. Two such entries reject the input: `the <noun> "<key>" matches
 both "<a>" and "<b>"`. A host that cannot list (a plain web server) finds such a sibling absent, and
 the input is rejected as **Probing** says. This listing is the only one a file input is ever read
 with.
@@ -909,20 +850,19 @@ CORS headers from a network failure, so asking for a file that is not there can 
 uses it. The order of the sources is a function of the bytes alone, never of when a probe or a read
 completed. Every profile uses the order of **first use** ([§1.2](#12-input)): walk the
 output's reference entries in the order of their keys, and number each object as it first
-appears. A plugin's output ([spec/layout.md](layout.md)) keeps the base's source table, in the
-base's order, sources it does not use included, and after them, at most one zero data source
-([spec/layout.md §4](layout.md#4-writing-the-output)): the numbering by first use, and the rule that a
-`url` source is one a reference uses, hold for an output without a plugin.
+appears. A plugin's output ([spec/layout.md](layout.md)) is numbered by the same rule
+([spec/layout.md §4](layout.md#4-sealing-the-output)): it is sealed as an output without a plugin is.
 
-**Pins.** A sibling is pinned as source 0 of a file input is ([§1.2](#12-input)): a `size` pin, and
-an `etag` pin when every response received for it had an `ETag` with the same strong value. Every
-sibling is an object of the mirror's store IR ([conventions §8.9](conventions.md#89-stores)), at its
-key. What the profile read of it is **described in place**, so that a mirror records each file's own
-metadata as a single file's mirror does, and a sibling of which it read nothing is **referenced**.
-The root's source metadata records every sibling's key.
+**Pins.** A sibling, like every object of a file read as a store, is pinned with a `size` pin, its
+size ([§1.8](#18-files-read-as-stores), **Sources**); it has no `etag` pin, which only a file
+input's source 0 has ([§1.2](#12-input)). Every
+sibling is an object of the store, at its key, and its bytes are referenced as
+[conventions §8](conventions.md#8-the-sources-bytes) says: so the output records every sibling's
+key, at `refkv_source/objects/<k>`, in `refkv_source`'s `empty`, or at a chunk that references it
+whole.
 
-**Identity.** The size and the ETag pin the file a key named when the input was read, but do not say
-that it was the right file. Where a format records which files belong together, the profile MUST
+**Identity.** The size pin pins the file a key named when the input was read, but does not say that
+it was the right file. Where a format records which files belong together, the profile MUST
 read that record from each sibling and reject one that does not match, `the <noun> "<key>" is not
 part of this <set>`, rather than present another file's bytes as this image. CZI's `PrimaryFileGuid`
 and `FilePart` are such a record, as are, in the files one of its writers makes, each attachment
@@ -941,8 +881,7 @@ read of what it named:
 - **Depth:** documents that name documents (an XLEF that names an XLIF that names a LOF) go at most
   16 levels deep, the named file being level 1, else `budget: documents name documents more than 16
   levels deep`.
-- **Reads:** the budget of a store run holds, each object found adding to it as a listed one does
-  ([conventions §8.9](conventions.md#89-stores)). A profile reads from a sibling only the ranges its
+- **Reads:** the budget of a store run holds, each object found adding to it as a listed one does. A profile reads from a sibling only the ranges its
   document gives, and a document it reads whole has a size limit of its own.
 - **References** stay within their objects: every reference's `offset + length` is at most the
   `size` its object's pin records ([§1.2](#12-input), **References stay in the file**).
@@ -973,7 +912,7 @@ the ones its listing gives.
 | probes | which keys, in which batches; required or optional; what is recorded for a name that dangles; when a family ends |
 | identity | what is checked in each sibling and the rejection's message, or that the format records nothing |
 | order | first use ([§1.2](#12-input)), and what it makes source 0 or 1 when the document names it |
-| reads and mirror | the ranges read of each sibling, and how the mirror describes it |
+| reads | the ranges read of each sibling |
 
 ## 2. The Zarr layout
 
@@ -1046,8 +985,8 @@ array's shape and `G = ceil(S / c)` the inner grid (each per axis):
   reader of one inner chunk read its neighbors.
 
 <a id="type-shardedarray"></a>**`ShardedArray`**, a sharded array's `zarr.json`: the
-unsharded array's ([conventions §3](conventions.md#3-arrays),
-[`ArrayDocument`](conventions.md#type-arraydocument)) but for these members:
+unsharded array's (its format's `ArrayDocument`, in its document's section **Arrays**:
+[conventions §3](conventions.md#3-arrays) lists them) but for these members:
 
 | member | type | presence | value |
 |---|---|---|---|
@@ -1092,43 +1031,48 @@ hardly on the shards.
 
 Each profile is Part 2 of its format's document in [zarrify/](zarrify/), whose Part 1
 is the format's Zarr convention, and its registry entry is that document's name in
-[zarrify/profiles/](zarrify/profiles/). A format's document is numbered on its own (its
-Part 2 after its Part 1), and other documents cite its sections by its name
+[formats/](../formats/). A format's document is numbered on its own (its
+Part 2 after its Part 1, its Part 3 after its Part 2), and other documents cite its sections by its name
 (`spec/zarrify/<name>.md §n`), so adding a profile adds its own files and renumbers nothing
-else. The profiles, generated from the registry:
+else. The profiles, rendered from the registry:
 
 <!-- profiles:spec-list -->
-- the CZI profile: [spec/zarrify/czi.md §7](zarrify/czi.md#7-czi-profile);
-- the DICOM profile: [spec/zarrify/dicom.md §7](zarrify/dicom.md#7-dicom-profile);
-- the FITS profile: [spec/zarrify/fits.md §9](zarrify/fits.md#9-fits-profile);
-- the FLAC profile: [spec/zarrify/flac.md §8](zarrify/flac.md#8-flac-profile);
-- the GRIB profile: [spec/zarrify/grib.md §8](zarrify/grib.md#8-grib-profile);
-- the H5J profile: [spec/zarrify/h5j.md §8](zarrify/h5j.md#8-h5j-profile);
-- the HDF4 profile: [spec/zarrify/hdf4.md §9](zarrify/hdf4.md#9-hdf4-profile);
-- the HDF5 profile: [spec/zarrify/hdf5.md §8](zarrify/hdf5.md#8-hdf5-profile);
-- the IMS profile: [spec/zarrify/ims.md §7](zarrify/ims.md#7-ims-profile);
-- the LIF profile: [spec/zarrify/lif.md §7](zarrify/lif.md#7-lif-profile);
-- the MP3 profile: [spec/zarrify/mp3.md §8](zarrify/mp3.md#8-mp3-profile);
-- the MP4 profile: [spec/zarrify/mp4.md §8](zarrify/mp4.md#8-mp4-profile);
-- the MRC profile: [spec/zarrify/mrc.md §8](zarrify/mrc.md#8-mrc-profile);
-- the N5 profile: [spec/zarrify/n5.md §8](zarrify/n5.md#8-n5-profile);
-- the ND2 profile: [spec/zarrify/nd2.md §7](zarrify/nd2.md#7-nd2-profile);
-- the NDPI profile: [spec/zarrify/ndpi.md §7](zarrify/ndpi.md#7-ndpi-profile);
-- the NIfTI profile: [spec/zarrify/nifti.md §7](zarrify/nifti.md#7-nifti-profile);
-- the NumPy profile: [spec/zarrify/npy.md §8](zarrify/npy.md#8-numpy-profile);
-- the NRRD profile: [spec/zarrify/nrrd.md §8](zarrify/nrrd.md#8-nrrd-profile);
-- the OME-Zarr profile: [spec/zarrify/ome-zarr.md §11](zarrify/ome-zarr.md#11-ome-zarr-profile);
-- the Neuroglancer precomputed profile: [spec/zarrify/precomputed.md §11](zarrify/precomputed.md#11-neuroglancer-precomputed-profile);
-- the QPTIFF profile: [spec/zarrify/qptiff.md §7](zarrify/qptiff.md#7-qptiff-profile);
-- the SAFE profile: [spec/zarrify/safe.md §8](zarrify/safe.md#8-safe-profile);
-- the safetensors profile: [spec/zarrify/safetensors.md §8](zarrify/safetensors.md#8-safetensors-profile);
-- the TIFF profile: [spec/zarrify/tiff.md §7](zarrify/tiff.md#7-tiff-profile);
-- the VSI profile: [spec/zarrify/vsi.md §9](zarrify/vsi.md#9-vsi-profile);
-- the Zarr v2 profile: [spec/zarrify/zarr2.md §7](zarrify/zarr2.md#7-zarr-v2-profile);
-- the Zarr v3 profile: [spec/zarrify/zarr3.md §7](zarrify/zarr3.md#7-zarr-v3-profile).
+The list is rendered from the registry, [formats/](../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/spec/zarrify.html#profiles).
 <!-- /profiles -->
 
 A profile's Part 2 starts by naming its section and the profiles it builds on.
+
+**Conventions and versions.** Each format's Part 1 is a convention of the [Zarr conventions
+framework](https://github.com/zarr-conventions/zarr-conventions-spec), declared by a convention
+metadata object (CMO) whose type and value its section 1 gives, under the key `refkv_zarrified`,
+which is also the convention's `name`: the framework asks a nesting convention's `name` to be its
+key, and a key without a colon is not mistaken for a namespace prefix. Each convention has a
+**version**, an integer its document's header states, and a UUID, the same for every version:
+
+- **Until refkv 1.0**, every convention is at version **0**, in the 0.x releases too. Version 0
+  promises nothing: any change may change an output; the document's changelog records its changes.
+  Its CMO's URLs are the documentation site's names for the convention,
+  `https://d-v-b.github.io/refkv/conventions/<p>/schema.json` and
+  `https://d-v-b.github.io/refkv/conventions/<p>/`, which follow the development branch: they
+  name the convention, not a file of the repository, so the site MUST serve them (the schema, and
+  the document's page or a redirect to it) wherever the files live, and its build fails when it
+  does not.
+- **At refkv 1.0**, every convention becomes version 1, tagged `zarrify-<p>-v1` in the refkv
+  repository. From then on a convention's version increases by 1 whenever the format's output
+  ([§1.1](#11-output-and-equivalence): the hierarchy its convention specifies, with the references
+  its profile specifies) changes for some input, including whether the input is accepted (a
+  **breaking change**), and only then: an
+  editorial change, a change to another format, or a change to refkv's implementation that leaves
+  every output as it was, leaves it as it is. Version `N` of the convention for format `p` is
+  tagged `zarrify-<p>-v<N>`, and its CMO's URLs name the files at that tag; a tag's files never
+  change, so no CMO's URLs break.
+- A reader that relies on a convention MUST reject a hierarchy whose version it does not know, as
+  each convention's JSON Schema does.
+
+The rules that every convention may follow (attributes, arrays, images, units, source metadata
+as JSON, source values as arrays, the source's bytes, dataset layouts, coded streams) are stated
+in each format's document, in its Part 3, for that format alone, so that each document reads alone
+([docs/format-documents.md](../docs/format-documents.md) is the grammar of a document).
 
 **Changelogs and profile revisions.** Each format's document records its own changes, one file
 per change, in its **changelog**, `spec/zarrify/changes/<name>/`, which the paragraph after its
@@ -1159,8 +1103,8 @@ This section is informative. There are two maintained implementations:
 - the browser one, `js/src/zarrify/`, run under Node by
   `js/conformance/zarrify.ts`.
 
-Every profile is the Rust core's (`rust/refkv-ir`: its parser or store
-format, its projection and the mirror), which both implementations drive;
+Every profile is the Rust core's (`rust/refkv-core`: its parser or store
+format and its projection), which both implementations drive;
 each host holds what it shares across profiles (`common`, and `store` for
 store inputs: the listing, the object reader and the JSON reader of
 [§1.4](#14-store-inputs)–[§1.6](#16-json-documents)).
@@ -1171,14 +1115,14 @@ a store whose listing has more than 100000 objects (counting every listed
 250 bytes of archive held in memory, and the listing takes one request per
 1000 keys, so the limit bounds the archive at about 25 MB and the listing at
 100 sequential requests. The same limit applies to a SAFE zip file's
-entries. The Python reference has no limit of its own beyond the store IR's 2^24 objects
-([conventions §8.9](conventions.md#89-stores)), past which every zarrifier rejects the store;
+entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
+rejects the store (`budget: more than 16777216 objects`);
 its run on a 470000-chunk OpenOrganelle level is recorded in
 `spec/history/virtualize/REVISIONS.md` (revision 12). Store profiles do not shard
 ([§2.1](#21-virtual-shards)): no store convention asks for shards.
 
-Implementations written from this document alone, round by round, are in
-`conformance/impls/zarrify/`; `spec/history/virtualize/REVISIONS.md` records what each
+Implementations were written from this document alone, round by round (they are in git
+history); `spec/history/virtualize/REVISIONS.md` records what each
 round found and how this document changed, up to revision 29; since then each
 profile's document records its own changes.
 
@@ -1194,7 +1138,7 @@ compares their outputs by [§1.1](#11-output-and-equivalence) (`conformance/zarr
 describes the command an implementation provides). The corpus has:
 - the synthetic files and stores in `fixtures/<profile>/`, including inputs
   each profile rejects (the files of the suffixes the registry,
-  [zarrify/profiles/](zarrify/profiles/), gives the profile;
+  [formats/](../formats/), gives the profile;
   a store profile's one directory per store);
 - the 205 OME-TIFFs of IDR idr0096;
 - public files and stores of every profile, listed in
@@ -1217,13 +1161,16 @@ it runs every synthetic file and store through both implementations,
 validates every node that declares a convention against that convention's
 JSON Schema (`spec/zarrify/<p>/schema.json`, written by
 `spec/generate_schemas.py`), and checks that every node with source
-metadata declares it. `just tag-conventions` creates the
-`zarrify-<p>-v<N>` tags that the convention URLs name, on `main`, from
-version 1 on; at version 0 the URLs name `main` itself ([conventions §1](conventions.md#1-conventions)).
+metadata declares it. After each merge to `main`, the workflow `tag-conventions`
+(`.github/workflows/tag-conventions.yml`; `just tag-conventions` does the same by hand, without
+pushing) creates the `zarrify-<p>-v<N>` tags that the convention URLs name, from version 1 on, each
+at the merge that set its version, reading the versions from the registry; at version 0 the URLs name the documentation site
+([conventions §1](conventions.md#1-conventions)). Every pull request checks that a tagged
+convention whose outputs changed since its tag (the manifests' digests,
+`conformance/outputs/manifests/`, at the tag and now) has a raised version
+(`spec/tools/versions.py check`, part of `just sections`). A rejection counts as one output,
+whatever its message.
 
 Only the TIFF and ND2 profiles have been through the independent
 implementation rounds (revisions 1 to 4); every profile added since
-(`spec/history/virtualize/REVISIONS.md` says when) has not, and the round
-implementations in `conformance/impls/zarrify/` still write JPEG headers
-as literals and ranges of the file, and predate the conventions (revisions
-15 and 16).
+(`spec/history/virtualize/REVISIONS.md` says when) has not.

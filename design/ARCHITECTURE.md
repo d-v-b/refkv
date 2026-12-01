@@ -2,27 +2,32 @@
 
 Status: built, reviewed against the code on 2026-11-03. Every profile of the
 registry now runs through the intermediate representation (IR) proposed here, in
-the Rust core [rust/refkv-ir](../rust/refkv-ir/).
+the Rust core [rust/refkv-core](../rust/refkv-core/).
 
 **Normative text.** This document adds no rules. The IR mirror is specified by
-[spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror), each format's
+[design/IR.md](IR.md), each format's
 source model by its document in [spec/zarrify/](../spec/zarrify/), and the rest
 by [spec/zarrify.md](../spec/zarrify.md) and [spec/refkv.md](../spec/refkv.md).
 Where this document and those differ, they are right.
 
-**Since this review.** Four things on main are later than it, and it does not
-describe them:
+**Since this review.** These things on main are later than it, and it describes
+them only in [§3.1](#31-two-stages-instead-of-one):
 - stored arrays, the IR's description of each array a source stores, which
   [spec/stored-array.md](../spec/stored-array.md) specifies;
-- `refkv.build` and the core's `seal` ([docs/build.md](../docs/build.md));
-- layout plugins ([spec/layout.md](../spec/layout.md));
+- format descriptions, a format's known structures in the source's own terms,
+  specified in its document in [spec/zarrify/](../spec/zarrify/) (all but IMS's
+  and H5J's, files the HDF5 parser reads);
+- every output as a peer projection of the parsed input (d-v-b/refkv#378):
+  `refkv.build` and the core's `seal` ([docs/build.md](../docs/build.md)), and
+  layout plugins ([spec/layout.md](../spec/layout.md)), which are given the parsed
+  inputs and not refkv's output;
 - the Zarr v3 profile.
 
 **Which IR document is which.**
 
 | document | what it is |
 |---|---|
-| [spec/conventions.md §8](../spec/conventions.md#8-the-ir-mirror) | normative: the IR's elements and the mirror |
+| [design/IR.md](IR.md) | normative: the IR's elements and the mirror |
 | [spec/stored-array.md](../spec/stored-array.md) | normative: the stored-array descriptions and the chunk map, which the mirror does not record |
 | this document, [§3](#3-proposal-an-intermediate-representation) | the design as built on 2026-11-03, with no rules of its own |
 | [IR_NOTES.md](IR_NOTES.md) | history: a dated log |
@@ -42,7 +47,7 @@ from the proposal. [IR_NOTES.md](IR_NOTES.md) is the log of how it got there.
 ## 1. Verdict
 
 vzip worked: eleven formats zarrified into Zarr v3 (the
-[registry](../spec/zarrify/profiles/) now has 26 profiles and one dataset layout),
+[registry](../formats/) now has 26 profiles and one dataset layout),
 two implementations agreed on 667 fixtures and the public corpora, and independent
 readers confirmed the pixels. Four rounds of per-format review made every format lossless and
 bounded on the inputs reviewers could think of.
@@ -151,6 +156,19 @@ Before the IR, each profile went from bytes to Zarr in one step. The core splits
    I/O: it names the source ranges it needs (an edge chunk it copies, the
    chunks a display window samples), and the run reads them for it.
 
+Since d-v-b/refkv#378, a run parses without projecting (`refkv.build.read`
+gives a `Parsed`), and what a parser gives every projection alike is the IR,
+its stored arrays and chunk map, and the format's description. refkv's own
+convention is one projection among peers: its decisions (which arrays it
+presents, phony dimension names, how TIFF strips join and shard) are its
+**plan**, computed from the description in the core, and its projection
+builds the hierarchy from the description, the stored arrays, the chunk map
+and that plan. A layout plugin (`write(inputs, options)`) reads the same
+parsed inputs, with the public routines of `refkv.build`, and neither refkv's
+output nor its plan; what it writes is sealed as refkv's own output is. Some
+projections in the core still take the facts a parser returns beside the
+IR, which d-v-b/refkv#378's Phase D removes.
+
 The same TIFF IR can then feed an OME-NGFF image, a raw per-IFD view, a
 GeoZarr layout or a sharded layout. Shared machinery (the mirror, the reference
 counts, spill, escaping, output bounds) lives in the core, once.
@@ -158,7 +176,7 @@ counts, spill, escaping, output bounds) lives in the core, once.
 ### 3.2 The IR
 
 A tree of elements, held in memory as columns
-([rust/refkv-ir/src/ir.rs](../rust/refkv-ir/src/ir.rs)): dense columns for every
+([rust/refkv-core/src/ir/mod.rs](../rust/refkv-core/src/ir/mod.rs)): dense columns for every
 element (kind, parent, name, name index, type, space, extent), and sparse side
 tables for what few elements carry (decoded values, forms, alias targets, runs).
 The proposal was a stream of records, so that a million-frame source would never
@@ -182,24 +200,21 @@ member `j` is member 0 with every extent shifted by `j × stride`, and its root'
 index increased by `j`. A parser emits subtrees one by one and calls `Ir::fold` after
 each, which folds the new one into its previous sibling when the two have the same
 shape at a constant stride, so a run costs one subtree whatever its count. Runs do
-not nest. The mirror's canonical table
-([conventions §8.8](../spec/conventions.md#88-canonical-form)) expands them, then
-folds rows into column runs of its own.
+not nest. A projection reads a run's members as the elements they stand for.
 
 **Spaces.** An element's extent is in the source (space 0) or, under a `derived`
 element `d`, in `d`'s derived bytes (space `d`).
 
-**Stores** ([conventions §8.9](../spec/conventions.md#89-stores)). A store's IR has
+**Stores** ([design/IR.md §4](IR.md#4-store-irs)). A store's IR has
 many sources, one per `object`, under a tree of directories that is the store's
 listing. An object is one of three things:
 
-- **held**: it has children, and the mirror holds its bytes (`refkv_source/ir/held`),
-  so the table alone rebuilds it, as for a node's document;
+- **held**: it has children, and the IR holds its bytes, as for a node's document;
 - **described in place**: it has children, and its bytes stay at its own URL, as for
   a SAFE band file or a safetensors shard;
 - **referenced**: it has no children, and is one leaf, its whole source.
 
-The checks run on **virtual offsets** ([rust/refkv-ir/src/check.rs](../rust/refkv-ir/src/check.rs)):
+The checks run on **virtual offsets** ([rust/refkv-core/src/ir/check.rs](../rust/refkv-core/src/ir/check.rs)):
 the objects end to end, in id order, each byte of object `o` at `x` being at
 `base(o) + x`.
 
@@ -232,7 +247,7 @@ These invariants give, for every format at once:
   unless the IR says `alias`, and the projection decides what an alias becomes (one
   array, or a link), instead of silently multiplying. That check was not built, so
   the class is bounded rather than ended. `Refs`
-  ([rust/refkv-ir/src/refs.rs](../rust/refkv-ir/src/refs.rs)) counts references, up
+  ([rust/refkv-core/src/ir/refs.rs](../rust/refkv-core/src/ir/refs.rs)) counts references, up
   to 2^22 + 4 × size, and exact repeats, up to 2^20: a repeat has the source ranges
   of an earlier reference. It does not consult aliases, and a
   reference that overlaps another without equaling it is not a repeat. The
@@ -244,7 +259,7 @@ These invariants give, for every format at once:
 - **Image** (OME-NGFF 0.5): from `data` elements and the `value` elements
   that give geometry, scale and channels. Today's main output.
 - **Geo** (GeoZarr): for SAFE.
-- **Source mirror** ([conventions §8](../spec/conventions.md#8-the-ir-mirror)): one
+- **Source mirror** ([design/IR.md](IR.md)): one
   generic projection that writes the IR itself under `refkv_source`, as a table
   (`refkv_source/ir`) and a view (`refkv_source/tree`), with one vocabulary: `value`
   elements as JSON with one tag namespace that cannot collide with user keys
@@ -270,26 +285,26 @@ ends at "readable".
 
   | limit | at most | where |
   |---|---|---|
-  | IR rows | 2^22 + size / 4 | `Budget.records`, [ir.rs](../rust/refkv-ir/src/ir.rs) |
+  | IR rows | 2^22 + size / 4 | `Budget.records`, [ir/mod.rs](../rust/refkv-core/src/ir/mod.rs) |
   | IR elements, with runs expanded | 2^30 + size | `Budget.elements`, ir.rs |
-  | a file's requests | 2^20 + size / 64 | [plan.rs](../rust/refkv-ir/src/plan.rs) |
+  | a file's requests | 2^20 + size / 64 | [plan.rs](../rust/refkv-core/src/run/plan.rs) |
   | a file's bytes read | 2^24 + 2 × size | plan.rs |
-  | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-ir/src/store.rs) |
+  | a store's requests | 2^20 + 4 × objects | [store.rs](../rust/refkv-core/src/run/store.rs) |
   | a store's bytes read | 2^24 + 2 × the listed sizes' sum | store.rs |
   | a store's objects | 2^24 | `MAX_OBJECTS`, ir.rs |
-  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-ir/src/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
-  | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-ir/src/mirror.rs) |
+  | references, and exact repeats | 2^22 + 4 × size, and 2^20 | [refs.rs](../rust/refkv-core/src/ir/refs.rs), for the projections that use it ([§3.3](#33-invariants)) |
+  | the mirror's interned names | 2^24 bytes | `NAME_BYTES`, [mirror.rs](../rust/refkv-core/src/mirror.rs) |
   | the view's documents | 2^24 bytes | `TOTAL`, mirror.rs |
-  | a format's own loops and tables | by format | the `limits` of `rust/refkv-ir/schema/<p>.json` |
+  | a format's own loops and tables | by format | the `limits` of `rust/refkv-core/src/formats/<m>/schema.json` |
 
   A store IR's size is the sum of its objects' sizes, and its limits are of that sum
   and the count of its objects (`Budget::store`, ir.rs), never a sum over the objects:
   2^22 + size / 4 + 4 × objects rows, the limit of its mirror's table
-  ([conventions §8.9](../spec/conventions.md#89-stores)), and 2^30 + size / 4 +
+  ([design/IR.md §4](IR.md#4-store-irs)), and 2^30 + size / 4 +
   4 × objects elements. `Budget` also has the fields `read` and `reads`, which
   nothing charges: the planners keep their own counts. Nothing bounds wall time or a
   run's output entries as such.
-- One **read planner**, sans-IO ([plan.rs](../rust/refkv-ir/src/plan.rs)): a parser
+- One **read planner**, sans-IO ([plan.rs](../rust/refkv-core/src/run/plan.rs)): a parser
   gives the ranges of each step, never single reads in loops, and the planner
   coalesces them with a gap cost model calibrated from the first requests, detects
   sequential walks and reads ahead, and counts its requests and bytes. Each host does
@@ -312,12 +327,12 @@ considered for delivering both Python and the browser were:
 |---|---|---|
 | Keep two hand-written implementations | Ongoing: every change twice | What we had |
 | Pyodide in a browser worker, running the Python core | Low; drops about 14 k lines of TypeScript | Python is stdlib-only and synchronous; worker XHR allows sync reads. Needs a cold-start measurement (6–10 MB runtime) |
-| Rust core, WASM and PyO3 | High: a rewrite | Fastest; `conformance/impls/zarrify/rust` is a seed. **Chosen** |
+| Rust core, WASM and PyO3 | High: a rewrite | Fastest; the round-4 Rust zarrifier (since removed) was a seed. **Chosen** |
 | TypeScript core called from Python | Low | Python users then need Node |
 
 The recommendation at the time, to measure Pyodide's cold start and make Python the
 single implementation, is superseded. The single implementation is
-[rust/refkv-ir](../rust/refkv-ir/), which has no I/O and builds natively and for
+[rust/refkv-core](../rust/refkv-core/), which has no I/O and builds natively and for
 wasm32. Python reaches it through PyO3 ([rust/refkv-python](../rust/refkv-python/),
 the module `refkv._core`), the browser through wasm32, and the CLI
 ([rust/refkv-cli](../rust/refkv-cli/)) directly, each host adding its I/O and its
@@ -329,7 +344,7 @@ complete rests on the frozen reference and the independent readers
 The spec reorganized along the same line: per format, a normative **source model**
 (the IR's elements, with canonical names, in `spec/zarrify/<p>.md`); shared, the
 **IR invariants** and the mirror
-([conventions §8](../spec/conventions.md#8-the-ir-mirror)). The proposal's budget
+([design/IR.md](IR.md)). The proposal's budget
 table and read planner did not become spec.
 
 ## 4. Do now, independent of the IR
@@ -383,24 +398,34 @@ and the IR plus projections are smaller than today's profile.
 
 ## 6. Open questions
 
-All four are decided.
+All four are decided; the first two were reversed on 2026-11-29.
 
 1. Is the IR normative (part of each convention, versioned) or an implementation
-   detail with only the projections normative? **Normative as stored.** The mirror
-   and each format's source model are spec
-   ([conventions §8](../spec/conventions.md#8-the-ir-mirror) and
-   [§11.3](../spec/conventions.md#113-the-ir-mirror)), and the mirror is canonical, so
-   two producers write the same one
-   ([§8.8](../spec/conventions.md#88-canonical-form)). The columns and runs a parser
-   holds in memory are not. (Since then, [spec/stored-array.md](../spec/stored-array.md)
-   specifies a part of the IR that no output stores: the stored-array descriptions.)
-2. Should the mirror projection be on by default, or opt-in? **Always on.** Every
-   convention's `refkv_source` is its mirror, and the public `zarrify` has no option
-   to leave it out.
+   detail with only the projections normative? First decided **normative as stored**: the
+   mirror and each format's source model were spec ([conventions §8](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#8-the-ir-mirror) and
+   [§11.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#113-the-ir-mirror)), and the mirror
+   was canonical, so two producers wrote the same one. **Reversed 2026-11-29**
+   (d-v-b/refkv#459 step 2d): the IR is an implementation detail. A convention defines an
+   output, and the parsers, the IR and the core that produce it must stay free to change while
+   the outputs stay the same. Storing the IR in every archive made every IR change (typed forms,
+   the codec layers of #459 step 10b) a breaking change to all 31 conventions at once, which is
+   what made versioning them look hard: a convention's version could not follow its own output.
+   An archive now references the source's bytes instead
+   ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), so no metadata is lost: what
+   a convention does not present, refkv reads again by parsing those bytes. The IR's model is
+   [IR.md](IR.md), and each format's source model is in [source-models/](source-models/), both
+   internal; the core's checker still proves that every IR's leaves partition its source.
+   ([spec/stored-array.md](../spec/stored-array.md) specifies a part of the IR that no output
+   stores: the stored-array descriptions.)
+2. Should the mirror projection be on by default, or opt-in? First decided **always on**:
+   every convention's `refkv_source` was its mirror, and the public `zarrify` had no option to
+   leave it out. **Reversed 2026-11-29** with question 1: there is no mirror, in any output. What
+   is always on is the reference to the source's bytes, which costs one entry for a file and
+   one per object for a store, not a table that grows with the source's structure.
 3. Single core: measure Pyodide first, or decide on principle? **Rust**, without that
    measurement; see [§3.6](#36-one-core-and-the-spec).
 4. Do the stores (N5, Zarr v2, OME-Zarr) fit the IR, or stay as they are? **They fit**,
-   as store IRs of objects ([conventions §8.9](../spec/conventions.md#89-stores)),
+   as store IRs of objects ([IR.md §4](IR.md#4-store-irs)),
    since revision 26 ([IR_NOTES §48](IR_NOTES.md#48-revision-26-stores-many-sources)).
    An object need not be referenced whole, as the question assumed: it may be held or
    described in place too ([§3.2](#32-the-ir)).

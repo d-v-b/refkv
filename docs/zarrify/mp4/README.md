@@ -56,9 +56,9 @@ A group at the archive root, and a group per track refkv zarrifies, at
   or why it is not zarrified (`mp2v video is not supported: only H.264 (avc1),
   HEVC (hvc1, hev1), AV1 (av01), VP9 (vp09) and Motion JPEG (jpeg, mjpa, dmb1) are`). Each track's group holds its
   timescale, edit list, dimensions, bit depth, profile and level, or its
-  sample rate and channel count. The whole file (every box, field by field, every sample, and the
-  media data in no sample) is described on `refkv_source` by the Rust
-  core's IR mirror, from which it is rebuilt byte for byte.
+  sample rate and channel count. The archive references the whole file at `refkv_source/file`, so
+  anything else (every box, field by field, every sample, and the media data in
+  no sample) is read from the file itself.
 
 **What is not expressed.** The edit list, which places each track on the
 movie's timeline (delaying it, or cutting the encoder's priming), is
@@ -66,7 +66,7 @@ recorded, not applied: the arrays hold every decoded picture and sample.
 So is a phone's rotation (the track's matrix: a portrait video is coded
 sideways) and an HDR video's transfer function (an iPhone's is HLG, with
 Dolby Vision metadata the planes do not apply). AV1, 10-bit H.264 and other
-codecs' tracks are listed with the reason and kept in the mirror, as are
+codecs' tracks are listed with the reason and left in the file, as are
 `udta` and `meta` boxes (titles, tags, an iPhone's location).
 [spec/zarrify/mp4.md §7](../../../spec/zarrify/mp4.md#7-what-the-layout-does-not-express)
 lists them.
@@ -166,7 +166,7 @@ Supported:
 - AAC-LC, HE-AAC, HE-AAC v2 and MP3 audio tracks, mono or stereo, in either container. An HE-AAC
   chunk's high band is its own, not the whole stream's: SBR's noise runs on from frame to frame.
 
-Not zarrified (listed with the reason, and kept in the mirror): AV1's Professional
+Not zarrified (listed with the reason, and left in the file): AV1's Professional
 and High profiles, Motion JPEG B and other video codecs, interlaced or 12-bit Motion JPEG,
 Dolby Vision's own sample entries (`dvh1`, `dvhe`),
 `avc3` (parameter sets in the stream), 4:2:2 and 4:4:4 H.264, 4:4:4 HEVC and VP9,
@@ -213,5 +213,5 @@ generator of its own.
 - Profile: [spec/zarrify/mp4.md](../../../spec/zarrify/mp4.md#part-2-the-profile)
 - Codec: [conventions §10](../../../spec/conventions.md#10-coded-streams),
   [python/src/refkv/zarr/codecs/stream.py](../../../python/src/refkv/zarr/codecs/stream.py)
-- Rust core: [rust/refkv-ir/src/mp4.rs](../../../rust/refkv-ir/src/mp4.rs)
+- Rust core: [rust/refkv-core/src/formats/mp4/mod.rs](../../../rust/refkv-core/src/formats/mp4/mod.rs)
 - Fixtures: [fixtures/mp4/](../../../fixtures/mp4/)

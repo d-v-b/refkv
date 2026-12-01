@@ -6,7 +6,7 @@ browser code, run under Node). The archive is then read by the reference reader
 equal the channels' pages as tifffile decodes them, grouped by the ImageType of their
 descriptions (spec/zarrify/qptiff.md §3
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#3-images-and-channels>); the
-file is rebuilt from the archive's IR mirror. The rejected fixtures must be refused.
+archive references the whole file under refkv_source, byte for byte. The rejected fixtures must be refused.
 
 Usage: uv run python js/test/qptiff/verify.py
 """
@@ -25,15 +25,17 @@ import numpy as np
 import tifffile
 import zarr
 
-HERE = Path(__file__).parent
-spec = importlib.util.spec_from_file_location("tiff_verify", HERE.parent / "tiff" / "verify.py")
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+FIXTURES = paths.of("qptiff").fixtures
+spec = importlib.util.spec_from_file_location("tiff_verify", paths.of("tiff").js_tests / "verify.py")
 assert spec is not None
 assert spec.loader is not None
 tiff_verify = sys.modules["tiff_verify"] = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tiff_verify)
 
-from ir_mirror import is_mirror, mirror_problems  # noqa: E402  (on sys.path through tiff_verify)
-from verify_common import tiff_page  # noqa: E402  (on sys.path through tiff_verify)
+from verify_common import FILE_SOURCES, source_problems, tiff_page  # noqa: E402  (on sys.path through tiff_verify)
 
 import refkv.zarr  # noqa: E402
 from refkv._narrow import at, ndarray, sequence, string  # noqa: E402
@@ -66,7 +68,7 @@ def expected_levels(path: Path) -> list[np.ndarray]:
         return out
 
 
-def main(fixtures: Path = HERE.parents[2] / "fixtures" / "qptiff") -> int:
+def main(fixtures: Path = FIXTURES) -> int:
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         for path in sorted(fixtures.glob("*.qptiff")):
@@ -82,13 +84,9 @@ def main(fixtures: Path = HERE.parents[2] / "fixtures" / "qptiff") -> int:
                 print(f"{path.name:46s} FAILED: {p.stderr.strip()[-300:]}")
                 failures += 1
                 continue
-            problems = []
-            if not is_mirror(out):
-                problems.append("no IR mirror")
-            else:
-                problems += mirror_problems(out, path)
+            problems = source_problems(out, path, policy=FILE_SOURCES)
             summary = json.loads(p.stdout)
-            group = zarr.open_group(refkv.zarr.open(str(out), policy=tiff_verify.LOOPBACK_SOURCES), mode="r",
+            group = zarr.open_group(refkv.zarr.open(str(out), policy=tiff_verify.FILE_SOURCES), mode="r",
                                     zarr_format=3)
             datasets = sequence(at(group.attrs, "ome", "multiscales", 0, "datasets"))
             want = expected_levels(path)

@@ -41,14 +41,14 @@ from typing import cast
 
 import mrcfile
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 from mrcfile.gzipmrcfile import GzipMrcFile
 
 from refkv.ir.stored import Codec, Each, ElementPlace, StoredArray, Value
 
-FILES = sorted(p for p in (FIXTURES / "mrc").iterdir() if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("mrc").fixtures.iterdir() if "reject" not in p.name)
 HEADER = 1024
 # where the header's fields that say what a value is are in it: (offset, length)
 MACHST, MODE, NVERSION, IMOD_STAMP, IMOD_FLAGS = (212, 4), (12, 4), (108, 4), (152, 4), (156, 4)

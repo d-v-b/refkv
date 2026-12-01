@@ -8,29 +8,31 @@ node that declares the profile's convention validates against its JSON Schema
 (spec/zarrify/<profile>/schema.json): the root always declares it, with the
 provenance members, and another node only when it has source metadata, with
 only that member. No node has any other attribute besides `ome` (but an HDF5 node, which holds the
-source's own). (For the file profiles,
-`refkv_source` and the groups of its view are the IR mirror of conventions §8
-<https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-ir-mirror>, validated by the
-same schemas.) The inputs are every fixture of every profile of the registry
-(spec/zarrify/profiles/): the files of its suffixes, and a store profile's directories."""
+source's own). The inputs are every fixture of every profile of the registry
+(formats/*/profile.json): the files of its suffixes, and a store profile's directories."""
 
 import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
+import paths
 import pytest
 from jsonschema import Draft7Validator, Draft202012Validator
 
 from refkv._narrow import at, mapping, sequence, string
+from refkv.profiles import REGISTRY
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
-from refkv.zarrify.common import CONVENTION_KEY, PROFILES, UUIDS, Output, convention, declare, same
-from refkv.zarrify.profiles import REGISTRY
+from refkv.zarrify.common import CONVENTION_KEY, PROFILES, UUIDS, Output, convention
 
-ROOT = Path(__file__).parents[2]
-FIXTURES = ROOT / "fixtures"
+# the frozen reference twins (conformance/zarrify/reference/refkv_reference): `declare` and `same`
+sys.path.insert(0, str(paths.REFERENCE))
+from refkv_reference._legacy_common import declare, same
+
+ROOT = paths.ROOT
 FILES = {string(e["name"]): [f"*{s}" for s in sequence(e["suffixes"])] for e in REGISTRY if e["suffixes"]}
 STORES = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
 # The GeoZarr members a SAFE node may hold (spec/zarrify/safe.md §5
@@ -50,7 +52,7 @@ GRIB_ATTRS = {"units", "long_name", "standard_name", "calendar", "coordinates", 
 GRIB_GRID_ATTRS = {"GRIB_numberOfGridUsed", "GRIB_numberOfGridInReference", "GRIB_uuidOfHGrid"}
 # The registry's tool (spec/tools/profiles.py), which checks the documents' copies of each CMO
 # against its own `cmo` without importing refkv: here, `cmo` is checked against refkv's.
-_tool = importlib.util.spec_from_file_location("spec_tools_profiles", ROOT / "spec" / "tools" / "profiles.py")
+_tool = importlib.util.spec_from_file_location("spec_tools_profiles", paths.SPEC_TOOLS / "profiles.py")
 assert _tool is not None
 assert _tool.loader is not None
 spec_profiles = importlib.util.module_from_spec(_tool)
@@ -58,21 +60,21 @@ _tool.loader.exec_module(spec_profiles)
 
 
 def geozarr_schema(name: str) -> Draft7Validator:
-    path = ROOT / "spec" / "zarrify" / "safe" / "geozarr" / f"{name}.schema.json"
+    path = paths.of("safe").spec_dir / "geozarr" / f"{name}.schema.json"
     return Draft7Validator(json.loads(path.read_text()))
 
 
 def schema(profile: str) -> Draft202012Validator:
-    return Draft202012Validator(json.loads((ROOT / "spec" / "zarrify" / profile / "schema.json").read_text()))
+    return Draft202012Validator(json.loads(paths.of(profile).schema.read_text()))
 
 
 def inputs() -> list[tuple[Path, str]]:
     out = []
     for d, patterns in FILES.items():
         out += [(p, f"https://data.test/{d}/{p.name}")
-                for p in sorted(q for pattern in patterns for q in (FIXTURES / d).glob(pattern))]
+                for p in sorted(q for pattern in patterns for q in paths.of(d).fixtures.glob(pattern))]
     for d in STORES:
-        out += [(p, f"https://data.test/{d}/{p.name}/") for p in sorted((FIXTURES / d).iterdir()) if p.is_dir()]
+        out += [(p, f"https://data.test/{d}/{p.name}/") for p in sorted(paths.of(d).fixtures.iterdir()) if p.is_dir()]
     return out
 
 
@@ -118,7 +120,7 @@ def test_every_output_declares_its_profile_where_the_convention_says():
     # the browser code cannot list a directory, so it finds no name written in another case than the
     # file has (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)
     cases = [c for c in inputs() if c[0].name != "lif_xlef_lowercase.xlef"]
-    p = subprocess.run(["node", str(ROOT / "js" / "conformance" / "documents.ts")], cwd=ROOT,
+    p = subprocess.run(["node", str(paths.JS_CONFORMANCE / "documents.ts")], cwd=ROOT,
                        input=json.dumps([[str(path), url] for path, url in cases]), capture_output=True,
                        text=True, check=True)
     web = json.loads(p.stdout)
@@ -131,7 +133,11 @@ def test_every_output_declares_its_profile_where_the_convention_says():
         fmt, docs = py
         assert fmt == w["format"], path.name
         for impl, d in (("py", docs), ("web", w["docs"])):
-            assert at(d, "zarr.json", "attributes", CONVENTION_KEY, "source") == {"url": url}, (impl, path.name)
+            # the source by its URL and, for a file input, its size (the length of refkv_source/file)
+            source = mapping(at(d, "zarr.json", "attributes", CONVENTION_KEY, "source"))
+            assert {k: v for k, v in source.items() if k != "size"} == {"url": url}, (impl, path.name)
+            assert source.get("size", path.stat().st_size) == path.stat().st_size, (impl, path.name)
+            assert "size" not in source or path.is_file(), (impl, path.name)
             root = mapping(at(d, "zarr.json", "attributes", CONVENTION_KEY))
             layouts = tuple(f"{p}/" for p in mapping(root.get("layouts", {})).values())
             for key, doc in d.items():
@@ -147,10 +153,12 @@ def test_every_output_declares_its_profile_where_the_convention_says():
                 # them (spec/zarrify/hdf5.md §2.1
                 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#21-declaration-and-attributes>),
                 # and so are an HDF4 node's, netCDF's attributes (spec/zarrify/hdf4.md §7
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>), and a
+                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>), a
+                # netCDF3 node's (spec/zarrify/netcdf3.md §5
+                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>), and a
                 # Zarr v3 node's (spec/zarrify/zarr3.md §4
                 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>)
-                if fmt in ("hdf4", "hdf5", "zarr3") and not key.startswith("refkv_source/"):
+                if fmt in ("hdf4", "hdf5", "netcdf3", "zarr3") and not key.startswith("refkv_source/"):
                     geo |= set(attrs) - {"zarr_conventions", CONVENTION_KEY}
                 assert set(attrs) - geo <= {"ome", "zarr_conventions", CONVENTION_KEY}, (impl, path.name, key)
                 for name in {n for p, n in GEOZARR.items() for m in geo if m.startswith(p)}:
@@ -215,24 +223,7 @@ def test_schemas_reject_an_unknown_version():
         validator = schema(profile)
         root = mapping(at(doc, "attributes", CONVENTION_KEY))
         assert not list(validator.iter_errors(doc)), profile
-        assert string(convention(profile)["schema_url"]).startswith(
-            "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/"), profile
+        site = "https://d-v-b.github.io/refkv/conventions"
+        assert convention(profile)["schema_url"] == f"{site}/{profile}/schema.json", profile
         doc["attributes"][CONVENTION_KEY] = {**root, "version": 1}
         assert list(validator.iter_errors(doc)), profile
-
-
-def test_the_safe_schema_tells_view_documents_from_source_metadata():
-    """A view document whose members name IR elements (a codestream's `siz`, an XML document's
-    `xml`) is valid; a band array's or refkv_source's source metadata with a wrong member is not."""
-    validator = schema("safe")
-
-    def node(s):
-        return {"zarr_format": 3, "node_type": "group",
-                "attributes": {"zarr_conventions": [convention("safe")], CONVENTION_KEY: {"safe": s}}}
-
-    view = {"soc": 65359, "siz": {"marker": 65361, "lsiz": 41}, "tiles/0": {"sot": {"psot": 14}}, "xml": "<a/>"}
-    assert not list(validator.iter_errors(node(view)))
-    for bad in ({"IMAGE_FILE": "f", "siz": "AA==", "nope": 1},
-                {"ir": {"version": 2}, "xml": {}},
-                {"empty_dirs": ["a"]}):
-        assert list(validator.iter_errors(node(bad))), bad

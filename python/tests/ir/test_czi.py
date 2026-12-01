@@ -1,5 +1,5 @@
 """The CZI IR (round 3): the Rust parser and its schema, the image projection against
-today's profile, the compact mirror, the streaming XML values, and round 1's CZI
+today's profile, the references to the file, the streaming XML values, and round 1's CZI
 review findings, each closed and probed."""
 
 import json
@@ -8,8 +8,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
 
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, REVISED, as_the_reference, same_hierarchy, zarrified
+from ir_helpers import REVISED, as_the_reference, same_hierarchy, zarrified
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 from refkv_reference.czi.xml import read_xml_values
 
@@ -21,11 +22,11 @@ from refkv.ir.planner import HttpTransport
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
-CZIS = sorted(p for p in (FIXTURES / "czi").iterdir() if p.name not in REVISED)
+CZIS = sorted(p for p in paths.of("czi").fixtures.iterdir() if p.name not in REVISED)
 
 
 @pytest.mark.parametrize("path", [p for p in CZIS if p.name not in REVISED], ids=lambda p: p.name)
-def test_projects_as_today_and_rebuilds(path, tmp_path):
+def test_projects_as_today(path, tmp_path):
     as_the_reference(path, tmp_path, "czi")
 
 
@@ -57,8 +58,8 @@ def lzw_cases():
 def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
     """spec/zarrify/czi.md §3.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>: every
-    value, read through zarr-python and `refkv.zarr`, and the mirror rebuilds each file."""
-    out, g, _ = zarrified(FIXTURES / "czi" / "czi_lzw.czi", tmp_path, "czi")
+    value, read through zarr-python and `refkv.zarr`, and the output references each file whole."""
+    out, g, _ = zarrified(paths.of("czi").fixtures / "czi_lzw.czi", tmp_path, "czi")
     for k, want, codecs in lzw_cases():
         meta = json.loads(out.bytes_entries[f"{k}/0/zarr.json"])
         assert meta["codecs"][-2:] == codecs
@@ -76,7 +77,7 @@ def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
             for j in range(2)]
     assert np.array_equal(ndarray(clipped[...]), np.vstack(rows))
 
-    out, g, _ = zarrified(FIXTURES / "czi" / "czi_ljpeg.czi", tmp_path, "czi")
+    out, g, _ = zarrified(paths.of("czi").fixtures / "czi_ljpeg.czi", tmp_path, "czi")
     twelve = ramp("<u2", 1, 12, 8, 2) % 4096
     # the last two are lossless streams under JpgFile
     wants = [ramp("u1", 1, 12, 8, 0), ramp("<u2", 1, 12, 8, 1), twelve,
@@ -87,7 +88,7 @@ def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
         assert got.dtype == want.dtype
         assert np.array_equal(got, want)
 
-    out, g, _ = zarrified(FIXTURES / "czi" / "czi_jpeg_12bit.czi", tmp_path, "czi")
+    out, g, _ = zarrified(paths.of("czi").fixtures / "czi_jpeg_12bit.czi", tmp_path, "czi")
     assert json.loads(out.bytes_entries["0/0/zarr.json"])["codecs"] == [{"name": "imagecodecs_jpeg"}]
     smooth = (np.arange(32 * 16, dtype=np.uint16).reshape(16, 32) * 7).astype("<u2")
     want = np.hstack([smooth, smooth + 64])
@@ -103,7 +104,7 @@ def test_a_stream_that_does_not_fit_its_subblock_has_no_array(tmp_path):
     an 8-bit JPEG under Gray16 (it would read as 0 to 255), a lossless stream of the wrong
     precision or of 3 components, a stream of another kind, and LZW codes in the other bit order,
     are unplaced, their data kept as bytes; the rest of the file is read."""
-    out, g, ir = zarrified(FIXTURES / "czi" / "czi_codec_unplaced.czi", tmp_path, "czi")
+    out, g, ir = zarrified(paths.of("czi").fixtures / "czi_codec_unplaced.czi", tmp_path, "czi")
     assert at(g.get_group("OME").attrs, "ome", "series") == ["0"]
     assert at(g.get_group("0").attrs, "refkv_zarrified", "czi") == {"dimensions": {"S": 8}}
     assert "tiles/zarr.json" not in out.bytes_entries
@@ -173,28 +174,28 @@ def test_bands_have_a_floor():
 
 
 def test_entries_that_share_a_subblock_are_aliases_and_place_it_once(probes):
-    _, out, ir = via_ir(str(probes / "czi_dup.czi"), "u", mirror=False)
+    _, out, ir = via_ir(str(probes / "czi_dup.czi"), "u")
     subs = [integer(ir.child(0, f"subblocks/{i}")) for i in range(1000)]
     assert ir.kind(subs[0]) == 0
     assert all(ir.kind(s) == 4 and ir.target(s) == subs[0] for s in subs[1:])
-    assert list(out.refs) == ["0/0/c/0/0"]
+    assert list(out.refs) == ["0/0/c/0/0", "refkv_source/file"]
     assert "tiles/zarr.json" not in out.bytes_entries  # today: 1,000 tile arrays
 
 
 def test_rejects_a_tile_array_past_2_to_the_31(probes):
     with pytest.raises(Rejected, match="more than 2\\^31"):
-        via_ir(str(probes / "czi_jxrbig.czi"), "u", mirror=False)
+        via_ir(str(probes / "czi_jxrbig.czi"), "u")
 
 
 def test_unmatched_end_tags_and_flat_xml_stream(probes):
     for name in ("czi_deep2000.czi", "czi_flat.czi"):
         _, today = virtualize(str(probes / name), "u")
-        _, out, _ = via_ir(str(probes / name), "u", mirror=False)
+        _, out, _ = via_ir(str(probes / name), "u")
         same_hierarchy(today, out)
 
 
 def test_attachment_names_keep_their_bytes_after_the_nul(probes):
-    _, _, ir = via_ir(str(probes / "czi_attname.czi"), "u", mirror=False)
+    _, _, ir = via_ir(str(probes / "czi_attname.czi"), "u")
     d = integer(ir.child(0, "attachment_directory"))
     e = mapping(ir.value(integer(ir.child(d, "entries/0"))))
     assert e["name"] == {"text": "Label", "after": b"\0hidden name" + bytes(80 - 17)}
@@ -206,7 +207,7 @@ def test_attachment_names_keep_their_bytes_after_the_nul(probes):
 
 
 def test_empty_segments_fold_into_one_run(probes):
-    _, _, ir = via_ir(str(probes / "czi_walk0.czi"), "u", mirror=False)
+    _, _, ir = via_ir(str(probes / "czi_walk0.czi"), "u")
     segs = [i for i in ir.children(0) if ir.name(i).startswith("segments/")]
     assert len(segs) == 1
     run = ir.run(segs[0])
@@ -269,7 +270,7 @@ def test_the_planner_reads_headers_not_the_whole_file(probes):
         assert st["packs"] is False
         assert st["cap"] in (4, 16)
         assert number(st["bytes"]) <= number(st["cap"]) * number(st["asked"]) + (1 << 16) * number(st["batches"])
-        assert facts["subblocks"] == 2000
-        assert number(facts["rounds"]) < 12
+        assert len(sequence(facts["entries"])) == 2000
+        assert number(mapping(st["parser"])["rounds"]) < 12
     finally:
         server.close()

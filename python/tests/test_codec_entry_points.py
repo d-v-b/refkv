@@ -8,11 +8,13 @@ from __future__ import annotations
 import importlib.metadata
 import json
 import pkgutil
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 import zarr.core.dtype
@@ -28,7 +30,7 @@ from refkv.reader import ReferenceReader
 from refkv.zarr.codecs.n5_default import N5BlockError
 from refkv.zarrify import zarrify, zarrify_store
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
+CODECS = Path(refkv.zarr.codecs.__file__).parent
 
 # For every codec an archive of refkv's names, a fixture whose zarrified array (at the path given)
 # names it: refkv's own (its entry points), zarr-python's `numcodecs.zlib` and imagecodecs-zarr's
@@ -123,7 +125,7 @@ def _codec_names(codecs: list[dict[str, object]]) -> set[str]:
 def _zarrified(fixture: str, tmp_path: Path) -> ReferenceReader:
     """The fixture zarrified; a store's archive, whose objects are at an https URL, read from
     the fixtures through a registry."""
-    path = FIXTURES / fixture
+    path = paths.fixture(fixture)
     if not path.is_dir():
         return zarrify(str(path))
     zarrify_store(str(path), f"https://example.test/{path.name}/").save_vzip(str(tmp_path / f"{path.name}.vzip"))
@@ -140,8 +142,12 @@ def test_entry_points_name_every_codec_and_resolve_to_it():
     modules = {m.name for m in pkgutil.iter_modules(refkv.zarr.codecs.__path__) if not m.name.startswith("_")}
     points = _refkv_entry_points()
     assert {e.value.partition(":")[0] for e in points.values()} == {f"refkv.zarr.codecs.{m}" for m in modules}
-    assert set(points) == {"refkv.tiff_lzw", "refkv.stream", "refkv.fits_tiles", "refkv.grib", "refkv.precomputed",
-                           "refkv.skip", "refkv.h5_bitshuffle", "n5_default", "packbits"}
+    # the name each module registers its codec under (`register_codec("<name>", ...)`), read from its source, so
+    # that no list of the codecs is kept here
+    registered = {f"refkv.zarr.codecs.{m}": re.findall(r'register_codec\("([^"]+)"', (CODECS / f"{m}.py").read_text())
+                  for m in modules}
+    assert {name: [e.module] for name, e in points.items()} == {
+        name: [module] for module, names in registered.items() for name in names}
     for name, e in points.items():
         with zarr.config.set({f"codecs.{name}": SHARED[name]} if name in SHARED else {}):
             assert zarr.registry.get_codec_class(name) is e.load(), name
@@ -193,7 +199,8 @@ def test_zarr_n5s_n5_default_reads_what_refkvs_does(tmp_path):
     with both installed may choose either (docs/zarrify/n5/README.md)."""
     pytest.importorskip("zarr_n5")
     arrays, refused = 0, set()
-    for store in sorted(p for p in (FIXTURES / "n5").iterdir() if p.is_dir() and not p.name.startswith("n5_reject")):
+    stores = sorted(p for p in paths.of("n5").fixtures.iterdir() if p.is_dir() and not p.name.startswith("n5_reject"))
+    for store in stores:
         reader = _zarrified(f"n5/{store.name}", tmp_path)
         for key in reader.list():
             doc = json.loads(reader.get(key) or b"{}") if key.endswith("zarr.json") else {}

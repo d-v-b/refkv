@@ -34,8 +34,8 @@ One OME-Zarr 0.5 image at the archive root, with one array, `0`.
   `units` (`mm`, `um`, `s`, ...).
 - **Header:** every field, as written, every key/value pair (such as a diffusion scan's
   gradients) and every comment, under `refkv_zarrified.nrrd`. The header file (and a detached
-  header's data file) is described on `refkv_source` by the Rust core's IR mirror; its view
-  `refkv_source/tree` shows the header line by line.
+  header's data file, where no chunk references it whole) is referenced under
+  `refkv_source/objects/`.
 - **omero:** R, G, B (A) channels for an `RGB-color` (`RGBA-color`) axis of `uint8`, or a
   display window from the `min` and `max` fields.
 
@@ -106,7 +106,7 @@ Rejected, each with a message that says why:
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values, the axes, the scales and every header field with pynrrd's reading.
 `python/tests/ir/test_nrrd.py` does the same for the Python host, and
-`rust/refkv-ir/tests/nrrd.rs` checks the layout and each rejection.
+`rust/refkv-core/tests/nrrd.rs` checks the layout and each rejection.
 
 - Profile: [spec/zarrify/nrrd.md](../../../spec/zarrify/nrrd.md#part-2-the-profile)
-- Core: [rust/refkv-ir/src/nrrd.rs](../../../rust/refkv-ir/src/nrrd.rs)
+- Core: [rust/refkv-core/src/formats/nrrd/mod.rs](../../../rust/refkv-core/src/formats/nrrd/mod.rs)

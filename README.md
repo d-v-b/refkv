@@ -106,6 +106,10 @@ The code in this repository exercises the model by writing vzip archives, and ph
 per format. [python/README.md](python/README.md) lists the extras and the
 platforms with wheels, and [js/README.md](js/README.md) covers the browser code.
 
+The documentation site, <https://d-v-b.github.io/refkv/>, renders docs/ and spec/ with the pages
+that list every format, which are made from the profile registry when the site is built
+(`just docs`, [docs-site/conf.py](docs-site/conf.py)).
+
 ## Layout
 
 Specifications, documentation and design notes are organized by component;
@@ -119,7 +123,7 @@ code is organized by language.
 | [python/](python/) | the Python distribution `refkv` ([pyproject.toml](python/pyproject.toml)): the package (`python/src/refkv`, with the ZIP binding in `refkv.vzip`), its tests (`python/tests`) and its [release process](python/RELEASING.md); the root `pyproject.toml` is a uv workspace over it, with the repository's development tools |
 | [js/](js/README.md) | the TypeScript library (`js/src`) and its Node tests |
 | [demo/](demo/) | the browser demo, which `just js::build` bundles with the library and `demo/pages.sh` publishes to https://d-v-b.github.io/refkv-demo/ |
-| [rust/refkv-ir](rust/refkv-ir/) | the Rust core: the format parsers, the IR, the projections and the read planner, built for Python (through the bindings in [rust/refkv-python](rust/refkv-python/)) and for the browser (wasm32) |
+| [rust/refkv-core](rust/refkv-core/) | the Rust core: the format parsers, the IR, the projections and the read planner, built for Python (through the bindings in [rust/refkv-python](rust/refkv-python/)) and for the browser (wasm32) |
 | [rust/refkv-python](rust/refkv-python/) | the core's Python bindings, which the `refkv` wheel builds in as the module `refkv._core` (`manifest-path` in [python/pyproject.toml](python/pyproject.toml)) |
 | [fixtures/](fixtures/) | the synthetic test inputs every implementation shares, one directory per format, and their generators ([fixtures/generators/](fixtures/generators/)) |
 | [conformance/](conformance/) | the conformance harnesses: [vzip/](conformance/vzip/HARNESS.md) for the vzip binding, [phkv/](conformance/phkv/HARNESS.md) for the draft phkv binding (`just conformance-phkv`), [zarrify/](conformance/zarrify/HARNESS.md) for zarrification (with the frozen reference implementations, Python and TypeScript), and the agent-written independent implementations ([impls/](conformance/impls/README.md)) |
@@ -128,6 +132,30 @@ code is organized by language.
 `just ir-test` (Rust), `just compare` and `just compare-mutants` (the
 zarrifiers against the frozen reference), `just conformance` (the vzip
 binding's independent implementations).
+
+## Development
+
+[pixi.toml](pixi.toml) declares the whole toolchain, and [pixi.lock](pixi.lock) pins it for Linux,
+macOS and Windows: Rust with its wasm32 standard library, Python and uv, Node, binaryen's
+`wasm-opt` and `just`. CI installs the same environment ([.github/actions/setup](.github/actions/setup/action.yml)),
+so a recipe that passes in it passes in CI. With [pixi](https://pixi.sh) installed, enter it and
+run recipes:
+
+```bash
+pixi shell
+```
+
+```bash
+just preflight
+```
+
+or run one recipe without entering it, `pixi run just test`. Inside, uv builds the Python
+environment (`.venv`, from `uv.lock`) with pixi's Python, and `npm ci` in `js/` installs the browser
+code's packages. Since pixi's environment is active too, name `.venv` in a `uv pip` command
+(`uv pip install --python .venv ...`), or it installs into pixi's. `pixi run -e node-newest just js::test` runs the browser code's tests on the newest
+Node; the default environment has the oldest that `js/package.json` allows. To change a tool's
+version, change `pixi.toml` and run `pixi lock`. Release wheels are the one exception: maturin
+builds them in PyPA's manylinux containers ([release.yml](.github/workflows/release.yml)).
 
 ## License
 

@@ -1,5 +1,5 @@
 """The MP3 IR: the Rust parser and its schema, the projection (spec/zarrify/mp3.md) and the
-`refkv.stream` codec against two decodings on every synthetic file, the mirror's rebuild, the
+`refkv.stream` codec against two decodings on every synthetic file, the references to the file, the
 inputs the profile rejects, and the lead-in of each chunk. MP3 has no frozen Python reference:
 the codec's own decoder (ffmpeg's float MP3 decoder, through PyAV) run over the whole stream,
 and the ffmpeg command line's 16-bit output (run by the fixture generator and stored) are the
@@ -9,17 +9,17 @@ import json
 
 import av
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, core_setting
 from ir_helpers import zarrified as shared_zarrified
 
 from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray, string
 from refkv.zarr.codecs.stream import stream_units
 
-MP3S = sorted((FIXTURES / "mp3").glob("*.mp3"))
+MP3S = sorted(paths.of("mp3").fixtures.glob("*.mp3"))
 ACCEPTED = [p for p in MP3S if not p.name.startswith("mp3_reject")]
-EXPECTED = FIXTURES / "mp3" / "expected"
+EXPECTED = paths.of("mp3").fixtures / "expected"
 # the array's float samples, scaled to 16 bits and rounded, against the command line's 16-bit
 # output, whose rounding differs (about half the samples by one unit): the most a sample may
 # differ, and the most the mean may
@@ -28,9 +28,8 @@ FFMPEG_MAX, FFMPEG_MEAN = 1, 0.6
 
 def zarrified(path, tmp_path, chunk_frames=None):
     """(the output, the hierarchy's root group, the IR), with at most `chunk_frames` frames a chunk (None: the
-    profile's 256); the archive rebuilds the file (ir_helpers.zarrified)."""
-    with core_setting(_core._set_chunk_frames, chunk_frames):
-        out, root, ir = shared_zarrified(path, tmp_path, "mp3")
+    profile's 256); the IR covers the file, which the output references whole (ir_helpers.zarrified)."""
+    out, root, ir = shared_zarrified(path, tmp_path, "mp3", chunking=_core.Chunking(chunk_frames=chunk_frames))
     return out, root, ir
 
 def chunk_parts(out, q, data):
@@ -58,8 +57,8 @@ def chunk_parts(out, q, data):
 
 def frames_of(ir):
     """(offset, length) of each audio frame, in file order: the IR's data elements
-    (spec/zarrify/mp3.md §5.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#53-elements>)."""
+    (design/source-models/mp3.md
+    <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>)."""
     cols = ir.columns()
     kind = np.frombuffer(cols["kind"], np.uint8)
     start, length = np.frombuffer(cols["start"], "<u8"), np.frombuffer(cols["len"], "<u8")
@@ -93,7 +92,7 @@ def test_chunks_decode_as_the_stream_does(path, tmp_path):
     frames in one pass, sample for sample (spec/zarrify/mp3.md §4.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>, §17.2
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>); the root's
-    metadata and the summary agree with the array; the file is rebuilt from the mirror."""
+    metadata and the summary agree with the array; the output references the file whole."""
     out, root, ir = zarrified(path, tmp_path, chunk_frames=4)
     meta = mapping(at(root.attrs, "refkv_zarrified", "mp3"))
     arr = root.get_array("samples")
@@ -149,7 +148,7 @@ def test_matches_ffmpeg(path, chunk_frames, tmp_path):
 def test_a_long_stream_has_chunks_of_256_frames(tmp_path):
     """mp3_mpeg25_long.mp3 (333 frames of 576 samples) has two chunks by default; the second's
     lead-in starts before frame 256, and both decode as the stream does."""
-    path = FIXTURES / "mp3" / "mp3_mpeg25_long.mp3"
+    path = paths.of("mp3").fixtures / "mp3_mpeg25_long.mp3"
     out, root, ir = zarrified(path, tmp_path)
     meta = mapping(at(root.attrs, "refkv_zarrified", "mp3"))
     assert integer(meta["frames"]) > 256
@@ -209,7 +208,7 @@ def test_every_accepted_fixture_has_a_case():
 
 def test_zarrifies_the_synthetic_files(tmp_path):
     for name, (summary, members) in CASES.items():
-        out, root, _ = zarrified(FIXTURES / "mp3" / f"{name}.mp3", tmp_path)
+        out, root, _ = zarrified(paths.of("mp3").fixtures / f"{name}.mp3", tmp_path)
         assert {**out.summary, **summary} == out.summary, name
         meta = mapping(at(root.attrs, "refkv_zarrified", "mp3"))
         for k, v in members.items():
@@ -224,17 +223,17 @@ def test_zarrifies_the_synthetic_files(tmp_path):
 def test_the_info_frame_is_read_and_not_audio(tmp_path):
     """A LAME Xing frame and an ffmpeg Info frame: their fields are the root's `info`, and
     the first audio frame is the frame after them (the first chunk's range starts there)."""
-    out, root, _ = zarrified(FIXTURES / "mp3" / "mp3_abr_xing.mp3", tmp_path)
+    out, root, _ = zarrified(paths.of("mp3").fixtures / "mp3_abr_xing.mp3", tmp_path)
     info = mapping(at(root.attrs, "refkv_zarrified", "mp3", "info"))
     assert info["tag"] == "Xing"
     assert string(info["encoder"]).startswith("LAME")
     assert info["frames"] == out.summary["frames"]
     assert isinstance(info["delay"], int)
     assert isinstance(info["padding"], int)
-    _, ranges = chunk_parts(out, 0, (FIXTURES / "mp3" / "mp3_abr_xing.mp3").read_bytes())
+    _, ranges = chunk_parts(out, 0, (paths.of("mp3").fixtures / "mp3_abr_xing.mp3").read_bytes())
     assert ranges[0][0] > 0
     assert out.summary["strayBytes"] == 0
-    out, root, _ = zarrified(FIXTURES / "mp3" / "mp3_info_lavc.mp3", tmp_path)
+    out, root, _ = zarrified(paths.of("mp3").fixtures / "mp3_info_lavc.mp3", tmp_path)
     info = mapping(at(root.attrs, "refkv_zarrified", "mp3", "info"))
     assert info["tag"] == "Info"
     assert string(info["encoder"]).startswith("Lavc")

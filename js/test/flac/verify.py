@@ -8,9 +8,9 @@ must be the stream's samples (spec/zarrify/flac.md §4.3
 STREAMINFO records its MD5 and total (not 0, unknown), its MD5 of them, and, for 8, 16 and 24
 bits, libsndfile's decoding of the whole file (through soundfile), sample for sample; ffmpeg's
 demuxer and decoder (through PyAV), reading the file itself, must give them too. The root's
-metadata must agree with the array, and the file must be rebuilt byte for byte from the archive's
-IR mirror (refkv_source, §5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#52-the-ir-mirror>). Rejected
+metadata must agree with the array, and the archive must reference the
+whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). Rejected
 fixtures (`edge_reject_flac_*`) must be rejected.
 
 Usage: uv run python js/test/flac/verify.py [<dir of .flac files>]
@@ -27,18 +27,16 @@ import numpy as np
 import soundfile
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import at, integer, mapping, ndarray, string  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import at, integer, mapping, ndarray, string
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 
 def md5(samples: np.ndarray, bits: int) -> str:
@@ -82,7 +80,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
     want = ffmpeg(path, bits)
     if want.shape != got.shape or not np.array_equal(got, want):
         problems.append(f"samples differ from ffmpeg's ({got.shape} vs {want.shape})")
-    return problems + mirror_problems(out, path)
+    return problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:
@@ -91,4 +89,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "flac"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("flac").fixtures))

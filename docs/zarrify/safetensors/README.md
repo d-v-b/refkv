@@ -33,13 +33,13 @@ one array per tensor:
 - **Dimension names:** `dim_0`, `dim_1`, …, as xarray names unnamed axes.
 - **Source metadata:** under `refkv_zarrified.safetensors`, the header's length, its
   `__metadata__` (often `{"format": "pt"}`), and every tensor as the header writes it (name,
-  `dtype`, shape, `data_offsets`), with its path. The whole file is described on
-  `refkv_source` by the Rust core's IR mirror, from which it is rebuilt byte for byte.
+  `dtype`, shape, `data_offsets`), with its path. The archive references the
+  whole file at `refkv_source/file`, so anything else is read from the file itself.
 
 **Not presented.** A tensor whose name is not a Zarr path (an empty part, `.`, `..`, a part
 starting with `__`, or `zarr.json`; `name`), whose path starts with `refkv_source`
 (`reserved`), or whose path is another tensor's group (`a` beside `a/b`; `path`) is left out,
-and listed with its reason. Its bytes stay in the mirror.
+and listed with its reason. Its bytes stay in the file.
 
 **A model's shards as one group.** A store of safetensors files (a local directory, an S3
 bucket or prefix, or a Hugging Face Hub repository) is zarrified as one group: each `.safetensors` file is a group at its key,
@@ -124,12 +124,11 @@ by hand where it cannot write a case,
 and compares every tensor with the library's reading (`safetensors.deserialize`), bit for bit,
 in its shape and data type; it checks the names it leaves out and their reasons, the groups, the
 chunk shapes and each data type's codecs. `js/test/safetensors/verify.py` does the same for the
-browser code. Every archive's mirror rebuilds its file, and the inputs the profile rejects are
-listed with their messages in
+browser code. The inputs the profile rejects are listed with their messages in
 [conformance/zarrify/rejects/safetensors.json](../../../conformance/zarrify/rejects/safetensors.json).
 
 - Profile: [spec/zarrify/safetensors.md](../../../spec/zarrify/safetensors.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/safetensors/mod.rs](../../../rust/refkv-ir/src/safetensors/mod.rs),
-  and the store form, [store.rs](../../../rust/refkv-ir/src/safetensors/store.rs)
+- Rust core: [rust/refkv-core/src/formats/safetensors/mod.rs](../../../rust/refkv-core/src/formats/safetensors/mod.rs),
+  and the store form, [store.rs](../../../rust/refkv-core/src/formats/safetensors/store.rs)
 - Data types and codec: [python/src/refkv/zarr/dtypes.py](../../../python/src/refkv/zarr/dtypes.py),
   [python/src/refkv/zarr/codecs/packbits.py](../../../python/src/refkv/zarr/codecs/packbits.py)

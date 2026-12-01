@@ -18,12 +18,16 @@ import gzip
 import math
 import re
 import shutil
+import sys
 from pathlib import Path
 
 import nrrd
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "nrrd"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("nrrd").fixtures
 
 # numpy type of each NRRD type name used here
 TYPES = {

@@ -6,9 +6,9 @@ through the reference reader and zarr-python and must equal `np.load`'s, in its 
 type and values (fixed-length bytes and voids as `uint8` with a trailing axis,
 spec/zarrify/npy.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>),
 and an archive's arrays must be its presented members, by name (§4.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#42-an-npz-archive>). The file
-must be rebuilt byte for byte from the archive's IR mirror (refkv_source, §5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#52-the-ir-mirror>). `*_reject_*`
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#42-an-npz-archive>). The archive
+must reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). `*_reject_*`
 files must be rejected.
 
 Usage: uv run python js/test/npy/verify.py [<dir of .npy and .npz files>]
@@ -22,15 +22,14 @@ from pathlib import Path
 import numpy as np
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
-from refkv._narrow import at, mapping, ndarray, sequence, string  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store
+from refkv._narrow import at, mapping, ndarray, sequence, string
 
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 
 def as_stored(a: np.ndarray) -> np.ndarray:
@@ -68,7 +67,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
         with np.load(path, allow_pickle=False) as loaded:
             for p in paths:
                 problems += differences(ndarray(root.get_array(p)[...]), as_stored(loaded[p]), p)
-    return problems + mirror_problems(out, path)
+    return problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:
@@ -77,4 +76,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "npy"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("npy").fixtures))

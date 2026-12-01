@@ -1,26 +1,36 @@
-# Offline checks on every push to main and every pull request: the Python package's tests and its
+# Offline checks, by tier (below): the Python package's tests and its
 # install without extras, the browser code's type check and Node tests, the IR core's
 # tests, the fixture
 # comparison of the zarrifiers against the frozen reference (spec/zarrify.md §1.1
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>, with
 # spec/bindings/vzip.md's strict reading of every archive), the reproducibility of the fixture
-# generators and of the conventions' schemas, and the section references, each a link to a heading that exists. Every format (docs/zarrify/README.md) goes through the Rust core (rust/refkv-ir), built natively
+# generators and of the conventions' schemas, and the section references, each a link to a heading that exists. Every format (docs/zarrify/README.md) goes through the Rust core (rust/refkv-core), built natively
 # for Python (`uv sync`, which builds python/, refkv, with its bindings as the module refkv._core) and for wasm32 for the browser code (`just js::wasm`).
 # The vzip CLI (rust/refkv-cli) is checked against the Python zarrifier, archive for archive, and
 # refkv's VirtualiZarr parser against VirtualiZarr's own parsers, on Linux.
-# The Python tests, the install without extras, the IR core's tests, the CLI's and the Node tests
-# run on Linux for a pull request (the Python tests on Windows too), and on Linux, macOS and
-# Windows on main; the Python tests also
-# run on free-threaded CPython 3.14t on Linux, and with refkv's dependencies at their declared
-# floors on Linux; the fixture comparison, the fixtures' reproducibility
-# and the section references, which do not depend on the system, on Linux only.
+# Two tiers, so that the runners' queue is not spent on the whole suite at every push (GitHub's free
+# plan runs about 20 jobs at a time across the repository):
+# - full: the merge queue (`merge_group`) and manual runs, on Linux, macOS and Windows; the Python
+#   tests also on free-threaded CPython 3.14t and at refkv's declared floors; the CLI against the
+#   Python zarrifier in shards; the fixture comparison, the fixtures' reproducibility and the Node
+#   tests. A push to main runs it too while the merge queue is off; once it is on, the repository
+#   variable MERGE_QUEUE is `true` and a push runs the light tier only, since the commit main
+#   becomes is the one the queue tested;
+# - light: every pull request, stacked or not, and a push to main with the merge queue on: the
+#   section references and lint, the IR core's tests, the Python tests, the install without
+#   extras, the output digests and the VirtualiZarr parity, on Linux.
+# `ci-ok` needs every job and passes when each passed or was skipped for its tier: it is the one
+# check to require of main and of the merge queue (a skipped matrix job reports no name of its
+# own, so a check per job cannot be required).
 name: ci
 
-# pushes to main; a pull request's branch runs as the pull request alone, not twice
+# pushes to main; a pull request's branch runs as the pull request alone, not twice; and each
+# entry of the merge queue, on the commit main would become
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -33,9 +43,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  NODE_VERSION: "24"
-
+# Every job's toolchain is pixi's (pixi.toml, pixi.lock), which .github/actions/setup installs
+# and activates; development uses the same one (README.md, "Development").
 # bash on every runner (Git Bash on Windows), as the justfiles' recipes are
 defaults:
   run:
@@ -49,34 +58,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')) && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     # the tests read the repository's text files (UTF-8) without naming an encoding
     env:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: ./.github/actions/setup
         with:
-          enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: js/package-lock.json
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
-      # binaryen's wasm-opt shrinks the wasm32 module (rust/refkv-ir/wasm/build.sh; optional)
-      - if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends binaryen
+          npm: true
       - run: uv sync --all-groups --locked
       - run: npm ci
         working-directory: js
@@ -95,6 +85,7 @@ jobs:
   # is installed instead (the lock keeps the release the fixture generators encode with).
   pytest-free-threaded:
     name: pytest (ubuntu-latest, 3.14t)
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     # `uv run` uses the environment `uv sync` made, without syncing it again (with every package)
@@ -103,40 +94,28 @@ jobs:
       UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: ./.github/actions/setup
         with:
-          enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: js/package-lock.json
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
-      # binaryen's wasm-opt shrinks the wasm32 module (rust/refkv-ir/wasm/build.sh; optional)
-      - run: sudo apt-get install -y --no-install-recommends binaryen
+          npm: true
       - run: >-
           uv sync --all-groups --locked --python 3.14t
           --no-install-package eccodeslib --no-install-package eckitlib --no-install-package astropy
           --no-install-package pylibczirw --no-install-package jpype1 --no-install-package imagecodecs
-      - run: uv pip install "imagecodecs>=2026.10.10"
+      # into .venv by name: pixi's activated environment and its UV_PYTHON would otherwise take it
+      - run: uv pip install --python .venv "imagecodecs>=2026.10.10"
       - run: npm ci
         working-directory: js
       - run: just js::wasm
-      # the GIL stays disabled with refkv and the extras imported
-      - run: >-
+      # the GIL stays disabled with refkv and the extras imported; `uv run` asks for 3.14t (.venv's),
+      # not the 3.12 of pixi's UV_PYTHON (a step's env takes precedence over the activated one)
+      - env:
+          UV_PYTHON: "3.14t"
+        run: >-
           uv run python -c 'import sys, refkv._core, refkv.zarr, imagecodecs, av;
           assert not sys._is_gil_enabled(), "an import re-enabled the GIL"'
-      - run: >-
+      - env:
+          UV_PYTHON: "3.14t"
+        run: >-
           uv run pytest -q python/tests
           --ignore=python/tests/ir/test_fits.py --ignore=python/tests/ir/test_zero_padding.py
           --ignore=python/tests/ir/test_fits_stored.py --ignore=python/tests/ir/test_fits_presented.py
@@ -148,9 +127,11 @@ jobs:
   # resolution, which takes each of refkv's own requirements at its floor and reads them from
   # python/pyproject.toml, so a floor that falls behind the code fails here. Only refkv's own
   # requirements are checked: hdmf-zarr, which only the tests use (python/tests/ir/test_hdf5.py),
-  # declares numpy>=2.2.3 and runs here below it, and passes; drop its tests here if it stops.
+  # declares numpy>=2.2.3 and zarr>=3.4.0 and runs here below both, and passes; drop its tests
+  # here if it stops.
   pytest-min-versions:
     name: pytest (ubuntu-latest, minimum versions)
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     # `uv run` uses the environment as the steps leave it, without syncing it back to uv.lock
@@ -159,26 +140,9 @@ jobs:
       UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: ./.github/actions/setup
         with:
-          enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: js/package-lock.json
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
-      - run: sudo apt-get install -y --no-install-recommends binaryen
+          npm: true
       - run: uv sync --all-groups --locked --python 3.12
       # --upgrade-package for each of refkv's requirements (python/tools/floors.py): without it,
       # uv keeps the version `uv sync` installed wherever it satisfies the requirement; a plain
@@ -187,7 +151,7 @@ jobs:
           upgrades=()
           while read -r name; do upgrades+=(--upgrade-package "$name"); done \
             < <(uv run python python/tools/floors.py names)
-          uv pip install --resolution lowest-direct "${upgrades[@]}" \
+          uv pip install --python .venv --resolution lowest-direct "${upgrades[@]}" \
             "./python[zarr,images,media,precomputed,layouts,obstore,virtualizarr]"
       # every floor took: a newer version left in place would pass without testing it
       - run: uv run python python/tools/floors.py check
@@ -197,40 +161,31 @@ jobs:
       - run: uv run pytest -q python/tests
 
   # The JS library and its tests run on the oldest Node that js/package.json's engines
-  # allows (the LTS most users have) and on the newest (what the project develops on);
-  # Node's behavior differs between them, e.g. how fetch goes through a proxy.
-  # On Linux, both; on macOS and Windows, on main only, the oldest.
+  # allows (the LTS most users have; pixi's default environment) and on the newest (its
+  # node-newest environment); Node's behavior differs between them, e.g. how fetch goes
+  # through a proxy. On Linux, both; on macOS and Windows, the oldest. In the full tier only.
   node:
-    name: node (${{ matrix.os }}, ${{ matrix.node }})
+    name: node (${{ matrix.os }}, ${{ matrix.environment }})
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest", "node":"24"}, {"os":"ubuntu-latest", "node":"26"}]' || '[{"os":"ubuntu-latest", "node":"24"}, {"os":"ubuntu-latest", "node":"26"}, {"os":"macos-latest", "node":"24"}, {"os":"windows-latest", "node":"24"}]') }}
+        include:
+          - {os: ubuntu-latest, environment: default}
+          - {os: ubuntu-latest, environment: node-newest}
+          - {os: macos-latest, environment: default}
+          - {os: windows-latest, environment: default}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: js/package-lock.json
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      # js::test also builds the test module (test-only hooks) in its own target directory,
-      # rust/refkv-ir/target/test-hooks; cache it beside the shipped module's
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir -> target
-            rust/refkv-ir -> target/test-hooks
-      # binaryen's wasm-opt shrinks the wasm32 module (rust/refkv-ir/wasm/build.sh; optional)
-      - if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends binaryen
+          environment: ${{ matrix.environment }}
+          rust-cache: |
+            rust -> target
+            rust -> target/test-hooks
+          npm: true
       - run: npm ci
         working-directory: js
       - run: just js::test
@@ -242,29 +197,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')) && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
-      # binaryen's wasm-opt shrinks the wasm32 module (rust/refkv-ir/wasm/build.sh; optional)
-      - if: runner.os == 'Linux'
-        run: sudo apt-get install -y --no-install-recommends binaryen
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
+      - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       # the core's Rust tests, and a cargo build of its Python bindings' crate
       # (rust/refkv-python); the Python host's tests (python/tests/ir), the other half of
@@ -276,41 +212,43 @@ jobs:
   # tests, and the CLI against `python -m refkv.zarrify` on the fixture corpus, whose archives
   # must be the same, byte for byte (`just cli-identical`); and, but on Windows, where it does not
   # build, the conformance harness built on the writer (conformance/impls/rust)
+  # In the full tier only, in shards: `cli-identical` converts the whole corpus twice, 25 to 30
+  # minutes in one job. The CLI's own tests and the conformance harness run in each OS's first shard.
   cli:
-    name: cli (${{ matrix.os }})
+    name: cli (${{ matrix.os }}, ${{ matrix.shard }}/${{ matrix.of }})
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        include:
+          - {os: ubuntu-latest, shard: 1, of: 4}
+          - {os: ubuntu-latest, shard: 2, of: 4}
+          - {os: ubuntu-latest, shard: 3, of: 4}
+          - {os: ubuntu-latest, shard: 4, of: 4}
+          - {os: macos-latest, shard: 1, of: 2}
+          - {os: macos-latest, shard: 2, of: 2}
+          - {os: windows-latest, shard: 1, of: 2}
+          - {os: windows-latest, shard: 2, of: 2}
     env:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: ./.github/actions/setup
         with:
-          enable-cache: true
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-vzip
-            rust/refkv-phkv
-            rust/refkv-cli
+          rust-cache: |
+            rust
             conformance/impls/rust
-            rust/refkv-python
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
       - run: uv sync --all-groups --locked
-      - run: just cli-test
-      - run: just cli-identical
-      - if: runner.os != 'Windows'
+      - if: matrix.shard == 1
+        run: just cli-test
+      - run: just cli-identical --shard ${{ matrix.shard }}/${{ matrix.of }}
+      - if: runner.os != 'Windows' && matrix.shard == 1
         run: just impls::rust::test
 
   fixture-compare:
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -319,30 +257,12 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
-      # binaryen's wasm-opt shrinks the wasm32 module (rust/refkv-ir/wasm/build.sh; optional)
-      - run: sudo apt-get install -y --no-install-recommends binaryen
+      - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       - run: just js::wasm
       - run: >-
           uv run python conformance/zarrify/compare.py conformance/results/fixtures
-          --fixtures fixtures --shard ${{ matrix.shard }}/4
+          --local --shard ${{ matrix.shard }}/4
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -357,20 +277,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
+      - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       - run: just virtualizarr-parity -rxX
+
+  # What zarrify makes of every input of the fixture corpus, against the committed manifest
+  # (conformance/outputs/digest.py): a change that alters an output must alter the manifest, so
+  # the change's diff names the inputs and the parts of their outputs that changed
+  outputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: uv sync --all-groups --locked
+      - run: just outputs-check
 
   # The package without its extras (python/pyproject.toml): it reads, writes and zarrifies
   # archives without zarr, and each optional part's ImportError names the extra that
@@ -382,21 +303,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')) && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
+      - uses: ./.github/actions/setup
       # the two venvs, and their Pythons: bin/python, or Scripts/python.exe on Windows (with
       # RUNNER_TEMP's `\` written as `/`, for Git Bash)
       - run: |
@@ -419,47 +329,60 @@ jobs:
     env:
       UV_NO_SYNC: "1"
     steps:
+      # the whole history: changelog.py compares from the merge base of the base branch and HEAD
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
         with:
-          enable-cache: true
-      - uses: extractions/setup-crate@v2
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
         with:
-          repo: casey/just
+          rust-cache: none
       - run: uv sync --all-groups --locked --no-install-package refkv
       # every "§n" is a link to its heading, and every such link resolves (spec/tools/sections.py);
-      # on a pull request, each format document it changes records the change with a file of its changelog,
-      # spec/zarrify/changes/<name>/ (spec/tools/changelog.py); every proposal in design/proposals/
-      # has a dated status line (spec/tools/proposals.py)
+      # on a pull request, each format document it changes since the merge base with the base branch
+      # records the change with a file of its changelog, spec/zarrify/changes/<name>/
+      # (spec/tools/changelog.py); every proposal in design/proposals/ has a dated status line
+      # (spec/tools/proposals.py); and a tagged convention whose outputs changed since its tag has
+      # a raised version (spec/tools/versions.py), checked against the tags this full clone holds
       - if: github.event_name != 'pull_request'
         run: just sections
       - if: github.event_name == 'pull_request'
         run: |
-          git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"
+          git fetch --no-tags origin "$GITHUB_BASE_REF"
           just sections FETCH_HEAD
+      # on a pull request, the files it changes outside its formats' own paths and the files shared
+      # on purpose, as warnings on its diff (spec/tools/independence.py); it never fails the job
+      - if: github.event_name == 'pull_request'
+        run: just independence FETCH_HEAD --github
       # every Python file passes ruff (pyproject.toml's [tool.ruff])
       - run: just lint
       # every Python file type-checks (pyproject.toml's [tool.pyrefly]; refkv._core through its stub)
       - run: just typecheck
 
   fixtures-reproducible:
+    if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.MERGE_QUEUE != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - uses: extractions/setup-crate@v2
-        with:
-          repo: casey/just
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust/refkv-ir
-            rust/refkv-python
+      - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       - run: just fixtures-check
       # spec/zarrify/<p>/schema.json is what spec/generate_schemas.py writes from spec/source_metadata/
       - run: just schemas-check
+
+  # The one check to require of main and of the merge queue: every job passed, or was skipped
+  # because its tier does not run it
+  ci-ok:
+    if: always()
+    needs: [pytest, pytest-free-threaded, pytest-min-versions, node, ir, cli, fixture-compare,
+            virtualizarr-parity, outputs, base-install, sections, fixtures-reproducible]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS"
+          exit 1
+      - run: echo "every job passed or was skipped for this tier"

@@ -4,20 +4,19 @@ import io
 import re
 import runpy
 import struct
-from pathlib import Path
 from typing import Any
 
 import numpy as np
+import paths
 import pytest
 import tifffile
 import zarr
 
 import refkv
 import refkv.zarr
-from refkv.uri import file_uri
 from refkv.zarrify import zarrify
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+DOCS = paths.DOCS
 INCLUDE = re.compile(r"<!-- include: (\S+) -->\n```\w*\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 
 
@@ -47,9 +46,10 @@ def test_refkv_parser_example_runs(tmp_path, monkeypatch, capsys):
 
 def test_tiff_stack_example_runs(tmp_path, monkeypatch, capsys):
     """examples/tiff_stack.py writes its synthetic stack, saves the sidecar, and finds every
-    plane equal to its file, also after the directory moves (from a path with a space,
-    which a source URL percent-encodes)."""
-    tmp_path = tmp_path / "a b"
+    plane equal to its file, also after the directory moves (from a path with a space, which a
+    source URL percent-encodes, and parentheses, which it writes as they are and its policy's
+    `Path.as_uri()` prefix percent-encodes)."""
+    tmp_path = tmp_path / "a (b)"
     tmp_path.mkdir()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["tiff_stack.py"])
@@ -75,8 +75,9 @@ def test_tiff_stack_rejects_a_different_layout(tmp_path):
 
 def test_tiff_concat_example_runs(tmp_path, monkeypatch, capsys):
     """examples/tiff_concat.py writes its synthetic stack, saves the sidecar, and finds every
-    page equal to its file, also after the directory moves (from a path with a space and
-    parentheses, which pathlib and a source URL percent-encode differently)."""
+    page equal to its file, also after the directory moves (from a path with a space, which a
+    source URL percent-encodes, and parentheses, which it writes as they are and its policy's
+    `Path.as_uri()` prefix percent-encodes)."""
     tmp_path = tmp_path / "a (b)"
     tmp_path.mkdir()
     monkeypatch.chdir(tmp_path)
@@ -84,16 +85,16 @@ def test_tiff_concat_example_runs(tmp_path, monkeypatch, capsys):
     runpy.run_path(str(DOCS / "examples" / "tiff_concat.py"), run_name="__main__")
     assert "all 24 pages match their files" in capsys.readouterr().out
     (tmp_path / "tiff_concat").rename(tmp_path / "moved")
-    policy = refkv.Policy(prefixes=(file_uri(tmp_path / "moved") + "/",))
+    policy = refkv.Policy(prefixes=((tmp_path / "moved").as_uri() + "/",))
     data = refkv.open(str(tmp_path / "moved" / "stack.vzip"), policy=policy).get("stack.tif")
     assert data is not None
     assert tifffile.imread(io.BytesIO(data), key=23).any()
 
 
-def _pages(paths):
-    """Every page of the TIFF files `paths`, in order, as arrays."""
+def _pages(files):
+    """Every page of the TIFF files `files`, in order, as arrays."""
     pages = []
-    for path in paths:
+    for path in files:
         with tifffile.TiffFile(path) as tf:
             pages += [page.asarray() for page in tf.pages]
     return pages
@@ -115,23 +116,23 @@ def test_tiff_concat_keeps_every_page(tmp_path, byteorder):
         "d": (rng.integers(0, 255, (64, 96, 3), dtype=np.uint8), {"photometric": "rgb", "compression": "zlib"}),
         "e": (rng.random((3, 64, 96), dtype=np.float32), {"description": "three planes " * 10}),
     }
-    paths = []
+    files = []
     for name, (array, options) in inputs.items():
-        paths.append(tmp_path / f"{name}.tif")
+        files.append(tmp_path / f"{name}.tif")
         kwargs: dict[str, Any] = {"photometric": "minisblack", **options}
-        tifffile.imwrite(paths[-1], array, byteorder=byteorder, **kwargs)
-    paths.append(tmp_path / "f.tif")
+        tifffile.imwrite(files[-1], array, byteorder=byteorder, **kwargs)
+    files.append(tmp_path / "f.tif")
     for z in range(3):
-        tifffile.imwrite(paths[-1], plane + z, byteorder=byteorder, append=True)
+        tifffile.imwrite(files[-1], plane + z, byteorder=byteorder, append=True)
 
-    example["concat"](paths).save_vzip(tmp_path / "stack.vzip")
-    policy = refkv.Policy(prefixes=(file_uri(tmp_path) + "/",))
+    example["concat"](files).save_vzip(tmp_path / "stack.vzip")
+    policy = refkv.Policy(prefixes=(tmp_path.as_uri() + "/",))
     data = refkv.open(str(tmp_path / "stack.vzip"), policy=policy).get("stack.tif")
     assert data is not None
     with tifffile.TiffFile(io.BytesIO(data)) as tf:
         assert tf.byteorder == byteorder
         got = [page.asarray() for page in tf.pages]
-    expected = _pages(paths)
+    expected = _pages(files)
     assert len(got) == len(expected) == 10
     for g, e in zip(got, expected, strict=True):
         np.testing.assert_array_equal(g, e)

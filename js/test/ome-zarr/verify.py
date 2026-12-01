@@ -41,19 +41,19 @@ import zarr
 from ome_zarr_models import v04, v05
 from zarr.storage import FsspecStore, LocalStore
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-FIXTURES = ROOT / "fixtures"
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
-from proxy import Proxy  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store; registers zlib)
-from refkv._narrow import ndarray  # noqa: E402
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
+from proxy import Proxy
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store; registers zlib
+from refkv._narrow import ndarray
 
-_spec = importlib.util.spec_from_file_location("zarr2_verify", HERE.parent / "zarr2" / "verify.py")
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES
+
+_spec = importlib.util.spec_from_file_location("zarr2_verify", paths.of("zarr2").js_tests / "verify.py")
 assert _spec is not None
 assert _spec.loader is not None
 zarr2_verify = importlib.util.module_from_spec(_spec)
@@ -131,7 +131,7 @@ def v04_check(store_dir: Path) -> tuple[list[str], list[str], int]:
     return validate(lambda p: zarr.open_group(local, path=p, mode="r", zarr_format=2), input_groups(store_dir), v04)
 
 
-def remote(store_url: str, paths: list[str]) -> int:
+def remote(store_url: str, files: list[str]) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "remote.vzip"
         p = zarr2_verify.zarrify(store_url, out)
@@ -144,7 +144,7 @@ def remote(store_url: str, paths: list[str]) -> int:
         for x in problems[:5] + notes[:3]:
             print("   ", x)
         failures = len(problems)
-        for path in paths:
+        for path in files:
             got = ndarray(zarr.open_array(refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES), path=path, mode="r",
                                           zarr_format=3)[...])
             want = ndarray(zarr.open_array(FsspecStore.from_url(store_url, read_only=True), path=path, mode="r",
@@ -159,15 +159,15 @@ def remote(store_url: str, paths: list[str]) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--remote"]:
         return remote(argv[1], argv[2:])
-    stores = [Path(a) for a in argv] or sorted(d for d in (FIXTURES / "ome-zarr").iterdir() if d.is_dir())
-    proxy = Proxy(FIXTURES, Path(tempfile.mkdtemp()))
+    stores = [Path(a) for a in argv] or sorted(d for d in paths.of("ome-zarr").fixtures.iterdir() if d.is_dir())
+    proxy = Proxy(paths.fixture_tree(), Path(tempfile.mkdtemp()))
     failures = 0
     covered = uncovered = 0
     with tempfile.TemporaryDirectory() as tmp:
         for store_dir in stores:
             out = Path(tmp) / f"{store_dir.name}.vzip"
             p = zarr2_verify.zarrify(
-                proxy.local_store(store_dir.resolve().relative_to(FIXTURES.resolve()).as_posix()), out)
+                proxy.local_store(paths.fixture_key(store_dir.resolve())), out)
             in_problems, _, _ = v04_check(store_dir)
             if "_reject_" in store_dir.name:
                 ok = p.returncode == 3 and not out.exists()

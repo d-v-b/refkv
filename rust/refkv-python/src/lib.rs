@@ -1,37 +1,34 @@
-//! refkv's Python bindings to the Rust core (rust/refkv-ir), compiled into the package
-//! as the module `refkv._core`: the parsers as step/feed/finish objects, and the IR's
-//! columns, tables and per-element reads.
+//! refkv's Python bindings to the Rust core (rust/refkv-core), compiled into the package
+//! as the module `refkv._core`: runs (a format's parser and the read planner, sans-IO), and
+//! the IR's columns, tables and per-element reads.
 
+mod formats;
 mod phkv;
+mod vzip;
 
-use refkv_ir::check;
-use refkv_ir::czi::Czi;
-use refkv_ir::ir::*;
-use refkv_ir::nd2::{Nd2, Step};
-use refkv_ir::tiff::Tiff;
-use refkv_ir::types::{self, Val};
+use refkv_core::ir::check;
+use refkv_core::ir::*;
+use refkv_core::ir::types::{self, Val};
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyCapsule, PyDict, PyList};
-use refkv_ir::array::arrow::arrow_array::ffi::FFI_ArrowArray;
-use refkv_ir::array::arrow::arrow_array::ffi_stream::FFI_ArrowArrayStream;
-use refkv_ir::array::arrow::arrow_array::{Array, RecordBatch, RecordBatchIterator, StructArray};
-use refkv_ir::array::arrow::arrow_schema::ffi::FFI_ArrowSchema;
+use refkv_core::array::arrow::arrow_array::ffi::FFI_ArrowArray;
+use refkv_core::array::arrow::arrow_array::ffi_stream::FFI_ArrowArrayStream;
+use refkv_core::array::arrow::arrow_array::{Array, RecordBatch, RecordBatchIterator, StructArray};
+use refkv_core::array::arrow::arrow_schema::ffi::FFI_ArrowSchema;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pyo3::create_exception!(refkv._core, Rejected, PyException);
 pyo3::create_exception!(refkv._core, Failed, PyValueError);
 pyo3::create_exception!(refkv._core, SealRefused, PyValueError);
 
-/// The core's refusal of an output: Rejected, or Failed for a failure of the zarrifier, such as a
-/// payload over the limit only with its checksums (spec/zarrify.md §1.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>).
-fn refused(r: refkv_ir::seal::Refusal) -> PyErr {
-    match r {
-        refkv_ir::seal::Refusal::Rejected(e) => Rejected::new_err(e),
-        refkv_ir::seal::Refusal::Failed(e) => Failed::new_err(e),
-    }
+/// The core's error, by its variant (`refkv_core::error::Error`): Rejected for a rejection of the
+/// input, Failed for a failure of refkv's on an input it accepted, such as a payload over the limit
+/// only with its checksums (spec/zarrify.md §1.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), or a bug.
+pub(crate) fn refused(e: refkv_core::error::Error) -> PyErr {
+    if e.is_rejection() { Rejected::new_err(e.to_string()) } else { Failed::new_err(e.to_string()) }
 }
 pyo3::create_exception!(refkv._core, Violation, PyException);
 pyo3::create_exception!(refkv._core, NoCodec, PyValueError);
@@ -75,12 +72,16 @@ fn to_py<'py>(py: Python<'py>, v: &Val) -> PyResult<Bound<'py, PyAny>> {
 
 #[pyclass(name = "Ir", module = "refkv._core")]
 pub struct PyIr {
-    pub ir: Ir,
+    pub ir: Arc<Ir>,
     types: Mutex<HashMap<u32, Option<types::Ty>>>,
 }
 
 impl PyIr {
     pub fn new(ir: Ir) -> Self {
+        PyIr::of(Arc::new(ir))
+    }
+    /// An IR a run keeps (`Run::parsed`), shared with it.
+    pub fn of(ir: Arc<Ir>) -> Self {
         PyIr {
             ir,
             types: Mutex::new(HashMap::new()),
@@ -242,7 +243,7 @@ impl PyIr {
                 .entry(tid)
                 .or_insert_with(|| types::parse(self.ir.types.get(tid)).ok());
             let Some(ty) = ty else { return Ok(None) };
-            types::decode(ty, raw).map_err(PyValueError::new_err)?
+            types::decode(ty, raw).map_err(|e| PyValueError::new_err(e.to_string()))?
         };
         Ok(Some(to_py(py, &v)?))
     }
@@ -259,15 +260,15 @@ impl PyIr {
             .find(|&c| self.ir.name_of(c) == name))
     }
     /// Coverage, injectivity, the root and the names, and the other invariants
-    /// (conventions §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#81-elements>); raises
+    /// (design/IR.md §1
+    /// <https://github.com/d-v-b/refkv/blob/main/design/IR.md#1-elements>); raises
     /// Violation.
     fn check(&self) -> PyResult<()> {
-        check::check(&self.ir).map_err(Violation::new_err)
+        check::check(&self.ir).map_err(|e| Violation::new_err(e.to_string()))
     }
     /// The leaves in source order, as ranges (adjacent ones merged).
     fn leaves(&self) -> PyResult<Vec<(u64, u64)>> {
-        check::leaves(&self.ir).map_err(Violation::new_err)
+        check::leaves(&self.ir).map_err(|e| Violation::new_err(e.to_string()))
     }
     fn memory(&self) -> usize {
         self.ir.memory()
@@ -288,7 +289,7 @@ impl PyIr {
         self.ir.shared.iter().map(|b| PyBytes::new(py, b)).collect()
     }
     /// A store IR's objects in id order: (key, virtual offset of its byte 0, size) (conventions
-    /// §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), for reading
+    /// design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), for reading
     /// an object described in place at virtual offsets; empty for a file IR.
     fn object_bases(&self) -> Vec<(String, u64, u64)> {
         let src = self.ir.sources();
@@ -304,11 +305,34 @@ impl PyIr {
     fn stored_arrays(&self) -> String {
         self.ir.stored.document(&self.ir).to_string()
     }
+    /// The rows of the chunk map (spec/stored-array.md §4
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>) of the
+    /// stored array at position `array` among the descriptions, in the map's order, each
+    /// (coords, element, member, range, ranges, chain, skips): the unit's coordinates in storage
+    /// order; the element that holds its bytes; where that element is in a run's subtree, the
+    /// position of the run's member the unit is in; where the unit is part of the element, its
+    /// (offset, length) within the element's bytes; or its ranges, each (object key or None for
+    /// the parsed source, offset, length); the chain it is encoded with, None for its array's
+    /// first; and the codecs it skips. Each is None where it does not apply. What `chunk_map()` gives as Arrow, for
+    /// a caller without an Arrow reader.
+    #[allow(clippy::type_complexity)]
+    fn units(&self, array: u32) -> Vec<(Vec<u64>, Option<u32>, Option<u64>, Option<(u64, u64)>, Option<Vec<(Option<String>, u64, u64)>>, Option<u32>, Option<u64>)> {
+        let map = &self.ir.stored.map;
+        (0..map.len())
+            .filter(|&k| map.array[k] == array)
+            .map(|k| {
+                let ranges = map.ranges_of(k).map(|r| {
+                    r.map(|x| (map.range_object[x].map(|o| map.objects[o as usize].clone()), map.range_offset[x], map.range_length[x])).collect()
+                });
+                (map.coords_of(k).to_vec(), map.element[k], map.member[k], map.range[k], ranges, map.chain[k], map.skips[k])
+            })
+            .collect()
+    }
     /// The chunk map (spec/stored-array.md §4
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#4-the-chunk-map>): an object
     /// of the Arrow PyCapsule interface, one record batch.
     fn chunk_map(&self) -> PyResult<PyChunkMap> {
-        let batch = refkv_ir::array::arrow::batch(&self.ir.stored.map).map_err(|e| Failed::new_err(e.to_string()))?;
+        let batch = refkv_core::array::arrow::batch(&self.ir.stored.map).map_err(|e| Failed::new_err(e.to_string()))?;
         Ok(PyChunkMap { batch })
     }
     fn runs_count(&self) -> usize {
@@ -323,24 +347,8 @@ impl PyIr {
         Ok(d)
     }
 
-    /// The IR a mirror's table describes (`refkv_source/ir/...`, its entries given by
-    /// `get(key) -> bytes | None`), its column runs expanded; `read(offset, length)`
-    /// gives bytes of the source, for the columns read from arrays in it. Raises
-    /// Violation for a bad table.
-    #[staticmethod]
-    fn from_archive(get: Bound<'_, PyAny>, read: Bound<'_, PyAny>) -> PyResult<PyIr> {
-        let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-        let t = refkv_ir::mirror::table_from(&g).map_err(Violation::new_err)?;
-        let mut rd = |o: u64, n: u64| -> Result<Vec<u8>, String> {
-            read.call1((o, n)).map_err(|e| e.to_string())?.extract::<Vec<u8>>().map_err(|e| e.to_string())
-        };
-        let ir = refkv_ir::mirror::load(&t, &mut rd).map_err(Violation::new_err)?;
-        Ok(PyIr::new(ir))
-    }
-
-    /// An IR from a stored table (the mirror's), for checking and rebuilding: each
-    /// element's name (default `""`) and name index (default none) are `name` and
-    /// `nidx` when given.
+    /// An IR from its columns, for tests of the checker: each element's name (default `""`)
+    /// and name index (default none) are `name` and `nidx` when given.
     #[staticmethod]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (size, kind, parent, start, len, space, runs, targets, name=None, nidx=None))]
@@ -443,172 +451,17 @@ impl PyChunkMap {
     }
 }
 
-fn step_py(r: Result<Step, String>) -> PyResult<Option<Vec<(u64, u64)>>> {
-    match r {
-        Ok(Step::Read(v)) => Ok(Some(v)),
-        Ok(Step::Beside) => Err(Rejected::new_err("the file names siblings, which a run reads as a store")),
-        Ok(Step::Done) => Ok(None),
-        Err(e) => Err(Rejected::new_err(e)),
-    }
-}
-
-/// The ND2 parser: `step()` gives the next batch of ranges (None when done),
-/// `feed(offset, bytes)` gives one range's bytes, `finish()` the IR and the facts (JSON).
-#[pyclass(name = "Nd2Parser", module = "refkv._core")]
-pub struct PyNd2 {
-    p: Option<Nd2>,
-}
-
-#[pymethods]
-impl PyNd2 {
-    #[new]
-    fn new(size: u64) -> Self {
-        PyNd2 {
-            p: Some(Nd2::new(size)),
-        }
-    }
-    fn step(&mut self, py: Python<'_>) -> PyResult<Option<Vec<(u64, u64)>>> {
-        let p = self
-            .p
-            .as_mut()
-            .ok_or_else(|| PyValueError::new_err("finished"))?;
-        step_py(py.detach(|| p.step()))
-    }
-    fn feed(&mut self, offset: u64, data: &[u8]) -> PyResult<()> {
-        self.p
-            .as_mut()
-            .ok_or_else(|| PyValueError::new_err("finished"))?
-            .feed(offset, data.to_vec());
-        Ok(())
-    }
-    fn finish(&mut self, py: Python<'_>) -> PyResult<(PyIr, String)> {
-        let p = self
-            .p
-            .take()
-            .ok_or_else(|| PyValueError::new_err("finished"))?;
-        let (ir, facts) = py.detach(|| p.finish()).map_err(Rejected::new_err)?;
-        Ok((PyIr::new(ir), facts.to_string()))
-    }
-    fn memory(&self) -> usize {
-        self.p.as_ref().map(|p| p.ir.memory()).unwrap_or(0)
-    }
-}
-
-/// The TIFF parser: as `Nd2Parser` (`finish()` gives the IR and the facts as JSON).
-#[pyclass(name = "TiffParser", module = "refkv._core")]
-pub struct PyTiff {
-    p: Option<Tiff>,
-}
-
-#[pymethods]
-impl PyTiff {
-    #[new]
-    fn new(size: u64) -> Self {
-        PyTiff { p: Some(Tiff::new(size)) }
-    }
-    fn step(&mut self, py: Python<'_>) -> PyResult<Option<Vec<(u64, u64)>>> {
-        let p = self.p.as_mut().ok_or_else(|| PyValueError::new_err("finished"))?;
-        step_py(py.detach(|| p.step()))
-    }
-    fn feed(&mut self, offset: u64, data: &[u8]) -> PyResult<()> {
-        self.p.as_mut().ok_or_else(|| PyValueError::new_err("finished"))?.feed(offset, data.to_vec());
-        Ok(())
-    }
-    fn finish(&mut self, py: Python<'_>) -> PyResult<(PyIr, String)> {
-        let p = self.p.take().ok_or_else(|| PyValueError::new_err("finished"))?;
-        let (ir, facts) = py.detach(|| p.finish()).map_err(Rejected::new_err)?;
-        Ok((PyIr::new(ir), facts.to_string()))
-    }
-}
-
-#[pyclass(name = "CziParser", module = "refkv._core")]
-pub struct PyCzi {
-    p: Option<Czi>,
-}
-
-#[pymethods]
-impl PyCzi {
-    #[new]
-    fn new(size: u64) -> Self {
-        PyCzi {
-            p: Some(Czi::new(size)),
-        }
-    }
-    fn step(&mut self, py: Python<'_>) -> PyResult<Option<Vec<(u64, u64)>>> {
-        let p = self
-            .p
-            .as_mut()
-            .ok_or_else(|| PyValueError::new_err("finished"))?;
-        step_py(py.detach(|| p.step()))
-    }
-    fn feed(&mut self, offset: u64, data: &[u8]) -> PyResult<()> {
-        self.p
-            .as_mut()
-            .ok_or_else(|| PyValueError::new_err("finished"))?
-            .feed(offset, data.to_vec());
-        Ok(())
-    }
-    fn finish(&mut self, py: Python<'_>) -> PyResult<(PyIr, String)> {
-        let p = self.p.take().ok_or_else(|| PyValueError::new_err("finished"))?;
-        let (ir, facts) = py.detach(|| p.finish()).map_err(Rejected::new_err)?;
-        Ok((PyIr::new(ir), facts.to_string()))
-    }
-}
-
-/// A synthetic stream of `n` segments (a struct and a 32-byte header value each),
-/// emitted into a compact IR, folded into runs or not: the per-element cost.
-#[pyfunction]
-fn synthetic(n: u64, fold: bool, distinct: bool) -> PyResult<(usize, usize)> {
-    let size = 32 * n + 1;
-    let mut ir = Ir::new(size);
-    let mut prev: Option<u32> = None;
-    for k in 0..n {
-        let o = 32 * k;
-        let mut h = [0u8; 32];
-        h[..7].copy_from_slice(b"DELETED");
-        if distinct {
-            h[24..32].copy_from_slice(&k.to_le_bytes());
-        }
-        let s = ir
-            .struct_(0, "segments/", k, 0, Some((o, 32)))
-            .map_err(Rejected::new_err)?;
-        ir.value(
-            s,
-            "header",
-            NO_INDEX,
-            "{id:cstr[16],allocated_size:<i8,used_size:<i8}",
-            0,
-            (o, 32),
-            Some(&h),
-        )
-        .map_err(Rejected::new_err)?;
-        if fold {
-            match prev {
-                Some(p) if ir.fold(p, s) => {}
-                _ => prev = Some(s),
-            }
-        }
-    }
-    check::finish(&mut ir).map_err(Rejected::new_err)?;
-    Ok((ir.len(), ir.memory()))
-}
-
-#[pyfunction]
-fn schema_text() -> &'static str {
-    refkv_ir::schema::ND2_SCHEMA
-}
-
 /// The values the CZI layout reads from a metadata XML (JSON), as the parser streams them.
 #[pyfunction]
 fn czi_xml_values(data: &[u8]) -> String {
-    refkv_ir::cxml::values(data, 1 << 26).to_json().to_string()
+    refkv_core::formats::czi::cxml::values(data, 1 << 26).to_json().to_string()
 }
 
 /// The y chunk lengths (JSON) and bands (rows a band holds, bands a tile row) of a
 /// CZI level of r tile rows of height h (the last h2), w pixels of q bytes wide.
 #[pyfunction]
 fn czi_bands(h: u64, h2: u64, r: u64, w: u64, q: u64, uncompressed: bool) -> (String, u64, u64) {
-    let (y, rows, per) = refkv_ir::czi::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
+    let (y, rows, per) = refkv_core::formats::czi::bands(h, h2, r, w, q, uncompressed, 1 << 24, 1 << 20);
     (y.to_string(), rows, per)
 }
 
@@ -617,14 +470,50 @@ fn czi_bands(h: u64, h2: u64, r: u64, w: u64, q: u64, uncompressed: bool) -> (St
 /// span a plain range request, several a multi-range one) and `complete(k,
 /// parts, seconds)` (each span's bytes, or None for a multi-range request the
 /// server did not answer with its ranges), until `poll()` gives None; then
-/// `finish()` gives the IR, the facts (JSON) and the planner's counts (JSON).
+/// `finish()` gives the IR, the description (JSON) and the planner's counts (JSON).
 #[pyclass(name = "Run", module = "refkv._core")]
 pub struct PyRun {
-    r: Option<refkv_ir::run::Run>,
+    r: Option<refkv_core::run::Run>,
+    chunking: refkv_core::out::Chunking,
+}
+
+/// How refkv's convention cuts a source into chunks (`out::Chunking`): the edge chunk payload past
+/// which a projection copies (`copy_threshold`), the frames of an MP3 chunk and the most of an MP4
+/// or H5J one (`chunk_frames`), and the frames of a FLAC shard (`shard_frames`), each the
+/// convention's when not given. A run holds one from its start (`Run(..., chunking=)`,
+/// `StoreRun(..., chunking=)`); another than the convention's is for tests, and its output is not
+/// the convention's.
+#[pyclass(name = "Chunking", module = "refkv._core", frozen, eq, hash, from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PyChunking(pub refkv_core::out::Chunking);
+
+#[pymethods]
+impl PyChunking {
+    #[new]
+    #[pyo3(signature = (*, copy_threshold=None, chunk_frames=None, shard_frames=None))]
+    fn new(copy_threshold: Option<usize>, chunk_frames: Option<usize>, shard_frames: Option<usize>) -> Self {
+        PyChunking(refkv_core::out::Chunking::new(copy_threshold, chunk_frames, shard_frames))
+    }
+    #[getter]
+    fn copy_threshold(&self) -> usize {
+        self.0.copy_threshold
+    }
+    #[getter]
+    fn chunk_frames(&self) -> usize {
+        self.0.chunk_frames
+    }
+    #[getter]
+    fn shard_frames(&self) -> usize {
+        self.0.shard_frames
+    }
+    fn __repr__(&self) -> String {
+        let c = self.0;
+        format!("Chunking(copy_threshold={}, chunk_frames={}, shard_frames={})", c.copy_threshold, c.chunk_frames, c.shard_frames)
+    }
 }
 
 impl PyRun {
-    fn get(&mut self) -> PyResult<&mut refkv_ir::run::Run> {
+    fn get(&mut self) -> PyResult<&mut refkv_core::run::Run> {
         self.r.as_mut().ok_or_else(|| PyValueError::new_err("finished"))
     }
 }
@@ -632,11 +521,13 @@ impl PyRun {
 #[pymethods]
 impl PyRun {
     #[new]
-    #[pyo3(signature = (format, size, remote, concurrency, amplification=None, byte_cost=None, whole_below=None))]
+    #[pyo3(signature = (format, size, remote, concurrency, amplification=None, byte_cost=None, whole_below=None, chunking=None))]
+    #[allow(clippy::too_many_arguments)]
     fn new(format: &str, size: u64, remote: bool, concurrency: usize, amplification: Option<f64>, byte_cost: Option<f64>,
-           whole_below: Option<u64>) -> PyResult<Self> {
-        let f = refkv_ir::run::Format::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no format {format:?}")))?;
-        let mut r = refkv_ir::run::Run::new(f, size, remote, concurrency);
+           whole_below: Option<u64>, chunking: Option<PyChunking>) -> PyResult<Self> {
+        let f = refkv_core::run::Format::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no format {format:?}")))?;
+        let chunking = chunking.map(|c| c.0).unwrap_or_default();
+        let mut r = refkv_core::run::Run::with_chunking(f, size, remote, concurrency, chunking);
         r.planner.cap_override = amplification;
         if let Some(c) = byte_cost {
             r.planner.byte_cost = c;
@@ -644,16 +535,21 @@ impl PyRun {
         if let Some(w) = whole_below {
             r.planner.whole_below = w;
         }
-        Ok(PyRun { r: Some(r) })
+        Ok(PyRun { r: Some(r), chunking })
+    }
+    /// How the run's projection cuts the source, given at its start.
+    #[getter]
+    fn chunking(&self) -> PyChunking {
+        PyChunking(self.chunking)
     }
     fn poll(&mut self, py: Python<'_>) -> PyResult<Option<Vec<Vec<(u64, u64)>>>> {
         let r = self.get()?;
-        let got = py.detach(|| r.poll()).map_err(Rejected::new_err)?;
+        let got = py.detach(|| r.poll()).map_err(refused)?;
         Ok(got.map(|v| v.into_iter().map(|q| q.spans).collect()))
     }
     #[pyo3(signature = (k, parts, seconds))]
     fn complete(&mut self, k: usize, parts: Option<Vec<Vec<u8>>>, seconds: f64) -> PyResult<()> {
-        self.get()?.complete(k, parts, seconds).map_err(Rejected::new_err)
+        self.get()?.complete(k, parts, seconds).map_err(refused)
     }
     /// A request the host made itself (n bytes in `seconds`), for the cost model.
     fn observe(&mut self, n: u64, seconds: f64) -> PyResult<()> {
@@ -689,8 +585,7 @@ impl PyRun {
     fn stats(&mut self) -> PyResult<String> {
         Ok(self.get()?.planner.stats_json().to_string())
     }
-    /// Finishes, projects and (with `mirror`) mirrors: (the output in `out_py`'s form,
-    /// the IR). `layouts`, when given, names the layouts the projection writes beside the
+    /// Finishes and projects: (the output in `out_py`'s form, the IR). `layouts`, when given, names the layouts the projection writes beside the
     /// image (a format's dataset layout, "dataset"; conventions §9
     /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>); by
     /// default, every one. `checksums`: the host records the ranges' checksums, so that a
@@ -698,42 +593,126 @@ impl PyRun {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>).
     /// `written`: the host writes this output as it is; false for one it only builds another from,
     /// which is not held to the payload limit with checksums (`run::output`).
-    #[pyo3(signature = (url, mirror=true, layouts=None, checksums=false, written=true))]
-    fn output<'py>(&mut self, py: Python<'py>, url: &str, mirror: bool, layouts: Option<Vec<String>>, checksums: bool,
+    #[pyo3(signature = (url, layouts=None, checksums=false, written=true))]
+    fn output<'py>(&mut self, py: Python<'py>, url: &str, layouts: Option<Vec<String>>, checksums: bool,
                    written: bool) -> PyResult<(Bound<'py, PyAny>, PyIr)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
-        let format = r.format;
+        let chunking = r.chunking();
         let (o, ir) = py
-            .detach(|| -> Result<_, refkv_ir::seal::Refusal> {
-                let (ir, mut facts, stats, copied) = r.finish_copied()?;
-                if let Some(l) = layouts {
-                    facts["layouts"] = serde_json::json!(l);
-                }
-                facts["checksums"] = checksums.into();
-                Ok((refkv_ir::run::output(format, &ir, &facts, stats, url, mirror, &copied, written)?, ir))
+            .detach(|| -> refkv_core::error::Res<_> {
+                let f = r.finish_copied()?;
+                let options = refkv_core::run::Options { layouts: layouts.as_deref(), checksums, written, chunking };
+                Ok((f.output(url, &options)?, f.ir))
             })
             .map_err(refused)?;
         Ok((out_py(py, &o)?, PyIr::new(ir)))
     }
     fn finish(&mut self, py: Python<'_>) -> PyResult<(PyIr, String, String)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
-        let (ir, facts, stats) = py.detach(|| r.finish()).map_err(Rejected::new_err)?;
-        Ok((PyIr::new(ir), facts.to_string(), stats.to_string()))
+        let (ir, description, stats) = py.detach(|| r.finish()).map_err(refused)?;
+        Ok((PyIr::new(ir), description.to_string(), stats.to_string()))
+    }
+    /// Leaves the built-in projection's reads out of the run, before its first poll
+    /// (`Run::defer_projection`): `poll()` gives None once the IR is whole, `ir()` gives it, and
+    /// a host that wants the built-in output calls `begin_projection()`, polls again until
+    /// None, then `project(...)`, as often as it likes.
+    fn defer_projection(&mut self) -> PyResult<()> {
+        self.get()?.defer_projection();
+        Ok(())
+    }
+    /// Asks for the built-in projection's reads (`Run::begin_projection`).
+    fn begin_projection(&mut self) -> PyResult<()> {
+        self.get()?.begin_projection().map_err(refused)
+    }
+    /// The profile's description of the source (JSON), of a run that is done (`Run::description`).
+    fn description(&mut self) -> PyResult<String> {
+        let (_, description) = self.get()?.parsed().map_err(refused)?;
+        description.to_text().map_err(refused)
+    }
+    /// The IR of a run that is done, shared with the run, which is kept.
+    fn ir(&mut self) -> PyResult<PyIr> {
+        let (ir, _) = self.get()?.parsed().map_err(refused)?;
+        Ok(PyIr::of(Arc::clone(ir)))
+    }
+    /// The input as its format's own class gives it (`formats`), its IR and description shared
+    /// with the run; None for a format that has none.
+    fn view(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        let r = self.get()?;
+        let (ir, description) = r.shared().map_err(refused)?;
+        formats::view(py, r.format.name(), &formats::View { ir, description, store: false, held: None, chunking: r.chunking() })
+    }
+    /// What makes the references to the source's bytes of a run that is done (`SourceEntries`):
+    /// its IR and description, shared with the run, which is kept.
+    fn source(&mut self) -> PyResult<PySourceEntries> {
+        let r = self.get()?;
+        let (ir, description) = r.shared().map_err(refused)?;
+        Ok(PySourceEntries { profile: r.format.name().to_string(), ir, unlisted: description.unlisted() })
+    }
+    /// `output`, of a run that is kept (`Run::project`): the output alone, in `out_py`'s form.
+    #[pyo3(signature = (url, layouts=None, checksums=false, written=true))]
+    fn project<'py>(&mut self, py: Python<'py>, url: &str, layouts: Option<Vec<String>>, checksums: bool,
+                    written: bool) -> PyResult<Bound<'py, PyAny>> {
+        let r = &*self.get()?;
+        let o = py.detach(|| r.project(url, layouts.as_deref(), checksums, written)).map_err(refused)?;
+        out_py(py, &o)
+    }
+}
+
+/// What makes the references to the bytes of an input a run parsed (`source::write`): its IR,
+/// shared with the run and never changed, and the store's keys no object holds, so `entries()` may be called from any
+/// thread, as often as the host likes, while the run is used for something else (its output) or
+/// after it is gone.
+#[pyclass(name = "SourceEntries", module = "refkv._core", frozen)]
+pub struct PySourceEntries {
+    /// the convention's profile: a store's, the one the run decided the store to be
+    profile: String,
+    ir: Arc<Ir>,
+    /// the store's keys no object holds, which `refkv_source` records (`Description::unlisted`)
+    unlisted: refkv_core::parsed::Unlisted,
+}
+
+#[pymethods]
+impl PySourceEntries {
+    /// The entries under `refkv_source` that reference the source's bytes (`out_py`'s form, the url
+    /// empty): `refkv_source/file`, a file's; for a store, every object that is not empty under
+    /// `refkv_source/objects/`, with the keys of the empty objects and those its listing ignored
+    /// on `refkv_source`'s source metadata. A built-in output leaves out the objects its other
+    /// entries reference whole. Failed for a failure of refkv's.
+    fn entries<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let o = py.detach(|| {
+            let mut o = refkv_core::out::Out::new("");
+            refkv_core::run::source::write(&mut o, &self.ir, &self.unlisted, &self.profile).map(|_| o)
+        }).map_err(refused)?;
+        out_py(py, &o)
     }
 }
 
 /// A store run (src/store.rs): `StoreRun(format, listing, concurrency)` over the listing
 /// [(key, size)]; the host loops `poll()` (the requests to make now, concurrently: (object
 /// index, key, spans [(start, end)])) and `complete(k, parts)` (each span's bytes) until
-/// `poll()` gives None; then `output(url, mirror)` or `finish()`. `ignore(keys, folders)`,
+/// `poll()` gives None; then `output(url)` or `finish()`. `ignore(keys, folders)`,
 /// before the first poll, gives the keys the listing ignores.
 #[pyclass(name = "StoreRun", module = "refkv._core")]
 pub struct PyStoreRun {
-    r: Option<refkv_ir::store::StoreRun>,
+    r: Option<refkv_core::run::store::StoreRun>,
+    /// the run finished without an output (`parse`), kept
+    parsed: Option<StoreParsed>,
+    chunking: refkv_core::out::Chunking,
+}
+
+/// A store run finished without an output (`StoreRun.parse`): its format, IR, description, the
+/// profile it decided the store to be, and the run's counts with what it read for the projection.
+struct StoreParsed {
+    format: refkv_core::run::store::StoreFormat,
+    ir: Arc<Ir>,
+    description: refkv_core::run::Shared,
+    profile: &'static str,
+    stats: serde_json::Value,
+    read: Arc<refkv_core::run::store::Read>,
 }
 
 impl PyStoreRun {
-    fn get(&mut self) -> PyResult<&mut refkv_ir::store::StoreRun> {
+    fn get(&mut self) -> PyResult<&mut refkv_core::run::store::StoreRun> {
         self.r.as_mut().ok_or_else(|| PyValueError::new_err("finished"))
     }
 }
@@ -741,19 +720,26 @@ impl PyStoreRun {
 #[pymethods]
 impl PyStoreRun {
     #[new]
-    fn new(format: &str, listing: Vec<(String, u64)>, concurrency: usize) -> PyResult<Self> {
-        let f = refkv_ir::store::StoreFormat::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no store format {format:?}")))?;
-        let r = refkv_ir::store::StoreRun::new(f, listing, concurrency).map_err(Rejected::new_err)?;
-        Ok(PyStoreRun { r: Some(r) })
+    #[pyo3(signature = (format, listing, concurrency, chunking=None))]
+    fn new(format: &str, listing: Vec<(String, u64)>, concurrency: usize, chunking: Option<PyChunking>) -> PyResult<Self> {
+        let f = refkv_core::run::store::StoreFormat::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no store format {format:?}")))?;
+        let chunking = chunking.map(|c| c.0).unwrap_or_default();
+        let r = refkv_core::run::store::StoreRun::with_chunking(f, listing, concurrency, chunking).map_err(refused)?;
+        Ok(PyStoreRun { r: Some(r), parsed: None, chunking })
+    }
+    /// How the run's parser and projection cut the store's arrays, given at its start.
+    #[getter]
+    fn chunking(&self) -> PyChunking {
+        PyChunking(self.chunking)
     }
     #[allow(clippy::type_complexity)]
     fn poll(&mut self, py: Python<'_>) -> PyResult<Option<Vec<(usize, String, Vec<(u64, u64)>)>>> {
         let r = self.get()?;
-        let got = py.detach(|| r.poll()).map_err(Rejected::new_err)?;
+        let got = py.detach(|| r.poll()).map_err(refused)?;
         Ok(got.map(|v| v.into_iter().map(|q| (q.object, q.key, q.spans)).collect()))
     }
     fn complete(&mut self, k: usize, parts: Vec<Vec<u8>>) -> PyResult<()> {
-        self.get()?.complete(k, parts).map_err(Rejected::new_err)
+        self.get()?.complete(k, parts).map_err(refused)
     }
     /// The run's counts (JSON).
     fn stats(&mut self) -> PyResult<String> {
@@ -768,12 +754,12 @@ impl PyStoreRun {
     /// The answer to the next probe of the batch: the key's size, or None when it does not exist.
     #[pyo3(signature = (size))]
     fn found(&mut self, size: Option<u64>) -> PyResult<()> {
-        self.get()?.found(size).map_err(Rejected::new_err)
+        self.get()?.found(size).map_err(refused)
     }
     /// The answer to the next probe of the batch, found at another key by listing
     /// (`StoreRun::found_as`): its size and that key.
     fn found_as(&mut self, size: u64, key: &str) -> PyResult<()> {
-        self.get()?.found_as(size, key).map_err(Rejected::new_err)
+        self.get()?.found_as(size, key).map_err(refused)
     }
     /// The keys the listing ignores, before the first poll (`StoreRun::ignore`): `keys`, the
     /// relative keys the store reader ignored and recorded (`Store.ignored`), which the
@@ -781,56 +767,86 @@ impl PyStoreRun {
     /// (`Store.folders`), which a SAFE directory's parser reads as directories.
     #[pyo3(signature = (keys, folders=Vec::new()))]
     fn ignore(&mut self, keys: Vec<String>, folders: Vec<String>) -> PyResult<()> {
-        self.get()?.ignore(keys, folders).map_err(Rejected::new_err)
+        self.get()?.ignore(keys, folders).map_err(refused)
     }
     /// The scope of the input, before the first poll (`StoreRun::scope`): the keys besides the
     /// listing's the host may be asked to probe, each a key or a directory's key followed by `/`.
     fn scope(&mut self, within: Vec<String>) -> PyResult<()> {
-        self.get()?.scope(within).map_err(Rejected::new_err)
+        self.get()?.scope(within).map_err(refused)
     }
     /// The profile the run's store is decided to be so far (`StoreRun::profile`).
     fn profile(&mut self) -> PyResult<String> {
         Ok(self.get()?.profile().to_string())
     }
-    /// Finishes, projects and mirrors (when `mirror`): the output, sealed for a host that records
-    /// the ranges' checksums when `checksums`, and the IR; Rejected or Failed (`refused`).
-    #[pyo3(signature = (url, mirror=true, checksums=false))]
-    fn output<'py>(&mut self, py: Python<'py>, url: &str, mirror: bool, checksums: bool) -> PyResult<(Bound<'py, PyAny>, PyIr)> {
+    /// Finishes and projects: the output, sealed for a host that records the ranges' checksums
+    /// when `checksums`, and the IR; Rejected or Failed (`refused`).
+    #[pyo3(signature = (url, checksums=false))]
+    fn output<'py>(&mut self, py: Python<'py>, url: &str, checksums: bool) -> PyResult<(Bound<'py, PyAny>, PyIr)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
         let format = r.format;
         let (o, ir) = py
-            .detach(|| -> Result<_, refkv_ir::seal::Refusal> {
-                let (ir, facts, stats) = r.finish()?;
-                Ok((refkv_ir::store::store_output(format, &ir, &facts, stats, url, mirror, checksums)?, ir))
+            .detach(|| -> refkv_core::error::Res<_> {
+                let p = r.finish()?;
+                Ok((refkv_core::run::store::store_output(format, &p.ir, &*p.description, p.profile, p.stats, &p.read, url, checksums)?, p.ir))
             })
             .map_err(refused)?;
         Ok((out_py(py, &o)?, PyIr::new(ir)))
     }
     fn finish(&mut self, py: Python<'_>) -> PyResult<(PyIr, String, String)> {
         let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
-        let (ir, facts, stats) = py.detach(|| r.finish()).map_err(Rejected::new_err)?;
-        Ok((PyIr::new(ir), facts.to_string(), stats.to_string()))
+        let p = py.detach(|| r.finish()).map_err(refused)?;
+        let description = p.description.to_text().map_err(refused)?;
+        Ok((PyIr::new(p.ir), description, p.stats.to_string()))
     }
-}
-
-/// The rebuild of a store's mirror (conventions §8.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>) from an archive's
-/// entries (`get(key)`: bytes or None): every object as (key, size, bytes), the bytes of a held
-/// object rebuilt from its leaves, None for a referenced or empty one; or Rejected.
-#[pyfunction]
-#[allow(clippy::type_complexity)]
-fn rebuild_store<'py>(py: Python<'py>, get: Bound<'py, PyAny>) -> PyResult<Vec<(String, u64, Option<Bound<'py, PyBytes>>)>> {
-    let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-    let v = refkv_ir::mirror::rebuild_store(&g).map_err(Rejected::new_err)?;
-    Ok(v.into_iter().map(|(k, n, b)| (k, n, b.map(|b| PyBytes::new(py, &b)))).collect())
+    /// Finishes without an output: the IR, which the run keeps with its description and counts, so
+    /// that `project(...)` gives the built-in output of it, as often as the host likes.
+    fn parse(&mut self, py: Python<'_>) -> PyResult<PyIr> {
+        let r = self.r.take().ok_or_else(|| PyValueError::new_err("finished"))?;
+        let format = r.format;
+        let p = py.detach(|| r.finish()).map_err(refused)?;
+        let ir = Arc::new(p.ir);
+        self.parsed = Some(StoreParsed { format, ir: Arc::clone(&ir), description: p.description, profile: p.profile,
+                                         stats: p.stats, read: Arc::new(p.read) });
+        Ok(PyIr::of(ir))
+    }
+    /// The input as its format's own class gives it (`formats`), of a run `parse` finished: its
+    /// IR and description shared with the run, with the bytes the run read for its projection;
+    /// None for a format that has none.
+    fn view(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
+        let v = formats::View { ir: Arc::clone(&p.ir), description: Arc::clone(&p.description), store: true, held: Some(Arc::clone(&p.read)),
+                                chunking: p.read.chunking };
+        formats::view(py, p.format.name(), &v)
+    }
+    /// The profile's description of the input (JSON), of a run `parse` finished.
+    fn description(&mut self) -> PyResult<String> {
+        let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
+        p.description.to_text().map_err(refused)
+    }
+    /// What makes the references to the store's objects of a run `parse` finished
+    /// (`SourceEntries`): its IR and description, shared with the run.
+    fn source(&mut self) -> PyResult<PySourceEntries> {
+        let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
+        let unlisted = p.description.unlisted();
+        Ok(PySourceEntries { profile: p.profile.to_string(), ir: Arc::clone(&p.ir), unlisted })
+    }
+    /// `output`, of a run `parse` finished: the output alone, in `out_py`'s form.
+    #[pyo3(signature = (url, checksums=false))]
+    fn project<'py>(&mut self, py: Python<'py>, url: &str, checksums: bool) -> PyResult<Bound<'py, PyAny>> {
+        let p = self.parsed.as_ref().ok_or_else(|| PyValueError::new_err("not parsed"))?;
+        let o = py
+            .detach(|| refkv_core::run::store::store_output(p.format, &p.ir, &*p.description, p.profile, p.stats.clone(), &p.read, url, checksums))
+            .map_err(refused)?;
+        out_py(py, &o)
+    }
 }
 
 /// An `Out` as Python objects: (url, entries [(key, bytes)], refs [(key, parts)],
 /// data sources [bytes], lazy prefixes [str], summary JSON); a part is (offset,
 /// length) of source 0, (source, offset, length), bytes, or ("object", key, offset, length) of a
 /// store's object.
-fn out_py<'py>(py: Python<'py>, o: &refkv_ir::out::Out) -> PyResult<Bound<'py, PyAny>> {
-    use refkv_ir::out::Part;
+pub(crate) fn out_py<'py>(py: Python<'py>, o: &refkv_core::out::Out) -> PyResult<Bound<'py, PyAny>> {
+    use refkv_core::out::Part;
     let entries = PyList::empty(py);
     for (k, v) in &o.entries {
         entries.append((k.as_str(), PyBytes::new(py, v)))?;
@@ -849,62 +865,14 @@ fn out_py<'py>(py: Python<'py>, o: &refkv_ir::out::Out) -> PyResult<Bound<'py, P
         refs.append((k.as_str(), ps))?;
     }
     let data: Vec<Bound<'py, PyBytes>> = o.data.iter().map(|d| PyBytes::new(py, d)).collect();
-    let t = (o.url.as_str(), entries, refs, data, o.lazy.clone(), refkv_ir::out::to_text(&o.summary));
+    let t = (o.url.as_str(), entries, refs, data, o.lazy.clone(), refkv_core::out::to_text(&o.summary));
     Ok(t.into_pyobject(py)?.into_any())
-}
-
-/// The image projection of an IR (`format` a name of `Format::from_name`; facts as JSON) as
-/// Python objects (`out_py`), or Rejected.
-#[pyfunction]
-fn project<'py>(py: Python<'py>, format: &str, ir: &PyIr, facts: &str, url: &str) -> PyResult<Bound<'py, PyAny>> {
-    let f = refkv_ir::run::Format::from_name(format).ok_or_else(|| PyValueError::new_err(format!("no format {format:?}")))?;
-    let facts: serde_json::Value = serde_json::from_str(facts).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let o = py.detach(|| refkv_ir::project::project(f, &ir.ir, &facts, url, &Default::default())).map_err(Rejected::new_err)?;
-    out_py(py, &o)
-}
-
-/// The mirror of an IR under `profile`'s convention (a name of spec/zarrify/profiles/): its entries and
-/// references under `refkv_source` (`out_py`'s form, the url empty), and what the
-/// table folded (JSON).
-#[pyfunction]
-fn mirror<'py>(py: Python<'py>, ir: &PyIr, profile: &str) -> PyResult<(Bound<'py, PyAny>, String)> {
-    let (o, folded) = py.detach(|| {
-        let mut o = refkv_ir::out::Out::new("");
-        refkv_ir::mirror::mirror(&ir.ir, &mut o, profile).map(|f| (o, f))
-    }).map_err(Rejected::new_err)?;
-    Ok((out_py(py, &o)?, folded.json().to_string()))
-}
-
-/// What makes a stored mirror non-canonical (conventions §8.8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#88-canonical-form>), or None:
-/// `get(key)` gives the archive's entries (bytes or None), `read(offset, length)` the source's
-/// bytes.
-#[pyfunction]
-fn canonical_problem(get: Bound<'_, PyAny>, read: Bound<'_, PyAny>) -> Option<String> {
-    let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-    let mut rd = |o: u64, n: u64| -> Result<Vec<u8>, String> {
-        read.call1((o, n)).map_err(|e| e.to_string())?.extract::<Vec<u8>>().map_err(|e| e.to_string())
-    };
-    refkv_ir::mirror::canonical_problem(&g, &mut rd)
-}
-
-/// Where a stored mirror's view differs from the one its table and the source give
-/// (conventions §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#87-the-view>, the
-/// validator's check), or None: `keys` are the archive's entry
-/// names, `get(key)` its entries, `read(offset, length)` the source's bytes.
-#[pyfunction]
-fn view_problem(keys: Vec<String>, get: Bound<'_, PyAny>, read: Bound<'_, PyAny>) -> Option<String> {
-    let g = |k: &str| -> Option<Vec<u8>> { get.call1((k,)).ok()?.extract::<Option<Vec<u8>>>().ok()? };
-    let mut rd = |o: u64, n: u64| -> Result<Vec<u8>, String> {
-        read.call1((o, n)).map_err(|e| e.to_string())?.extract::<Vec<u8>>().map_err(|e| e.to_string())
-    };
-    refkv_ir::mirror::view_problem(&keys, &g, &mut rd)
 }
 
 /// A part of a value for `seal`: bytes (literal), (0, url, offset, length), (1, data, offset,
 /// length) or (2, length) of zero bytes.
-fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_ir::seal::Piece> {
-    use refkv_ir::seal::Piece;
+fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_core::run::seal::Piece> {
+    use refkv_core::run::seal::Piece;
     if let Ok(b) = p.cast::<PyBytes>() {
         return Ok(Piece::Lit(b.as_bytes().to_vec()));
     }
@@ -917,7 +885,7 @@ fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_ir::seal::Piece> {
     }
 }
 
-/// The core's `seal` (`refkv_ir::seal::seal`) of the output whose bytes entries' keys are
+/// The core's `seal` (`refkv_core::run::seal::seal`) of the output whose bytes entries' keys are
 /// `documents` and whose values are `values`, each (key, parts (`piece`)): `urls` are
 /// (url, size, etag), `data` byte strings, `first` the url that is source 0. Returns (the table,
 /// each source ("url", index), ("data", index) or ("zeros", length); the values in key order,
@@ -928,7 +896,7 @@ fn piece(p: &Bound<'_, PyAny>) -> PyResult<refkv_ir::seal::Piece> {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn seal<'py>(py: Python<'py>, urls: Vec<(String, Option<u64>, Option<String>)>, data: Vec<Vec<u8>>, first: Option<usize>,
              documents: Vec<String>, values: Vec<(String, Bound<'py, PyList>)>, max_sources: usize, checksums: bool) -> PyResult<(Bound<'py, PyList>, Bound<'py, PyList>)> {
-    use refkv_ir::seal::{Limits, Range, Source, Url, Value};
+    use refkv_core::run::seal::{Limits, Range, Source, Url, Value};
     let urls: Vec<Url> = urls.into_iter().map(|(url, size, etag)| Url { url, size, etag }).collect();
     let mut vs = Vec::with_capacity(values.len());
     for (key, parts) in values {
@@ -936,7 +904,7 @@ fn seal<'py>(py: Python<'py>, urls: Vec<(String, Option<u64>, Option<String>)>, 
         vs.push(Value { key, pieces });
     }
     let limits = Limits { max_sources, checksums };
-    let sealed = py.detach(|| refkv_ir::seal::seal(&urls, &data, first, &documents, vs, &limits))
+    let sealed = py.detach(|| refkv_core::run::seal::seal(&urls, &data, first, &documents, vs, &limits))
         .map_err(|e| SealRefused::new_err((e.code.name(), e.key, e.message)))?;
     let table = PyList::empty(py);
     for s in &sealed.sources {
@@ -960,33 +928,42 @@ fn seal<'py>(py: Python<'py>, urls: Vec<(String, Option<u64>, Option<String>)>, 
     Ok((table, out))
 }
 
-/// CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>).
+/// The key under `refkv_source/objects/` of a store's object `key`, its last segment escaped
+/// (spec/conventions.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>).
 #[pyfunction]
-#[pyo3(name = "crc32c")]
-fn range_crc32c(py: Python<'_>, data: &[u8]) -> u32 {
-    py.detach(|| crc32c::crc32c(data))
+fn object_key(key: &str) -> String {
+    refkv_core::project::store::object_key(key)
+}
+
+/// CRC-32C (Castagnoli, RFC 3720 §B.4) of `data`: a range's checksum (spec §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#42-range>); given `crc`, the CRC-32C
+/// of the bytes it is the CRC-32C of followed by `data`, so that a long range is checked in pieces.
+#[pyfunction]
+#[pyo3(name = "crc32c", signature = (data, crc=0))]
+fn range_crc32c(py: Python<'_>, data: &[u8], crc: u32) -> u32 {
+    py.detach(|| crc32c::crc32c_append(crc, data))
 }
 
 /// The format a file's first bytes (up to 65,600 of them) give (`Format::sniff`), if any: its
 /// profile's name.
 #[pyfunction]
 fn sniff(head: &[u8]) -> Option<&'static str> {
-    refkv_ir::run::Format::sniff(head).map(|f| f.name())
+    refkv_core::run::Format::sniff(head).map(|f| f.name())
 }
 
-/// The profile registry (spec/zarrify/profiles/, as the core holds it): its entries, by
+/// The profile registry (formats/<name>/profile.json, as the core holds it): its entries, by
 /// name, as a JSON array.
 #[pyfunction]
 fn registry() -> String {
-    serde_json::Value::Array(refkv_ir::out::registry().to_vec()).to_string()
+    serde_json::Value::Array(refkv_core::out::registry().to_vec()).to_string()
 }
 
 /// The planner's merge of ranges (offset, length) into requests (start, end), for a
 /// gap threshold, an amplification cap and a concurrency (the policy's core, for tests).
 #[pyfunction]
 fn plan_spans(ranges: Vec<(u64, u64)>, threshold: u64, cap: f64, concurrency: usize) -> Vec<(u64, u64)> {
-    refkv_ir::plan::plan_spans(&ranges, threshold, cap, concurrency)
+    refkv_core::run::plan::plan_spans(&ranges, threshold, cap, concurrency)
 }
 
 /// The `refkv.fits_tiles` codec (spec/zarrify/fits.md §3.3
@@ -996,8 +973,8 @@ fn plan_spans(ranges: Vec<(u64, u64)>, threshold: u64, cap: f64, concurrency: us
 #[pyfunction]
 fn fits_tiles_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Vec<u64>) -> PyResult<Bound<'py, PyBytes>> {
     let cfg: serde_json::Value = serde_json::from_str(config).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let cfg = refkv_ir::fits_tiles::Config::from_json(&cfg).map_err(PyValueError::new_err)?;
-    let out = py.detach(|| refkv_ir::fits_tiles::decode(chunk, &cfg, &chunk_shape)).map_err(PyValueError::new_err)?;
+    let cfg = refkv_core::formats::fits::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let out = py.detach(|| refkv_core::formats::fits::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &out))
 }
 
@@ -1007,67 +984,93 @@ fn fits_tiles_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_sha
 /// elements, LZ4-compressed when `lz4`.
 #[pyfunction]
 fn h5_bitshuffle_decode<'py>(py: Python<'py>, chunk: &[u8], elementsize: usize, block_size: usize, lz4: bool) -> PyResult<Bound<'py, PyBytes>> {
-    let out = py.detach(|| refkv_ir::h5_bitshuffle::decode(chunk, elementsize, block_size, lz4)).map_err(PyValueError::new_err)?;
+    let out = py.detach(|| refkv_core::formats::hdf5::codec::decode(chunk, elementsize, block_size, lz4)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &out))
 }
 
-/// The `refkv.grib` codec (spec/conventions.md §12
-/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#12-grib-messages>): the values
+/// The `refkv.grib` codec (spec/zarrify/grib.md §3.4
+/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): the values
 /// of a field of the GRIB message `chunk`, as little-endian float64 in C order over
 /// `chunk_shape`, NaN where missing, from the codec's configuration (JSON).
 #[pyfunction]
 fn grib_decode<'py>(py: Python<'py>, chunk: &[u8], config: &str, chunk_shape: Vec<u64>) -> PyResult<Bound<'py, PyBytes>> {
     let cfg: serde_json::Value = serde_json::from_str(config).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    let cfg = refkv_ir::grib::codec::Config::from_json(&cfg).map_err(PyValueError::new_err)?;
-    let out = py.detach(|| refkv_ir::grib::codec::decode(chunk, &cfg, &chunk_shape)).map_err(PyValueError::new_err)?;
+    let cfg = refkv_core::formats::grib::codec::Config::from_json(&cfg).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let out = py.detach(|| refkv_core::formats::grib::codec::decode(chunk, &cfg, &chunk_shape)).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(PyBytes::new(py, &bytes_of(&out, f64::to_le_bytes)))
 }
 
 /// A coding routine of `refkv.zarrify.coding` (spec/layout.md
-/// <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>): the routine `name` of the
-/// parameters `params` (JSON), its result as JSON. Raises NoCodec for parameters the format's
-/// section rejects, ValueError for parameters that are not the routine's.
+/// <https://github.com/d-v-b/refkv/blob/main/spec/layout.md>), or a host rule
+/// (rust/refkv-core/src/host): the routine `name` of the parameters `params` (JSON), its result as
+/// JSON. Raises NoCodec for parameters the format's section rejects, Rejected for an input a host
+/// rule rejects, ValueError for parameters that are not the routine's.
 #[pyfunction]
-fn coding(name: &str, params: &str) -> PyResult<String> {
-    let p: serde_json::Value = serde_json::from_str(params).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    match refkv_ir::routines::call(name, &p) {
-        Ok(v) => Ok(v.to_string()),
-        Err(refkv_ir::routines::Refused::NoCodec(m)) => Err(NoCodec::new_err(m)),
-        Err(refkv_ir::routines::Refused::Bad(m)) => Err(PyValueError::new_err(m)),
+fn coding(py: Python<'_>, name: &str, params: &str) -> PyResult<String> {
+    // without the GIL: a host rule may take a whole listing
+    let r = py.detach(|| serde_json::from_str::<serde_json::Value>(params).map(|p| refkv_core::routines::call(name, &p).map(|v| v.to_string())));
+    match r.map_err(|e| PyValueError::new_err(e.to_string()))? {
+        Ok(v) => Ok(v),
+        Err(refkv_core::routines::Refused::NoCodec(m)) => Err(NoCodec::new_err(m)),
+        Err(refkv_core::routines::Refused::Bad(m)) => Err(PyValueError::new_err(m)),
+        Err(refkv_core::routines::Refused::Rejected(m)) => Err(Rejected::new_err(m)),
     }
 }
 
-/// For tests: the reference payload past which a NIfTI or MRC edge chunk is copied (None:
-/// the payload limit), so that small files reach the copy (spec/zarrify/nifti.md §7.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>,
-/// spec/zarrify/mrc.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#82-chunks>).
+/// A chunk of `grid_chunks`: its coordinates, its range of the source (offset, length), the zero
+/// bytes that pad it, and whether the range is to be copied (its padded reference would not fit).
+type GridChunk = (Vec<u64>, u64, u64, u64, bool);
+
+/// The C-order array of `shape`, of `item`-byte elements contiguous at `offset`, cut as
+/// conventions §7
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays> cuts
+/// contiguous values into chunks of at most `limit` bytes (`out::grid_chunks`), an edge chunk
+/// copied past `copy_threshold` (a run's `Chunking.copy_threshold`, as its projection copies): its
+/// chunk shape and its chunks, or None when an element is larger than `limit` or the sizes
+/// overflow.
 #[pyfunction]
-#[pyo3(signature = (n=None))]
-fn _set_copy_threshold(n: Option<usize>) {
-    refkv_ir::out::set_copy_threshold(n);
+fn grid_chunks(py: Python<'_>, offset: u64, shape: Vec<u64>, item: u64, limit: u64, copy_threshold: usize) -> Option<(Vec<u64>, Vec<GridChunk>)> {
+    use refkv_core::out::{Chunk, Part};
+    py.detach(|| {
+        let (grid, chunks) = refkv_core::out::grid_chunks(offset, &shape, item, limit, copy_threshold)?;
+        let chunks = chunks.into_iter().map(|(coords, chunk)| match chunk {
+            Chunk::Copy(o, n, pad) => Some((coords, o, n, pad, true)),
+            Chunk::Ranges(parts) => match parts.as_slice() {
+                [Part::Src(o, n)] => Some((coords, *o, *n, 0, false)),
+                [Part::Src(o, n), Part::Lit(z)] => Some((coords, *o, *n, z.len() as u64, false)),
+                _ => None,
+            },
+            Chunk::Bytes(_) => None,
+        }).collect::<Option<Vec<GridChunk>>>()?;
+        Some((grid, chunks))
+    })
 }
 
-/// For tests: the frames of a FLAC shard (None: 512), so that small files have several shards
-/// (spec/zarrify/flac.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#82-shards>).
-#[pyfunction]
-#[pyo3(signature = (n=None))]
-fn _set_shard_frames(n: Option<usize>) {
-    refkv_ir::flac::set_shard_frames(n);
+/// A part of a chunk of `Fits.arrays`: `("src", offset, length)` of the file, `("lit", bytes)`,
+/// `("zeros", length)` of an edge chunk's padding, or `("copy", offset, length)` of the file, to
+/// be copied.
+pub(crate) fn piece_py<'py>(py: Python<'py>, piece: &refkv_core::project::fits::Piece) -> PyResult<Bound<'py, PyAny>> {
+    use refkv_core::project::fits::Piece;
+    Ok(match piece {
+        Piece::Src(o, n) => ("src", *o, *n).into_pyobject(py)?.into_any(),
+        Piece::Lit(b) => ("lit", PyBytes::new(py, b)).into_pyobject(py)?.into_any(),
+        Piece::Zeros(n) => ("zeros", *n).into_pyobject(py)?.into_any(),
+        Piece::Copy(o, n) => ("copy", *o, *n).into_pyobject(py)?.into_any(),
+    })
 }
 
-/// For tests: the frames of an MP3 chunk (None: 256), so that small files have several chunks,
-/// each with its lead-in (spec/zarrify/mp3.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>).
+/// What frames a raw deflate stream as a gzip member, as the built-in projections write one: the
+/// 10-byte header (`out::GZIP_HEADER`), and the trailer, the stream's CRC-32 and the size of what
+/// it inflates to, modulo 2^32.
 #[pyfunction]
-#[pyo3(signature = (n=None))]
-fn _set_chunk_frames(n: Option<usize>) {
-    refkv_ir::mp3::set_chunk_frames(n);
+fn gzip_frame<'py>(py: Python<'py>, crc32: u32, size: u64) -> (Bound<'py, PyBytes>, Bound<'py, PyBytes>) {
+    let mut trailer = crc32.to_le_bytes().to_vec();
+    trailer.extend_from_slice(&(size as u32).to_le_bytes());
+    (PyBytes::new(py, &refkv_core::out::GZIP_HEADER), PyBytes::new(py, &trailer))
 }
 
 // Safe without the GIL (`gil_used = false`), so a free-threaded Python keeps it disabled on
-// import. The process-wide settings above are atomics, which each run reads once, into its
-// facts. A parser or run (`Nd2Parser`, `Run`, ...) takes `&mut self` and is driven by one
+// import: the core holds no process-wide setting (a run's `Chunking` is its own). A run (`Run`, `StoreRun`, ...) takes `&mut self` and is driven by one
 // thread at a time: a second thread's call while one is under way raises RuntimeError
 // ("Already borrowed"), on any build, since a call detaches while the core works.
 #[pymodule(gil_used = false)]
@@ -1075,14 +1078,11 @@ fn _set_chunk_frames(n: Option<usize>) {
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyIr>()?;
     m.add_class::<PyChunkMap>()?;
-    m.add_class::<PyNd2>()?;
-    m.add_class::<PyCzi>()?;
-    m.add_class::<PyTiff>()?;
     m.add_class::<PyRun>()?;
     m.add_class::<PyStoreRun>()?;
-    m.add_function(wrap_pyfunction!(rebuild_store, m)?)?;
     m.add_function(wrap_pyfunction!(plan_spans, m)?)?;
     m.add_function(wrap_pyfunction!(range_crc32c, m)?)?;
+    m.add_function(wrap_pyfunction!(object_key, m)?)?;
     m.add_function(wrap_pyfunction!(seal, m)?)?;
     m.add_function(wrap_pyfunction!(sniff, m)?)?;
     m.add_function(wrap_pyfunction!(registry, m)?)?;
@@ -1090,15 +1090,11 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(h5_bitshuffle_decode, m)?)?;
     m.add_function(wrap_pyfunction!(grib_decode, m)?)?;
     m.add_function(wrap_pyfunction!(coding, m)?)?;
-    m.add_function(wrap_pyfunction!(_set_copy_threshold, m)?)?;
-    m.add_function(wrap_pyfunction!(_set_chunk_frames, m)?)?;
-    m.add_function(wrap_pyfunction!(_set_shard_frames, m)?)?;
-    m.add_function(wrap_pyfunction!(project, m)?)?;
-    m.add_function(wrap_pyfunction!(mirror, m)?)?;
-    m.add_function(wrap_pyfunction!(canonical_problem, m)?)?;
-    m.add_function(wrap_pyfunction!(view_problem, m)?)?;
-    m.add_function(wrap_pyfunction!(synthetic, m)?)?;
-    m.add_function(wrap_pyfunction!(schema_text, m)?)?;
+    m.add_class::<PyChunking>()?;
+    m.add_class::<PySourceEntries>()?;
+    formats::register(m)?;
+    m.add_function(wrap_pyfunction!(grid_chunks, m)?)?;
+    m.add_function(wrap_pyfunction!(gzip_frame, m)?)?;
     m.add_function(wrap_pyfunction!(czi_xml_values, m)?)?;
     m.add_function(wrap_pyfunction!(czi_bands, m)?)?;
     m.add("Rejected", m.py().get_type::<Rejected>())?;
@@ -1107,5 +1103,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("Violation", m.py().get_type::<Violation>())?;
     m.add("NoCodec", m.py().get_type::<NoCodec>())?;
     phkv::register(m)?;
+    vzip::register(m)?;
     Ok(())
 }

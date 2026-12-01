@@ -20,7 +20,7 @@ which every Zarr chunk is one frame of the file, or a block of its rows.
 Stage positions become separate images placed where the stage was.
 
 ND2 files are zarrified by refkv's Rust core,
-[rust/refkv-ir](../../../rust/refkv-ir/), the same code in Python and (built
+[rust/refkv-core](../../../rust/refkv-core/), the same code in Python and (built
 for WebAssembly) in the browser: it parses the file into an intermediate
 representation (IR), plans the range requests, and projects the IR onto the
 ND2 convention. Installing refkv builds it, which needs a Rust toolchain
@@ -47,13 +47,11 @@ each stage position `p` is an image at `<p>/` with one array, `<p>/0`.
   significant bits.
 - **Metadata:** the root's `refkv_zarrified.nd2` holds the file's signature
   and its decoded metadata chunks (image attributes, experiment, picture
-  metadata, text info and the like) that fit the root's budget. Everything
-  else is on `refkv_source`, the file's IR mirror
-  ([conventions §8](../../../spec/conventions.md#8-the-ir-mirror)): a
-  table under `refkv_source/ir/` that accounts for every byte of the file
-  (every chunk, the chunk map, the frames and their timestamps, padding), so
-  that the file can be rebuilt from it and the file's bytes, and a JSON view
-  of it under `refkv_source/tree`.
+  metadata, text info and the like) that fit the root's budget. The archive
+  references the whole file at `refkv_source/file`
+  ([conventions §8](../../../spec/conventions.md#8-the-sources-bytes)), so
+  everything else (every chunk, the chunk map, the frames' timestamps) is read
+  from the file itself.
 
 ## Try it
 
@@ -67,9 +65,8 @@ uv run docs/zarrify/nd2/example.py
 The outputs below were recorded at spec/zarrify.md revision 16
 ([overview](../README.md#formats)). The summary line now also has the
 members `planner` (the read planner's counts of batches, ranges and
-requests), `elements` (the size of the file's IR) and `folded` (how the
-mirror's table was folded), shown as `…` here: their values were not
-measured again.
+requests) and `elements` (the size of the file's IR), shown as `…` here:
+their values were not measured again.
 
 A five-channel z-stack from BioImage Archive S-BIAD2077 (263 MB), from
 [corpus_nd2.txt](../../../conformance/zarrify/corpus_nd2.txt):
@@ -79,11 +76,10 @@ uv run refkv zarrify https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/077/S-BIAD2077
 ```
 
 ```
-{"format": "nd2", "sizes": {"z": 25, "c": 5, "y": 1024, "x": 1024}, "dataType": "uint16", "compressed": false, "paddedRows": false, "rowBlock": 1024, "positions": 1, "frames": 25.0, "missing": 0.0, "channels": ["DAPI", "EGFP", "dTomato", "Alx647", "TD"], "planner": {…}, "elements": …, "folded": {…}}
+{"format": "nd2", "sizes": {"z": 25, "c": 5, "y": 1024, "x": 1024}, "dataType": "uint16", "compressed": false, "paddedRows": false, "rowBlock": 1024, "positions": 1, "frames": 25.0, "missing": 0.0, "channels": ["DAPI", "EGFP", "dTomato", "Alx647", "TD"], "planner": {…}, "elements": …}
 ```
 
-This took 3 s and wrote an 8 KB archive at revision 16; the archive now also
-holds the file's IR mirror, so it is larger.
+This took 3 s and wrote an 8 KB archive at revision 16.
 
 ```python
 import zarr
@@ -180,9 +176,7 @@ lossy compression, tiled frames, and other loop types.
 frames, padded rows, multi-phase time loops, disabled positions, missing
 frames, float data, and inputs to reject) with the browser code (the Rust
 core as WebAssembly) and compares every chunk with the pixels their
-generator wrote; the `nd2` package reads the same files. It also rebuilds
-each file from its archive's IR mirror and checks that it is the file, byte
-for byte. `design/experiments/verify_nd2_vzip.py` compares archives of public files
+generator wrote; the `nd2` package reads the same files. `design/experiments/verify_nd2_vzip.py` compares archives of public files
 with the `nd2` package. `compare.py` compares three zarrifiers
 ([overview](../README.md#the-implementations-agree)) on the synthetic files
 and the 17 public files of
@@ -193,8 +187,8 @@ the Python ND2 profile refkv shipped before the core.
 
 - Profile: [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md#part-2-the-profile); convention:
   [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md)
-- Rust core: [rust/refkv-ir/src/nd2.rs](../../../rust/refkv-ir/src/nd2.rs)
-  (the parser) and [rust/refkv-ir/src/project/nd2.rs](../../../rust/refkv-ir/src/project/nd2.rs)
+- Rust core: [rust/refkv-core/src/formats/nd2/mod.rs](../../../rust/refkv-core/src/formats/nd2/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/nd2/project.rs](../../../rust/refkv-core/src/formats/nd2/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)

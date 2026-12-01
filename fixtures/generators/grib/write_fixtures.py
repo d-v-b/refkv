@@ -1,5 +1,5 @@
-"""Writes GRIB edition 2 files to fixtures/grib/ for the `refkv.grib` codec (spec/conventions.md
-§12 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#12-grib-messages>) and the GRIB
+"""Writes GRIB edition 2 files to fixtures/grib/ for the `refkv.grib` codec (spec/zarrify/grib.md
+§3.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>) and the GRIB
 profile (spec/zarrify/grib.md), with the values each field decodes to.
 
 Synthetic messages, on a 16 × 12 grid (Ni = 16 points along a row, Nj = 12 rows), each changing
@@ -43,7 +43,7 @@ encoder does not write:
   and `grib_reduced_ll` (3.0 with a list); `grib_unstructured` (3.101);
 - messages of three fields: `grib_fields_4to7` (sections 4–7 repeated) and `grib_fields_3to7`
   (sections 3–7 repeated, each field on another grid);
-- rejects, one per role of the profile's schema (rust/refkv-ir/schema/grib.json) a fixture can
+- rejects, one per role of the profile's schema (rust/refkv-core/src/formats/grib/schema.json) a fixture can
   break: `grib_reject_truncated` (the message cut short), `grib_reject_end` (its last four
   bytes are not `7777`), `grib_reject_short` (a file shorter than a section 0),
   `grib_reject_edition1` (an edition 1 message after an edition 2 one), `grib_reject_section`
@@ -90,6 +90,7 @@ from __future__ import annotations
 import io
 import json
 import struct
+import sys
 import tempfile
 import urllib.request
 import zlib
@@ -99,7 +100,10 @@ import eccodes as ec
 import numpy as np
 from PIL import Image
 
-OUT = Path(__file__).parents[2] / "grib"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("grib").fixtures
 EXPECTED = OUT / "expected"
 CACHE = Path("/tmp/vzip-fixture-cache/grib")  # noqa: S108 (a download cache, kept between runs)
 NI, NJ = 16, 12

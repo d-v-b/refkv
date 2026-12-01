@@ -6,9 +6,10 @@ browser code, run under Node). Every level of the archive is read through the
 reference reader and zarr-python, and must equal, for every time point and
 channel, what h5py reads from `/DataSet/ResolutionLevel r/TimePoint t/Channel
 c/Data`, cropped to the channel's ImageSize (unallocated chunks read as 0 in
-both). `ims_reject_*` files must be rejected. The archive's refkv_source is the
-IR mirror: it must rebuild the file byte for byte, the hierarchy outside it
-must be the frozen reference's (revision 25), and the frozen reference's
+both). `ims_reject_*` files must be rejected. The archive must reference the
+whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>), the
+hierarchy outside it must be the frozen reference's (revision 25), and the frozen reference's
 source metadata node must rebuild every HDF5 object as h5py reads it.
 
 Usage: uv run python js/test/ims/verify.py [<file.ims> ...]
@@ -33,18 +34,18 @@ import numpy as np
 import zarr
 from zarr.core.sync import sync
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+ROOT = paths.ROOT
+FIXTURES = paths.of("ims").fixtures
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 
 import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store)
 from refkv._narrow import at, ndarray, sequence, string  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # js/test, for verify_common
-from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve  # noqa: E402
-
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import is_mirror, mirror_problems  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, source_problems  # noqa: E402
 
 # compiled modules that h5py loads but does not import in its __init__: no stub names them
 h5i, h5l, h5o = (importlib.import_module(f"h5py.{m}") for m in ("h5i", "h5l", "h5o"))
@@ -681,24 +682,24 @@ def tree_problems(root, path: Path, node: str = "refkv_source", key: str = "refk
         return Checker(f, root[node], key).tree()
 
 
-def mirror_check(path: Path, url: str, out: Path) -> list[str]:
-    """An archive of the IR, whose refkv_source is its mirror: the frozen reference's
-    archive of the same file (revision 25) must have the same hierarchy outside
+def reference_check(path: Path, url: str, out: Path) -> list[str]:
+    """An archive of the IR, whose refkv_source references the file's bytes: the frozen
+    reference's archive of the same file (revision 25) must have the same hierarchy outside
     refkv_source (its root read at the current revision, compare.py's `at_revision`),
     its source metadata node must rebuild every HDF5 object (`tree_problems`), and the
-    IR's mirror must rebuild the source byte for byte."""
-    sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
-    # compare puts the frozen reference's paths on sys.path: imported only for a mirror
+    archive must reference the whole file, byte for byte."""
+    sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
+    # compare puts the frozen reference's paths on sys.path: imported only here
     from compare import at_revision, differences, from_vzip, without_source  # noqa: PLC0415 (it edits sys.path)
 
     ref = out.with_suffix(".ref.vzip")
-    p = subprocess.run(["node", str(ROOT / "conformance" / "zarrify" / "reference" / "ts" / "virtualize.ts"), url,
+    p = subprocess.run(["node", str(paths.REFERENCE / "ts" / "virtualize.ts"), url,
                         str(ref)], capture_output=True, text=True, cwd=ROOT, check=False)
     if p.returncode:
         return [f"the reference failed: {(p.stderr or p.stdout)[-200:]}"]
     problems = [f"differs from the reference: {d}" for d in
                 differences(without_source(at_revision(from_vzip(ref))), without_source(from_vzip(out)))]
-    problems += mirror_problems(out, path)
+    problems += source_problems(out, path)
     root = zarr.open_group(refkv.zarr.open(str(ref), policy=LOOPBACK_SOURCES), mode="r", zarr_format=3)
     # the frozen reference writes its revision's names
     problems += [f"reference: {x}" for x in tree_problems(root, path, "vzip_source", "vzip_virtualized")]
@@ -710,7 +711,7 @@ def check(path: Path, out: Path, url: str) -> list[str]:
     problems = []
     root = zarr.open_group(refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES), mode="r", zarr_format=3)
     levels = sequence(at(root.attrs, "ome", "multiscales", 0, "datasets"))
-    problems += mirror_check(path, url, out) if is_mirror(out) else tree_problems(root, path)
+    problems += reference_check(path, url, out)
     with h5py.File(path, "r") as f:
         for r in range(len(levels)):
             arr = root.get_array(str(r))
@@ -733,8 +734,8 @@ def check(path: Path, out: Path, url: str) -> list[str]:
     return problems
 
 
-def main(paths: list[str]) -> int:
-    files = [Path(p) for p in paths] or sorted((ROOT / "fixtures" / "ims").rglob("ims_*.ims"))
+def main(argv: list[str]) -> int:
+    files = [Path(p) for p in argv] or sorted(FIXTURES.rglob("ims_*.ims"))
     url = serve(files)
     # VERIFY_PY=1 runs the reference implementation instead of the browser code.
     command = [sys.executable, "-m", "refkv.zarrify", "--allow-private-hosts"] if os.environ.get("VERIFY_PY") else None

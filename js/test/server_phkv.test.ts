@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fixture } from "../src/paths_node.ts";
 import { writePhkv } from "../src/phkv.ts";
 import { ARCHIVE_KEY, encodeId, makeHandler, PHKV_ARCHIVE_KEY, WORKER_HEADER } from "../src/server.ts";
 import { type ArchiveDesc, writeVzip } from "../src/writer.ts";
@@ -74,11 +75,11 @@ test("a file that is neither a phkv store nor a vzip archive is a server error, 
   assert.match(await text(r), /not a vzip archive|archive/);
 });
 
-// A real file through the Rust core (needs refkv_ir.wasm: `just js::wasm`): the phkv handler's
+// A real file through the Rust core (needs refkv_core.wasm: `just js::wasm`): the phkv handler's
 // zarrified store holds the keys and values the vzip handler's does.
 test("zarrifying a TIFF gives a phkv store with the vzip archive's keys and values", async () => {
   const fs = await import("node:fs");
-  const file = new Uint8Array(fs.readFileSync(new URL("../../fixtures/tiff/float32_uncompressed_be.ome.tif", import.meta.url)));
+  const file = new Uint8Array(fs.readFileSync(fixture("tiff/float32_uncompressed_be.ome.tif")));
   const url = "https://data.test/float32_uncompressed_be.ome.tif";
   const make = (format: "vzip" | "phkv") =>
     makeHandler({

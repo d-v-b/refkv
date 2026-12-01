@@ -17,36 +17,7 @@ who each one is for, what you get, and how to run it.
 ## Formats
 
 <!-- profiles:docs-table -->
-| format | for | README | profile |
-|---|---|---|---|
-| CZI | Zeiss CZI files | [czi](czi/README.md) | [czi.md §7](../../spec/zarrify/czi.md#7-czi-profile) |
-| DICOM | DICOM files, including whole-slide images | [dicom](dicom/README.md) | [dicom.md §7](../../spec/zarrify/dicom.md#7-dicom-profile) |
-| FITS | FITS images and tables (`.fits`, `.fz`) | [fits](fits/README.md) | [fits.md §9](../../spec/zarrify/fits.md#9-fits-profile) |
-| FLAC | FLAC audio files, as a sharded array of samples (`.flac`) | [flac](flac/README.md) | [flac.md §8](../../spec/zarrify/flac.md#8-flac-profile) |
-| GRIB | GRIB2 files of gridded weather and climate fields (`.grib2`), as labeled arrays with CF coordinates | [grib](grib/README.md) | [grib.md §8](../../spec/zarrify/grib.md#8-grib-profile) |
-| H5J | Janelia's H5J confocal stacks (`.h5j`), as FlyLight and the Janelia Workstation publish them | [h5j](h5j/README.md) | [h5j.md §8](../../spec/zarrify/h5j.md#8-h5j-profile) |
-| HDF4 | HDF4 and HDF-EOS2 files (`.hdf`) of NASA's EOS-era archives, such as MODIS, SeaWiFS and AIRS products, as labeled arrays | [hdf4](hdf4/README.md) | [hdf4.md §9](../../spec/zarrify/hdf4.md#9-hdf4-profile) |
-| HDF5 | HDF5 files (`.h5`, `.hdf5`), and NWB files (`.nwb`), which pynwb's `NWBZarrIO` opens | [hdf5](hdf5/README.md) | [hdf5.md §8](../../spec/zarrify/hdf5.md#8-hdf5-profile) |
-| IMS | Imaris `.ims` files | [ims](ims/README.md) | [ims.md §7](../../spec/zarrify/ims.md#7-ims-profile) |
-| LIF | Leica LIF, LOF and LIFEXT files, and LAS X projects (`.lif`, `.lof`, `.lifext`, `.xlef`, `.xlcf`, `.xlif`, `.xllf`) | [lif](lif/README.md) | [lif.md §7](../../spec/zarrify/lif.md#7-lif-profile) |
-| MP3 | MP3 audio files, as an array of samples (`.mp3`) | [mp3](mp3/README.md) | [mp3.md §8](../../spec/zarrify/mp3.md#8-mp3-profile) |
-| MP4 | MP4 and QuickTime video and audio, as arrays of planes and samples (`.mp4`, `.m4a`, `.m4v`, `.mov`) | [mp4](mp4/README.md) | [mp4.md §8](../../spec/zarrify/mp4.md#8-mp4-profile) |
-| MRC | MRC2014 maps, image stacks, volumes and volume stacks (`.mrc`, `.map`, gzipped or not) | [mrc](mrc/README.md) | [mrc.md §8](../../spec/zarrify/mrc.md#8-mrc-profile) |
-| N5 | N5 containers on S3 | [n5](n5/README.md) | [n5.md §8](../../spec/zarrify/n5.md#8-n5-profile) |
-| ND2 | Nikon NIS-Elements ND2 files | [nd2](nd2/README.md) | [nd2.md §7](../../spec/zarrify/nd2.md#7-nd2-profile) |
-| NDPI | Hamamatsu NDPI whole-slide images | [ndpi](ndpi/README.md) | [ndpi.md §7](../../spec/zarrify/ndpi.md#7-ndpi-profile) |
-| NIfTI | NIfTI-1 and NIfTI-2 volumes (`.nii`, `.nii.gz`, `.hdr` and `.img`) | [nifti](nifti/README.md) | [nifti.md §7](../../spec/zarrify/nifti.md#7-nifti-profile) |
-| NumPy | NumPy arrays: `.npy` files, and the arrays of `.npz` archives, stored or deflated | [npy](npy/README.md) | [npy.md §8](../../spec/zarrify/npy.md#8-numpy-profile) |
-| NRRD | NRRD volumes, attached or detached, raw or gzip (`.nrrd`, `.nhdr`) | [nrrd](nrrd/README.md) | [nrrd.md §8](../../spec/zarrify/nrrd.md#8-nrrd-profile) |
-| OME-Zarr | OME-Zarr 0.4 hierarchies, migrated to OME-Zarr 0.5 in place | [ome-zarr](ome-zarr/README.md) | [ome-zarr.md §11](../../spec/zarrify/ome-zarr.md#11-ome-zarr-profile) |
-| Neuroglancer precomputed | connectomics volumes in Neuroglancer's precomputed format, including shards too many to scan | [precomputed](precomputed/README.md) | [precomputed.md §11](../../spec/zarrify/precomputed.md#11-neuroglancer-precomputed-profile) |
-| QPTIFF | Akoya (PerkinElmer) Vectra multiplex scans and inForm component data | [qptiff](qptiff/README.md) | [qptiff.md §7](../../spec/zarrify/qptiff.md#7-qptiff-profile) |
-| Sentinel-2 SAFE | Sentinel-2 Level-1C and Level-2A products, as a `.SAFE` directory or a `.SAFE.zip` | [safe](safe/README.md) | [safe.md §8](../../spec/zarrify/safe.md#8-safe-profile) |
-| safetensors | machine learning model weights in safetensors files (`.safetensors`), each tensor an array, and a model's shards as one group | [safetensors](safetensors/README.md) | [safetensors.md §8](../../spec/zarrify/safetensors.md#8-safetensors-profile) |
-| TIFF | OME-TIFF, plain TIFF (tiled or in strips), and JPEG-tiled slides such as Aperio SVS | [tiff](tiff/README.md) | [tiff.md §7](../../spec/zarrify/tiff.md#7-tiff-profile) |
-| VSI | Olympus cellSens whole-slide images (`.vsi` with its tile files) | [vsi](vsi/README.md) | [vsi.md §9](../../spec/zarrify/vsi.md#9-vsi-profile) |
-| Zarr v2 | Zarr v2 hierarchies on S3 | [zarr2](zarr2/README.md) | [zarr2.md §7](../../spec/zarrify/zarr2.md#7-zarr-v2-profile) |
-| Zarr v3 | Zarr v3 hierarchies, listed or zipped, as references to their own chunks | [zarr3](zarr3/README.md) | [zarr3.md §7](../../spec/zarrify/zarr3.md#7-zarr-v3-profile) |
+The table is rendered from the registry, [../../formats/](../../formats/), when the documentation site is built: see it on [the site](https://d-v-b.github.io/refkv/docs/zarrify/README.html#formats).
 <!-- /profiles -->
 
 A format that reads a file takes a URL, or a local path. One that reads a
@@ -61,8 +32,9 @@ URLs without the trailing `/`; add it. `HF_ENDPOINT` names another Hub, as for
 `huggingface_hub`. SAFE reads either: a product's
 `.SAFE` directory as a store, or its `.SAFE.zip` as a file. VSI is named by
 its `.vsi` file and reads the tile files beside it by name, without listing
-the directory, and NRRD by its header file, a detached header's data file
-read beside it by name. MP3 and FLAC are not images: their archives hold a
+the directory, NRRD by its header file, a detached header's data file
+read beside it by name, and ENVI by its `.hdr` header, its data file found
+beside it by the header's name ([envi](envi/README.md)). MP3 and FLAC are not images: their archives hold a
 plain Zarr array of audio samples, decoded from the file's frames when a
 chunk is read ([mp3](mp3/README.md), [flac](flac/README.md)).
 
@@ -109,12 +81,12 @@ In a clone of this repository, after `uv sync`, `uv run refkv zarrify <url or
 path> out.vzip` or `just zarrify <url or path> out.vzip` runs the clone's code.
 
 Every format is zarrified by refkv's Rust core,
-[rust/refkv-ir](../../rust/refkv-ir/), part of the refkv
+[rust/refkv-core](../../rust/refkv-core/), part of the refkv
 distribution: the wheels on PyPI hold it as the Python module `refkv._core`
 (a build from source, `uv sync` in a clone included, compiles it, which needs
 a Rust toolchain). The core parses the file into an intermediate representation (IR),
 plans the range requests, projects the IR onto the format's convention, and
-writes the source's IR mirror ([below](#the-sources-metadata-and-where-it-came-from-refkv_zarrified)).
+references the source's bytes ([below](#the-sources-metadata-and-where-it-came-from-refkv_zarrified)).
 
 The command prints a one-line JSON summary. It exits with status 3 if the
 profile rejects the input, and with status 1 if the reader policy refuses the
@@ -314,7 +286,7 @@ Two limits apply:
   can: two or more axes, a data type it has (not `float64` or `int64`) and
   codecs the fork decodes; an HDF5 file's images first. A local build of the demo (`just
   js::build && node demo/serve.mjs 8080`; the build compiles the Rust core
-  to WebAssembly first, `dist/refkv_ir.wasm`, so it needs a Rust toolchain
+  to WebAssembly first, `dist/refkv_core.wasm`, so it needs a Rust toolchain
   with the `wasm32` target) shows a change before it is deployed.
 - The host must allow cross-origin reads (CORS), and so must the host of a
   shared archive. zenodo.org, ftp.ebi.ac.uk,
@@ -347,148 +319,126 @@ of its own, specified in [spec/conventions.md](../../spec/conventions.md): the
 hierarchy's whole Zarr layout, and the translation of the source's header
 into JSON. Every output's root records, under the key `refkv_zarrified`,
 the profile, the convention's version and the source. The nodes also hold what the source says about
-them, under the same key. Metadata that is large, or that grows with the
-data, is on the group `refkv_source`, a child of the root that OME-NGFF
-readers ignore and whose documents are fetched only when it is opened. Where
-each format's metadata is:
+them, under the same key. The rest of the source's metadata stays in the
+source, whose bytes the hierarchy references under `refkv_source`, a prefix that
+OME-NGFF readers ignore. Where each format's metadata is:
 
-- **Every file format:** `refkv_source` is the source's **IR
-  mirror** ([conventions §8](../../spec/conventions.md#8-the-ir-mirror)).
-  It is a table under `refkv_source/ir/` that accounts for every byte of the
-  file, so that, with the source's bytes, the file is rebuilt byte for byte
-  with no knowledge of the format, and a JSON view of it under
-  `refkv_source/tree`: every TIFF tag of every IFD, every ND2 chunk, every CZI
-  segment, every HDF5 object header, attribute and link of an IMS file. Values of more than 1024 bytes, such as a long OME-XML, are not
-  copied into the view; it points to them in the source. The root keeps a
-  little: a TIFF's byte order and BigTIFF flag, an ND2 file's decoded
-  metadata chunks (attributes, experiment, picture metadata, text info) that
-  fit its budget, and a CZI file's header.
-- **NDPI:** the IR mirror on `refkv_source`, as for TIFF: every IFD, tag,
-  high word, strip and tile. The root keeps a fluorescence slide's filter,
+- **Every file format:** the hierarchy references the whole file at
+  `refkv_source/file`, and the root's `refkv_zarrified.source` gives its URL and
+  size ([conventions §8](../../spec/conventions.md#8-the-sources-bytes)). Whatever
+  the convention does not present (a TIFF tag no layout uses, an ND2 chunk, a CZI
+  segment, an HDF5 object header) is read from the file itself, by the format's own
+  specification. The root keeps a little: a TIFF's byte order and BigTIFF flag, an
+  ND2 file's decoded metadata chunks (attributes, experiment, picture metadata, text
+  info) that fit its budget, and a CZI file's header.
+- **Every store, and every file read as one** (VSI, NRRD, GRIB, ENVI, and a set of
+  TIFF, CZI, LIF, NIfTI or HDF5 files): each object that no other entry references
+  whole is referenced at `refkv_source/objects/<key>`, and `refkv_source`'s source
+  metadata lists the keys of the empty objects (`empty`) and those the listing
+  ignored (`ignored`), so the listing is recovered from the hierarchy.
+- **NDPI:** as for TIFF. The root keeps a fluorescence slide's filter,
   wavelength and exposure time.
-- **DICOM:** the IR mirror on `refkv_source`, as for TIFF: the file's data
-  elements themselves, layout, padding and dead space included. The root
-  keeps the File Meta Information and the dataset in the DICOM JSON Model,
-  without the members that would make it large
-  ([dicom §5](../../spec/zarrify/dicom.md#5-source-metadata)).
-- **NIfTI:** the IR mirror on `refkv_source`: the header, the extender, each
-  extension and the voxel data. The root keeps the header, field by field,
-  the scaling and the affine.
-- **MRC:** the IR mirror on `refkv_source`: the header, the extended header
-  and the data. The root keeps the header, field by field, the kind of file,
-  the data type, the axis map and the voxel size. The archive also holds the
+- **DICOM:** the root keeps the File Meta Information and the dataset in the DICOM
+  JSON Model, without the members that would make it large
+  ([dicom §5](../../spec/zarrify/dicom.md#5-source-metadata)): those name their
+  bytes in the file, as `refkv_source/file?offset=<o>&length=<n>`.
+- **NIfTI:** the root keeps the header, field by field, the scaling and the affine.
+- **MRC:** the root keeps the header, field by field, the kind of file, the data
+  type, the axis map and the voxel size. The archive also holds the
   file as a dataset for xarray under `dataset/`, declared by its own
   convention ([conventions §9](../../spec/conventions.md#9-dataset-layouts)).
-- **LIF, LOF and LIFEXT:** the IR mirror on `refkv_source`: the XML header, every memory
-  block (an image's or not) and any bytes after them. The root keeps the
+- **LIF, LOF and LIFEXT:** the root keeps the
   file's version; each image keeps its element of the XML (its name, its path
   in the file's tree), its memory block, and every attribute of its dimensions
   and channels, as text, and a tile of a tile scan its stage position.
-- **NRRD:** the IR mirror on `refkv_source`: the header file, line by line,
-  and the data (in the header file, or in a detached header's data file): the
-  files the chunks reference described in place, and a detached header's file
-  held, its bytes in the archive. The root keeps every field as written, every
+- **NRRD:** read as a store: the header file, and a detached header's data
+  file. The root keeps every field as written, every
   key/value pair and comment, and what the layout derives from them (the data
   type, the encoding, each axis's image axis, whether the orientation is
   applied).
-- **VSI:** the IR mirror on `refkv_source`: the `.vsi` file (its metadata
-  tree field by field, and the IFDs inside it) and every tile file (its
-  headers, tile directory and tiles), each described in place, so that the
-  mirror rebuilds each file from the slide's own bytes. The root keeps the
+- **ENVI:** read as a store: the header file and the data file. The
+  root keeps every field as written (wavelengths, map info, band names, a
+  braced value with its line ends) and every comment, and what the layout
+  derives from them (the data type, the interleave, the byte order, the
+  compression and the data file's key).
+- **VSI:** read as a store: the `.vsi` file and every tile file. The root keeps the
   metadata tree as JSON, the list of stacks, the IFD images it left out and the file's size; each
   image keeps its stack's properties (scale, origin, channels, creation
   time, magnification) and its tile file's headers.
-- **MP3:** the IR mirror on `refkv_source`: the ID3v2 tags, the Xing or
-  Info frame, every audio frame, and the ID3v1 and APE tags, so that the
-  file is rebuilt from the archive. The root keeps the stream's parameters
+- **MP3:** the root keeps the stream's parameters
   (version, sample rate, channels, frames, bitrate), the info frame's
   counts and LAME fields, and the ID3v1 tag's fields.
-- **FLAC:** the IR mirror on `refkv_source`: the ID3v2 tags, every metadata
-  block and every frame, and the ID3v1 tag, so that the file is rebuilt from
-  the archive. The root keeps the stream's parameters, STREAMINFO (with its
+- **FLAC:** the root keeps the stream's parameters, STREAMINFO (with its
   MD5), the Vorbis comments, the cue sheet, the pictures' fields and the tags'
   fields; each picture's data is an array of bytes under `pictures`.
-- **FITS:** the IR mirror on `refkv_source`: every HDU's header, its data or
-  table rows and heap, and its padding. The root keeps a row per HDU (its type,
+- **FITS:** the root keeps a row per HDU (its type,
   name, `BITPIX`, axes, offsets and any tile compression) and the primary header's
   cards. Each HDU's node keeps its own header's cards, as keyword, value and comment
   ([fits §5](../../spec/zarrify/fits.md#5-source-metadata), where a budget applies),
   an image's scaling and unit, and a table's columns.
-- **GRIB:** the IR mirror on `refkv_source`, of the GRIB file described in place and
-  every index file the run read, held: every message's sections, and their bytes.
+- **GRIB:** read as a store: the GRIB file and every index file the run read.
   The root keeps the counts of messages and fields, the index it used, and each field
   it does not present, with the reason
   ([grib §5](../../spec/zarrify/grib.md#5-source-metadata)).
-- **HDF5:** the IR mirror on `refkv_source`, whose elements are IMS's: the
-  superblock, every object and the global heap collections that attributes and
-  datasets name. Each group keeps its address, each attribute's HDF5 datatype, its
+- **HDF5:** each group keeps its address, each attribute's HDF5 datatype, its
   external links, and the children and attributes it does not present, with the
   reason. Each dataset's array keeps its address, datatype, layout, chunk index,
   filters and fill value bytes
   ([hdf5 §7](../../spec/zarrify/hdf5.md#7-source-metadata)).
-- **H5J:** the IR mirror on `refkv_source`: the HDF5 file's, with each channel's MP4
-  file in place of its dataset's data, its boxes and tables down to each sample. The
+- **H5J:** the
   root keeps the file's attributes and `/Channels`'s, and each channel with its path or
   the reason it is not presented; each channel's image keeps its dataset's attributes,
   where its MP4 file is, and its track's codec, profile, level, size and sync samples
   ([h5j §5](../../spec/zarrify/h5j.md#5-source-metadata)).
-- **HDF4:** the IR mirror on `refkv_source`: the descriptor blocks and every element
-  they describe, the headers held and the data referenced. The root keeps the library
+- **HDF4:** the root keeps the library
   version that wrote the file; each group its Vgroup's ref and class, each attribute's
   type and count, the members the walk reached again, and those it does not present,
   with the reason. Each dataset's array keeps its refs, number type, storage, chunk
   shape and compression, and each table its ref, class, fields and record count
   ([hdf4 §8](../../spec/zarrify/hdf4.md#8-source-metadata)).
-- **MP4:** the IR mirror on `refkv_source`, from the file's boxes down. The root
+- **netCDF3:** the root keeps the format and version,
+  the header's record count and the one the arrays use, the record size, every
+  dimension, each global attribute's type and count, and the variables it does not
+  present, with the reason. Each variable's array keeps its position, type, `begin`
+  and `vsize`, whether it is a record variable, and its attributes' types
+  ([netcdf3 §6](../../spec/zarrify/netcdf3.md#6-source-metadata)).
+- **MP4:** the root
   keeps the `ftyp` brands, the movie's timescale and duration, and a row per track
   (its ID, handler and codec, with its path or the reason it is not presented). Each
   track's group keeps its timescale, duration and edit list, and a video track's
   size, bit depth, profile and level, or an audio track's sample rate and channels
   ([mp4 §5](../../spec/zarrify/mp4.md#5-source-metadata)).
-- **NumPy:** the IR mirror on `refkv_source`: each array's preamble and header that
-  was read in a range of the file, every `.npz` member, the ZIP structures and every
-  byte between or after them. The root keeps a `.npy` file's header, or each `.npz`
+- **NumPy:** the root keeps a `.npy` file's header, or each `.npz`
   member's name, compression method and sizes, its header, and its path or the reason
   it is not presented
   ([npy §5](../../spec/zarrify/npy.md#5-source-metadata)).
-- **QPTIFF:** the IR mirror on `refkv_source`, as for TIFF, which holds every QPI
-  description, the ScanProfile included. The root keeps the byte order and BigTIFF
+- **QPTIFF:** as for TIFF. The root keeps the byte order and BigTIFF
   flag; the channel names and colors the layout reads are also in `omero`
   ([qptiff §5](../../spec/zarrify/qptiff.md#5-source-metadata)).
-- **safetensors:** the IR mirror on `refkv_source`: the header length, the
-  header with its padding, and every tensor's data, so that the file is rebuilt
-  from the archive. The root keeps the header's length, its `__metadata__`
+- **safetensors:** the root keeps the header's length, its `__metadata__`
   members, and every tensor (its name, `dtype`, shape, `data_offsets` and any
   other member of its entry), with its path or the reason it is not presented.
   A store of shards is one group
   ([safetensors §9](../../spec/zarrify/safetensors.md#9-the-store-form)): each
   presented shard's group keeps that metadata, and the root keeps every shard's key
   with its path or reason, each index's agreement with the headers, and each
-  configuration as written. Its mirror is a store's: shards described in place,
-  indexes and configurations held, and every other object referenced whole under
-  `refkv_source/objects/`.
+  configuration as written.
 - **Zarr v3:** none beside the store's own: each node's attributes stay in place, and only an
   attribute `refkv_zarrified`, or a `zarr_conventions` that is not a list of other conventions'
   CMOs, moves under `refkv_zarrified.zarr3.attributes`; the root lists the nodes left out.
-  `refkv_source` is the store's IR mirror, or, for a zip file, the zip file's.
+  A zip file is a file: `refkv_source/file` references it whole.
 - **Neuroglancer precomputed:** the `info` document, every member, and each array's scale;
   the scales it does not present, with the reason each.
 - **N5, Zarr v2 and OME-Zarr:** each node's own attributes and the layout
   members its `zarr.json` does not reproduce, on the node, as
   `{"attributes": ..., "metadata": ...}` (with `"unversioned"` for an
-  OME-Zarr group). `refkv_source` is the store's IR mirror
-  ([conventions §8.9](../../spec/conventions.md#89-stores)): its table lists every
-  object's key and size, and holds the node documents the profile reads, so that
-  each is rebuilt byte for byte. Every object that no chunk or document accounts for
-  is referenced whole under `refkv_source/objects/`.
+  OME-Zarr group). The node documents the profile reads, and every other object
+  that no chunk accounts for, are referenced whole under `refkv_source/objects/`.
 - **SAFE:** the product's identity on the root (its URI, level, type, baseline, tile,
-  sensing time and CRS), and each band's radiometric values on its array.
-  `refkv_source` is the product's IR mirror
-  ([safe §6.3](../../spec/zarrify/safe.md#63-the-source-metadata-node)), which keeps
-  every file. A `.SAFE` directory's is a store's: the XML documents read whole are
-  held, the band files described in place, and every other object referenced whole
-  under `refkv_source/objects/`. A `.SAFE.zip`'s describes the zip file, its
-  structures and entries, and rebuilds it byte for byte.
+  sensing time and CRS), and each band's radiometric values on its array. Every file
+  of the product is kept: a `.SAFE` directory's under `refkv_source/objects/`, but for
+  those a chunk references whole, and a `.SAFE.zip` whole at `refkv_source/file`
+  ([safe §6.3](../../spec/zarrify/safe.md#63-the-source-metadata-node)).
 
 So a reader who needs, say, an ND2 file's objective or a DICOM series'
 acquisition parameters finds them in the hierarchy. For the NIfTI example
@@ -533,13 +483,11 @@ and checks that their outputs are equivalent ([spec/zarrify.md §1.1](../../spec
 - `web`, the browser code under Node.
 
 `py` and `web` run one core, so the independent check
-is `ref`, compared with both everywhere but `refkv_source`. `py` and `web` are
-compared entirely, the mirror included, which shows that the two hosts drive
-the core alike. The mirror has no second implementation. Instead,
-`compare.py` checks every mirror on its own: it holds the mirror's
-invariants, it describes a source of the size the archive pins, and it is
-canonical. The
-verify scripts check that the source rebuilt from it is the file, byte for
-byte ([HARNESS.md](../../conformance/zarrify/HARNESS.md)). The
+is `ref`, compared with both everywhere but `refkv_source`, which the reference does not
+write. `py` and `web` are compared entirely, `refkv_source` included, which shows that the
+two hosts drive the core alike. The IR itself is internal and is not in the archive: the
+Rust core's tests check that every IR's leaves partition its source
+([rust/refkv-core/tests/partition.rs](../../rust/refkv-core/tests/partition.rs);
+[HARNESS.md](../../conformance/zarrify/HARNESS.md)). The
 pixels are checked separately, per format, against an independent reader;
 each README says which.

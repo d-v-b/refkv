@@ -20,6 +20,4 @@ SCHEMA = {"anyOf": [
         "required": ["signature", "chunks"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

@@ -1,12 +1,12 @@
 # MRC
 
 The Zarr layout of an MRC2014 file (`.mrc`, `.mrcs`, `.map`, `.rec`, `.st`), gzipped or not
-(`.map.gz`, `.mrc.gz`), and the translation of its header into JSON. What all of refkv's conventions share is
-in [spec/conventions.md](../conventions.md), cited here as "conventions §n".
+(`.map.gz`, `.mrc.gz`), and the translation of its header into JSON. The rules it shares with refkv's other conventions are stated for it in
+[Part 3](#part-3-the-conventions-general-rules).
 How refkv produces this layout as a reference store, and which files it
 accepts, is the MRC profile, [Part 2](#part-2-the-profile) below.
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `2aacd010-2ed1-4748-bc3c-5dd5e840bbce` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `2aacd010-2ed1-4748-bc3c-5dd5e840bbce` ·
 Schema: [schema.json](mrc/schema.json)
 
 Changes: [changes/mrc/](changes/mrc/), one file per change.
@@ -16,25 +16,38 @@ Changes before 2026-10-22 are recorded in
 name, up to
 [revision 29](../history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§15](#15-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§9](#9-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
-| `zarr.json` | group | [`ImageGroup`](../conventions.md#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
-| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](../conventions.md#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.2](#42-scales-units-and-position), and `omero` as [§4.3](#43-channels) says |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"mrc"`, `version` `0`, `source.url` the file's URL, and `layouts` `{"dataset": "dataset"}` unless the dataset layout is left out ([§1](#1-declaration)) |
+| `zarr.json` | group | [`ImageGroup`](#type-imagegroup) | the root: the image ([§4](#4-the-image)) |
+| `zarr.json#/attributes/ome` | attribute | [`OmeImage`](#type-omeimage) | `M`: one level, the array `0`, with the scales and translation of [§4.2](#42-scales-units-and-position), and `omero` as [§4.3](#43-channels) says |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"mrc"`, `version` `0`, `source.url` the file's URL, `source.size` its size, and `layouts` `{"dataset": "dataset"}` unless the dataset layout is left out ([§1](#1-declaration)) |
 | `zarr.json#/attributes/refkv_zarrified/mrc` | attribute | [`MrcRoot`](#type-mrcroot) | the root's source metadata ([§5.1](#51-the-root)) |
 | `0/zarr.json` | array | [`MrcArray`](#type-mrcarray) | the values ([§4.1](#41-the-array)) |
 | `0/c/<coords>` | chunk | [`MrcChunk`](#type-mrcchunk) or [`MrcGzipChunk`](#type-mrcgzipchunk) | every chunk of the array ([§8.2](#82-chunks)), or the one chunk of a gzipped file ([§8.4](#84-gzipped-files)) |
 | `dataset/**` | subtree | [the dataset's entries](mrc-dataset.md#layout) | the dataset layout ([§1](#1-declaration), [mrc-dataset.md](mrc-dataset.md)), unless a zarrifier leaves it out |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the IR mirror ([§5.2](#52-the-ir-mirror)): its elements are [§5.3](#53-elements)'s |
+| `refkv_source/file` | object | the reference `(0, 0, Z)`, `Z` the file's size | [the source's entries](#table-source): the file's bytes, whole ([§5](#5-source-metadata)) |
 
 | placeholder | value |
 |---|---|
@@ -42,25 +55,38 @@ The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-table
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source
+The root declares the convention
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source
 metadata of [§5.1](#51-the-root) as the member `"mrc"`. Its CMO is:
 
 ```json
 {
   "uuid": "2aacd010-2ed1-4748-bc3c-5dd5e840bbce",
-  "schema_url": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/spec/zarrify/mrc/schema.json",
-  "spec_url": "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md",
+  "schema_url": "https://d-v-b.github.io/refkv/conventions/mrc/schema.json",
+  "spec_url": "https://d-v-b.github.io/refkv/conventions/mrc/",
   "name": "refkv_zarrified",
   "description": "The Zarr layout of a MRC source zarrified by refkv, and the source's metadata"
 }
 ```
 
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"2aacd010-2ed1-4748-bc3c-5dd5e840bbce"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/schema.json"`; at version `N` from 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-mrc-v<N>/spec/zarrify/mrc/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/mrc/"`; at version `N` from 1, `"https://github.com/d-v-b/refkv/blob/zarrify-mrc-v<N>/spec/zarrify/mrc.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a MRC source zarrified by refkv, and the source's metadata"` |
+
+There are no other members. The convention's version is in the URLs, and changes as
+[spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and versions**, says.
+
 The array has no attributes.
 
 The hierarchy also holds the file as a **dataset**: the group `dataset`,
 which declares the MRC dataset convention
-([mrc-dataset.md](mrc-dataset.md), [conventions §9](../conventions.md#9-dataset-layouts))
+([mrc-dataset.md](mrc-dataset.md), [§16](#16-dataset-layouts))
 and which xarray opens with named dimensions and coordinates in angstroms.
 The root's property names it: `"layouts": {"dataset": "dataset"}`, after
 `source`. A zarrifier told to write the image layout alone
@@ -169,7 +195,7 @@ bit packing, not TIFF's run-length PackBits; the array decodes to one `uint8` a 
 
 ## 4. The image
 
-The hierarchy is one image at the root ([conventions §4](../conventions.md#4-images)),
+The hierarchy is one image at the root ([§11](#11-images)),
 without a name, with one array at path `"0"`: the root `zarr.json` is
 `{"zarr_format": 3, "node_type": "group", "attributes": A}`, where `A` has
 `ome` (`M`, below), `zarr_conventions` and `refkv_zarrified` ([§1](#1-declaration)).
@@ -200,24 +226,24 @@ sections' axis, the rows' and the columns'; for a volume stack, `t`, then those 
 the volume's index in the stack, of type `time`; it is not the acquisition time.)
 
 <a id="type-mrcarray"></a>**`MrcArray`**, the array's `zarr.json`: an
-[`ArrayDocument`](../conventions.md#type-arraydocument) with these members:
+[`ArrayDocument`](#type-arraydocument) with these members:
 
 | member | type | presence | value |
 |---|---|---|---|
 | `shape` | array of integer | required | `[ny, nx]`, `[nz, ny, nx]` or `[nz / mz, mz, ny, nx]`, in the axes' order |
 | `data_type` | string | required | from [§3](#3-data-types) |
-| `chunk_grid` | object | required | regular, the chunk shape that [conventions §7](../conventions.md#7-source-values-as-arrays) gives (**Chunks**, below) |
+| `chunk_grid` | object | required | regular, the chunk shape that [§14](#14-source-values-as-arrays) gives (**Chunks**, below) |
 | `fill_value` | number, array of number or object | required | 0, `[0, 0]` for `complex64`, or `{"real": 0, "imag": 0}` for mode 3 |
 | `codecs` | array of object | required | `[{"name": "bytes", "configuration": {"endian": E}}]`, `E` the file's byte order, or `[{"name": "bytes"}]` for a one-byte data type (`int8`, and IMOD's `uint8`); for mode 101, `[{"name": "packbits", "configuration": {"padding_encoding": "none", "last_bit": 3}}]`. There is no transpose: the stored order is the array's |
 | `dimension_names` | array of string | required | the axes |
 | `attributes` | object | required | `{}` ([§1](#1-declaration)) |
 
-**Chunks** ([conventions §7](../conventions.md#7-source-values-as-arrays), contiguous values):
+**Chunks** ([§14](#14-source-values-as-arrays), contiguous values):
 the data is the row-major array `V` of the array's shape, with elements of `b` bytes, at offset
 `1024 + nsymbt`. It is cut as contiguous values with the **chunk limit `L = 2^20` bytes**
 (1 MiB): blocks of whole volumes or sections when they are small, else blocks of rows of a
 section, else runs of a row. The chunk grid, the chunk shape and each chunk's bytes are those
-[conventions §7](../conventions.md#7-source-values-as-arrays) gives; an edge chunk along the
+[§14](#14-source-values-as-arrays) gives; an edge chunk along the
 cut axis is followed by zero bytes up to the whole chunk.
 
 For example, a `256 × 128` int16 stack of 20 sections (the fixture
@@ -255,7 +281,7 @@ An axis without a valid voxel size has no voxel size.
 
 **Translation.** For a volume or a volume stack (`ispg` not 0), when the
 three `origin` values are finite and at least one is not 0, the image has a
-translation ([conventions §5](../conventions.md#5-units)): the position of
+translation ([§12](#12-units)): the position of
 the first value, `p[0]` for `x`, `p[1]` for `y`, `p[2]` for `z`, and 0 for `t`
 (each only for the axes present). Otherwise it has none: an image's or an image stack's
 `origin` is a phase origin in pixels, not a position, and `nxstart`,
@@ -293,19 +319,19 @@ and UCSF ChimeraX, like MRC2014, reads it as stored.
 
 ### 4.3 Channels
 
-`M` has an `"omero"` member, an [`Omero`](../conventions.md#type-omero), when the data type is
+`M` has an `"omero"` member, an [`Omero`](#type-omero), when the data type is
 not `complex64` or a mode 3 `struct`, and `dmin` and `dmax` are finite with `dmax > dmin`, and in no other case:
 `{"channels": [{"label": "C0", "color": "FFFFFF", "active": true, "window":
 {"min": dmin, "max": dmax, "start": dmin, "end": dmax}}]}`, one channel
-(an [`OmeroChannel`](../conventions.md#type-omerochannel)) whatever the kind of file.
+(an [`OmeroChannel`](#type-omerochannel)) whatever the kind of file.
 
 ## 5. Source metadata
 
-The root's source metadata `S` ([conventions §2](../conventions.md#2-attributes))
+The root's source metadata `S` ([§9](#9-attributes))
 is an object with the members of [§5.1](#51-the-root), in that order,
-translated by [conventions §6](../conventions.md#6-source-metadata-as-json).
-Everything the file holds is on `refkv_source`, the file's **IR mirror**
-([§5.2](#52-the-ir-mirror)), from which the file is rebuilt byte for byte.
+translated by [§13](#13-source-metadata-as-json).
+Everything the file holds is in its bytes, which the hierarchy references at
+`refkv_source/file` ([§15](#15-the-sources-bytes)).
 
 ### 5.1 The root
 
@@ -327,11 +353,11 @@ that matches it applies):
 
 | field's type | member's type | value |
 |---|---|---|
-| `char[k]` | [`Text`](../conventions.md#type-text) | its bytes up to the first NUL, as a text value; `label` (`char[80][10]`) is an array of ten such values |
-| `bytes[k]` | [`Base64`](../conventions.md#type-base64) | the string of its base64 encoding |
+| `char[k]` | [`Text`](#type-text) | its bytes up to the first NUL, as a text value; `label` (`char[80][10]`) is an array of ten such values |
+| `bytes[k]` | [`Base64`](#type-base64) | the string of its base64 encoding |
 | `u8[4]` (`machst`) | array of integer | 4 integers |
-| `i32` | [`Integer`](../conventions.md#type-integer) | the field's value |
-| `f32` | [`Float`](../conventions.md#type-float) or [`MrcBits`](#type-mrcbits) | the field's value, or its bits when a JSON number or `"NaN"` does not keep them (below) |
+| `i32` | [`Integer`](#type-integer) | the field's value |
+| `f32` | [`Float`](#type-float) or [`MrcBits`](#type-mrcbits) | the field's value, or its bits when a JSON number or `"NaN"` does not keep them (below) |
 | `T[k]` (`cella`, `cellb`, `origin`: the `f32[3]` fields) | array of `T`'s type | `k` values |
 
 <a id="type-mrcbits"></a>**`MrcBits`**, a float (`f32`) value whose bits a JSON number or
@@ -343,7 +369,8 @@ that matches it applies):
 
 These values are a negative zero (`80000000`), and every NaN but the canonical one
 (`7fc00000`), which `"NaN"` stands for. (The header's bytes, those after a text field's first
-NUL included, are also the mirror's `header` element.)
+NUL included, are also the first 1024 bytes of `refkv_source/file`, but in a file gzipped whole
+([§8.4](#84-gzipped-files)), whose bytes do not show the header: `MrcRoot` is all that holds it.)
 
 <a id="type-mrcaxismap"></a>**`MrcAxisMap`**:
 
@@ -365,41 +392,6 @@ use (`nxstart`, `cellb`, `ispg`, `nversion`, the statistics, the labels), so
 that a reader who needs, say, the cell angles or IMOD's flags finds it here.
 `kind`, `data_type`, `axis_map` and `voxel_size` are derived from `header`;
 they are there so that a reader need not repeat the rules of [§4](#4-the-image).
-
-### 5.2 The IR mirror
-
-`refkv_source` is the file's **IR mirror**
-([conventions §11.3](../conventions.md#113-the-ir-mirror)).
-The IR's elements (the MRC **source model**) are below; nothing is left out: the
-header, the extended header, the data, and every byte after them.
-
-### 5.3 Elements
-
-Paths are relative to the IR's root, whose path is `""`
-([conventions §8.1](../conventions.md#81-elements)). Types are those of
-[conventions §8.6](../conventions.md#86-types), with `E` the file's byte order
-(`<` little, `>` big) and `n` the extended header's length (`nsymbt`).
-
-| path | kind | type | extent: what |
-|---|---|---|---|
-| `""` | struct | | the root: the whole file, `(0, size)` |
-| `header` | value | record | `(0, 1024)`: the header as one record, a field per field of [§2](#2-the-header) in its order and named as there: `Ei4` or `Ef4` for its type (`[k]` for `T[k]`), `u1[4]` for `machst`, `bytes[k]` for `bytes[k]`, `cstr[k]` for `char[k]`, and `{text:cstr[80]}[10]` for `label` |
-| `extended` | value | `bytes[n]` | `(1024, n)`, when `n > 0`: the extended header, opaque |
-| `data` | data | | `(1024 + n, B)`, `B` the data's size ([§8.1](#81-header)): the data; its form's geometry is `{"data_type": D, "samples": 1}`, with `"bits": 4` for mode 101 ([§3](#3-data-types)), its codec `{"endian": "little" \| "big"}`, and its recipe `[["src", 0, null]]` |
-| `gaps/<offset>` | gap | | bytes no other element claims: those after the data |
-
-A file gzipped whole ([§8.4](#84-gzipped-files)) has one element beside the root: `data`, of extent
-`(0, size)`, the gzip stream, its codec `{"encoding": "gzip", "endian": "little" \| "big", "skip":
-1024 + n}`. The file's bytes do not show the header, so `MrcRoot` is all that holds it.
-
-The view ([conventions §8.7](../conventions.md#87-the-view)) shows the header;
-the extended header, opaque bytes, is not shown, and a zarrifier never
-reads it.
-
-### 5.4 Equivalence
-
-Hierarchies of one file are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
 
 ## 6. Example
 
@@ -429,15 +421,15 @@ with the origin `(-1.5, 2, 7.25)` and the values from −100 to 150. Its root
   },
   "zarr_conventions": [{
     "uuid": "2aacd010-2ed1-4748-bc3c-5dd5e840bbce",
-    "schema_url": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/spec/zarrify/mrc/schema.json",
-    "spec_url": "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md",
+    "schema_url": "https://d-v-b.github.io/refkv/conventions/mrc/schema.json",
+    "spec_url": "https://d-v-b.github.io/refkv/conventions/mrc/",
     "name": "refkv_zarrified",
     "description": "The Zarr layout of a MRC source zarrified by refkv, and the source's metadata"
   }],
   "refkv_zarrified": {
     "profile": "mrc",
     "version": 0,
-    "source": {"url": "https://example.org/map.mrc"},
+    "source": {"url": "https://example.org/map.mrc", "size": 1120},
     "mrc": {
       "byte_order": "little",
       "kind": "volume",
@@ -478,7 +470,7 @@ This section is informative. OME-NGFF 0.5 places an image by a scale and a
 translation per axis, names its axes as space, time or channel, and has no
 per-index coordinates, so several things an MRC header or extended header
 says have no expression in the layout. They are all kept in `header`
-([§5.1](#51-the-root)) or in the mirror ([§5.2](#52-the-ir-mirror)), and a
+([§5.1](#51-the-root)) or in the file's bytes ([§5](#5-source-metadata)), and a
 reader that needs them must read them there.
 
 - **The unit cell's angles** (`cellb`). Angles other than 90° make the grid
@@ -530,7 +522,7 @@ The MRC profile of [spec/zarrify.md](../zarrify.md) is [§8](#8-mrc-profile) of 
 ### 8.1 Header
 
 The input is an MRC2014 file, which its **signature** ([spec/zarrify.md §1.2](../zarrify.md#12-input), tested at the precedence of
-[profiles/mrc.json](profiles/mrc.json))
+[formats/mrc/profile.json](../../formats/mrc/profile.json))
 chose: bytes 208–210 of `H` are `4D 41 50` (`MAP`). Its header is the first 1024 bytes of the
 file ([the convention §2](#2-the-header)); a file shorter than 1024 bytes
 is rejected. The file is **little-endian** if byte 212 (the first byte of
@@ -558,8 +550,7 @@ output as the convention says, and never reject the input. A file whose `map` fi
 and a file shorter than 212 bytes, are rejected by [§1.2](../zarrify.md#12-input). A gzipped map
 is read as [§8.4](#84-gzipped-files) says.
 
-**The extended header** is described ([the convention §5.3](#53-elements))
-and never read: the data starts at `1024 + nsymbt` whatever it holds.
+**The extended header** is never read: the data starts at `1024 + nsymbt` whatever it holds.
 
 ### 8.2 Chunks
 
@@ -570,14 +561,14 @@ starts at byte `v + ((k × ny + j) × nx + i) × b`. It is the array `V` of
 
 Every chunk of the convention's array is present. The chunk with coords
 `c` (in the array's axis order), at `0/c/<coords>`, is the chunk of `V`
-with those coords, and is referenced as [conventions §7](../conventions.md#7-source-values-as-arrays)
+with those coords, and is referenced as [§14](#14-source-values-as-arrays)
 references a chunk of contiguous values (with the chunk limit 2^20 bytes):
 one range of source 0, the chunk's bytes in the file, followed for an edge
-chunk by its zero padding. Where [conventions §7](../conventions.md#7-source-values-as-arrays) makes that padding a literal
+chunk by its zero padding. Where [§14](#14-source-values-as-arrays) makes that padding a literal
 range, it is instead the range `(1, 0, p)` of the output's **zero data
 source** ([§1.2](../zarrify.md#12-input)), `p` the padding's bytes: the
 source holds as many zero bytes as the most padding any reference of the
-output holds. Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk (when its reference, with
+output holds. Where [§14](#14-source-values-as-arrays) copies the chunk (when its reference, with
 the padding as a literal range, would not fit in a payload), the chunk is
 copied, with its padding. The ranges lie within the file (by the data size
 check). The output's source table is source 0, followed by the zero data
@@ -585,7 +576,7 @@ source when a reference is padded; it has no other data source.
 
 <a id="type-mrcchunk"></a>**`MrcChunk`**, the chunk of `V` that starts `o` bytes into the
 data and holds `l` of its bytes, padded with `p` zero bytes
-(by [conventions §7](../conventions.md#7-source-values-as-arrays), for the chunk at
+(by [§14](#14-source-values-as-arrays), for the chunk at
 `(i_0, …, i_{a−1}, q, 0, …, 0)`, `o` is the offset it gives the chunk's bytes, `l = m × s_a`
 and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis):
 
@@ -594,15 +585,15 @@ and `p = (c − m) × s_a`, which is 0 but for an edge chunk along the cut axis)
 | the values | source range `(0, v + o, l)` | required | the chunk's bytes in the file |
 | the padding | source range `(1, 0, p)` | optional | when `p > 0`: the first `p` bytes of the zero data source |
 
-Where [conventions §7](../conventions.md#7-source-values-as-arrays) copies the chunk, it is
+Where [§14](#14-source-values-as-arrays) copies the chunk, it is
 instead `bytes`: the `l` bytes and the `p` zero bytes.
 
-`refkv_source` is the IR mirror ([the convention §5.2](#52-the-ir-mirror)). The
-dataset layout ([mrc-dataset.md](mrc-dataset.md)) is written from the same
+The dataset layout ([mrc-dataset.md](mrc-dataset.md)) is written from the same
 read: its data variable's chunks are these chunks again, entry for entry,
 and its coordinates are deflated index chunks, bytes entries. The archive has no other entries than the
 root's and the array's `zarr.json`, the array's chunks, the dataset's
-documents and chunks, and the mirror's.
+documents and chunks, and the reference to the file's bytes
+([§15](#15-the-sources-bytes)).
 
 ### 8.3 Summary
 
@@ -638,7 +629,7 @@ below, and a file is too short when `S` is.
 **Reads.** The file's first bytes, doubling from 64 KiB up to 16 MiB until they inflate to the
 first 1024 bytes of `S`, and the last 4 bytes of the file, its trailer's `ISIZE`. A stream whose
 start holds less than that is taken to end where it stops. No other byte is inflated: the
-extended header is not read, as [§5.3](#53-elements) says.
+extended header is not read ([§8.1](#81-header)).
 
 **The trailer.** The input is rejected when `ISIZE`, the stream's size modulo 2^32, is not `(1024 +
 nsymbt + B) mod 2^32`: `the gzip trailer records a stream of <ISIZE> bytes modulo 2^32, not the
@@ -680,3 +671,408 @@ gzip stream has no index, so a reader inflates the whole stream to read any valu
 holds the whole array in memory to do so, and reads it with no concurrency. Zarrifying stays cheap,
 since only the start of the stream is inflated. A reader that needs random access to a large
 volume should decompress the file once and zarrify that, which gives chunks of at most 1 MiB.
+
+### 8.5 The description
+
+This section is not part of the convention: nothing it specifies is written in an output. Beside the
+IR, the parser returns a **description** of the file: what it found of the file's known structures,
+in MRC's own terms, for a projection to read with the IR and its stored arrays
+([spec/stored-array.md §7](../stored-array.md#7-the-formats)). Its JSON Schema is
+[mrc/description.json](mrc/description.json). It holds none of an output's decisions: the data type
+of a mode ([§3](#3-data-types)), the kind of file, its axes and their order, the voxel size and the
+position ([§4](#4-the-image)), the chunks ([§8.2](#82-chunks)) and the root's source metadata
+([§5](#5-source-metadata)) are the projection's.
+
+It is a JSON object with these members:
+
+| member | value |
+|---|---|
+| `byte_order` | `little` or `big`, as the machine stamp gives it ([§8.1](#81-header)) |
+| `header` | every field of the header, as [`MrcHeader`](#type-mrcheader) gives it |
+| `data` | the data's range: `offset`, `1024 + nsymbt`, and `bytes`, its size `B` ([§8.1](#81-header)); of a gzipped file ([§8.4](#84-gzipped-files)), in the stream `S` |
+| `gzip` | of a gzipped file only: `skip`, `1024 + nsymbt`, and `head`, the first 1024 bytes of `S`, the header, as lowercase hexadecimal |
+| `elements` | the ids of its IR elements ([design/source-models/mrc.md](../../design/source-models/mrc.md)) by name: `data`, and of a file that is not gzipped, `header` and, when `nsymbt > 0`, `extended` |
+
+The array's stored description is keyed by `header`, or of a gzipped file by `data`, the stream
+([spec/stored-array.md §7](../stored-array.md#7-the-formats)). The projection reads the header
+from the IR's `header` value, or a gzipped file's from `gzip.head`, and makes every decision of
+[§3](#3-data-types), [§4](#4-the-image), [§5](#5-source-metadata) and [§8.2](#82-chunks) from it.
+
+The parser still makes one decision of the output: the `data` element's form names the data type
+of [§3](#3-data-types) ([design/source-models/mrc.md](../../design/source-models/mrc.md)).
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 9. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares the
+convention, in an output refkv's profile writes. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata: in this
+convention, none does, since the array has no attributes ([§1](#1-declaration)). (The group
+`dataset` declares the MRC dataset convention, not this one, [§16](#16-dataset-layouts).) A node
+that declares it has, in its attributes, the members of a
+<a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) | required | the property (below) |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "mrc", "version": N, "source": {"url": "<U>", "size": Z}, "layouts": {"dataset": "dataset"}, "mrc": S}
+```
+
+`N` is the convention's version, and `S` is the root's **source metadata**, an object whose
+content [§5](#5-source-metadata) specifies: what the file's header holds, translated by
+[§13](#13-source-metadata-as-json).
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"mrc"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `layouts` | object of string | optional | present only when the archive also holds the source under the dataset layout ([§16](#16-dataset-layouts)), after `source`: `{"dataset": "dataset"}`, its key naming the layout and its value the path of its node below the root, without a trailing `/` |
+| `"mrc"` | [`MrcRoot`](#type-mrcroot) | required | `S`, the root's source metadata ([§5.1](#51-the-root)) |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the file |
+| `size` | integer | required | `Z`, the file's size in bytes (of a gzipped file, the gzip file's), after `url` ([spec/zarrify.md §1.2](../zarrify.md#12-input), [§15](#15-the-sources-bytes)) |
+
+There are no other members. The property holds no time and nothing about the program that made
+the hierarchy, so that two conforming producers make equivalent hierarchies from the same source. A
+separate convention records the program, on the root only: [spec/provenance.md](../provenance.md),
+whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the format
+writes. A reader ignores the members it does not know, and the convention's JSON Schema accepts them
+without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, would hold the
+source's metadata that grows with the data and the source's values kept as arrays. This convention
+keeps neither (the extended header's records are in the file's bytes, not decoded), so the node's
+`zarr.json`, which exists only when it has source metadata or arrays, does not exist. The
+references to the source's bytes are under it, as keys that are not nodes
+([§15](#15-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where the convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§11](#11-images)) | the image, the root |
+| the CF attributes | [§16](#16-dataset-layouts) | the dataset layout's variables |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | the root, and the group `dataset` |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 10. Arrays
+
+The array's `zarr.json` is the JSON object
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [...],
+  "dimension_names": [...],
+  "attributes": {}
+}
+```
+
+with no other members, and the values [§4.1](#41-the-array) gives. Chunk keys are
+`<array path>/c/<i0>/<i1>/...`. A chunk whose data the file does not contain has no entry (it
+reads as the fill value).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string or object | required | a Zarr v3 data type, by the file's `mode` ([§3](#3-data-types)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis ([§4.1](#41-the-array), [§8.4](#84-gzipped-files)) |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number, array of number or object | required | `0`, or the zero of a complex data type ([§4.1](#41-the-array)) |
+| `codecs` | array of object | required | the codecs below, in their order |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | `{}` ([§1](#1-declaration)); the dataset layout's variables have the CF attributes of [mrc-dataset.md](mrc-dataset.md) instead |
+
+[`MrcArray`](#type-mrcarray) names the array's type after this one, by the members it gives; the
+members it does not name are as here.
+
+**Axes.** An image's axes are named from `t` (time), `c` (channel), `z`, `y`, `x` (space). This
+convention's are [§4.1](#41-the-array)'s: `t` first for a volume stack, then the spatial axes the
+axis map names, in the file's stored order; there is no `c`.
+
+**Codecs.** `codecs` is, in this order:
+
+| codec | when |
+|---|---|
+| `{"name": "bytes"}` (no `configuration`) | a 1-byte data type |
+| `{"name": "bytes", "configuration": {"endian": E}}`, `E` `"little"` or `"big"`, the file's byte order | a larger data type |
+| `{"name": "packbits", "configuration": {"padding_encoding": "none", "last_bit": 3}}`, in the place of `bytes` | mode 101 ([§3](#3-data-types)): zarr-extensions' bit packing, not TIFF's run-length PackBits |
+| `{"name": "refkv.skip", "configuration": {"length": k}}` | a gzipped file ([§8.4](#84-gzipped-files)) |
+| `{"name": "gzip", "configuration": {"level": 6}}` | a gzipped file, after `refkv.skip` |
+
+**Codec names.** Every codec this convention names is one that a reader of Zarr v3 finds by its
+name: zarr-python's own, the zarr-extensions registry's, or refkv's own, which are named
+`refkv.<codec>`:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `bytes` | zarr-python | zarr-python |  |
+| `gzip` | zarr-python | zarr-python |  |
+| `packbits` | zarr-extensions | refkv |  |
+| `refkv.skip` | refkv | refkv | [npy.md §4.4](npy.md#44-the-refkvskip-codec) |
+
+refkv names a codec of its own only where none of the others decodes the chunks as the convention
+says (no codec of the others drops the header and extended header that a gzipped file's stream
+inflates to). refkv's Python package provides its own codecs to zarr-python through the
+`zarr.codecs` entry points.
+
+## 11. Images
+
+The root is an image: a group whose `zarr.json` is
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M}}`, where `M` is the OME-NGFF 0.5
+object below. The image's other attributes are those of [§9](#9-attributes) (the convention's
+declaration and property), and no other member is allowed. `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "axes": [{"name": "z", "type": "space", "unit": "angstrom"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}]}]
+  }]
+}
+```
+
+Its types, from the group's document down:
+
+<a id="type-imagegroup"></a>**`ImageGroup`**, the image's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `ome`, an [`OmeImage`](#type-omeimage), and the members of a [`Declaration`](#type-declaration) |
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`, only where [§4.3](#43-channels) says so |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the array, in its order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | one level, the array `0` |
+
+The multiscale has no `name`.
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"t"`, `"z"`, `"y"` or `"x"` (**Axes**, [§10](#10-arrays)) |
+| `type` | string | required | `"time"` for `t`, `"space"` for the others |
+| `unit` | string | optional | `"angstrom"` ([§12](#12-units)), only where [§4.2](#42-scales-units-and-position) gives it |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | `"0"` |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale), followed by a [`Translation`](#type-translation) only where [§4.2](#42-scales-units-and-position) gives one |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-translation"></a>**`Translation`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"translation"` |
+| `translation` | array of number | required | one number per axis ([§12](#12-units), **Translations**) |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one channel ([§4.3](#43-channels)) |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name, `"C0"` |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB`: `"FFFFFF"` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | required | the window of [§4.3](#43-channels) |
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+## 12. Units
+
+The unit of a spatial axis with a voxel size is the OME-NGFF unit `angstrom`
+([§4.2](#42-scales-units-and-position)), in which the header gives the cell and the origin.
+
+**Translations.** Where the convention places the image in space ([§4.2](#42-scales-units-and-position)),
+the translation applies to every level, and is 0 for every axis it does not name (`t`).
+
+## 13. Source metadata as JSON
+
+[§5](#5-source-metadata) lists the header's fields and how each becomes a member of `S`. Unless it
+says otherwise:
+
+- **Names.** A field's member is named as the MRC2014 standard names the field, and members appear
+  in the order the section lists them. A field the source does not have is absent (not `null`). The
+  order of an object's members is not significant: producers compare JSON values
+  ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), and a JavaScript producer
+  cannot keep integer-like names in place.
+- **Values** become JSON by their kind, as the table says; this document names these types in its
+  own tables:
+
+  | kind of value | type | JSON |
+  |---|---|---|
+  | an integer | <a id="type-integer"></a>`Integer` | a JSON integer (an optional `-` and decimal digits, without a fraction or an exponent) of its exact value, whatever its magnitude |
+  | a floating-point number | <a id="type-float"></a>`Float` | a number, the source's value converted to binary64 exactly (a binary32 value included); NaN, +∞ and −∞ are the strings `"NaN"`, `"Infinity"` and `"-Infinity"`, as Zarr fill values are. −0 may be written as `0` or `-0.0`; the two are equal (the header's fields write −0, and every NaN but the canonical one, as an [`MrcBits`](#type-mrcbits) instead, [§5.1](#51-the-root)) |
+  | a text field | <a id="type-text"></a>`Text` | a **text value**: a string, or the object `{"latin1": T}` (below) |
+  | an array of values | `array of T` | an array, in order |
+  | opaque bytes (binary fields the convention does not decode) | <a id="type-base64"></a>`Base64` | the string of their base64 encoding (RFC 4648 §4, with padding) |
+
+- **Text values.** A fixed-size character field's text is its bytes up to the first NUL (all of
+  them if there is none). If the bytes are valid UTF-8, the text value is the JSON string they
+  encode. Otherwise it is the object `{"latin1": T}`, where `T` is the string in which each byte
+  `b` is the code point U+00`bb` (ISO 8859-1, not windows-1252, which some decoders give for that
+  label). The tag keeps two byte strings that would read alike apart (`C3 A9` is `"é"`, `E9` is
+  `{"latin1": "é"}`), so the bytes can always be recovered.
+
+Producers compare these as JSON values: numbers by their values (an integer exactly, every digit),
+strings by their characters ([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)). An
+integer of the source's binary fields is within its field's width.
+
+## 14. Source values as arrays
+
+This convention keeps none of the source's values as arrays of the source metadata node. The data
+([§4.1](#41-the-array)) is cut as **contiguous values**, by the rule below, with the chunk limit
+2^20 bytes.
+
+<a id="type-contiguous"></a>**Contiguous values** (an array of shape `S`, of rank `r`, whose elements of `e` bytes the source
+holds contiguously in row-major order) are cut so that no chunk holds more than the chunk limit and
+none lies outside the array. With `s_j = e × S[j+1] × … × S[r−1]`, the bytes of one index along
+axis `j`, and `L` the chunk limit, an axis `j` with `s_j ≤ L` and `n = S[j]` is cut into
+`k = ceil(n / floor(L / s_j))` chunks, or rather, among the counts `q = k`, …, `min(2k, n)` (each
+with chunks of `c = ceil(n / q)` indices and the edge padding `(ceil(n / c) × c − n) × s_j` bytes),
+the first whose padding is at most 1024 bytes, or, if none is, the one with the least padding (the
+first of equals), when that padding is at most 64512 bytes (2^16 − 2^10) and, times the number of
+edge chunks (`S[0] × … × S[j−1]`), at most 2^20 bytes or 1/64 of the array's bytes
+(`floor(e × S[0] × … × S[r−1] / 64)`), whichever is larger. The cut axis `a` is the first `j` with
+`s_j ≤ L` (`e` is at most `L`) that some such count fits, or the last axis, with `k` chunks, if none
+does. The chunk shape is 1 along the axes before `a`, `c` along `a` and `S[j]` along those after,
+and the grid has `ceil(n / c)` chunks along `a`. The chunk at `(i_0, …, i_{a−1}, q, 0, …, 0)` is the
+`m × s_a` bytes, `m = min(c, n − q × c)`, that start
+`((… (i_0 × S[1] + i_1) × … ) × S[a−1] + i_{a−1}) × n × s_a + q × c × s_a` bytes into the values;
+when `m < c` it is padded with `(c − m) × s_a` zero bytes, a literal of the reference when the
+reference fits in a payload ([spec/zarrify.md §1.2](../zarrify.md#12-input)), and otherwise the
+chunk is copied with its padding. (A profile may name that literal's bytes as a range of its zero
+data source instead, as [spec/zarrify.md §1.2](../zarrify.md#12-input) allows: the chunk is copied
+all the same when the reference, with the literal, would not fit.) An array of rank 0 is one chunk;
+an array with a size of 0 has no chunks, and the chunk shape `max(1, S[j])`.
+
+What each chunk holds is these bytes. A producer references them in the source where it can, and
+copies them where it must.
+
+## 15. The source's bytes
+
+The hierarchy references the bytes it was made from, under `refkv_source`, and records nothing of
+how a producer read them: no structure of the source beyond what the convention presents. A reader
+that wants a value the hierarchy does not present reads it from those bytes, by the MRC2014
+standard. An MRC source is a file ([spec/zarrify.md §1.2](../zarrify.md#12-input)), gzipped whole
+or not ([§8.4](#84-gzipped-files)): the entry `refkv_source/file` is a reference whose single range
+is `(0, 0, Z)`, the whole file, `Z` its size, and the root's [`Source`](#type-source) has the
+member `size`, `Z`. There is no such entry when `Z` is 0.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/file` | object | the reference `(0, 0, Z)` | the file's bytes, whole; present when `Z` is not 0 |
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+a file re-published under one name. The source table pins the reference's source
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its size, and its strong ETag when every response
+gave the same one ([spec/zarrify.md §1.2](../zarrify.md#12-input)). A reader that reads any range of
+it, a chunk's or this entry's, fails rather than return the bytes of a file whose pin no longer
+holds; but a size pin does not tell apart two files of one size. An archive made with checksums
+([spec/zarrify.md §1.2](../zarrify.md#12-input), **Checksums**) also carries the CRC-32C of each
+referenced range, `refkv_source/file`'s among them: reading that entry whole checks the whole file
+against the bytes the archive was made from, which a size pin does not, and which no ETag gives for
+a local file or for a server that sends none. refkv's `refkv.build.read_source`, which re-parses the
+file for what the convention does not present, compares the file's size with the one the root
+records.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it would reject the input; this convention's nodes are the root, `0` and the dataset layout's,
+under `dataset`, so none is there.
+
+## 16. Dataset layouts
+
+The image ([§11](#11-images)) serves viewers; the file is also presented, in the same hierarchy, as
+a **dataset**: a group that xarray and other labeled-array readers open as a dataset, whose arrays
+are its data variables and coordinate variables, with dimensions named by `dimension_names` and
+coordinates that give each index a position. The two layouts reference the same bytes of the
+source; neither copies the other's chunks. The dataset is the MRC dataset convention's, a
+convention of its own, `mrc-dataset`, with its own UUID, schema and document
+([mrc-dataset.md](mrc-dataset.md)), which specifies the layout's variables and where each comes
+from.
+
+**The node.** The dataset is the child group `dataset` of the root, unless a zarrifier writes the
+image layout alone ([§1](#1-declaration)). The root names it in `layouts` ([§9](#9-attributes)).
+The group declares the dataset convention as the root declares this one: its `refkv_zarrified`
+has `profile` (`mrc-dataset`), `version`, `source` and the source metadata member `"mrc-dataset"`,
+so that the group describes itself when it is copied out of the hierarchy. OME-NGFF readers
+ignore it, as they do `refkv_source`. The group has no source metadata node of its own: the
+references to the source's bytes ([§15](#15-the-sources-bytes)) are the root's `refkv_source`,
+which a copied-out group no longer has.
+
+**Variables.** The dataset's data variable has the shape, data type, chunk grid and codecs of the
+array `0`, and its chunks are the same references as that array's chunks, range for range (an edge
+chunk's copy is copied again) ([mrc-dataset.md §2](mrc-dataset.md#2-the-data-variable)).

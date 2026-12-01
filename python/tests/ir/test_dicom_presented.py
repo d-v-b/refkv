@@ -254,7 +254,7 @@ def compared(path: Path) -> tuple[tuple[str, ...], Counter]:
     elif "palette/zarr.json" in out.bytes_entries:
         said.append("a palette array of no described lookup table")
     paletted = ds.PhotometricInterpretation == "PALETTE COLOR"
-    seen["palettes the profile leaves in the mirror"] += paletted and not any(tables)
+    seen["palettes the profile writes no table of"] += paletted and not any(tables)
     seen["described arrays the profile writes none of"] += sum(len(ks) for ks in by_path.values())
     return tuple(said), seen
 
@@ -270,7 +270,7 @@ def test_the_dicom_profile_writes_what_the_descriptions_give(path):
 def test_the_fixtures_hold_every_case_the_profile_is_compared_in():
     """The fixtures reach each case of the comparison, so that none of it passes for want of a
     file. The arrays the profile writes none of are the Pixel Data of an Icon Image Sequence's
-    two items; the palette it leaves in the mirror has a segmented table."""
+    two items; the palette it writes no table of has a segmented table."""
     seen: Counter = Counter()
     for path in FILES:
         seen += compared(path)[1]
@@ -295,7 +295,7 @@ def test_the_fixtures_hold_every_case_the_profile_is_compared_in():
         "chunks with the profile's JPEG marker": 13,
         "palettes": 4,
         "palettes of two bytes an entry": 3,
-        "palettes the profile leaves in the mirror": 1,
+        "palettes the profile writes no table of": 1,
         "described arrays the profile writes none of": 2,
     }
 

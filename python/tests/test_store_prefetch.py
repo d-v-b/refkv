@@ -16,17 +16,17 @@ from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
+import paths
 import pytest
 
 import refkv.zarrify
+from refkv.host import object_url, open_store
+from refkv.host.stores import _Prefetch
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify_store as zarrify_store  # the profile output, not the store
-from refkv.zarrify.store import object_url, open_store
-from refkv.zarrify.store.stores import _Prefetch
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
-STORES = sorted(p for f in ("n5", "zarr2", "ome-zarr") for p in (FIXTURES / f).iterdir() if p.is_dir())
+STORES = sorted(p for f in ("n5", "zarr2", "ome-zarr") for p in paths.of(f).fixtures.iterdir() if p.is_dir())
 URL = "http://h/b/s/"
 LISTING = "http://h/b/?list-type=2&prefix=s%2F"
 
@@ -170,7 +170,7 @@ def test_a_short_read_is_the_same_failure(monkeypatch):
 
 def test_a_failed_read_of_a_document_fails_the_run_whatever_the_others_say(monkeypatch):
     # The Rust core reads every node's documents in one batch before it checks any (conventions
-    # §8.9 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>): b/.zarray's
+    # design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): b/.zarray's
     # failed read fails the run, at any concurrency, though a/.zarray would reject it.
     objects = {".zgroup": b'{"zarr_format": 2}', "a/.zarray": b'{"zarr_format": 3}', "b/.zarray": 404}
     failed = outcome(monkeypatch, FakeS3(objects), 8)
@@ -219,7 +219,7 @@ def s3_server():
 def test_concurrent_reads_over_kept_alive_connections(s3_server):
     # The store's own reader (no test opener): each thread keeps its connections alive.
     url, state = s3_server
-    state["objects"] = directory(FIXTURES / "ome-zarr" / "ome_zarr_plate")
+    state["objects"] = directory(paths.of("ome-zarr").fixtures / "ome_zarr_plate")
     results = []
     for workers in (1, 8):
         state["reads"].clear()

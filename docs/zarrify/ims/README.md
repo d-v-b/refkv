@@ -41,10 +41,8 @@ resolution level.
   contrast range.
 - **Metadata:** the rest of the HDF5 file (every group's attributes, which
   hold the extents, units, channels, acquisition settings and time points;
-  the histograms; the thumbnail; `DataSetTimes`; the `Scene` objects), kept
-  by `refkv_source`, the file's IR mirror: a table that rebuilds the file
-  byte for byte, and a JSON view under `refkv_source/tree` of every object
-  header, message, attribute, link, heap and chunk index the walk reads
+  the histograms; the thumbnail; `DataSetTimes`; the `Scene` objects), read
+  from the file itself, which the archive references whole at `refkv_source/file`
   ([spec/zarrify/ims.md §5](../../../spec/zarrify/ims.md#5-source-metadata)).
 
 ## Try it
@@ -69,8 +67,7 @@ uv run refkv zarrify https://downloads.openmicroscopy.org/images/Imaris-IMS/elia
 ```
 
 This took 6 s and wrote an 80 KB archive, at spec/zarrify.md revision 16
-([overview](../README.md#formats)); the archive now also mirrors the HDF5
-file's other objects, so it is larger.
+([overview](../README.md#formats)).
 
 ```python
 import zarr
@@ -166,7 +163,7 @@ IMS is zarrified by refkv's Rust core, natively in Python and as
 WebAssembly in the browser. `js/test/ims/verify.py` zarrifies the synthetic
 IMS files (including inputs to reject) with the browser code, reads them back through `python/src/refkv`
 and zarr-python, and compares the pixels with h5py (cropped to the image
-size), and rebuilds each file byte for byte from its archive's mirror.
+size).
 `compare.py` checks that the Python and browser outputs are identical, and
 equivalent outside `refkv_source` to the frozen reference (the Python
 profile of revision 25), on those files and on the 21 public files of
@@ -174,8 +171,8 @@ profile of revision 25), on those files and on the 21 public files of
 which must be rejected (a scene file).
 
 - Profile: [spec/zarrify/ims.md](../../../spec/zarrify/ims.md#part-2-the-profile)
-- Rust core: [rust/refkv-ir/src/ims.rs](../../../rust/refkv-ir/src/ims.rs) (the layout and the walk),
-  [rust/refkv-ir/src/hdf5/](../../../rust/refkv-ir/src/hdf5/) (the HDF5 reader),
-  [rust/refkv-ir/schema/ims.json](../../../rust/refkv-ir/schema/ims.json) (the source model)
+- Rust core: [rust/refkv-core/src/formats/ims/mod.rs](../../../rust/refkv-core/src/formats/ims/mod.rs) (the layout and the walk),
+  [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the HDF5 reader),
+  [rust/refkv-core/src/formats/ims/schema.json](../../../rust/refkv-core/src/formats/ims/schema.json) (the source model)
 - Frozen reference (revision 25): [conformance/zarrify/reference/refkv_reference/ims/](../../../conformance/zarrify/reference/refkv_reference/ims/)
 - Fixtures: [fixtures/ims/](../../../fixtures/ims/)

@@ -1,6 +1,6 @@
 """A CZI image across numbered files (spec/zarrify/czi.md §7.9
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>): each input's array
-read back through zarr-python, its sources and its mirror, from a local directory and over HTTP. The
+read back through zarr-python, its sources and the references to its files, from a local directory and over HTTP. The
 rejections are in conformance/zarrify/rejects/czi.json."""
 
 from __future__ import annotations
@@ -11,28 +11,29 @@ from pathlib import Path
 from types import ModuleType
 
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, ROOT
+from ir_helpers import unreferenced
 
 import refkv.zarr
-from refkv import _core
 from refkv._narrow import at, integer, mapping, ndarray
+from refkv.build import read as read_input
+from refkv.host.beside import VsiFiles
 from refkv.ir.store import StoreIrOutput
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
-from refkv.zarrify.store.beside import VsiFiles
 
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-CZI = FIXTURES / "czi"
+CZI = paths.of("czi").fixtures
 
 
 def czi_generator() -> ModuleType:
     """The CZI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`."""
-    spec = spec_from_file_location("czi_write_fixtures", ROOT / "fixtures" / "generators" / "czi" / "write_fixtures.py")
+    spec = spec_from_file_location("czi_write_fixtures", paths.of("czi").generators / "write_fixtures.py")
     assert spec is not None
     assert spec.loader is not None
     module = module_from_spec(spec)
@@ -73,24 +74,22 @@ def read(out, tmp_path: Path, directory: Path = CZI) -> zarr.Group:
     ("czi_parts_stopped.czi", [], planes(2)),
 ])
 def test_an_image_across_files_is_read_as_a_store(name, parts, want, tmp_path):
-    """Its array is the subblocks' wherever they lie; every file is an object the mirror describes
-    in place, from its own bytes, and each that holds a subblock a source of the archive."""
+    """Its array is the subblocks' wherever they lie; every file is referenced whole, from its own
+    URL, by a chunk or under `refkv_source/objects/`, and so is a source of the archive."""
     fmt, out = zarrify(str(CZI / name))
     assert fmt == "czi"
     assert isinstance(out, StoreIrOutput)
     assert set(out.sizes) == {name, *parts}
-    rebuilt = _core.rebuild_store(out.entries.get)
-    assert {k for k, _, _ in rebuilt} == {name, *parts}
-    assert all(held is None for _, _, held in rebuilt)
-    assert all(size == (CZI / key).stat().st_size for key, size, _ in rebuilt)
+    assert all(size == (CZI / key).stat().st_size for key, size in out.sizes.items())
+    assert unreferenced(out) == []
     root = read(out, tmp_path)
     assert at(root.attrs, "refkv_zarrified", "czi", "parts") == parts
     assert np.array_equal(ndarray(root.get_array("0/0")[...]), want)
 
 
 def test_a_complete_file_stays_a_file_input(tmp_path):
-    """A file whose directory has every plane its XML says probes nothing, and its mirror is a file
-    IR's; so is one whose XML gives no size."""
+    """A file whose directory has every plane its XML says probes nothing, and its output is a file
+    input's; so is one whose XML gives no size."""
     for name in ("czi_gray8_single.czi", "czi_parts_stranger(1).czi"):
         fmt, out = zarrify(str(CZI / name))
         assert fmt == "czi"
@@ -173,3 +172,16 @@ def test_a_file_that_names_more_parts_than_a_run_probes_is_rejected(tmp_path):
     (tmp_path / "a.czi").write_bytes(data)
     with pytest.raises(Rejected, match=r"budget: the input names more than 65536 files"):
         zarrify(str(tmp_path / "a.czi"))
+
+
+def test_an_image_across_files_its_plan_rejects_is_rejected_when_read(tmp_path):
+    """The store run makes refkv's plan of the image (spec/zarrify/czi.md §7.10
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>), so that an
+    image its checks reject is rejected before the run is done, not only when projected: here a
+    PX whose micrometers are not finite."""
+    w = write_fixtures
+    master = w.Czi(w.in_time(0), w.xml(px=1e303, py=2.5e-7, sizes={"T": 2}), file_guid=w.MASTER)
+    (tmp_path / "a.czi").write_bytes(master.build())
+    (tmp_path / "a(1).czi").write_bytes(w.part(1, 1).build())
+    with pytest.raises(Rejected, match="a translation is not finite"), read_input(tmp_path / "a.czi"):
+        pass

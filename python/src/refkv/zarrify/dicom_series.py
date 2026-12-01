@@ -3,7 +3,7 @@
 DICOM files, as a prefix of `idc-open-data` is, zarrified file by file and joined with
 `refkv.compose` into one group per series: a stack of slices sorted by position, or a whole-slide
 image's levels as multiscales. Each file's own hierarchy stays under `instances/`, with its source
-metadata and its mirror, so no file's attributes are lost to the join.
+metadata and the references to its bytes, so no file's attributes are lost to the join.
 
 The form lives here, in the Python binding, because `refkv.compose` does: the Rust core reads one
 file at a time, and the browser code and the CLI refuse such a store.
@@ -15,17 +15,22 @@ import asyncio
 import itertools
 import json
 import math
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from refkv import _core
 from refkv._narrow import mapping
 from refkv.bounds import Bound, ChunkBox, Key, Prefix
 from refkv.compose import Options, map_keys, mount, normalize, union
+from refkv.entries import SOURCE
+from refkv.errors import Rejected
+from refkv.host.urls import object_url
+from refkv.ir.output import reading_own_files
+from refkv.pb import Range, Source
 from refkv.policy import Policy
 from refkv.reader import Registry
 from refkv.refstore import ReferenceStore
-from refkv.zarrify.common import Rejected, reading_own_files
 
 Doc = dict[str, Any]
 """A JSON document of the store, as read from or written to a `zarr.json`."""
@@ -343,12 +348,43 @@ class SeriesOutput:
         return normalize(joined, **options)
 
 
+def _source_bytes(sizes: Mapping[str, int], held: set[str], ignored: Sequence[str], url: str,
+                  conventions: object, checksum: Callable[[str, int], int] | None = None,
+                  ) -> tuple[dict[str, bytes], list[ReferenceStore]]:
+    """The references to the store's objects that no instance's hierarchy references whole (an
+    accepted file's is its `refkv_source/file`): each other object that is not empty at
+    `refkv_source/objects/<k>`, and the root `refkv_source`'s `empty` and `ignored` keys
+    (spec/conventions.md §8
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#8-the-sources-bytes>);
+    `checksum(key, size)`, when given, each object's CRC-32C, which its range then carries."""
+    kept = sorted((k for k, n in sizes.items() if n > 0 and k not in held), key=lambda k: k.encode())
+    parts = [ReferenceStore({_core.object_key(k): Range(0, 0, sizes[k], crc32c=None if checksum is None
+                                                        else checksum(k, sizes[k]))},
+                            [Source(url=object_url(url, k), size=sizes[k])])
+             for k in kept]
+    own: Doc = {}
+    empty = sorted((k for k, n in sizes.items() if n == 0), key=lambda k: k.encode())
+    if empty:
+        own["empty"] = empty
+    if ignored:
+        own["ignored"] = sorted(ignored, key=lambda k: k.encode())
+    documents = {f"{SOURCE}/zarr.json": _group({"zarr_conventions": conventions, "refkv_zarrified": {"dicom": own}})} \
+        if own else {}
+    return documents, parts
+
+
 async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: str,
                                read: Callable[[str], Awaitable[ReferenceStore]], *,
-                               workers: int) -> SeriesOutput:
+                               workers: int, sizes: Mapping[str, int] | None = None,
+                               ignored: Sequence[str] = (),
+                               checksum: Callable[[str, int], int] | None = None) -> SeriesOutput:
     """The store at `url` of the files `keys`, `others` its other objects' keys; `read` zarrifies
     the file at a key, up to `workers` at a time. A file the profile rejects is recorded with its
-    reason, and the store is rejected only when none is left."""
+    reason, and the store is rejected only when none is left. `sizes`, every object's size by key,
+    and `ignored`, the keys its listing ignored, give the references to the objects no instance
+    references (`_source_bytes`), with each one's CRC-32C when `checksum` gives it. A series whose
+    path, its UID, has a segment `refkv_source` rejects the store: that node is where its objects
+    go."""
     limit = asyncio.Semaphore(workers)
 
     async def one(key: str) -> Instance | tuple[str, str]:
@@ -370,6 +406,10 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
     by_series: dict[str, list[Instance]] = {}
     for instance in instances:
         by_series.setdefault(instance.text(SERIES_UID) or "unknown", []).append(instance)
+    for uid in by_series:
+        if SOURCE in uid.split("/"):
+            raise Rejected(f"the series {uid!r} would put a node at a {SOURCE} path, which is where the store's "
+                           "other objects go")
     all_series = [_series_of(uid, by_series[uid]) for uid in sorted(by_series)]
     documents: dict[str, bytes] = {}
     parts: list[ReferenceStore] = []
@@ -386,6 +426,11 @@ async def zarrify_series_async(keys: Sequence[str], others: Sequence[str], url: 
         own["other_objects"] = list(others)
     conventions = instances[0].root["attributes"]["zarr_conventions"]
     documents["zarr.json"] = _group(_attributes(conventions, url, own))
+    held = {i.key for i in instances}
+    # on a thread: with checksums it reads the objects it references, which blocks
+    d, p = await asyncio.to_thread(_source_bytes, sizes or {}, held, ignored, url, conventions, checksum)
+    documents.update(d)
+    parts += p
     summary = {
         "series": [{"uid": s.uid, "kind": s.kind, "instances": len(s.instances)} for s in all_series],
         "rejected": len(rejected),

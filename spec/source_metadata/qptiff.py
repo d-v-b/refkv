@@ -9,6 +9,4 @@ SCHEMA = {"anyOf": [
         "required": ["byte_order", "bigtiff"],
         "additionalProperties": False,
     },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

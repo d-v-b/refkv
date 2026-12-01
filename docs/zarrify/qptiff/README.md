@@ -60,11 +60,12 @@ level, `0` the full resolution.
   from the XPosition and YPosition tags.
 - **Name:** the slide's `SlideID`.
 - **Metadata:** the root's `refkv_zarrified.qptiff` holds the byte order
-  and whether the file is BigTIFF. Everything else is on `refkv_source`,
-  the file's IR mirror ([conventions §8](../../../spec/conventions.md#8-the-ir-mirror)),
-  as for [TIFF](../tiff/README.md): every IFD, every tag (each image's
-  whole XML description, the scan profile included), every tile and strip
-  of every image, from which the file is rebuilt byte for byte.
+  and whether the file is BigTIFF. The archive references the
+  whole file at `refkv_source/file`
+  ([conventions §8](../../../spec/conventions.md#8-the-sources-bytes)), as for
+  [TIFF](../tiff/README.md), so everything else (every IFD, every tag, each
+  image's whole XML description, the scan profile included) is read from the
+  file itself.
 
 ## Try it
 
@@ -82,7 +83,7 @@ uv run refkv zarrify https://downloads.openmicroscopy.org/images/Vectra-QPTIFF/p
 ```
 
 ```
-{"format": "qptiff", "axes": ["c", "y", "x"], "levels": [[5, 34560, 24960], [5, 17280, 12480], [5, 8640, 6240], [5, 4320, 3120], [5, 2160, 1560], [5, 1080, 780]], "channels": 5, "references": 22770, "planner": {…}, "elements": 25928, "folded": {…}}
+{"format": "qptiff", "axes": ["c", "y", "x"], "levels": [[5, 34560, 24960], [5, 17280, 12480], [5, 8640, 6240], [5, 4320, 3120], [5, 2160, 1560], [5, 1080, 780]], "channels": 5, "references": 22770, "planner": {…}, "elements": 25928}
 ```
 
 This took 3 s and wrote a 2.9 MB archive (at spec/zarrify.md revision 28).
@@ -186,7 +187,7 @@ the 15 synthetic QPTIFF files of [fixtures/qptiff/](../../../fixtures/qptiff/)
 uncompressed brightfield scan, float32 component fields in strips, a BigTIFF,
 a tile whose LZW stream runs past it, and 9 inputs to reject) with the Python and browser hosts of the Rust core,
 read every level back through zarr-python and compare the pixels with
-tifffile, and rebuild each file from its mirror. QPTIFF has no frozen
+tifffile. QPTIFF has no frozen
 reference implementation, so `compare.py` does not run it; tifffile is the
 independent reader. Akoya's public samples (the LuCa-7color and H&E scans
 and the HnE_3 component field, above) were zarrified over HTTP, and their
@@ -195,8 +196,8 @@ the same pages; their structure is what the fixtures reproduce.
 
 - Convention and profile: [spec/zarrify/qptiff.md](../../../spec/zarrify/qptiff.md), which builds on
   [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md#part-2-the-profile)
-- Rust core (Python and the browser): [rust/refkv-ir/src/tiff.rs](../../../rust/refkv-ir/src/tiff.rs) (its QPTIFF
-  variant), [rust/refkv-ir/src/project/qptiff.rs](../../../rust/refkv-ir/src/project/qptiff.rs),
-  [rust/refkv-ir/schema/qptiff.json](../../../rust/refkv-ir/schema/qptiff.json)
+- Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (its QPTIFF
+  variant), [rust/refkv-core/src/formats/qptiff/project.rs](../../../rust/refkv-core/src/formats/qptiff/project.rs),
+  [rust/refkv-core/src/formats/qptiff/schema.json](../../../rust/refkv-core/src/formats/qptiff/schema.json)
 - Fixtures: [fixtures/qptiff/](../../../fixtures/qptiff/), written by
   [fixtures/generators/qptiff/write_fixtures.py](../../../fixtures/generators/qptiff/write_fixtures.py)

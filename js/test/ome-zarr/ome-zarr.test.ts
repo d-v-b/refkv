@@ -5,8 +5,10 @@ import { fileURLToPath } from "node:url";
 import { directoryStore } from "../../conformance/directory_store.ts";
 import { zarrifyStore } from "../../src/zarrify/index.ts";
 import { StoreError } from "../../src/zarrify/store.ts";
+import { unreferenced } from "../ir/compare.ts";
+import { fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/ome-zarr/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("ome-zarr"));
 
 async function zarrify(name: string) {
   return zarrifyStore(directoryStore(FIXTURES + name, `https://data.test/ome-zarr/${name}/`));
@@ -87,11 +89,14 @@ test("zarrifies the synthetic OME-Zarr 0.4 stores as 0.5", async () => {
     }
   }
   const i = await zarrify("ome_zarr_image_2d");
-  assert.deepEqual(i.entries.filter((e) => "ranges" in e).map((e) => e.key), ["0/0.0", "1/0.0", "refkv_source/objects/notes.txt"]);
-  // refkv_source is the store's IR mirror (conventions §8.9
-  // <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#89-stores>), whose listing holds
-  // the empty chunk object: its key is not listed again.
-  assert.deepEqual(Object.keys(doc(i, "refkv_source/zarr.json").attributes.refkv_zarrified["ome-zarr"]), ["ir"]);
+  assert.deepEqual(i.entries.filter((e) => "ranges" in e && !e.key.startsWith("refkv_source/")).map((e) => e.key), ["0/0.0", "1/0.0"]);
+  // every other object is referenced whole under refkv_source/objects/, and the empty chunk object
+  // is listed as empty (spec/zarrify.md §1.1
+  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>)
+  const listing = directoryStore(FIXTURES + "ome_zarr_image_2d", "https://data.test/ome-zarr/ome_zarr_image_2d/").objects;
+  assert.deepEqual(unreferenced(i, "https://data.test/ome-zarr/ome_zarr_image_2d/", listing), []);
+  assert.ok(i.entries.some((e) => e.key === "refkv_source/objects/notes.txt" && "ranges" in e));
+  assert.deepEqual(Object.keys(doc(i, "refkv_source/zarr.json").attributes.refkv_zarrified["ome-zarr"]), ["empty"]);
   const l = await zarrify("ome_zarr_labels");
   // Every OME member is given back by the inverse of §5
   // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>: no
@@ -103,20 +108,21 @@ test("zarrifies the synthetic OME-Zarr 0.4 stores as 0.5", async () => {
   assert.deepEqual(lm.datasets.map((d: { path: string }) => d.path), ["0", "1"]);
   const b = await zarrify("ome_zarr_bioformats2raw");
   assert.deepEqual(doc(b, "OME/zarr.json").attributes.ome, { version: "0.5", series: ["0", "1"] });
-  assert.equal(b.sources.at(-1)!.url, "https://data.test/ome-zarr/ome_zarr_bioformats2raw/OME/METADATA.ome.xml");
+  assert.ok(b.sources.some((s) => s.url === "https://data.test/ome-zarr/ome_zarr_bioformats2raw/OME/METADATA.ome.xml"));
   const s = await zarrify("ome_zarr_source_metadata");
   assert.deepEqual(doc(s, "zarr.json").attributes.refkv_zarrified["ome-zarr"], { metadata: { creator: "a writer" } });
   assert.deepEqual(doc(s, "1/0/zarr.json").attributes.refkv_zarrified, { "ome-zarr": { metadata: { fill_value: null } } });
   const zero = s.entries.find((e) => e.key === "0/zarr.json") as { bytes: Uint8Array };
   assert.ok(new TextDecoder().decode(zero.bytes).includes('"note":{"big":18446744073709551615}'));
-  assert.deepEqual(s.entries.filter((e) => e.key.startsWith("refkv_source/objects/")).map((e) => e.key).sort(),
-    ["refkv_source/objects/OME/METADATA.ome.xml", "refkv_source/objects/README.md"]);
-  // An empty OME-XML object is an empty object: no entry, an object of the mirror's listing
+  assert.ok(["refkv_source/objects/OME/METADATA.ome.xml", "refkv_source/objects/README.md"].every((k) =>
+    s.entries.some((e) => e.key === k && "ranges" in e)));
+  // An empty OME-XML object is an empty object: no entry, its key listed as empty
   // (spec/zarrify/ome-zarr.md §7
   // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#7-chunks-and-ome-xml>).
   const e = await zarrify("ome_zarr_empty_xml");
   assert.equal((e.summary as { omeXml: number }).omeXml, 0);
   assert.ok(!e.entries.some((x) => x.key.endsWith("METADATA.ome.xml")));
+  assert.ok(doc(e, "refkv_source/zarr.json").attributes.refkv_zarrified["ome-zarr"].empty.includes("OME/METADATA.ome.xml"));
   // Wells and images without a version name their members rather than copy them.
   const p = await zarrify("ome_zarr_plate_unversioned");
   assert.deepEqual(doc(p, "A/1/zarr.json").attributes.refkv_zarrified, { "ome-zarr": { unversioned: ["well"] } });

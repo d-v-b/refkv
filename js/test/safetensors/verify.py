@@ -8,9 +8,9 @@ and bits (a packed type's elements unpacked here by shifts and masks,
 spec/zarrify/safetensors.md §3.2
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#32-packed-data-types>), and
 the root's source metadata must list every tensor the library reads (§5.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#51-the-root>). The file must
-be rebuilt byte for byte from the archive's IR mirror (refkv_source, §5.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#52-the-ir-mirror>).
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#51-the-root>). The archive must
+reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `*_reject_*` files must be rejected.
 
 Usage: uv run python js/test/safetensors/verify.py [<dir of .safetensors files>]
@@ -26,15 +26,14 @@ import numpy as np
 import safetensors
 import zarr
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
 
-import refkv.zarr  # noqa: E402  (a vzip archive as a zarr store, and the data types)
-from refkv._narrow import at, mapping, ndarray, sequence, string  # noqa: E402
+import refkv.zarr  # a vzip archive as a zarr store, and the data types
+from refkv._narrow import at, mapping, ndarray, sequence, string
 
-sys.path.insert(0, str(HERE.parent))
-from ir_mirror import mirror_problems  # noqa: E402
-from verify_common import LOOPBACK_SOURCES, run, serve  # noqa: E402
+sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
+from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
 # a dtype's NumPy type and bits (spec/zarrify/safetensors.md §3
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>)
@@ -89,7 +88,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
             continue
         got = ndarray(root.get_array(string(t["path"]))[...])
         problems += differences(got, expected(lib["dtype"], lib["shape"], lib["data"]), string(t["name"]))
-    return problems + mirror_problems(out, path)
+    return problems + source_problems(out, path)
 
 
 def main(fixtures: Path) -> int:
@@ -98,4 +97,4 @@ def main(fixtures: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "fixtures" / "safetensors"))
+    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("safetensors").fixtures))

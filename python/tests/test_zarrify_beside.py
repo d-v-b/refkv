@@ -8,13 +8,14 @@ import shutil
 import sys
 from pathlib import Path
 
+import paths
 import pytest
 
+from refkv.host.beside import VsiFiles
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify
-from refkv.zarrify.store.beside import VsiFiles
 
-NRRD = Path(__file__).parents[2] / "fixtures" / "nrrd"
+NRRD = paths.of("nrrd").fixtures
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="making a symbolic link needs a privilege on Windows")
 

@@ -1,26 +1,28 @@
 """SAFE through the IR (refkv.zarrify, the Rust core natively): the directory form as a store
 run, whose output references ranges of its band files and data sources, and the zip form as a
-file run. Equivalence with the frozen reference is compare.py's; the IR, its mirror and every
-rejection are rust/refkv-ir/tests/safe.rs's."""
+file run. Equivalence with the frozen reference is compare.py's; the IR and every rejection are
+rust/refkv-core/tests/safe.rs's."""
 
 import re
-from pathlib import Path
 
+import paths
 import pytest
+from ir_helpers import unreferenced
 
+from refkv.host import object_url
 from refkv.ir.store import StoreIrOutput
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify  # the profile output, not the store
 from refkv.zarrify.common import Output
-from refkv.zarrify.store import object_url
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "safe"
+FIXTURES = paths.of("safe").fixtures
 URL = "https://data.test/safe/{}"
 
 
 def test_both_forms_through_the_ir():
-    # the directory form: one url source per object used (the band files), in order of first
-    # use, each pinning its size; then the data sources; refkv_source the store IR's mirror
+    # the directory form: one url source per object used (the band files, and under
+    # refkv_source/objects/ every other object that is not empty), in order of first use, each
+    # pinning its size; then the data sources
     d = FIXTURES / "safe_l1c"
     fmt, out = zarrify(str(d), url=URL.format("safe_l1c/"))
     assert fmt == "safe"
@@ -36,9 +38,9 @@ def test_both_forms_through_the_ir():
     assert data
     assert {object_url(out.url, k): n for k, n in out.sizes.items() if object_url(out.url, k) in urls} == \
         {u: (d / u[len(out.url):]).stat().st_size for u in urls}
-    assert "refkv_source/ir/held/zarr.json" in out.entries
+    assert unreferenced(out) == []
     assert out.summary["form"] == "store"
-    # the zip form: source 0 the file, then the data sources; nothing copied but the mirror
+    # the zip form: source 0 the file, then the data sources; the same hierarchy
     z = FIXTURES / "safe_l1c.SAFE.zip"
     fmt, zout = zarrify(str(z), url=URL.format(z.name))
     assert fmt == "safe"

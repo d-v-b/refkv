@@ -2,7 +2,8 @@
 
 Serves, over plain HTTP:
 
-* `/f/<name>`: the file `<name>` of a local directory (the synthetic fixtures);
+* `/f/<key>`: the fixture `<key>`, `<directory>/<path>` (the synthetic fixtures, a
+  `paths.FixtureTree`), or the file `<key>` of a plain local directory;
 * `/u/<id>/<name>`: the remote http(s) object whose URL is the base64url
   decoding of `<id>` (`<name>` is only there to keep the file's name visible);
 * `/u/<id>/<key>`, when that URL ends in `/` (a remote store): the store's
@@ -43,6 +44,7 @@ recorded (`Failures`) under the `<id>` it was made for, so that compare.py can t
 its server did not serve from a zarrifier that crashed.
 
 Usage: python conformance/zarrify/proxy.py <fixture dir> <cache dir> [port]
+(`<fixture dir>` as a plain directory; the repository's fixtures are `paths.fixture_tree()`.)
 """
 
 from __future__ import annotations
@@ -63,18 +65,20 @@ from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
 BLOCK = 1 << 16
 UA = "refkv-zarrify-harness"
-ROOT = Path(__file__).resolve().parents[2]
 HUB = "https://huggingface.co"
 FIXTURES_REPO = ("models", "f", "fixtures")
 FIXTURES_COMMIT = hashlib.sha1(b"refkv fixtures").hexdigest()  # noqa: S324 (a name, not a digest of anything)
 
 
 def _store_api():
-    """refkv.zarrify.store, imported from the source tree (the proxy runs without the package)."""
-    sys.path.insert(0, str(ROOT / "python" / "src"))
-    from refkv.zarrify import store  # noqa: PLC0415 (the source tree, on the path above)
+    """refkv.host, imported from the source tree (the proxy runs without the package)."""
+    sys.path.insert(0, str(paths.PYTHON_SRC))
+    from refkv import host as store  # noqa: PLC0415 (the source tree, on the path above)
 
     return store
 
@@ -199,23 +203,48 @@ class Upstream:
         return bytes(out)
 
 
-def local_listing(fixtures: Path, prefix: str) -> list[tuple[str, int]]:
-    """The regular files under `fixtures` whose relative path starts with `prefix`."""
-    base = prefix.rpartition("/")[0]
-    top = fixtures / base if base else fixtures
-    if not top.resolve().is_relative_to(fixtures.resolve()) or not top.is_dir():
-        return []
-    out = []
-    for dirpath, dirnames, filenames in os.walk(top):
-        dirnames[:] = [d for d in dirnames if not (Path(dirpath) / d).is_symlink()]
-        for name in filenames:
-            full = Path(dirpath) / name
-            if full.is_symlink() or not full.is_file():
-                continue
-            key = full.relative_to(fixtures).as_posix()
-            if key.startswith(prefix):
-                out.append((key, full.stat().st_size))
-    return sorted(out)
+class Directory:
+    """A plain local directory served as the bucket `f`: the key of a file is its path relative to
+    the directory. The interface of `paths.FixtureTree` that the proxy uses (`path`, `walk`)."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def path(self, key: str) -> Path | None:
+        """The file or directory of `key`; None for one outside the directory."""
+        path = self.root / key if key else self.root
+        return path if path.resolve().is_relative_to(self.root.resolve()) else None
+
+    def walk(self, under: str = "") -> list[tuple[str, Path, bool]]:
+        """(key, path, whether a directory) of everything below the key `under` (of everything when
+        it is empty), with no symbolic link nor what one leads to, sorted by key."""
+        top = self.path(under)
+        if top is None or not top.is_dir():
+            return []
+        out: list[tuple[str, Path, bool]] = []
+        for dirpath, dirnames, filenames in os.walk(top):
+            here = Path(dirpath)
+            dirnames[:] = [d for d in dirnames if not (here / d).is_symlink()]
+            out += [((here / d).relative_to(self.root).as_posix(), here / d, True) for d in dirnames]
+            out += [((here / f).relative_to(self.root).as_posix(), here / f, False) for f in filenames
+                    if not (here / f).is_symlink() and (here / f).is_file()]
+        return sorted(out)
+
+
+Fixtures = Path | Directory | paths.FixtureTree
+
+
+def served(fixtures: Fixtures) -> Directory | paths.FixtureTree:
+    """What the bucket `f` serves: a fixture tree by its keys, or a plain directory (`Directory`), as
+    the one interface they share."""
+    return Directory(fixtures) if isinstance(fixtures, Path) else fixtures
+
+
+def local_listing(fixtures: Fixtures, prefix: str) -> list[tuple[str, int]]:
+    """(key, size) of the regular files of `fixtures` whose key starts with `prefix`."""
+    under = prefix.rpartition("/")[0]
+    return [(key, path.stat().st_size) for key, path, is_dir in served(fixtures).walk(under)
+            if not is_dir and key.startswith(prefix)]
 
 
 def listing_xml(prefix: str, keys: list[tuple[str, int]], token: str | None) -> bytes:
@@ -299,29 +328,24 @@ class RemoteListings:
         return out
 
 
-def local_tree(fixtures: Path, directory: str) -> list[dict] | None:
-    """The Hub tree entries of the fixture directory `directory` (relative, no trailing /, or
-    empty), every file and directory under it, in path order; None if it is not a directory."""
-    top = fixtures / directory if directory else fixtures
-    if not top.resolve().is_relative_to(fixtures.resolve()) or not top.is_dir():
+def local_tree(fixtures: Fixtures, directory: str) -> list[dict] | None:
+    """The Hub tree entries of the fixture directory `directory` (a key, no trailing /, or empty
+    for the whole bucket), every file and directory under it, in path order; None if it is not a
+    directory."""
+    source = served(fixtures)
+    top = source.path(directory)  # a fixture tree's whole bucket is no one path
+    if (top is None and directory) or (top is not None and not top.is_dir()):
         return None
-    out = []
-    for dirpath, dirnames, filenames in os.walk(top):
-        dirnames[:] = [d for d in dirnames if not (Path(dirpath) / d).is_symlink()]
-        out.extend({"type": "directory", "size": 0, "path": (Path(dirpath) / d).relative_to(fixtures).as_posix()}
-                   for d in dirnames)
-        for name in filenames:
-            full = Path(dirpath) / name
-            if full.is_symlink() or not full.is_file():
-                continue
-            out.append({"type": "file", "size": full.stat().st_size, "path": full.relative_to(fixtures).as_posix()})
-    return sorted(out, key=lambda e: e["path"])
+    return [{"type": "directory", "size": 0, "path": key} if is_dir
+            else {"type": "file", "size": path.stat().st_size, "path": key}
+            for key, path, is_dir in source.walk(directory)]
 
 
-def make_handler(fixtures: Path, upstream: Upstream, page_size: int = 100, failures: Failures | None = None,
+def make_handler(fixtures: Fixtures, upstream: Upstream, page_size: int = 100, failures: Failures | None = None,
                  hub_page_size: int = 16):
     remote = RemoteListings(upstream)
     failures = failures or Failures()
+    source = served(fixtures)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -393,7 +417,7 @@ def make_handler(fixtures: Path, upstream: Upstream, page_size: int = 100, failu
                     return self._send(400, {}, b"recursive=true only") or True
                 directory = "/".join(rest)
                 if fixtures_repo:
-                    entries = local_tree(fixtures, directory) if rev == FIXTURES_COMMIT else None
+                    entries = local_tree(source, directory) if rev == FIXTURES_COMMIT else None
                     if entries is None:
                         return self._send(404, {}, b'{"error": "does not exist"}') or True
                 else:
@@ -414,8 +438,8 @@ def make_handler(fixtures: Path, upstream: Upstream, page_size: int = 100, failu
         def _target(self):
             parts = self.path.split("?")[0].split("/")
             if len(parts) >= 3 and parts[1] == "f":
-                path = fixtures / urllib.request.url2pathname("/".join(parts[2:]))
-                if not path.resolve().is_relative_to(fixtures.resolve()) or not path.is_file():
+                path = source.path(urllib.request.url2pathname("/".join(parts[2:])))
+                if path is None or not path.is_file():
                     return None
                 data = path.read_bytes()
                 return len(data), lambda a, b: data[a:b]
@@ -467,7 +491,7 @@ def make_handler(fixtures: Path, upstream: Upstream, page_size: int = 100, failu
             store_url = ""
             try:
                 if path == "/f/":
-                    keys = local_listing(fixtures, prefix)
+                    keys = local_listing(source, prefix)
                 else:
                     store_url = decode_id(sid)
                     keys = ([(f"{sid}/{k}", n) for k, n in remote.keys(store_url, rest)]
@@ -549,7 +573,7 @@ class Server(ThreadingHTTPServer):
 class Proxy:
     """Runs the server in a thread; `base` is its URL, ending in "/"."""
 
-    def __init__(self, fixtures: Path, cache: Path, port: int = 0, page_size: int = 100) -> None:
+    def __init__(self, fixtures: Fixtures, cache: Path, port: int = 0, page_size: int = 100) -> None:
         self.failures = Failures()
         self.server = Server(("127.0.0.1", port), make_handler(fixtures, Upstream(cache), page_size, self.failures))
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}/"

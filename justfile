@@ -7,6 +7,11 @@ mod python
 mod js
 mod impls "conformance/impls"
 
+# Where the repository keeps each kind of file (tools/paths.py): `<kind> <format>` prints a format's
+# path, relative to the root, `<kind> '*'` the glob of every format's, and `<name>` a shared
+# location. It needs only the standard library, so it syncs no environment
+paths := "uv run --no-project python tools/paths.py"
+
 idr_tiff := "https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant/20210609-ftp-ome-tiffs/4000_d11_m5_LT_2%20(20x_01).ome.tiff"
 
 [private]
@@ -17,8 +22,8 @@ default:
 test *args: ir-build
     uv run pytest -q python/tests {{args}}
 
-# Build refkv (python/: the package, with its bindings to the IR core rust/refkv-ir, the
-# parsers, the read planner, the projections and the mirror, as the module refkv._core) into
+# Build refkv (python/: the package, with its bindings to the IR core rust/refkv-core, the
+# parsers, the read planner and the projections, as the module refkv._core) into
 # the workspace's environment: `uv sync` (and `uv run`) build it with maturin, in release, and
 # again whenever the bindings, the core's Rust sources or its source models change
 # (python/pyproject.toml's cache-keys)
@@ -29,11 +34,10 @@ ir-build:
 # parsers, on one fixture of each file profile of the registry (spec/tools/profiles.py sample),
 # and its Zarr v2 and N5 store formats, from Node
 ir-wasm:
-    rust/refkv-ir/wasm/build.sh
-    node rust/refkv-ir/wasm/nd2.mjs fixtures/nd2/nd2_tz_uint16.nd2
-    node rust/refkv-ir/wasm/run.mjs $(uv run python spec/tools/profiles.py sample)
-    node rust/refkv-ir/wasm/store.mjs fixtures/zarr2/zarr2_hierarchy > /dev/null
-    node rust/refkv-ir/wasm/store.mjs --format n5 fixtures/n5/n5_cosem > /dev/null
+    rust/refkv-core/wasm/build.sh
+    node rust/refkv-core/wasm/run.mjs $(uv run python spec/tools/profiles.py sample)
+    node rust/refkv-core/wasm/store.mjs "$({{paths}} fixtures zarr2)/zarr2_hierarchy" > /dev/null
+    node rust/refkv-core/wasm/store.mjs --format n5 "$({{paths}} fixtures n5)/n5_cosem" > /dev/null
 
 # Test the IR core (Rust) and its Python host (after ir-build)
 ir-test *args: ir-rust-test ir-build
@@ -42,12 +46,14 @@ ir-test *args: ir-rust-test ir-build
 # Test the IR core's Rust crate (with its features zarrs and arrow, which only tests and the
 # Python bindings enable), and build its Python bindings' crate (rust/refkv-python) alone
 ir-rust-test:
-    cargo test --release --features zarrs,arrow --manifest-path rust/refkv-ir/Cargo.toml
+    cargo test --release --features zarrs,arrow --manifest-path rust/refkv-core/Cargo.toml
+    cargo test --release --manifest-path rust/refkv-uri/Cargo.toml
+    cargo test --release --manifest-path rust/refkv-uri-wasm/Cargo.toml
     just python::cargo-test
 
 # Test the vzip archive writer (rust/refkv-vzip), the phkv store's reader and writers
 # (rust/refkv-phkv), and the `vzip convert` CLI (rust/refkv-cli), and build the CLI
-# (rust/refkv-cli/target/release/vzip)
+# (rust/target/release/vzip)
 cli-test:
     cargo test --release --manifest-path rust/refkv-vzip/Cargo.toml
     cargo test --release --manifest-path rust/refkv-phkv/Cargo.toml
@@ -91,18 +97,38 @@ example-oisst:
 virtualizarr-parity *args: ir-build
     uv run pytest -q conformance/virtualizarr {{args}}
 
+# Check that zarrify makes of every input of the fixture corpus the output the committed manifest
+# records (conformance/outputs/digest.py: a digest of each output's entries, source table,
+# placement and summary, with and without checksums, or the error that refuses the input)
+outputs-check *args: ir-build
+    uv run python conformance/outputs/digest.py {{args}}
+
+# Rewrite the manifest of outputs, after a change that is meant to alter them: commit it with the
+# change, so that its diff names the inputs whose outputs changed
+outputs-update: ir-build
+    uv run python conformance/outputs/digest.py --update
+
 # Check that every section reference ("§n") is a link to a heading that exists, and test the check;
-# that what derives from the profile registry (spec/zarrify/profiles/) is current; and that each
+# that what derives from the profile registry (formats/*/profile.json) is current; and that each
 # format document's changelog is in spec/zarrify.md's form, and, with a base (`just sections
 # origin/main`), records every change to the document since it (spec/tools/changelog.py); and that
-# every proposal in design/proposals/ has a dated status line (spec/tools/proposals.py)
+# every proposal in design/proposals/ has a dated status line (spec/tools/proposals.py); and test
+# the repository's paths (tools/paths.py)
 sections base="":
-    uv run pytest -q spec/tools
+    uv run pytest -q spec/tools tools
     uv run python spec/tools/sections.py check
     uv run python spec/tools/profiles.py check
+    uv run python spec/tools/blocks.py check
     uv run python spec/tools/proposals.py check
     uv run python spec/tools/stored_formats.py check
+    uv run python spec/tools/versions.py check
     uv run python spec/tools/changelog.py check {{ if base != "" { "--base " + base } else { "" } }}
+
+# Report the files the branch changes, since its merge base with `base`, outside the paths of the
+# formats it changes and the files shared on purpose (spec/tools/independence.py); it warns, and
+# fails only with --strict
+independence base="origin/main" *args:
+    uv run python spec/tools/independence.py --base {{base}} {{args}}
 
 # Lint every Python file of the repository with ruff (pyproject.toml's [tool.ruff]: every rule, less
 # the ones it names with their reasons)
@@ -115,16 +141,31 @@ typecheck:
     uv run pyrefly check
 
 # Run before every push what CI's `sections` job runs (.github/workflows/ci.yml): the section checks
-# against a freshly fetched origin/main, lint and typecheck
+# and the format independence report against a freshly fetched origin/main, lint and typecheck; and
+# the documentation site's build
+# (.github/workflows/docs.yml)
 preflight:
     git fetch --no-tags origin main
     just sections origin/main
+    just independence origin/main
     just lint
     just typecheck
+    just docs
 
-# Regenerate what derives from the profile registry, spec/zarrify/profiles/<name>.json (the one
-# place a profile's identity is written, one file per profile): the Rust core's copies, and the
-# index tables of spec/zarrify.md, spec/conventions.md and docs/zarrify/README.md
+# Build the documentation site into docs-site/_build (docs-site/conf.py: the repository's Markdown,
+# its cross-format blocks rendered from the profile registry), failing on any warning, such as a
+# link to a heading that does not exist; from scratch (-E), as CI builds it, since an incremental
+# build does not read again the documents that did not change
+docs:
+    uv run sphinx-build -q -E -W --keep-going -j auto -c docs-site . docs-site/_build
+
+# Build the documentation site and serve it at http://localhost:8000
+docs-serve: docs
+    uv run python -m http.server -d docs-site/_build 8000
+
+# Regenerate what derives from the profile registry, formats/<name>/profile.json (the one
+# place a profile's identity is written, one file per profile): the Python package's profile
+# classes, and its entry points. The documents' cross-format blocks are rendered by `just docs`
 profiles:
     uv run python spec/tools/profiles.py
 
@@ -162,20 +203,22 @@ conformance-phkv out="conformance/results/phkv":
 fixtures:
     #!/usr/bin/env bash
     set -euo pipefail
-    for g in fixtures/generators/*/write_*.py; do
+    for g in $({{paths}} generators '*')/write_*.py; do
         if grep -q '^# fixtures: on demand' "$g"; then continue; fi
         uv run python "$g"
     done
 
 # Regenerate one format's fixtures: fixtures/generators/<format>/write_*.py
 fixtures-of format:
-    for g in fixtures/generators/{{format}}/write_*.py; do uv run python "$g"; done
+    for g in "$({{paths}} generators {{format}})"/write_*.py; do uv run python "$g"; done
 
 # Regenerate the fixtures twice and check that both runs give the same bytes, and the committed ones
 fixtures-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    sums() { (cd fixtures && find . -path ./generators -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256); }
+    fixtures="$({{paths}} fixtures '*')"  # every fixture directory, and the generators'
+    generators="$({{paths}} generators '*')"
+    sums() { find $fixtures -path "$generators" -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; }
     just fixtures > /dev/null
     first="$(sums)"
     sleep 2  # past a one-second timestamp
@@ -185,9 +228,9 @@ fixtures-check:
         echo "fixtures-check: two runs of the generators differ" >&2
         exit 1
     fi
-    git diff --exit-code --stat -- fixtures
-    if [ -n "$(git status --porcelain -- fixtures)" ]; then
-        git status --short -- fixtures >&2
+    git diff --exit-code --stat -- "$fixtures"
+    if [ -n "$(git status --porcelain -- "$fixtures")" ]; then
+        git status --short -- "$fixtures" >&2
         echo "fixtures-check: the generators' output differs from the committed fixtures" >&2
         exit 1
     fi
@@ -197,9 +240,10 @@ fixtures-check:
 schemas-check:
     #!/usr/bin/env bash
     set -euo pipefail
+    schemas="$({{paths}} schema '*')"
     uv run python spec/generate_schemas.py > /dev/null
-    if [ -n "$(git status --porcelain -- spec/zarrify)" ]; then
-        git status --short -- spec/zarrify >&2
+    if [ -n "$(git status --porcelain -- "$schemas")" ]; then
+        git status --short -- "$schemas" >&2
         echo "schemas-check: spec/generate_schemas.py's output differs from the committed schemas" >&2
         exit 1
     fi
@@ -211,9 +255,10 @@ examples dir="examples-out": ir-build
     #!/usr/bin/env bash
     set -euo pipefail
     root="$PWD"
+    docs="$({{paths}} docs '*')"
     mkdir -p "{{dir}}" && cd "{{dir}}"
     failed=()  # every example runs; the recipe fails after, naming the ones that failed
-    for f in "$root"/docs/zarrify/*/example.py; do
+    for f in "$root"/$docs/example.py; do
         echo "== $f"
         MPLBACKEND=Agg uv run --project "$root" --with matplotlib python "$f" || failed+=("$f")
     done
@@ -226,9 +271,10 @@ examples-standalone dir="examples-out":
     #!/usr/bin/env bash
     set -euo pipefail
     root="$PWD"
+    docs="$({{paths}} docs '*')"
     mkdir -p "{{dir}}" && cd "{{dir}}"
     failed=()  # every example runs; the recipe fails after, naming the ones that failed
-    for f in "$root"/docs/zarrify/*/example.py; do
+    for f in "$root"/$docs/example.py; do
         echo "== $f"
         MPLBACKEND=Agg uv run --script "$f" || failed+=("$f")
     done
@@ -239,11 +285,11 @@ examples-standalone dir="examples-out":
 verify:
     #!/usr/bin/env bash
     set -euo pipefail
-    for v in js/test/*/verify.py; do uv run python "$v"; done
+    for v in $({{paths}} js_tests '*')/verify.py; do uv run python "$v"; done
 
 # Check one format's pixels: js/test/<format>/verify.py
 verify-of format:
-    uv run python js/test/{{format}}/verify.py
+    uv run python "$({{paths}} js_tests {{format}})/verify.py"
 
 # Store one virtual dataset as kerchunk JSON, kerchunk Parquet, Icechunk and vzip, and read each over HTTP (see design/comparison/README.md)
 compare-formats *args:
@@ -260,10 +306,10 @@ compare-mutants count="10" seed="0" *args:
     uv run python conformance/zarrify/compare.py conformance/results/mutants-out \
         --fixtures conformance/results/mutants {{args}}
 
-# On main after a merge: tag each convention's version as zarrify-<profile>-v<N> at HEAD
-# (spec/conventions.md §1
-# <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#1-conventions>); version 0, before
-# the release, has no tags
+# Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):
+# `zarrify-<profile>-v<N>` for each profile of the registry at a version of 1 or more that has no
+# tag, at the commit on main that set the version (spec/tools/versions.py tag); version 0 has none.
+# It pushes nothing: push a tag with `git push origin refs/tags/<tag>`
 tag-conventions:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -272,21 +318,7 @@ tag-conventions:
         echo "tag-conventions: HEAD is on '$branch'; the convention tags are made on main" >&2
         exit 1
     fi
-    tags="$(uv run python -c 'from refkv.zarrify.common import PROFILES
-    for p, (_, v, _) in PROFILES.items(): print(f"zarrify-{p}-v{v}")')"
-    for tag in $tags; do
-        if [ "${tag##*-v}" = "0" ]; then
-            echo "$tag: version 0 is not tagged (its URLs name main), kept untagged"
-            continue
-        fi
-        if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "$tag exists (at $(git rev-list -n 1 "$tag")), kept"
-        else
-            git tag -a "$tag" -m "spec/zarrify.md convention ${tag#zarrify-}"
-            echo "$tag created at $(git rev-parse HEAD)"
-        fi
-    done
-    echo "push them with: git push origin --tags"
+    python3 spec/tools/versions.py tag
 
 # Zarrify an image file (a URL or a path) or a store (a URL ending in "/") of any format of
 # docs/zarrify/README.md into a vzip archive
@@ -298,7 +330,7 @@ archives: archives-nd2 archives-idr
 
 # Zarrify the public ND2 files of the corpus into design/experiments/out/nd2
 archives-nd2:
-    grep -v '^#' conformance/zarrify/corpus_nd2.txt | grep . | while IFS='|' read -r url name _; do \
+    grep -v '^#' "$({{paths}} corpus nd2)" | grep . | while IFS='|' read -r url name _; do \
         uv run python -m refkv.zarrify "$url" "design/experiments/out/nd2/$name.vzip"; \
     done
 

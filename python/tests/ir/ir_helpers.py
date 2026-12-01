@@ -1,67 +1,89 @@
 """Helpers shared by the IR test modules (a plain module, named apart from python/tests/helpers.py:
 both directories are on sys.path)."""
 
-import io
 import json
 import sys
-from contextlib import contextmanager
-from pathlib import Path
+from typing import Any
 
 import numpy as np
+import paths
 import pytest
 import tifffile
 import zarr
 
 import refkv.zarr
+from refkv import _core
 from refkv._narrow import JSON, at, integer, mapping, ndarray, sequence, string
 from refkv.ir import zarrify as via_ir
-from refkv.ir.cmirror import rebuild_from_archive
 from refkv.zarr import ZarrStore
 from refkv.zarrify import Rejected, zarrify
 
-FIXTURES = Path(__file__).parents[3] / "fixtures"
-ROOT = Path(__file__).parents[3]
 # the frozen reference twins the IR is compared against (refkv_reference)
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify" / "reference"))
-sys.path.append(str(ROOT / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.REFERENCE))
+sys.path.append(str(paths.ZARRIFY_CONFORMANCE))
 # The frozen reference's digit strings of integers past 2^53 - 1, which the shipped code writes as
 # exact JSON integers (compare.py's exact_integers).
-from exact_integers import exact_integers  # noqa: E402
-from refkv_reference import virtualize as reference  # noqa: E402  (the frozen reference)
-from refkv_reference.legacy import SOURCE_NODE as LEGACY_NODE  # noqa: E402
-from refkv_reference.legacy import current_names  # noqa: E402  (a frozen twin's documents with the current names)
-from refkv_reference.revision import DICOM_REVISION, IMS_REVISION, REVISION_25  # noqa: E402
-from refkv_reference.revision import REVISION as FROZEN  # noqa: E402
+from exact_integers import exact_integers
+from refkv_reference import virtualize as reference  # the frozen reference
+from refkv_reference.legacy import SOURCE_NODE as LEGACY_NODE
+from refkv_reference.legacy import current_names  # a frozen twin's documents with the current names
+from refkv_reference.revision import DICOM_REVISION, IMS_REVISION, REVISION_25
+from refkv_reference.revision import REVISION as FROZEN
 
 # The fixtures whose layout the profile changed after the freeze, which the frozen reference
 # does not give (conformance/zarrify/revised/README.md, compare.py's REVISED).
-from revised_fixtures import REVISED as REVISED  # noqa: E402, PLC0414 (the test modules import it from here)
+from revised_fixtures import REVISED as REVISED  # noqa: PLC0414 (the test modules import it from here)
+
+# The entry that references a file input's bytes whole (spec/zarrify.md §1.1
+# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
+SOURCE_FILE = "refkv_source/file"
 
 
-def assert_rebuilds(out, data: bytes, tmp_path, name: str = "a.vzip") -> None:
-    """The archive of `out`, written to `tmp_path / name`, rebuilds `data` from its IR mirror
-    alone (conventions §8.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#84-reading-the-source-back>)."""
+def assert_references_the_file(out, data: bytes, tmp_path, name: str = "a.vzip") -> None:
+    """`out` references `data`, the file it was made from, whole at `refkv_source/file` (one range
+    of source 0), its root records the file's size, and its archive writes to `tmp_path / name`."""
     out.write(str(tmp_path / name))
-    buf = io.BytesIO()
-    rebuild_from_archive(str(tmp_path / name), lambda o, n: data[o:o + n], buf.write)
-    assert buf.getvalue() == data
+    assert out.refs.get(SOURCE_FILE) == ([(0, len(data))] if data else None)
+    root = json.loads(out.bytes_entries["zarr.json"])
+    assert root["attributes"]["refkv_zarrified"]["source"]["size"] == len(data)
 
 
-def zarrified(path, tmp_path, fmt: str, url: str | None = None):
-    """(the output, the hierarchy's root group, read in memory from the output, the IR) of the
-    file at `path`, which the IR reads as `fmt`; the IR is valid and the archive rebuilds the
-    file."""
-    fmt_read, out, ir = via_ir(str(path), url)
-    assert fmt_read == fmt
+def unreferenced(out) -> list[str]:
+    """The keys of the objects a store output's listing holds (`out.sizes`) that it neither
+    references whole (a part ("object", key, 0, size) of some entry's reference) nor lists as empty
+    (the member `empty` of `refkv_source`'s source metadata, under the root's profile; spec/zarrify.md
+    §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>), in
+    order of their keys."""
+    whole = {(p[1], p[3]) for parts in out.refs.values() for p in parts
+             if isinstance(p, tuple) and len(p) == 4 and p[0] == "object" and p[2] == 0}
+    docs = {k: json.loads(v) for k, v in out.entries.items() if k in ("zarr.json", "refkv_source/zarr.json")}
+    profile = docs.get("zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get("profile")
+    own = docs.get("refkv_source/zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get(profile, {})
+    empty = set(own.get("empty", []))
+    return [k for k, n in sorted(out.sizes.items()) if (k not in empty if n == 0 else (k, n) not in whole)]
+
+
+def assert_covers(ir, size: int) -> None:
+    """The IR is valid and its leaves cover the `size` bytes of the file it was parsed from."""
     ir.check()
-    assert_rebuilds(out, path.read_bytes(), tmp_path)
+    assert ir.leaves() == ([(0, size)] if size else [])
+
+
+def zarrified(path, tmp_path, fmt: str, url: str | None = None, chunking: _core.Chunking | None = None):
+    """(the output, the hierarchy's root group, read in memory from the output, the IR) of the
+    file at `path`, which the IR reads as `fmt`, cut as `chunking` says (default: the
+    convention's); the IR is valid and covers the file, and the output references it whole."""
+    fmt_read, out, ir = via_ir(str(path), url, chunking=chunking)
+    assert fmt_read == fmt
+    data = path.read_bytes()
+    assert_covers(ir, len(data))
+    assert_references_the_file(out, data, tmp_path)
     return out, zarr.open_group(refkv.zarr.store(out.to_store()), mode="r", zarr_format=3), ir
 
 
 def as_the_reference(path, tmp_path, fmt: str, *, same_message: bool = False, named: bool = False):
     """The IR's output of the file at `path` is the frozen reference's but `refkv_source`, its IR
-    is valid and its archive rebuilds the file; or both reject it (with the same message, when
+    is valid and covers the file, and the output references it whole; or both reject it (with the same message, when
     `same_message`; the IR's run named as `fmt`'s when `named`, as for an HDF5 file the IMS
     reference rejects and the HDF5 profile accepts). The IR's output, or None when rejected."""
     url = f"https://data.test/{path.name}"
@@ -78,20 +100,9 @@ def as_the_reference(path, tmp_path, fmt: str, *, same_message: bool = False, na
     return out
 
 
-@contextmanager
-def core_setting(setter, value):
-    """The core's test setting `setter` (`_core._set_chunk_frames`, `_core._set_copy_threshold`)
-    at `value` within the block, and at its default (None) after it."""
-    setter(value)
-    try:
-        yield
-    finally:
-        setter(None)
-
-
-# The members of a frozen root's source metadata the IR's mirror holds instead, for the
-# profiles frozen at revision 25 (conformance/zarrify/compare.py's MIRRORED).
-MIRRORED = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
+# The members of a frozen root's source metadata the shipped code does not write, for the
+# profiles frozen at revision 25 (conformance/zarrify/compare.py's UNWRITTEN).
+UNWRITTEN = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
 # The members of the root image's `ome` the IR writes and the frozen reference does not, by
 # profile (conformance/zarrify/compare.py's ADDED): TIFF's and NDPI's `omero`, added after
 # the freeze (spec/zarrify/tiff.md §4.4
@@ -115,16 +126,41 @@ def literal_padding(out) -> tuple[dict, list[bytes]]:
     return refs, [d for d, i in out.data.items() if i not in zeros]
 
 
+# The members of a DICOM root's source metadata that name bytes of the file (compare.py's
+# FILE_RANGES).
+FILE_RANGES = ("pixel_extra", "pixel_unreferenced", "pixel_fragments", "trailing")
+
+
+def file_ranges_read_away(docs: dict) -> dict:
+    """A DICOM output's documents with what names bytes of the file read as `true`: every
+    `BulkDataURI`, and the root's FILE_RANGES members (compare.py's `without_file_ranges`)."""
+    def read_away(v):
+        if isinstance(v, dict):
+            return {k: True if k == "BulkDataURI" else read_away(x) for k, x in v.items()}
+        return [read_away(x) for x in v] if isinstance(v, list) else v
+
+    out: dict[str, Any] = {k: read_away(v) if k.endswith(".json") else v for k, v in docs.items()}
+    own = out.get("zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get("dicom")
+    if isinstance(own, dict):
+        for k in FILE_RANGES:
+            if k in own:
+                own[k] = True
+    return out
+
+
 def same_hierarchy(a, b) -> None:
     """The frozen reference's output `a` and the IR's `b` hold the same hierarchy but
     the source metadata node: documents, references and data sources. The reference
     writes the names of the revision it implements (refkv_reference.legacy), read as the
     current ones, and its root records that revision (refkv_reference.revision: 20, or 25
     for DICOM, NIfTI, IMS and NDPI), which is dropped: the shipped code records none.
-    The members of `b`'s root image the reference does not write (ADDED) are dropped, and
-    the padding of a ZERO_PADDED profile's `b` is read as literal ranges (`literal_padding`). An
-    integer past 2^53 - 1 that the reference writes as the string of its digits (or ND2's tag) is
-    read as the exact integer `b` writes (`exact_integers`)."""
+    The members of `b`'s root image the reference does not write (ADDED) and its root's
+    `source.size` are dropped, a DICOM output's names of bytes of the file are read as `true` on
+    both sides (`file_ranges_read_away`: ranges of `refkv_source/file` in `b`, paths under the
+    reference's source metadata node in `a`), and the padding of a ZERO_PADDED profile's `b` is
+    read as literal ranges (`literal_padding`). An integer past 2^53 - 1 that the reference writes
+    as the string of its digits (or ND2's tag) is read as the exact integer `b` writes
+    (`exact_integers`)."""
     def node(o):
         # the source metadata node; under its old name only in the frozen reference's output
         return ("refkv_source", LEGACY_NODE) if o is a else ("refkv_source",)
@@ -135,7 +171,7 @@ def same_hierarchy(a, b) -> None:
         if o is a:
             d = current_names(d)
         prop = d.get("zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {})
-        moved = MIRRORED.get(prop.get("profile"))
+        moved = UNWRITTEN.get(prop.get("profile"))
         revisions = {"dicom": DICOM_REVISION, "ims": IMS_REVISION, "ndpi": 25}
         frozen = REVISION_25 if moved else revisions.get(prop.get("profile"), FROZEN)
         if o is a and prop.get("revision") == frozen:
@@ -145,7 +181,8 @@ def same_hierarchy(a, b) -> None:
         if o is b:
             for k in ADDED.get(prop.get("profile"), ()):
                 d["zarr.json"]["attributes"].get("ome", {}).pop(k, None)
-        return d
+            prop.get("source", {}).pop("size", None)
+        return file_ranges_read_away(d) if prop.get("profile") == "dicom" else d
 
     profile = docs(b).get("zarr.json", {}).get("attributes", {}).get("refkv_zarrified", {}).get("profile")
     b_refs, b_data = literal_padding(b) if profile in ZERO_PADDED else (b.refs, list(b.data))

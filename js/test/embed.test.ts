@@ -7,16 +7,16 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { test } from "node:test";
-import { Archive } from "../src/archive.ts";
+import { Archive, RefkvError } from "../src/archive.ts";
 import { decodeFitsTiles, decodeGrib, type FileInput, zarrifyToArchive } from "../src/embed.ts";
+import * as paths from "../src/paths_node.ts";
 import { ImageError } from "../src/zarrify/common.ts";
 import { StoreError } from "../src/zarrify/store.ts";
 import { zarrifySource } from "../src/zarrify/index.ts";
 import { bytesSource } from "../src/zarrify/ir/source.ts";
 import { writeVzip } from "../src/writer.ts";
 
-const FIXTURES = new URL("../../fixtures/", import.meta.url);
-const fixture = (path: string) => new Uint8Array(fs.readFileSync(new URL(path, FIXTURES)));
+const fixture = (path: string) => new Uint8Array(fs.readFileSync(paths.fixture(path)));
 
 /** The fixture `path` as the host reads it, at https://data.test/<path>. */
 function input(path: string): FileInput {
@@ -27,7 +27,7 @@ function input(path: string): FileInput {
     size: bytes.length,
     read: async (o, n) => bytes.slice(o, o + n),
     open: async (key) => {
-      const at = new URL(`${dir}${key}`, FIXTURES);
+      const at = paths.fixture(`${dir}${key}`);
       if (!fs.existsSync(at)) return undefined;
       const b = new Uint8Array(fs.readFileSync(at));
       return { size: b.length, read: async (o, n) => b.slice(o, o + n) };
@@ -108,6 +108,16 @@ test("rejects a file of no supported format", async () => {
 
 test("rejects a store URL on a private host by default", async () => {
   await assert.rejects(zarrifyToArchive("http://127.0.0.1:9/store/"), /private|special|refus/i);
+});
+
+test("refuses to write an archive whose source the reader policy refuses", async () => {
+  const file = { ...input("nifti/nifti_block_x_split.nii"), url: "http://127.0.0.1/x.nii" };
+  await assert.rejects(
+    zarrifyToArchive(file),
+    (e: Error) => e instanceof RefkvError && /not writing the archive: the reader policy given refuses 1 of its/.test(e.message),
+  );
+  const allowed = await zarrifyToArchive(file, { policy: { allowPrivateHosts: true } });
+  assert.equal(allowed.format, "nifti");
 });
 
 test("decodes refkv.fits_tiles chunks as refkv.zarr's codec does", async () => {

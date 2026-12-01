@@ -200,7 +200,7 @@ class TestRoundTrip(Base):
             {"url": "file://" + self.dir + "/d.bin"},
             {"url": "file://otherhost" + self.dir + "/d.bin"},
             {"url": "d.bin?x"},
-            {"url": "%2E%2E/d.bin"},
+            {"url": "sub/%2E%2E/d.bin"},
             {"url": "ftp://x/y"},
             {"url": "#frag"},
         ], "entries": [{"key": f"k{i}", "ranges": [{"source": i, "offset": 1, "length": 2}]} for i in range(11)]})
@@ -212,7 +212,7 @@ class TestRoundTrip(Base):
             self.assertEqual(R[i]["class"], "resolution", (i, R[i]))
         self.assertEqual(R[4]["value"], "3132")
         self.assertEqual(R[5]["value"], "3132")
-        self.assertEqual(R[8]["class"], "resolution")  # path_dir/%2E%2E/d.bin -> encoded dot segment
+        self.assertEqual(R[8]["value"], "3132")  # an encoded dot segment is removed (revision 12)
         self.assertEqual(R[10]["value"], Path(p).read_bytes()[1:3].hex())  # the archive itself
 
     def test_many_entries_zip64(self):

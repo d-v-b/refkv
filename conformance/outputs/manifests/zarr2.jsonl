@@ -1,0 +1,93 @@
+{"checksums": {"source": "6cb9c662578a"}, "input": "zarr2/zarr2_accepted_compressor_bz2/", "plain": {"entries": 2, "layout": "dac0f5f3a86e", "order": "03d5f07af67e", "placement": "2ab171a17880", "profile": "zarr2", "source": "dedd4f757abe", "sources": "b4239a547061", "summary": "fd0c1e5f5ff0"}}
+{"checksums": {"source": "5f677630eb59"}, "input": "zarr2/zarr2_accepted_compressor_lz4/", "plain": {"entries": 2, "layout": "245b31b7bfa4", "order": "03d5f07af67e", "placement": "2ab171a17880", "profile": "zarr2", "source": "3ecd0a6a4b3c", "sources": "0f88e289e9ac", "summary": "fb19fc619b47"}}
+{"checksums": {"source": "0eceaab08f72"}, "input": "zarr2/zarr2_accepted_dtype_bytes/", "plain": {"entries": 2, "layout": "c12166099807", "order": "03d5f07af67e", "placement": "2ab171a17880", "profile": "zarr2", "source": "e2ca064eaa68", "sources": "69e186fbb762", "summary": "21fa548ace91"}}
+{"checksums": {"source": "f68959197a0c"}, "input": "zarr2/zarr2_accepted_dtype_complex/", "plain": {"entries": 2, "layout": "4aaebae07c67", "order": "03d5f07af67e", "placement": "2ab171a17880", "profile": "zarr2", "source": "8731514ef757", "sources": "26132bdd0562", "summary": "5883d185559b"}}
+{"checksums": {"source": "4aa788aac1bf"}, "input": "zarr2/zarr2_accepted_dtype_datetime/", "plain": {"entries": 2, "layout": "4e0abe5cc8d4", "order": "03d5f07af67e", "placement": "2ab171a17880", "profile": "zarr2", "source": "07df4df392fe", "sources": "cbe2ae7443a8", "summary": "423706979ee9"}}
+{"checksums": {"source": "e0c2966fcf86"}, "input": "zarr2/zarr2_accepted_dtype_structured/", "plain": {"entries": 2, "layout": "bd407276a11a", "order": "03d5f07af67e", "placement": "2ab171a17880", "profile": "zarr2", "source": "f2f68c8d5c99", "sources": "4279d9a8ec44", "summary": "6e1c2d6d41ba"}}
+{"checksums": {"source": "c80078fba204"}, "input": "zarr2/zarr2_accepted_dtype_unicode/", "plain": {"entries": 2, "layout": "eba571782d6f", "order": "03d5f07af67e", "placement": "2ab171a17880", "profile": "zarr2", "source": "045c1fcaf3cb", "sources": "61672d3f6dd3", "summary": "55b7fa67a114"}}
+{"checksums": {"layout": "c04e1de4dc88", "source": "5ec730dcda8f"}, "input": "zarr2/zarr2_codecs/", "plain": {"entries": 51, "layout": "5629cef54522", "order": "516d7f82dc16", "placement": "a4689b91661b", "profile": "zarr2", "source": "548e4299cbb4", "sources": "4a3817aeebd9", "summary": "a7010aa74ab9"}}
+{"checksums": {"layout": "99b67661f669", "source": "ebd99f7fa90d"}, "input": "zarr2/zarr2_compressors/", "plain": {"entries": 35, "layout": "1484d3eb1822", "order": "db08d3f0632f", "placement": "2ab803e22541", "profile": "zarr2", "source": "b930209fe59a", "sources": "fc20a20db41c", "summary": "02b31e19f344"}}
+{"checksums": {"layout": "16735c2fa001", "source": "a7a36e57518e"}, "input": "zarr2/zarr2_conventions/", "plain": {"entries": 13, "layout": "5db5c6176a4f", "order": "d7b69436412a", "placement": "f830a7a1188e", "profile": "zarr2", "source": "04de3053be28", "sources": "255a8ca4b22d", "summary": "332e88c0cce3"}}
+{"checksums": {"layout": "109dd18c7f2b", "source": "b0d369e5c694"}, "input": "zarr2/zarr2_dtypes/", "plain": {"entries": 44, "layout": "204a62cb062d", "order": "4f7ad16f48b1", "placement": "d8ed8b86a470", "profile": "zarr2", "source": "ba987d885ce8", "sources": "516975eca42c", "summary": "cd040861df08"}}
+{"checksums": {"layout": "6f32706523c7", "source": "281e15624312"}, "input": "zarr2/zarr2_fill_float_int/", "plain": {"entries": 11, "layout": "672859db4f5c", "order": "ea76b8325f7c", "placement": "28847b442cb7", "profile": "zarr2", "source": "2772edd6b4fc", "sources": "094e97e43911", "summary": "116ad0f20c28"}}
+{"checksums": {"layout": "894677697568", "source": "3829da874235"}, "input": "zarr2/zarr2_fill_values/", "plain": {"entries": 33, "layout": "68cfc20d0882", "order": "0df11ef3b760", "placement": "5760c8bb6ce9", "profile": "zarr2", "source": "324cb6a408da", "sources": "ba162f20498e", "summary": "cc333ea7c961"}}
+{"checksums": {"layout": "88af53590ea7", "source": "a46f53cec38d"}, "input": "zarr2/zarr2_hierarchy/", "plain": {"entries": 35, "layout": "ea2e03961f41", "order": "e16f447d6a9f", "placement": "17f762843804", "profile": "zarr2", "source": "ba977c54a316", "sources": "3942f49dde02", "summary": "732c19530265"}}
+{"checksums": {"layout": "686fb71d9a33", "source": "182a609092bb"}, "input": "zarr2/zarr2_left_out/", "plain": {"entries": 23, "layout": "8427549e3465", "order": "9b496c1ea4fc", "placement": "b9984a02ed60", "profile": "zarr2", "source": "fb1ed82e5634", "sources": "e21ad74d8777", "summary": "45a0aa62cfa2"}}
+{"checksums": {"layout": "c62d1f9c69e9", "source": "d1217fa2eea5"}, "input": "zarr2/zarr2_node_names/", "plain": {"entries": 13, "layout": "2b3a13648cf6", "order": "f2b0d711fd9d", "placement": "ae4e57a0c060", "profile": "zarr2", "source": "0dd2a699254b", "sources": "261289ba08f1", "summary": "c5fa4095301e"}}
+{"checksums": {"layout": "892bb9f6b2ff", "source": "63891e07b6d5"}, "input": "zarr2/zarr2_objects/", "plain": {"entries": 17, "layout": "f90e5c7c7e5a", "order": "ec7c39b1b6b0", "placement": "a4a060305536", "profile": "zarr2", "source": "46d38d119afb", "sources": "11e4cc2820af", "summary": "b849f0579fba"}}
+{"checksums": {"layout": "3d4bcb3e9309", "source": "2ca0bc741b55"}, "input": "zarr2/zarr2_ome_attrs/", "plain": {"entries": 39, "layout": "178e41956d08", "order": "651c0d44cafe", "placement": "c3933ed2d11d", "profile": "zarr2", "source": "a1c4bbec61fc", "sources": "1f140ecbb782", "summary": "ea77f75a8ee1"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_blosc_clevel/", "plain": {"error": "Rejected", "message": "blosc clevel none is not an integer from 0 to 9"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_blosc_cname/", "plain": {"error": "Rejected", "message": "blosc cname snappy2 is not supported"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_blosc_shuffle/", "plain": {"error": "Rejected", "message": "blosc shuffle 3 is not supported"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_bz2_level/", "plain": {"error": "Rejected", "message": "bz2 level 0 is not an integer from 1 to 9"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_chunks_zero/", "plain": {"error": "Rejected", "message": "/: chunks [2, 0] is not 2 chunk sizes"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_compressor_no_id/", "plain": {"error": "Rejected", "message": "compressor is not null or an object with a string id"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_dtype_field_of_shape/", "plain": {"error": "Rejected", "message": "dtype [[a, <u2, [2]]] is not supported: a field of shape"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_dtype_long_double/", "plain": {"error": "Rejected", "message": "dtype <f16 is not supported: a long double has no Zarr data type"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_dtype_no_byteorder/", "plain": {"error": "Rejected", "message": "dtype |u2 is not supported: a type of more than one byte with no byte order"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_dtype_no_unit/", "plain": {"error": "Rejected", "message": "dtype <M8 is not supported: a datetime or timedelta without a unit"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_dtype_object/", "plain": {"error": "Rejected", "message": "dtype |O is not supported: an object array has no data type without the one filter vlen-utf8"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_dtype_two_byte_orders/", "plain": {"error": "Rejected", "message": "dtype [[a, <u2], [b, >u2]] is not supported: fields of two byte orders"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_base64/", "plain": {"error": "Rejected", "message": "fill_value AAAAAAAA+H8= is not a float64"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_bool_int/", "plain": {"error": "Rejected", "message": "fill_value 1 is not a bool"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_bytes_base64/", "plain": {"error": "Rejected", "message": "fill_value not base64 is not a |S2"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_bytes_long/", "plain": {"error": "Rejected", "message": "fill_value AAA= is not a |S1"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_bytes_mixed/", "plain": {"error": "Rejected", "message": "fill_value AAE= is not a |S2"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_bytes_number/", "plain": {"error": "Rejected", "message": "fill_value 0 is not a |S2"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_complex_length/", "plain": {"error": "Rejected", "message": "fill_value [0, 0, 0] is not a complex64"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_complex_overflow/", "plain": {"error": "Rejected", "message": "fill_value [1000000000000000000000000000000000000000, 0] is not a complex64"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_complex_word/", "plain": {"error": "Rejected", "message": "fill_value x is not a complex64"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_f4_overflow/", "plain": {"error": "Rejected", "message": "fill_value 1000000000000000000000000000000000000000 is not a float32"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_fraction_int/", "plain": {"error": "Rejected", "message": "fill_value 0.5 is not a uint16"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_list_int/", "plain": {"error": "Rejected", "message": "fill_value [1] is not a uint16"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_out_of_range/", "plain": {"error": "Rejected", "message": "fill_value 300 is not a uint8"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_string_int/", "plain": {"error": "Rejected", "message": "fill_value NaN is not a uint16"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_string_number/", "plain": {"error": "Rejected", "message": "fill_value 1 is not a string"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_struct_nonzero/", "plain": {"error": "Rejected", "message": "fill_value AQ== is not a struct"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_text_long/", "plain": {"error": "Rejected", "message": "fill_value ab is not a fixed_length_utf32"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_text_number/", "plain": {"error": "Rejected", "message": "fill_value 0 is not a fixed_length_utf32"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_time_fraction/", "plain": {"error": "Rejected", "message": "fill_value 1.5 is not a numpy.datetime64"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_time_word/", "plain": {"error": "Rejected", "message": "fill_value never is not a numpy.datetime64"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_fill_uint64_max/", "plain": {"error": "Rejected", "message": "fill_value 18446744073709552000 is not a uint64"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filter_astype/", "plain": {"error": "Rejected", "message": "filter fixedscaleoffset does not take astype <c8"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filter_dtype/", "plain": {"error": "Rejected", "message": "filter fixedscaleoffset has dtype <f8 and is applied to <u2"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filter_dtype_kind/", "plain": {"error": "Rejected", "message": "filter fixedscaleoffset does not take dtype <M8[s]"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filter_member/", "plain": {"error": "Rejected", "message": "filter fixedscaleoffset has a member its codec does not take"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filter_no_id/", "plain": {"error": "Rejected", "message": "/: filters is not null or an array of objects with a string id"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filter_numbers/", "plain": {"error": "Rejected", "message": "filter fixedscaleoffset's numbers are not valid"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filters/", "plain": {"error": "Rejected", "message": "filter delta is not supported"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_filters_not_list/", "plain": {"error": "Rejected", "message": "/: filters is not null or an array of objects with a string id"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_gzip_level/", "plain": {"error": "Rejected", "message": "gzip level 1 is not an integer from -1 to 9"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_json_duplicate_last_wins/", "plain": {"error": "Rejected", "message": "/: order K is not C or F"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_json_nan_literal/", "plain": {"error": "Rejected", "message": ".zarray: JSON literal NaN is not allowed"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_lz4_acceleration/", "plain": {"error": "Rejected", "message": "lz4 acceleration 1 is not an integer"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_lzma_check/", "plain": {"error": "Rejected", "message": "lzma check crc is not an integer"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_lzma_filters/", "plain": {"error": "Rejected", "message": "lzma filters {\"id\":3.0} is not null or an array"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_lzma_format/", "plain": {"error": "Rejected", "message": "lzma format 4 is not supported"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_lzma_preset/", "plain": {"error": "Rejected", "message": "lzma preset 6 is not an integer"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_no_root_metadata/", "plain": {"error": "Rejected", "message": "not a Zarr v3, Zarr v2, N5, SAFE, Neuroglancer precomputed or safetensors store: the root has no zarr.json, .zarray, .zgroup, attributes.json, manifest.safe or info, and no key ends in .safetensors"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_objects_collision/", "plain": {"error": "Rejected", "message": "the node refkv_source is where the store's source metadata goes (refkv_source/)"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_order/", "plain": {"error": "Rejected", "message": "/: order A is not C or F"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_order_missing/", "plain": {"error": "Rejected", "message": "/: order none is not C or F"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_quantize_astype/", "plain": {"error": "Rejected", "message": "filter quantize does not take astype <f4"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_quantize_digits/", "plain": {"error": "Rejected", "message": "filter quantize's numbers are not valid"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_quantize_integer/", "plain": {"error": "Rejected", "message": "filter quantize does not take dtype <u2"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_separator/", "plain": {"error": "Rejected", "message": "/: dimension_separator - is not . or /"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_shape_chunks_mismatch/", "plain": {"error": "Rejected", "message": "/: chunks [2] is not 2 chunk sizes"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_shape_negative/", "plain": {"error": "Rejected", "message": "/: shape [4, -4] is not up to 32 sizes"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_vlen_bytes/", "plain": {"error": "Rejected", "message": "dtype |O is not supported: an object array has no data type without the one filter vlen-utf8"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_vlen_not_alone/", "plain": {"error": "Rejected", "message": "dtype |O is not supported: an object array has no data type without the one filter vlen-utf8"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_vlen_not_object/", "plain": {"error": "Rejected", "message": "filter vlen-utf8 is not the only filter of a dtype |O"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_zarr_format_3/", "plain": {"error": "Rejected", "message": "//.zarray: zarr_format is not 2"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_zarray_and_zgroup/", "plain": {"error": "Rejected", "message": "/ has both .zarray and .zgroup"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_zattrs_not_object/", "plain": {"error": "Rejected", "message": "x/.zattrs is not a JSON object"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_zgroup_format/", "plain": {"error": "Rejected", "message": ".zgroup: zarr_format is not 2"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_zlib_level/", "plain": {"error": "Rejected", "message": "zlib level 10 is not an integer from -1 to 9"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_zstd_checksum/", "plain": {"error": "Rejected", "message": "zstd checksum 1 is not a boolean"}}
+{"checksums": "plain", "input": "zarr2/zarr2_reject_zstd_level/", "plain": {"error": "Rejected", "message": "zstd level 23 is not an integer from -131072 to 22"}}
+{"checksums": {"layout": "7544a67d35dc", "source": "2295c2ae43f3"}, "input": "zarr2/zarr2_root_array_empty/", "plain": {"entries": 5, "layout": "6605734c7f7e", "order": "b02daeb3b72e", "placement": "edb13d793044", "profile": "zarr2", "source": "910ae0aff584", "sources": "410094d9b025", "summary": "7386bcb1227d"}}
+{"checksums": {"layout": "00a7c9342c41", "source": "8b3a92580aeb"}, "input": "zarr2/zarr2_root_array_empty_chunk/", "plain": {"entries": 4, "layout": "a24570334482", "order": "79b86393de12", "placement": "edb13d793044", "profile": "zarr2", "source": "345ddedb0359", "sources": "a6ea1ab5d568", "summary": "b869a6345573"}}
+{"checksums": {"layout": "78bb7326cb58", "source": "82d5b52d5db1"}, "input": "zarr2/zarr2_root_array_objects/", "plain": {"entries": 5, "layout": "90d9e620936f", "order": "86908a4133b7", "placement": "2ab171a17880", "profile": "zarr2", "source": "174babd38b45", "sources": "b27a5e95bb8b", "summary": "09ed53a02e55"}}
+{"checksums": {"layout": "4f655b73a6c0", "source": "f7edd681a920"}, "input": "zarr2/zarr2_scalar_root/", "plain": {"entries": 4, "layout": "af2babbf5cb7", "order": "bc9f0f957db8", "placement": "2ab171a17880", "profile": "zarr2", "source": "7a4c05592959", "sources": "e4a972b6c054", "summary": "0b0df499203a"}}
+{"checksums": {"layout": "07071d6517ec", "source": "62e1b17ccacf"}, "input": "zarr2/zarr2_source_metadata/", "plain": {"entries": 34, "layout": "c8f85ac3d603", "order": "354752686c77", "placement": "62ece8961f4e", "profile": "zarr2", "source": "f06b575e1ff2", "sources": "c55c680e5161", "summary": "09395b17f83c"}}
+{"checksums": {"layout": "0b9aeebfb9c9", "source": "dc7251c4fe67"}, "input": "zarr2/zarr2_types/", "plain": {"entries": 50, "layout": "e71934010305", "order": "68367e838a66", "placement": "8ac0e58ffd95", "profile": "zarr2", "source": "f41134eb6622", "sources": "acefd2d089b1", "summary": "493b1d660669"}}

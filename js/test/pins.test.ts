@@ -11,12 +11,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { directoryStore } from "../conformance/directory_store.ts";
 import { crc32c } from "../src/deflate.ts";
+import { fixture } from "../src/paths_node.ts";
 import { EtagLog } from "../src/http.ts";
-import { zarrifyImage, zarrifyStore } from "../src/zarrify/index.ts";
+import { addChecksums, zarrifyImage, zarrifyStore } from "../src/zarrify/index.ts";
 import { blockReader } from "../src/zarrify/common.ts";
 
-const FIXTURES = new URL("../../fixtures/", import.meta.url);
-const read = (rel: string) => new Uint8Array(fs.readFileSync(new URL(rel, FIXTURES)));
+const read = (rel: string) => new Uint8Array(fs.readFileSync(fixture(rel)));
 
 async function image(rel: string, etag: string | undefined, checksums: boolean) {
   const bytes = read(rel);
@@ -47,7 +47,7 @@ test("pins sources and checksums ranges", async () => {
     }
   }
   // A store input: every source pins its object's size.
-  const dir = new URL("zarr2/zarr2_dtypes/", FIXTURES);
+  const dir = fixture("zarr2/zarr2_dtypes/");
   for (const checksums of [false, true]) {
     const v = await zarrifyStore(directoryStore(fileURLToPath(dir), "https://data.test/s/"), { checksums });
     assert.ok(v.sources.length > 0);
@@ -61,6 +61,24 @@ test("pins sources and checksums ranges", async () => {
       const body = new Uint8Array(fs.readFileSync(new URL(v.sources[r.source].url!.slice("https://data.test/s/".length), dir)));
       assert.equal(r.crc32c, checksums ? crc32c(body) : undefined, e.key);
     }
+  }
+});
+
+test("a range read in pieces has the CRC-32C of its bytes", async () => {
+  const data = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) % 251);
+  for (const [offset, length, block] of [[0, 1000, 1000], [0, 1000, 7], [3, 500, 64], [10, 0, 4], [999, 1, 1]]) {
+    const asked: number[] = [];
+    const desc = {
+      sources: [{ url: "https://h.example/f" }],
+      entries: [{ key: "k", ranges: [{ source: 0, offset: BigInt(offset), length: BigInt(length) }] }],
+    } as unknown as Parameters<typeof addChecksums>[0];
+    await addChecksums(desc, async (_u, o, n) => {
+      asked.push(n);
+      return data.subarray(o, o + n);
+    }, block);
+    const [r] = (desc.entries[0] as { ranges: { crc32c?: number }[] }).ranges;
+    assert.equal(r.crc32c, crc32c(data.subarray(offset, offset + length)), `${offset} ${length} ${block}`);
+    assert.ok(asked.every((n) => n <= block) && asked.reduce((a, n) => a + n, 0) === length);
   }
 });
 

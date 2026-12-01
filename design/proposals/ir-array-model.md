@@ -8,10 +8,10 @@ sparse grid's, a grid whose layout may leave a unit out, where a dense one has a
 unit
 ([stored-array.md §2.4](../../spec/stored-array.md#24-sparse-grids-and-the-fill-value)). The type's name is
 settled, `StoredArray` ([open question 1](#open-questions)). Every format of
-[ir-format-descriptions.md](ir-format-descriptions.md) now describes its arrays, but for NumPy's
-deflated `.npz` members, and so do MP4's tracks (d-v-b/refkv#303) and FLAC's frames, which
-this note left to a proposal of their own; MP3 is still not described. No projection reads the descriptions
-yet: that is the plan of [profile-plugins.md](profile-plugins.md#order-of-work). The rest of this
+[ir-format-descriptions.md](ir-format-descriptions.md) now describes its arrays, NumPy's
+deflated `.npz` members among them, and so do MP4's tracks (d-v-b/refkv#303) and FLAC's frames, which
+this note left to a proposal of their own; MP3 is still not described. NumPy's projection reads its
+descriptions; no other does yet: that is the plan of [profile-plugins.md](profile-plugins.md#order-of-work). The rest of this
 note is as it was proposed.
 
 refkv's parsers describe the arrays a source holds in untyped JSON, in a different shape for each
@@ -63,19 +63,19 @@ would be a chance to bend the source toward an output.
 mirror's forms may change with them:
 - **TIFF and VSI-TIFF's JPEG prefix.** An Adobe marker, and the JPEGTables without their SOI and
   EOI, sit in the IR's shared data, and recipes splice them into units (`["shared", k]`,
-  [conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)). The marker is a synthetic
+  [conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)). The marker is a synthetic
   byte. In place of the prefix, the `jpeg` codec takes the tables as a parameter naming the
   JPEGTables tag's bytes; decoding converts no colors, and the profile reads the color transform
   from the source's declarations (Photometric), so the marker needs no parameter
   ([ir-format-descriptions.md](ir-format-descriptions.md#codec-made-elements)). Building a
   self-contained JPEG for the output is the projection's.
 - **FITS's `tile_cut`.** The parser cuts a tiled image's tiles into output chunks
-  ([rust/refkv-ir/src/fits.rs](../../rust/refkv-ir/src/fits.rs)), so each `heap/<j>` element holds
+  ([rust/refkv-core/src/formats/fits/mod.rs](../../rust/refkv-core/src/formats/fits/mod.rs)), so each `heap/<j>` element holds
   several tiles. The heap becomes one element, each tile a chunk map row naming its range within
   that element, and the projection makes the same cut, so neither the output nor the IR's element
   count grows.
 - **ND2's `rows` recipe.** A padded frame's `pixels` element joins its rows, dropping the padding
-  between them ([rust/refkv-ir/src/nd2.rs](../../rust/refkv-ir/src/nd2.rs)), bytes the source does
+  between them ([rust/refkv-core/src/formats/nd2/mod.rs](../../rust/refkv-core/src/formats/nd2/mod.rs)), bytes the source does
   not hold together; its description names each row as a range instead
   ([ir-format-descriptions.md](ir-format-descriptions.md#nd2)), and its plan PR moves the join to
   the projection.
@@ -83,10 +83,10 @@ mirror's forms may change with them:
 ## The gap
 
 **Per array, in facts.** Each parser hands its projection facts as untyped JSON (`facts["` occurs
-348 times in `rust/refkv-ir/src`), and each format describes its arrays in its own shape. Many
+348 times in `rust/refkv-core/src`), and each format describes its arrays in its own shape. Many
 describe the output already:
 
-- **HDF5's `"array"` facts** ([rust/refkv-ir/src/hdf5/file.rs](../../rust/refkv-ir/src/hdf5/file.rs)) give:
+- **HDF5's `"array"` facts** ([rust/refkv-core/src/formats/hdf5/file.rs](../../rust/refkv-core/src/formats/hdf5/file.rs)) give:
   - a variable-length string as `"string"` with `vlen-utf8`;
   - a fixed-length string as `uint8` with an added axis;
   - a compound with string or reference members as rebuilt records;
@@ -94,12 +94,12 @@ describe the output already:
   - `numcodecs.zlib` at level 1, whatever the file's level;
   - Fletcher32 as a trim of the stored chunk, rather than a codec.
 - **NumPy's facts** give an `S` or `V` type as `uint8` with an added axis, and a default fill
-  ([rust/refkv-ir/src/npy/header.rs](../../rust/refkv-ir/src/npy/header.rs)).
+  ([rust/refkv-core/src/formats/npy/header.rs](../../rust/refkv-core/src/formats/npy/header.rs)).
 - **Others leave the array to the projection:** NIfTI's projection reads the data type, shape and
   axes from the header's bytes.
 
 **Per unit, in forms.** A data element carries a form
-([conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)): its `recipe`, the unit's
+([conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)): its `recipe`, the unit's
 bytes, and, as its format gives them, a `geometry` and a `codec`. Each format spells these
 differently.
 
@@ -174,7 +174,7 @@ gives each dataset node that element's id.
 
 ## The description
 
-A Rust type in a new module, `rust/refkv-ir/src/array.rs`:
+A Rust type in a new module, `rust/refkv-core/src/array.rs`:
 
 ```rust
 /// An array as the source stores it, at the byte level.
@@ -346,7 +346,7 @@ a file can hold hundreds of thousands of them.
   - GRIB's section 7.
 - **Derived spaces.** An element in a derived space gives the unit's inflated bytes: the `data`
   child of a deflated `.npz` member and the `voxels` of a gzipped NIfTI, once they have them. Its transform is the IR's
-  ([conventions §8.5](../../spec/conventions.md#85-forms-and-recipes)), not a codec. A unit inside
+  ([conventions §8.5](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/conventions.md#85-forms-and-recipes)), not a codec. A unit inside
   a derived space is an element or a range of one, since `ranges` address only objects; an array
   whose units lie in a derived space past the IR's room has no grid (the general fallback).
 - **A range of an element**, where the unit is part of one. A range survives a graft without
@@ -683,7 +683,7 @@ one array is stored. This changes two things in profile-plugins:
      refusal);
    - `spec/stored-array.md` and `spec/stored-array.json`, with the codec list's form and the codecs
      NumPy needs;
-   - Arrow (`arrow-array` with its `ffi` feature, and `arrow-schema`) behind a new `refkv-ir`
+   - Arrow (`arrow-array` with its `ffi` feature, and `arrow-schema`) behind a new `refkv-core`
      feature that only `refkv-python` enables, so the WebAssembly module compiles none of it;
    - `Ir::arrays`, the chain table and the chunk map, built at finish, kept current by graft and
      unfold, and counted by `Budget`, `memory()` and `digest()`;

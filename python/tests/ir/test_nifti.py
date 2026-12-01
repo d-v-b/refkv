@@ -1,5 +1,5 @@
 """The NIfTI IR: the Rust parser and its schema, the image projection against the frozen
-profile (revision 25), the mirror's rebuild, and hostile probes (huge extension counts,
+profile (revision 25), the references to the file, and hostile probes (huge extension counts,
 an esize past the voxel data, a negative esize, dimensions past the file)."""
 
 import json
@@ -11,24 +11,32 @@ from typing import Any
 
 import nibabel as nib
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, REVISED, as_the_reference, assert_rebuilds, same_hierarchy, zarrified
-from refkv_reference import virtualize  # the frozen reference (ir_helpers)
+from ir_helpers import (
+    REVISED,
+    as_the_reference,
+    assert_references_the_file,
+    same_hierarchy,
+    unreferenced,
+    zarrified,
+)
+from refkv_reference import _legacy_common, virtualize  # the frozen reference (ir_helpers)
 
 import refkv.zarr
 from refkv import _core
 from refkv._narrow import at, integer
 from refkv.ir import zarrify as via_ir
 from refkv.ir.store import StoreIrOutput
-from refkv.zarrify import Rejected, common
+from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify as zarrify_input
 
-NIIS = sorted((FIXTURES / "nifti").glob("*.nii"))
+NIIS = sorted(paths.of("nifti").fixtures.glob("*.nii"))
 
 
 @pytest.mark.parametrize("path", [p for p in NIIS if p.name not in REVISED], ids=lambda p: p.name)
-def test_projects_as_the_reference_and_rebuilds(path, tmp_path):
+def test_projects_as_the_reference(path, tmp_path):
     as_the_reference(path, tmp_path, "nifti")
 
 
@@ -42,7 +50,7 @@ def test_complex_voxels_are_complex_arrays(name, data_type, endian, axes, tmp_pa
     """COMPLEX64 and COMPLEX128 (spec/zarrify/nifti.md §3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#3-data-types>) are read back as
     nibabel reads them, in either byte order, with no display window."""
-    path = FIXTURES / "nifti" / f"{name}.nii"
+    path = paths.of("nifti").fixtures / f"{name}.nii"
     _, root, _ = zarrified(path, tmp_path, "nifti")
     array = root["0"]
     assert isinstance(array, zarr.Array)
@@ -65,23 +73,19 @@ def test_edge_chunks_past_the_payload_are_copied_as_the_reference_copies_them(tm
     NIfTI's chunk limit no file reaches it in practice, so both sides take a payload limit
     of 8 bytes here: every padded edge chunk is copied, by the run's last batch, and the
     hierarchy is the frozen reference's."""
-    monkeypatch.setattr(common, "MAX_PAYLOAD", 8)
-    _core._set_copy_threshold(8)
+    monkeypatch.setattr(_legacy_common, "MAX_PAYLOAD", 8)
     copied = 0
-    try:
-        for path in NIIS:
-            url = f"https://data.test/{path.name}"
-            try:
-                _, ref = virtualize(str(path), url)
-            except Rejected:
-                continue
-            _, out, _ = via_ir(str(path), url)
-            same_hierarchy(ref, out)  # the copied chunks' bytes included
-            copied += sum(k.startswith("0/c/") for k in out.bytes_entries)
-            data = path.read_bytes()
-            assert_rebuilds(out, data, tmp_path)
-    finally:
-        _core._set_copy_threshold(None)
+    for path in NIIS:
+        url = f"https://data.test/{path.name}"
+        try:
+            _, ref = virtualize(str(path), url)
+        except Rejected:
+            continue
+        _, out, _ = via_ir(str(path), url, chunking=_core.Chunking(copy_threshold=8))
+        same_hierarchy(ref, out)  # the copied chunks' bytes included
+        copied += sum(k.startswith("0/c/") for k in out.bytes_entries)
+        data = path.read_bytes()
+        assert_references_the_file(out, data, tmp_path)
     assert copied >= 1  # nifti_chunk_edge_literal.nii's edge chunk
 
 
@@ -101,25 +105,23 @@ def nifti1(chain: bytes, vox: int, voxels: bytes = bytes(8), dims=(1, 8)) -> byt
 
 
 def probe(tmp_path, data: bytes):
-    """(the output, seconds), or Rejected; the archive must rebuild the file."""
+    """(the output, seconds), or Rejected; the IR is valid and the output references the file whole."""
     path = tmp_path / "p.nii"
     path.write_bytes(data)
     t = time.perf_counter()
     _, out, ir = via_ir(str(path), "https://data.test/p.nii")
     seconds = time.perf_counter() - t
     ir.check()
-    assert_rebuilds(out, data, tmp_path, "p.vzip")
+    assert_references_the_file(out, data, tmp_path, "p.vzip")
     return out, seconds
 
 
 def test_a_million_empty_extensions_are_described_and_folded(tmp_path):
-    """2^20 extensions of 8 bytes (the least): one element each, folded into one column
-    run by the mirror; parsed in seconds, and the view stops at its budget."""
+    """2^20 extensions of 8 bytes (the least): one element each, parsed in seconds."""
     n = 1 << 20
     chain = struct.pack("<ii", 8, 6) * n
     out, seconds = probe(tmp_path, nifti1(chain, 352 + 8 * n))
     assert integer(out.summary["elements"]) >= n
-    assert integer(at(out.summary, "folded", "cruns")) >= 1
     assert seconds < 30
 
 
@@ -184,7 +186,7 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#41-the-array>). The IR
     cuts them all, as the frozen reference does: the archives are equivalent outside
     refkv_source."""
-    monkeypatch.syspath_prepend(str(Path(__file__).parents[3] / "conformance" / "zarrify"))
+    monkeypatch.syspath_prepend(str(paths.ZARRIFY_CONFORMANCE))
     import compare  # noqa: PLC0415 (after syspath_prepend)
 
     x, y, z = 4096, 43, 97542
@@ -211,7 +213,8 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     assert compare.differences(compare.without_source(compare.at_revision(a)), compare.without_source(b)) == []
 
 
-PAIRS = sorted(p for p in (FIXTURES / "nifti").iterdir() if "nifti_pair_" in p.name and p.suffix in (".hdr", ".HDR"))
+PAIRS = sorted(p for p in paths.of("nifti").fixtures.iterdir()
+               if "nifti_pair_" in p.name and p.suffix in (".hdr", ".HDR"))
 
 
 @pytest.mark.parametrize("header", PAIRS, ids=lambda p: p.name)
@@ -219,14 +222,11 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     """A header-and-image pair (spec/zarrify/nifti.md §7.5
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>), found by its
     magic and read as a store: its array is nibabel's, with its edge chunks copied or not; its root names the
-    image file, and its chunks are ranges of that file. Its mirror rebuilds the two files."""
+    image file, and its chunks are ranges of that file. The header file, which no chunk references, is
+    referenced whole under `refkv_source/objects/`."""
     image_name = header.name[:-4] + {".hdr": ".img", ".HDR": ".IMG"}[header.suffix]
-    monkeypatch.setattr(common, "MAX_PAYLOAD", 8)
-    _core._set_copy_threshold(8)
-    try:
-        copied_fmt, copied_out = via_named(header)
-    finally:
-        _core._set_copy_threshold(None)
+    monkeypatch.setattr(_legacy_common, "MAX_PAYLOAD", 8)
+    copied_fmt, copied_out = via_named(header, _core.Chunking(copy_threshold=8))
     monkeypatch.undo()
     fmt, out = via_named(header)
     assert fmt == copied_fmt == "nifti"
@@ -244,9 +244,8 @@ def test_a_pair_is_read_as_nibabel_reads_it(header, monkeypatch):
     assert np.array_equal(np.sort(got, axis=None), np.sort(pair_values(want), axis=None))
     assert np.array_equal(got, np.asarray(copied_root.get_array("0")[...]))
     assert set(out.sizes) == {header.name, image_name}
-    rebuilt = {key: (size, held) for key, size, held in _core.rebuild_store(out.entries.get)}
-    assert rebuilt[image_name] == (out.sizes[image_name], None)
-    assert rebuilt[header.name] == (header.stat().st_size, header.read_bytes())
+    assert unreferenced(out) == []
+    assert out.refs[f"refkv_source/objects/{header.name}"] == [("object", header.name, 0, header.stat().st_size)]
 
 
 def pair_values(array: np.ndarray) -> np.ndarray:
@@ -256,5 +255,5 @@ def pair_values(array: np.ndarray) -> np.ndarray:
     return np.stack([array[name] for name in array.dtype.names], axis=-1)
 
 
-def via_named(path: Path) -> tuple[str, Any]:
-    return zarrify_input(str(path))
+def via_named(path: Path, chunking: _core.Chunking | None = None) -> tuple[str, Any]:
+    return zarrify_input(str(path), chunking=chunking)

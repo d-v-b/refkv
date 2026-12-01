@@ -45,16 +45,16 @@ from typing import Any, cast
 
 import nd2
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES, ROOT
 from nd2._parse._parse import load_attributes
 from nd2._readers import ModernReader
 
-from refkv.ir.kind import Kind
+from refkv.ir import Kind
 from refkv.ir.stored import Each, ElementPlace, StoredArray
 
-FILES = sorted(p for p in (FIXTURES / "nd2").glob("*.nd2") if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("nd2").fixtures.glob("*.nd2") if "reject" not in p.name)
 # the bytes of a frame chunk's name that nd2's frame reader takes every frame to have
 NAME = 4072
 # a frame's chunk, by the convention's rule for its number
@@ -406,7 +406,7 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
 @cache
 def writer() -> ModuleType:
     """The fixtures' generator, whose writer the tests of what no fixture holds use."""
-    source = ROOT / "fixtures" / "generators" / "nd2" / "write_fixtures.py"
+    source = paths.of("nd2").generators / "write_fixtures.py"
     spec = importlib.util.spec_from_file_location("nd2_fixtures", source)
     assert spec is not None
     assert spec.loader is not None

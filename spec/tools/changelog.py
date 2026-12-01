@@ -9,25 +9,31 @@ older than its changelog, the pointer to the history.
     uv run python spec/tools/changelog.py check [--base REF]
 
 With `--base`, a format's document whose text outside its changelog (and outside the blocks
-generated from the registry) differs from REF's must have a change file that REF does not: a
-change to a profile's normative text records itself. One file per change, so that two PRs that
-change one document add two files rather than edit one paragraph.
+generated from the registry) differs from its text at the merge base of REF and HEAD must have a
+change file that the merge base does not: a change to a profile's normative text records itself.
+The merge base, not REF, so that a branch behind REF is not charged with REF's own changes. One
+file per change, so that two PRs that change one document add two files rather than edit one
+paragraph.
 """
 
 from __future__ import annotations
 
 import argparse
+import posixpath
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-DOCS = ROOT / "spec" / "zarrify"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
+
+ROOT = paths.ROOT
 # The documents that are not a format's, with their version lines: their changes are recorded in
 # the same form, but not checked against a base.
-HUBS = {"zarrify": ("spec/zarrify.md", "Profiles version: "), "conventions": ("spec/conventions.md", None)}
+HUBS = {"zarrify": (paths.rel(paths.ZARRIFY_HUB), "Profiles version: "),
+        "conventions": (paths.rel(paths.CONVENTIONS_HUB), None)}
 
 CHANGED = re.compile(r"Changed (\d{4}-\d{2}-\d{2})(?:, [^:]+)?: \S")
 ADDED = re.compile(r"Added (\d{4}-\d{2}-\d{2})\.")
@@ -77,14 +83,20 @@ def changelog(text: str, version: str = "Convention version: ") -> Changelog | N
     return Changelog(entries, start, end)
 
 
+def changes_dir(name: str) -> str:
+    """The directory of a document's change files, from the root: a hub's, or a format's."""
+    return f"{paths.rel(paths.CHANGES)}/{name}" if name in HUBS else paths.template("changes", name)
+
+
 def pointer(name: str) -> str:
     """The pointer a format's document has after its version line."""
-    return f"{POINTER}[changes/{name}/](changes/{name}/), one file per change."
+    there = posixpath.relpath(changes_dir(name), posixpath.dirname(paths.template("spec", name)))
+    return f"{POINTER}[{there}/]({there}/), one file per change."
 
 
 def changes(name: str) -> dict[str, str]:
     """A document's change files: each one's name and text."""
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted((DOCS / "changes" / name).glob("*.md"))}
+    return {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / changes_dir(name)).glob("*.md"))}
 
 
 def change_problems(name: str, files: dict[str, str]) -> list[str]:
@@ -113,7 +125,7 @@ def problems_of(name: str, text: str, files: dict[str, str], version: str = "Con
         return [f"{name}.md: no version line"]
     out = change_problems(name, files)
     if any(e.startswith("Changed ") for e in log.entries):
-        out.append(f"{name}.md: a change is in the document: move it to spec/zarrify/changes/{name}/<date>-<slug>.md")
+        out.append(f"{name}.md: a change is in the document: move it to {changes_dir(name)}/<date>-<slug>.md")
     if pointer(name) not in log.entries:
         out.append(f"{name}.md: no `{pointer(name)}` after the version line")
     last = log.entries[-1] if log.entries else ""
@@ -129,11 +141,12 @@ def hub_problems(name: str, path: str, version: str | None) -> list[str]:
     """The problems of spec/zarrify.md's or spec/conventions.md's changelog."""
     text = (ROOT / path).read_text(encoding="utf-8")
     out = change_problems(name, changes(name))
-    if f"](zarrify/changes/{name}/)" not in text:
-        out.append(f"{path}: no link to zarrify/changes/{name}/")
+    there = posixpath.relpath(changes_dir(name), posixpath.dirname(path))
+    if f"]({there}/)" not in text:
+        out.append(f"{path}: no link to {there}/")
     log = changelog(text, version) if version is not None else None
     if log is not None and any(e.startswith("Changed ") for e in log.entries):
-        out.append(f"{path}: a change is in the document: move it to spec/zarrify/changes/{name}/<date>-<slug>.md")
+        out.append(f"{path}: a change is in the document: move it to {changes_dir(name)}/<date>-<slug>.md")
     return out
 
 
@@ -154,41 +167,55 @@ def at(ref: str, path: Path) -> str | None:
 
 def changes_at(ref: str, name: str) -> set[str]:
     """The names of a document's change files at `ref`."""
-    rel = (DOCS / "changes" / name).relative_to(ROOT).as_posix()
-    r = subprocess.run(["git", "ls-tree", "--name-only", f"{ref}:{rel}"], cwd=ROOT, capture_output=True, text=True,
-                       check=False)
+    r = subprocess.run(["git", "ls-tree", "--name-only", f"{ref}:{changes_dir(name)}"], cwd=ROOT,
+                       capture_output=True, text=True, check=False)
     return set(r.stdout.split()) if r.returncode == 0 else set()
 
 
-def unrecorded(ref: str, path: Path, text: str) -> str | None:
-    """Why the document's change since `ref` is not recorded, or None."""
-    old = at(ref, path)
+def merge_base(ref: str) -> str:
+    """The merge base of `ref` and HEAD: where the branch left `ref`, so what changed since it is the
+    branch's own change."""
+    r = subprocess.run(["git", "merge-base", ref, "HEAD"], cwd=ROOT, capture_output=True, text=True, check=False)
+    if r.returncode != 0:
+        sys.exit(f"changelog: no merge base of {ref} and HEAD (is the history shallow?): {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def unrecorded(ref: str, name: str, text: str, label: str | None = None) -> str | None:
+    """Why the change since `ref` (named `label` in the message) to the document of the format
+    `name`, whose text is now `text`, is not recorded, or None."""
+    old = at(ref, ROOT / paths.template("spec", name))
     if old is None or outside(old) == outside(text):
         return None
-    if set(changes(path.stem)) <= changes_at(ref, path.stem):
-        return f"{path.name}: its text changed since {ref}, and no file was added to changes/{path.stem}/"
+    if set(changes(name)) <= changes_at(ref, name):
+        return f"{name}.md: its text changed since {label or ref}, and no file was added to changes/{name}/"
     return None
 
 
 def check(base: str | None) -> list[str]:
     out = []
-    for path in sorted(DOCS.glob("*.md")):
+    since = merge_base(base) if base is not None else None
+    documents = paths.each("spec", ROOT)
+    for name, path in documents.items():
         text = path.read_text(encoding="utf-8")
-        out += problems_of(path.stem, text, changes(path.stem))
-        if base is not None and (why := unrecorded(base, path, text)):
+        out += problems_of(name, text, changes(name))
+        if since is not None and (why := unrecorded(since, name, text, f"the merge base of {base} and HEAD")):
             out.append(why)
     for name, (path, version) in HUBS.items():
         out += hub_problems(name, path, version)
-    documents = {p.stem for p in DOCS.glob("*.md")} | set(HUBS)
-    out += [f"changes/{d.name}/: no document {d.name}" for d in sorted((DOCS / "changes").iterdir())
-            if d.is_dir() and d.name not in documents]
+    # the formats' change directories, and any other beside the hubs'
+    hubs = ROOT / paths.rel(paths.CHANGES)
+    dirs = {**paths.each("changes", ROOT), **{d.name: d for d in hubs.iterdir()}}
+    out += [f"changes/{name}/: no document {name}" for name, d in sorted(dirs.items())
+            if d.is_dir() and name not in documents.keys() | HUBS.keys()]
     return out
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("command", choices=["check"])
-    p.add_argument("--base", help="a git ref: each document whose text changed since it must record the change")
+    p.add_argument("--base", help="a git ref: each document whose text changed since the merge base of it and HEAD "
+                                  "must record the change")
     args = p.parse_args()
     found = check(args.base)
     for line in found:

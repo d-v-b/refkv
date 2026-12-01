@@ -44,17 +44,6 @@ SCHEMA = {"oneOf": [
         "required": ["IMAGE_FILE", "siz"],
         "additionalProperties": False,
     },
-    # refkv_source's: the IR mirror's description, the empty directories and the keys of the
-    # ignored objects (§6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)
-    {"$ref": "#/$defs/storeMirror"},
-    # a view document, without the members the branches above require (or `refkv_source`'s of
-    # revision 25), which name no SAFE IR element (`siz` and `xml` do: they are not excluded), so
-    # that a document of those branches with a wrong member is invalid (one without any of them,
-    # such as band metadata without IMAGE_FILE, reads as a view document: member names alone
-    # cannot tell those apart)
-    {"allOf": [{"$ref": "#/$defs/mirrorView"}, {"not": {"anyOf": [
-        {"required": [m]} for m in ("ir", "IMAGE_FILE", "HORIZONTAL_CS_CODE", "empty_dirs", "ignored",
-                                     "xml_arrays", "empty")]}}]},
 ]}
 
 # The GeoZarr members a SAFE node may hold besides the convention's (spec/zarrify/safe.md §5

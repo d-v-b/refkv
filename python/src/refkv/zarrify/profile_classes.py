@@ -1,6 +1,6 @@
 """The source and store classes, one per profile of the registry (spec/zarrify.md §1.7
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):
-written by spec/tools/profiles.py from spec/zarrify/profiles/ (`just profiles`; `just sections`
+written by spec/tools/profiles.py from formats/*/profile.json (`just profiles`; `just sections`
 checks that it is current). Edit the registry, not this file."""
 
 from __future__ import annotations
@@ -25,6 +25,14 @@ class DicomSource(Source):
     read options)."""
 
     profile: ClassVar[str] = "dicom"
+
+
+@dataclass(frozen=True)
+class EnviSource(Source):
+    """ENVI (NV5 Geospatial): a file the `envi` profile reads, its first bytes untested
+    (`Source` lists its read options)."""
+
+    profile: ClassVar[str] = "envi"
 
 
 @dataclass(frozen=True)
@@ -138,6 +146,14 @@ class NdpiSource(Source):
     its read options)."""
 
     profile: ClassVar[str] = "ndpi"
+
+
+@dataclass(frozen=True)
+class Netcdf3Source(Source):
+    """netCDF classic (CDF-1), 64-bit offset (CDF-2) and 64-bit data (CDF-5): a file the
+    `netcdf3` profile reads, its first bytes untested (`Source` lists its read options)."""
+
+    profile: ClassVar[str] = "netcdf3"
 
 
 @dataclass(frozen=True)
@@ -264,6 +280,7 @@ class Zarr3Store(Store):
 CLASSES: dict[str, type[Source | Store]] = {
     "CziSource": CziSource,
     "DicomSource": DicomSource,
+    "EnviSource": EnviSource,
     "FitsSource": FitsSource,
     "FlacSource": FlacSource,
     "GribSource": GribSource,
@@ -278,6 +295,7 @@ CLASSES: dict[str, type[Source | Store]] = {
     "N5Store": N5Store,
     "Nd2Source": Nd2Source,
     "NdpiSource": NdpiSource,
+    "Netcdf3Source": Netcdf3Source,
     "NiftiSource": NiftiSource,
     "NpySource": NpySource,
     "NrrdSource": NrrdSource,
@@ -298,6 +316,7 @@ CLASSES: dict[str, type[Source | Store]] = {
 __all__ = [
     "CziSource",
     "DicomSource",
+    "EnviSource",
     "FitsSource",
     "FlacSource",
     "GribSource",
@@ -312,6 +331,7 @@ __all__ = [
     "N5Store",
     "Nd2Source",
     "NdpiSource",
+    "Netcdf3Source",
     "NiftiSource",
     "NpySource",
     "NrrdSource",

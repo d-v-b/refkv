@@ -49,20 +49,20 @@ from types import ModuleType
 import czifile
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES, ROOT
 
-from refkv.ir.kind import Kind
+from refkv.ir import Kind
 from refkv.ir.stored import Each, ElementPlace, ExtentPlace, Place
 
-REJECTS = ROOT / "conformance" / "zarrify" / "rejects" / "czi.json"
+REJECTS = paths.of("czi").rejects
 REJECTED = {c["input"] for c in json.loads(REJECTS.read_text())["cases"]}
 # a part of an image across files is no input: its master's store reads it (`name(1).czi`, of
 # `name.czi`). One fixture of such a name is no part of the file its name gives, and is an input
 PART = re.compile(r"\((\d+)\)\.czi$")
 ALONE = "czi_parts_stranger(1).czi"
-FILES = sorted(p for p in (FIXTURES / "czi").iterdir()
+FILES = sorted(p for p in paths.of("czi").fixtures.iterdir()
                if p.name not in REJECTED and (PART.search(p.name) is None or p.name == ALONE))
 
 UNCOMPRESSED, JPEG, LZW, LJPEG, JPEGXR, ZSTD0, ZSTD1 = range(7)
@@ -85,7 +85,7 @@ type Named = tuple[czifile.CziDirectoryEntryDV, bytes]
 
 def czi_generator() -> ModuleType:
     """The CZI fixtures' writer, under a name of its own: each format's generator is `write_fixtures`."""
-    spec = spec_from_file_location("czi_fixture_writer", ROOT / "fixtures" / "generators" / "czi" / "write_fixtures.py")
+    spec = spec_from_file_location("czi_fixture_writer", paths.of("czi").generators / "write_fixtures.py")
     assert spec is not None
     assert spec.loader is not None
     module = module_from_spec(spec)
@@ -534,7 +534,7 @@ def test_the_fixtures_hold_every_case_the_comparison_reads():
     seen: Counter = Counter()
     for path in FILES:
         seen += compared(path)[1]
-    parts = [p.name for p in (FIXTURES / "czi").iterdir() if p.name not in REJECTED and p not in FILES]
+    parts = [p.name for p in paths.of("czi").fixtures.iterdir() if p.name not in REJECTED and p not in FILES]
     assert len(parts) == seen["files read as parts"]
     assert {k: v for k, v in seen.items() if v} == {
         "files read as parts": 7,

@@ -1,6 +1,10 @@
 """The DICOM convention's source metadata (spec/zarrify/dicom.md), for
 spec/generate_schemas.py."""
 
+# A byte range of the file, which `refkv_source/file` references whole (spec/zarrify/dicom.md §5.2
+# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#52-the-datasets-as-json>)
+BULK_DATA = "^refkv_source/file\\?offset=(0|[1-9][0-9]*)&length=[1-9][0-9]*$"
+
 # A dataset in the DICOM JSON Model (PS3.18 §F.2), as spec/zarrify/dicom.md §5
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata> writes it.
 DEFS = {
@@ -28,8 +32,8 @@ DEFS = {
             "vr": {"type": "string", "pattern": "^[A-Z]{2}$"},
             "Value": {"type": "array"},
             "InlineBinary": {"type": "string", "contentEncoding": "base64"},
-            "BulkDataURI": {"type": "string",
-                            "description": "refkv_source/<path>: the IR's element at <path>, whose value it is"},
+            "BulkDataURI": {"type": "string", "pattern": BULK_DATA,
+                            "description": "refkv_source/file?offset=<o>&length=<n>: the value's bytes in the file"},
             "Structures": {"type": "array", "items": {"$ref": "#/$defs/dataset"},
                            "description": "A gathered sequence's distinct item structures (its items are the IR's "
                                           "elements <its path>/<index>)"},
@@ -48,35 +52,35 @@ DEFS = {
 
 SCHEMA = {"anyOf": [{
     "type": "object",
-    "description": "The root's (spec/zarrify/dicom.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>);"
-                   " a path refkv_source/<p> names the IR's element at <p>",
+    "description": "The root's (spec/zarrify/dicom.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>)",
     "properties": {
         "preamble": {"type": "string", "contentEncoding": "base64",
                      "description": "The 128-byte preamble, unless all zero"},
         "meta": {"$ref": "#/$defs/dataset",
-                 "description": "The File Meta Information, without its large attributes (in the mirror only)"},
+                 "description": "The File Meta Information, without its large attributes (in the file only)"},
         "dataset": {"$ref": "#/$defs/dataset",
-                    "description": "The dataset, without the per-frame groups and the large attributes (in the mirror "
+                    "description": "The dataset, without the per-frame groups and the large attributes (in the file "
                                    "only)"},
-        "pixel_extra": {"type": "string",
-                        "description": "refkv_source/pixel_extra: the IR's element holding the native pixel data after "
-                                       "the frames"},
-        "pixel_unreferenced": {"type": "string",
-                               "description": "refkv_source/pixel_unreferenced: the IR's struct holding the pixel data "
-                                              "the Extended Offset Table skips"},
+        "pixel_extra": {"type": "string", "pattern": BULK_DATA,
+                        "description": "refkv_source/file?offset=<o>&length=<n>: the native pixel data after the "
+                                       "frames"},
+        "pixel_unreferenced": {"const": True,
+                               "description": "Whether the Extended Offset Table skips pixel data"},
         "pixel_unreferenced_headers": {"const": True,
-                                       "description": "Whether pixel_unreferenced also holds the frames' item "
+                                       "description": "Whether the skipped pixel data also hold the frames' item "
                                                       "headers"},
-        "pixel_fragments": {"type": "string",
-                            "description": "refkv_source/pixel_fragments, when a frame has more than one fragment "
-                                           "(the fragments are the IR's dataset/7FE00010/fragments/<j>)"},
+        "pixel_fragments": {"const": True,
+                            "description": "Whether a frame has more than one fragment"},
         "pixel_offset_table": {"const": True, "description": "Whether the Basic Offset Table is not empty"},
-        "trailing": {"type": "string",
-                     "description": "refkv_source/trailing: the IR's element holding the bytes after the last element"},
+        "palette": {"type": "object",
+                    "properties": {"path": {"const": "palette"}, "first_mapped": {"type": "integer"},
+                                   "bits": {"type": "integer", "minimum": 1}},
+                    "required": ["path", "first_mapped", "bits"], "additionalProperties": False,
+                    "description": "The palette array's path, its first mapped value and its entries' bits"},
+        "trailing": {"type": "string", "pattern": BULK_DATA,
+                     "description": "refkv_source/file?offset=<o>&length=<n>: the bytes after the last element"},
     },
     "required": ["meta", "dataset"],
     "additionalProperties": False,
 },
-    {"$ref": "#/$defs/mirror"},
-    {"$ref": "#/$defs/mirrorView"},
 ]}

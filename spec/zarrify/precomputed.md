@@ -1,8 +1,8 @@
 # Neuroglancer precomputed
 
-The Zarr v3 layout of a Neuroglancer precomputed volume, and its `info` document. What all of
-refkv's conventions share is in [spec/conventions.md](../conventions.md), cited here as
-"conventions §n". How refkv produces this layout as a reference store from a listed store is
+The Zarr v3 layout of a Neuroglancer precomputed volume, and its `info` document. The rules this
+convention shares with refkv's other conventions are stated in
+[Part 3](#part-3-the-conventions-general-rules), for it alone. How refkv produces this layout as a reference store from a listed store is
 the precomputed profile, [Part 2](#part-2-the-profile) below. The format is the one Neuroglancer's
 [precomputed documentation](https://github.com/google/neuroglancer/tree/master/src/datasource/precomputed)
 defines, cited here as "the format", with its
@@ -10,14 +10,27 @@ defines, cited here as "the format", with its
 and its
 [compressed segmentation format](https://github.com/google/neuroglancer/blob/master/src/sliceview/compressed_segmentation/README.md).
 
-Convention version: 0 (until release, [conventions §1](../conventions.md#1-conventions)) · UUID: `c499987a-9518-4b2b-a804-a70a8de1a911` ·
+Convention version: 0 (until release, [§1](#1-declaration)) · UUID: `c499987a-9518-4b2b-a804-a70a8de1a911` ·
 Schema: [schema.json](precomputed/schema.json)
 
 Changes: [changes/precomputed/](changes/precomputed/), one file per change.
 
 Added 2026-11-03.
 
-This document has two parts ([conventions §11.1](../conventions.md#111-parts)).
+This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be interpreted as described in
+RFC 2119. Numbers follow [spec/zarrify.md §1.3](../zarrify.md#13-arithmetic) (IEEE 754 binary64,
+correctly rounded). The convention is held to two requirements:
+
+1. **Reconstruction.** A reader of the hierarchy can recover all the information of the source: its
+   data, its metadata, and every other value it holds, whether or not the layout uses it. The
+   hierarchy references the source's bytes, whole ([§17](#17-the-sources-bytes)), so what the layout does not
+   present is read from them, by the format's own specification.
+2. **Efficiency.** The hierarchy reads well: small typed metadata is JSON, in attributes; metadata
+   that is large, or that grows with the data, is on the source metadata node ([§12](#12-attributes)), which a reader only opens when it wants
+   it; and values are referenced where the source holds them, copied only when they are scattered
+   or must be reordered.
 
 # Part 1. The convention
 
@@ -42,44 +55,61 @@ store's listing alone: the profile reads no chunk and no shard.
 
 ## Layout
 
-The hierarchy's entries ([conventions §11.5](../conventions.md#115-layout-tables)):
+The hierarchy's entries ([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
 
 | prefix | type | structure | description |
 |---|---|---|---|
 | `zarr.json` | group | [`PrecomputedRoot`](#type-precomputedroot) | the root |
 | `zarr.json#/attributes/ome` | attribute | [`PrecomputedOme`](#type-precomputedome) | the presented scales as one image ([§5](#5-the-image)), when any is presented |
-| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](../conventions.md#type-conventionmetadata) | `[C]`, `C` the CMO of [§1](#1-declaration) |
-| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](../conventions.md#type-rootproperty) | `profile` `"precomputed"`, `version` `0`, `source.url` the store's URL, ending in `/` |
+| `zarr.json#/attributes/zarr_conventions` | attribute | array of [`ConventionMetadata`](#type-conventionmetadata) | `[C]`, `C` the CMO of [§1](#1-declaration) |
+| `zarr.json#/attributes/refkv_zarrified` | attribute | [`RootProperty`](#type-rootproperty) | `profile` `"precomputed"`, `version` `0`, `source.url` the store's URL, ending in `/` |
 | `zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedInfo`](#type-precomputedinfo) | the root's source metadata ([§7](#7-source-metadata)) |
 | `<n>/zarr.json` | array | [`PrecomputedArray`](#type-precomputedarray) | presented scale `n` ([§3](#3-scales)) |
 | `<n>/zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedScale`](#type-precomputedscale) | the scale's source metadata ([§7](#7-source-metadata)) |
 | `<n>/c/<coords>` | chunk | [`PrecomputedChunk`](#type-precomputedchunk) | each chunk object ([§3.2](#32-chunk-objects)) or shard ([§4.3](#43-shards-as-zarr-chunks)) of the scale |
-| `refkv_source/**` | subtree | [the mirror's entries](../conventions.md#table-mirror) | the store's IR mirror ([§7.1](#71-the-ir-mirror)): every entry under `refkv_source/` but those under `refkv_source/objects/` |
-| `refkv_source/zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedMirror`](#type-precomputedmirror) | `refkv_source`'s source metadata ([§7.1](#71-the-ir-mirror)) |
-| `refkv_source/objects/<k>` | object | whole object | each other object ([§8](#8-other-objects)) |
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node, present when it has source metadata ([§7.1](#71-the-source-metadata-node)) |
+| `refkv_source/zarr.json#/attributes/refkv_zarrified/precomputed` | attribute | [`PrecomputedListing`](#type-precomputedlisting) | `refkv_source`'s source metadata ([§7.1](#71-the-source-metadata-node)) |
+| `refkv_source/objects/<k>` | object | [the reference `(i, 0, s)`](#table-source) | `info` and each other object, kept whole ([§8](#8-other-objects), [§17](#17-the-sources-bytes)) |
 
 | placeholder | value |
 |---|---|
 | `<n>` | a presented scale's place in the image, `0`, `1`, ..., full resolution first ([§5](#5-the-image)) |
 | `<coords>` | the Zarr chunk's indexes: `<z>/<y>/<x>`, or `0/<z>/<y>/<x>` with more than one channel, each in decimal without leading zeros; it stands for 3 or 4 segments |
-| `<k>` | the other object's key, its last segment escaped ([§8](#8-other-objects)); it stands for one or more segments |
+| `<k>` | an object's key, its last segment escaped ([§17](#17-the-sources-bytes)); it stands for one or more segments |
 
 ## 1. Declaration
 
-The root and `refkv_source` declare the convention
-([conventions §11.2](../conventions.md#112-declaration)), the root with its source metadata
-([§7](#7-source-metadata)) as the member `"precomputed"`. Each array declares it with
+The root declares the convention
+([docs/format-documents.md §2](../../docs/format-documents.md#2-declaration)), with its source metadata
+([§7](#7-source-metadata)) as the member `"precomputed"`, and so does `refkv_source` when it has
+source metadata ([§7.1](#71-the-source-metadata-node)). Each array declares it with
 `{"precomputed": S}`. Its CMO is:
 
 ```json
 {
   "uuid": "c499987a-9518-4b2b-a804-a70a8de1a911",
-  "schema_url": "https://raw.githubusercontent.com/d-v-b/refkv/refs/heads/main/spec/zarrify/precomputed/schema.json",
-  "spec_url": "https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md",
+  "schema_url": "https://d-v-b.github.io/refkv/conventions/precomputed/schema.json",
+  "spec_url": "https://d-v-b.github.io/refkv/conventions/precomputed/",
   "name": "refkv_zarrified",
   "description": "The Zarr layout of a Neuroglancer precomputed source zarrified by refkv, and the source's metadata"
 }
 ```
+
+<a id="type-conventionmetadata"></a>**`ConventionMetadata`**, the CMO
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables) says how to read
+this and the other type tables), with no other members:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `uuid` | string | required | `"c499987a-9518-4b2b-a804-a70a8de1a911"`, the same for every version |
+| `schema_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/precomputed/schema.json"`; at version `N` ≥ 1, `"https://raw.githubusercontent.com/d-v-b/refkv/refs/tags/zarrify-precomputed-v<N>/spec/zarrify/precomputed/schema.json"` |
+| `spec_url` | string | required | at version 0, `"https://d-v-b.github.io/refkv/conventions/precomputed/"`; at version `N` ≥ 1, `"https://github.com/d-v-b/refkv/blob/zarrify-precomputed-v<N>/spec/zarrify/precomputed.md"` |
+| `name` | string | required | `"refkv_zarrified"` |
+| `description` | string | required | `"The Zarr layout of a Neuroglancer precomputed source zarrified by refkv, and the source's metadata"` |
+
+The convention's versions, its tags and the URLs at each, and what a reader does with a version it
+does not know, are those of [spec/zarrify.md, Profiles](../zarrify.md#profiles), **Conventions and
+versions**.
 
 ## 2. The info document
 
@@ -121,7 +151,7 @@ one, [§4.2](#42-a-shard-is-a-box-of-chunks)), the array's axes run from the slo
 as the format stores them, so that no codec has to transpose a raw chunk. The channel axis is left
 out of a volume of one channel.
 
-<a id="type-precomputedarray"></a>**`PrecomputedArray`**, an [`ArrayDocument`](../conventions.md#type-arraydocument)
+<a id="type-precomputedarray"></a>**`PrecomputedArray`**, an [`ArrayDocument`](#type-arraydocument)
 with:
 
 | member | value |
@@ -132,7 +162,7 @@ with:
 | `fill_value` | `0`, what the format's readers give for a missing chunk |
 | `codecs` | `[{"name": "refkv.precomputed", "configuration": X}]`, `X` a [`PrecomputedCodecConfiguration`](#type-precomputedcodecconfiguration) |
 | `dimension_names` | `["z", "y", "x"]`, or `["c", "z", "y", "x"]` when `C > 1` |
-| `attributes` | a [`Declaration`](../conventions.md#type-declaration), its source metadata a [`PrecomputedScale`](#type-precomputedscale) |
+| `attributes` | a [`Declaration`](#type-declaration), its source metadata a [`PrecomputedScale`](#type-precomputedscale) |
 
 Index `i` of an axis is the voxel `voxel_offset + i`: the grid of chunks starts at `voxel_offset`.
 
@@ -247,18 +277,18 @@ So a level's translation along an axis is `(voxel_offset + 0.5) × resolution`, 
 for `c`: the first voxel of a level downsampled by 2 lies over the first two of the level before.
 
 <a id="type-precomputedroot"></a>**`PrecomputedRoot`**, the root's `zarr.json`, a
-[`GroupDocument`](../conventions.md#type-groupdocument) whose attributes are a
-[`Declaration`](../conventions.md#type-declaration), and `ome`, a
+[`GroupDocument`](#type-groupdocument) whose attributes are a
+[`Declaration`](#type-declaration), and `ome`, a
 [`PrecomputedOme`](#type-precomputedome), when any scale is presented. A root with no presented
 scale is a plain group.
 
-<a id="type-precomputedome"></a>**`PrecomputedOme`**, an [`OmeImage`](../conventions.md#type-omeimage) with:
+<a id="type-precomputedome"></a>**`PrecomputedOme`**, an [`OmeImage`](#type-omeimage) with:
 
 | member | value |
 |---|---|
 | `axes` | `c` of type channel, when `C > 1`; `z`, `y` and `x` of type space, with the unit `nanometer`, which the format defines |
-| `datasets` | one per presented scale: `path` `"<n>"`, then a [`Scale`](../conventions.md#type-scale) and a [`Translation`](../conventions.md#type-translation) as above |
-| `omero` | when `type` is `"image"`: one channel each, `label` its index, `color` `FF0000`, `00FF00` and `0000FF` in a volume of 3 channels and `FFFFFF` otherwise, and for an integer `data_type` the [`Window`](../conventions.md#type-window) of the type's whole range, shown whole |
+| `datasets` | one per presented scale: `path` `"<n>"`, then a [`Scale`](#type-scale) and a [`Translation`](#type-translation) as above |
+| `omero` | when `type` is `"image"`: one channel each, `label` its index, `color` `FF0000`, `00FF00` and `0000FF` in a volume of 3 channels and `FFFFFF` otherwise, and for an integer `data_type` the [`Window`](#type-window) of the type's whole range, shown whole |
 
 A `segmentation` has no `omero`: its values are labels, not intensities.
 
@@ -390,49 +420,30 @@ array copied out of the hierarchy still describes itself:
 | `index` | integer | required | the scale's index in `scales` |
 | `scale` | object | required | the scale, every member |
 
-### 7.1 The IR mirror
+### 7.1 The source metadata node
 
-`refkv_source` is the store's **IR mirror** ([conventions §8.9](../conventions.md#89-stores)): its
-table, from which `info` is rebuilt byte for byte and the listing (every object's key and size) is
-read back, and its view, `refkv_source/tree`.
-
-<a id="type-precomputedmirror"></a>**`PrecomputedMirror`**, `refkv_source`'s source metadata: a
-[`Mirror`](../conventions.md#type-mirror) with these members, and no `empty_dirs`:
+<a id="type-precomputedlisting"></a>**`PrecomputedListing`**, `refkv_source`'s source metadata
+([§17](#17-the-sources-bytes)), present when one of its members is:
 
 | member | type | presence | value |
 |---|---|---|---|
-| `ir` | [`IrDescription`](../conventions.md#type-irdescription) | required | the mirror's description, a store IR's, with `objects` ([conventions §8.2](../conventions.md#82-the-table), [§8.9](../conventions.md#89-stores)) |
+| `empty` | array of string | optional | the keys of the objects of size 0, in ascending order of their UTF-8 bytes; present only when there is one |
 | `ignored` | array of string | optional | the recorded ignored keys of [spec/zarrify.md §1.4](../zarrify.md#14-store-inputs), in ascending order of their UTF-8 bytes; present only when there is one |
 
-### 7.2 Elements
-
-Paths are relative to the IR's root; the root and the directories are the listing's, so the path of
-an object is its key, each segment named by [conventions §8.9](../conventions.md#89-stores).
-
-| path | kind | type | what |
-|---|---|---|---|
-| `""` | struct | | the root: the store's root directory (no extent) |
-| a directory's path | struct | | each directory of the store (no extent) |
-| `info` | object | | the document: held, extent `(0, s)` |
-| `info/<m>` | value | `ascii[n]` | the value of the document's top-level member named `<m>`, its bytes as written: the member's JSON text, named by the rule of [the N5 convention §5.2](n5.md#52-elements) |
-| `info/gaps/<o>` | gap | | the rest of the document at offset `<o>`: braces, member names, colons, commas and whitespace |
-| `info/json` | value | `ascii[s]` | in place of the members and gaps, the whole document, when it has more than 4096 top-level members |
-| any other key | object | | every other object: referenced (one leaf, its whole source) when its size is not 0, empty otherwise |
-
-### 7.3 Equivalence
-
-Hierarchies of one store are compared entry for entry, `refkv_source` included
-([conventions §11.4](../conventions.md#114-equivalence)).
+Everything else the store holds is in its objects' bytes, which the hierarchy references under
+`refkv_source/objects/` ([§8](#8-other-objects), [§17](#17-the-sources-bytes)).
 
 ## 8. Other objects
 
 An **other object** is an object of the store whose size is not 0 and that is neither `info` nor a
 chunk object of a presented scale ([§3.2](#32-chunk-objects)) nor a shard of one
 ([§4.3](#43-shards-as-zarr-chunks)): `provenance`, meshes, skeletons, segment properties, the objects
-of a scale that is not presented, and anything else. Each has a reference
-`refkv_source/objects/<k>` to the whole object, `<k>` its key with `~` appended to a last segment
-that a Zarr reader would open, as [the Zarr v2 convention §5](zarr2.md#5-other-objects) says. No
-listed object is dropped: an empty one is in the mirror's listing.
+of a scale that is not presented, and anything else. Each, and `info`, has a reference
+`refkv_source/objects/<k>` to the whole object, `<k>` its key escaped as
+[§17](#17-the-sources-bytes) says. A chunk object or a shard of a
+presented scale has none: its chunk's reference holds the whole object, after its literal position
+([§6.1](#61-a-zarr-chunks-value)). No listed object is dropped: the key of an empty one is in
+`refkv_source`'s member `empty` ([§7.1](#71-the-source-metadata-node)).
 
 ## 9. Example
 
@@ -446,6 +457,7 @@ zarr.json                               the root: its ome, and info in its sourc
 0/zarr.json                             shape [91, 8192, 8192], chunk shape [16, 512, 512]
 0/c/5/0/0                               [0, 0, 5] as 3 uint32, then 2.0_2.0_50.0/0-512_0-512_80-91
 2/zarr.json                             of 8.0_8.0_50.0, shape [91, 2048, 2048]
+refkv_source/objects/info               the info document, whole
 refkv_source/objects/provenance         the object, whole
 ```
 
@@ -536,15 +548,367 @@ volume with no scale it can present has a root with no `ome`, and all its object
 
 ### 11.3 Chunks and other objects
 
-Every chunk object, shard and other object has one reference, whole, its source a `url` source with
-a `size` pin, its listed size. The url sources are one per object some reference uses, in the order
-of first use, the references in ascending order of their keys' UTF-8 bytes, as for SAFE
-([safe.md §8.8](safe.md#88-the-source-table)). A chunk's reference is a `Concat` of the literal
-position and that range ([§6.1](#61-a-zarr-chunks-value)); an other object's is that range alone.
+Every chunk object and shard of a presented scale has one reference, its chunk's, a `Concat` of
+the literal position and the whole object ([§6.1](#61-a-zarr-chunks-value)); `info` and every
+other object have one, at `refkv_source/objects/<k>`, the whole object alone
+([§8](#8-other-objects)). Each range's source is a `url` source with a `size` pin, its
+listed size. The url sources are one per object some reference uses, in the order of first use, the
+references in ascending order of their keys' UTF-8 bytes, as for SAFE
+([safe.md §8.8](safe.md#88-the-source-table)).
 No other entry is a reference, and the output has no data sources.
 
-### 11.4 Summary
+### 11.4 The description
+
+This section is not part of the convention: nothing it specifies is written in an output. Beside the
+IR, the parser returns a **description** of the store: what it found of the source, for a
+projection to read with the IR. Its JSON Schema is
+[precomputed/description.json](precomputed/description.json). The parser describes no stored array
+([spec/stored-array.md §7](../stored-array.md#7-the-formats)): the chunks are the listing's objects,
+whose names [§3.2](#32-chunk-objects) and [§4.2](#42-a-shard-is-a-box-of-chunks) place. The
+description holds none of an output's decisions: which scales are presented and why the others are
+not ([§3.3](#33-scales-that-are-not-presented)), their order, each array's `zarr.json`
+([§3.1](#31-the-array)), the image ([§5](#5-the-image)), the source metadata
+([§7](#7-source-metadata)) and which objects are chunks ([§8](#8-other-objects)) are the
+projection's, which makes them from the description and the listing. It is a JSON object with these
+members:
+
+| member | value |
+|---|---|
+| `info` | the `info` document as parsed, as text (its integers and strings as written, its members in order), which passed [§11.2](#112-rejection)'s checks |
+| `documents` | the keys of the documents the IR holds: `["info"]` |
+| `ignored` | the keys the listing ignored, where there are any |
+
+### 11.5 Summary
 
 The summary line holds `arrays` (presented scales), `notPresented`, `sharded` (the arrays with
 shards), `chunks` (the references to chunk objects and shards), `emptyChunks`, `objects` and
-`otherObjects`, then what every store's holds ([conventions §8.9](../conventions.md#89-stores)).
+`otherObjects`, then the store run's counts.
+
+# Part 3. The convention's general rules
+
+These sections are the convention's ([Part 1](#part-1-the-convention)), which follows them; they
+come after the profile so that the format's own rules come first.
+
+## 12. Attributes
+
+**Which nodes.** The root node of the hierarchy (the document `zarr.json`) always declares this
+convention, in an output refkv's profiles write. In an output a plugin wrote
+([spec/layout.md](../layout.md)) the root is the plugin's, and a declaration a node of it holds,
+one kept from the base among them, is the plugin's claim, which refkv neither checks nor vouches
+for. Any other node declares it when, and only when, the node has source metadata (below): every
+array does ([§3.1](#31-the-array)). A node that declares it has, in its attributes, the members
+of a <a id="type-declaration"></a>**`Declaration`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_conventions` | array of [`ConventionMetadata`](#type-conventionmetadata) | required | `[C]`, `C` the convention's CMO ([§1](#1-declaration)) |
+| `refkv_zarrified` | [`RootProperty`](#type-rootproperty) or [`NodeProperty`](#type-nodeproperty) | required | the property (below): a `RootProperty` on the root, a `NodeProperty` on any other node |
+
+**The property.** On the root, `refkv_zarrified` is the object
+
+```json
+{"profile": "precomputed", "version": N, "source": {"url": "<U>"}, "precomputed": S}
+```
+
+and on any other node `{"precomputed": S}`. `N` is the convention's version, and `S` is the
+node's **source metadata**, an object whose content [§7](#7-source-metadata) specifies: what the
+store's `info` and listing hold for that node, copied as [§16](#16-source-metadata-as-json) says.
+
+<a id="type-rootproperty"></a>**`RootProperty`**, the root's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `profile` | string | required | `"precomputed"` |
+| `version` | integer | required | `N`, the convention's version |
+| `source` | [`Source`](#type-source) | required | the source |
+| `"precomputed"` | [`PrecomputedInfo`](#type-precomputedinfo) | required | `S`, the root's source metadata, which always has the member `info` |
+
+<a id="type-nodeproperty"></a>**`NodeProperty`**, any other node's `refkv_zarrified`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `"precomputed"` | [`PrecomputedScale`](#type-precomputedscale) or [`PrecomputedListing`](#type-precomputedlisting) | required | `S`, the node's source metadata, which has at least one member: an array's is a `PrecomputedScale`, `refkv_source`'s a `PrecomputedListing` |
+
+<a id="type-source"></a>**`Source`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `url` | string | required | `U`, the URL of the store, ending in `/` |
+
+It has no `size`, which only a file input has: the input is a store ([§17](#17-the-sources-bytes)).
+
+There are no other members. The property holds no time and nothing about the program that
+made the hierarchy, so that two conforming producers make equivalent
+hierarchies from the same source. A separate convention records the program, on the root
+only: [spec/provenance.md](../provenance.md), whose member and CMO are not part of the output.
+
+**Other attributes.** A node's attributes MAY hold members of other conventions beside a
+`Declaration`, and their CMOs in `zarr_conventions`, also where this convention's layout says the
+node's attributes are a `Declaration` and nothing else; that layout is what a producer of the
+convention writes. A reader ignores the members it does not know, and the convention's JSON Schema
+accepts them without checking them.
+
+**The source metadata node.** The group `refkv_source`, a child of the root, is the source
+metadata node. It declares the convention, with its own source metadata, when it has any
+([§7.1](#71-the-source-metadata-node)). OME-NGFF readers ignore it. Producers SHOULD store its
+documents so that a reader fetches them only when it opens the node (refkv writes them with the
+chunks, not with the documents read when an archive is opened). The node's `zarr.json` exists
+only when it has source metadata (the store's `empty` and `ignored` keys,
+[§17](#17-the-sources-bytes)). The references to the source's bytes are under it too, as keys
+that are not nodes ([§17](#17-the-sources-bytes)).
+
+**Nothing else.** Outside `refkv_zarrified`, a node's attributes hold only members that the
+hierarchy's target formats define, where this convention places them:
+
+| member | defined by | on |
+|---|---|---|
+| `ome` | OME-NGFF 0.5 ([§14](#14-images)) | the image, the root ([§5](#5-the-image)) |
+| `zarr_conventions` | [`Declaration`](#type-declaration) | nodes that declare the convention |
+
+Everything taken from the source goes under the key, on the node it belongs to, so it can neither
+collide with nor masquerade as the target formats' metadata.
+
+## 13. Arrays
+
+Every array's `zarr.json` is the JSON object below, a scale's
+[`PrecomputedArray`](#type-precomputedarray) ([§3.1](#31-the-array)):
+
+```json
+{
+  "zarr_format": 3,
+  "node_type": "array",
+  "shape": [...],
+  "data_type": "...",
+  "chunk_grid": {"name": "regular", "configuration": {"chunk_shape": [...]}},
+  "chunk_key_encoding": {"name": "default", "configuration": {"separator": "/"}},
+  "fill_value": 0,
+  "codecs": [{"name": "refkv.precomputed", "configuration": X}],
+  "dimension_names": [...],
+  "attributes": {...}
+}
+```
+
+with no other members. Chunk keys are `<array path>/c/<i0>/<i1>/...`. A chunk whose data the
+store does not contain has no entry (it reads as the fill value). A chunk is one chunk object or a
+whole shard ([§3.1](#31-the-array), [§4.3](#43-shards-as-zarr-chunks)).
+
+<a id="type-arraydocument"></a>**`ArrayDocument`**, an array's `zarr.json`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"array"` |
+| `shape` | array of integer | required | the array's size along each axis |
+| `data_type` | string | required | a Zarr v3 data type, which the convention gives ([§2](#2-the-info-document)) |
+| `chunk_grid` | object | required | `{"name": "regular", "configuration": {"chunk_shape": [...]}}`, one chunk size per axis |
+| `chunk_key_encoding` | object | required | `{"name": "default", "configuration": {"separator": "/"}}` |
+| `fill_value` | number or string | required | `0` |
+| `codecs` | array of object | required | `[{"name": "refkv.precomputed", "configuration": X}]` ([§6](#6-the-codec-refkvprecomputed)) |
+| `dimension_names` | array of string | required | the axes' names, in order (**Axes**, below) |
+| `attributes` | object | required | a [`Declaration`](#type-declaration), with the array's source metadata ([§12](#12-attributes)) |
+
+<a id="type-groupdocument"></a>**`GroupDocument`**, a group's `zarr.json` (the image's is the
+root's [`PrecomputedRoot`](#type-precomputedroot), [§14](#14-images)):
+
+| member | type | presence | value |
+|---|---|---|---|
+| `zarr_format` | integer | required | `3` |
+| `node_type` | string | required | `"group"` |
+| `attributes` | object | required | `{}`, or the members the convention gives: a [`Declaration`](#type-declaration) when the group declares the convention ([§12](#12-attributes)) |
+
+`PrecomputedArray` names the members it gives (`shape`, `data_type`, `chunk_grid`'s chunk shape,
+`fill_value`, `codecs`, `dimension_names` and `attributes`); the members it does not name are as
+here.
+
+**Axes.** The image's axes are a subsequence of `t, c, z, y, x`, in that order: `c` (channel),
+`z`, `y`, `x` (space). `z`, `y` and `x` are always present; `c` is present when `num_channels` is
+more than 1 ([§3.1](#31-the-array)). There is no `t`.
+
+**Codec names.** Every codec the convention names is one that a reader of Zarr v3 finds by its
+name: here refkv's own, which are named `refkv.<codec>`. This table lists them, one row per codec,
+by name:
+
+| codec | whose name | its Python package | specified in |
+|---|---|---|---|
+| `refkv.precomputed` | refkv | refkv | [§6](#6-the-codec-refkvprecomputed) |
+
+refkv names a codec of its own only where no codec of zarr-python, imagecodecs-zarr or the
+zarr-extensions registry decodes the chunks as the convention says: the format's edge chunks are
+clipped, its JPEG chunks hold a volume as one image, and a shard's chunks are found through an
+index no Zarr sharding codec reads ([§6](#6-the-codec-refkvprecomputed)). refkv's Python package
+provides its own codecs to zarr-python through the `zarr.codecs` entry points.
+
+## 14. Images
+
+The image is the root group: its `zarr.json` is a [`PrecomputedRoot`](#type-precomputedroot),
+`{"zarr_format": 3, "node_type": "group", "attributes": {"ome": M, ...}}`, where `M` is the
+OME-NGFF 0.5 object below, when any scale is presented ([§5](#5-the-image)). The image's other
+attributes are those of [§12](#12-attributes) (the convention's declaration and property), and no
+other member is allowed. `M` is:
+
+```json
+{
+  "version": "0.5",
+  "multiscales": [{
+    "axes": [{"name": "z", "type": "space", "unit": "nanometer"}, ...],
+    "datasets": [{"path": "0", "coordinateTransformations": [{"type": "scale", "scale": [...]}, {"type": "translation", "translation": [...]}]}, ...]
+  }]
+}
+```
+
+Its types, from the image's `ome` down:
+
+<a id="type-omeimage"></a>**`OmeImage`**, `M`:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `version` | string | required | `"0.5"` |
+| `multiscales` | array of [`Multiscale`](#type-multiscale) | required | one multiscale |
+| `omero` | [`Omero`](#type-omero) | optional | next to `multiscales`, when `info`'s `type` is `"image"` ([§5](#5-the-image)) |
+
+<a id="type-multiscale"></a>**`Multiscale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `axes` | array of [`Axis`](#type-axis) | required | one per axis of the image's arrays, in their order |
+| `datasets` | array of [`Dataset`](#type-dataset) | required | the pyramid levels, full resolution first |
+
+It has no `name`: the convention gives none.
+
+<a id="type-axis"></a>**`Axis`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `name` | string | required | `"c"`, `"z"`, `"y"` or `"x"` (**Axes**, [§13](#13-arrays)) |
+| `type` | string | required | `"channel"` for `c`, `"space"` for the others |
+| `unit` | string | optional | `"nanometer"` ([§15](#15-units)) for `z`, `y` and `x`; absent for `c` |
+
+<a id="type-dataset"></a>**`Dataset`**, a level:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `path` | string | required | the level's array, `"0"`, `"1"`, ... in order |
+| `coordinateTransformations` | array of object | required | a [`Scale`](#type-scale), followed by a [`Translation`](#type-translation) ([§5](#5-the-image)) |
+
+<a id="type-scale"></a>**`Scale`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"scale"` |
+| `scale` | array of number | required | one number per axis |
+
+<a id="type-translation"></a>**`Translation`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `type` | string | required | `"translation"` |
+| `translation` | array of number | required | one number per axis ([§15](#15-units), **Translations**) |
+
+<a id="type-omero"></a>**`Omero`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `channels` | array of [`OmeroChannel`](#type-omerochannel) | required | one per channel, as [§5](#5-the-image) gives them |
+
+<a id="type-omerochannel"></a>**`OmeroChannel`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `label` | string | required | the channel's name: its index ([§5](#5-the-image)) |
+| `color` | string | required | its color, six hexadecimal digits `RRGGBB` |
+| `active` | boolean | required | `true` |
+| `window` | [`Window`](#type-window) | optional | present for an integer `data_type` ([§5](#5-the-image)) |
+
+<a id="type-window"></a>**`Window`**:
+
+| member | type | presence | value |
+|---|---|---|---|
+| `min` | number | required | the least value of the data's range |
+| `max` | number | required | the greatest value of the data's range |
+| `start` | number | required | the value shown as black |
+| `end` | number | required | the value shown at full intensity |
+
+## 15. Units
+
+The image's spatial axes have the OME-NGFF unit `nanometer`, the unit of the format's
+`resolution` ([§5](#5-the-image)); no unit symbol is read from the source, and no length is
+converted.
+
+**Translations.** The convention places each level in space ([§5](#5-the-image)): its translation
+is 0 for every axis it does not name, `c` among them.
+
+## 16. Source metadata as JSON
+
+The convention's source metadata is copied from the store's `info` document
+([§7](#7-source-metadata)), and from its listing ([§7.1](#71-the-source-metadata-node)), not
+translated from the source's bytes. Members copied from a JSON document of the source are copied
+as JSON values, not translated: their numbers are read as
+[spec/zarrify.md §1.6](../zarrify.md#16-json-documents) says. A number written as an integer (no
+fraction or exponent) is copied exactly, every digit, even beyond 2^53 − 1, and written back so;
+any other number is its binary64 value. Where the convention uses a number in the layout, it uses
+the binary64 value.
+
+The order of an object's members is not significant: producers compare JSON values
+([spec/zarrify.md §1.1](../zarrify.md#11-output-and-equivalence)), numbers by their values (an
+integer exactly, every digit), strings by their characters, and a JavaScript producer cannot keep
+integer-like names in place.
+
+An integer past 2^53 − 1 in magnitude has more digits than a binary64
+value holds, so a consumer that needs its exact value parses integers as
+big integers. In JavaScript, `JSON.parse` with a reviver that turns into a
+`BigInt` only a number whose source text (`context.source`) matches
+`^-?(0|[1-9][0-9]*)$` and that lies outside −(2^53 − 1) to 2^53 − 1 (any
+other number, one with a fraction or an exponent among them, stays a
+binary64); an engine whose `JSON.parse` gives a reviver no source text needs
+a lossless JSON parser instead. Python's `json` module reads every integer
+exactly.
+
+## 17. The source's bytes
+
+The convention's hierarchy references the bytes it was made from, and records nothing of how a
+producer read them: no structure of the source beyond what the convention presents. A reader that
+wants a value the hierarchy does not present reads it from those bytes, by the format's own
+specification. The input is a store ([spec/zarrify.md §1.2](../zarrify.md#12-input),
+[§1.4](../zarrify.md#14-store-inputs)). Every object whose size `s` is not 0, and that no other
+entry of the hierarchy references whole (by a range of that object from 0, of `s` bytes, as a
+chunk object's or a shard's entry does after its literal position, [§6.1](#61-a-zarr-chunks-value)),
+is the entry `refkv_source/objects/<k>`, `k` its key escaped (below), a reference whose single
+range is the whole object. The keys of the objects of size 0 are the member `empty` of
+`refkv_source`'s source metadata ([§12](#12-attributes)), and the keys the listing ignores and
+records ([spec/zarrify.md §1.4](../zarrify.md#14-store-inputs)) its member `ignored`, each in
+ascending order of their UTF-8 bytes, and each present only when it is not empty. So every object
+of the store is referenced whole, in one range, by an entry, or named in `empty`, and the listing
+is recovered from the hierarchy.
+
+<a id="table-source"></a>**The source's entries**, under `refkv_source`
+([docs/format-documents.md §5](../../docs/format-documents.md#5-layout-tables)):
+
+| prefix | type | structure | description |
+|---|---|---|---|
+| `refkv_source/zarr.json` | group | [`GroupDocument`](#type-groupdocument), attributes a [`Declaration`](#type-declaration) | the source metadata node ([§12](#12-attributes)), present when it has source metadata: at least its `empty` or `ignored` member |
+| `refkv_source/objects/<k>` | object | the reference `(i, 0, s)`, `i` the object's source | an object of the store that no other entry references whole, and whose size `s` is not 0 |
+
+**Escaping.** A last segment that a Zarr reader would take for a node's document does not end a
+key under `refkv_source/objects/`: when the last segment of `k` is `zarr.json`, `.zarray` or
+`.zgroup` followed by any number (zero included) of `~`, one `~` is appended to it. So
+`zarr.json` is kept at `refkv_source/objects/zarr.json~`, `a/.zgroup` at
+`refkv_source/objects/a/.zgroup~`, and `zarr.json~` at `refkv_source/objects/zarr.json~~`. The
+escape is one to one: a key whose last segment is one of these names followed by at least one
+`~` is the object's key with one `~` removed, and every other key is the object's. No Zarr v3 or
+Zarr v2 reader then opens a node under `refkv_source/objects/`.
+
+**Checking the source** (informative). The source an archive references may change after it is made:
+an object of the store replaced. The source table pins each of these references' sources
+([spec/refkv.md §5.1](../refkv.md#51-pins)) with its object's size alone ([spec/zarrify.md
+§1.4](../zarrify.md#14-store-inputs)). A reader that reads any range of one, a chunk's or this
+entry's, fails rather than return the bytes of an object whose pin no longer holds; but a size pin
+does not tell apart two objects of one size. **An object pinned by its size alone and replaced by
+another of the same size is detected only in an archive made with checksums** ([spec/zarrify.md
+§1.2](../zarrify.md#12-input), **Checksums**), which carries the CRC-32C of each referenced range,
+each `refkv_source/objects/<k>`'s among them: reading that entry whole checks the whole object
+against the bytes the archive was made from, which a size pin does not. To detect such a
+replacement, make the archive with checksums.
+
+These entries are references, not nodes. A node of the presented hierarchy at `refkv_source` or
+below it rejects the input; the convention's nodes, the root and its arrays at `<n>`
+([§5](#5-the-image)), are never there.

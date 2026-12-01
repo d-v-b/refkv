@@ -14,9 +14,9 @@ Any proposal answers to the current architecture
 ([ARCHITECTURE.md](ARCHITECTURE.md)):
 
 - **One parser per format, in Rust.** Every format is parsed by a sans-IO parser in the Rust
-  core (`rust/refkv-ir/src/<format>.rs`), projected to the convention's hierarchy
+  core (`rust/refkv-core/src/formats/<format>/`), projected to the convention's hierarchy
   (`src/project/`) and mirrored under `refkv_source`. A read planner
-  (`python/src/refkv/ir/planner.py`, policy in `rust/refkv-ir/src/plan.rs`) drives it with
+  (`python/src/refkv/ir/planner.py`, policy in `rust/refkv-core/src/run/plan.rs`) drives it with
   bounded, batched, concurrent ranged reads.
 - **Three hosts share that parser.** It is compiled into the Python package (`refkv._core`),
   the browser (wasm, `js/`) and the Rust CLI (`rust/refkv-cli`), and their archives are byte
@@ -166,6 +166,7 @@ either way.)
 | FITS | astropy | uncompressed HDUs: data offsets; tile-compressed: astropy decompresses, the heap descriptors are not exposed | BSD-3-Clause | 24 MB native, plus pyerfa, PyYAML | partial |
 | IMS (HDF5) | h5py | yes: `chunk_iter` | BSD-3-Clause | 10.5 MB native (libhdf5) | read all 18 rejected fixtures: valid HDF5 whose Imaris layout the profile rejects, so the Imaris layer would remain refkv's |
 | NRRD | pynrrd | yes: the header's data offset or detached file | MIT | 0.1 MB, pure Python | not measured |
+| ENVI | GDAL (rasterio) | yes: the header gives the offset and the layout, but GDAL reads pixels, not ranges | MIT | 30 MB native (libgdal) | matched every accepted fixture and GDAL's own autotest rasters; reads a data file longer than its array, which the profile rejects |
 | VSI | Bio-Formats (bioio-bioformats) | no: a JVM reader that decodes tiles | GPL-2.0 (Bio-Formats) | a JVM | no |
 | MP3, FLAC, MP4 | PyAV (ffmpeg) | demuxed packets' positions, by reading the stream | BSD-3-Clause (PyAV), LGPL/GPL (ffmpeg) | 46 MB native | no |
 | SAFE, Zarr v2, OME-Zarr, N5 | (none needed) | the chunks are whole objects; the work is the listing and the convention | | | |
@@ -183,10 +184,11 @@ Python-only path, and that is what decides the question:
   reads; a package defines its own, and changes them between versions. Either the extra's
   output is a new, unspecified profile, or it claims the TIFF profile while accepting inputs
   that profile rejects.
-- **No mirror.** The `refkv_source` mirror, which keeps every byte of the source's structure
-  ([conventions §8](../spec/conventions.md#8-the-ir-mirror)), is built from the core's IR of
-  the file. A package gives chunk ranges, not that IR, so a package-backed archive would lose
-  source metadata that every other archive of the format keeps.
+- **No mirror** (moot since 2026-11-29). The `refkv_source` mirror, which kept every byte of the
+  source's structure, was built from the core's IR, which a package does not give. Since
+  d-v-b/refkv#459 step 2d no output holds the IR: `refkv_source` references the source's bytes
+  ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), which a package-backed archive
+  can do as well as any.
 - **Codecs.** tifffile writes the horizontal predictor as `imagecodecs_delta`, which no
   profile names, so those archives would decode in refkv.zarr with imagecodecs and nowhere
   else. (LZW is already named, as `imagecodecs_lzw`, by the QPTIFF profile.)

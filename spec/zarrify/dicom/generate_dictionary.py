@@ -1,4 +1,4 @@
-"""Writes rust/refkv-ir/schema/dicom_dictionary.json, the data dictionary that
+"""Writes rust/refkv-core/src/formats/dicom/dictionary.json, the data dictionary that
 the DICOM convention applies to elements whose VR the file does not state
 (spec/zarrify/dicom.md §5
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
@@ -16,14 +16,18 @@ from another pydicom version changes the convention, and its version.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pydicom
 from pydicom._dicom_dict import DicomDictionary, RepeatersDictionary
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
 VRS = {"AE", "AS", "AT", "CS", "DA", "DS", "DT", "FD", "FL", "IS", "LO", "LT", "OB", "OD", "OF", "OL", "OV",
        "OW", "PN", "SH", "SL", "SQ", "SS", "ST", "SV", "TM", "UC", "UI", "UL", "UN", "UR", "US", "UT", "UV"}
-OUT = Path(__file__).parents[3] / "rust" / "refkv-ir" / "schema" / "dicom_dictionary.json"
+OUT = paths.of("dicom").core / "dictionary.json"
 
 
 def main() -> None:

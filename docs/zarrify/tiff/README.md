@@ -18,12 +18,11 @@ conversion that duplicates hundreds of gigabytes.
 refkv reads the TIFF's image file directories and, for OME-TIFF, its OME-XML,
 and writes an archive in which every Zarr chunk is one tile of the file. A
 487 MB, 9-level OME-TIFF from the IDR became a 624 KB archive in a few
-seconds (at spec/zarrify.md revision 16, before the archive held the file's IR
-mirror); the tiles are read from the IDR's server only when a reader asks
+seconds (at spec/zarrify.md revision 16); the tiles are read from the IDR's server only when a reader asks
 for them.
 
 TIFF files are zarrified by refkv's Rust core,
-[rust/refkv-ir](../../../rust/refkv-ir/), the same code in Python and (built
+[rust/refkv-core](../../../rust/refkv-core/), the same code in Python and (built
 for WebAssembly) in the browser: it parses the file into an intermediate
 representation (IR), plans the range requests, and projects the IR onto the
 TIFF convention. Installing refkv builds it, which needs a Rust toolchain
@@ -76,15 +75,12 @@ level, `0` the full resolution.
   image whose windows cannot be sampled, or one with more than 64 channels,
   has no `omero`.
 - **Metadata:** the root's `refkv_zarrified.tiff` holds the byte order and
-  whether the file is BigTIFF. Everything else is on `refkv_source`, the
-  file's IR mirror ([conventions §8](../../../spec/conventions.md#8-the-ir-mirror)):
-  a table under `refkv_source/ir/` that accounts for every byte of the file
-  (every tag of every IFD, SubIFDs and EXIF IFDs included, every tile, and
-  the gaps between them), so that the file can be rebuilt from it and the
-  file's bytes, and a JSON view of it under `refkv_source/tree`, where the
-  tags are at `ifds/<i>/tags/<tag>`. A value of more than 1024 bytes, such
-  as most OME-XML documents or a long Aperio description (tag 270), is not
-  copied into the view: the view points to it in the file.
+  whether the file is BigTIFF. The archive
+  references the whole file at `refkv_source/file`
+  ([conventions §8](../../../spec/conventions.md#8-the-sources-bytes)), so
+  everything else (every tag of every IFD, SubIFDs and EXIF IFDs included,
+  such as an OME-XML document or an Aperio description, tag 270) is read from
+  the file itself.
 
 ### JPEG-tiled slides (Aperio SVS)
 
@@ -110,9 +106,8 @@ uv run docs/zarrify/tiff/example.py
 The outputs below were recorded at spec/zarrify.md revision 16
 ([overview](../README.md#formats)). The summary line now also has the
 members `planner` (the read planner's counts of batches, ranges and
-requests), `elements` (the size of the file's IR) and `folded` (how the
-mirror's table was folded), shown as `…` here: their values were not
-measured again.
+requests) and `elements` (the size of the file's IR), shown as `…` here:
+their values were not measured again.
 
 An OME-TIFF from IDR study idr0096 (487 MB, 9 levels, JPEG 2000 tiles; CC BY
 4.0), from the [corpus](../../../conformance/zarrify/corpus_tiff.txt)'s
@@ -123,7 +118,7 @@ uv run refkv zarrify "https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-ma
 ```
 
 ```
-{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 39916, 32625], [3, 19958, 16312], [3, 9979, 8156], [3, 4989, 4078], [3, 2494, 2039], [3, 1247, 1019], [3, 623, 509], [3, 311, 254], [3, 155, 127]], "references": 5037, "planner": {…}, "elements": …, "folded": {…}}
+{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 39916, 32625], [3, 19958, 16312], [3, 9979, 8156], [3, 4989, 4078], [3, 2494, 2039], [3, 1247, 1019], [3, 623, 509], [3, 311, 254], [3, 155, 127]], "references": 5037, "planner": {…}, "elements": …}
 ```
 
 This took 5 s and wrote a 624 KB archive (at revision 16). Read it with zarr-python:
@@ -158,7 +153,7 @@ uv run refkv zarrify https://openslide.cs.cmu.edu/download/openslide-testdata/Ap
 ```
 
 ```
-{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 2967, 2220]], "references": 130, "planner": {…}, "elements": …, "folded": {…}}
+{"format": "tiff", "axes": ["c", "y", "x"], "levels": [[3, 2967, 2220]], "references": 130, "planner": {…}, "elements": …}
 ```
 
 ```python
@@ -193,7 +188,7 @@ uv run refkv zarrify plain.tif plain.vzip
 ```
 
 ```
-{"format": "tiff", "axes": ["y", "x"], "levels": [[1536, 2048]], "references": 12, "planner": {…}, "elements": …, "folded": {…}}
+{"format": "tiff", "axes": ["y", "x"], "levels": [[1536, 2048]], "references": 12, "planner": {…}, "elements": …}
 ```
 
 **In the browser.** The live demo zarrifies the same OME-TIFF and opens it
@@ -314,17 +309,13 @@ and 21 slices across two files, 4.7 GB, read with 26 MB of requests.
 - Reading a chunk is one range request for one tile. For JPEG tiles the
   shared header is in the archive, so it costs no request.
 - The archive grows with the number of tiles: CMU-1.svs (24,813 tiles,
-  178 MB) gave a 3.4 MB archive, in 10 s, at revision 16. The IR mirror
-  stores long runs of tiles as one row of its table, whose offsets and byte
-  counts it reads from the TIFF's own TileOffsets and TileByteCounts.
+  178 MB) gave a 3.4 MB archive, in 10 s, at revision 16.
 
 ## How it's verified
 
 `js/test/tiff/verify.py` zarrifies each synthetic file with the browser
 code (the Rust core as WebAssembly), reads every level back through
-`python/src/refkv` and zarr-python, and compares it with tifffile; it also rebuilds
-each file from its archive's IR mirror and checks that it is the file, byte
-for byte. `compare.py` compares three zarrifiers
+`python/src/refkv` and zarr-python, and compares it with tifffile. `compare.py` compares three zarrifiers
 ([overview](../README.md#the-implementations-agree)) on the 73 synthetic
 files (including inputs to reject), the 205 OME-TIFFs of idr0096 and the 4
 SVS slides of [corpus_tiff.txt](../../../conformance/zarrify/corpus_tiff.txt):
@@ -334,8 +325,8 @@ frozen reference: the Python TIFF profile refkv shipped before the core.
 
 - Profile: [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md#part-2-the-profile); convention:
   [spec/zarrify/tiff.md](../../../spec/zarrify/tiff.md)
-- Rust core: [rust/refkv-ir/src/tiff.rs](../../../rust/refkv-ir/src/tiff.rs)
-  (the parser) and [rust/refkv-ir/src/project/tiff.rs](../../../rust/refkv-ir/src/project/tiff.rs)
+- Rust core: [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs)
+  (the parser) and [rust/refkv-core/src/formats/tiff/project.rs](../../../rust/refkv-core/src/formats/tiff/project.rs)
   (the projection)
 - Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
