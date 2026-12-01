@@ -23,7 +23,6 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
 sys.path.insert(0, str(paths.of("tiff").generators))
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
 import write_set_fixtures
 from proxy import Proxy

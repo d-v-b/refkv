@@ -16,6 +16,7 @@ import pytest
 import zarr
 from ir_helpers import unreferenced
 from outputs import zarrified as zarrify
+from proxy import Proxy
 
 import refkv.zarr
 from refkv._narrow import at, integer, mapping, ndarray
@@ -23,9 +24,6 @@ from refkv.build import read as read_input
 from refkv.host.beside import VsiFiles
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 CZI = paths.of("czi").fixtures
 

@@ -15,6 +15,7 @@ import pytest
 import zarr
 from ir_helpers import unreferenced, zarrified
 from outputs import zarrified as zarrify
+from proxy import Proxy
 
 import refkv.zarr
 from refkv import _sync
@@ -25,9 +26,6 @@ from refkv.host.runs import NamesSiblingsError, parse_async
 from refkv.ir.output import Output
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 sys.path.insert(0, str(paths.of("lif").generators))
 # pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators

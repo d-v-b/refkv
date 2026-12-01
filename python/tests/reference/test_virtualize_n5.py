@@ -1,7 +1,7 @@
 """The frozen Python N5 virtualizer (formats/n5/spec.md at revision 25,
 conformance/zarrify/reference/refkv_reference/n5) on the synthetic stores.
 
-Equivalence with the IR path is checked by conformance/zarrify/compare.py, and
+Equivalence with the IR path is checked by tools/compare.py, and
 pixel correctness against an independent block reader and zarr-n5 by
 js/test/n5/verify.py.
 """

@@ -178,7 +178,7 @@ def test_a_large_extension_is_not_read(tmp_path):
 
 @pytest.mark.skipif(os.environ.get("REFKV_LARGE_TESTS") != "1",
                     reason="a 16 GiB sparse file, 5 GB of memory and about 13 minutes: set REFKV_LARGE_TESTS=1")
-def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monkeypatch):
+def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path):
     """A NIfTI-2 uint8 volume of 4096 x 43 x 97542 voxels (a sparse file of 16 GiB): its
     rows of 43 x 4096 bytes do not fit the chunk limit with a small padding, so the cut
     moves to x, and the array has 97542 x 43 = 4194306 chunks of one row, more than 2^22
@@ -186,8 +186,7 @@ def test_more_than_2_22_chunks_are_cut_as_the_reference_cuts_them(tmp_path, monk
     <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#41-the-array>). The IR
     cuts them all, as the frozen reference does: the archives are equivalent outside
     refkv_source."""
-    monkeypatch.syspath_prepend(str(paths.ZARRIFY_CONFORMANCE))
-    import compare  # noqa: PLC0415 (after syspath_prepend)
+    import compare  # noqa: PLC0415 (it edits sys.path)
 
     x, y, z = 4096, 43, 97542
     h = bytearray(540)

@@ -1,9 +1,8 @@
-"""The fixtures whose layout or verdict their profile changed after the freeze (revised/README.md)."""
+"""The fixtures whose layout or verdict their profile changed after the freeze
+(conformance/zarrify/revised/README.md)."""
 
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 # each format's list, where it has one

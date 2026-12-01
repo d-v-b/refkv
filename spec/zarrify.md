@@ -1133,7 +1133,7 @@ private, link-local and special hosts, and requests through a proxy, unless the 
 allows private hosts or unchecked proxies (the same settings, and `--allow-private-hosts` on
 their command lines).
 
-`conformance/zarrify/compare.py` runs implementations on a corpus and
+`tools/compare.py` runs implementations on a corpus and
 compares their outputs by [§1.1](#11-output-and-equivalence) (`conformance/zarrify/HARNESS.md`
 describes the command an implementation provides). The corpus has:
 - the synthetic files and stores in `fixtures/<profile>/`, including inputs
@@ -1145,7 +1145,7 @@ describes the command an implementation provides). The corpus has:
   `conformance/zarrify/corpus_<profile>.txt` (NDPI's in TIFF's), each
   file saying where its inputs come from.
 
-The harness's proxy (`conformance/zarrify/proxy.py`) serves the synthetic
+The harness's proxy (`tools/proxy.py`) serves the synthetic
 stores, and forwards remote ones, with the listing operation of [§1.5](#15-listing-a-store). It
 is a Hub endpoint too, under `hub/` (`HF_ENDPOINT`, for the zarrifiers it
 runs): the synthetic stores as directories of the model repository

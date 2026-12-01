@@ -1,7 +1,7 @@
 // The source metadata of the browser TIFF zarrifier (formats/tiff/spec.md §5
 // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#5-source-metadata>):
 // one group per IFD, pointer tags and the IFDs they lead to. Equivalence with the
-// Python zarrifier is checked by conformance/zarrify/compare.py.
+// Python zarrifier is checked by tools/compare.py.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";

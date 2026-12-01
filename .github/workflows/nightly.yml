@@ -42,7 +42,7 @@ jobs:
           restore-keys: proxy-fingerprints-
       # well below the job's timeout (setup takes some of it), so that the cache is saved after a
       # check that ran out of time
-      - run: uv run python conformance/zarrify/corpus_hash.py check
+      - run: uv run python tools/corpus_hash.py check
         timeout-minutes: 40
       # once the cache was restored (or missed): a job that failed before has nothing to save
       - if: always() && steps.restore.outcome == 'success'

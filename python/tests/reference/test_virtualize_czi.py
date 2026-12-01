@@ -1,7 +1,7 @@
 """The Python CZI virtualizer (formats/czi/spec.md) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
-conformance/zarrify/compare.py, and pixels and reconstruction against
+tools/compare.py, and pixels and reconstruction against
 czifile and libCZI by js/test/czi/verify.py.
 """
 

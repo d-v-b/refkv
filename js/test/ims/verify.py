@@ -688,7 +688,6 @@ def reference_check(path: Path, url: str, out: Path) -> list[str]:
     refkv_source (its root read at the current revision, compare.py's `at_revision`),
     its source metadata node must rebuild every HDF5 object (`tree_problems`), and the
     archive must reference the whole file, byte for byte."""
-    sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
     # compare puts the frozen reference's paths on sys.path: imported only here
     from compare import at_revision, differences, from_vzip, without_source  # noqa: PLC0415 (it edits sys.path)
 

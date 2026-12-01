@@ -1,4 +1,4 @@
-"""A caching HTTP server for the zarrification harness (HARNESS.md).
+"""A caching HTTP server for the zarrification harness (conformance/zarrify/HARNESS.md).
 
 Serves, over plain HTTP:
 
@@ -43,7 +43,7 @@ probe for a file beside the input expects that), and otherwise with 502; either 
 recorded (`Failures`) under the `<id>` it was made for, so that compare.py can tell an input
 its server did not serve from a zarrifier that crashed.
 
-Usage: python conformance/zarrify/proxy.py <fixture dir> <cache dir> [port]
+Usage: python tools/proxy.py <fixture dir> <cache dir> [port]
 (`<fixture dir>` as a plain directory; the repository's fixtures are `paths.fixture_tree()`.)
 """
 
@@ -65,7 +65,6 @@ from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 BLOCK = 1 << 16

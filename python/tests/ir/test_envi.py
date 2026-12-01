@@ -12,7 +12,6 @@ from __future__ import annotations
 import gzip
 import re
 import shutil
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +21,7 @@ import zarr
 from gdal_envi import gdal
 from ir_helpers import unreferenced
 from outputs import zarrified as zarrify
+from proxy import Proxy
 
 import refkv.zarr
 from refkv._narrow import at, mapping, ndarray
@@ -31,9 +31,6 @@ from refkv.pipeline.profile_classes import EnviSource
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import zarrify as zarrify_named
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 ENVI = paths.of("envi").fixtures
 INPUTS = sorted(p for p in ENVI.iterdir() if p.suffix in (".hdr", ".HDR") and "reject" not in p.name)

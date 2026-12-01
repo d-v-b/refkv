@@ -2,10 +2,10 @@
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>): the
 source and store classes made from the registry, and `layouts=`."""
 
-import sys
 
 import paths
 import pytest
+from proxy import Proxy
 
 from refkv._narrow import string
 from refkv.host import WORKERS
@@ -27,9 +27,6 @@ from refkv.zarrify import (
     Zarr2Store,
     zarrify,
 )
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the stores on 127.0.0.1
 TIFF = str(paths.fixture("tiff/jpeg_gray.tif"))

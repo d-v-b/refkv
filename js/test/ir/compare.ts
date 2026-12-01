@@ -10,13 +10,13 @@ import type { ArchiveDesc } from "../../src/writer.ts";
 import { REVISION_25 } from "../../../conformance/zarrify/reference/ts/revision.ts";
 
 /** The profiles frozen at revision 25, and the members of their root's source metadata
- * the shipped code does not write (conformance/zarrify/compare.py's UNWRITTEN). */
+ * the shipped code does not write (tools/compare.py's UNWRITTEN). */
 const FROZEN_25: Record<string, string[]> = {
   nifti: ["header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing"],
 };
 
 /** The members of the root image's `ome` the Rust core writes and the frozen reference does
- * not, by profile (conformance/zarrify/compare.py's ADDED): TIFF's and NDPI's `omero`,
+ * not, by profile (tools/compare.py's ADDED): TIFF's and NDPI's `omero`,
  * added after the freeze. */
 const ADDED: Record<string, string[]> = { tiff: ["omero"], ndpi: ["omero"] };
 
@@ -76,7 +76,7 @@ function numericMember(parent: string, key: string, ours: Record<string, unknown
  * (`numericMember`), its digit string as the exact integer; ND2's tag `{"int": digits}` as the exact
  * integer; in a value whose format declares a range (`rangedMember`), its integer forms that `ours`
  * writes as decimal text, outside that range, as that text; and the pairs `[["int", v]]` of a record
- * named `int` alone as the object `ours` has (conformance/zarrify/exact_integers.py). Anything else
+ * named `int` alone as the object `ours` has (tools/exact_integers.py). Anything else
  * stays as the reference wrote it.
  */
 export function exactIntegers(ref: unknown, ours: unknown, parent = "", numeric = false, ranged = false): unknown {

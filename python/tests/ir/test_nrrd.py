@@ -7,7 +7,6 @@ reference; rust/refkv-core/tests/nrrd.rs checks the layout's details and each re
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import nrrd
@@ -17,6 +16,7 @@ import pytest
 import zarr
 from ir_helpers import unreferenced
 from outputs import zarrified as zarrify
+from proxy import Proxy
 
 import refkv.zarr
 from refkv import _core
@@ -25,9 +25,6 @@ from refkv.host import object_url
 from refkv.ir.output import Output
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 NRRD = paths.of("nrrd").fixtures
 INPUTS = sorted(p for p in NRRD.iterdir() if p.suffix in (".nrrd", ".nhdr") and "reject" not in p.name)

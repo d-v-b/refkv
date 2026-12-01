@@ -52,7 +52,7 @@ followed by the key ([§1.4](../../spec/zarrify.md#14-store-inputs)).
 
 A store may also be listed the Hugging Face Hub's way
 ([§1.5](../../spec/zarrify.md#15-listing-a-store)). The server is a Hub endpoint at
-`http://127.0.0.1:<port>/hub/`, which `compare.py` passes to the implementations it runs
+`http://127.0.0.1:<port>/hub/`, which [`compare.py`](../../tools/compare.py) passes to the implementations it runs
 as `HF_ENDPOINT`. There the model repository `f/fixtures` is the fixture directory, so
 `http://127.0.0.1:<port>/hub/f/fixtures/tree/main/<format>/<store name>/` is a fixture
 store. Any other repository is the Hub's own, read through the server's cache. A tree page
@@ -123,7 +123,7 @@ reference implementation gives for it; an implementation need not give the same
 message. To serve the inputs the way the harness does, run:
 
 ```
-python conformance/zarrify/proxy.py fixtures /tmp/vzip-proxy-cache 8765
+python tools/proxy.py fixtures /tmp/vzip-proxy-cache 8765
 ```
 
 Then `http://127.0.0.1:8765/f/<format>/<file name>` is a fixture file, and
@@ -148,7 +148,7 @@ include:
   (an OME-Zarr 0.4 plate from IDR, 24634 objects, path-style listing).
 
 `compare.py --fixtures <dir>` compares only the fixture files and stores under `<dir>` (as
-`mutate.py` writes them): a store is a directory directly under `<dir>/<p>/`, for each profile
+[`mutate.py`](../../tools/mutate.py) writes them): a store is a directory directly under `<dir>/<p>/`, for each profile
 `<p>` of the registry whose kind is `store` or `both`. `compare.py --local` compares only the
 repository's own fixtures, as CI does. `--large` adds the corpus
 inputs marked `py-only`, which every implementation but the browser's runs. A mutant of a

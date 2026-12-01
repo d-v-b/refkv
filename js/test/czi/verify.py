@@ -58,7 +58,6 @@ ROOT = paths.ROOT
 FIXTURES = paths.of("czi").fixtures
 GENERATOR = paths.of("czi").generators / "write_fixtures.py"
 sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from http_server import Server  # noqa: E402
 from revised_fixtures import REVISED  # noqa: E402
 
@@ -94,7 +93,6 @@ def reference_check(path: Path, url: str, out: Path) -> list[str]:
     one outside the source metadata node (the reference read with the current names, at
     the current revision: compare.py's `at_revision`), and the archive must reference the
     whole file, byte for byte."""
-    sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
     # compare puts the frozen reference's paths on sys.path: imported only here
     from compare import at_revision, differences, from_vzip, without_source  # noqa: PLC0415 (it edits sys.path)
 

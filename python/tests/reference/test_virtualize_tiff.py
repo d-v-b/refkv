@@ -1,7 +1,7 @@
 """The Python TIFF virtualizer (formats/tiff/spec.md) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
-conformance/zarrify/compare.py, and pixel correctness by
+tools/compare.py, and pixel correctness by
 js/test/tiff/verify.py.
 """
 

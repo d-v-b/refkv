@@ -1,6 +1,7 @@
 """Compares zarrifiers (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>, Appendix A
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#appendix-a-conformance>; HARNESS.md).
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#appendix-a-conformance>;
+conformance/zarrify/HARNESS.md).
 
 Every implementation runs on every input of the corpus, which the caching
 proxy (proxy.py) serves over local HTTP: the synthetic files in
@@ -10,7 +11,7 @@ served with the S3 listing of spec/zarrify.md §1.5
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#15-listing-a-store>), the synthetic SAFE
 products in fixtures/safe/ (directories, and .SAFE.zip files), the
 synthetic CZI files in fixtures/czi/, the 205 OME-TIFFs of IDR
-idr0096, and the public files and stores in corpus_*.txt. For each input, all
+idr0096, and the public files and stores in conformance/zarrify/corpus_*.txt. For each input, all
 implementations must either reject it (exit status 3) or produce equivalent
 outputs; outputs are compared with the reference implementation's (the first
 one).
@@ -29,7 +30,7 @@ TIFF, ND2, CZI, DICOM, NIfTI, IMS, NDPI, SAFE, Zarr v2, N5 and OME-Zarr and the 
 for the others; a profile added since, whose registry entry's `reference` is null, has no
 reference: its inputs compare `py` with `web` alone), `py` (`python -m refkv.zarrify`) and `web` (the browser code
 under Node).
-Others write HARNESS.md's JSON description; give them as `--impl name=command`.
+Others write conformance/zarrify/HARNESS.md's JSON description; give them as `--impl name=command`.
 
 `py` and `web` zarrify every profile through one Rust core (rust/refkv-core, natively and as
 wasm32), and reference the source's bytes under `refkv_source`, as the frozen reference does not:
@@ -52,7 +53,7 @@ integers past 2^53 − 1, which it writes as the strings of their digits (ND2's 
 shipped code writes, and in a DICOM `IS` value or an ND2 XML variant an integer the shipped code
 writes as text, outside its format's range, as that text (`with_exact_integers`).
 
-Usage: uv run python conformance/zarrify/compare.py <out dir>
+Usage: uv run python tools/compare.py <out dir>
            [--impl name=command ...] [--no-builtin web] [--quick] [--only <substring>]
            [--local]  (only the fixture files and stores, without the public corpus)
            [--fixtures <dir>]  (only the fixture files and stores under <dir>, e.g. from mutate.py)
@@ -65,7 +66,7 @@ independent reader refuses, or reads differently, or that breaks a writer requir
 counts as a crash of the implementation that wrote it.
 
 An input whose server did not serve it (proxy.py's `Failures`) is UNAVAILABLE, not compared,
-and does not fail the run (HARNESS.md).
+and does not fail the run (conformance/zarrify/HARNESS.md).
 """
 
 from __future__ import annotations
@@ -88,31 +89,28 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
-HERE = Path(__file__).parent
-sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(paths.REFERENCE))
 sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 sys.path.insert(0, str(paths.IMPLS / "python"))
-from corpus_hash import entries as corpus_entries  # noqa: E402
-from exact_integers import exact_integers  # noqa: E402
-from proxy import HUB, Proxy  # noqa: E402
-from refkv_reference import legacy  # noqa: E402
-from refkv_reference._legacy_common import same  # noqa: E402
+from corpus_hash import entries as corpus_entries
+from exact_integers import exact_integers
+from proxy import HUB, Proxy
+from refkv_reference import legacy
+from refkv_reference._legacy_common import same
 
 # The fixtures (by file or store name) whose layout or verdict the profile changed after the
 # freeze, which the frozen reference does not give: they and their mutants compare py with web
-# alone (revised/<format>.txt says which, and why).
-from revised_fixtures import REVISED  # noqa: E402
-from validate import validate  # noqa: E402
-from vzip_impl import reader as strict_reader  # noqa: E402
-from vzip_impl.errors import VzError  # noqa: E402
+# alone (conformance/zarrify/revised/<format>.txt says which, and why).
+from revised_fixtures import REVISED
+from validate import validate
+from vzip_impl import reader as strict_reader
+from vzip_impl.errors import VzError
 
-from refkv._narrow import mapping, sequence, string  # noqa: E402
-from refkv.pb import Concat, Range, Source, decode_source_table  # noqa: E402
-from refkv.profiles import (  # noqa: E402
+from refkv._narrow import mapping, sequence, string
+from refkv.pb import Concat, Range, Source, decode_source_table
+from refkv.profiles import (
     CONVENTION_KEY,
     REGISTRY,
     SOURCE_NODE,
@@ -136,7 +134,7 @@ SOURCE = SOURCE_NODE + "/"
 LEGACY_SOURCE = legacy.SOURCE_NODE + "/"
 LEGACY_KEY = legacy.CONVENTION_KEY
 current_names = legacy.current_names
-# The revision each frozen profile's reference roots record (HARNESS.md): the last before
+# The revision each frozen profile's reference roots record (conformance/zarrify/HARNESS.md): the last before
 # the profile moved to the IR (the registry's `reference`; a profile the frozen reference never
 # had, such as MRC, has none).
 REFERENCE_REVISIONS = {e["name"]: e["reference"] for e in REGISTRY if e["reference"] is not None}
@@ -302,7 +300,7 @@ def _range(r: Range) -> list:
 
 
 def from_json(path: Path) -> dict:
-    """A HARNESS.md JSON description's output."""
+    """A conformance/zarrify/HARNESS.md JSON description's output."""
     d = json.loads(path.read_text())
     entries: dict[str, tuple[str, object]] = {}
     for key, v in d["entries"].items():
@@ -644,7 +642,7 @@ def corpus(proxy: Proxy, tree: paths.FixtureTree, quick: bool, local_only: bool,
                urllib.request.urlopen(IDR, timeout=60).read().decode())
     tiffs = sorted(set(re.findall(r'href="([^"?/][^"]*\.ome\.tiff)"', listing)))
     items += [(f"idr-{i:03d}", proxy.remote(IDR + n)) for i, n in enumerate(tiffs[:3] if quick else tiffs)]
-    # each profile's public inputs, corpus_<p>.txt (NDPI's are in TIFF's), named <p>-<name>
+    # each profile's public inputs, conformance/zarrify/corpus_<m>.txt (NDPI's are in TIFF's), named <p>-<name>
     for e in REGISTRY:
         corpus_file = paths.of(string(e["name"])).corpus
         if not corpus_file.is_file():

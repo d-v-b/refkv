@@ -3,7 +3,7 @@ against a committed manifest, so that a change to an output shows in the change 
 
 The Python and the browser implementations run one core, and most profiles have no independent
 reference implementation (conformance/zarrify/HARNESS.md), so neither comparison sees a change to
-how the core builds an output. This one does: `manifests/<dir>.jsonl` holds, for each input under
+how the core builds an output. This one does: `conformance/outputs/manifests/<dir>.jsonl` holds, for each input under
 fixtures/<dir>, with and without checksums, digests of the output's parts, or the error that refuses
 the input. A change that alters an output alters the manifest, and its diff names the inputs and the
 parts.
@@ -36,9 +36,9 @@ that format's file. A line of it is one input's record, a JSON object:
   `checksums` holds only the members that differ from `plain`'s, where both are outputs, and is
   the string `"plain"` where the two results are equal (a refused input's).
 
-    uv run python conformance/outputs/digest.py            # check: exit 1 if any record differs
-    uv run python conformance/outputs/digest.py --update   # rewrite the manifest
-    uv run python conformance/outputs/digest.py --keys fixtures/npy/x.npy
+    uv run python tools/digest.py            # check: exit 1 if any record differs
+    uv run python tools/digest.py --update   # rewrite the manifest
+    uv run python tools/digest.py --keys fixtures/npy/x.npy
                                                            # one input's entries, a line each, to
                                                            # diff between two checkouts
 
@@ -56,7 +56,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 ROOT = paths.ROOT

@@ -18,7 +18,7 @@ metadata document added.
 
 The choices are seeded, so a run is reproducible.
 
-Usage: python conformance/zarrify/mutate.py <out dir> [count] [seed]
+Usage: python tools/mutate.py <out dir> [count] [seed]
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 PATTERNS = ("*.tif", "*.ndpi", "*.nd2", "*.dcm", "*.nii", "*.ims", "*.SAFE.zip")

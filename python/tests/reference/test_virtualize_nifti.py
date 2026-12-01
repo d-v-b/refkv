@@ -1,7 +1,7 @@
 """The frozen Python NIfTI virtualizer (formats/nifti/spec.md, revision 25) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
-conformance/zarrify/compare.py, and pixel correctness against nibabel by
+tools/compare.py, and pixel correctness against nibabel by
 js/test/nifti/verify.py.
 """
 

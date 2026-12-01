@@ -1,4 +1,4 @@
-"""conformance/zarrify/proxy.py: an upstream request that fails is answered, not dropped, and
+"""tools/proxy.py: an upstream request that fails is answered, not dropped, and
 recorded under the input it was made for, so that compare.py can tell an input its server did
 not serve from a zarrifier that crashed."""
 
@@ -10,10 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
 
 import paths
-import pytest
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 import proxy
+import pytest
 
 DATA = bytes(range(256)) * 4
 

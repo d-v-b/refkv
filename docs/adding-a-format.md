@@ -649,7 +649,7 @@ which the CLI, Python and the browser call), and run it by name. By hand:
   `rust/refkv-cli/src/main.rs`;
 - `conformance/zarrify/reference/ts/store.ts`, which uses the shipped chooser, so must
   refuse a profile the frozen reference never had;
-- `STORE_FORMATS` in `conformance/zarrify/mutate.py`, to mutate its stores.
+- `STORE_FORMATS` in `tools/mutate.py`, to mutate its stores.
 
 Each directory under `fixtures/<p>/` is one store, and `compare.py` finds them through
 the registry. It also lists each store profile's largest fixture store the Hugging
@@ -777,7 +777,7 @@ Add the reader to the root `pyproject.toml`'s `dev` group, then run `uv lock`.
 List public inputs in `conformance/zarrify/corpus_<m>.txt`, one
 `url|name|no-ref|ends-sha256=…` line each.
 - Record the fingerprints with
-  `uv run python conformance/zarrify/corpus_hash.py record`. 31 inputs added
+  `uv run python tools/corpus_hash.py record`. 31 inputs added
   with seven profiles had none, and the nightly's fingerprint check failed on
   every run until [#138](https://github.com/d-v-b/refkv/pull/138).
 - Pin URLs to a commit or version.

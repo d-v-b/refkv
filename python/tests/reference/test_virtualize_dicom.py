@@ -1,7 +1,7 @@
 """The frozen Python DICOM virtualizer (formats/dicom/spec.md) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
-conformance/zarrify/compare.py, and pixel correctness against pydicom by
+tools/compare.py, and pixel correctness against pydicom by
 js/test/dicom/verify.py.
 """
 

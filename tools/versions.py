@@ -12,7 +12,7 @@ entries (the manifests' `entries`, `layout` and `source` digests), its source ta
 the profile it declares, and whether the input is rejected (or fails, which is not a rejection),
 by the exception's name. A rejection's message, the order of the entries, their placement and the
 summary are not the output, so they are not compared. The
-manifests (conformance/outputs/manifests/, written by conformance/outputs/digest.py) hold those
+manifests (conformance/outputs/manifests/, written by tools/digest.py) hold those
 digests for each input, so the check builds nothing: it reads the manifests at the tag and in the
 working tree. An input counts for the convention its output declares at either revision, or,
 refused at both, for its fixture directory's. Inputs that only one manifest holds are new or gone,

@@ -77,7 +77,7 @@ def main(fixtures: Path = FIXTURES) -> int:
                 if source:
                     print(f"{tiff.name:42s} SOURCE: {source[:5]}")
             if tiff.name.startswith("edge_") and not tiff.name.startswith("edge_reject"):
-                continue  # compared between implementations by conformance/zarrify/compare.py
+                continue  # compared between implementations by tools/compare.py
             if tiff.name.startswith(("unsupported", "edge_reject")):
                 ok = p.returncode == 1 and not out.exists()
                 failures += not ok

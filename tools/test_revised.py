@@ -1,10 +1,7 @@
 """The lists of fixtures a profile changed after the freeze (conformance/zarrify/revised/README.md)."""
 
-import sys
 
 import paths
-
-sys.path.append(str(paths.ZARRIFY_CONFORMANCE))
 from revised_fixtures import names_of
 
 

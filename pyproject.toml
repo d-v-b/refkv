@@ -183,7 +183,6 @@ search-path = [
     "python/tests/ir",
     "python/tests/reference",
     "js/test",
-    "conformance/zarrify",
     "conformance/zarrify/reference",
     "conformance/vzip",
     "conformance/phkv",

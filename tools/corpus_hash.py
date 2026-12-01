@@ -1,5 +1,5 @@
-"""Fingerprints of the corpus inputs (corpus_*.txt), so that an input that changed
-upstream is found as such, rather than read as a divergence or a new rejection.
+"""Fingerprints of the corpus inputs (conformance/zarrify/corpus_*.txt), so that an input that
+changed upstream is found as such, rather than read as a divergence or a new rejection.
 
 A corpus line is `url|name[|py-only][|<fingerprint>]`, and the fingerprint is
 
@@ -18,7 +18,7 @@ input whose server does not serve it (proxy.py's `upstream_failure`: a timeout, 
 connection, an HTTP error) is reported as unavailable, and does not fail `check`, as
 compare.py does not compare it.
 
-Usage: python conformance/zarrify/corpus_hash.py record|check [--cache-only <host>]...
+Usage: python tools/corpus_hash.py record|check [--cache-only <host>]...
   record: add each line's fingerprint, or replace it (prints the ones that changed);
   check:  exit 1 if a fingerprint differs from the input's, or is missing.
 """
@@ -30,11 +30,8 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-HERE = Path(__file__).parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-import paths  # noqa: E402
-from proxy import BLOCK, RemoteListings, Upstream, upstream_failure  # noqa: E402
+import paths
+from proxy import BLOCK, RemoteListings, Upstream, upstream_failure
 
 CACHE = Path("/tmp/vzip-proxy-cache")  # noqa: S108 (the cache the runs share, by design)
 KINDS = ("ends-sha256", "listing-sha256")

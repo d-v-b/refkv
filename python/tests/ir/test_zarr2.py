@@ -4,12 +4,11 @@ object of the listing referenced whole (under `refkv_source/objects/` when no ot
 listed as empty on `refkv_source`'s source metadata.
 
 Equivalence with the frozen reference (python/tests/reference/test_zarrify_zarr2.py) and the
-browser zarrifier is checked by conformance/zarrify/compare.py, and pixel correctness against
+browser zarrifier is checked by tools/compare.py, and pixel correctness against
 zarr-python's Zarr v2 reader by js/test/zarr2/verify.py.
 """
 
 import json
-import sys
 import zipfile
 from pathlib import Path
 
@@ -19,16 +18,14 @@ import pytest
 import zarr
 from ir_helpers import unreferenced
 from outputs import zarrified as zarrify  # the profile output, not the store
+from proxy import Proxy
+from refkv_reference._legacy_common import declare  # the shipped names, as the Python twin wrote them
 from zarr.storage import LocalStore
 
 import refkv.zarr
 from refkv._narrow import at, mapping, ndarray, sequence, string
 from refkv.host import object_url
 from refkv.policy import Policy
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
-from refkv_reference._legacy_common import declare  # the shipped names, as the Python twin wrote them
 
 FIXTURES = paths.of("zarr2").fixtures
 URL = "https://data.test/zarr2/{}/"

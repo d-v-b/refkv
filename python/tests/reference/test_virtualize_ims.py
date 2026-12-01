@@ -1,7 +1,7 @@
 """The frozen Python IMS virtualizer (formats/ims/spec.md, revision 25) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
-conformance/zarrify/compare.py, and pixel correctness by
+tools/compare.py, and pixel correctness by
 js/test/ims/verify.py.
 """
 

@@ -4,7 +4,7 @@ the same hierarchy outside `refkv_source`, and every object of the store referen
 `refkv_source/objects/` when no other entry does) or listed as empty (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). The reference's own
 tests are python/tests/reference/test_zarrify_ome_zarr.py; the full comparison, browser
-included, is conformance/zarrify/compare.py's.
+included, is tools/compare.py's.
 """
 
 import json
@@ -19,7 +19,6 @@ from refkv.profiles import CONVENTION_KEY
 from refkv.zarrify import Rejected
 
 sys.path.insert(0, str(paths.REFERENCE))
-sys.path.append(str(paths.ZARRIFY_CONFORMANCE))
 from refkv_reference import virtualize as reference
 from refkv_reference.legacy import SOURCE_NODE as LEGACY_NODE
 from refkv_reference.legacy import StoreOutput, current_names

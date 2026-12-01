@@ -2,7 +2,7 @@
 every input of the fixture corpus, and must give the same exit status and, on success, the same
 archive, byte for byte, and the same summary.
 
-The corpus is conformance/zarrify/compare.py's synthetic one: every file under fixtures/ with
+The corpus is tools/compare.py's synthetic one: every file under fixtures/ with
 the suffix of a profile of the registry (formats/*/profile.json), and every store directory
 under a store profile's fixtures/<p> (the rejected inputs included: both must reject them). Each
 input is converted:
@@ -12,7 +12,7 @@ input is converted:
   percent-encode (a space, `%`, `#`, non-ASCII);
 - `http`: from a server on 127.0.0.1 (with `--allow-private-hosts`), which serves the files with a
   strong ETag, ranges and multipart/byteranges, and the stores with an S3 ListObjectsV2 listing of
-  7 keys a page (so that listings take several pages; conformance/zarrify/proxy.py's); one input
+  7 keys a page (so that listings take several pages; tools/proxy.py's); one input
   in four through a redirect, and one in four named by another `--url`;
 - `ranges`: the files of `http` again, with REFKV_WHOLE_BELOW=0: the read planner then reads
   them by ranges, several in one request, where it would read a file of the corpus (each under 1
@@ -50,7 +50,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
 ROOT = paths.ROOT
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 
 from proxy import Server, Upstream, make_handler  # noqa: E402
 

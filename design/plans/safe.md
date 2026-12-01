@@ -350,7 +350,7 @@ checks:
 listed bands (default: the 60 m bands, about 1–3 MB each), so a corpus run
 does not download gigabytes.
 
-`conformance/zarrify/compare.py` gains `corpus_safe.txt` (prefix
+`tools/compare.py` gains `corpus_safe.txt` (prefix
 `safe-`) and the zip fixtures. The proxy needs no change for the directory
 form: it already serves fixtures with the S3 listing.
 

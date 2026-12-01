@@ -58,7 +58,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
 ROOT = paths.ROOT
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 # the frozen SAFE twin's zip reader and http reader, for reading remote zip files' entries
 sys.path.insert(0, str(paths.REFERENCE))
 from proxy import Proxy  # noqa: E402

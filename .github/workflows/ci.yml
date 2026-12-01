@@ -262,7 +262,7 @@ jobs:
       - run: uv sync --all-groups --locked
       - run: just js::wasm
       - run: >-
-          uv run python conformance/zarrify/compare.py conformance/results/fixtures
+          uv run python tools/compare.py conformance/results/fixtures
           --local --shard ${{ matrix.shard }}/4
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -283,7 +283,7 @@ jobs:
       - run: just virtualizarr-parity -rxX
 
   # What zarrify makes of every input of the fixture corpus, against the committed manifest
-  # (conformance/outputs/digest.py): a change that alters an output must alter the manifest, so
+  # (tools/digest.py): a change that alters an output must alter the manifest, so
   # the change's diff names the inputs and the parts of their outputs that changed
   outputs:
     runs-on: ubuntu-latest
@@ -326,7 +326,8 @@ jobs:
   sections:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # tools/ imports neither refkv nor its Rust core: install the tools, not the project
+    # the checks and the tests this job runs import neither refkv nor its Rust core: install the
+    # tools, not the project
     env:
       UV_NO_SYNC: "1"
     steps:

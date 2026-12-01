@@ -99,15 +99,15 @@ virtualizarr-parity *args: ir-build
     uv run pytest -q conformance/virtualizarr {{args}}
 
 # Check that zarrify makes of every input of the fixture corpus the output the committed manifest
-# records (conformance/outputs/digest.py: a digest of each output's entries, source table,
+# records (tools/digest.py: a digest of each output's entries, source table,
 # placement and summary, with and without checksums, or the error that refuses the input)
 outputs-check *args: ir-build
-    uv run python conformance/outputs/digest.py {{args}}
+    uv run python tools/digest.py {{args}}
 
 # Rewrite the manifest of outputs, after a change that is meant to alter them: commit it with the
 # change, so that its diff names the inputs whose outputs changed
 outputs-update: ir-build
-    uv run python conformance/outputs/digest.py --update
+    uv run python tools/digest.py --update
 
 # Check that every section reference ("§n") is a link to a heading that exists, and test the check;
 # that what derives from the profile registry (formats/*/profile.json) is current; and that each
@@ -290,13 +290,13 @@ compare-formats *args:
 
 # spec/zarrify.md: compare implementations on the corpus (network; e.g. `just compare --quick`)
 compare *args:
-    uv run python conformance/zarrify/compare.py conformance/results/zarrify {{args}}
+    uv run python tools/compare.py conformance/results/zarrify {{args}}
 
 # spec/zarrify.md: compare implementations on corrupted copies of the synthetic files
 compare-mutants count="10" seed="0" *args:
     rm -rf conformance/results/mutants
-    python3 conformance/zarrify/mutate.py conformance/results/mutants {{count}} {{seed}}
-    uv run python conformance/zarrify/compare.py conformance/results/mutants-out \
+    python3 tools/mutate.py conformance/results/mutants {{count}} {{seed}}
+    uv run python tools/compare.py conformance/results/mutants-out \
         --fixtures conformance/results/mutants {{args}}
 
 # Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):

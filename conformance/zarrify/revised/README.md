@@ -4,8 +4,8 @@ Each `<format>.txt` here names, by file or store name, the fixtures of `fixtures
 layout or verdict their profile changed after the frozen reference
 ([`conformance/zarrify/reference`](../reference)) froze, which it does not give.
 
-- `compare.py` compares their outputs, and those of their mutants (`mutate.py`), `py` with `web`
-  alone.
+- [`compare.py`](../../../tools/compare.py) compares their outputs, and those of their mutants
+  ([`mutate.py`](../../../tools/mutate.py)), `py` with `web` alone.
 - The tests that compare the frozen profiles with the Rust core
   (`python/tests/ir/ir_helpers.py`, `js/test/ir/ir.test.ts`) leave them out.
 
@@ -16,5 +16,5 @@ A file holds one format's lines only, so that PRs on different formats do not to
 - One name per line, sorted by `LC_ALL=C sort`. `tools/test_revised.py` checks the order, and
   that each name is in `fixtures/<format>/`.
 
-Python reads the list with `conformance/zarrify/revised_fixtures.py`, and the Node tests with
+Python reads the list with `tools/revised_fixtures.py`, and the Node tests with
 `js/test/revised.ts`. A name is unique across the formats, so both give one set.

@@ -1,4 +1,4 @@
-"""conformance/zarrify/compare.py: §1.1
+"""tools/compare.py: §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence> equivalence
 with exact integers, and the strict
 reading of every archive (spec/bindings/vzip.md, through the independent reader and the writer checks)."""
@@ -9,11 +9,9 @@ import sys
 import zipfile
 from pathlib import Path
 
+import compare
 import paths
 import pytest
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-import compare
 
 from refkv._narrow import string
 from refkv.pb import Range, Source

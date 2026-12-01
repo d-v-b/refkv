@@ -49,8 +49,6 @@ from zarr.storage import LocalStore
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
 import refkv.zarr  # a vzip archive as a zarr store; registers n5_default and zlib

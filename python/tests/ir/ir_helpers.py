@@ -20,7 +20,6 @@ from refkv.zarrify import Rejected, zarrify
 
 # the frozen reference twins the IR is compared against (refkv_reference)
 sys.path.insert(0, str(paths.REFERENCE))
-sys.path.append(str(paths.ZARRIFY_CONFORMANCE))
 # The frozen reference's digit strings of integers past 2^53 - 1, which the shipped code writes as
 # exact JSON integers (compare.py's exact_integers).
 from exact_integers import exact_integers
@@ -102,16 +101,16 @@ def as_the_reference(path, tmp_path, fmt: str, *, same_message: bool = False, na
 
 
 # The members of a frozen root's source metadata the shipped code does not write, for the
-# profiles frozen at revision 25 (conformance/zarrify/compare.py's UNWRITTEN).
+# profiles frozen at revision 25 (tools/compare.py's UNWRITTEN).
 UNWRITTEN = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
 # The members of the root image's `ome` the IR writes and the frozen reference does not, by
-# profile (conformance/zarrify/compare.py's ADDED): TIFF's and NDPI's `omero`, added after
+# profile (tools/compare.py's ADDED): TIFF's and NDPI's `omero`, added after
 # the freeze (formats/tiff/spec.md §4.4
 # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>, formats/ndpi/spec.md §4
 # <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>).
 ADDED = {"tiff": ("omero",), "ndpi": ("omero",)}
 # The profiles whose edge chunks' zero padding is a range of the output's zero data source since
-# the freeze, where the frozen reference pads with a literal range (conformance/zarrify/compare.py's
+# the freeze, where the frozen reference pads with a literal range (tools/compare.py's
 # ZERO_PADDED; formats/nifti/spec.md §7.2
 # <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>).
 ZERO_PADDED = {"nifti"}

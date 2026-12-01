@@ -1,5 +1,5 @@
 """The frozen reference's integers as the shipped code writes them, for comparing the two
-(HARNESS.md). Since the freeze, every integer is an exact JSON integer at any magnitude
+(conformance/zarrify/HARNESS.md). Since the freeze, every integer is an exact JSON integer at any magnitude
 (spec/conventions.md §6
 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>), where the
 reference writes one past 2^53 - 1 as the string of its digits (without a `+` or leading zeros),

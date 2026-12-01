@@ -98,7 +98,7 @@ Order of work:
    row bands.
 4. `xml`: scales, names, colors, windows.
 5. The TypeScript twin, module by module, compared by
-   `conformance/zarrify/compare.py` after each.
+   `tools/compare.py` after each.
 6. Corpus run, verifier, schema, docs.
 
 ## 3. Tests

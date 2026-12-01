@@ -1,7 +1,7 @@
 """The frozen Python NDPI virtualizer (formats/ndpi/spec.md at revision 25): its JPEG
 header parser and the data sources that hold the header.
 
-Whole files are checked by conformance/zarrify/compare.py and
+Whole files are checked by tools/compare.py and
 js/test/ndpi/verify.py.
 """
 

@@ -8,12 +8,11 @@ zipfile reads it.
 
 The hierarchies' structure, the attributes moved, the nodes left out and `refkv_source` are tested
 in rust/refkv-core/tests/zarr3.rs; the rejected fixtures in test_rejects.py; the browser code's
-output against this one by conformance/zarrify/compare.py.
+output against this one by tools/compare.py.
 """
 
 import json
 import shutil
-import sys
 import zipfile
 from pathlib import Path
 
@@ -22,14 +21,12 @@ import paths
 import pytest
 import zarr
 from outputs import zarrified as zarrify
+from proxy import Proxy
 from zarr.storage import LocalStore
 
 import refkv.zarr
 from refkv._narrow import mapping, ndarray
 from refkv.policy import Policy
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 FIXTURES = paths.of("zarr3").fixtures
 DECLARATION = ("zarr_conventions", "refkv_zarrified")

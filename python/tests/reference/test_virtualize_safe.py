@@ -1,7 +1,7 @@
 """The Python SAFE virtualizer (formats/safe/spec.md) on the synthetic products.
 
 Equivalence with the browser virtualizer is checked by
-conformance/zarrify/compare.py, and pixel correctness, georeferencing and
+tools/compare.py, and pixel correctness, georeferencing and
 the rebuilding of every file against GDAL by js/test/safe/verify.py.
 """
 

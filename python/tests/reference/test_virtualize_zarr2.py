@@ -1,5 +1,5 @@
 """The frozen Python Zarr v2 virtualizer (formats/zarr2/spec.md, revision 25) on the synthetic
-stores: the reference twin conformance/zarrify/compare.py compares the Rust IR's output with.
+stores: the reference twin tools/compare.py compares the Rust IR's output with.
 """
 
 import sys
