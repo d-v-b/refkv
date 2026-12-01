@@ -459,11 +459,12 @@ TAG_URL = re.compile(TAG + r"([^\s#<>()\[\]\"'`]+)(?:#([\w\-]+))?")
 TEXT_SUFFIXES = {".md", ".py", ".ts", ".mjs", ".js", ".rs", ".json", ".yml", ".yaml", ".txt", ".sh", ".toml"}
 
 
-def bare_refs(path: str, text: str) -> list[Ref]:
-    """A file's references that are not links (other standards' aside)."""
+def bare_refs(path: str, text: str, refs: list[Ref] | None = None) -> list[Ref]:
+    """A file's references (`refs`, by default `find_refs`'s) that are not links (other standards'
+    aside)."""
     out = []
     prev_external = None
-    for ref in find_refs(path, text):
+    for ref in find_refs(path, text) if refs is None else refs:
         linked = is_linked_md(text, ref.start, ref.end) if ref.kind == "md" else is_linked_code(text, ref.end)
         external = (
             not ref.number[0].isdigit()
@@ -591,10 +592,11 @@ def label(doc: str, anchor: str) -> str | None:
     return None
 
 
-def mislabeled(path: str, text: str) -> list[tuple[int, str, str]]:
+def mislabeled(path: str, text: str, refs: list[Ref] | None = None) -> list[tuple[int, str, str]]:
     """(line, "§n", the target's label) for each "§n" that links a numbered heading of a document of
-    this repository whose number is not n: in Markdown, a link whose text has one or more "§n" and
-    none the heading's; in code, a "§n" followed by its heading's URL."""
+    this repository whose number is not n: in Markdown, a link (relative, or a full URL on main)
+    whose text has one or more "§n" of this repository and none the heading's; in code, a "§n"
+    of `refs` (by default `find_refs`'s) followed by its heading's URL."""
     out = []
 
     def line_of(i: int) -> int:
@@ -606,17 +608,23 @@ def mislabeled(path: str, text: str) -> list[tuple[int, str, str]]:
             if not any(r.start <= m.start() < r.end for r in prose):
                 continue
             target = m.group(2)
-            if re.match(r"^[a-z][\w+.-]*:", target) or "#" not in target:
+            on_main = target.startswith(URL)
+            if (re.match(r"^[a-z][\w+.-]*:", target) and not on_main) or "#" not in target:
                 continue
-            numbers = [t.group("id") for t in TOKEN.finditer(m.group(1))]
+            words = m.group(1)
+            numbers = [t.group("id") for t in TOKEN.finditer(words)
+                       if EXTERNAL.search(words[: t.start()]) is None]
             if not numbers:
                 continue
             file, anchor = target.split("#", 1)
-            doc = path if not file else "/".join(_normalize((PurePosixPath(path).parent / file).parts))
+            if on_main:
+                doc = file.removeprefix(URL)
+            else:
+                doc = path if not file else "/".join(_normalize((PurePosixPath(path).parent / file).parts))
             want = label(doc, anchor)
             if want is not None and want not in numbers:
                 out.append((line_of(m.start()), "§" + numbers[-1], want))
-    for ref in find_refs(path, text):
+    for ref in find_refs(path, text) if refs is None else refs:
         if ref.kind == "md":
             continue
         after = URL_AFTER.match(text, ref.end)
@@ -637,9 +645,10 @@ def check_files(files: list[str]) -> list[str]:
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
             continue
         if not excluded(path):
+            refs = find_refs(path, text)
             problems += [f"{path}:{ref.line}: bare reference {text[ref.start : ref.end]!r}"
-                         for ref in bare_refs(path, text)]
-            problems += [f"{path}:{line}: {ref} links §{want}" for line, ref, want in mislabeled(path, text)]
+                         for ref in bare_refs(path, text, refs)]
+            problems += [f"{path}:{line}: {ref} links §{want}" for line, ref, want in mislabeled(path, text, refs)]
         for line, link, why in broken_links(path, text) + broken_tag_links(text):
             problems.append(f"{path}:{line}: broken link {link} ({why})")
     return problems

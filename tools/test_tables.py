@@ -8,7 +8,8 @@ import tables
 ARRAY_RS = """
 pub const CODECS: &[CodecEntry] = &[
     CodecEntry { name: "zlib", parameters: &[] },
-    // a comment between entries
+    // a comment between entries, and an entry commented out
+    // CodecEntry { name: "lzf", parameters: &[] },
     CodecEntry { name: "skip", parameters: &[fixed("length")] },
     CodecEntry { name: "h264", parameters: PICTURE },
 ];
@@ -39,13 +40,13 @@ def test_the_generated_tables_are_current():
 @pytest.mark.usefixtures("array_rs")
 def test_what_is_written():
     """A codecs table, written from CODECS: a row per codec in its order, its names, parameters and
-    columns written and its prose kept, a codec it no longer has dropped, and a codec without
+    columns written and its prose kept, a codec it no longer has (commented out) dropped, and a codec without
     parameters given none; the CMO's type of an entry, from the registry."""
     assert tables.codecs(ARRAY_RS) == [("zlib", []), ("skip", [("length", None)]),
                                        ("h264", [("setup", None), ("sync", "UInt64")])]
     old = HEADER + (
         "| `h264` | a unit | x | x | `setup`: a place; `sync`: 1 at a sync point | a picture |\n"
-        "| `gone` | g | `g` | none | `g`: g | g |\n"
+        "| `lzf` | g | none | none | none | g |\n"
         "| `skip` | bytes | stale | stale | `length`: a count | the rest |\n"
         "| `zlib` | a stream | none | none | x | its bytes |"
     )
@@ -99,6 +100,22 @@ def test_a_codecs_table_with_another_header():
     _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", old)})
     header = " | ".join(tables.CODEC_COLUMNS)
     assert problems == [f"{tables.STORED_ARRAY}: the codecs table's header is not | {header} |"]
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_a_codecs_table_without_its_separator():
+    old = HEADER.split("\n")[0] + "\n| `zlib` | a stream | none | none | none | its bytes |"
+    _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", old)})
+    assert problems == [f"{tables.STORED_ARRAY}: the codecs table's second line is not its header's separator"]
+
+
+def test_a_cmo_type_outside_the_declaration(monkeypatch):
+    tiff = paths.template("spec", "tiff")
+    monkeypatch.setattr(tables, "required", lambda: {"cmo-type": [tiff]})
+    entry = next(e for e in profiles.load() if e["name"] == "tiff")
+    text = "## 1. Declaration\n\nText.\n\n## 2. Next\n\n" + block("cmo-type", tables.cmo_type(entry))
+    _, problems = tables.derived({tiff: text})
+    assert problems == [f"{tiff}: its block 'cmo-type' is not in its declaration, its section 1"]
 
 
 @pytest.mark.usefixtures("array_rs")

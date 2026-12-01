@@ -105,8 +105,8 @@ def codecs(source: str) -> list[tuple[str, list[tuple[str, str | None]]]]:
     m = re.search(r"pub const CODECS: &\[CodecEntry\] = &\[(.*?)\n\];", source, re.DOTALL)
     if m is None:
         raise TableError(f"{ARRAY_RS}: no `pub const CODECS: &[CodecEntry] = &[ ... ];`")
-    body = m.group(1)
-    if CODEC_ENTRY.sub("", re.sub(r"//[^\n]*", "", body)).strip(" \n,") != "":
+    body = re.sub(r"//[^\n]*", "", m.group(1))  # a commented-out entry is none
+    if CODEC_ENTRY.sub("", body).strip(" \n,") != "":
         raise TableError(f"{ARRAY_RS}: an entry of CODECS this does not read")
     out = []
     for name, given in CODEC_ENTRY.findall(body):
@@ -141,6 +141,8 @@ def render_codecs(path: str, old: str) -> str:
     lines = old.split("\n")
     if len(lines) < 2 or cells(lines[0]) != CODEC_COLUMNS:
         raise TableError(f"{path}: the codecs table's header is not | {' | '.join(CODEC_COLUMNS)} |")
+    if not all(re.fullmatch(r":?-+:?", c) for c in cells(lines[1])) or len(cells(lines[1])) != len(CODEC_COLUMNS):
+        raise TableError(f"{path}: the codecs table's second line is not its header's separator")
     prose: dict[str, list[str]] = {}
     for line in lines[2:]:
         row = cells(line)
@@ -214,6 +216,10 @@ def derived(texts: dict[str, str] | None = None) -> tuple[dict[str, str], list[s
             n = sum(1 for m in BLOCK.finditer(texts.get(doc, "")) if m.group(2) == block)
             if n != 1:
                 problems.append(f"{doc}: marks the block {block!r} {n} times, not once")
+    for doc in required().get("cmo-type", []):
+        found = [m for m in BLOCK.finditer(texts.get(doc, "")) if m.group(2) == "cmo-type"]
+        if len(found) == 1 and found[0].group(0) not in profiles.declaration(texts[doc]):
+            problems.append(f"{doc}: its block 'cmo-type' is not in its declaration, its section 1")
     for path, text in texts.items():
         if BLOCK.search(text) is None:
             continue
