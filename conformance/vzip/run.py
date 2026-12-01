@@ -183,7 +183,11 @@ def main() -> int:
     ap.add_argument("--skip", action="append", default=[], help="skip descriptions by name")
     ap.add_argument("--known-gaps", metavar="FILE",
                     help="a JSON object of fnmatch patterns of failing case ids, each with its reason: "
-                         "failures that do not make the run fail (a pattern that no longer matches one does)")
+                         "failures that do not make the run fail (a pattern that no longer matches one does). "
+                         "A pattern ID covers every failure of the cases it matches, ID@KEY only their failing "
+                         "queries of keys that match KEY. The case ids are read:<impl>:<vector>, "
+                         "cross:<writer>-><reader>:<description>, write:<impl>:<description> and "
+                         "reject:<impl>:<case> (conformance/phkv/HARNESS.md, Known gaps)")
     args = ap.parse_args()
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
