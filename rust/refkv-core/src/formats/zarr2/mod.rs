@@ -291,8 +291,11 @@ impl StoreParser for Zarr2 {
         crate::ir::check::finish(&mut ir)?;
         describe(&mut ir, &objects, &keys, &layouts)?;
         let documents = parsed.iter().map(|(k, _)| keys[*k].0.clone()).collect();
-        // the description's vocabulary names Zarr v2's one refinement, which its projection reads
-        let profile = if refined.is_some() { Profile::OmeZarr } else { Profile::Zarr2 };
+        // the profile the description names, which its projection reads: the refinement's, by name
+        let profile = match refined {
+            None => Profile::Zarr2,
+            Some(i) => Profile::from_name(REFINEMENTS[i].0).ok_or_else(|| Error::internal(format!("the description names no profile {}", REFINEMENTS[i].0)))?,
+        };
         Ok((ir, Box::new(Description { profile, nodes, documents, ignored })))
     }
 }
