@@ -200,9 +200,10 @@ REDIRECT = """<!DOCTYPE html>
 def redirect(out: Path, page: str, target: str, title: str, message: str) -> None:
     """Write `page` (a path of the site, ending in .html) to the site's output `out`: a redirect to
     `target`, an absolute URL or a path of the site, either with a fragment or none."""
-    if not URL.match(target):
-        target = posixpath.relpath(target, posixpath.dirname(page) or ".")
     base, hash_, fragment = target.partition("#")
+    if not URL.match(target):
+        base = posixpath.relpath(base, posixpath.dirname(page) or ".")
+        target = base + hash_ + fragment
     script = f"{js(base)} + (location.hash || {js(hash_ + fragment)})"
     path = out / page
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -265,19 +266,24 @@ def moved() -> dict[str, str]:
 
 def publish_moved(app: Sphinx, exception: Exception | None) -> None:
     """Write a page at each old page's path of `MOVED` that sends its reader to the new one, or fail
-    the build: on an old page that is a page of the site, or a new one that is not."""
+    the build: on an old page that is not a normal path, is given twice or is a page of the site (a
+    document, one Sphinx makes, a convention's or an extra file), or a new one that is not a page."""
     if exception is not None or app.builder.format != "html":
         return
-    taken = (set(app.env.found_docs) | {convention_page(n) for n in conventions()}
+    made = {"genindex", "search"} | {index[0] for index in getattr(app.builder, "domain_indices", [])}
+    taken = (set(app.env.found_docs) | made | {convention_page(n) for n in conventions()}
              | {p.relative_to(DOCS_EXTRA).with_suffix("").as_posix() for p in DOCS_EXTRA.rglob("*.html")})
     errors = []
     for key, new in moved().items():
         old = docname_of(key)
         base, hash_, fragment = new.partition("#")
-        if not old or old.startswith("/") or "#" in old or ".." in old.split("/") or old in taken:
-            errors.append(f"{old}: not a free page of the site")
-        elif not URL.match(new) and docname_of(base) not in app.env.found_docs:
-            errors.append(f"{old}: its new page {base} is not a page of the site")
+        if (not old or old.startswith("/") or "#" in old or posixpath.normpath(old) != old
+                or old.split("/")[0] == ".." or old in taken):
+            errors.append(f"{key}: not a free page of the site")
+            continue
+        taken.add(old)
+        if not URL.match(new) and docname_of(base) not in app.env.found_docs:
+            errors.append(f"{key}: its new page {base} is not a page of the site")
         else:
             target = new if URL.match(new) else f"{docname_of(base)}.html{hash_}{fragment}"
             redirect(Path(app.outdir), f"{old}.html", target, "refkv: page moved", "This page moved to")
