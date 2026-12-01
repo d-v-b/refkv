@@ -76,6 +76,18 @@ def test_what_is_written():
                        '`"https://github.com/d-v-b/refkv/blob/zarrify-tiff-v<N>/formats/tiff/spec.md"` |')
 
 
+def test_an_empty_pair_before_a_block(monkeypatch):
+    """An empty pair of markers, then other text and another block: each pair is its own block,
+    and neither reaches into the other."""
+    doc = paths.template("spec", "tiff")
+    monkeypatch.setattr(tables, "required", lambda: {"cmo-type": [doc]})
+    text = ("## 1. Declaration\n\n<!-- generated:cmo-type -->\n<!-- /generated -->\n\n## 2. Next\n\n"
+            "Prose.\n\n" + block("nothing", "| a |"))
+    assert [m.group(2) for m in tables.BLOCK.finditer(text)] == ["cmo-type", "nothing"]
+    _, problems = tables.derived({doc: text})
+    assert problems == [f"{doc}: no renderer of the block 'nothing' (tools/tables.py)"]
+
+
 @pytest.mark.usefixtures("array_rs")
 def test_a_block_with_no_renderer():
     _, problems = tables.derived({"spec/x.md": block("nothing", "| a |")})

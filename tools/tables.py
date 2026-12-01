@@ -40,8 +40,11 @@ import paths
 import profiles
 
 ROOT = paths.ROOT
-# a pair of markers and the table between them, which may be none (a new document's empty pair)
-BLOCK = re.compile(r"(<!-- generated:([\w-]+) -->\n)(?:(.*?)\n)?(<!-- /generated -->)", re.DOTALL)
+# a pair of markers and the table between them, which holds no marker and may be none (a new
+# document's empty pair): so that a pair never reaches past its own close marker, nor an unclosed
+# one into the next block
+BLOCK = re.compile(r"(<!-- generated:([\w-]+) -->\n)(?:((?:(?!<!-- /?generated).)*?)\n)?(<!-- /generated -->)",
+                   re.DOTALL)
 STORED_ARRAY = paths.rel(paths.SPEC / "stored-array.md")
 ARRAY_RS = paths.rel(paths.CORE / "src" / "array.rs")
 
@@ -213,8 +216,14 @@ def derived(texts: dict[str, str] | None = None) -> tuple[dict[str, str], list[s
     """Each document of `texts` (by default, `documents()`) that marks a block, with its tables
     written; and the problems: a block no renderer has, a table that does not parse, a document
     `required` names that does not mark its block once, and a prose cell left empty."""
+    out, problems, prose = _derived(texts)
+    return out, problems + prose
+
+
+def _derived(texts: dict[str, str] | None) -> tuple[dict[str, str], list[str], list[str]]:
+    """`derived`'s documents, its problems of the documents' form, and its prose cells left empty."""
     texts = documents() if texts is None else texts
-    out, problems = {}, []
+    out, problems, prose = {}, [], []
     for block, docs in required().items():
         for doc in docs:
             n = sum(1 for m in BLOCK.finditer(texts.get(doc, "")) if m.group(2) == block)
@@ -232,8 +241,8 @@ def derived(texts: dict[str, str] | None = None) -> tuple[dict[str, str], list[s
         except TableError as e:
             problems.append(str(e))
             continue
-        problems += unwritten(path, out[path])
-    return out, problems
+        prose += unwritten(path, out[path])
+    return out, problems, prose
 
 
 def stale(texts: dict[str, str] | None = None) -> list[str]:
@@ -254,14 +263,17 @@ def main(argv: list[str]) -> int:
     if argv:
         print(__doc__, file=sys.stderr)
         return 2
-    out, problems = derived()
+    out, problems, prose = _derived(None)
+    for p in problems + prose:
+        print(p, file=sys.stderr)
+    if problems:  # a document whose blocks are not in their form is not written at all
+        print("wrote nothing: fix the documents' blocks first", file=sys.stderr)
+        return 1
     for path, text in out.items():
         if (ROOT / path).read_text(encoding="utf-8") != text:
             (ROOT / path).write_text(text, encoding="utf-8")
-    for p in problems:
-        print(p, file=sys.stderr)
     print(f"wrote the generated tables of {len(out)} documents")
-    return 1 if problems else 0
+    return 1 if prose else 0
 
 
 if __name__ == "__main__":
