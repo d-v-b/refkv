@@ -66,11 +66,15 @@ def slug(text: str) -> str:
     """The anchor GitHub gives a heading, before repeats are numbered: the text as it
     renders, lowercase, without punctuation but hyphens and underscores, each space a
     hyphen."""
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"<[^>]+>", "", text)
-    text = text.strip().lower()
+    text = rendered(text).strip().lower()
     text = re.sub(r"[^\w\- ]", "", text)
     return text.replace(" ", "-")
+
+
+def rendered(text: str) -> str:
+    """A heading's Markdown with each link and image as its text, and no HTML tags."""
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    return re.sub(r"<[^>]+>", "", text)
 
 
 @dataclass(frozen=True)
@@ -526,15 +530,21 @@ def tagged(tag: str) -> bool:
     return found.returncode == 0
 
 
+def tagged_text(tag: str, doc: str) -> str | None:
+    """The text of the file at `doc` at the tag `tag`, or None where this clone lacks the tag or
+    the tag has no such file."""
+    found = subprocess.run(["git", "cat-file", "blob", f"refs/tags/{tag}:{doc}"],
+                           cwd=ROOT, capture_output=True, check=False)
+    return found.stdout.decode("utf-8", "replace") if found.returncode == 0 else None
+
+
 @cache
 def tagged_anchors(tag: str, doc: str) -> frozenset[str] | None:
     """The anchors of the document at `doc` at the tag `tag` (as `anchors`), or None where the
     tag has no such file."""
-    found = subprocess.run(["git", "cat-file", "blob", f"refs/tags/{tag}:{doc}"],
-                           cwd=ROOT, capture_output=True, check=False)
-    if found.returncode != 0:
+    text = tagged_text(tag, doc)
+    if text is None:
         return None
-    text = found.stdout.decode("utf-8", "replace")
     return frozenset({h.anchor for h in parse_headings(doc, text)}
                      | set(re.findall(r"""<a\s+(?:id|name)=["']([^"']+)["']""", text)))
 

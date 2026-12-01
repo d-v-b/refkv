@@ -32,6 +32,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, override
 
+from docutils import nodes  # pyrefly: ignore[untyped-import]  (no stubs installed; Sphinx's own dependency)
 from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
 
@@ -40,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import blocks
 import paths
 import profiles
+import sections
 
 ROOT = paths.ROOT
 REPO = "https://github.com/d-v-b/refkv"
@@ -194,33 +196,38 @@ REDIRECT = """<!DOCTYPE html>
 
 
 def redirect(out: Path, page: str, target: str, title: str, message: str,
-             fallback: tuple[str, list[str]] | None = None) -> None:
+             fallback: tuple[str, list[str], dict[str, str]] | None = None) -> None:
     """Write `page` (a path of the site, ending in .html) to the site's output `out`: a redirect to
     `target`, an absolute URL or a path of the site, either with a fragment or none, keeping the
-    reader's fragment. With `fallback`, (a URL or a path of the site, with no fragment, and the
-    fragments `target` keeps), a reader's fragment that is not one of those goes to the fallback
-    instead, with the fragment (the page without a script goes to `target`)."""
+    reader's fragment. With `fallback`, (a URL or a path of the site, with no fragment, the
+    fragments `target` keeps, and fragments to rename), a reader's fragment that is not one of
+    those goes to the fallback instead, renamed if it is one to rename, else unchanged (the page
+    without a script goes to `target`)."""
     base, hash_, fragment = target.partition("#")
     if not URL.match(target):
         base = posixpath.relpath(base, posixpath.dirname(page) or ".")
         target = base + hash_ + fragment
     script = f"location.replace({js(base)} + (location.hash || {js(hash_ + fragment)}));"
     if fallback is not None:
-        other, kept = fallback
+        other, kept, rename = fallback
         if not URL.match(other):
             other = posixpath.relpath(other, posixpath.dirname(page) or ".")
         script = ("var h = location.hash, id = h.slice(1);\n"
-                  "try { id = decodeURIComponent(id); } catch (e) {}\n"
-                  f"location.replace(!h || {js(kept)}.indexOf(id) >= 0 ? {js(base)} + (h || {js(hash_ + fragment)})"
-                  f" : {js(other)} + h);")
+                  "try { id = decodeURIComponent(id); } catch (e) {}\n")
+        to_other = "h"
+        if rename:
+            script += f"var r = {js(rename)};\n"
+            to_other = '(Object.prototype.hasOwnProperty.call(r, id) ? "#" + r[id] : h)'
+        script += (f"location.replace(!h || {js(kept)}.indexOf(id) >= 0 ? {js(base)} + (h || {js(hash_ + fragment)})"
+                   f" : {js(other)} + {to_other});")
     path = out / page
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(REDIRECT.format(title=title, message=message, href=html.escape(target), script=script),
                     encoding="utf-8")
 
 
-def js(value: str | list[str]) -> str:
-    """`value`, a string or a list of them, as JavaScript in an HTML <script>."""
+def js(value: str | list[str] | dict[str, str]) -> str:
+    """`value`, a string, a list of them or an object of them, as JavaScript in an HTML <script>."""
     return json.dumps(value).replace("</", "<\\/")
 
 
@@ -283,9 +290,11 @@ def convention_page(name: str) -> str:
 # A page whose sections went two ways, some to a page of the site and the rest elsewhere (a log
 # whose old entries are kept at a tag), names both: {"to": <a page of the site>, "else": <a URL or
 # page, with no fragment>}. A link with no fragment, or one the built page `to` has an `id` for,
-# goes to `to`; any other goes to `else`, with its fragment, unchanged: a GitHub page there finds a
-# heading by GitHub's anchor, which the site gave each heading too, but not by the site's other id
-# for it (the `¶` link's, docutils', which differs where the heading has dots or dashes).
+# goes to `to`; any other goes to `else`, with its fragment: a GitHub page there finds a heading by
+# GitHub's anchor, which the site gave each heading too, but not by the site's other id for it (the
+# `¶` link's, docutils', which differs where the heading has dots or dashes), so where `else` is a
+# Markdown file of the repository at a tag, a fragment that is a heading's docutils id there becomes
+# its GitHub anchor (`renamed`), and any other goes unchanged.
 MOVED = paths.DOCS_SITE / "moved.json"
 URL = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
@@ -299,6 +308,33 @@ def moved() -> dict[str, str | dict[str, str]]:
             for v in entries.values()):
         raise ExtensionError(f'{paths.rel(MOVED)}: not an object of strings and of {{"to", "else"}} strings')
     return entries
+
+
+def renamed(url: str) -> dict[str, str]:
+    """For a URL of a Markdown file of the repository at a tag (`<REPO>/blob/<tag>/<path>`, a tag
+    of any number of `/`-separated parts), each heading's id on a page of the site (docutils', the
+    `¶` link's) and its anchor on GitHub, where they differ: none for any other URL, or where this
+    clone lacks the tag (a clone made without its tags builds the site all the same). A docutils id
+    that is another heading's GitHub anchor, or that an earlier heading has (docutils gives the later
+    one another), is left out: a link to it means that heading."""
+    parts = url.removeprefix(f"{REPO}/blob/").split("/") if url.startswith(f"{REPO}/blob/") else []
+    for i in range(1, len(parts)):
+        tag, doc = "/".join(parts[:i]), "/".join(parts[i:])
+        text = sections.tagged_text(tag, doc) if doc.endswith(".md") else None
+        if text is None:
+            continue
+        found = sections.parse_headings(doc, text)
+        anchors = {h.anchor for h in found}
+        out: dict[str, str] = {}
+        seen: set[str] = set()
+        for h in found:
+            # docutils' id of the title as it renders: no marks of code or emphasis, nor escapes
+            id_ = nodes.make_id(re.sub(r"[`*\\]", "", sections.rendered(h.title)))
+            if id_ and id_ not in seen and id_ not in anchors:
+                out[id_] = h.anchor
+            seen.add(id_)
+        return out
+    return {}
 
 
 def publish_moved(app: Sphinx, exception: Exception | None) -> None:
@@ -339,7 +375,7 @@ def publish_moved(app: Sphinx, exception: Exception | None) -> None:
                 errors.append(f"{key}: its other page {other} is not a page of the site")
                 continue
             fallback = (other if URL.match(other) else f"{docname_of(other)}.html",
-                        ids(out / f"{docname_of(base)}.html"))
+                        ids(out / f"{docname_of(base)}.html"), renamed(other))
         redirect(out, f"{old}.html", target, "refkv: page moved", "This page moved to", fallback)
     if errors:
         raise ExtensionError(f"{paths.rel(MOVED)}: " + "; ".join(errors))

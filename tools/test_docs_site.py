@@ -85,6 +85,75 @@ def test_a_redirect_to_two_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         assert subprocess.run([node, "-e", run], check=True, capture_output=True, text=True).stdout == want + "\n"
 
 
+LOG = """# Log
+
+## Revision 8.1: credit for prior work (editorial)
+
+## Round 2 (spec r2 → r3)
+
+## Revision 8.2: x
+
+## Revision 8.2: x
+
+## Round 1 (spec r1 → r2)
+
+## Plain
+
+```
+## Not a heading
+```
+
+## Round 1 (spec r1 → r2)
+
+## `snake_case` and [a link](x.md)
+
+## Round-1 spec-r1-r2
+"""
+
+
+def test_a_redirect_to_a_file_at_a_tag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    # `else`, a Markdown file at a tag (of two parts): a fragment that is one of its headings' docutils id becomes
+    # the heading's GitHub anchor; any other, or every one where the clone lacks the tag, goes unchanged
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "d").mkdir()
+    (repo / "d" / "log.md").write_text(LOG, encoding="utf-8")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+           "-c", "tag.gpgsign=false"]
+    for args in (["init", "-q"], ["add", "d/log.md"], ["commit", "-q", "-m", "log"], ["tag", "history/t-r1"]):
+        subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True)
+    monkeypatch.setattr(conf.sections, "ROOT", repo)
+    at_tag, absent = f"{conf.REPO}/blob/history/t-r1/d/log.md", f"{conf.REPO}/blob/history/t-r9/d/log.md"
+    # a repeated docutils id is the first heading's (docutils gives the repeat another); Round 1's docutils
+    # id, `round-1-spec-r1-r2`, is the last heading's GitHub anchor, and is not renamed
+    d81, g81 = "revision-8-1-credit-for-prior-work-editorial", "revision-81-credit-for-prior-work-editorial"
+    assert conf.renamed(at_tag) == {d81: g81, "round-2-spec-r2-r3": "round-2-spec-r2--r3",
+                                    "revision-8-2-x": "revision-82-x", "snake-case-and-a-link": "snake_case-and-a-link"}
+    for url in (absent, f"{conf.REPO}/blob/history/t-r1/d/gone.md", "https://e.org/log.md", "top"):
+        assert conf.renamed(url) == {}
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "new.html").write_text('<section id="kept"></section>', encoding="utf-8")
+    monkeypatch.setattr(conf, "moved", lambda: {"old": {"to": "new", "else": at_tag},
+                                                "old2": {"to": "new", "else": absent}})
+    conf.publish_moved(app(out, {"new"}), None)
+    assert "var r" not in script(out / "old2.html")
+    node = shutil.which("node")
+    if node is None:
+        return
+    for page, hash_, want in [
+            ("old", "", "new.html"), ("old", "#kept", "new.html#kept"),
+            ("old", f"#{d81}", f"{at_tag}#{g81}"),
+            ("old", "#round-2-spec-r2-r3", f"{at_tag}#round-2-spec-r2--r3"),
+            ("old", "#round-1-spec-r1-r2", f"{at_tag}#round-1-spec-r1-r2"),
+            ("old", f"#{g81}", f"{at_tag}#{g81}"),
+            ("old", "#plain", f"{at_tag}#plain"), ("old", "#constructor", f"{at_tag}#constructor"),
+            ("old2", f"#{d81}", f"{absent}#{d81}")]:
+        run = f"var location = {{hash: {json.dumps(hash_)}, replace: (u) => console.log(u)}};\n"
+        run += script(out / f"{page}.html")
+        assert subprocess.run([node, "-e", run], check=True, capture_output=True, text=True).stdout == want + "\n"
+
+
 def test_a_redirect_to_two_pages_whose_page_is_a_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(conf, "moved", lambda: {"old": {"to": "https://e.org/p", "else": "top"}})
     with pytest.raises(ExtensionError, match=re.escape("its new page https://e.org/p is not a page of the site")):
