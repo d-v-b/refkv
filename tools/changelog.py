@@ -103,7 +103,7 @@ def changes(name: str) -> dict[str, str]:
 def change_problems(name: str, files: dict[str, str]) -> list[str]:
     out = []
     for file, text in files.items():
-        where = f"changes/{name}/{file}"
+        where = f"{changes_dir(name)}/{file}"
         m = FILE.fullmatch(file)
         if m is None:
             out.append(f"{where}: not named `<date>-<slug>.md`")
@@ -189,7 +189,7 @@ def unrecorded(ref: str, name: str, text: str, label: str | None = None) -> str 
     if old is None or outside(old) == outside(text):
         return None
     if set(changes(name)) <= changes_at(ref, name):
-        return f"{name}.md: its text changed since {label or ref}, and no file was added to changes/{name}/"
+        return f"{name}.md: its text changed since {label or ref}, and no file was added to {changes_dir(name)}/"
     return None
 
 
@@ -207,7 +207,7 @@ def check(base: str | None) -> list[str]:
     # the formats' change directories, and any other beside the hubs'
     hubs = ROOT / paths.rel(paths.CHANGES)
     dirs = {**paths.each("changes", ROOT), **{d.name: d for d in hubs.iterdir()}}
-    out += [f"changes/{name}/: no document {name}" for name, d in sorted(dirs.items())
+    out += [f"{d.relative_to(ROOT).as_posix()}/: no document {name}" for name, d in sorted(dirs.items())
             if d.is_dir() and name not in documents.keys() | HUBS.keys()]
     return out
 

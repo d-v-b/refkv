@@ -90,7 +90,7 @@ def test_a_change_with_no_file_added(tmp_path, monkeypatch):
     assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) is None
     path.write_text(doc(POINTER, ADDED, body=BODY + "More text.\n"), encoding="utf-8")
     assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) == (
-        "x.md: its text changed since HEAD, and no file was added to changes/x/")
+        f"x.md: its text changed since HEAD, and no file was added to {paths.template('changes', 'x')}/")
     (changes / "2026-11-01-y.md").write_text("Changed 2026-11-01: y.\n", encoding="utf-8")
     assert changelog.unrecorded("HEAD", "x", path.read_text(encoding="utf-8")) is None
 
@@ -137,7 +137,8 @@ def test_a_branch_behind_its_base_with_its_own_unrecorded_change(tmp_path, monke
     path = branch_behind_main(tmp_path, monkeypatch)
     path.write_text(doc(POINTER, ADDED, body=BODY + "The branch's text.\n"), encoding="utf-8")
     assert unrecorded_in(changelog.check("main")) == [
-        "x.md: its text changed since the merge base of main and HEAD, and no file was added to changes/x/"]
+        ("x.md: its text changed since the merge base of main and HEAD, and no file was added to "
+         f"{paths.template('changes', 'x')}/")]
 
 
 def test_a_hub_document_with_no_link(tmp_path, monkeypatch):
@@ -157,4 +158,4 @@ def test_a_change_directory_of_no_document(tmp_path, monkeypatch):
         there = posixpath.relpath(changelog.changes_dir(name), posixpath.dirname(hub))
         (tmp_path / hub).write_text((f"{version}0\n\n" if version else "") + f"x]({there}/)\n", encoding="utf-8")
     monkeypatch.setattr(changelog, "ROOT", tmp_path)
-    assert changelog.check(None) == ["changes/gone/: no document gone"]
+    assert changelog.check(None) == [f"{paths.template('changes', 'gone')}/: no document gone"]
