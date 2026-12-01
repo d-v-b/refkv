@@ -43,6 +43,7 @@ and [§5](#5-how-to-test-the-proposal) are that review as it stood then.
 [§3](#3-proposal-an-intermediate-representation) and
 [§6](#6-open-questions) describe the design as built, and say where it departs
 from the proposal. [IR_NOTES.md](IR_NOTES.md) is the log of how it got there.
+[§7](#7-layout), added on 2026-12-01, describes the repository's layout as it is now.
 
 ## 1. Verdict
 
@@ -429,3 +430,91 @@ All four are decided; the first two were reversed on 2026-11-29.
    since revision 26 ([IR_NOTES §48](IR_NOTES.md#48-revision-26-stores-many-sources)).
    An object need not be referenced whole, as the question assumed: it may be held or
    described in place too ([§3.2](#32-the-ir)).
+
+## 7. Layout
+
+Written 2026-12-01, when d-v-b/refkv#459 reorganized the repository by format. Unlike the
+rest of this document, this section describes the repository as it is, and is kept current.
+
+**What refkv is for.** refkv presents files and chunked stores in many formats as Zarr
+hierarchies whose chunks are references to the source's bytes, and saves each as a small
+archive. Each format is parsed by one Rust core, which runs natively for Python and the CLI and
+as wasm in the browser, into an internal IR ([§3](#3-proposal-an-intermediate-representation)),
+from which refkv's own convention and other layouts are projected. Most work on it adds a format,
+extends one, or generalizes what several formats share.
+
+**The unit of organization is a format.** A format is a profile of the registry, named by its
+`formats/<p>/profile.json` (`<p>` its name, `<m>` the same with `-` as `_`). Its files are in
+three homes, each one directory:
+
+| home | what it holds |
+|---|---|
+| `formats/<p>/` | everything of the format that is not shipped code: its registry entry, document (`spec.md`), stored arrays, description, source metadata and source-model notes, changes, user docs, demo example, fixtures and their generators, conformance data (corpus, rejects, revised fixtures, output manifest), Python tests, JS tests and pixel check, and an optional plan |
+| `rust/refkv-core/src/formats/<m>/` | its Rust code: `mod.rs` (the `Profile` and the parser), `project.rs`, `stored.rs`, its other modules, and `schema.json`, the source model, which the crate embeds |
+| `python/src/refkv/formats/<m>/` | its Python code, where it has any: `routines.py`, `codecs.py`, `virtualizarr.py`, `hooks.py` |
+
+The table names the main kinds; [tools/paths.py](../tools/paths.py)'s `TEMPLATES` is the one
+place that lists every kind of a format's file and where it goes, and every tool, test and script
+takes its paths from it (JS and the shell from the `tools/paths.json` it writes). Two of a
+format's files sit outside its homes, where their tools find them: the core's integration test,
+`rust/refkv-core/tests/<m>.rs` (Cargo finds integration tests only there), and, where it has one,
+its class in the Python bindings' crate, `rust/refkv-python/src/formats/<m>.rs`.
+
+There are three homes, not one, because the Python sdist ships the Rust core and the Python
+package as source, and each must stay inside its package: maturin and Cargo package a crate's
+directory and the Python source directory, not files beside them. Data can live outside them: the
+sdist build stages a copy of what it needs, as `python/tools/registry.py` does for the registry.
+So the shipped code stays in the packages, and everything else lives with the format.
+
+The [guide to adding a format](../docs/contributing/adding-a-format.md) says what to write in
+each home, in order.
+
+**Shared code, by role.** Code that serves every format names none, and lives by its role:
+
+- Rust core: `src/ir/` (the IR, its checker and canonical form), `src/infra/` (helpers that name
+  no format: the bytes fed to a parser, text, JSON, XML, records, gzip and ZIP), `src/run/` (a run:
+  the parser driven by the read planner, store runs, seal, shards, sources beside the input),
+  `src/project/` (the projections' shared helpers), and `src/host/` (the hosts' rules that do no
+  I/O: input names, URLs, listings, the archive's layout).
+- Python package: `pipeline/` (the stages: parse, read, values, project, seal), `host/` (store
+  inputs and the planner), `layouts/` (the plugin registry and `apply`), `routines/` (routines
+  several formats' conventions share), `codecs/` (codecs several formats' archives name) and `ir/`
+  (the core's IR and outputs as Python sees them). `refkv.zarrify` and `refkv.build` are thin
+  entry points over them.
+- Repository: [spec/](../spec/) holds the cross-format normative documents; [docs/](../docs/) the
+  user guides, and [docs/contributing/](../docs/contributing/) the contributor guide;
+  [design/](../design/) dated, non-normative notes such as this one; [tools/](../tools/) the
+  repository's tooling and its tests.
+
+**Format families.** Some formats refine another's container: NDPI and QPTIFF are TIFFs, IMS and
+H5J are HDF5 files, OME-Zarr is a Zarr v2 store (the registry's `chosen_by`). There is no
+`families/` directory yet: step 10d of
+[d-v-b/refkv#459](https://github.com/d-v-b/refkv/issues/459) restructures family code into
+refinements, and adds it then. Until then family code stays where it is, named for its role: the core's `zarr_stored.rs`,
+and `src/project/`'s `hdf5_nodes`, `zarr2_nodes`, `zarr3_nodes`, `tiled`, `window`, `audio` and
+`contiguous`.
+
+**Generated lists.** A list that enumerates formats is derived from the registry, the templates
+or the package's modules, never kept by hand:
+
+- the build scripts' tables, written at build time and never committed: the core's `build.rs`
+  (the format modules, projections, `Format` and `StoreFormat`, the registry, the source models,
+  the reject tests) and the bindings' (each format's class module);
+- committed, written by `just profiles` (`tools/profiles.py`): the profile classes
+  (`python/src/refkv/pipeline/profile_classes.py`), `python/pyproject.toml`'s entry points,
+  the root `pyproject.toml`'s pyrefly search-path for each format's tests, and `tools/paths.json`.
+  `just sections` runs `tools/profiles.py check`, which fails while any is stale;
+- the documents' cross-format blocks (profile tables, stored arrays, the index of descriptions),
+  rendered by `tools/blocks.py` when the site is built, and never committed.
+
+The prose lists that remain by hand (a format's bullet in `docs/zarrify/README.md`, its row in
+`design/TECHNIQUES.md`) are to be rendered too, in step 12 of #459.
+
+**What a PR edits.** A format's PR edits its homes. A new format that brings a generalization
+which rightly belongs to shared code (or, once it exists, to `families/`) changes that code too,
+and its diff shows it; review judges whether the generalization is right. No CI check enforces the
+layout.
+
+**When it changes.** The layout follows from what refkv is for, and is revisited when the
+package's purpose changes, and only then: not to suit one format, nor because a step of work
+would be easier in another shape.
