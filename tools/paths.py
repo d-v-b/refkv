@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -224,6 +225,18 @@ def rendered(root: Path = ROOT) -> list[Path]:
     renders (`RENDERED`), a format's or not, sorted."""
     return sorted({f for kind, below in RENDERED.items()
                    for f in root.glob(template(kind, "*") + below.replace("**", "**/*")) if f.is_file()})
+
+
+def directories_of_tests(root: Path = ROOT) -> list[Path]:
+    """The directories under `root` (the repository's root by default) whose Python modules share
+    one namespace, sorted: those of the test modules pytest collects (the root pyproject.toml's
+    `testpaths`), and those its `pythonpath` puts on sys.path. pytest imports a test module by its
+    file name alone, with its directory put first on sys.path (its default import mode, the tests
+    having no packages), so that no two modules of these directories can share a name."""
+    config = tomllib.loads(WORKSPACE_PYPROJECT.read_text(encoding="utf-8"))["tool"]["pytest"]["ini_options"]
+    tested = {f.parent for top in config["testpaths"] for pattern in ("test_*.py", "*_test.py")
+              for f in (root / top).rglob(pattern)}
+    return sorted(tested | {root / d for d in config["pythonpath"]})
 
 
 def fixture(key: str) -> Path:

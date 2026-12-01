@@ -162,6 +162,14 @@ docs-serve: docs
 profiles:
     uv run python tools/profiles.py
 
+# Create a new format's directories (tools/new_format.py): formats/<format>/ and its Rust module's,
+# each directory below them that tools/paths.py's templates name, and no file; then print where the
+# files go. It refuses a name longer than 64 characters or that the registry would refuse, one whose
+# modules would clash with a crate's, a fixture group's or a module's of the core or the tests, and a
+# format that exists
+new-format format:
+    uv run --no-project python tools/new_format.py "{{format}}"
+
 # Run the spec/bindings/vzip.md conformance suite against the three independent implementations
 conformance out="conformance/results/latest": impls::build
     uv run python conformance/vzip/run.py --out {{out}} \

@@ -2,24 +2,20 @@
 name alone, with its directory put first on sys.path (its default import mode, the tests having no
 packages), and the tests import their neighbors the same way (`from test_czi_stored import ...`):
 two test modules of one name fail to collect, and a helper of one name as another's imports
-whichever directory comes first. The directories are those of the test modules pytest collects
-(the root pyproject.toml's `testpaths`), and those its `pythonpath` puts on sys.path."""
+whichever directory comes first. The directories are `paths.directories_of_tests`: those of the test
+modules pytest collects (the root pyproject.toml's `testpaths`), and those its `pythonpath` puts on
+sys.path."""
 
-import tomllib
 from collections import defaultdict
 
 import paths
 
-CONFIG = tomllib.loads(paths.WORKSPACE_PYPROJECT.read_text(encoding="utf-8"))["tool"]["pytest"]["ini_options"]
-
 
 def test_no_two_modules_of_the_tests_share_a_name():
-    tested = {f.parent for top in CONFIG["testpaths"] for pattern in ("test_*.py", "*_test.py")
-              for f in (paths.ROOT / top).rglob(pattern)}
-    dirs = tested | {paths.ROOT / d for d in CONFIG["pythonpath"]}
-    assert tested, "no test module under testpaths"
+    dirs = paths.directories_of_tests()
+    assert any(paths.FORMATS in d.parents for d in dirs), "no format's test module under testpaths"
     where = defaultdict(list)
-    for d in sorted(dirs):
+    for d in dirs:
         for f in d.glob("*.py"):
             if f.name != "conftest.py":  # pytest imports each conftest by its path
                 where[f.name].append(paths.rel(f))
