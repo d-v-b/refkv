@@ -372,7 +372,7 @@ Name type tables `<P>…` (`NrrdRoot`, `FitsHdu`), each with an
 sections` fails CI on one. Cite other standards with their name, as in "ITU-T
 H.265 §7.4.2".
 
-Write the schema module, `spec/source_metadata/<p>.py`, alongside the
+Write the schema module, `formats/<p>/source-metadata.py`, alongside the
 document. `uv run python tools/generate_schemas.py` writes
 `formats/<p>/schema.json` from it.
 

@@ -1,7 +1,9 @@
 """The MRC dataset convention's source metadata (formats/mrc-dataset/spec.md), for
 tools/generate_schemas.py."""
 
-from source_metadata.mrc import SCHEMA as MRC
+import source_metadata
+
+MRC = source_metadata.of("mrc").SCHEMA
 
 # The dataset layout of an MRC file (formats/mrc-dataset/spec.md §4
 # <https://github.com/d-v-b/refkv/blob/main/formats/mrc-dataset/spec.md#4-source-metadata>): the

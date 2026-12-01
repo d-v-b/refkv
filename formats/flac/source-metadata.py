@@ -1,7 +1,10 @@
 """The FLAC convention's source metadata (formats/flac/spec.md), for
 tools/generate_schemas.py."""
 
-from source_metadata.mp3 import ID3V1, ID3V2
+import source_metadata
+
+# the ID3 tags an MP3 file may hold too (formats/mp3/source-metadata.py)
+ID3V1, ID3V2 = source_metadata.of("mp3").ID3V1, source_metadata.of("mp3").ID3V2
 
 _COUNT = {"type": "integer", "minimum": 0}
 # A 64-bit count: an integer, exact whatever its magnitude (spec/conventions.md §6

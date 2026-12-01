@@ -48,7 +48,7 @@ feasibility.
    - For a large format, write `design/plans/<p>.md` first.
 3. **Decide the layout.** See [§3](../../../docs/adding-a-format.md#3-decide-the-layout).
    Settle each decision there, with the spec section that governs it.
-4. **Write `formats/<p>/spec.md`** and `spec/source_metadata/<p>.py`. See
+4. **Write `formats/<p>/spec.md`** and `formats/<p>/source-metadata.py`. See
    [§4](../../../docs/adding-a-format.md#4-write-the-document).
    - Write `formats/<p>/stored-arrays.md`
      ([stored-array §7](../../../spec/stored-array.md#7-the-formats)): the structures that

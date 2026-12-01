@@ -42,7 +42,6 @@ ZARRIFY = SPEC / "zarrify"  # the format documents' changes, and GRIB's tables (
 ZARRIFY_HUB = SPEC / "zarrify.md"  # the document that indexes them
 CONVENTIONS_HUB = SPEC / "conventions.md"
 CHANGES = ZARRIFY / "changes"  # changes/<p>/, and the hubs' changes/zarrify/ and changes/conventions/
-SOURCE_METADATA = SPEC / "source_metadata"  # imported as the package `source_metadata`, with spec/ on sys.path
 PROVENANCE = SPEC / "provenance"
 DOCS = ROOT / "docs"
 DOCS_SITE = ROOT / "docs-site"
@@ -86,7 +85,7 @@ TEMPLATES: dict[str, str] = {
     "stored_arrays": "formats/{p}/stored-arrays.md",
     "description": "formats/{p}/description.json",
     "schema": "formats/{p}/schema.json",  # its source metadata's JSON Schema
-    "source_metadata": "spec/source_metadata/{m}.py",  # what writes that schema
+    "source_metadata": "formats/{p}/source-metadata.py",  # what writes that schema (tools/source_metadata.py)
     "changes": "spec/zarrify/changes/{p}",
     "docs": "docs/zarrify/{p}",  # README.md, example.py
     "demo": "demo/examples/{p}.html",
