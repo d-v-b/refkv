@@ -8,6 +8,8 @@ composites against libCZI's composite of its scene and plane (formats/czi/spec.m
 import json
 import re
 import struct
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -263,6 +265,28 @@ def czifile_pixels(p: Placed, hw: tuple[int, int]) -> np.ndarray:
 
 @pytest.mark.parametrize("path", FILES + CODECS, ids=lambda p: p.name)
 def test_every_subblock_reads_as_czifile_reads_it(path, tmp_path):
+    """`subblocks_read_as_czifile` of every accepted fixture and codec fixture."""
+    subblocks_read_as_czifile(path, tmp_path)
+
+
+@pytest.fixture(scope="module")
+def big(tmp_path_factory) -> Path:
+    """The generator's file of uncompressed subblocks large enough to be cut in row bands
+    (`write_fixtures.py --big`, too large to commit)."""
+    d = tmp_path_factory.mktemp("czi_big")
+    subprocess.run([sys.executable, str(paths.of("czi").generators / "write_fixtures.py"), "--big", str(d)],
+                   check=True)
+    return d / "czi_big_bands.czi"
+
+
+def test_row_bands_read_as_czifile_reads_them(big, tmp_path):
+    """`subblocks_read_as_czifile` of a file whose subblocks are cut in row bands, each a chunk:
+    some held subblock is several chunks, so the bands are checked against czifile's pixels."""
+    held = subblocks_read_as_czifile(big, tmp_path)
+    assert any(len(p.keys) > 1 for p in held)
+
+
+def subblocks_read_as_czifile(path: Path, tmp_path: Path) -> list[Placed]:
     """Each subblock an array holds is placed (`is_unplaced`), lies where its directory entry puts
     it (`assert_placed`), and, read through zarr-python over its chunks, is its chunks decoded by
     hand and is czifile's pixels of it, its samples in the order the file stores them (czifile
@@ -311,6 +335,7 @@ def test_every_subblock_reads_as_czifile_reads_it(path, tmp_path):
                     got, want = got[..., :3], want[..., :3]
             assert got.shape == want.shape, p.array
             np.testing.assert_array_equal(got, want, err_msg=f"{p.array} {p.keys}")
+    return held
 
 
 def xml_scale(xml: bytes) -> tuple[float, float] | None:
