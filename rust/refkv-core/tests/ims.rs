@@ -31,7 +31,7 @@ fn ims_with_room(data: &[u8], room: Option<u64>) -> (refkv_core::ir::Ir, serde_j
             refkv_core::run::step::Step::Done => break,
         }
     }
-    p.finish().unwrap()
+    p.finish().unwrap().erase().into_json().unwrap()
 }
 
 #[test]

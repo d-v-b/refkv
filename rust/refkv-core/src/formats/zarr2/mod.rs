@@ -281,7 +281,7 @@ impl StoreParser for Zarr2 {
     /// §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#73-the-description>):
     /// each node's documents as parsed, with none of the output's decisions, which the projection
     /// makes (`project/zarr2_nodes.rs`).
-    fn finish(self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         let ome = self.ome.ok_or_else(|| Error::internal("the parser is not done"))?;
         let mut nodes = Vec::new();
         // each document read (a listing index) and its top-level members' extents, which the IR
@@ -318,7 +318,7 @@ impl StoreParser for Zarr2 {
         crate::ir::check::finish(&mut ir)?;
         describe(&mut ir, &objects, &keys, &layouts)?;
         let documents: Vec<&str> = parsed.iter().map(|(k, _)| keys[*k].0.as_str()).collect();
-        Ok((ir, json!({"profile": if ome { "ome-zarr" } else { "zarr2" }, "nodes": nodes, "documents": documents})))
+        Ok((ir, Box::new(json!({"profile": if ome { "ome-zarr" } else { "zarr2" }, "nodes": nodes, "documents": documents}))))
     }
 }
 
@@ -357,4 +357,23 @@ fn describe(ir: &mut Ir, objects: &[u32], keys: &[(String, u64)], layouts: &[(St
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], _chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
     Ok(Box::new(Zarr2::new(ir, objects, keys)?))
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::zarr2::store_project(ir, description, url, copied, chunking)
+    }
 }

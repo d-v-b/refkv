@@ -13,7 +13,7 @@ use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::store::object_key;
 use refkv_core::project::zarr2::is_chunk;
-use refkv_core::run::store::{run_store, store_output, StoreFormat, StoreRun};
+use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
     common::fixtures_dir("zarr2")
@@ -23,8 +23,8 @@ fn fixtures() -> PathBuf {
 fn output_and_ir(files: &BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Out, refkv_core::ir::Ir)> {
     let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let (ir, facts, stats, read) = run_store(StoreFormat::Zarr2, keys, &|k| bytes[k].clone())?;
-    Ok((store_output(StoreFormat::Zarr2, &ir, &facts, stats, &read, "https://data.test/s/", false)?, ir))
+    let p = run_store_parsed(StoreFormat::Zarr2, keys, &|k| bytes[k].clone())?;
+    Ok((p.output("https://data.test/s/", false)?, p.ir))
 }
 
 /// The output of the store `files`.

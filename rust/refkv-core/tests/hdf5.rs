@@ -35,7 +35,7 @@ fn alone(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json:
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
     }
-    p.finish()
+    p.finish()?.erase().into_json()
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn a_store_runs_datasets_name_their_storage_in_their_objects() {
             run.complete(k, q.spans.iter().map(|&(a, b)| data[a as usize..b as usize].to_vec()).collect()).unwrap();
         }
     }
-    let (ir, facts, _, _) = run.finish().unwrap();
+    let (ir, facts, _, _) = run.finish().unwrap().into_json().unwrap();
     let mut objects = std::collections::BTreeSet::new();
     for (key, d) in facts["files"].as_object().unwrap() {
         for o in d["objects"].as_array().unwrap() {
@@ -140,7 +140,7 @@ fn counted(data: &[u8], strings_before: u128, whole: bool) -> serde_json::Value 
             p.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
     }
-    p.finish().unwrap().1
+    p.finish().unwrap().erase().into_json().unwrap().1
 }
 
 /// The string budget passes at the same dataset however the file is read: the datasets of strings
@@ -183,7 +183,7 @@ fn an_imaris_file_is_found_to_be_ims() {
         }
     }
     assert_eq!(Parser::found(&p), Some("ims"));
-    let (_, facts) = p.finish().unwrap();
+    let facts = p.finish().unwrap().description;
     let (_, direct) = refkv_core::parse_bytes::<refkv_core::formats::ims::Ims>(&data).unwrap();
     assert_eq!(facts["levels"], direct["levels"]);
 }

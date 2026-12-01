@@ -252,12 +252,12 @@ impl StoreParser for NiftiPair {
         std::mem::take(&mut self.copied).into_iter().map(|(o, n, b)| ((o, n), b)).collect()
     }
 
-    fn finish(mut self: Box<Self>) -> Res<(Ir, J)> {
+    fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
         let description = self.emit()?;
-        Ok((self.ir.take().ok_or_else(|| Error::internal("no IR"))?, description))
+        Ok((self.ir.take().ok_or_else(|| Error::internal("no IR"))?, Box::new(description)))
     }
 }
 

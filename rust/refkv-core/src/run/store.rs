@@ -26,8 +26,11 @@
 
 use crate::error::{Error, Res};
 use crate::ir::Ir;
-use crate::out::Chunking;
+use crate::out::{Chunking, Out};
+use crate::parsed::{AnyDescription, Description};
+use crate::project::Copied;
 use serde_json::{json, Value as J};
+use std::sync::Arc;
 use std::collections::HashMap;
 
 /// The most spans of one object a request holds (the hosts read a request's spans in turn, and
@@ -58,10 +61,16 @@ pub trait StoreParser: Send + Sync {
     /// the first step ([`StoreRun::ignore`]): a SAFE directory's are its directories. The
     /// recorded ignored keys reach the projection in the description instead (`ignored`).
     fn folders(&mut self, _folders: &[String]) {}
+    /// The keys the listing ignored and the store reader recorded (in the order of their UTF-8
+    /// bytes), told before the first step ([`StoreRun::ignore`]), for a projection that reads
+    /// them, and keeps them in its own description: a projection takes the description as its own
+    /// type, which holds only what the parser kept. Whatever it keeps, the run gives the
+    /// description a host sees its `ignored`, and `refkv_source` records them (`Listed`).
+    fn ignored(&mut self, _keys: &[String]) {}
     /// The IR (finished: `check::finish`) and the parser's description of the input (the design of
     /// d-v-b/refkv#278, "The description"; each profile's in its document's section "The
-    /// description"), which its projection reads.
-    fn finish(self: Box<Self>) -> crate::ir::Res<(Ir, J)>;
+    /// description"), which its projection reads: its profile's `StoreProfile::Description`.
+    fn finish(self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)>;
     /// The bytes the parser read for the convention's projection apart from what it describes
     /// (edge chunks it copies, windows it samples), by their (offset, length) in the object that
     /// holds them, asked before [`StoreParser::finish`]: the projection's `copied`, as a file
@@ -100,6 +109,42 @@ pub trait StoreParser: Send + Sync {
     fn optional(&self, key: &str) -> bool {
         let _ = key;
         false
+    }
+}
+
+/// A store profile's half of a store run, which its module declares as `pub struct Store` (and
+/// `StoreFormat` names, as an [`AnyStoreProfile`]): its parser, and refkv's convention's
+/// projection, with the types they hand each other: the parser's description of the store
+/// (`Description`) and the convention's decisions made from it (`Plan`), as a file profile's
+/// (`crate::run::FileProfile`).
+pub trait StoreProfile: Sync + 'static {
+    /// What the parser finds of a store, which the projection reads.
+    type Description: Description;
+    /// refkv's convention's decisions of a store, made from its IR and description alone.
+    type Plan;
+    /// The parser of the store whose listing's IR is `ir` (`objects[k]` the element of listed
+    /// key `k`), whose `finish` gives a `Self::Description`.
+    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>>;
+    /// refkv's plan of the store, with `chunking`.
+    fn plan(&self, ir: &Ir, description: &Self::Description, chunking: &Chunking) -> Res<Self::Plan>;
+    /// The convention's projection of the store, without `refkv_source`; `copied` holds the
+    /// bytes the parser read for it ([`StoreParser::copied`]).
+    fn project(&self, ir: &Ir, description: &Self::Description, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out>;
+}
+
+/// A [`StoreProfile`] of any format, which `StoreFormat` dispatches to: its description is held as
+/// any format's, and taken as the profile's own type again where the profile reads it.
+pub trait AnyStoreProfile: Sync {
+    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>>;
+    fn project(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out>;
+}
+
+impl<P: StoreProfile> AnyStoreProfile for P {
+    fn parser(&self, ir: Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &Chunking) -> crate::ir::Res<Box<dyn StoreParser>> {
+        StoreProfile::parser(self, ir, objects, keys, chunking)
+    }
+    fn project(&self, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, chunking: &Chunking) -> Res<Out> {
+        StoreProfile::project(self, ir, description.get()?, url, copied, chunking)
     }
 }
 
@@ -222,7 +267,7 @@ impl StoreRun {
     /// `new`, for a run whose parser and projection cut the store's arrays as `chunking` says:
     /// it reads the ranges that projection copies, and its output is cut so.
     pub fn with_chunking(format: StoreFormat, keys: Vec<(String, u64)>, concurrency: usize, chunking: Chunking) -> Res<StoreRun> {
-        Self::build(format, keys, concurrency, chunking, &|ir, objects, keys| format.parser(ir, objects, keys, &chunking))
+        Self::build(format, keys, concurrency, chunking, &|ir, objects, keys| format.store_profile().parser(ir, objects, keys, &chunking))
     }
 
     /// A run of the parser `make` gives (for the listing's IR, its objects and keys), as `format`,
@@ -311,10 +356,12 @@ impl StoreRun {
         if self.stats.batches > 0 || self.done {
             return Err(Error::internal("the ignored keys given after the first poll"));
         }
+        let mut keys = keys;
+        keys.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
         let p = self.parser.as_mut().ok_or_else(|| Error::internal("no parser"))?;
         p.folders(&folders);
+        p.ignored(&keys);
         self.ignored = keys;
-        self.ignored.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
         Ok(())
     }
 
@@ -550,17 +597,26 @@ impl StoreRun {
         Ok(())
     }
 
-    /// The IR (its held objects holding their bytes), the description, the run's counts, and what the
-    /// run read for the convention's projection ([`Read`]), which `store_output` takes with them.
-    pub fn finish(mut self) -> Res<(Ir, J, J, Read)> {
+    /// The IR (its held objects holding their bytes), the description, the profile decided, the
+    /// run's counts, and what the run read for the convention's projection ([`Read`]), which
+    /// `store_output` takes with them.
+    pub fn finish(mut self) -> Res<StoreParsed> {
         if !self.done {
             return Err(Error::Internal("the run is not done".into()));
         }
         let mut p = self.parser.take().ok_or_else(|| Error::internal("no parser"))?;
         let read = Read { copied: p.copied(), counts: p.counts(), chunking: self.chunking };
+        let profile = p.profile().unwrap_or(self.format.profile());
         let (mut ir, mut description) = p.finish()?;
-        if let Some(m) = description.as_object_mut().filter(|_| !self.ignored.is_empty()) {
-            m.insert("ignored".into(), json!(self.ignored));
+        // the keys the listing ignored are the description's `ignored`, as a host sees it, and
+        // `unlisted` gives them: a description that is still JSON takes them as a member, which its
+        // projection reads; a typed one is held as `Listed`, whatever its parser kept of them
+        if !self.ignored.is_empty() {
+            if let Some(m) = description.as_any_mut().downcast_mut::<J>().and_then(J::as_object_mut) {
+                m.insert("ignored".into(), json!(self.ignored));
+            } else if description.as_any().downcast_ref::<J>().is_none() {
+                description = Box::new(Listed { description, ignored: self.ignored.clone() });
+            }
         }
         ir.sort_values();
         let kids = ir.has_children();
@@ -580,7 +636,7 @@ impl StoreRun {
         }
         ir.hold_all(held)?;
         let stats = self.stats_json();
-        Ok((ir, description, stats, read))
+        Ok(StoreParsed { format: self.format, ir, description: Arc::from(description), profile, stats, read })
     }
 
     /// The run's counts: objects read, batches, ranges asked and their bytes, requests, spans
@@ -594,9 +650,71 @@ impl StoreRun {
     /// Finishes: the output (`store_output`), sealed for a host that records the ranges'
     /// checksums when `checksums`.
     pub fn into_output(self, url: &str, checksums: bool) -> Res<crate::out::Out> {
-        let format = self.format;
-        let (ir, description, stats, read) = self.finish()?;
-        store_output(format, &ir, &description, stats, &read, url, checksums)
+        self.finish()?.output(url, checksums)
+    }
+}
+
+/// A typed store description with the keys the listing ignored ([`StoreRun::ignore`]), which the
+/// run holds in its place: its JSON is the description's with those keys as its last member
+/// `ignored` (in place, where it has one), as the run added them to a JSON description; its
+/// [`crate::parsed::Description::unlisted`] gives them; and it is taken as the description's own
+/// type ([`AnyDescription::get`]). So a store parser keeps the keys (`StoreParser::ignored`) only
+/// for a projection that reads them.
+struct Listed {
+    description: Box<dyn AnyDescription>,
+    ignored: Vec<String>,
+}
+
+impl AnyDescription for Listed {
+    fn to_json(&self) -> Res<J> {
+        let mut d = self.description.to_json()?;
+        if let Some(m) = d.as_object_mut() {
+            m.insert("ignored".into(), json!(self.ignored));
+        }
+        Ok(d)
+    }
+    fn to_text(&self) -> Res<String> {
+        Ok(self.to_json()?.to_string())
+    }
+    fn unlisted(&self) -> crate::parsed::Unlisted {
+        crate::parsed::Unlisted { ignored: self.ignored.clone(), ..self.description.unlisted() }
+    }
+    fn named_key(&self) -> Option<&str> {
+        self.description.named_key()
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self.description.as_any()
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self.description.as_any_mut()
+    }
+}
+
+/// A finished store run of `format`: the IR (its held objects holding their bytes), the parser's
+/// description, the profile the store was decided to be (a Zarr v2 store whose root declares
+/// OME-NGFF 0.4 is OME-Zarr's; else the format's), the run's counts, and what the run read for the
+/// convention's projection.
+pub struct StoreParsed {
+    pub format: StoreFormat,
+    pub ir: Ir,
+    pub description: crate::run::Shared,
+    pub profile: &'static str,
+    pub stats: J,
+    pub read: Read,
+}
+
+impl StoreParsed {
+    /// The output (`store_output`), sealed for a host that records the ranges' checksums when
+    /// `checksums`.
+    pub fn output(&self, url: &str, checksums: bool) -> Res<crate::out::Out> {
+        store_output(self.format, &self.ir, &*self.description, self.profile, self.stats.clone(), &self.read, url, checksums)
+    }
+
+    /// The IR, the description as JSON, the run's counts and what it read: the form the tests
+    /// and tools read.
+    pub fn into_json(self) -> Res<(Ir, J, J, Read)> {
+        let description = self.description.to_json()?;
+        Ok((self.ir, description, self.stats, self.read))
     }
 }
 
@@ -604,14 +722,14 @@ impl StoreRun {
 /// `read.copied`), the references to the store's objects under `refkv_source` with the keys no
 /// reference names (`source::write`), and a summary: the projection's, then the parser's counts
 /// (`read.counts`), with the run's counts, the IR's element count (and, but for SAFE, whose
-/// projection counts its objects itself, the format's name and the IR's object count). Last, the
+/// projection counts its objects itself, the profile it was decided to be, `profile`, and the IR's object count). Last, the
 /// output is sealed
 /// (`seal::out`), its url sources the objects of the IR its references use, for a host that
 /// records the ranges' checksums when `checksums`.
 #[allow(clippy::too_many_arguments)]
-pub fn store_output(format: StoreFormat, ir: &Ir, description: &J, stats: J, read: &Read, url: &str, checksums: bool)
-                    -> Res<crate::out::Out> {
-    let mut out = format.project(ir, description, url, &read.copied, &read.chunking)?;
+pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescription, profile: &str, stats: J, read: &Read, url: &str,
+                    checksums: bool) -> Res<crate::out::Out> {
+    let mut out = format.store_profile().project(ir, description, url, &read.copied, &read.chunking)?;
     crate::run::shard::refuse(&out)?;
     let mut summary = std::mem::take(&mut out.summary);
     if let Some(m) = summary.as_object_mut() {
@@ -620,7 +738,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &J, stats: J, rea
         }
         if format != StoreFormat::Safe {
             // the profile: a Zarr v2 store whose root declares OME-NGFF 0.4 is OME-Zarr's
-            m.insert("format".into(), json!(description["profile"].as_str().unwrap_or(format.name())));
+            m.insert("format".into(), json!(profile));
         }
         m.insert("reads".into(), stats);
         m.insert("elements".into(), json!(ir.len()));
@@ -629,7 +747,7 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &J, stats: J, rea
         }
     }
     out.summary = summary;
-    crate::run::source::write(&mut out, ir, description, description["profile"].as_str().unwrap_or(format.profile()))?;
+    crate::run::source::write(&mut out, ir, &description.unlisted(), profile)?;
     let objects: std::collections::HashMap<String, u64> =
         ir.sources().objects.iter().map(|&o| (ir.key(o), ir.len[o as usize])).collect();
     crate::run::seal::out(&mut out, None, &objects, checksums)?;
@@ -639,6 +757,11 @@ pub fn store_output(format: StoreFormat, ir: &Ir, description: &J, stats: J, rea
 /// Runs a store format over objects in memory through a run (tests, tools): `read(k)` gives
 /// listed object `k`'s bytes.
 pub fn run_store(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(usize) -> Vec<u8>) -> Res<(Ir, J, J, Read)> {
+    run_store_parsed(format, keys, read)?.into_json()
+}
+
+/// `run_store`, with the description as its format's.
+pub fn run_store_parsed(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(usize) -> Vec<u8>) -> Res<StoreParsed> {
     let mut r = StoreRun::new(format, keys, 8)?;
     while let Some(reqs) = r.poll()? {
         for (k, q) in reqs.iter().enumerate() {
@@ -652,6 +775,42 @@ pub fn run_store(format: StoreFormat, keys: Vec<(String, u64)>, read: &dyn Fn(us
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A description that carries no listing keys of its own (a typed one whose parser ignores
+    /// `StoreParser::ignored`).
+    #[derive(serde::Serialize)]
+    struct Bare {}
+    impl crate::parsed::Description for Bare {}
+
+    /// A parser done at once whose typed description carries none of the keys the listing
+    /// ignored.
+    struct Forgets(Option<Ir>);
+
+    impl StoreParser for Forgets {
+        fn step(&mut self) -> crate::ir::Res<StoreStep> {
+            Ok(StoreStep::Done)
+        }
+        fn feed(&mut self, _: usize, _: u64, _: &[u8]) {}
+        fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
+            let mut ir = self.0.take().unwrap();
+            crate::ir::check::finish(&mut ir)?;
+            Ok((ir, Box::new(Bare {})))
+        }
+    }
+
+    #[test]
+    fn a_typed_description_a_parser_kept_no_ignored_keys_of_has_them_all_the_same() {
+        let mut run = StoreRun::with(StoreFormat::Zarr2, vec![("a".into(), 1)], 1, &|ir, _, _| Ok(Box::new(Forgets(Some(ir))))).unwrap();
+        run.ignore(vec!["z".into(), "b".into()], Vec::new()).unwrap();
+        assert!(run.poll().unwrap().is_none());
+        let p = run.finish().unwrap();
+        assert_eq!(p.description.to_json().unwrap(), json!({"ignored": ["b", "z"]}));
+        assert_eq!(p.description.to_text().unwrap(), r#"{"ignored":["b","z"]}"#);
+        assert_eq!(p.description.unlisted().ignored, vec!["b".to_string(), "z".to_string()]);
+        // the projection takes it as the parser's own type
+        assert!(p.description.get::<Bare>().is_ok());
+    }
+
 
     /// A parser that probes `batch` new keys each step, forever, or for `until` steps (then done);
     /// the keys it calls optional are those `optional` holds.
@@ -679,8 +838,8 @@ mod tests {
         fn found(&mut self, _: &str, _: usize, _: Option<u64>) -> crate::ir::Res<Option<u32>> {
             Ok(None)
         }
-        fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, J)> {
-            Ok((self.ir.take().unwrap(), J::Null))
+        fn finish(mut self: Box<Self>) -> crate::ir::Res<(Ir, Box<dyn AnyDescription>)> {
+            Ok((self.ir.take().unwrap(), Box::new(J::Null)))
         }
     }
 

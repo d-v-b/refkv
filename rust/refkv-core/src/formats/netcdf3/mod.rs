@@ -494,7 +494,7 @@ impl Netcdf3 {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): its
     /// dimensions, attributes and variables as the header gives them, with none of the output's
     /// decisions (a node's name, a data type, a fill value, a chunk), which the projection makes.
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         let Some(Found { header: h, placed: p }) = self.found else { return Err(Error::internal("the parse is not done")) };
         let mut ir = Ir::new(self.size);
         let raw = self.fed.get(0, h.end).ok_or_else(|| Error::internal("the header was not read"))?;
@@ -511,7 +511,7 @@ impl Netcdf3 {
             Some(span) => Some(ir.data(0, "records", NO_INDEX, 0, span, recipe)?),
             None => None,
         };
-        let (mut ir, mut description) = crate::run::sans::finish(true, ir, description(&h, &p, header))?;
+        let mut parsed = crate::run::sans::finish(true, ir, description(&h, &p, header), self.asked.stats())?;
         let vars: Vec<stored::Var> = h.vars.iter().enumerate().map(|(k, v)| {
             let l = &p.layouts[k];
             stored::Var {
@@ -526,9 +526,8 @@ impl Netcdf3 {
             }
         }).collect();
         let (arrays, chains, map) = stored::described(header, &vars)?;
-        ir.describe(arrays, chains, map)?;
-        self.asked.put(&mut description);
-        Ok((ir, description))
+        parsed.ir.describe(arrays, chains, map)?;
+        Ok(parsed)
     }
 }
 
@@ -554,6 +553,11 @@ crate::parser!(Netcdf3);
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `CDF` and the version byte 1, 2 or 5 at byte 0.
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)
@@ -565,8 +569,8 @@ impl crate::run::FileProfile for Profile {
         crate::project::netcdf3::project(ir, description, url, copied, chunking)
     }
     /// The summary holds the parser's `rounds`.
-    fn summary_counts(&self) -> &'static [&'static str] {
-        &["rounds"]
+    fn summary_counts(&self) -> &'static [crate::parsed::Count] {
+        &[crate::parsed::Count::Rounds]
     }
     fn reads(&self, ir: &Ir, description: &J, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
         crate::project::netcdf3::reads(ir, description, chunking)

@@ -14,7 +14,7 @@ use std::sync::Arc;
 #[pyclass(name = "OmeImage", module = "refkv._core", frozen)]
 pub struct PyOmeImage {
     ir: Arc<Ir>,
-    description: Arc<serde_json::Value>,
+    description: refkv_core::run::Shared,
     profile: &'static str,
     /// the bytes a store run read for the image (`store::Read::copied`), which `image` adds to
     /// those the caller read; empty of a file run
@@ -33,7 +33,7 @@ impl PyOmeImage {
     /// `image`; or Rejected where refkv's plan rejects the input, and Failed for a failure of
     /// refkv's.
     fn reads(&self, py: Python<'_>) -> PyResult<Vec<(u64, u64)>> {
-        py.detach(|| refkv_core::project::ome_image_reads(self.profile, &self.ir, &self.description)).map_err(refused)
+        py.detach(|| refkv_core::project::ome_image_reads(self.profile, &self.ir, &*self.description)).map_err(refused)
     }
     /// The OME image (`project::ome_image`): its nodes as JSON, and its documents and
     /// chunks in `out_py`'s form (the url empty), its arrays sharded, ranges joined across inner
@@ -47,14 +47,14 @@ impl PyOmeImage {
             copied.extend(read.copied.iter().map(|(k, v)| (*k, v.clone())));
         }
         let (nodes, out) = py
-            .detach(|| refkv_core::project::ome_image(self.profile, &self.ir, &self.description, &copied, checksums))
+            .detach(|| refkv_core::project::ome_image(self.profile, &self.ir, &*self.description, &copied, checksums))
             .map_err(refused)?;
         Ok((serde_json::Value::Array(nodes).to_string(), out_py(py, &out)?))
     }
     /// The key of the file a store run was named by, whose object URL the image's root names as
     /// its source; None for a file run.
     fn named_key(&self) -> Option<String> {
-        self.description["named_key"].as_str().map(str::to_string)
+        self.description.named_key().map(str::to_string)
     }
 }
 

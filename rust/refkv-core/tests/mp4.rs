@@ -148,7 +148,7 @@ fn a_motion_jpeg_track_reads_its_first_sample_s_frame_header() {
         }
         assert_eq!(reads.len(), want, "{name}: {reads:?}");
         assert!(reads[0] <= 4096, "{name}: {reads:?}");
-        let (ir, description) = parser.finish().unwrap();
+        let (ir, description) = parser.finish().unwrap().erase().into_json().unwrap();
         let facts = with_plan(&description).unwrap();
         assert_eq!(facts["tracks"][0]["format"], "mjpeg", "{name}");
         assert!(common::rebuilt(&ir, &data) == data, "{name}");
@@ -199,7 +199,7 @@ fn a_fragment_takes_one_read() {
             parser.feed(o, data[o as usize..(o + n) as usize].to_vec());
         }
     }
-    let (ir, description) = parser.finish().unwrap();
+    let (ir, description) = parser.finish().unwrap().erase().into_json().unwrap();
     let facts = with_plan(&description).unwrap();
     assert!(moofs > 1);
     assert!(reads <= moofs + 2, "{reads} reads of {moofs} moof boxes");

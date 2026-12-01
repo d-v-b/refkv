@@ -6,7 +6,7 @@ use crate::error::Error;
 use crate::ir::check;
 use crate::ir::Ir;
 use crate::run::step::Step;
-use serde_json::{Value as J, json};
+use crate::parsed::{ParseStats, Parsed};
 
 /// What a parser asked for: its requests, their bytes, and its rounds.
 #[derive(Default)]
@@ -28,21 +28,19 @@ impl Asked {
         Step::Read(r)
     }
 
-    /// The counts into what a parse returns, beside its description (`requests`, `requested`,
-    /// `rounds`; `run::parse_counts` takes them apart).
-    pub fn put(&self, description: &mut J) {
-        description["requests"] = json!(self.requests);
-        description["requested"] = json!(self.requested);
-        description["rounds"] = json!(self.rounds);
+    /// The counts, every one.
+    pub fn stats(&self) -> ParseStats {
+        ParseStats::all(self.requests, self.requested, self.rounds)
     }
 }
 
-/// The IR and description of a parse that is `done`: its values sorted and its invariants checked.
-pub fn finish(done: bool, mut ir: Ir, description: J) -> crate::error::Res<(Ir, J)> {
+/// The parse that is `done`: its IR's values sorted and its invariants checked, with the
+/// description and the parser's counts.
+pub fn finish<D>(done: bool, mut ir: Ir, description: D, stats: ParseStats) -> crate::error::Res<Parsed<D>> {
     if !done {
         return Err(Error::internal("the parse is not done"));
     }
     ir.sort_values();
     check::finish(&mut ir)?;
-    Ok((ir, description))
+    Ok(Parsed { ir, description, stats })
 }

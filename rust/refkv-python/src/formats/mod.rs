@@ -12,7 +12,7 @@ use std::sync::Arc;
 /// projection cuts the source, which the class's routines cut with too.
 pub struct View {
     pub ir: Arc<Ir>,
-    pub description: Arc<serde_json::Value>,
+    pub description: refkv_core::run::Shared,
     pub store: bool,
     pub held: Option<Arc<refkv_core::run::store::Read>>,
     pub chunking: refkv_core::out::Chunking,

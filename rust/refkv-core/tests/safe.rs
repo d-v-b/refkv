@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use refkv_core::ir::check;
 use refkv_core::ir::{Ir, OBJECT};
 use refkv_core::out::Out;
-use refkv_core::run::{output, run_bytes, Format};
-use refkv_core::run::store::{run_store, store_output, StoreFormat};
+use refkv_core::run::{run_bytes, run_finished, Format};
+use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat};
 
 fn fixtures() -> PathBuf {
     common::fixtures_dir("safe")
@@ -24,14 +24,14 @@ fn fixtures() -> PathBuf {
 fn directory(files: &BTreeMap<String, Vec<u8>>) -> refkv_core::error::Res<(Out, Ir)> {
     let keys = listing(files);
     let bytes: Vec<&Vec<u8>> = files.values().collect();
-    let (ir, facts, stats, read) = run_store(StoreFormat::Safe, keys, &|k| bytes[k].clone())?;
-    Ok((store_output(StoreFormat::Safe, &ir, &facts, stats, &read, "https://example.org/p/", false)?, ir))
+    let parsed = run_store_parsed(StoreFormat::Safe, keys, &|k| bytes[k].clone())?;
+    Ok((parsed.output("https://example.org/p/", false)?, parsed.ir))
 }
 
 /// The zip form's output, its IR, or the rejection.
 fn zip(data: &[u8]) -> refkv_core::error::Res<(Out, Ir)> {
-    let (ir, facts, stats) = run_bytes(Format::Safe, data)?;
-    Ok((output(Format::Safe, &ir, &facts, &serde_json::json!({}), stats, "https://example.org/p.SAFE.zip", &Default::default(), &refkv_core::run::Options { written: true, ..Default::default() })?, ir))
+    let f = run_finished(Format::Safe, data)?;
+    Ok((f.output("https://example.org/p.SAFE.zip", &refkv_core::run::Options { written: true, ..Default::default() })?, f.ir))
 }
 
 /// The directory form's IR is valid, its objects are the product's files, and each held document

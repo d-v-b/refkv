@@ -22,8 +22,9 @@ fn fixtures() -> PathBuf {
 /// Runs the VSI store format on the `.vsi` at `path`, probing for its tile files beside it:
 /// (the output, the IR, the files read by key), or the rejection.
 fn run(path: &Path) -> refkv_core::error::Res<(Out, Ir, BTreeMap<String, Vec<u8>>)> {
-    let (ir, facts, (stats, read), mut files) = parsed(path)?;
-    let out = refkv_core::run::store::store_output(StoreFormat::Vsi, &ir, &facts, stats, &read, "https://example.org/slides/", false)?;
+    let (parsed, mut files) = parsed(path)?;
+    let out = parsed.output("https://example.org/slides/", false)?;
+    let ir = parsed.ir;
     // the files of the input: those the run made objects (a second tile file name found beside
     // the first is neither read nor an object)
     let objects: std::collections::HashSet<String> = ir.sources().objects.iter().map(|&o| ir.key(o)).collect();
@@ -31,9 +32,8 @@ fn run(path: &Path) -> refkv_core::error::Res<(Out, Ir, BTreeMap<String, Vec<u8>
     Ok((out, ir, files))
 }
 
-/// The run of `run`, before its projection: (the IR, the facts, the run's counts with what it
-/// read for the projection, the files read by key).
-type Parsed = (Ir, serde_json::Value, (serde_json::Value, refkv_core::run::store::Read), BTreeMap<String, Vec<u8>>);
+/// The run of `run`, before its projection, and the files read by key.
+type Parsed = (refkv_core::run::store::StoreParsed, BTreeMap<String, Vec<u8>>);
 
 fn parsed(path: &Path) -> refkv_core::error::Res<Parsed> {
     let dir = path.parent().unwrap();
@@ -62,8 +62,7 @@ fn parsed(path: &Path) -> refkv_core::error::Res<Parsed> {
             run.complete(k, parts)?;
         }
     }
-    let (ir, facts, stats, read) = run.finish()?;
-    Ok((ir, facts, (stats, read), files))
+    Ok((run.finish()?, files))
 }
 
 fn entry(out: &Out) -> impl Fn(&str) -> Option<Vec<u8>> + '_ {
@@ -405,7 +404,7 @@ fn every_accepted_fixtures_plan_finds_its_descriptions() {
         if !name.ends_with(".vsi") || name.starts_with("vsi_reject") {
             continue;
         }
-        let (ir, description, _, _) = parsed(&path).unwrap_or_else(|m| panic!("{name}: {m}"));
+        let (ir, description, _, _) = parsed(&path).and_then(|p| p.0.into_json()).unwrap_or_else(|m| panic!("{name}: {m}"));
         let plan = refkv_core::formats::vsi::plan::plan(&description).unwrap_or_else(|m| panic!("{name}: {m}"));
         let s = &ir.stored;
         assert!(s.undescribed_keys.is_empty(), "{name}");

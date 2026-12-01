@@ -384,8 +384,8 @@ impl Nifti {
 
     /// The finished IR, with its voxels described (`stored.rs`), and the description of the file
     /// (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>).
-    pub fn finish(self) -> crate::error::Res<(Ir, J)> {
-        let (mut ir, mut facts) = sans::finish(self.phase == Phase::Done, self.ir, self.facts)?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+        let crate::parsed::Parsed { mut ir, description: mut facts, stats } = sans::finish(self.phase == Phase::Done, self.ir, self.facts, Default::default())?;
         if facts["elements"].get("header").is_some() {
             facts["elements"]["extensions"] = json!(extensions(&ir, 0));
         }
@@ -393,7 +393,7 @@ impl Nifti {
             let (arrays, chains, map) = stored::described(voxels)?;
             ir.describe(arrays, chains, map)?;
         }
-        Ok((ir, facts))
+        Ok(crate::parsed::Parsed { ir, description: facts, stats })
     }
 }
 
@@ -483,6 +483,11 @@ pub(crate) fn extensions(ir: &Ir, parent: u32) -> Vec<u32> {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// A NIfTI-1 or NIfTI-2 single-file header (`detect`), or a pair's (`detect_pair`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head).is_some() || detect_pair(head).is_some()
@@ -506,4 +511,23 @@ impl crate::run::FileProfile for Profile {
 /// The parser of the profile's store run (`StoreFormat`; crate::run::store).
 pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking) -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
     Ok(Box::new(crate::formats::nifti::pair::NiftiPair::new(ir, objects, keys, *chunking)?))
+}
+
+/// The profile's store run (`crate::run::store::StoreProfile`).
+pub struct Store;
+
+impl crate::run::store::StoreProfile for Store {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
+              -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
+        store_parser(ir, objects, keys, chunking)
+    }
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
+    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+               chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        crate::project::nifti::store_project(ir, description, url, copied, chunking)
+    }
 }

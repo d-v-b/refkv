@@ -70,7 +70,7 @@ fn described(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_jso
             run.complete(k, q.spans.iter().map(|&(a, b)| object[a as usize..b as usize].to_vec()).collect())?;
         }
     }
-    let (ir, facts, _, _) = run.finish()?;
+    let (ir, facts, _, _) = run.finish()?.into_json()?;
     Ok((ir, facts))
 }
 

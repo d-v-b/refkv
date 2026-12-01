@@ -1213,7 +1213,7 @@ impl Fits {
     /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#96-the-description>): each
     /// HDU as its header and the IR give it, with none of the output's decisions (a data type, a
     /// row's struct, the chunks of a tile-compressed image), which the projection makes.
-    pub fn finish(mut self) -> crate::error::Res<(Ir, J)> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
         let described = if self.phase == Phase::Done { Some(stored::described(&self.ir, &self.hdus)?) } else { None };
         let hdus: Vec<J> = self.hdus.iter().map(description).collect();
         let mut facts = json!({"hdus": hdus});
@@ -1224,11 +1224,11 @@ impl Fits {
             }
             facts["stream"] = json!({"method": method(d.transform), "length": d.length, "size": self.size});
         }
-        let (mut ir, facts) = sans::finish(self.phase == Phase::Done, self.ir, facts)?;
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
         if let Some((arrays, chains, map)) = described {
-            ir.describe(arrays, chains, map)?;
+            parsed.ir.describe(arrays, chains, map)?;
         }
-        Ok((ir, facts))
+        Ok(parsed)
     }
 }
 
@@ -1250,6 +1250,11 @@ fn description(h: &J) -> J {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
+    type Description = serde_json::Value;
+    type Plan = ();
+    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+        Ok(())
+    }
     /// `SIMPLE  =` and a fixed-format `T` in column 30 (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
         detect(head)

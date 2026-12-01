@@ -30,6 +30,7 @@ include!(concat!(env!("OUT_DIR"), "/projections.rs"));
 use crate::infra::fed::uint;
 use crate::ir::Ir;
 use crate::out::{Chunking, Out};
+use crate::parsed::AnyDescription;
 use crate::infra::record::{Header, Num, width};
 use crate::infra::text::text_json;
 use crate::run::Format;
@@ -47,7 +48,7 @@ pub type CopiedChunk = (String, u64, u64, u64);
 /// The image projection of `format`: today's hierarchy, without `refkv_source`, from the IR and
 /// the parser's description. `copied` holds the bytes of the ranges `reads` gives for the same
 /// `chunking`, and `layouts` names the layouts written beside the image (None: every one).
-pub fn project(format: Format, ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Option<&[String]>,
+pub fn project(format: Format, ir: &Ir, description: &dyn AnyDescription, url: &str, copied: &Copied, layouts: Option<&[String]>,
                chunking: &Chunking) -> crate::error::Res<Out> {
     format.profile().project_layouts(ir, description, url, copied, layouts, chunking)
 }
@@ -56,7 +57,7 @@ pub fn project(format: Format, ir: &Ir, description: &J, url: &str, copied: &Cop
 /// MRC's edge chunks whose padding does not fit in a reference) or decodes (the TIFF and
 /// QPTIFF chunks their `omero` windows sample), which the run reads after the parser: a
 /// projection reads nothing itself.
-pub fn reads(format: Format, ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+pub fn reads(format: Format, ir: &Ir, description: &dyn AnyDescription, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     format.profile().reads(ir, description, chunking)
 }
 
@@ -64,13 +65,15 @@ pub fn reads(format: Format, ir: &Ir, description: &J, chunking: &Chunking) -> c
 /// samples for its `omero` windows, which a host reads before it asks for the image; none of an
 /// image across files, whose store run read them, and none of an NDPI's or an IMS input's. An
 /// error where refkv's plan rejects the input.
-pub fn ome_image_reads(profile: &str, ir: &Ir, description: &J) -> crate::error::Res<Vec<(u64, u64)>> {
+pub fn ome_image_reads(profile: &str, ir: &Ir, description: &dyn AnyDescription) -> crate::error::Res<Vec<(u64, u64)>> {
     match profile {
-        "qptiff" => qptiff::reads(ir, description),
-        "ndpi" => crate::formats::tiff::plan::plan("ndpi", description).map(|_| Vec::new()),
         "ims" => Ok(Vec::new()),
-        _ if description.get("files").is_some() => Ok(Vec::new()),
-        _ => tiff::reads(ir, description),
+        "qptiff" => qptiff::reads(ir, description.get()?),
+        "ndpi" => crate::formats::tiff::plan::plan("ndpi", description.get()?).map(|_| Vec::new()),
+        _ => {
+            let description: &J = description.get()?;
+            if description.get("files").is_some() { Ok(Vec::new()) } else { tiff::reads(ir, description) }
+        }
     }
 }
 
@@ -86,13 +89,20 @@ pub fn ome_image_reads(profile: &str, ir: &Ir, description: &J) -> crate::error:
 /// (`shard::apply_all`, ranges joined across inner chunks unless `checksums`). `copied` holds the
 /// bytes of the ranges `ome_image_reads` gives. The root's document is declared for the URL `""`; a
 /// caller declares it again for its own.
-pub fn ome_image(profile: &str, ir: &Ir, description: &J, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
+pub fn ome_image(profile: &str, ir: &Ir, description: &dyn AnyDescription, copied: &Copied, checksums: bool) -> crate::error::Res<(Vec<J>, Out)> {
+    // each profile's projection takes the description as its own type
     let mut out = match profile {
-        "ndpi" => ndpi::project(ir, description, "")?,
-        "qptiff" => qptiff::project(ir, description, "", copied)?,
-        "ims" => ims::project(ir, description, "")?,
-        "tiff" if description.get("files").is_some() => tiff::project_set(ir, description, "", copied)?,
-        "tiff" => tiff::project(ir, description, "", copied)?,
+        "ims" => ims::project(ir, description.get()?, "")?,
+        "ndpi" => ndpi::project(ir, description.get()?, "")?,
+        "qptiff" => qptiff::project(ir, description.get()?, "", copied)?,
+        "tiff" => {
+            let description: &J = description.get()?;
+            if description.get("files").is_some() {
+                tiff::project_set(ir, description, "", copied)?
+            } else {
+                tiff::project(ir, description, "", copied)?
+            }
+        }
         other => return Err(Error::internal(format!("no OME image of a {other} input"))),
     };
     crate::run::shard::apply_all(&mut out, !checksums)?;

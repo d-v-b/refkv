@@ -16,6 +16,7 @@ import os
 import re
 from pathlib import Path
 
+import bioformats_process
 import numpy as np
 import paths
 import pytest
@@ -375,70 +376,46 @@ def test_the_files_store(server):
 
 # ---------------------------------------------------------------- Bio-Formats
 
-def bioformats():
-    """bioio-bioformats' reader, when it can start its JVM (it installs one; it needs Maven to
-    fetch Bio-Formats), else None."""
-    if os.environ.get("REFKV_NO_BIOFORMATS"):
-        return None
-    try:
-        from bioio_bioformats import Reader  # noqa: PLC0415 (optional, and it starts a JVM)
-
-        Reader(str(VSI / "vsi_no_stacks.vsi"))
-    except Exception:  # noqa: BLE001 - no JVM, no Maven, no network: not a failure of the profile
-        return None
-    return Reader
-
-
 @pytest.mark.parametrize("name", ["vsi_rgb_jpeg", "vsi_raw_tzc", "vsi_jpeg2000_c", "vsi_lossless_jpeg", "vsi_png",
                                   "vsi_bmp", "vsi_raw_bgr", "vsi_raw_gray_pyramid"])
 def test_matches_bioformats(name):
     """Every level of every stack Bio-Formats reads from the synthetic slides is our array
     (within 1 for JPEG 2000, whose decoders round differently), and so is the macro image;
     the scenes are our images in order (Bio-Formats skips the focus maps); the channel names
-    and physical sizes agree."""
-    Reader = bioformats()
-    if Reader is None:
+    and physical sizes agree. Bio-Formats reads in a process of its own (bioformats_process.py)."""
+    if not bioformats_process.available():
         pytest.skip("Bio-Formats is not available (bioio-bioformats needs a JVM and Maven)")
     out, root = zarrified(VSI / f"{name}.vsi")
-    r = Reader(str(VSI / f"{name}.vsi"))
+    scenes = bioformats_process.read(VSI / f"{name}.vsi")
+    assert scenes is not None
     images = [mapping(im) for im in sequence(out.summary["images"])]
     ours = [(k, im) for k, im in enumerate(images) if im["source"] == "tiles" or im["kind"] == "macro"]
-    scenes = r.scenes
-    assert scenes is not None
     assert len(scenes) == len(ours)
     for (k, im), scene in zip(ours, scenes, strict=True):
-        r.set_scene(scene)
-        r.set_resolution_level(0)  # the level stays set across scenes
-        assert scene.lower() == string(im["name"]).lower()
-        rgb = "S" in str(r.dims)
-        order = "TCZYXS" if rgb else "TCZYX"
+        assert scene["name"].lower() == string(im["name"]).lower()
         tolerance = 1 if im.get("codec") == "jpeg2000" else 0
         bgr = at(root[str(k)].attrs, "ome", "omero", "channels", 0, "label") == "B"
-        for level in r.resolution_levels:
-            r.set_resolution_level(level)
-            want = r.get_image_data(order)
+        for level, want in scene["levels"].items():
             got = as_tczyx(ndarray(root.get_array(f"{k}/{level}")[...]), im["axes"], im["samples"])
             if bgr:
                 got = got[..., ::-1]  # stored blue first; Bio-Formats reorders to RGB
-            assert got.shape == want.shape, (scene, level)
+            assert got.shape == want.shape, (scene["name"], level)
             diff = np.abs(got.astype(np.int64) - want.astype(np.int64)).max()
-            assert diff <= tolerance, (scene, level, diff)
+            assert diff <= tolerance, (scene["name"], level, diff)
         if im["kind"] == "stack" and im["samples"] == 1 and integer(at(im, "sizes", "c")) > 1:
             own = at(root[str(k)].attrs, "refkv_zarrified", "vsi", "channels")
-            names = r.channel_names
-            assert names is not None
-            assert list(names) == [mapping(c)["channel_name"] for c in sequence(own)]
+            assert scene["channel_names"] is not None
+            assert scene["channel_names"] == [mapping(c)["channel_name"] for c in sequence(own)]
         if im["kind"] == "stack":
             ms = mapping(at(root[str(k)].attrs, "ome", "multiscales", 0))
-            r.set_resolution_level(0)
-            px = r.physical_pixel_sizes
+            px, py, pz = scene["pixel_sizes"]
             scale = sequence(at(ms, "datasets", 0, "coordinateTransformations", 0, "scale"))
             axes = [mapping(a)["name"] for a in sequence(ms["axes"])]
-            if px.X is not None:
-                assert scale[axes.index("x")] == pytest.approx(px.X)
-                assert scale[axes.index("y")] == pytest.approx(px.Y)
-            if px.Z is not None and "z" in axes:
-                assert scale[axes.index("z")] == pytest.approx(px.Z)
+            if px is not None:
+                assert scale[axes.index("x")] == pytest.approx(px)
+                assert scale[axes.index("y")] == pytest.approx(py)
+            if pz is not None and "z" in axes:
+                assert scale[axes.index("z")] == pytest.approx(pz)
 
 
 @pytest.mark.skipif(not os.environ.get("REFKV_VSI_SAMPLES"),
@@ -446,40 +423,35 @@ def test_matches_bioformats(name):
 def test_public_samples_match_bioformats():
     """A public sample (its `.vsi` and sidecar directory under REFKV_VSI_SAMPLES, such as the
     OME CellSens samples) against Bio-Formats: every plane of every level, raw and JPEG exactly,
-    JPEG 2000 within 1; at level 0 of a slide over 4 megapixels, a crop."""
-    Reader = bioformats()
-    if Reader is None:
+    JPEG 2000 within 1; of a level over 4 megapixels, a crop. A scene a call, each under
+    bioformats_process.TIMEOUT."""
+    if not bioformats_process.available():
         pytest.skip("Bio-Formats is not available")
     for path in sorted(Path(os.environ["REFKV_VSI_SAMPLES"]).rglob("*.vsi")):
         if not (path.parent / f"_{path.stem}_").is_dir():
             continue  # the .vsi file alone, without its tile files
         out, root = zarrified(path)
-        r = Reader(str(path))
+        names = bioformats_process.read(path, pixels=())  # the scenes' names; their pixels a call each, below
+        assert names is not None, path.name
         ours = [(k, im) for k, im in enumerate(map(mapping, sequence(out.summary["images"])))
                 if im["source"] == "tiles" or im["kind"] == "macro"]
-        scenes = r.scenes
-        assert scenes is not None, path.name
-        assert len(scenes) == len(ours), path.name
-        for (k, im), scene in zip(ours, scenes, strict=True):
-            r.set_scene(scene)
-            r.set_resolution_level(0)
-            rgb = "S" in str(r.dims)
-            order = "TCZYXS" if rgb else "TCZYX"
+        assert len(names) == len(ours), path.name
+        for i, (k, im) in enumerate(ours):
+            read = bioformats_process.read(path, crop=4_000_000, pixels=(i,))
+            assert read is not None, path.name
+            scene = read[i]
             tolerance = 1 if im.get("codec") == "jpeg2000" else 0
             bgr = at(root[str(k)].attrs, "ome", "omero", "channels", 0, "label") == "B"
-            for level in r.resolution_levels:
-                r.set_resolution_level(level)
+            for level, want in scene["levels"].items():
                 w, h = map(integer, sequence(at(im, "levels", level)))
+                a = root.get_array(f"{k}/{level}")
                 if w * h > 4_000_000:
                     ys, xs = slice(h // 2 - 256, h // 2 + 256), slice(w // 2 - 256, w // 2 + 256)
-                    want = np.asarray(r.get_image_dask_data(order)[:, :, :, ys, xs])
-                    a = root.get_array(f"{k}/{level}")
                     got = as_tczyx(ndarray(a[(slice(None),) * (a.ndim - 2) + (ys, xs)]), im["axes"], im["samples"])
                 else:
-                    want = r.get_image_data(order)
-                    got = as_tczyx(ndarray(root.get_array(f"{k}/{level}")[...]), im["axes"], im["samples"])
+                    got = as_tczyx(ndarray(a[...]), im["axes"], im["samples"])
                 if bgr:
                     got = got[..., ::-1]
-                assert got.shape == want.shape, (path.name, scene, level)
+                assert got.shape == want.shape, (path.name, scene["name"], level)
                 diff = np.abs(got.astype(np.int64) - want.astype(np.int64)).max()
-                assert diff <= tolerance, (path.name, scene, level, diff)
+                assert diff <= tolerance, (path.name, scene["name"], level, diff)

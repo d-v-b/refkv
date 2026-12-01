@@ -35,13 +35,12 @@ fn rejection(key: &str) -> String {
 
 /// A store run of the pair whose header file is `key`, the image file found by `beside`.
 fn run_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_core::error::Res<refkv_core::out::Out> {
-    let (ir, facts, stats, read) = parse_pair(key, data, beside)?;
-    refkv_core::run::store::store_output(StoreFormat::Nifti, &ir, &facts, stats, &read, "https://example.org/nifti/", false)
+    parse_pair(key, data, beside)?.output("https://example.org/nifti/", false)
 }
 
 /// The store IR, the description, the run's counts and what it read for the projection, of the
 /// pair whose header file is `key`, the image file found by `beside`.
-fn parse_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, serde_json::Value, refkv_core::run::store::Read)> {
+fn parse_pair(key: &str, data: &[u8], beside: impl Fn(&str) -> Option<Vec<u8>>) -> refkv_core::error::Res<refkv_core::run::store::StoreParsed> {
     let mut run = StoreRun::new(StoreFormat::Nifti, vec![(key.to_string(), data.len() as u64)], 4)?;
     while let Some(reqs) = run.poll()? {
         if reqs.is_empty() {
@@ -154,7 +153,7 @@ fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
         }
     }
     assert!(reads.iter().all(|&(o, n)| o + n <= 1 << 16 || (o, n) == (size - 4, 4)), "{reads:?}");
-    let (_, facts) = parser.finish().unwrap();
+    let facts = parser.finish().unwrap().description;
     assert_eq!(facts["gzip"]["skip"], 352);
 }
 
@@ -177,7 +176,7 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
         let data = fixture(&key).unwrap();
         let (ir, facts, declaring) = if lower.ends_with(".hdr") {
             pairs += 1;
-            let (ir, facts, _, _) = parse_pair(&key, &data, fixture).unwrap();
+            let (ir, facts, _, _) = parse_pair(&key, &data, fixture).unwrap().into_json().unwrap();
             (ir, facts, format!("{key}/header"))
         } else {
             let (ir, facts) = refkv_core::parse_bytes::<Nifti>(&data).unwrap();
