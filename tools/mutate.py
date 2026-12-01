@@ -22,7 +22,7 @@ and the fixture directories (tools/paths.py), for every profile:
   so that it is not taken for a file), holding the fixture and the files and
   directories beside it that share its stem (its name up to the first dot) followed by `.`, `_`,
   `(`, `-` or a space, or whose stem is its own so followed (a header's data file, a set's other
-  files, a `_<stem>_/` directory of companions), and those whose names a file of the unit holds,
+  files, a `_<stem>_/` directory of companions), and those whose whole names a file of the unit holds,
   each under its own name, so that the names one file gives another still resolve. One file of
   the unit is mutated, the fixture half of the time. The other fixture files of a unit are inputs
   too.
@@ -182,9 +182,30 @@ def _follows(name: str, s: str) -> bool:
     return re.fullmatch(rf"{re.escape(s)}([._( -].*)?", name.lstrip("_")) is not None
 
 
+def names(data: bytes, name: str) -> bool:
+    """Whether `data` holds `name`, in UTF-8 or UTF-16LE, as a whole name: with no character of a
+    name before it (`4.xlcf` is not in `14.xlcf`) but a separator written percent-encoded
+    (`.%5C11.xlcf`), nor after it but a dot. (A name right after a byte of binary data that reads
+    as a character of a name, such as a length, is missed.)"""
+    for encoding, width in (("utf-8", 1), ("utf-16-le", 2)):
+        try:
+            needle = name.encode(encoding)
+        except UnicodeEncodeError:
+            continue
+        if needle not in data:
+            continue
+        for m in re.finditer(re.escape(needle), data):
+            before = data[max(m.start() - 3 * width, 0):m.start()].decode(encoding, "replace")
+            after = data[m.end():m.end() + width].decode(encoding, "replace")
+            separated = re.fullmatch(r"%(5c|2f)", before, re.IGNORECASE) or not re.fullmatch(r"[\w.-]", before[-1:])
+            if separated and not re.fullmatch(r"[\w-]", after):
+                return True
+    return False
+
+
 def companions(fixture: Path) -> list[Path]:
     """The files and directories beside `fixture` that its stem names, or whose stem names it, and
-    those whose names a file of the unit holds (in UTF-8 or UTF-16LE), and so on: a set's other
+    those whose names a file of the unit holds as whole names (`names`), and so on: a set's other
     files, or documents that name one another, whatever their names."""
     beside = [p for p in fixture.parent.iterdir() if p != fixture and not p.is_symlink()]
     s = stem(fixture.name)
@@ -196,7 +217,7 @@ def companions(fixture: Path) -> list[Path]:
             continue
         data = f.read_bytes()
         for p in beside:
-            if p not in unit and (p.name.encode() in data or p.name.encode("utf-16-le") in data):
+            if p not in unit and names(data, p.name):
                 unit.add(p)
                 todo.append(p)
     return sorted(unit)

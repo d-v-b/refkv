@@ -160,7 +160,7 @@ jobs:
       - run: uv sync --all-groups --locked
       - run: just js::wasm
       # A new seed each night (the run number), printed so that a failure can be rerun. Every
-      # profile's fixtures get mutants (tools/mutate.py), about 2,750 inputs a copy, which the runner
+      # profile's fixtures get mutants (tools/mutate.py), about 2,550 inputs a copy, which the runner
       # compares at about 170 a minute: 4 copies keep the job within its timeout.
       - run: |
           echo "mutants seed ${{ github.run_number }}"
