@@ -124,11 +124,13 @@ def test_a_redirect_to_a_file_at_a_tag(tmp_path: Path, monkeypatch: pytest.Monke
         subprocess.run([*git, *args], cwd=repo, check=True, capture_output=True)
     monkeypatch.setattr(conf.sections, "ROOT", repo)
     at_tag, absent = f"{conf.REPO}/blob/history/t-r1/d/log.md", f"{conf.REPO}/blob/history/t-r9/d/log.md"
-    # a repeated docutils id is the first heading's (docutils gives the repeat another); Round 1's docutils
-    # id, `round-1-spec-r1-r2`, is the last heading's GitHub anchor, and is not renamed
+    # a repeated title's id is Sphinx's `id<n>`; Round 1's, `round-1-spec-r1-r2`, the first to take it, is
+    # Round 1's though it is the last heading's GitHub anchor (whose id is then `id3`)
     d81, g81 = "revision-8-1-credit-for-prior-work-editorial", "revision-81-credit-for-prior-work-editorial"
     assert conf.renamed(at_tag) == {d81: g81, "round-2-spec-r2-r3": "round-2-spec-r2--r3",
-                                    "revision-8-2-x": "revision-82-x", "snake-case-and-a-link": "snake_case-and-a-link"}
+                                    "revision-8-2-x": "revision-82-x", "id1": "revision-82-x-1",
+                                    "round-1-spec-r1-r2": "round-1-spec-r1--r2", "id2": "round-1-spec-r1--r2-1",
+                                    "id3": "round-1-spec-r1-r2", "snake-case-and-a-link": "snake_case-and-a-link"}
     for url in (absent, f"{conf.REPO}/blob/history/t-r1/d/gone.md", "https://e.org/log.md", "top"):
         assert conf.renamed(url) == {}
     out = tmp_path / "out"
@@ -145,7 +147,9 @@ def test_a_redirect_to_a_file_at_a_tag(tmp_path: Path, monkeypatch: pytest.Monke
             ("old", "", "new.html"), ("old", "#kept", "new.html#kept"),
             ("old", f"#{d81}", f"{at_tag}#{g81}"),
             ("old", "#round-2-spec-r2-r3", f"{at_tag}#round-2-spec-r2--r3"),
-            ("old", "#round-1-spec-r1-r2", f"{at_tag}#round-1-spec-r1-r2"),
+            ("old", "#round-1-spec-r1-r2", f"{at_tag}#round-1-spec-r1--r2"),
+            ("old", "#round%2D2-spec-r2-r3", f"{at_tag}#round-2-spec-r2--r3"),
+            ("old", "#id2", f"{at_tag}#round-1-spec-r1--r2-1"),
             ("old", f"#{g81}", f"{at_tag}#{g81}"),
             ("old", "#plain", f"{at_tag}#plain"), ("old", "#constructor", f"{at_tag}#constructor"),
             ("old2", f"#{d81}", f"{absent}#{d81}")]:

@@ -32,7 +32,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, override
 
-from docutils import nodes  # pyrefly: ignore[untyped-import]  (no stubs installed; Sphinx's own dependency)
+# no stubs are installed for docutils, Sphinx's own dependency
+from docutils import nodes  # pyrefly: ignore[untyped-import]
+from docutils.core import publish_doctree  # pyrefly: ignore[untyped-import]
+from myst_parser.parsers.docutils_ import Parser as MystParser
 from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
 
@@ -312,28 +315,23 @@ def moved() -> dict[str, str | dict[str, str]]:
 
 def renamed(url: str) -> dict[str, str]:
     """For a URL of a Markdown file of the repository at a tag (`<REPO>/blob/<tag>/<path>`, a tag
-    of any number of `/`-separated parts), each heading's id on a page of the site (docutils', the
-    `¶` link's) and its anchor on GitHub, where they differ: none for any other URL, or where this
-    clone lacks the tag (a clone made without its tags builds the site all the same). A docutils id
-    that is another heading's GitHub anchor, or that an earlier heading has (docutils gives the later
-    one another), is left out: a link to it means that heading."""
+    of any number of `/`-separated parts), each heading's id on a page of the site (the `¶` link's,
+    which a link to the heading on the site names too) and its anchor on GitHub, where they differ:
+    none for any other URL, or where this clone lacks the tag (a clone made without its tags builds
+    the site all the same). MyST, parsing the file as the site does, gives both, so that neither is
+    computed here: a section's first id, docutils' (`id<n>` for a repeated title, as Sphinx's), and
+    its `slug`, GitHub's."""
     parts = url.removeprefix(f"{REPO}/blob/").split("/") if url.startswith(f"{REPO}/blob/") else []
     for i in range(1, len(parts)):
         tag, doc = "/".join(parts[:i]), "/".join(parts[i:])
         text = sections.tagged_text(tag, doc) if doc.endswith(".md") else None
         if text is None:
             continue
-        found = sections.parse_headings(doc, text)
-        anchors = {h.anchor for h in found}
-        out: dict[str, str] = {}
-        seen: set[str] = set()
-        for h in found:
-            # docutils' id of the title as it renders: no marks of code or emphasis, nor escapes
-            id_ = nodes.make_id(re.sub(r"[`*\\]", "", sections.rendered(h.title)))
-            if id_ and id_ not in seen and id_ not in anchors:
-                out[id_] = h.anchor
-            seen.add(id_)
-        return out
+        doctree = publish_doctree(text, parser=MystParser(), settings_overrides={
+            "myst_heading_anchors": myst_heading_anchors, "myst_enable_extensions": myst_enable_extensions,
+            "auto_id_prefix": "id", "report_level": 5, "halt_level": 5, "warning_stream": False})
+        return {section["ids"][0]: section["slug"] for section in doctree.findall(nodes.section)
+                if section["ids"] and section.get("slug") and section["ids"][0] != section["slug"]}
     return {}
 
 
