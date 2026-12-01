@@ -587,7 +587,7 @@ Everything the file holds is in its bytes, which the hierarchy references at `re
 
 ## 7. Example
 
-The fixture `fixtures/fits/fits_mef_sci_err_dq.fits` has an HST-shaped
+The fixture `formats/fits/fixtures/fits_mef_sci_err_dq.fits` has an HST-shaped
 layout: an empty primary, then `SCI`, `ERR` and `DQ` for each of two chips
 (`EXTVER` 1 and 2), each a `6 × 5` image, float32 but for `DQ` (int16),
 seven HDUs of one header block and one data block each. Its hierarchy is the

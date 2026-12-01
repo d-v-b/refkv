@@ -86,7 +86,7 @@ uv run formats/lif/docs/example.py
 
 Or, from the command line, a smaller tile scan: four tiles, two channels, three planes and two
 time points (227 KB, CC BY 4.0, Michael Goelzer), from
-[corpus_lif.txt](../../../conformance/zarrify/corpus_lif.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://downloads.openmicroscopy.org/images/Leica-LIF/michael/PR2729_frameOrderCombinedScanTypes.lif pr2729.vzip
@@ -150,6 +150,6 @@ Kept but not presented: FLIM raw data, whose blocks stay in the file.
 
 liffile, the reference Python reader (`js/test/lif/verify.py` and
 `python/tests/ir/test_lif.py`): every image of every synthetic file
-(`fixtures/lif`, written byte for byte by
-`fixtures/generators/lif/write_fixtures.py`) reads as liffile reads it. The five public files of the corpus, from 227 KB to
+(`formats/lif/fixtures`, written byte for byte by
+`formats/lif/generators/write_fixtures.py`) reads as liffile reads it. The five public files of the corpus, from 227 KB to
 3 GB, read as liffile reads them.

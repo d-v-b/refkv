@@ -247,7 +247,7 @@ reader need not repeat the rules of [§3](#3-data-types) and [§4](#4-the-image)
 
 ## 6. Example
 
-The fixture `fixtures/envi/envi_bil_int16_big.hdr`, served at
+The fixture `formats/envi/fixtures/envi_bil_int16_big.hdr`, served at
 `https://example.org/scene/envi_bil_int16_big.hdr` beside its data file
 `envi_bil_int16_big.img`, is this header:
 

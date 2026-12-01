@@ -1159,7 +1159,7 @@ other store profiles;</p></li>
 refuse a profile the frozen reference never had;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">STORE_FORMATS</span></code> in <code class="docutils literal notranslate"><span class="pre">tools/mutate.py</span></code>, to mutate its stores.</p></li>
 </ul>
-<p>Each directory under <code class="docutils literal notranslate"><span class="pre">fixtures/&lt;p&gt;/</span></code> is one store, and <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> finds them through
+<p>Each directory under <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/fixtures/</span></code> is one store, and <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> finds them through
 the registry. It also lists each store profile’s largest fixture store the Hugging
 Face Hub’s way (<a class="reference internal" href="../spec/zarrify.html#listing-a-store"><span class="std std-ref">zarrify §1.5</span></a>). In a corpus
 file, a store’s URL ends in <code class="docutils literal notranslate"><span class="pre">/</span></code>. <a class="reference external" href="https://github.com/d-v-b/refkv/pull/189">#189</a>, the
@@ -1170,7 +1170,7 @@ safetensors store form, is the model.</p>
 <span id="6-fixtures-tests-and-verification"></span><h2>6. Fixtures, tests and verification<a class="headerlink" href="#fixtures-tests-and-verification" title="Link to this heading">¶</a></h2>
 <section id="fixtures">
 <h3>Fixtures<a class="headerlink" href="#fixtures" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">fixtures/generators/&lt;p&gt;/write_fixtures.py</span></code> writes <code class="docutils literal notranslate"><span class="pre">fixtures/&lt;p&gt;/</span></code>, and
+<p><code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/generators/write_fixtures.py</span></code> writes <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/fixtures/</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">fixtures-of</span> <span class="pre">&lt;p&gt;</span></code> runs it.</p>
 <p><strong>Keep fixtures small.</strong> Use one chunk per array, except where a fixture tests
 chunking, and make each rejection the smallest input that still triggers its
@@ -1199,8 +1199,8 @@ fixtures that need no such tool.</p>
 <p>A struct-based writer can also make the malformed files that rejections need.</p>
 <p><strong>Name rejected inputs <code class="docutils literal notranslate"><span class="pre">&lt;p&gt;_reject_&lt;case&gt;</span></code></strong>, or <code class="docutils literal notranslate"><span class="pre">unsupported_*</span></code> or
 <code class="docutils literal notranslate"><span class="pre">edge_reject_*</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/HARNESS.md">HARNESS.md</a>). List each
-in <code class="docutils literal notranslate"><span class="pre">conformance/zarrify/rejects/&lt;p&gt;.json</span></code> with its exact message. The table
-lives outside <code class="docutils literal notranslate"><span class="pre">fixtures/</span></code> because generators rewrite their whole directory.
+in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/rejects.json</span></code> with its exact message. The table
+lives outside the fixture directory because generators rewrite it whole.
 <code class="docutils literal notranslate"><span class="pre">build.rs</span></code> makes a Rust test of each case, and <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_rejects.py</span></code>
 checks each one, including that every rejected fixture is listed. A test
 must check why the input was rejected, not only that it was: roborev found a
@@ -1225,8 +1225,8 @@ against the unfixed parser, both tests fail.”</p></li>
 a fixture or two of the profile, each with the module its arrays need to decode, if any
 (<code class="docutils literal notranslate"><span class="pre">python/tests/test_example_bare.py</span></code> says the form, and fails for a profile with none).</p></li>
 <li><p><strong>A profile with a frozen reference that changes a fixture’s layout or verdict</strong> adds the fixture’s name to
-<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/revised/&lt;p&gt;.txt</span></code>, in sorted order, and says why in the file’s top comment. See
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/revised/README.md">its README</a>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/revised.txt</span></code>, in sorted order, and says why in the file’s top comment. See
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/REVISED.md">REVISED.md</a>.</p></li>
 </ul>
 </section>
 <section id="verification-against-an-independent-reader">
@@ -1331,7 +1331,7 @@ after.</p></li>
 </section>
 <section id="the-public-corpus">
 <h3>The public corpus<a class="headerlink" href="#the-public-corpus" title="Link to this heading">¶</a></h3>
-<p>List public inputs in <code class="docutils literal notranslate"><span class="pre">conformance/zarrify/corpus_&lt;m&gt;.txt</span></code>, one
+<p>List public inputs in <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/corpus.txt</span></code>, one
 <code class="docutils literal notranslate"><span class="pre">url|name|no-ref|ends-sha256=…</span></code> line each.</p>
 <ul class="simple">
 <li><p>Record the fingerprints with
@@ -1434,6 +1434,13 @@ should need neither.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>just<span class="w"> </span>cli-identical
 </pre></div>
 </div>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>just<span class="w"> </span>outputs-check
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">outputs-check</span></code> compares every output with the committed manifests
+(<code class="docutils literal notranslate"><span class="pre">tools/digest.py</span></code>). A new format’s inputs have no records yet: <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">outputs-update</span></code> writes its
+manifest, <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/manifest.jsonl</span></code>, which the PR commits. For a format that has
+one, the PR names each output it changes.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>just<span class="w"> </span>verify-of<span class="w"> </span>&lt;p&gt;
 </pre></div>
 </div>

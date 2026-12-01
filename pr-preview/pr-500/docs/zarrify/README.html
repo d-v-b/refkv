@@ -714,8 +714,8 @@ keeps every file of the product. A CZI file becomes a bioformats2raw layout
 of OME-Zarr 0.5 images, one per series (scene, block, …), whose chunks are
 the file’s subblocks (uncompressed, JPEG, JPEG XR or zstd); subblocks that
 are in no pyramid level of an image are kept as tile arrays under <code class="docutils literal notranslate"><span class="pre">tiles/</span></code>.
-Their public test inputs are listed in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_safe.txt">corpus_safe.txt</a> and
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_czi.txt">corpus_czi.txt</a>.</p>
+Their public test inputs are listed in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safe/conformance/corpus.txt">SAFE’s corpus.txt</a> and
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/czi/conformance/corpus.txt">CZI’s corpus.txt</a>.</p>
 <p><strong>Numbers in these pages.</strong> The outputs, timings, request counts and archive
 sizes quoted in the format pages were measured at spec/zarrify.md revision 16
 (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md">the revision log of spec/zarrify.md</a>, at the tag <code class="docutils literal notranslate"><span class="pre">history/zarrify-revisions</span></code>).
@@ -1113,7 +1113,7 @@ pins the sources (above). Each convention has a JSON Schema next to it,
 <p><code class="docutils literal notranslate"><span class="pre">tools/compare.py</span></code> runs three zarrifiers on synthetic
 files of every profile (including inputs each must reject) and on the public
 files and stores listed in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify">conformance/zarrify/</a> (<code class="docutils literal notranslate"><span class="pre">corpus_*.txt</span></code>),
+each format’s <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/corpus.txt</span></code>,
 and checks that their outputs are equivalent (<a class="reference internal" href="../../spec/zarrify.html#output-and-equivalence"><span class="std std-ref">spec/zarrify.md §1.1</span></a>):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">ref</span></code>, the reference (<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/reference/cli.py</span></code>): the

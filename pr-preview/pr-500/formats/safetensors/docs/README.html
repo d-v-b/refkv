@@ -580,7 +580,7 @@ the safetensors profile; refkv 0.2.0 does not):</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>formats/safetensors/docs/example.py
 </pre></div>
 </div>
-<p>An 8-bit checkpoint, from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_safetensors.txt">corpus_safetensors.txt</a>:</p>
+<p>An 8-bit checkpoint, from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://huggingface.co/RedHatAI/Qwen2.5-0.5B-Instruct-FP8-dynamic/resolve/67c5c3a4f39629d3653b715527f363d86929841e/model.safetensors<span class="w"> </span>qwen-fp8.vzip
 </pre></div>
 </div>
@@ -614,14 +614,14 @@ as a directory with <code class="docutils literal notranslate"><span class="pre"
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_safetensors.py</span></code> zarrifies every synthetic file in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/safetensors">fixtures/safetensors/</a> (written by the safetensors library, and
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/safetensors/fixtures">formats/safetensors/fixtures/</a> (written by the safetensors library, and
 by hand where it cannot write a case,
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/safetensors/write_fixtures.py">fixtures/generators/safetensors/write_fixtures.py</a>)
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/generators/write_fixtures.py">formats/safetensors/generators/write_fixtures.py</a>)
 and compares every tensor with the library’s reading (<code class="docutils literal notranslate"><span class="pre">safetensors.deserialize</span></code>), bit for bit,
 in its shape and data type; it checks the names it leaves out and their reasons, the groups, the
 chunk shapes and each data type’s codecs. <code class="docutils literal notranslate"><span class="pre">js/test/safetensors/verify.py</span></code> does the same for the
 browser code. The inputs the profile rejects are listed with their messages in
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/rejects/safetensors.json">conformance/zarrify/rejects/safetensors.json</a>.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/safetensors/conformance/rejects.json">formats/safetensors/conformance/rejects.json</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/safetensors/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/safetensors/mod.rs">rust/refkv-core/src/formats/safetensors/mod.rs</a>,

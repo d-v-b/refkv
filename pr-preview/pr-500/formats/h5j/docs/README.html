@@ -624,8 +624,8 @@ joined; decoding 174 slices of 1216 × 568 takes about a second.</p></li>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_h5j.py</span></code> zarrifies the synthetic files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/h5j">fixtures/h5j/</a> (h5py around streams libx265 encodes,
-by <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/h5j/write_fixtures.py">the generator</a>) and
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/h5j/fixtures">formats/h5j/fixtures/</a> (h5py around streams libx265 encodes,
+by <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/h5j/generators/write_fixtures.py">the generator</a>) and
 compares every channel, voxel for voxel, with ffmpeg’s decoding of its MP4
 file cropped by the padding, as the Fiji loader crops it, in chunks of the
 profile’s size and of 7 slices; and every attribute with h5py. Four public
@@ -637,7 +637,7 @@ byte, <a class="reference external" href="https://github.com/d-v-b/refkv/blob/ma
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../spec.html"><span class="std std-doc">formats/h5j/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/h5j/mod.rs">rust/refkv-core/src/formats/h5j/mod.rs</a>, the HDF5 parser’s last phase, and the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/h5j/project.rs">rust/refkv-core/src/formats/h5j/project.rs</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/h5j">fixtures/h5j/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/h5j/fixtures">formats/h5j/fixtures/</a></p></li>
 <li><p>Design: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/plans/h5j.md">design/plans/h5j.md</a></p></li>
 </ul>
 </section>

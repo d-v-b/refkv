@@ -72,7 +72,7 @@ uv run formats/mp3/docs/example.py
 
 A LibriVox recording from the Internet Archive (chapter 20 of Walter
 Lippmann's *Public Opinion*, public domain, 3.9 MB), from
-[corpus_mp3.txt](../../../conformance/zarrify/corpus_mp3.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://archive.org/download/public_opinion_1312_librivox/publicopinion_20_lippmann_64kb.mp3 lippmann_20.vzip
@@ -181,9 +181,9 @@ generator stored it).
 4 frames so that every file has several chunks and lead-ins. `compare.py`
 checks that the Python and browser outputs are equivalent on those files
 and on the public file of
-[corpus_mp3.txt](../../../conformance/zarrify/corpus_mp3.txt).
+[corpus.txt](../conformance/corpus.txt).
 
 - Profile: [formats/mp3/spec.md](../../../formats/mp3/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/mp3/mod.rs](../../../rust/refkv-core/src/formats/mp3/mod.rs)
 - Codec: [python/src/refkv/codecs/stream.py](../../../python/src/refkv/codecs/stream.py) (`refkv.stream`)
-- Fixtures: [fixtures/mp3/](../../../fixtures/mp3/)
+- Fixtures: [formats/mp3/fixtures/](../fixtures/)

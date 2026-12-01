@@ -559,7 +559,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </pre></div>
 </div>
 <p>An IDR image with a label image (idr0062, 1475 objects; CC BY 4.0), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_ome_zarr.txt">corpus_ome_zarr.txt</a>.
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/conformance/corpus.txt">corpus.txt</a>.
 Note the trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://uk1s3.embassy.ebi.ac.uk/idr/zarr/v0.4/idr0062A/6001240.zarr/<span class="w"> </span><span class="m">6001240</span>.vzip
 </pre></div>
@@ -662,13 +662,13 @@ The documents are now read concurrently, 16 requests at a time by default
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">js/test/ome-zarr/verify.py</span></code> zarrifies the synthetic OME-Zarr 0.4 stores in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/ome-zarr">fixtures/ome-zarr/</a>
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/ome-zarr/fixtures">formats/ome-zarr/fixtures/</a>
 (including stores to reject) with the browser code, validates every accepted
 input as OME-Zarr 0.4 and every output group as OME-Zarr 0.5 with the
 <code class="docutils literal notranslate"><span class="pre">ome-zarr-models</span></code> package, and compares every array with zarr-python’s Zarr
 v2 reader. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 equivalent on those stores and on the 15 IDR stores of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_ome_zarr.txt">corpus_ome_zarr.txt</a>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/conformance/corpus.txt">corpus.txt</a>
 (images, labels, plates and a bioformats2raw plate; the 102114-object plate
 with the Python command only).</p>
 <ul class="simple">
@@ -682,7 +682,7 @@ builds on <a class="reference internal" href="../../zarr2/spec.html#part-2-the-p
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/js/src/zarrify/ir/store.ts">js/src/zarrify/ir/store.ts</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/ome_zarr">conformance/zarrify/reference/refkv_reference/ome_zarr/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/ome-zarr">conformance/zarrify/reference/ts/ome-zarr/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/ome-zarr">fixtures/ome-zarr/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/ome-zarr/fixtures">formats/ome-zarr/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

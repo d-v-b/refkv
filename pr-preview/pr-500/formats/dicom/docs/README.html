@@ -607,7 +607,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </pre></div>
 </div>
 <p>A CT slice from pydicom’s test data (39 KB), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_dicom.txt">corpus_dicom.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://raw.githubusercontent.com/pydicom/pydicom/v3.0.1/src/pydicom/data/test_files/CT_small.dcm<span class="w"> </span>CT_small.vzip
 </pre></div>
 </div>
@@ -748,7 +748,7 @@ inputs to reject) with the browser code, reads them back through <code class="do
 and zarr-python, and compares the pixels with pydicom. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks
 that the Python and browser outputs are equivalent on those files and on the
 21 public files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_dicom.txt">corpus_dicom.txt</a>:
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/dicom/conformance/corpus.txt">corpus.txt</a>:
 pydicom’s test files, four JPEG Lossless files from pydicom’s pylibjpeg-data,
 and six whole-slide levels from the IDC, with JPEG, JPEG 2000 and native
 tiles. <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_dicom.py</span></code> compares the lossless JPEG fixtures’
@@ -762,7 +762,7 @@ pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.</p
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/js/src/zarrify/ir">js/src/zarrify/ir/</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/dicom">conformance/zarrify/reference/refkv_reference/dicom/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/dicom">conformance/zarrify/reference/ts/dicom/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/dicom">fixtures/dicom/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/dicom/fixtures">formats/dicom/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

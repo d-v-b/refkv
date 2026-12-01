@@ -557,7 +557,7 @@ so it runs on its own, with refkv from PyPI:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>formats/nrrd/docs/example.py
 </pre></div>
 </div>
-<p>pynrrd’s test volume (MIT), from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_nrrd.txt">corpus_nrrd.txt</a>:</p>
+<p>pynrrd’s test volume (MIT), from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nrrd/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://raw.githubusercontent.com/mhe/pynrrd/96bf87b78bde03987c09346ceffe0bb85a8f4214/nrrd/tests/data/BallBinary30x30x30_gz.nrrd<span class="w"> </span>ball.vzip
 </pre></div>
 </div>
@@ -605,7 +605,7 @@ time or channel axes.</p></li>
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">js/test/nrrd/verify.py</span></code> zarrifies the synthetic inputs of <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/nrrd">fixtures/nrrd/</a>
+<p><code class="docutils literal notranslate"><span class="pre">js/test/nrrd/verify.py</span></code> zarrifies the synthetic inputs of <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/nrrd/fixtures">formats/nrrd/fixtures/</a>
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values, the axes, the scales and every header field with pynrrd’s reading.
 <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_nrrd.py</span></code> does the same for the Python host, and

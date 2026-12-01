@@ -631,8 +631,8 @@ such as a time coordinate, is one chunk per value: netCDF-C’s
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_netcdf3.py</span></code> zarrifies the files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/netcdf3">fixtures/netcdf3/</a> (written byte by byte by
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/netcdf3/write_fixtures.py">the generator</a>, from
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/netcdf3/fixtures">formats/netcdf3/fixtures/</a> (written byte by byte by
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/generators/write_fixtures.py">the generator</a>, from
 the format specification), and files netCDF-C writes through netCDF4-python in
 each of the three formats, and compares every variable with what netCDF-C reads,
 and with scipy for CDF-1 and CDF-2: values, shape, data type, dimension names and
@@ -640,7 +640,7 @@ attributes. It then opens each with xarray, from the file and from the archive,
 and compares the datasets. <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_netcdf3_stored.py</span></code> compares the
 stored-array descriptions with netCDF-C’s values. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">netcdf3</span></code> does
 the same through the browser code; given a directory, it checks the files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_netcdf3.txt">corpus_netcdf3.txt</a>: netCDF-C’s
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/conformance/corpus.txt">corpus.txt</a>: netCDF-C’s
 own test files, scipy’s, and xarray’s tutorial datasets, every variable of which
 matches. The Rust tests rebuild every accepted fixture from its IR, and cut and
 corrupt two of them byte by byte without a panic.</p>

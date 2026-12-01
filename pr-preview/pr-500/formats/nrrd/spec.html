@@ -1270,7 +1270,7 @@ wrote it. The other members are derived from them, so that a reader need not rep
 </section>
 <section id="example">
 <span id="6-example"></span><h2>6. Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h2>
-<p>The fixture <code class="docutils literal notranslate"><span class="pre">fixtures/nrrd/nrrd_space_lps_aligned.nrrd</span></code>, served at
+<p>The fixture <code class="docutils literal notranslate"><span class="pre">formats/nrrd/fixtures/nrrd_space_lps_aligned.nrrd</span></code>, served at
 <code class="docutils literal notranslate"><span class="pre">https://example.org/brain/nrrd_space_lps_aligned.nrrd</span></code>, is this header and 240 bytes of
 little-endian <code class="docutils literal notranslate"><span class="pre">int16</span></code> data after it:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">NRRD0004</span>
@@ -1327,7 +1327,7 @@ little-endian <code class="docutils literal notranslate"><span class="pre">int16
 </div>
 <p>Its array has the shape and chunk shape <code class="docutils literal notranslate"><span class="pre">[4,</span> <span class="pre">5,</span> <span class="pre">6]</span></code>, the codecs <code class="docutils literal notranslate"><span class="pre">[{&quot;name&quot;:</span> <span class="pre">&quot;bytes&quot;,</span> <span class="pre">&quot;configuration&quot;:</span> <span class="pre">{&quot;endian&quot;:</span> <span class="pre">&quot;little&quot;}}]</span></code>, and its one chunk <code class="docutils literal notranslate"><span class="pre">0/c/0/0/0</span></code> is the range <code class="docutils literal notranslate"><span class="pre">(241,</span> <span class="pre">240)</span></code>
 of the file, the data after the header’s 241 bytes.</p>
-<p>The detached header <code class="docutils literal notranslate"><span class="pre">fixtures/nrrd/nrrd_detached_gzip.nhdr</span></code> names the data file
+<p>The detached header <code class="docutils literal notranslate"><span class="pre">formats/nrrd/fixtures/nrrd_detached_gzip.nhdr</span></code> names the data file
 <code class="docutils literal notranslate"><span class="pre">./nrrd_detached_gzip_files/data.raw.gz</span></code>, whose first line its <code class="docutils literal notranslate"><span class="pre">line</span> <span class="pre">skip:</span> <span class="pre">1</span></code> passes over: the
 array’s one chunk is the range <code class="docutils literal notranslate"><span class="pre">(8,</span> <span class="pre">140)</span></code> of the object <code class="docutils literal notranslate"><span class="pre">nrrd_detached_gzip_files/data.raw.gz</span></code>,
 the gzip stream to the file’s end, its codecs <code class="docutils literal notranslate"><span class="pre">bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">gzip</span></code>; the archive’s url sources are

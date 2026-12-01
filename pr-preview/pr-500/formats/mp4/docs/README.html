@@ -587,7 +587,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </div>
 <p><em>About Bananas</em> (1935), from the Prelinger Archives on the Internet Archive
 (public domain, 46 MB), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_mp4.txt">corpus_mp4.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp4/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://archive.org/download/AboutBan1935/AboutBan1935_512kb.mp4<span class="w"> </span>bananas.vzip
 </pre></div>
 </div>
@@ -701,7 +701,7 @@ through <code class="docutils literal notranslate"><span class="pre">python/src/
 compares it with ffmpeg’s decoding of the file (through PyAV, whose demuxer
 reads the tables itself): every plane of every picture, the presentation
 times and every audio sample, exactly; the HEVC files, 8- and 10-bit, in
-MP4 and QuickTime, are x265’s (<code class="docutils literal notranslate"><span class="pre">fixtures/generators/mp4/write_fixtures.py</span></code>). <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_mp4.py</span></code> does
+MP4 and QuickTime, are x265’s (<code class="docutils literal notranslate"><span class="pre">formats/mp4/generators/write_fixtures.py</span></code>). <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_mp4.py</span></code> does
 the same through Python, also with chunks of 7 frames, so that every track
 has several chunks and lead-ins. AAC coded with noise substitution is
 compared by its level, since a chunk decodes its noise bands from a
@@ -711,7 +711,7 @@ generator of its own.</p>
 <li><p>Codec: <a class="reference internal" href="../../../spec/conventions.html#coded-streams"><span class="std std-ref">conventions §10</span></a>,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/codecs/stream.py">python/src/refkv/codecs/stream.py</a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/mp4/mod.rs">rust/refkv-core/src/formats/mp4/mod.rs</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/mp4">fixtures/mp4/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/mp4/fixtures">formats/mp4/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

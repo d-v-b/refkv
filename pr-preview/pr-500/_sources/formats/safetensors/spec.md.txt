@@ -271,7 +271,7 @@ in its bytes, which the hierarchy references at `refkv_source/file`
 ## 6. Example
 
 A safetensors file at `https://example.org/model.safetensors` (the fixture
-`fixtures/safetensors/st_two.safetensors`) holds a `2 × 3` float32 tensor `weight` and a
+`formats/safetensors/fixtures/st_two.safetensors`) holds a `2 × 3` float32 tensor `weight` and a
 `3`-element bfloat16 tensor `bias`, with the metadata `{"format": "pt"}`: an 8-byte length, a
 152-byte header (the library's, padded to a multiple of 8), then 24 bytes of `weight` and 6 of `bias`. Its root `zarr.json` has these
 attributes:

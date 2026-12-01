@@ -435,7 +435,7 @@ the blocks.
 
 A mono 16-bit stream at 16 kHz of 8 frames of 1024 samples (the last 832),
 with no tags and no blocks but STREAMINFO, at `https://example.org/tone.flac`
-(the fixture `fixtures/flac/flac_mono_16.flac`, 10209 bytes), has this root
+(the fixture `formats/flac/fixtures/flac_mono_16.flac`, 10209 bytes), has this root
 `zarr.json`:
 
 ```json

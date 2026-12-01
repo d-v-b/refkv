@@ -563,7 +563,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">retina_large.ims</span></code> from the OME sample images (47 MB, 4 levels, 2 channels,
 deflate; CC BY 4.0), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_ims.txt">corpus_ims.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ims/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://downloads.openmicroscopy.org/images/Imaris-IMS/eliana/retina_large.ims<span class="w"> </span>retina.vzip
 </pre></div>
 </div>
@@ -670,7 +670,7 @@ size).
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are identical, and
 equivalent outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> to the frozen reference (the Python
 profile of revision 25), on those files and on the 21 public files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_ims.txt">corpus_ims.txt</a>, one of
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/ims/conformance/corpus.txt">corpus.txt</a>, one of
 which must be rejected (a scene file).</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/ims/spec.md</span></a></p></li>
@@ -678,7 +678,7 @@ which must be rejected (a scene file).</p>
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core/src/formats/hdf5">rust/refkv-core/src/formats/hdf5/</a> (the HDF5 reader),
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ims/schema.json">rust/refkv-core/src/formats/ims/schema.json</a> (the source model)</p></li>
 <li><p>Frozen reference (revision 25): <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/ims">conformance/zarrify/reference/refkv_reference/ims/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/ims">fixtures/ims/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/ims/fixtures">formats/ims/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

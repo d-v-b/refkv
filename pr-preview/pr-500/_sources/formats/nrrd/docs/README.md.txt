@@ -49,7 +49,7 @@ so it runs on its own, with refkv from PyPI:
 uv run formats/nrrd/docs/example.py
 ```
 
-pynrrd's test volume (MIT), from [corpus_nrrd.txt](../../../conformance/zarrify/corpus_nrrd.txt):
+pynrrd's test volume (MIT), from [corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://raw.githubusercontent.com/mhe/pynrrd/96bf87b78bde03987c09346ceffe0bb85a8f4214/nrrd/tests/data/BallBinary30x30x30_gz.nrrd ball.vzip
@@ -102,7 +102,7 @@ Rejected, each with a message that says why:
 
 ## How it's verified
 
-`js/test/nrrd/verify.py` zarrifies the synthetic inputs of [fixtures/nrrd/](../../../fixtures/nrrd/)
+`js/test/nrrd/verify.py` zarrifies the synthetic inputs of [formats/nrrd/fixtures/](../fixtures/)
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values, the axes, the scales and every header field with pynrrd's reading.
 `python/tests/ir/test_nrrd.py` does the same for the Python host, and

@@ -593,7 +593,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </pre></div>
 </div>
 <p>An EMDB map from mrcfile’s test data (EMD-3197, 20 × 20 × 20 voxels, CC0),
-from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_mrc.txt">corpus_mrc.txt</a>:</p>
+from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mrc/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://raw.githubusercontent.com/ccpem/mrcfile/64b0fb9ce0d921b902a06fe94d43e8d642b33d7d/tests/test_data/EMD-3197.map<span class="w"> </span>emd_3197.vzip
 </pre></div>
 </div>
@@ -709,11 +709,11 @@ inputs to reject) with the browser code, reads them back through
 header field with mrcfile’s. <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_mrc.py</span></code> does the same
 through Python. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 equivalent on those files and on the public files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_mrc.txt">corpus_mrc.txt</a>.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mrc/conformance/corpus.txt">corpus.txt</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/mrc/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/mrc/mod.rs">rust/refkv-core/src/formats/mrc/mod.rs</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/mrc">fixtures/mrc/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/mrc/fixtures">formats/mrc/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

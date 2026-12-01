@@ -569,7 +569,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </div>
 <p>OpenOrganelle’s HeLa-2 FIB-SEM at its lowest resolution, one array of 24
 blosc chunks (CC BY 4.0), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_zarr2.txt">corpus_zarr2.txt</a>. Note
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr2/conformance/corpus.txt">corpus.txt</a>. Note
 the trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.zarr/recon-1/em/fibsem-uint8/s5/<span class="w"> </span>s5.vzip
 </pre></div>
@@ -710,12 +710,12 @@ data types and decoders, so some arrays are in the archive and are not shown:</p
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">js/test/zarr2/verify.py</span></code> zarrifies the synthetic Zarr v2 stores in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/zarr2">fixtures/zarr2/</a> (including
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/zarr2/fixtures">formats/zarr2/fixtures/</a> (including
 stores to reject) with the browser code and compares every array, read
 through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, with zarr-python’s own Zarr v2 reader.
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are equivalent on
 those stores and on the 6 OpenOrganelle stores of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_zarr2.txt">corpus_zarr2.txt</a>.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/zarr2/conformance/corpus.txt">corpus.txt</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/zarr2/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/zarr2/mod.rs">rust/refkv-core/src/formats/zarr2/mod.rs</a> (the parser) and
@@ -724,7 +724,7 @@ those stores and on the 6 OpenOrganelle stores of
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/js/src/zarrify/ir/store.ts">js/src/zarrify/ir/store.ts</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/zarr2">conformance/zarrify/reference/refkv_reference/zarr2/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/zarr2">conformance/zarrify/reference/ts/zarr2/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/zarr2">fixtures/zarr2/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/zarr2/fixtures">formats/zarr2/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

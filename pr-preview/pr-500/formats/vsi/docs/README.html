@@ -580,7 +580,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </pre></div>
 </div>
 <p>Evident’s brightfield sample from the OME sample images, from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_vsi.txt">corpus_vsi.txt</a>: a label,
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/vsi/conformance/corpus.txt">corpus.txt</a>: a label,
 an overview and two 20× scans of 16589 × 14663 pixels, JPEG tiles, 7 levels
 each. The <code class="docutils literal notranslate"><span class="pre">.vsi</span></code> URL names the slide; the tile files are read from
 <code class="docutils literal notranslate"><span class="pre">_Image_V4.1_BF_/</span></code> beside it, by name:</p>
@@ -734,7 +734,7 @@ its tile directory: a slide of <code class="docutils literal notranslate"><span 
 </section>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">js/test/vsi/verify.py</span></code> serves the synthetic slides (<code class="docutils literal notranslate"><span class="pre">fixtures/vsi/</span></code>,
+<p><code class="docutils literal notranslate"><span class="pre">js/test/vsi/verify.py</span></code> serves the synthetic slides (<code class="docutils literal notranslate"><span class="pre">formats/vsi/fixtures/</span></code>,
 including inputs to reject) with their tile files, zarrifies them with
 the browser code, reads them back through <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and
 zarr-python, and compares every stack with the pixels the generator wrote,
@@ -743,11 +743,11 @@ image with Bio-Formats (bioio-bioformats). <code class="docutils literal notrans
 does the same through Python, and against Bio-Formats on the public samples
 when they are at hand. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser
 outputs are equivalent on the synthetic slides and on the public slides of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_vsi.txt">corpus_vsi.txt</a>.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/vsi/conformance/corpus.txt">corpus.txt</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/vsi/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core/src/formats/vsi">rust/refkv-core/src/formats/vsi/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/vsi">fixtures/vsi/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/vsi/fixtures">formats/vsi/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

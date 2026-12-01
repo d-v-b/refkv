@@ -396,7 +396,7 @@ they are there so that a reader need not repeat the rules of [§4](#4-the-image)
 ## 6. Example
 
 A little-endian volume at `https://example.org/map.mrc` (the fixture
-`fixtures/mrc/mrc_volume_float32_le.mrc`) holds a float32 `4 × 3 × 2`
+`formats/mrc/fixtures/mrc_volume_float32_le.mrc`) holds a float32 `4 × 3 × 2`
 volume in a `6 × 4.5 × 3` angstrom cell (a voxel size of 1.5 angstroms),
 with the origin `(-1.5, 2, 7.25)` and the values from −100 to 150. Its root
 `zarr.json` has these attributes (`extra2`, 84 zero bytes, elided):

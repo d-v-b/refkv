@@ -568,7 +568,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </div>
 <p>A segmentation from OpenOrganelle’s HeLa-2 dataset, a COSEM multiscale group
 of 5 levels and 1612 blocks (CC BY 4.0), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_n5.txt">corpus_n5.txt</a>. Note the
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/n5/conformance/corpus.txt">corpus.txt</a>. Note the
 trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>, which makes the URL a store:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://janelia-cosem-datasets.s3.amazonaws.com/jrc_hela-2/jrc_hela-2.n5/labels/mito_seg/<span class="w"> </span>mito_seg.vzip
 </pre></div>
@@ -688,12 +688,12 @@ command has no limit.</p></li>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">js/test/n5/verify.py</span></code> zarrifies the synthetic N5 stores in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/n5">fixtures/n5/</a> (including stores to
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/n5/fixtures">formats/n5/fixtures/</a> (including stores to
 reject) with the browser code, and compares every array, read through
 <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python’s <code class="docutils literal notranslate"><span class="pre">n5_default</span></code>, with an independent block reader
 in the script and with <code class="docutils literal notranslate"><span class="pre">zarr-n5</span></code>. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and
 browser outputs, and the frozen reference’s outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, are equivalent on those stores and on the 7 OpenOrganelle
-stores of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_n5.txt">corpus_n5.txt</a>
+stores of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/n5/conformance/corpus.txt">corpus.txt</a>
 (the full-resolution level with the Python command only).</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/n5/spec.md</span></a></p></li>
@@ -704,7 +704,7 @@ stores of <a class="reference external" href="https://github.com/d-v-b/refkv/blo
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/js/src/zarrify/ir/store.ts">js/src/zarrify/ir/store.ts</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/n5">conformance/zarrify/reference/refkv_reference/n5/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/n5">conformance/zarrify/reference/ts/n5/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/n5">fixtures/n5/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/n5/fixtures">formats/n5/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

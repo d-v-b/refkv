@@ -615,7 +615,7 @@ members <code class="docutils literal notranslate"><span class="pre">planner</sp
 requests) and <code class="docutils literal notranslate"><span class="pre">elements</span></code> (the size of the file’s IR), shown as <code class="docutils literal notranslate"><span class="pre">…</span></code> here:
 their values were not measured again.</p>
 <p>An OME-TIFF from IDR study idr0096 (487 MB, 9 levels, JPEG 2000 tiles; CC BY
-4.0), from the <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus</a>’s
+4.0), from the <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/conformance/corpus.txt">corpus</a>’s
 idr0096 set:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span><span class="s2">"https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant/20210609-ftp-ome-tiffs/4000_d11_m5_LT_2%20(20x_01).ome.tiff"</span><span class="w"> </span>idr0096.vzip
 </pre></div>
@@ -808,7 +808,7 @@ code (the Rust core as WebAssembly), reads every level back through
 <code class="docutils literal notranslate"><span class="pre">python/src/refkv</span></code> and zarr-python, and compares it with tifffile. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
 (<a class="reference internal" href="../../../docs/zarrify/README.html#the-implementations-agree"><span class="std std-ref">overview</span></a>) on the 73 synthetic
 files (including inputs to reject), the 205 OME-TIFFs of idr0096 and the 4
-SVS slides of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus_tiff.txt</a>:
+SVS slides of <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/conformance/corpus.txt">corpus.txt</a>:
 the Python and browser hosts of the core must write the same archive,
 <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code> included, and both must match, outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the
 frozen reference: the Python TIFF profile refkv shipped before the core.</p>
@@ -822,7 +822,7 @@ frozen reference: the Python TIFF profile refkv shipped before the core.</p>
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/js/src/zarrify/ir">js/src/zarrify/ir/</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/tiff">conformance/zarrify/reference/refkv_reference/tiff/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/tiff">conformance/zarrify/reference/ts/tiff/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/tiff">fixtures/tiff/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/tiff/fixtures">formats/tiff/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

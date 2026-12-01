@@ -102,7 +102,7 @@ uv run formats/dicom/docs/example.py
 ```
 
 A CT slice from pydicom's test data (39 KB), from
-[corpus_dicom.txt](../../../conformance/zarrify/corpus_dicom.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://raw.githubusercontent.com/pydicom/pydicom/v3.0.1/src/pydicom/data/test_files/CT_small.dcm CT_small.vzip
@@ -255,7 +255,7 @@ inputs to reject) with the browser code, reads them back through `python/src/ref
 and zarr-python, and compares the pixels with pydicom. `compare.py` checks
 that the Python and browser outputs are equivalent on those files and on the
 21 public files of
-[corpus_dicom.txt](../../../conformance/zarrify/corpus_dicom.txt):
+[corpus.txt](../conformance/corpus.txt):
 pydicom's test files, four JPEG Lossless files from pydicom's pylibjpeg-data,
 and six whole-slide levels from the IDC, with JPEG, JPEG 2000 and native
 tiles. `python/tests/ir/test_dicom.py` compares the lossless JPEG fixtures'
@@ -269,4 +269,4 @@ pixels, read through zarr-python, with their frames decoded by libjpeg-turbo.
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/dicom/](../../../conformance/zarrify/reference/refkv_reference/dicom/)
   and [conformance/zarrify/reference/ts/dicom/](../../../conformance/zarrify/reference/ts/dicom/)
-- Fixtures: [fixtures/dicom/](../../../fixtures/dicom/)
+- Fixtures: [formats/dicom/fixtures/](../fixtures/)

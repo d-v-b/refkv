@@ -84,7 +84,7 @@ uv run formats/hdf5/docs/example.py
 ```
 
 Dandiset 000054, a two-photon session (NWB 2.9.0, 81 MB, every dataset
-contiguous), from [corpus_hdf5.txt](../../../conformance/zarrify/corpus_hdf5.txt):
+contiguous), from [corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://dandiarchive.s3.amazonaws.com/blobs/5ca/ea3/5caea343-caf7-4914-aa51-6379f9524c3b ophys.vzip
@@ -169,19 +169,19 @@ Rejected:
 ## How it's verified
 
 `python/tests/ir/test_hdf5.py` zarrifies the synthetic HDF5 and NWB files of
-[fixtures/hdf5/](../../../fixtures/hdf5/) (written with h5py, h5netcdf and
+[formats/hdf5/fixtures/](../fixtures/) (written with h5py, h5netcdf and
 pynwb by
-[the generator](../../../fixtures/generators/hdf5/write_fixtures.py)) and
+[the generator](../generators/write_fixtures.py)) and
 compares every dataset with h5py's values, every reference with h5py's
 dereferenced objects, and each NWB file read by `NWBZarrIO` with the same
 file read by `NWBHDF5IO`. The Rust tests check that every fixture's IR
 partitions the file (its leaves rebuild it byte for byte,
 [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)); `test_zarrify_conventions.py` checks that the browser
 implementation's output is the same. The public files of
-[corpus_hdf5.txt](../../../conformance/zarrify/corpus_hdf5.txt) were checked
+[corpus.txt](../conformance/corpus.txt) were checked
 against h5py the same way.
 
 - Convention and profile: [formats/hdf5/spec.md](../../../formats/hdf5/spec.md)
 - Rust core: [rust/refkv-core/src/formats/hdf5/](../../../rust/refkv-core/src/formats/hdf5/) (the reader, the walk, the datatypes, the profile), the projection [rust/refkv-core/src/formats/hdf5/project.rs](../../../rust/refkv-core/src/formats/hdf5/project.rs)
-- Fixtures: [fixtures/hdf5/](../../../fixtures/hdf5/)
+- Fixtures: [formats/hdf5/fixtures/](../fixtures/)
 - Design: [design/plans/nwb.md](../../../design/plans/nwb.md)

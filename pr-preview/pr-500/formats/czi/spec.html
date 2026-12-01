@@ -2667,7 +2667,7 @@ follow-up.</p></li>
 </section>
 <section id="measured-cost">
 <span id="78-measured-cost"></span><h3>7.8 Measured cost<a class="headerlink" href="#measured-cost" title="Link to this heading">¶</a></h3>
-<p>On the public corpus (<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/corpus_czi.txt</span></code>, 24 files
+<p>On the public corpus (<code class="docutils literal notranslate"><span class="pre">formats/czi/conformance/corpus.txt</span></code>, 24 files
 of 1 MB to 2.1 GB), the Python reference makes about one range request per
 subblock (2 KiB at its segment, which holds its header, and usually its
 metadata and codec header; ranges less than 16 KiB apart are merged into
@@ -2724,7 +2724,7 @@ gives (0 for an entry without the letter), of which it says the product of those
 </ul>
 <p>XML that gives neither says nothing, and no such file is short, whatever is missing. The entries of
 the master and of the parts read so far all count. On the 24 files of the public corpus
-(<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/corpus_czi.txt</span></code>) the one file this finds short is the master of a set of four,
+(<code class="docutils literal notranslate"><span class="pre">formats/czi/conformance/corpus.txt</span></code>) the one file this finds short is the master of a set of four,
 <code class="docutils literal notranslate"><span class="pre">Image_1_2023_08_18__14_32_31_964.czi</span></code> of <a class="reference external" href="https://zenodo.org/records/19047136">Zenodo record 19047136</a>,
 whose XML gives <code class="docutils literal notranslate"><span class="pre">SizeM</span></code> 4 and whose directory has M 0.</p>
 <p>A file short of planes with no parts, such as an acquisition that stopped early, is therefore

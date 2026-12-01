@@ -2000,13 +2000,13 @@ their command lines).</p>
 compares their outputs by <a class="reference internal" href="#output-and-equivalence">§1.1</a> (<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/HARNESS.md</span></code>
 describes the command an implementation provides). The corpus has:</p>
 <ul class="simple">
-<li><p>the synthetic files and stores in <code class="docutils literal notranslate"><span class="pre">fixtures/&lt;profile&gt;/</span></code>, including inputs
+<li><p>the synthetic files and stores in <code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/fixtures/</span></code>, including inputs
 each profile rejects (the files of the suffixes the registry,
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats">formats/</a>, gives the profile;
 a store profile’s one directory per store);</p></li>
 <li><p>the 205 OME-TIFFs of IDR idr0096;</p></li>
 <li><p>public files and stores of every profile, listed in
-<code class="docutils literal notranslate"><span class="pre">conformance/zarrify/corpus_&lt;profile&gt;.txt</span></code> (NDPI’s in TIFF’s), each
+<code class="docutils literal notranslate"><span class="pre">formats/&lt;profile&gt;/conformance/corpus.txt</span></code> (NDPI’s in TIFF’s), each
 file saying where its inputs come from.</p></li>
 </ul>
 <p>The harness’s proxy (<code class="docutils literal notranslate"><span class="pre">tools/proxy.py</span></code>) serves the synthetic
@@ -2029,7 +2029,7 @@ pushing) creates the <code class="docutils literal notranslate"><span class="pre
 at the merge that set its version, reading the versions from the registry; at version 0 the URLs name the documentation site
 (<a class="reference internal" href="conventions.html#conventions"><span class="std std-ref">conventions §1</span></a>). Every pull request checks that a tagged
 convention whose outputs changed since its tag (the manifests’ digests,
-<code class="docutils literal notranslate"><span class="pre">conformance/outputs/manifests/</span></code>, at the tag and now) has a raised version
+each fixture directory’s manifest under <code class="docutils literal notranslate"><span class="pre">formats/&lt;p&gt;/conformance/</span></code>, at the tag and now) has a raised version
 (<code class="docutils literal notranslate"><span class="pre">tools/versions.py</span> <span class="pre">check</span></code>, part of <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code>). A rejection counts as one output,
 whatever its message.</p>
 <p>Only the TIFF and ND2 profiles have been through the independent

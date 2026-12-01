@@ -594,7 +594,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </div>
 <p>A Legacy Surveys brick (DR10, <code class="docutils literal notranslate"><span class="pre">g</span></code> band): 3600 × 3600 float32, RICE
 compressed in 100 × 100 tiles with subtractive dithering, 11 MB, from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_fits.txt">corpus_fits.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/fits/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://portal.nersc.gov/cfs/cosmo/data/legacysurvey/dr10/south/coadd/000/0001m002/legacysurvey-0001m002-image-g.fits.fz<span class="w"> </span>brick.vzip
 </pre></div>
 </div>
@@ -693,11 +693,11 @@ Python, and the Rust core’s tests check the RICE decoder and the
 dequantizer against streams and values astropy’s codec produced.
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are equivalent on
 those files and on the public files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_fits.txt">corpus_fits.txt</a>.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/fits/conformance/corpus.txt">corpus.txt</a>.</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../spec.html"><span class="std std-doc">formats/fits/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/fits/mod.rs">rust/refkv-core/src/formats/fits/mod.rs</a>, the codec <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/fits/codec.rs">rust/refkv-core/src/formats/fits/codec.rs</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/fits">fixtures/fits/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/fits/fixtures">formats/fits/fixtures/</a></p></li>
 <li><p>Design: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/plans/fits.md">design/plans/fits.md</a></p></li>
 </ul>
 </section>

@@ -578,7 +578,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </div>
 <p>A LibriVox recording from the Internet Archive (chapter 20 of Walter
 Lippmann’s <em>Public Opinion</em>, public domain, 3.9 MB), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_mp3.txt">corpus_mp3.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp3/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://archive.org/download/public_opinion_1312_librivox/publicopinion_20_lippmann_64kb.mp3<span class="w"> </span>lippmann_20.vzip
 </pre></div>
 </div>
@@ -682,12 +682,12 @@ generator stored it).
 4 frames so that every file has several chunks and lead-ins. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code>
 checks that the Python and browser outputs are equivalent on those files
 and on the public file of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_mp3.txt">corpus_mp3.txt</a>.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/mp3/conformance/corpus.txt">corpus.txt</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/mp3/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/mp3/mod.rs">rust/refkv-core/src/formats/mp3/mod.rs</a></p></li>
 <li><p>Codec: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/codecs/stream.py">python/src/refkv/codecs/stream.py</a> (<code class="docutils literal notranslate"><span class="pre">refkv.stream</span></code>)</p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/mp3">fixtures/mp3/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/mp3/fixtures">formats/mp3/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

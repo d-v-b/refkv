@@ -127,8 +127,8 @@ the messages.
 ## How it's verified
 
 `python/tests/ir/test_netcdf3.py` zarrifies the files of
-[fixtures/netcdf3/](../../../fixtures/netcdf3/) (written byte by byte by
-[the generator](../../../fixtures/generators/netcdf3/write_fixtures.py), from
+[formats/netcdf3/fixtures/](../fixtures/) (written byte by byte by
+[the generator](../generators/write_fixtures.py), from
 the format specification), and files netCDF-C writes through netCDF4-python in
 each of the three formats, and compares every variable with what netCDF-C reads,
 and with scipy for CDF-1 and CDF-2: values, shape, data type, dimension names and
@@ -136,7 +136,7 @@ attributes. It then opens each with xarray, from the file and from the archive,
 and compares the datasets. `python/tests/ir/test_netcdf3_stored.py` compares the
 stored-array descriptions with netCDF-C's values. `just verify-of netcdf3` does
 the same through the browser code; given a directory, it checks the files of
-[corpus_netcdf3.txt](../../../conformance/zarrify/corpus_netcdf3.txt): netCDF-C's
+[corpus.txt](../conformance/corpus.txt): netCDF-C's
 own test files, scipy's, and xarray's tutorial datasets, every variable of which
 matches. The Rust tests rebuild every accepted fixture from its IR, and cut and
 corrupt two of them byte by byte without a panic.

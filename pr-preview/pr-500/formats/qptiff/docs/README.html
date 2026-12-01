@@ -682,7 +682,7 @@ and images that do not follow the format’s arrangement.</p>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_qptiff.py</span></code> and <code class="docutils literal notranslate"><span class="pre">js/test/qptiff/verify.py</span></code> zarrify
-the 15 synthetic QPTIFF files of <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/qptiff">fixtures/qptiff/</a>
+the 15 synthetic QPTIFF files of <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/qptiff/fixtures">formats/qptiff/fixtures/</a>
 (fluorescence scans in LZW tiles with stripped bottom levels, a JPEG and an
 uncompressed brightfield scan, float32 component fields in strips, a BigTIFF,
 a tile whose LZW stream runs past it, and 9 inputs to reject) with the Python and browser hosts of the Rust core,
@@ -699,8 +699,8 @@ the same pages; their structure is what the fixtures reproduce.</p>
 <li><p>Rust core (Python and the browser): <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/tiff/mod.rs">rust/refkv-core/src/formats/tiff/mod.rs</a> (its QPTIFF
 variant), <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/qptiff/project.rs">rust/refkv-core/src/formats/qptiff/project.rs</a>,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/qptiff/schema.json">rust/refkv-core/src/formats/qptiff/schema.json</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/qptiff">fixtures/qptiff/</a>, written by
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/qptiff/write_fixtures.py">fixtures/generators/qptiff/write_fixtures.py</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/qptiff/fixtures">formats/qptiff/fixtures/</a>, written by
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/qptiff/generators/write_fixtures.py">formats/qptiff/generators/write_fixtures.py</a></p></li>
 </ul>
 </section>
 </section>

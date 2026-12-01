@@ -586,7 +586,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </pre></div>
 </div>
 <p>SPM’s <code class="docutils literal notranslate"><span class="pre">avg152T1.nii</span></code> template (903 KB, GPL-2.0), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_nifti.txt">corpus_nifti.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nifti/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://raw.githubusercontent.com/spm/spm/main/canonical/avg152T1.nii<span class="w"> </span>avg152T1.vzip
 </pre></div>
 </div>
@@ -685,7 +685,7 @@ inputs to reject) with the browser code, reads them back through <code class="do
 and zarr-python, and compares the values with nibabel’s unscaled data.
 <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are equivalent on
 those files and on the 12 public files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_nifti.txt">corpus_nifti.txt</a>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nifti/conformance/corpus.txt">corpus.txt</a>
 (nibabel’s and NiiVue’s test data, SPM templates and dcm2niix regression
 data).</p>
 <ul class="simple">
@@ -697,7 +697,7 @@ data).</p>
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/js/src/zarrify/ir">js/src/zarrify/ir/</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/nifti">conformance/zarrify/reference/refkv_reference/nifti/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/nifti">conformance/zarrify/reference/ts/nifti/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/nifti">fixtures/nifti/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/nifti/fixtures">formats/nifti/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

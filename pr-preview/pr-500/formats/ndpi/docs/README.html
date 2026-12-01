@@ -593,7 +593,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </pre></div>
 </div>
 <p>OpenSlide’s CMU-1.ndpi (198 MB, CC0), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus_tiff.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/conformance/corpus.txt">TIFF’s corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://openslide.cs.cmu.edu/download/openslide-testdata/Hamamatsu/CMU-1.ndpi<span class="w"> </span>CMU-1.vzip
 </pre></div>
 </div>
@@ -655,7 +655,7 @@ HTTPS, on a host that closes connections under load, so a read may need retrying
 <li><p>JPEG XR levels, tiled or in a single strip, of 8- or 16-bit gray or RGB, with tile offsets
 above 4 GiB (their high bytes). For example, the two NanoZoomer C13210 slides of
 <a class="reference external" href="https://downloads.openmicroscopy.org/images/Hamamatsu-NDPI/hamamatsu/">OME’s sample images</a>
-(in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus_tiff.txt</a>) zarrify in about 3 s over
+(in <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/conformance/corpus.txt">TIFF’s corpus.txt</a>) zarrify in about 3 s over
 HTTPS.</p></li>
 </ul>
 <p>Rejected:</p>
@@ -728,7 +728,7 @@ inputs to reject) with the browser code, reads every level back through <code cl
 and zarr-python, compares the pixels with tifffile. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> checks that the Python and browser outputs are
 the same, and equivalent to the frozen reference’s outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, on
 those files and on the 3 NDPI slides of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_tiff.txt">corpus_tiff.txt</a>, among
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/tiff/conformance/corpus.txt">TIFF’s corpus.txt</a>, among
 them the 6.9 GB Hamamatsu-1.ndpi.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/ndpi/spec.md</span></a>, which builds on
@@ -737,7 +737,7 @@ them the 6.9 GB Hamamatsu-1.ndpi.</p>
 variant), <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ndpi/mod.rs">rust/refkv-core/src/formats/ndpi/mod.rs</a>,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/ndpi/project.rs">rust/refkv-core/src/formats/ndpi/project.rs</a></p></li>
 <li><p>Frozen reference (revision 25): <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference">conformance/zarrify/reference/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/ndpi">fixtures/ndpi/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/ndpi/fixtures">formats/ndpi/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

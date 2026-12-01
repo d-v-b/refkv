@@ -574,7 +574,7 @@ members <code class="docutils literal notranslate"><span class="pre">planner</sp
 requests) and <code class="docutils literal notranslate"><span class="pre">elements</span></code> (the size of the file’s IR), shown as <code class="docutils literal notranslate"><span class="pre">…</span></code> here:
 their values were not measured again.</p>
 <p>A five-channel z-stack from BioImage Archive S-BIAD2077 (263 MB), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_nd2.txt">corpus_nd2.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nd2/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/077/S-BIAD2077/Files/373_230614_A1_Blk_Reg2_40x.nd2<span class="w"> </span>373_A1.vzip
 </pre></div>
 </div>
@@ -682,7 +682,7 @@ generator wrote; the <code class="docutils literal notranslate"><span class="pre
 with the <code class="docutils literal notranslate"><span class="pre">nd2</span></code> package. <code class="docutils literal notranslate"><span class="pre">compare.py</span></code> compares three zarrifiers
 (<a class="reference internal" href="../../../docs/zarrify/README.html#the-implementations-agree"><span class="std std-ref">overview</span></a>) on the synthetic files
 and the 17 public files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_nd2.txt">corpus_nd2.txt</a>: the Python
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/nd2/conformance/corpus.txt">corpus.txt</a>: the Python
 and browser hosts of the core must write the same archive, <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>
 included, and both must match, outside <code class="docutils literal notranslate"><span class="pre">refkv_source</span></code>, the frozen reference:
 the Python ND2 profile refkv shipped before the core.</p>
@@ -696,7 +696,7 @@ the Python ND2 profile refkv shipped before the core.</p>
 <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/js/src/zarrify/ir">js/src/zarrify/ir/</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/nd2">conformance/zarrify/reference/refkv_reference/nd2/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/nd2">conformance/zarrify/reference/ts/nd2/</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/nd2">fixtures/nd2/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/nd2/fixtures">formats/nd2/fixtures/</a></p></li>
 </ul>
 </section>
 </section>

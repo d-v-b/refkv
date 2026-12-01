@@ -593,7 +593,7 @@ lists them.</p>
 </pre></div>
 </div>
 <p>Dandiset 000054, a two-photon session (NWB 2.9.0, 81 MB, every dataset
-contiguous), from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_hdf5.txt">corpus_hdf5.txt</a>:</p>
+contiguous), from <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf5/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://dandiarchive.s3.amazonaws.com/blobs/5ca/ea3/5caea343-caf7-4914-aa51-6379f9524c3b<span class="w"> </span>ophys.vzip
 </pre></div>
 </div>
@@ -673,21 +673,21 @@ Allen probe file whose LFP is chunked one channel at a time.</p></li>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_hdf5.py</span></code> zarrifies the synthetic HDF5 and NWB files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/hdf5">fixtures/hdf5/</a> (written with h5py, h5netcdf and
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/hdf5/fixtures">formats/hdf5/fixtures/</a> (written with h5py, h5netcdf and
 pynwb by
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/hdf5/write_fixtures.py">the generator</a>) and
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf5/generators/write_fixtures.py">the generator</a>) and
 compares every dataset with h5py’s values, every reference with h5py’s
 dereferenced objects, and each NWB file read by <code class="docutils literal notranslate"><span class="pre">NWBZarrIO</span></code> with the same
 file read by <code class="docutils literal notranslate"><span class="pre">NWBHDF5IO</span></code>. The Rust tests check that every fixture’s IR
 partitions the file (its leaves rebuild it byte for byte,
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/tests/partition.rs">rust/refkv-core/tests/partition.rs</a>); <code class="docutils literal notranslate"><span class="pre">test_zarrify_conventions.py</span></code> checks that the browser
 implementation’s output is the same. The public files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_hdf5.txt">corpus_hdf5.txt</a> were checked
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf5/conformance/corpus.txt">corpus.txt</a> were checked
 against h5py the same way.</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../spec.html"><span class="std std-doc">formats/hdf5/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core/src/formats/hdf5">rust/refkv-core/src/formats/hdf5/</a> (the reader, the walk, the datatypes, the profile), the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/hdf5/project.rs">rust/refkv-core/src/formats/hdf5/project.rs</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/hdf5">fixtures/hdf5/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/hdf5/fixtures">formats/hdf5/fixtures/</a></p></li>
 <li><p>Design: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/plans/nwb.md">design/plans/nwb.md</a></p></li>
 </ul>
 </section>

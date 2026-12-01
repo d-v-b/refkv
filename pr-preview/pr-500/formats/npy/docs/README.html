@@ -571,7 +571,7 @@ arrays with matplotlib, read through Zarr. Its dependencies are in its header (P
 </pre></div>
 </div>
 <p>A <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file from NumPy’s own test data, written by Python 2 on 64-bit Windows, from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_npy.txt">corpus_npy.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://raw.githubusercontent.com/numpy/numpy/2f7fe64b8b6d7591dd208942f1cc74473d5db4cb/numpy/lib/tests/data/win64python2.npy<span class="w"> </span>win64python2.vzip
 </pre></div>
 </div>
@@ -626,12 +626,12 @@ its data (<a class="reference internal" href="../spec.html#id1"><span class="std
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_npy.py</span></code> zarrifies every synthetic file and archive in
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/npy">fixtures/npy/</a> (written by NumPy and <code class="docutils literal notranslate"><span class="pre">zipfile</span></code>,
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/npy/write_fixtures.py">fixtures/generators/npy/write_fixtures.py</a>)
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/npy/fixtures">formats/npy/fixtures/</a> (written by NumPy and <code class="docutils literal notranslate"><span class="pre">zipfile</span></code>,
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/generators/write_fixtures.py">formats/npy/generators/write_fixtures.py</a>)
 and compares every presented array with <code class="docutils literal notranslate"><span class="pre">np.load</span></code>’s, value for value, in its shape and data
 type; it checks the members an archive leaves out and their reasons, the chunk shapes, and the
 copied edge chunks. <code class="docutils literal notranslate"><span class="pre">js/test/npy/verify.py</span></code> does the same for the browser code. The inputs the profile rejects are listed with their messages in
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/rejects/npy.json">conformance/zarrify/rejects/npy.json</a>.</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/npy/conformance/rejects.json">formats/npy/conformance/rejects.json</a>.</p>
 <ul class="simple">
 <li><p>Profile: <a class="reference internal" href="../spec.html#part-2-the-profile"><span class="std std-ref">formats/npy/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core/src/formats/npy">rust/refkv-core/src/formats/npy/</a></p></li>

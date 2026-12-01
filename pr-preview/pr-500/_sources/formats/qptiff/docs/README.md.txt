@@ -182,7 +182,7 @@ and images that do not follow the format's arrangement.
 ## How it's verified
 
 `python/tests/ir/test_qptiff.py` and `js/test/qptiff/verify.py` zarrify
-the 15 synthetic QPTIFF files of [fixtures/qptiff/](../../../fixtures/qptiff/)
+the 15 synthetic QPTIFF files of [formats/qptiff/fixtures/](../fixtures/)
 (fluorescence scans in LZW tiles with stripped bottom levels, a JPEG and an
 uncompressed brightfield scan, float32 component fields in strips, a BigTIFF,
 a tile whose LZW stream runs past it, and 9 inputs to reject) with the Python and browser hosts of the Rust core,
@@ -199,5 +199,5 @@ the same pages; their structure is what the fixtures reproduce.
 - Rust core (Python and the browser): [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs) (its QPTIFF
   variant), [rust/refkv-core/src/formats/qptiff/project.rs](../../../rust/refkv-core/src/formats/qptiff/project.rs),
   [rust/refkv-core/src/formats/qptiff/schema.json](../../../rust/refkv-core/src/formats/qptiff/schema.json)
-- Fixtures: [fixtures/qptiff/](../../../fixtures/qptiff/), written by
-  [fixtures/generators/qptiff/write_fixtures.py](../../../fixtures/generators/qptiff/write_fixtures.py)
+- Fixtures: [formats/qptiff/fixtures/](../fixtures/), written by
+  [formats/qptiff/generators/write_fixtures.py](../generators/write_fixtures.py)

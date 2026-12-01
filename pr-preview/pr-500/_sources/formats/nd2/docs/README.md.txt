@@ -69,7 +69,7 @@ requests) and `elements` (the size of the file's IR), shown as `…` here:
 their values were not measured again.
 
 A five-channel z-stack from BioImage Archive S-BIAD2077 (263 MB), from
-[corpus_nd2.txt](../../../conformance/zarrify/corpus_nd2.txt):
+[corpus.txt](../conformance/corpus.txt):
 
 ```bash
 uv run refkv zarrify https://ftp.ebi.ac.uk/biostudies/fire/S-BIAD/077/S-BIAD2077/Files/373_230614_A1_Blk_Reg2_40x.nd2 373_A1.vzip
@@ -180,7 +180,7 @@ generator wrote; the `nd2` package reads the same files. `design/experiments/ver
 with the `nd2` package. `compare.py` compares three zarrifiers
 ([overview](../../../docs/zarrify/README.md#the-implementations-agree)) on the synthetic files
 and the 17 public files of
-[corpus_nd2.txt](../../../conformance/zarrify/corpus_nd2.txt): the Python
+[corpus.txt](../conformance/corpus.txt): the Python
 and browser hosts of the core must write the same archive, `refkv_source`
 included, and both must match, outside `refkv_source`, the frozen reference:
 the Python ND2 profile refkv shipped before the core.
@@ -194,4 +194,4 @@ the Python ND2 profile refkv shipped before the core.
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/nd2/](../../../conformance/zarrify/reference/refkv_reference/nd2/)
   and [conformance/zarrify/reference/ts/nd2/](../../../conformance/zarrify/reference/ts/nd2/)
-- Fixtures: [fixtures/nd2/](../../../fixtures/nd2/)
+- Fixtures: [formats/nd2/fixtures/](../fixtures/)

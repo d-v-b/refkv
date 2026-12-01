@@ -654,13 +654,13 @@ of at most 1 MiB; a chunked dataset’s, HDF4’s chunk as stored.</p></li>
 <section id="how-it-s-verified">
 <span id="how-its-verified"></span><h2>How it’s verified<a class="headerlink" href="#how-it-s-verified" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_hdf4.py</span></code> zarrifies the synthetic files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/hdf4">fixtures/hdf4/</a> (written with pyhdf and, where pyhdf
+<a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/hdf4/fixtures">formats/hdf4/fixtures/</a> (written with pyhdf and, where pyhdf
 has no wrapper, the HDF4 library itself, by
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/fixtures/generators/hdf4/write_fixtures.py">the generator</a>) and
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf4/generators/write_fixtures.py">the generator</a>) and
 compares every dataset and table with what the HDF4 library reads through pyhdf:
 values, shape, dimension names, fields and attributes. <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">verify-of</span> <span class="pre">hdf4</span></code>
 does the same through the browser code; given a directory, it checks the files of
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_hdf4.txt">corpus_hdf4.txt</a>: all 103
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/hdf4/conformance/corpus.txt">corpus.txt</a>: all 103
 datasets of GDAL’s 7 HDF4 samples and MO36’s <code class="docutils literal notranslate"><span class="pre">Calibration</span></code> table, and every SD
 dataset and table of the HDF4 library’s test files that pyhdf reads, match. The Rust tests check that every
 fixture’s IR partitions the file (its leaves rebuild it byte for byte,
@@ -669,7 +669,7 @@ thousands of corrupted copies without a panic.</p>
 <ul class="simple">
 <li><p>Convention and profile: <a class="reference internal" href="../spec.html"><span class="std std-doc">formats/hdf4/spec.md</span></a></p></li>
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/rust/refkv-core/src/formats/hdf4">rust/refkv-core/src/formats/hdf4/</a>, the projection <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/hdf4/project.rs">rust/refkv-core/src/formats/hdf4/project.rs</a></p></li>
-<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/fixtures/hdf4">fixtures/hdf4/</a></p></li>
+<li><p>Fixtures: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/formats/hdf4/fixtures">formats/hdf4/fixtures/</a></p></li>
 <li><p>Design: design/plans/hdf4.md (<a class="reference external" href="https://github.com/d-v-b/refkv/pull/326">#326</a>)</p></li>
 </ul>
 </section>

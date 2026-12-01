@@ -589,7 +589,7 @@ dependencies are in its header (PEP 723), so it runs on its own, with refkv from
 </div>
 <p>Or, from the command line, a smaller tile scan: four tiles, two channels, three planes and two
 time points (227 KB, CC BY 4.0, Michael Goelzer), from
-<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/conformance/zarrify/corpus_lif.txt">corpus_lif.txt</a>:</p>
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/formats/lif/conformance/corpus.txt">corpus.txt</a>:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>refkv<span class="w"> </span>zarrify<span class="w"> </span>https://downloads.openmicroscopy.org/images/Leica-LIF/michael/PR2729_frameOrderCombinedScanTypes.lif<span class="w"> </span>pr2729.vzip
 </pre></div>
 </div>
@@ -646,8 +646,8 @@ are neither planar nor interleaved
 <h2>Checked against<a class="headerlink" href="#checked-against" title="Link to this heading">¶</a></h2>
 <p>liffile, the reference Python reader (<code class="docutils literal notranslate"><span class="pre">js/test/lif/verify.py</span></code> and
 <code class="docutils literal notranslate"><span class="pre">python/tests/ir/test_lif.py</span></code>): every image of every synthetic file
-(<code class="docutils literal notranslate"><span class="pre">fixtures/lif</span></code>, written byte for byte by
-<code class="docutils literal notranslate"><span class="pre">fixtures/generators/lif/write_fixtures.py</span></code>) reads as liffile reads it. The five public files of the corpus, from 227 KB to
+(<code class="docutils literal notranslate"><span class="pre">formats/lif/fixtures</span></code>, written byte for byte by
+<code class="docutils literal notranslate"><span class="pre">formats/lif/generators/write_fixtures.py</span></code>) reads as liffile reads it. The five public files of the corpus, from 227 KB to
 3 GB, read as liffile reads them.</p>
 </section>
 </section>
