@@ -56,8 +56,10 @@ class SourceMetadataFinder(importlib.abc.MetaPathFinder):
         if fullname == PACKAGE:  # a namespace package: its modules are found here alone
             return importlib.machinery.ModuleSpec(PACKAGE, None, is_package=True)
         package, _, m = fullname.partition(".")
+        if package != PACKAGE:
+            return None
         name = {paths.module(n): n for n in paths.names()}.get(m)
-        if package != PACKAGE or name is None or not paths.of(name).source_metadata.is_file():
+        if name is None or not paths.of(name).source_metadata.is_file():
             return None
         return importlib.util.spec_from_file_location(fullname, paths.of(name).source_metadata)
 
