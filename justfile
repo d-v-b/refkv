@@ -234,7 +234,7 @@ fixtures-check:
     if [ -n "$(git status --porcelain --ignored --untracked-files=all -- $fixtures "${caches[@]}")" ]; then
         git diff --stat -- $fixtures >&2
         git status --short --ignored --untracked-files=all -- $fixtures "${caches[@]}" >&2
-        echo "fixtures-check: the generators' output differs from the committed fixtures, or a generator wrote outside them" >&2
+        echo "fixtures-check: the generators' output differs from the committed fixtures, or a file is under formats/ that is not committed (a generator's, or one of the tree's own, an ignored one included: delete it)" >&2
         exit 1
     fi
 
