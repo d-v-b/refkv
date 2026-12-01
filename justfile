@@ -312,7 +312,9 @@ compare *args:
     uv run python tools/compare.py conformance/results/zarrify {{args}}
 
 # spec/zarrify.md: compare implementations on corrupted copies of the synthetic files
-compare-mutants count="10" seed="0" *args:
+# `count` mutants of each fixture: 4, as the nightly job makes. Every profile's fixtures get mutants,
+# about 2,550 inputs a copy, compared at about 170 a minute, so 10 would outlast the job's 2-hour timeout
+compare-mutants count="4" seed="0" *args:
     rm -rf conformance/results/mutants
     python3 tools/mutate.py conformance/results/mutants {{count}} {{seed}}
     uv run python tools/compare.py conformance/results/mutants-out \
