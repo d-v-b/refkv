@@ -17,6 +17,17 @@ The limit is checked only when the reader is about to allocate. The cheap
 "source too short" checks run first, so a huge request on a short source still
 reports `resolution`.
 
+Since its reader was brought to revision 12 (the notes below are of revision 7), it also has the
+limits of the reader policy's rules 4 to 6
+([spec/refkv.md §6.7](https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy)),
+at the defaults of the specification's own readers: at most 4,194,304 (2^22) sources (an archive
+error at open), a format entry inflated to at most 256 MiB (an archive error at open), and one
+`get` of a reference at most 1024 reads of `url` sources (it combines none) and 2^31 bytes fetched
+and 2^31 bytes built from (a request error before any source is read; a range with a `crc32c`
+counts whole, and a `key` source whose entry is DEFLATE-compressed counts its larger size, once a
+`get`). It does not apply the policy's rules 1 to 3 and 7: it reads `file`, `http` and `https`
+sources, from any host.
+
 ---
 
 ## A. Likely to cause disagreement between implementations
