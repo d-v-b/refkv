@@ -8,8 +8,9 @@ Zarr v3 without copying their data.
 Doing the same thing two dozen times shows which problems recur, and which
 techniques solve them for any format. This document collects those
 techniques. It then proposes, from them, how the conventions should
-treat a source's metadata. It is a design note: the conventions in this
-directory are normative, and this document is not.
+treat a source's metadata. It is a design note: the conventions
+([spec/conventions.md](../spec/conventions.md) and each format's document) are normative, and
+this document is not.
 
 ## 1. Three kinds of information
 
@@ -79,7 +80,7 @@ own with a standard codec. The same few techniques recur:
 | the source's key scheme | a chunk key encoding that reproduces it | Zarr v2 and N5 via the `v2` encoding |
 
 **Reach for a virtual shard first when units are small and many**
-([zarrify §2.1](zarrify.md#21-virtual-shards)). It is the only technique here that gathers units
+([zarrify §2.1](../spec/zarrify.md#21-virtual-shards)). It is the only technique here that gathers units
 without changing how each one decodes, so it needs no new codec and works for compressed units,
 which joining cannot do. A key per unit costs about 100 bytes of an archive; a unit in a shard costs
 16, plus its range when it does not meet the one before. A partial read stays exact. What it does not
@@ -234,15 +235,15 @@ From [§1](#1-three-kinds-of-information), [§4](#4-numeric-metadata-as-arrays) 
 This note's proposal came before the conventions, and they settled the questions it left open:
 
 1. **The metadata node's name and place:** the group `refkv_source`, a child of the root,
-   which declares the convention ([conventions §2](conventions.md#2-attributes)); OME-NGFF
+   which declares the convention ([conventions §2](../spec/conventions.md#2-attributes)); OME-NGFF
    readers ignore it.
 2. **Array naming:** names from the source, as the source's own specification names its
    structures, which needs no dictionary per format.
 3. **Where an inline array is too large:** a profile's references have a budget
-   ([spec/zarrify.md §1.2](zarrify.md#12-input)); an input past it is rejected.
+   ([spec/zarrify.md §1.2](../spec/zarrify.md#12-input)); an input past it is rejected.
 4. **N**, the count above which a numeric tag becomes an array: there is none. A value the
    convention does not present stays in the source's bytes, which the hierarchy references
-   ([conventions §8](conventions.md#8-the-sources-bytes)), so no threshold picks the values
+   ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), so no threshold picks the values
    that become arrays.
 5. **Index order vs physical order:** option 1. ND2's z index is flipped for a negative
    `dZStep`, so that z increases with position

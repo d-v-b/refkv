@@ -208,7 +208,7 @@ Shared documents to change when this lands (the design does not edit them):
   schemas in `python/tests/test_zarrify_conventions.py`.
 - `python/src/refkv/codecs.py`: no change. `imagecodecs_jpeg2k` already decodes
   each chunk, and every chunk decodes to the full chunk shape.
-- `spec/TECHNIQUES.md` §2's table gains the technique "the unit is
+- `design/TECHNIQUES.md` §2's table gains the technique "the unit is
   smaller than the chunk at the edge → pad the codestream with empty tiles
   on the same reference grid", and §7's table gains SAFE.
 

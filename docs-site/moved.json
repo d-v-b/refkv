@@ -31,6 +31,7 @@
   "docs/zarrify/vsi/README": "formats/vsi/docs/README",
   "docs/zarrify/zarr2/README": "formats/zarr2/docs/README",
   "docs/zarrify/zarr3/README": "formats/zarr3/docs/README",
+  "spec/TECHNIQUES": "https://github.com/d-v-b/refkv/blob/main/design/TECHNIQUES.md",
   "spec/history/archive/HARNESS.r10.1": "https://github.com/d-v-b/refkv/blob/history/vzip-harness-r10.1/conformance/archive/HARNESS.md",
   "spec/history/archive/HARNESS.r2": "https://github.com/d-v-b/refkv/blob/history/vzip-harness-r2/conformance/HARNESS.md",
   "spec/history/archive/HARNESS.r3": "https://github.com/d-v-b/refkv/blob/history/vzip-harness-r3/spec/history/archive/HARNESS.r3.md",

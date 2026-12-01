@@ -25,7 +25,7 @@ recurred across formats.
 
 The rules themselves are in [spec/zarrify.md](../../spec/zarrify.md) (what every
 profile does) and [spec/conventions.md](../../spec/conventions.md) (what every
-hierarchy looks like). [spec/TECHNIQUES.md](../../spec/TECHNIQUES.md) is the best
+hierarchy looks like). [design/TECHNIQUES.md](../../design/TECHNIQUES.md) is the best
 single account of the techniques. This guide links to them rather than
 restating them. For agents, the project skill
 [.claude/skills/add-format](../../.claude/skills/add-format/SKILL.md) gives the
@@ -49,7 +49,7 @@ That works when:
 
 - **The data is in units that decode on their own**: tiles, strips, frames,
   chunks, planes, or contiguous runs that can be cut anywhere. Each unit
-  becomes a chunk ([TECHNIQUES §2](../../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units)).
+  becomes a chunk ([TECHNIQUES §2](../../design/TECHNIQUES.md#2-chunks-from-the-sources-own-units)).
   "A format whose units can't be made to decode independently … is rejected
   rather than approximated."
 - **The layout follows from the structure alone.** The output must not depend
@@ -170,7 +170,7 @@ Settle them in the plan or the document before writing code.
 - An input is rejected, with a message, when it is malformed or unsupported.
   It fails on network errors, a changed ETag, or a stated resource limit.
 - Whether an input is rejected must never depend on the order of reads.
-- Source metadata never rejects ([TECHNIQUES §6](../../spec/TECHNIQUES.md#6-repeatable-translation)).
+- Source metadata never rejects ([TECHNIQUES §6](../../design/TECHNIQUES.md#6-repeatable-translation)).
 
 **Record what you can't present; don't reject it.** A refused track or level
 loses science. Several follow-up fixes turned a rejection into an accepted
@@ -195,7 +195,7 @@ the profile".
 - A new parent profile can change a child's outputs: HDF5 had to revise IMS.
 
 **Chunks: the source's own units.** See
-[TECHNIQUES §2](../../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units)
+[TECHNIQUES §2](../../design/TECHNIQUES.md#2-chunks-from-the-sources-own-units)
 and [conventions §3](../../spec/conventions.md#3-arrays).
 - Contiguous data is cut with a chunk limit: MRC, FITS and HDF5 use 2^20
   bytes ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)).
@@ -249,7 +249,7 @@ and [§5](../../spec/conventions.md#5-units).
 - FITS, SAFE (GeoZarr), HDF5 (hdmf-zarr) and the audio formats have no
   OME-NGFF.
 - Defaults are not data: a unit the file never states is not written
-  ([TECHNIQUES §3](../../spec/TECHNIQUES.md#3-axes-grids-and-coordinates)).
+  ([TECHNIQUES §3](../../design/TECHNIQUES.md#3-axes-grids-and-coordinates)).
 
 **Source metadata and the source's bytes.** See
 [conventions §6](../../spec/conventions.md#6-source-metadata-as-json),
@@ -296,7 +296,7 @@ and [§5](../../spec/conventions.md#5-units).
 
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and
-[TECHNIQUES §2](../../spec/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
+[TECHNIQUES §2](../../design/TECHNIQUES.md#2-chunks-from-the-sources-own-units). A projection writes its
 array unsharded and calls `Out::shard(path, shape)`; the pass in `rust/refkv-core/src/run/shard.rs` does the
 rest. It needs no new codec and no decoding, the Neuroglancer fork already reads shards of the codecs it
 knows, and a compressed unit stays one stream.
@@ -816,7 +816,7 @@ nightly runs; `just examples` runs them locally.
 Two hand-written rows are easy to forget, since nothing checks them:
 - the format's bullet on source metadata in
   [docs/zarrify/README.md](../zarrify/README.md);
-- its row in [spec/TECHNIQUES.md](../../spec/TECHNIQUES.md).
+- its row in [design/TECHNIQUES.md](../../design/TECHNIQUES.md).
 
 A demo example is `formats/<p>/demo.html`, with a `<!-- credit: … -->`
 line. Check these first:
