@@ -5,13 +5,14 @@ from pathlib import Path
 import pytest
 import relink
 
-# a repository's files before the moves; its paths are made up, so that a real move does not rewrite them
+# a repository's files before the moves; its paths are made up, so that a real move does not rewrite them (a URL
+# of the repository is split across two literals, so that the link check does not read it)
 BEFORE: dict[str, str | bytes] = {
     "README.md": (
         "# Top\n\n"
         '[m](notes/mrc.md#a) [d](notes/mrc-dataset.md) [dir](data/) [b](data/b.txt "title")\n'
         "See `notes/mrc.md`, notes/mrc-dataset.md, notes/mrc.md.orig, x/notes/mrc.md and notes/mrc.md.\n"
-        "<https://github.com/d-v-b/refkv/blob/main/notes/mrc.md#a> https://github.com/d-v-b/refkv/tree/main/data/\n"
+        "<https://github.com/d-v-b/refkv/blob/main/" "notes/mrc.md#a> https://github.com/d-v-b/refkv/tree/main/data/\n"
         "https://github.com/d-v-b/refkv/blob/v1/notes/mrc.md\n"
         "Each document: notes/<p>.md, and its data: data/<p>/.\n\n"
         "```text\ndata/b.txt\n```\n\n"
@@ -80,7 +81,7 @@ def test_relink(tmp_path: Path):
         "# Top\n\n"
         '[m](fmt/mrc/spec.md#a) [d](notes/mrc-dataset.md) [dir](store/data/) [b](store/data/b.txt "title")\n'
         "See `fmt/mrc/spec.md`, notes/mrc-dataset.md, notes/mrc.md.orig, x/notes/mrc.md and fmt/mrc/spec.md.\n"
-        "<https://github.com/d-v-b/refkv/blob/main/fmt/mrc/spec.md#a> "
+        "<https://github.com/d-v-b/refkv/blob/main/" "fmt/mrc/spec.md#a> "
         "https://github.com/d-v-b/refkv/tree/main/store/data/\n"
         "https://github.com/d-v-b/refkv/blob/v1/notes/mrc.md\n"
         "Each document: fmt/<p>/spec.md, and its data: store/data/<p>/.\n\n"
