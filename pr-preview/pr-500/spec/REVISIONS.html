@@ -519,14 +519,17 @@ incompatible change is announced here as incompatible
 implementation rounds’ notes they cite, are <a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/vzip-revisions/spec/history/archive/REVISIONS.md">the log as it was at revision 12</a>,
 at the tag <code class="docutils literal notranslate"><span class="pre">history/vzip-revisions</span></code> (<a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/design/HISTORY.md">design/HISTORY.md</a>).
 No revision has been made since.</p>
-<section id="open-browser-readers">
-<h2>Open: browser readers<a class="headerlink" href="#open-browser-readers" title="Link to this heading">¶</a></h2>
+<section id="open-feedback-browser-readers-from-the-neuroglancer-driver">
+<h2>Open feedback: browser readers (from the Neuroglancer driver)<a class="headerlink" href="#open-feedback-browser-readers-from-the-neuroglancer-driver" title="Link to this heading">¶</a></h2>
 <p>The first reader to run in a web browser, the Neuroglancer driver, found rules of reading
 over HTTP (<a class="reference internal" href="refkv.html#reading-over-http"><span class="std std-ref">refkv.md §5.2</span></a>) that a browser cannot follow: it cannot set
 <code class="docutils literal notranslate"><span class="pre">Accept-Encoding</span></code> or bound redirects, and a cross-origin response hides <code class="docutils literal notranslate"><span class="pre">ETag</span></code>,
 <code class="docutils literal notranslate"><span class="pre">Last-Modified</span></code> and <code class="docutils literal notranslate"><span class="pre">Content-Range</span></code> unless the server exposes them, so pins cannot be
-checked and a 206 response cannot be verified as written. A future revision could define a
-browser profile that permits these relaxations explicitly. The details are in
+checked and a 206 response cannot be verified as written (the driver accepts a cross-origin 206
+whose body has exactly the requested length, and then a <code class="docutils literal notranslate"><span class="pre">size</span></code> pin fails). A future revision
+could define a browser profile that permits these relaxations explicitly, and say what a writer
+can do to keep pins checkable in browsers, such as recommending servers that expose the
+headers. The details are in
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/vzip-revisions/spec/history/archive/REVISIONS.md#open-feedback-browser-readers-from-the-neuroglancer-driver">the log at revision 12</a>.</p>
 </section>
 </section>
@@ -587,7 +590,7 @@ browser profile that permits these relaxations explicitly. The details are in
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Spec revision log</a><ul>
-<li><a class="reference internal" href="#open-browser-readers">Open: browser readers</a></li>
+<li><a class="reference internal" href="#open-feedback-browser-readers-from-the-neuroglancer-driver">Open feedback: browser readers (from the Neuroglancer driver)</a></li>
 </ul>
 </li>
 </ul>
