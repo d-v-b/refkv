@@ -163,8 +163,10 @@ profiles:
     uv run python tools/profiles.py
 
 # Run the spec/bindings/vzip.md conformance suite against the three independent implementations
+# (conformance/impls/README.md). It fails on a failure that conformance/vzip/known_gaps.json does not
+# list, and on a gap listed there that no longer fails
 conformance out="conformance/results/latest": impls::build
-    uv run python conformance/vzip/run.py --out {{out}} \
+    uv run python conformance/vzip/run.py --out {{out}} --known-gaps conformance/vzip/known_gaps.json \
         --impl rust=conformance/impls/rust/vzip --impl typescript=conformance/impls/typescript/vzip --impl python=conformance/impls/python/vzip
 
 # Run the spec/bindings/phkv.md conformance suite (conformance/phkv/HARNESS.md): the reference
@@ -172,8 +174,9 @@ conformance out="conformance/results/latest": impls::build
 # sources, with the reference writing its own sections stored, then DEFLATE-compressed; then both with
 # Zstandard sections, which the JavaScript one cannot read (a listed gap), the reference's default.
 # Known gaps are in conformance/phkv/known_gaps.json and known_gaps_zstd.json.
+# The JavaScript one reads the URI code's wasm, which `js::wasm` builds.
 # (On Windows, add --no-files to each run: the oracle's file: URLs are POSIX's.)
-conformance-phkv out="conformance/results/phkv":
+conformance-phkv out="conformance/results/phkv": js::wasm
     uv run python conformance/phkv/run.py --out {{out}}/stored --known-gaps conformance/phkv/known_gaps.json \
         --ref "uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec none" \
         --impl ref="uv run python -m refkv.phkv.cli --allow-private-hosts --section-codec none" \
