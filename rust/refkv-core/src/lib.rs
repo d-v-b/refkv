@@ -36,9 +36,12 @@ pub trait Parser {
     fn step(&mut self) -> crate::error::Res<run::step::Step>;
     fn feed(&mut self, offset: u64, data: Vec<u8>);
     fn finish(self) -> crate::error::Res<parsed::Parsed<Self::Description>>;
-    /// The profile the parser found the file to be, when the parser decides it (the TIFF
-    /// parser's: TIFF, NDPI or QPTIFF); else None, and the run keeps its format.
-    fn found(&self) -> Option<&'static str> {
+    /// The profile of the format's family the parser chose the file to be, once it is done: the
+    /// container's own, or a refinement of it (a profile whose registry `chosen_by` is the
+    /// container), from its table (`crate::formats::refinements`; a TIFF is TIFF's, NDPI's or
+    /// QPTIFF's). The run becomes a run of it. None for a parser that chooses none, whose run
+    /// keeps its format.
+    fn chosen(&self) -> Option<&'static str> {
         None
     }
 }

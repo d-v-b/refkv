@@ -182,7 +182,7 @@ fn an_imaris_file_is_found_to_be_ims() {
             refkv_core::run::step::Step::Done => break,
         }
     }
-    assert_eq!(Parser::found(&p), Some("ims"));
+    assert_eq!(Parser::chosen(&p), Some("ims"));
     let facts = serde_json::to_value(p.finish().unwrap().description).unwrap();
     let (_, direct) = refkv_core::parse_bytes::<refkv_core::formats::ims::Ims>(&data).unwrap();
     assert_eq!(facts["levels"], direct["levels"]);

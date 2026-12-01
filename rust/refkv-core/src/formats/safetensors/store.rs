@@ -216,10 +216,6 @@ impl StoreParser for SafetensorsStore {
         Ok((self.ir.take().ok_or_else(|| Error::internal("no IR"))?, Box::new(description)))
     }
 
-    fn profile(&self) -> Option<&'static str> {
-        Some("safetensors")
-    }
-
     fn ignored(&mut self, keys: &[String]) {
         self.ignored = keys.to_vec();
     }

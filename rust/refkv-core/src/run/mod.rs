@@ -91,7 +91,7 @@ pub trait FileProfile: Sync + 'static {
         false
     }
     /// A parser of a file of `size` bytes, whose description is `Self::Description` (or that of
-    /// the profile it finds the file to be, `Parser::found`).
+    /// the profile of its family it chooses, `Parser::chosen`).
     fn parser(&self, size: u64) -> AnyParser;
     /// Whether the parser takes whole responses (it finds each range in them), rather than
     /// exactly the ranges it asked for.
@@ -176,7 +176,7 @@ trait Parse: Send + Sync {
     fn step(&mut self) -> crate::error::Res<Step>;
     fn feed(&mut self, o: u64, b: Vec<u8>);
     fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed>;
-    fn found(&self) -> Option<&'static str>;
+    fn chosen(&self) -> Option<&'static str>;
 }
 
 impl<P: Parser + Send + Sync> Parse for P {
@@ -189,8 +189,8 @@ impl<P: Parser + Send + Sync> Parse for P {
     fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed> {
         Parser::finish(*self).map(Parsed::erase)
     }
-    fn found(&self) -> Option<&'static str> {
-        Parser::found(self)
+    fn chosen(&self) -> Option<&'static str> {
+        Parser::chosen(self)
     }
 }
 
@@ -205,7 +205,7 @@ impl Parse for Refused {
     fn finish(self: Box<Self>) -> crate::error::Res<AnyParsed> {
         Err(Error::rejected(self.0))
     }
-    fn found(&self) -> Option<&'static str> {
+    fn chosen(&self) -> Option<&'static str> {
         None
     }
 }
@@ -231,9 +231,9 @@ impl AnyParser {
     pub fn finish(self) -> crate::error::Res<AnyParsed> {
         self.0.finish()
     }
-    /// The profile the parser found the file to be, if it decides it (`Parser::found`).
-    pub fn found(&self) -> Option<&'static str> {
-        self.0.found()
+    /// The profile of its format's family the parser chose the file to be (`Parser::chosen`).
+    pub fn chosen(&self) -> Option<&'static str> {
+        self.0.chosen()
     }
 }
 
@@ -338,9 +338,13 @@ impl Run {
                 }
                 Step::Done => {
                     let p = self.parser.take().unwrap();
-                    // a TIFF the TIFF parser found to be NDPI or QPTIFF is a run of that format
-                    if let Some(found) = p.found() {
-                        self.format = Format::from_name(found).ok_or_else(|| Error::internal("a parser found no file profile"))?;
+                    // a run becomes a run of the profile of its format's family its parser chose (a
+                    // TIFF's run an NDPI's, say): the registry's `chosen_by` makes the family
+                    if let Some(c) = p.chosen() {
+                        let family = |f: &'static str| crate::formats::refinements::chosen_by(f).unwrap_or(f);
+                        self.format = Format::from_name(c)
+                            .filter(|_| family(c) == family(self.format.name()))
+                            .ok_or_else(|| Error::internal(format!("{c} is no profile of {}'s family", self.format.name())))?;
                     }
                     let Parsed { ir, description, stats } = p.finish()?;
                     self.parsed = Some((Arc::new(ir), Arc::from(description), stats));
@@ -603,9 +607,6 @@ mod tests {
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Err(Error::rejected("not reached"))
         }
-        fn found(&self) -> Option<&'static str> {
-            None
-        }
     }
 
     #[test]
@@ -634,9 +635,51 @@ mod tests {
         fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
             Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
         }
-        fn found(&self) -> Option<&'static str> {
-            None
+    }
+
+    /// A parser done at once, with an empty IR and the empty CZI description, that chooses the
+    /// profile `ndpi`, or `tiff` (`Parser::chosen`).
+    struct Chooses<const NDPI: bool>;
+
+    impl<const NDPI: bool> Parser for Chooses<NDPI> {
+        type Description = crate::formats::czi::description::Description;
+        fn new(_size: u64) -> Self {
+            Chooses
         }
+        fn step(&mut self) -> crate::error::Res<Step> {
+            Ok(Step::Done)
+        }
+        fn feed(&mut self, _offset: u64, _data: Vec<u8>) {}
+        fn finish(self) -> crate::error::Res<Parsed<Self::Description>> {
+            Ok(Parsed { ir: Ir::default(), description: Default::default(), stats: ParseStats::default() })
+        }
+        fn chosen(&self) -> Option<&'static str> {
+            Some(if NDPI { "ndpi" } else { "tiff" })
+        }
+    }
+
+    #[test]
+    fn a_run_becomes_a_run_of_the_profile_of_its_family_its_parser_chose() {
+        for (start, want) in [("tiff", "ndpi"), ("qptiff", "ndpi"), ("ndpi", "ndpi")] {
+            let mut run = Run::new(Format::from_name(start).unwrap(), 8, false, 1);
+            run.parser = Some(AnyParser::of::<Chooses<true>>(8));
+            run.defer_projection();
+            assert!(run.poll().unwrap().is_none());
+            assert_eq!(run.format.name(), want);
+        }
+        // a run of a refinement whose file is the container's own is the container's
+        let mut run = Run::new(Format::from_name("qptiff").unwrap(), 8, false, 1);
+        run.parser = Some(AnyParser::of::<Chooses<false>>(8));
+        run.defer_projection();
+        assert!(run.poll().unwrap().is_none());
+        assert_eq!(run.format.name(), "tiff");
+    }
+
+    #[test]
+    fn a_parser_that_chooses_a_profile_outside_its_family_is_an_internal_error() {
+        let mut run = Run::new(Format::from_name("hdf5").unwrap(), 8, false, 1);
+        run.parser = Some(AnyParser::of::<Chooses<true>>(8));
+        assert_eq!(run.poll().err(), Some(Error::internal("ndpi is no profile of hdf5's family")));
     }
 
     #[test]

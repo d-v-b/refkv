@@ -17,6 +17,7 @@ use crate::error::Error;
 use crate::expr::V;
 use crate::ir::Res;
 use crate::infra::json::Jv;
+use crate::formats::zarr2::refine::Claim;
 use crate::project::store::canonical_index;
 use crate::rules::{self, Rules, Vars};
 use serde_json::{json, Value as J};
@@ -188,19 +189,22 @@ fn version_04(a: &Jv, k: &str) -> bool {
     a.get(k).is_some_and(|v| v.is_obj() && v.get("version").and_then(|v| v.s()) == Some("0.4"))
 }
 
-/// Where the declaration of OME-NGFF 0.4 stands: decided, or a document to read first.
-pub enum Detect {
-    Yes,
-    No,
-    Need(String),
+/// The OME-Zarr refinement of Zarr v2 (its registry `chosen_by` is `zarr2`): a store whose root
+/// declares OME-NGFF 0.4 is OME-Zarr's ([`declares_04`]).
+pub struct Refinement;
+
+impl crate::formats::zarr2::Refine for Refinement {
+    fn claims(&self, listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> Res<Claim> {
+        declares_04(listed, doc)
+    }
 }
 
 /// Does the root of a Zarr v2 store declare OME-NGFF 0.4 (spec/zarrify.md §1.4
 /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)? `doc(key)` is
 /// a document's value (Err: the rejection), or None while it is not read.
-pub fn declares_04(listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> Res<Detect> {
+fn declares_04(listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> Option<Res<Jv>>) -> Res<Claim> {
     if listed(".zarray") {
-        return Ok(Detect::No);
+        return Ok(Claim::No);
     }
     // a group's attributes, when it has .zgroup and .zattrs and they are an object
     let mut attrs = |path: &str| -> Res<Result<Option<Jv>, String>> {
@@ -217,16 +221,16 @@ pub fn declares_04(listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> O
         ($e:expr) => {
             match $e? {
                 Ok(v) => v,
-                Err(k) => return Ok(Detect::Need(k)),
+                Err(k) => return Ok(Claim::Need(k)),
             }
         };
     }
-    let Some(a) = got!(attrs("")) else { return Ok(Detect::No) };
+    let Some(a) = got!(attrs("")) else { return Ok(Claim::No) };
     if multiscales_04(&a) || version_04(&a, "plate") || version_04(&a, "well") {
-        return Ok(Detect::Yes);
+        return Ok(Claim::Yes);
     }
     if !a.has("bioformats2raw.layout") {
-        return Ok(Detect::No);
+        return Ok(Claim::No);
     }
     let mut q = None;
     if let Some(plate) = a.get("plate") {
@@ -248,9 +252,9 @@ pub fn declares_04(listed: &dyn Fn(&str) -> bool, doc: &mut dyn FnMut(&str) -> O
             q = Some(s0.s().unwrap().to_string());
         }
     }
-    let Some(q) = q else { return Ok(Detect::No) };
+    let Some(q) = q else { return Ok(Claim::No) };
     let qa = got!(attrs(&q));
-    Ok(if qa.is_some_and(|qa| multiscales_04(&qa)) { Detect::Yes } else { Detect::No })
+    Ok(if qa.is_some_and(|qa| multiscales_04(&qa)) { Claim::Yes } else { Claim::No })
 }
 
 /// The scale of a valid list of coordinate transformations (I5).
