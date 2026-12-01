@@ -22,16 +22,18 @@ and the fixture directories (tools/paths.py), for every profile:
   so that it is not taken for a file), holding the fixture and the files and
   directories beside it that share its stem (its name up to the first dot) followed by `.`, `_`,
   `(`, `-` or a space, or whose stem is its own so followed (a header's data file, a set's other
-  files, a `_<stem>_/` directory of companions), each under its own name, so that the names one
-  file gives another still resolve. One file of the unit is mutated, the fixture half of the time.
-  The other fixture files of a unit are inputs too.
+  files, a `_<stem>_/` directory of companions), and those whose names a file of the unit holds,
+  each under its own name, so that the names one file gives another still resolve. One file of
+  the unit is mutated, the fixture half of the time. The other fixture files of a unit are inputs
+  too.
 - A synthetic store (a directory directly under the fixture directory of a profile whose kind is
   `store` or `both`) gets `count` mutants, copied to <out dir>/<p>/<name>.m<k>/, each with one
   change: a metadata document mutated as bytes, or as JSON (a member's value replaced by a value
   of another type or an edge value, or the member removed); a chunk object truncated, emptied,
   deleted or changed; an object deleted; or a stray metadata document added. A metadata document
   is an object whose name is one of the root keys of a profile's listed store run (`root_keys`:
-  its `names`, or a name ending in its `suffix`), or whose bytes are a JSON or XML document.
+  its `names`, or a name ending in its `suffix`), or whose bytes are a JSON object or array or an
+  XML document. Every store gets mutants, those made to be rejected too.
 
 The choices are seeded, so a run is reproducible.
 
@@ -63,9 +65,12 @@ EDGE_VALUES = [None, -1, 0, 1, 2, 2**31, 2**53, 1.5, -0.0, 1e308, True, "", "x",
 
 
 def is_document(data: bytes) -> bool:
-    """Whether `data` is a JSON document, or starts as an XML one."""
-    if data.lstrip().startswith(b"<"):
+    """Whether `data` is a JSON object or array, or starts as an XML document."""
+    start = data.lstrip()[:1]
+    if start == b"<":
         return True
+    if start not in (b"{", b"["):
+        return False
     try:
         json.loads(data)
     except ValueError:
@@ -178,10 +183,23 @@ def _follows(name: str, s: str) -> bool:
 
 
 def companions(fixture: Path) -> list[Path]:
-    """The files and directories beside `fixture` that its stem names, or whose stem names it."""
+    """The files and directories beside `fixture` that its stem names, or whose stem names it, and
+    those whose names a file of the unit holds (in UTF-8 or UTF-16LE), and so on: a set's other
+    files, or documents that name one another, whatever their names."""
+    beside = [p for p in fixture.parent.iterdir() if p != fixture and not p.is_symlink()]
     s = stem(fixture.name)
-    return sorted(p for p in fixture.parent.iterdir() if p != fixture and not p.is_symlink()
-                  and (_follows(p.name, s) or _follows(fixture.name, stem(p.name))))
+    unit = {p for p in beside if _follows(p.name, s) or _follows(fixture.name, stem(p.name))}
+    todo = [fixture, *unit]
+    while todo:
+        f = todo.pop()
+        if not f.is_file():
+            continue
+        data = f.read_bytes()
+        for p in beside:
+            if p not in unit and (p.name.encode() in data or p.name.encode("utf-16-le") in data):
+                unit.add(p)
+                todo.append(p)
+    return sorted(unit)
 
 
 def mutate_unit(fixture: Path, companions: list[Path], dst: Path, rng: random.Random) -> None:
