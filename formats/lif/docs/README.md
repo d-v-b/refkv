@@ -149,7 +149,7 @@ Kept but not presented: FLIM raw data, whose blocks stay in the file.
 ## Checked against
 
 liffile, the reference Python reader (`js/test/lif/verify.py` and
-`python/tests/ir/test_lif.py`): every image of every synthetic file
+`formats/lif/tests/test_lif.py`): every image of every synthetic file
 (`formats/lif/fixtures`, written byte for byte by
 `formats/lif/generators/write_fixtures.py`) reads as liffile reads it. The five public files of the corpus, from 227 KB to
 3 GB, read as liffile reads them.

@@ -84,7 +84,7 @@ def problems_of(path: Path, out: Path) -> list[str]:
 
 
 def main(fixtures: Path) -> int:
-    # liffile reads only the first parent of a LIFEXT file: python/tests/ir/test_lif.py checks the rest
+    # liffile reads only the first parent of a LIFEXT file: formats/lif/tests/test_lif.py checks the rest
     paths = sorted(p for s in ("lif", "lof", "lifext") for p in fixtures.glob(f"*.{s}") if "two_parents" not in p.name)
     paths += sorted(fixtures.glob("lif_xlef_tree.xlef"))
     return run(paths, lambda path, out, _: problems_of(path, out), url=serve(paths), width=44)

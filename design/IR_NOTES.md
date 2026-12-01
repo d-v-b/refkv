@@ -519,7 +519,7 @@ parser's `step()`, or `read.prefetch()` from a Python parser); the planner:
   its ranges and dropped; the read-ahead window is the only buffer kept);
 - charges every request and byte to the budget.
 
-Tests (`python/tests/ir/test_nd2.py`): the cost model and the cap, retries honoring
+Tests (`formats/nd2/tests/test_nd2.py`): the cost model and the cap, retries honoring
 `Retry-After`, read-ahead on a walk, multi-range packing and the fallback when
 a server answers 200.
 
@@ -1112,7 +1112,7 @@ moved into the parser with the checks. The source-metadata translators
   own next, a SubIFD naming its IFD, a BigTIFF entry count past the file, a
   tile table past the file, 100,001 IFDs); a CZI segment id with a byte after
   its NUL.
-- `python/tests/ir/test_tiff.py`, `python/tests/ir/test_czi.py`: each fixture projects as
+- `formats/tiff/tests/test_tiff.py`, `formats/czi/tests/test_czi.py`: each fixture projects as
   today and rebuilds from its archive; the probes (generated at test time at
   `--small` sizes) decide as today; aliases for shared tiles, tables and
   subblocks; the references budget; the streaming XML values against today's

@@ -12,7 +12,7 @@ every platform: gzip and zstd as stored blocks, brotli as uncompressed meta-bloc
 stored deflate stream. The JPEG streams are literals, made once with libjpeg-turbo, since a
 JPEG encoder's bytes depend on its build, and the streams of the encodings only an encoder can
 write are in streams.json for the same reason (make_streams.py, which imports the volumes below).
-The values follow `value` below, which python/tests/ir/test_precomputed.py states again on its own.
+The values follow `value` below, which formats/precomputed/tests/test_precomputed.py states again on its own.
 
 Usage: uv run python formats/precomputed/generators/write_fixtures.py
 """

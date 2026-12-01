@@ -2,7 +2,7 @@
 //! IR whose objects (the header file, held, and the data file, described in place) rebuild from
 //! their leaves, and whose output references the source's bytes; its array is laid out as the
 //! convention says (the values are checked against NumPy and GDAL by
-//! python/tests/ir/test_envi.py and js/test/envi/verify.py); and one test per rejected fixture
+//! formats/envi/tests/test_envi.py and js/test/envi/verify.py); and one test per rejected fixture
 //! (each the role the schema names), the run driven as a host drives it, its probes answered from
 //! the fixture directory.
 

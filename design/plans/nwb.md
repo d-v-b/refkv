@@ -800,7 +800,7 @@ No new codec: `string`/`vlen-utf8`, `struct`, `numcodecs.shuffle` and
 
 ## 6. Tests
 
-`python/tests/ir/test_hdf5.py` and `test_nwb.py`, following the house rule:
+`formats/hdf5/tests/test_hdf5.py` and `test_nwb.py`, following the house rule:
 one test of the accepted combinations, one per error.
 
 - `test_zarrify_hdf5_outputs`, parametrized over the accepted fixtures,

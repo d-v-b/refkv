@@ -3,7 +3,7 @@ formats, CDF-1, CDF-2 and CDF-5, laid out as netCDF-C lays them out (the header,
 variables in order, each from a multiple of 4, then the records), and the inputs the profile rejects
 (§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#74-checks>), each the
 smallest file that breaks one check. A writer of its own, from the format specification, needs no
-netCDF library, so it runs everywhere and gives the same bytes; python/tests/ir/test_netcdf3.py
+netCDF library, so it runs everywhere and gives the same bytes; formats/netcdf3/tests/test_netcdf3.py
 reads every accepted fixture with netCDF4-python and scipy, and also zarrifies files netCDF-C wrote.
 formats/netcdf3/conformance/rejects.json lists each rejected input with its message.
 

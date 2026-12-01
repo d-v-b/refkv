@@ -5,7 +5,7 @@ samples, https://download.osgeo.org/gdal/data/hdf4/, or the HDF4 library's test 
 https://github.com/HDFGroup/hdf4), is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every dataset the SD interface lists
 must be presented with the values, shape, dimension names and attributes pyhdf reads, or listed with
-a reason (python/tests/ir/hdf4_oracle.py; of the fixtures, the reasons their generator plants), and
+a reason (formats/hdf4/tests/hdf4_oracle.py; of the fixtures, the reasons their generator plants), and
 the archive must reference the whole file under refkv_source, byte for byte (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
 `hdf4_reject_*` files must be rejected. A note gives what a corpus file leaves out, by reason.
@@ -24,7 +24,7 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-sys.path.insert(0, str(paths.PYTHON_TESTS / "ir"))
+sys.path.insert(0, str(paths.of("hdf4").tests))
 from hdf4_oracle import UNPRESENTED, nodes, own, problems
 
 import refkv.zarr

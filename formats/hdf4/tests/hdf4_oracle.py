@@ -1,7 +1,7 @@
 """pyhdf, the HDF4 library's Python binding, as the oracle of the HDF4 profile
 (formats/hdf4/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md>): the
 problems of a zarrified HDF4 file, every dataset the SD interface lists compared with what the
-hierarchy presents. python/tests/ir/test_hdf4.py runs it on the fixtures, and
+hierarchy presents. formats/hdf4/tests/test_hdf4.py runs it on the fixtures, and
 js/test/hdf4/verify.py on the browser code's archives of the fixtures or of a corpus.
 
 A dataset is found by its NDG's ref, which pyhdf's `ref()` gives and the array's source metadata

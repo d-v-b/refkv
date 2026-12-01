@@ -3,7 +3,7 @@ ecCodes' reading of every accepted fixture: every field is a chunk at the coordi
 its message (its reference time, step, level and member), and holds ecCodes' values; every file
 read is referenced whole; an index beside the file changes the reads, not the output; and xarray opens a
 grid's group as a dataset. GRIB has no frozen Python reference; rust/refkv-core/tests/grib.rs checks
-the IR and each rejection's message, and python/tests/test_grib_codec.py the codec's values."""
+the IR and each rejection's message, and formats/grib/tests/test_grib_codec.py the codec's values."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ except (ImportError, RuntimeError):  # no ecCodes library for this platform
 GRIB = paths.of("grib").fixtures
 # every fixture a field of which is presented
 INPUTS = sorted(p for p in GRIB.glob("*.grib2") if "reject" not in p.name)
-# the fixtures ecCodes 2.50 cannot decode (python/tests/test_grib_codec.py): their values are the
+# the fixtures ecCodes 2.50 cannot decode (formats/grib/tests/test_grib_codec.py): their values are the
 # codec's, which that test compares with the generator's
 UNDECODED = {"grib_png_1bit", "grib_png_2bit", "grib_png_4bit"}
 needs_eccodes = pytest.mark.skipif(eccodes is None, reason="no ecCodes library")

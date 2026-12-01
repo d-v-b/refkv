@@ -128,7 +128,7 @@ def check_store(store_dir: Path, out: Path, tmp: str) -> list[str]:
     vz = refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES)
     for path in arrays_of(out):
         # zarr-python 3 refuses this fill, which zarr-python 2 reads, and its Zarr v2 reader a nested
-        # structure (python/tests/ir/test_zarr2.py reads that one's bytes)
+        # structure (formats/zarr2/tests/test_zarr2.py reads that one's bytes)
         if path in ("complex_number_fill", "struct_nested"):
             continue
         got_arr = zarr.open_array(vz, path=path, mode="r", zarr_format=3)

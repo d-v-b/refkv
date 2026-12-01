@@ -117,7 +117,7 @@ as a directory with `--url` naming where it is served.
 
 ## How it's verified
 
-`python/tests/ir/test_safetensors.py` zarrifies every synthetic file in
+`formats/safetensors/tests/test_safetensors.py` zarrifies every synthetic file in
 [formats/safetensors/fixtures/](../fixtures/) (written by the safetensors library, and
 by hand where it cannot write a case,
 [formats/safetensors/generators/write_fixtures.py](../generators/write_fixtures.py))

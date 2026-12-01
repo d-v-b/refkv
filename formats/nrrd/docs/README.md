@@ -105,7 +105,7 @@ Rejected, each with a message that says why:
 `js/test/nrrd/verify.py` zarrifies the synthetic inputs of [formats/nrrd/fixtures/](../fixtures/)
 (including inputs to reject) with the browser code, reads them back through zarr-python, and
 compares the values, the axes, the scales and every header field with pynrrd's reading.
-`python/tests/ir/test_nrrd.py` does the same for the Python host, and
+`formats/nrrd/tests/test_nrrd.py` does the same for the Python host, and
 `rust/refkv-core/tests/nrrd.rs` checks the layout and each rejection.
 
 - Profile: [formats/nrrd/spec.md](../../../formats/nrrd/spec.md#part-2-the-profile)

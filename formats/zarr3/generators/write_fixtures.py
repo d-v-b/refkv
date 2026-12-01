@@ -8,7 +8,7 @@ out, and, in the zip form, a rewritten `zarr.json` (superseded), deflated docume
 chunks, directory entries and the inputs the profile rejects (`zarr3_reject_*`, one per
 rejection rule).
 
-Documents and chunks are written by zarr-python, so that python/tests/ir/test_zarr3.py reads them
+Documents and chunks are written by zarr-python, so that formats/zarr3/tests/test_zarr3.py reads them
 back with zarr-python itself; documents the profile must refuse are written by hand. The zip files are
 written here, not by zarr-python's ZipStore, which stamps each entry with the time it was written:
 every entry is dated 1980-01-01, and a deflated entry is deflate's stored blocks, which no

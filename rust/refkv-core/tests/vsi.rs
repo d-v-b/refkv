@@ -1,7 +1,7 @@
 //! The VSI parser (src/formats/vsi/; formats/vsi/spec.md): every slide fixture it accepts is a valid
 //! store IR whose objects (the `.vsi` file and its tile files, described in place) rebuild from
 //! their leaves, and whose output references the source's bytes; its images
-//! are the fixtures' (the generator's expected arrays are checked by python/tests/ir/test_vsi.py);
+//! are the fixtures' (the generator's expected arrays are checked by formats/vsi/tests/test_vsi.py);
 //! and one test per rejected fixture (each the role the schema names), the run driven as a host
 //! drives it, its probes answered from the fixture directory.
 

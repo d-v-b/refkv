@@ -36,6 +36,7 @@
     "js_conformance": "js/conformance",
     "demo": "demo",
     "tools": "tools",
+    "workspace_pyproject": "pyproject.toml",
     "paths_json": "tools/paths.json"
   },
   "templates": {
@@ -55,6 +56,8 @@
     "rejects": "formats/{p}/conformance/rejects.json",
     "revised": "formats/{p}/conformance/revised.txt",
     "manifest": "formats/{p}/conformance/manifest.jsonl",
+    "tests": "formats/{p}/tests",
+    "cases": "formats/{p}/tests/cases.json",
     "core": "rust/refkv-core/src/formats/{m}",
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "core_tests": "rust/refkv-core/tests/{m}.rs",

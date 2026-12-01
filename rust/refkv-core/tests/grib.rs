@@ -1,7 +1,7 @@
 //! The GRIB parser (src/formats/grib/; formats/grib/spec.md): every input it accepts is a valid store IR
 //! whose objects (the GRIB file, described in place, and an index beside it, held) rebuild from
 //! their leaves, and whose output references the source's bytes; its index is a hint, so an input zarrifies the same with or without it; its fields are laid out as the
-//! convention says (the values are checked against ecCodes by python/tests/ir/test_grib.py); and
+//! convention says (the values are checked against ecCodes by formats/grib/tests/test_grib.py); and
 //! one test per rejected fixture (each the role the schema names), the run driven as a host
 //! drives it, its probe answered from the fixture directory.
 

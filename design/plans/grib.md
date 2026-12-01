@@ -596,7 +596,7 @@ every message it crosses, since no packing here can be read in parts
 - **Rust, the walk:** one test over files with and without an index, with
   padding, and with multi-field messages, checking that the offsets are
   equal. Then one test per rejection of [§4.4](#44-checks-and-rejection).
-- **Python (`python/tests/ir/test_grib.py`):** one test that opens every
+- **Python (`formats/grib/tests/test_grib.py`):** one test that opens every
   fixture's output with xarray and compares each variable with cfgrib's
   values, at the same coordinates. Then one test per unpresented reason,
   checking the mirror's record.

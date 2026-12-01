@@ -33,7 +33,7 @@ Linux, where ctypes finds the library's functions through pyhdf's extension modu
 zlib the wheel links (the system's on macOS): the deflated datasets compress at level 0, stored
 blocks.
 
-python/tests/ir/test_hdf4.py checks the zarrified files against pyhdf.
+formats/hdf4/tests/test_hdf4.py checks the zarrified files against pyhdf.
 
 Usage: uv run python formats/hdf4/generators/write_fixtures.py
 """

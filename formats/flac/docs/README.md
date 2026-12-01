@@ -164,7 +164,7 @@ inputs to reject) with the browser code, reads them back through
 `python/src/refkv`, zarr-python's sharding codec and the `refkv.stream`
 codec, and checks the samples against STREAMINFO's MD5, libsndfile's
 decoding of the whole file (through soundfile, for 8, 16 and 24 bits) and
-ffmpeg's. `python/tests/ir/test_flac.py` does the same through Python, with
+ffmpeg's. `formats/flac/tests/test_flac.py` does the same through Python, with
 shards of 3 frames as well, and checks that a read of a few samples reads
 only their frames.
 

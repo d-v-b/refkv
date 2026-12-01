@@ -3,7 +3,7 @@
 through hard links, loops in B-trees and object headers, deep and wide groups. Each is a
 synthetic Imaris file (formats/ims/generators/write_fixtures.py), some patched after h5py
 wrote them.
-Usage: uv run python python/tests/ir/gen_ims_probes.py <out dir> [--small]
+Usage: uv run python formats/ims/tests/gen_ims_probes.py <out dir> [--small]
 (--small writes the tests' sizes: no file over 1 MB.)"""
 import struct
 import sys

@@ -4,7 +4,7 @@ Each formats/netcdf3/fixtures/*.nc, or each netCDF3 file of a directory given (a
 formats/netcdf3/conformance/corpus.txt lists), is served over local HTTP and zarrified by
 js/conformance/zarrify.ts (the browser code, run under Node). Every variable must be presented with
 the values, shape, data type, dimension names and attributes netCDF-C reads
-(python/tests/ir/netcdf3_oracle.py), and the archive must reference the whole file under
+(formats/netcdf3/tests/netcdf3_oracle.py), and the archive must reference the whole file under
 refkv_source, byte for byte (spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>). A fixture
 named `netcdf3_reject_*` must be rejected, and so must a corpus file netCDF-C does not open. The
@@ -25,7 +25,7 @@ import zarr
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
 import paths
 
-sys.path.insert(0, str(paths.PYTHON_TESTS / "ir"))
+sys.path.insert(0, str(paths.of("netcdf3").tests))
 from netcdf3_oracle import problems
 
 import refkv.zarr

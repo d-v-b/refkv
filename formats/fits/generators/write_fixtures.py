@@ -686,7 +686,7 @@ def whole_files() -> None:
     """Whole files in gzip and bzip2, and the ones the profile rejects."""
     # Whole files in gzip and bzip2 (formats/fits/spec.md §2.1
     # <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>): gzip's
-    # stored blocks, the same bytes on every platform, and python/tests/ir/test_fits.py compresses
+    # stored blocks, the same bytes on every platform, and formats/fits/tests/test_fits.py compresses
     # with deflate as it runs
     plain = {stem: (OUT / f"{stem}.fits").read_bytes()
              for stem in ("fits_primary_int16", "fits_mef_sci_err_dq", "fits_bintable_heap", "fits_trailing",

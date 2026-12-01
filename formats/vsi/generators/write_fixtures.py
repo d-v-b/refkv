@@ -11,7 +11,7 @@ metadataTest_01.vsi of the public samples): the tree's containers and fields are
 §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#21-containers-and-fields>
 describes them (a field with a second tag counts its data from the container's start plus 20),
 and the tags are those Bio-Formats' CellSensReader reads, so that Bio-Formats opens the
-accepting fixtures too (python/tests/ir/test_vsi.py checks them against it when a JVM is at
+accepting fixtures too (formats/vsi/tests/test_vsi.py checks them against it when a JVM is at
 hand). Pixels are seeded gradients with noise, unique per tile, so that a misplaced tile cannot
 pass; the generator writes each stack's planes as `.npy` arrays beside the fixtures
 (`formats/vsi/fixtures/expected/<name>/<stack>.npy`, the level-0 image in TCZYX order), which the tests

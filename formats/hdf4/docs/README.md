@@ -147,7 +147,7 @@ the messages.
 
 ## How it's verified
 
-`python/tests/ir/test_hdf4.py` zarrifies the synthetic files of
+`formats/hdf4/tests/test_hdf4.py` zarrifies the synthetic files of
 [formats/hdf4/fixtures/](../fixtures/) (written with pyhdf and, where pyhdf
 has no wrapper, the HDF4 library itself, by
 [the generator](../generators/write_fixtures.py)) and

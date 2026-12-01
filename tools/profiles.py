@@ -43,9 +43,10 @@ it by. Everything else is derived from it:
   edits;
 - here, the Python package's source and store classes, one per profile
   (python/src/refkv/pipeline/profile_classes.py, written whole, which refkv.zarrify re-exports):
-  code, so that a type checker reads them; python/pyproject.toml's entry points; and
-  tools/paths.json, where the repository keeps each kind of file (tools/paths.py), for the JS, the
-  justfile and the workflows.
+  code, so that a type checker reads them; python/pyproject.toml's entry points; the root
+  pyproject.toml's pyrefly search-path for each format's tests (formats/<p>/tests), whose modules
+  import their neighbors; and tools/paths.json, where the repository keeps each kind of file
+  (tools/paths.py), for the JS, the justfile and the workflows.
 
 Adding a format is its registry file and its own files; `just profiles` then regenerates the
 classes. `tools/test_profiles.py` checks that the derived files are current (`just
@@ -397,11 +398,49 @@ def pyproject(text: str) -> str:
     return out
 
 
+WORKSPACE_PYPROJECT = paths.rel(paths.WORKSPACE_PYPROJECT)
+# The lines of the root pyproject.toml's pyrefly `search-path` this writes, between these two
+# markers: the directory of each format's tests (`paths.of(p).tests`), whose modules import one
+# another and the helpers beside them, as pytest puts a test module's directory on sys.path.
+# pyrefly reads no glob there, so each directory that exists is a line.
+SEARCH_PATH_BEGIN = f"{GENERATED} from each format's tests ({paths.TEMPLATES['tests']}): edit those, not this"
+SEARCH_PATH_END = "# end of what tools/profiles.py writes"
+
+
+def search_path(text: str, dirs: list[str]) -> str:
+    """The root pyproject.toml's `text` with the lines of its pyrefly `search-path` between the
+    markers (SEARCH_PATH_BEGIN, SEARCH_PATH_END) written: each of `dirs`, a line each."""
+    lines = text.split("\n")
+    begins, ends = ([i for i, line in enumerate(lines) if line.strip() == mark]
+                    for mark in (SEARCH_PATH_BEGIN, SEARCH_PATH_END))
+    if len(begins) != 1 or len(ends) != 1:
+        raise ValueError(f"{WORKSPACE_PYPROJECT}: not one of each marker of the tests' search-path "
+                         f"({SEARCH_PATH_BEGIN!r}, {SEARCH_PATH_END!r})")
+    begin, end = begins[0], ends[0]
+    if end < begin:
+        raise ValueError(f"{WORKSPACE_PYPROJECT}: the end marker of the tests' search-path is before its start")
+    indent = lines[begin][: len(lines[begin]) - len(lines[begin].lstrip())]
+    lines[begin + 1:end] = [f"{indent}{json.dumps(d)}," for d in dirs]
+    out = "\n".join(lines)
+    try:
+        written = tomllib.loads(out).get("tool", {}).get("pyrefly", {}).get("search-path", [])
+    except tomllib.TOMLDecodeError as e:
+        raise ValueError(f"{WORKSPACE_PYPROJECT}: not TOML once the tests' search-path is written ({e}); keep "
+                         "its markers inside [tool.pyrefly]'s search-path") from None
+    if not set(dirs) <= set(written):
+        raise ValueError(f"{WORKSPACE_PYPROJECT}: the tests' directories are not in [tool.pyrefly]'s "
+                         "search-path once written; keep its markers inside it")
+    return out
+
+
 def derived(entries: list[dict]) -> dict[str, str]:
     """Each derived file's path and content: the files written whole, python/pyproject.toml
-    with its entry points written, and tools/paths.json."""
+    with its entry points written, the root pyproject.toml with its tests' search-path written,
+    and tools/paths.json."""
     out = {path: make(entries) for path, make in FILES.items()}
     out[PYPROJECT] = pyproject((ROOT / PYPROJECT).read_text(encoding="utf-8"))
+    tests = [paths.rel(d) for d in paths.each("tests").values() if d.is_dir()]
+    out[WORKSPACE_PYPROJECT] = search_path((ROOT / WORKSPACE_PYPROJECT).read_text(encoding="utf-8"), tests)
     out[paths.rel(paths.PATHS_JSON)] = paths.as_json()
     return out
 

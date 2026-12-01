@@ -4,7 +4,7 @@ limit, a multiscale group whose levels repeat, many empty objects, many deep key
 root dataset, a dataset full of nested documents, deep JSON, and member names that break the IR's
 naming rules. Each must be refused or zarrified as the frozen reference does it, never hang or
 blow up.
-Usage: uv run python python/tests/ir/gen_n5_probes.py <out dir> [--small]
+Usage: uv run python formats/n5/tests/gen_n5_probes.py <out dir> [--small]
 (--small writes the tests' sizes: each store under 2 MB and 3000 objects.)"""
 
 import json

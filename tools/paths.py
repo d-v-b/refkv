@@ -74,6 +74,7 @@ JS_TESTS = JS / "test"
 JS_CONFORMANCE = JS / "conformance"
 DEMO = ROOT / "demo"
 TOOLS = ROOT / "tools"
+WORKSPACE_PYPROJECT = ROOT / "pyproject.toml"  # the uv workspace's, with the tests' and tools' configuration
 PATHS_JSON = TOOLS / "paths.json"
 
 # --- each format's files ----------------------------------------------------------------------
@@ -95,6 +96,8 @@ TEMPLATES: dict[str, str] = {
     "rejects": "formats/{p}/conformance/rejects.json",  # its rejected inputs, with their messages
     "revised": "formats/{p}/conformance/revised.txt",  # its fixtures the frozen reference does not give
     "manifest": "formats/{p}/conformance/manifest.jsonl",  # {p}: a fixture directory (tools/digest.py)
+    "tests": "formats/{p}/tests",  # its Python tests, test_<m>.py and test_<m>_*.py, and their helpers
+    "cases": "formats/{p}/tests/cases.json",  # its inputs of the example layout's test (test_example_bare.py)
     "core": "rust/refkv-core/src/formats/{m}",  # mod.rs, project.rs and the format's other modules
     "source_model": "rust/refkv-core/src/formats/{m}/schema.json",
     "core_tests": "rust/refkv-core/tests/{m}.rs",
@@ -158,6 +161,8 @@ class Format:
     rejects: Path
     revised: Path
     manifest: Path
+    tests: Path
+    cases: Path
     core: Path
     source_model: Path
     core_tests: Path

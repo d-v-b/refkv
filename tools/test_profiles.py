@@ -2,6 +2,7 @@
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import paths
@@ -252,3 +253,47 @@ def test_an_empty_registry_is_an_error(tmp_path, monkeypatch):
     monkeypatch.setattr(profiles, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="no registry entry"):
         profiles.load()
+
+
+def _workspace(between: str = '    "formats/gone/tests",\n') -> str:
+    """A root pyproject.toml whose pyrefly search-path holds the markers, with `between` them."""
+    return (f'[tool.pyrefly]\nsearch-path = [\n    "tools",\n    {profiles.SEARCH_PATH_BEGIN}\n{between}'
+            f'    {profiles.SEARCH_PATH_END}\n]\n\n[tool.other]\nx = 1\n')
+
+
+def test_the_tests_search_path_is_each_formats_tests():
+    """The lines between the markers are each tests' directory given, whatever was there; the rest
+    of the file is kept. The root pyproject.toml's are each format's that exists."""
+    assert profiles.search_path(_workspace(), ["formats/a/tests", "formats/b-c/tests"]) == _workspace(
+        '    "formats/a/tests",\n    "formats/b-c/tests",\n')
+    assert profiles.search_path(_workspace(), []) == _workspace("")
+    text = (ROOT / profiles.WORKSPACE_PYPROJECT).read_text(encoding="utf-8")
+    written = tomllib.loads(text)["tool"]["pyrefly"]["search-path"]
+    tests = [paths.rel(d) for d in paths.each("tests").values()]
+    assert tests != []
+    assert written[-len(tests):] == tests
+
+
+@pytest.mark.parametrize("mark", ["BEGIN", "END"])
+def test_a_tests_search_path_without_one_of_each_marker_is_an_error(mark):
+    line = f"    {getattr(profiles, f'SEARCH_PATH_{mark}')}\n"
+    for text in (_workspace().replace(line, ""), _workspace().replace(line, line + line)):
+        with pytest.raises(ValueError, match="not one of each marker"):
+            profiles.search_path(text, [])
+
+
+def test_a_tests_search_path_that_ends_before_it_starts_is_an_error():
+    begin, end = f"    {profiles.SEARCH_PATH_BEGIN}\n", f"    {profiles.SEARCH_PATH_END}\n"
+    swapped = _workspace("").replace(begin + end, end + begin)
+    with pytest.raises(ValueError, match="before its start"):
+        profiles.search_path(swapped, [])
+
+
+def test_a_tests_search_path_outside_the_search_path_is_an_error():
+    begin, end = f"    {profiles.SEARCH_PATH_BEGIN}\n", f"    {profiles.SEARCH_PATH_END}\n"
+    outside = _workspace("").replace(begin + end, "").replace("x = 1\n", f"x = 1\nwhere = [\n{begin}{end}]\n")
+    with pytest.raises(ValueError, match=r"not in \[tool\.pyrefly\]'s search-path"):
+        profiles.search_path(outside, ["formats/a/tests"])
+    in_a_table = _workspace("").replace(begin + end, "").replace("x = 1\n", f"x = 1\n{begin}{end}")
+    with pytest.raises(ValueError, match="not TOML once"):
+        profiles.search_path(in_a_table, ["formats/a/tests"])

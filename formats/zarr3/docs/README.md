@@ -93,7 +93,7 @@ Rejected:
 
 ## How it's verified
 
-`python/tests/ir/test_zarr3.py` zarrifies each fixture over HTTP and compares
+`formats/zarr3/tests/test_zarr3.py` zarrifies each fixture over HTTP and compares
 every array, its metadata and its attributes with zarr-python reading the
 store itself. The rules are in
 [formats/zarr3/spec.md](../../../formats/zarr3/spec.md).

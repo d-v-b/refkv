@@ -116,7 +116,7 @@ is 2.1 GB when decoded, but the codec allocates only what a read selects.
 
 ## How it's verified
 
-[python/tests/ir/test_precomputed.py](../../../python/tests/ir/test_precomputed.py) compares every
+[formats/precomputed/tests/test_precomputed.py](../tests/test_precomputed.py) compares every
 fixture's arrays with the values its generator wrote and with tensorstore's reading of the same
 store, an independent implementation of the format, value for value. `just verify-of precomputed`
 does the same through the browser's zarrifier, and with `--remote` checks a region of a public

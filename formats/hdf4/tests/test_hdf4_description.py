@@ -5,7 +5,7 @@ class and members, and the count of a version 4 Vgroup's attributes; every Vdata
 interlace, record count, record size and fields; each dataset of the SD interface, by its NDG's
 ref, its name, dimensions, number type, compression and attributes (with their values); and the
 file's attributes. pyhdf does not bind `SDgetchunkinfo`, so a chunked dataset's chunks are checked
-through its stored array (python/tests/ir/test_hdf4_stored.py), and here only against its
+through its stored array (formats/hdf4/tests/test_hdf4_stored.py), and here only against its
 compression. A second test asserts the description holds none of the output's decisions."""
 
 from __future__ import annotations

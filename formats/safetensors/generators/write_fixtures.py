@@ -11,7 +11,7 @@ writer, but for what it cannot write: `F6_*` tensors, a header it would not writ
 its tensors out of order, an entry with another member) and the rejected inputs, which are
 written by hand. Values come from ml_dtypes, packed with the least significant bit first, as
 PyTorch's `float4_e2m1fn_x2` packs two `F4` elements a byte. js/test/safetensors/verify.py and
-python/tests/ir/test_safetensors.py compare each accepted input's zarrification with the
+formats/safetensors/tests/test_safetensors.py compare each accepted input's zarrification with the
 library's reading.
 
 Usage: uv run python formats/safetensors/generators/write_fixtures.py

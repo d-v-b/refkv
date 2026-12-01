@@ -36,7 +36,7 @@ from refkv._narrow import at, mapping, ndarray, sequence
 sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
 from verify_common import LOOPBACK_SOURCES, run, serve, source_problems
 
-# a nameless column is valid FITS, which astropy cannot open (python/tests/ir/test_fits.py reads it)
+# a nameless column is valid FITS, which astropy cannot open (formats/fits/tests/test_fits.py reads it)
 NOT_READ_BY_ASTROPY = {"fits_bintable_unnamed.fits"}
 COMMENTARY = ("COMMENT", "HISTORY", "")
 # hand-built tile-compressed fixtures astropy cannot read: the fixture with the same image, and
@@ -88,7 +88,7 @@ def one_hdu(hdul: fits.HDUList, i: int):
 
 
 def pixel_problems(ours, theirs, table) -> list[str]:
-    """Quantized floats within the rounding of the dequantization (python/tests/ir/test_fits.py
+    """Quantized floats within the rounding of the dequantization (formats/fits/tests/test_fits.py
     says why), everything else exact."""
     if ours.shape != theirs.shape or ours.dtype != theirs.dtype.newbyteorder("="):
         return [f"array {ours.shape} {ours.dtype} is astropy's {theirs.shape} {theirs.dtype}"]

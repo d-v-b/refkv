@@ -7,7 +7,7 @@ and of several; the channels the profile records rather than zarrifies (bytes th
 file, an MP4 file of 4:2:0 pictures, a chunked dataset, a dataset of another type); and the
 inputs it rejects (`h5j_reject_*`).
 
-python/tests/ir/test_h5j.py checks the zarrified files against ffmpeg's decoding of each
+formats/h5j/tests/test_h5j.py checks the zarrified files against ffmpeg's decoding of each
 channel's MP4 file, cropped as the Fiji H5J loader crops it, and against h5py.
 
 Usage: uv run python formats/h5j/generators/write_fixtures.py

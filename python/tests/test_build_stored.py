@@ -449,7 +449,7 @@ def test_a_netcdf3_files_description_is_what_netcdf_c_and_scipy_read():
             description: Any = parsed.description
         dims, variables = description["dimensions"], description["variables"]
         # netCDF-C refuses a name that is not UTF-8, and cannot read a streamed record count, as
-        # python/tests/ir/test_netcdf3.py says
+        # formats/netcdf3/tests/test_netcdf3.py says
         try:
             ds = None if description["numrecs"] is None else netCDF4.Dataset(path)
         except UnicodeDecodeError:

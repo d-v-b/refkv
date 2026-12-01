@@ -71,7 +71,7 @@ jobs:
       - run: npm ci
         working-directory: js
       - run: just js::wasm
-      # builds the Rust core first, and runs python/tests/ir with the rest (the Python half
+      # builds the Rust core first, and runs python/tests/ir and each format's tests with the rest (the Python half
       # of `just ir-test`; the ir job runs its Rust half)
       - run: just test
 
@@ -127,7 +127,7 @@ jobs:
   # test environment, then refkv and every extra installed again with uv's lowest-direct
   # resolution, which takes each of refkv's own requirements at its floor and reads them from
   # python/pyproject.toml, so a floor that falls behind the code fails here. Only refkv's own
-  # requirements are checked: hdmf-zarr, which only the tests use (python/tests/ir/test_hdf5.py),
+  # requirements are checked: hdmf-zarr, which only the tests use (formats/hdf5/tests/test_hdf5.py),
   # declares numpy>=2.2.3 and zarr>=3.4.0 and runs here below both, and passes; drop its tests
   # here if it stops.
   pytest-min-versions:
@@ -204,7 +204,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       # the core's Rust tests, and a cargo build of its Python bindings' crate
-      # (rust/refkv-python); the Python host's tests (python/tests/ir), the other half of
+      # (rust/refkv-python); the Python host's tests (python/tests/ir and formats/<p>/tests), the other half of
       # `just ir-test`, run in the pytest job, with the rest
       - run: just ir-rust-test
       - run: just ir-wasm

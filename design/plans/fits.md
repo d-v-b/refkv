@@ -530,7 +530,7 @@ is 1043618065).
 
 ## 5. Tests
 
-`python/tests/ir/test_fits.py`, following the house rule (one test for the
+`formats/fits/tests/test_fits.py`, following the house rule (one test for the
 accepted combinations, one per error), with astropy as the independent
 reader (as mrcfile is for MRC):
 

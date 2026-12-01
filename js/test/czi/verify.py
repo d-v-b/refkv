@@ -629,7 +629,7 @@ def main(argv: list[str]) -> int:
         files.append(tmp / "big" / "czi_big_bands.czi")
     failures = 0
     for path in files:
-        if path.name in REVISED:  # the frozen reference rejects it: python/tests/ir/test_czi.py reads its pixels
+        if path.name in REVISED:  # the frozen reference rejects it: formats/czi/tests/test_czi.py reads its pixels
             print(f"{path.name:44s} skipped (formats/czi/conformance/revised.txt)")
             continue
         server = Server(path.parent)

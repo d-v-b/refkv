@@ -8,7 +8,7 @@ names the hierarchy cannot take, and attributes of every type; with pynwb, NWB f
 extracellular and optical physiology; and the inputs the profile rejects (`hdf5_reject_*`),
 patched byte by byte from accepted ones.
 
-python/tests/ir/test_hdf5.py checks the zarrified files against h5py,
+formats/hdf5/tests/test_hdf5.py checks the zarrified files against h5py,
 and the NWB files against pynwb's NWBHDF5IO through hdmf-zarr's NWBZarrIO.
 
 Usage: uv run python formats/hdf5/generators/write_fixtures.py

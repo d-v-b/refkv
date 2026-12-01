@@ -8,7 +8,6 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
 import paths
@@ -28,9 +27,9 @@ NAME = "refkv.example.bare"
 ALLOWED: set[str] = set()  # the check codes the module's docstring names: none
 UUIDS = {uuid.lower() for uuid, *_ in PROFILES.values()}
 
-# a fixture or two of each file and store profile, from its case table, bare_cases/<fixture
-# directory>.json, so that a profile's cases are its own file: a list of objects, each the
-# `input` in that directory (a store a local directory, named by its file: URLs), the module a
+# a fixture or two of each file and store profile, from its format's case table (paths.of(p).cases,
+# formats/<p>/tests/cases.json), so that a profile's cases are its own file: a list of objects, each
+# the `input` in its fixture directory (a store a local directory, named by its file: URLs), the module a
 # reader needs to decode its arrays (`needs`, if any), whether the call asks for checksums
 # (`checksums`, false if absent), the paths of the dataset layouts refkv's output declares
 # (`layouts`, none if absent), and what the case adds (`why`, optional)
@@ -39,11 +38,11 @@ KEYS = {"input", "needs", "checksums", "layouts", "why"}
 
 def _cases():
     out = []
-    for table in sorted((Path(__file__).parent / "bare_cases").glob("*.json")):
+    for p, table in paths.each("cases").items():
         for c in json.loads(table.read_text(encoding="utf-8")):
-            assert "input" in c, f"bare_cases/{table.name}: a case with no input"
-            assert set(c) <= KEYS, f"bare_cases/{table.name}: a case's keys {sorted(set(c) - KEYS)} are not of {KEYS}"
-            out.append((f"{table.stem}/{c['input']}", c.get("needs"), c.get("checksums", False), c.get("layouts", [])))
+            assert "input" in c, f"{paths.rel(table)}: a case with no input"
+            assert set(c) <= KEYS, f"{paths.rel(table)}: a case's keys {sorted(set(c) - KEYS)} are not of {KEYS}"
+            out.append((f"{p}/{c['input']}", c.get("needs"), c.get("checksums", False), c.get("layouts", [])))
     return out
 
 
@@ -96,7 +95,7 @@ def _profile(path):
 
 def test_the_cases_cover_every_profile():
     profiles = {_profile(str(paths.fixture(f))) for f, *_ in CASES}
-    assert sorted(BASE_PROFILES - profiles) == [], "a profile with no case: add bare_cases/<fixture directory>.json"
+    assert sorted(BASE_PROFILES - profiles) == [], "a profile with no case: add its cases (paths.of(p).cases)"
     assert sorted(profiles - BASE_PROFILES) == []
 
 
