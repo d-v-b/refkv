@@ -286,14 +286,14 @@ fn rejects(repo: &Path) -> Vec<(String, String)> {
 /// Every file of `template` under `repo`, by the name its `{p}` (or `{m}`) matches, sorted by path,
 /// as tools/paths.py's `each`: the template's one placeholder is in one component of its path.
 fn each(repo: &Path, template: &str) -> Vec<(String, PathBuf)> {
+    // a second placeholder, anywhere, would be matched as its literal text, and find nothing
+    let placeholders = template.matches("{p}").count() + template.matches("{m}").count();
+    assert!(placeholders == 1, "{template}: {placeholders} placeholders, not one {{p}} or {{m}}");
     let parts: Vec<&str> = template.split('/').collect();
-    let i = parts.iter().position(|c| c.contains("{p}") || c.contains("{m}"))
-        .unwrap_or_else(|| panic!("{template}: no {{p}} or {{m}}"));
+    let i = parts.iter().position(|c| c.contains("{p}") || c.contains("{m}")).unwrap();
     let (head, tail) = parts[i].split_once("{p}").or_else(|| parts[i].split_once("{m}")).unwrap();
     let parent = repo.join(parts[..i].join("/"));
     let rest = parts[i + 1..].join("/");
-    // a second placeholder would be matched as its literal text, and find nothing
-    assert!(![tail, rest.as_str()].iter().any(|t| t.contains("{p}") || t.contains("{m}")), "{template}: more than one {{p}} or {{m}}");
     let Ok(entries) = std::fs::read_dir(&parent) else { return Vec::new() };
     println!("cargo::rerun-if-changed={}", parent.display()); // a file added or removed
     let mut found = Vec::new();
