@@ -31,7 +31,7 @@ TIMEOUT = 600
 def watched[T](f: Callable[..., T], args: tuple, seconds: float) -> T:
     """`f(*args)`, in Bio-Formats' process; past `seconds`, the stacks, and the process ends. What
     it raises comes back as a RuntimeError of its traceback: a Java exception does not pickle, and
-    one that does not ends the process."""
+    sending one back (Bio-Formats' FormatException) ended the process, which broke the pool."""
     faulthandler.dump_traceback_later(seconds, exit=True)
     try:
         return f(*args)
