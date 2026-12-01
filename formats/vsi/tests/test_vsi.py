@@ -76,7 +76,7 @@ def assert_references_every_file(path: Path, out: Output) -> None:
     the `.vsi` file and each stack's tile file beside it, `frame_t.ets` or, where there is none,
     `frame_t_0.ets` (§9.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>);
     each entry under `refkv_source/objects/` is the whole of the object its key names (no VSI key
-    ends in a name §14 escapes); and the source metadata lists the objects of no bytes as `empty`,
+    ends in a name the profile escapes); and the source metadata lists the objects of no bytes as `empty`,
     and nothing as `ignored` or as an empty directory."""
     files = [path.name]
     for stack in sorted((path.parent / f"_{path.stem}_").glob("stack*")):

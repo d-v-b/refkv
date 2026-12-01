@@ -122,13 +122,13 @@ def is_unplaced(file: bytes, c: czifile.CziFile, e: czifile.CziDirectoryEntryDV)
     its copy of its entry is not the directory's, or its data has no coded size by its stream's
     header (§7.4 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#74-codec-headers>).
     The headers are read by test_czi_stored's `chain_of`, whose rules are the profile's but for two
-    it allows and §3.2 does not: a Zstandard frame that declares no content size, and a lossless
+    it allows and the profile does not: a Zstandard frame that declares no content size, and a lossless
     JPEG stream of a pixel type other than Gray8 and Gray16."""
-    sb = e.read_segment_data(c)
-    assert isinstance(sb, czifile.CziSubBlockSegmentData), "a deleted segment"
     n = 32 + 20 * e.dimensions_count
     if file[e.file_position + 48:e.file_position + 48 + n] != file[e.offset:e.offset + n]:
         return True
+    sb = e.read_segment_data(c)
+    assert isinstance(sb, czifile.CziSubBlockSegmentData), "not a subblock segment"
     pixel_type, compression = int(e.pixel_type), int(e.compression)
     dtype, samples = TYPES[pixel_type]
     dims = dimension_entries(file, e)
