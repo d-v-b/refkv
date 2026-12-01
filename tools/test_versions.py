@@ -1,14 +1,10 @@
 """A tagged convention's version follows its output (versions.py): one test of the inputs that
 change no tagged convention, and one per way an output changes under an unraised version."""
 
-import sys
-from pathlib import Path
 
+import paths
 import pytest
 import versions
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-import paths
 
 OK = {"profile": "tiff", "entries": 3, "layout": "a", "source": "b", "sources": "c", "order": "d",
       "placement": "e", "summary": "f"}
@@ -60,7 +56,8 @@ def test_a_tagged_conventions_output_with_checksums_that_changed():
 
 
 def test_a_tagged_conventions_rejection_that_now_fails():
-    """A failure is not a rejection (spec/zarrify.md §1.2): the exception's name is compared."""
+    """A failure is not a rejection (spec/zarrify.md §1.2
+    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>): the exception's name is compared."""
     base = {"tiff/a.tif": rec("tiff/a.tif"), "tiff/bad.tif": rec("tiff/bad.tif", {"error": "Rejected", "message": "m"})}
     head = {**base, "tiff/bad.tif": rec("tiff/bad.tif", {"error": "IndexError", "message": "m"})}
     assert len(run({"tiff": 1}, {"zarrify-tiff-v1": base}, head)) == 1

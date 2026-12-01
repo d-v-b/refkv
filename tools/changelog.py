@@ -6,7 +6,7 @@ output]: ...` (or another qualifier after the date) with the date of its name; a
 after its version line, the pointer to that directory, then `Added <date>.` or, for a document
 older than its changelog, the pointer to the history.
 
-    uv run python spec/tools/changelog.py check [--base REF]
+    uv run python tools/changelog.py check [--base REF]
 
 With `--base`, a format's document whose text outside its changelog (and outside the blocks
 generated from the registry) differs from its text at the merge base of REF and HEAD must have a
@@ -26,7 +26,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 ROOT = paths.ROOT

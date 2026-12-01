@@ -1,12 +1,8 @@
 """Every profile's stored-arrays file against the registry (stored_formats.py)."""
 
-import sys
-from pathlib import Path
 
-import stored_formats
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
+import stored_formats
 
 
 def test_every_profile_has_a_file(tmp_path):

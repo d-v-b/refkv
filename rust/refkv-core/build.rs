@@ -1,6 +1,6 @@
 //! What each profile adds to the crate, generated from the profile registry,
 //! ../../formats/<name>/profile.json beside the crates (one file per profile, at the repository's
-//! root, and at the sdist's; spec/tools/profiles.py validates it),
+//! root, and at the sdist's; tools/profiles.py validates it),
 //! so that adding a format adds its own files and edits no shared list:
 //!
 //! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile but a dataset

@@ -11,7 +11,6 @@ only that member. No node has any other attribute besides `ome` (but an HDF5 nod
 source's own). The inputs are every fixture of every profile of the registry
 (formats/*/profile.json): the files of its suffixes, and a store profile's directories."""
 
-import importlib.util
 import json
 import shutil
 import subprocess
@@ -19,6 +18,10 @@ import sys
 from pathlib import Path
 
 import paths
+
+# the registry's tool (tools/profiles.py), which checks the documents' copies of each CMO against
+# its own `cmo` without importing refkv: here, `cmo` is checked against refkv's
+import profiles as spec_profiles
 import pytest
 from jsonschema import Draft7Validator, Draft202012Validator
 from outputs import zarrified as zarrify  # the profile output, not the store
@@ -49,14 +52,6 @@ GRIB_ATTRS = {"units", "long_name", "standard_name", "calendar", "coordinates", 
 # What names a template 3.101 grid, on its group (spec/conventions.md §2
 # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>).
 GRIB_GRID_ATTRS = {"GRIB_numberOfGridUsed", "GRIB_numberOfGridInReference", "GRIB_uuidOfHGrid"}
-# The registry's tool (spec/tools/profiles.py), which checks the documents' copies of each CMO
-# against its own `cmo` without importing refkv: here, `cmo` is checked against refkv's.
-_tool = importlib.util.spec_from_file_location("spec_tools_profiles", paths.SPEC_TOOLS / "profiles.py")
-assert _tool is not None
-assert _tool.loader is not None
-spec_profiles = importlib.util.module_from_spec(_tool)
-_tool.loader.exec_module(spec_profiles)
-
 
 def geozarr_schema(name: str) -> Draft7Validator:
     path = paths.of("safe").spec_dir / "geozarr" / f"{name}.schema.json"

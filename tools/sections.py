@@ -1,6 +1,6 @@
 """Section references (§n) in refkv: links to the headings they mean, and a check.
 
-    uv run python spec/tools/sections.py check [paths...]
+    uv run python tools/sections.py check [paths...]
 
 A reference to a section of a document of this repository is a link to that
 section's heading, never a bare "§n":
@@ -34,9 +34,8 @@ import tokenize
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from functools import cache
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 ROOT = paths.ROOT
@@ -47,7 +46,10 @@ TAG = r"https://github\.com/d-v-b/refkv/blob/(history/[^/\s#<>()\[\]\"'`]+)/"
 # Records of past states: their references cite the documents as they were then, so
 # a bare one is allowed.
 EXCLUDED = (
-    f"{paths.rel(paths.SPEC_TOOLS)}/**",  # this tool, whose examples and tests are bare references
+    # the tools that read or write the Markdown of section links, and their tests, whose examples
+    # are bare references in code
+    *(f"{paths.rel(paths.TOOLS)}/{name}.py"
+      for name in ("sections", "test_sections", "blocks", "test_blocks", "test_changelog")),
     f"{paths.rel(paths.PYTHON_TESTS)}/reference/**",
     f"{paths.rel(paths.IMPLS)}/**",
     f"{paths.rel(paths.REFERENCE)}/**",
@@ -592,7 +594,7 @@ def check(args: argparse.Namespace) -> int:
     if problems:
         print(
             f"sections: {len(problems)} problem(s). Cite a section as a link to its heading "
-            "(spec/tools/sections.py says how).",
+            "(tools/sections.py says how).",
             file=sys.stderr,
         )
         return 1

@@ -1,12 +1,12 @@
 # Tags each convention's version after a merge to main (spec/zarrify.md, Profiles, **Conventions
 # and versions**): `zarrify-<profile>-v<N>` for every profile of the registry
 # (formats/*/profile.json) at a version of 1 or more that has no tag yet, at the merge that set the
-# version (spec/tools/versions.py tag). The tags come from the registry's JSON alone, so nothing is
+# version (tools/versions.py tag). The tags come from the registry's JSON alone, so nothing is
 # built. A tag is made once and never moved: a version's files never change. Version 0, a draft,
 # has no tag.
 #
 # CI's `sections` job checks the other half on every pull request (`just sections`): a tagged
-# convention whose outputs change raises its version (spec/tools/versions.py check).
+# convention whose outputs change raises its version (tools/versions.py check).
 
 name: tag-conventions
 
@@ -37,4 +37,4 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 spec/tools/versions.py tag --push
+          python3 tools/versions.py tag --push

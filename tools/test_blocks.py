@@ -1,15 +1,11 @@
 """The cross-format blocks the documentation site renders (blocks.py)."""
 
 import posixpath
-import sys
-from pathlib import Path
 
 import blocks
+import paths
 import profiles
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-import paths
 
 HUB = paths.rel(paths.ZARRIFY_HUB)
 CONVENTIONS = paths.rel(paths.CONVENTIONS_HUB)

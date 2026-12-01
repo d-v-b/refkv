@@ -1,6 +1,6 @@
 """Checks that every proposal (design/proposals/<name>.md) says what of it has landed.
 
-    uv run python spec/tools/proposals.py check
+    uv run python tools/proposals.py check
 
 A proposal has, after its title and before its first section (`## `), a paragraph whose first
 line starts `Status (YYYY-MM-DD): `, the date being the day the status was last made true:
@@ -19,9 +19,7 @@ import argparse
 import datetime as dt
 import re
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 ROOT = paths.ROOT
@@ -69,7 +67,7 @@ def main() -> None:
     for line in found:
         print(line)
     if found:
-        print(f"proposals: {len(found)} problem(s); spec/tools/proposals.py gives the form", file=sys.stderr)
+        print(f"proposals: {len(found)} problem(s); tools/proposals.py gives the form", file=sys.stderr)
         sys.exit(1)
 
 

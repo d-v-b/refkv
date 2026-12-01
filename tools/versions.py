@@ -3,8 +3,8 @@ and versions** <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#profile
 a version `N` of 1 or more, once tagged `zarrify-<p>-vN`, gives every input of the corpus the output
 the tag's manifest records, or its version is raised.
 
-    uv run python spec/tools/versions.py check        # exit 1 on an output changed under an unraised version
-    uv run python spec/tools/versions.py tag [--push]  # make (and push) the tags the registry asks for
+    uv run python tools/versions.py check        # exit 1 on an output changed under an unraised version
+    uv run python tools/versions.py tag [--push]  # make (and push) the tags the registry asks for
 
 A convention's output is what spec/zarrify.md §1.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence> compares: its
@@ -21,9 +21,10 @@ version whose tag does not exist yet is new, and has promised nothing either. A 
 holds no manifest fails the check, rather than compare nothing; a tagged convention that no input
 of the tag's manifest declares (a dataset layout's) is reported, since nothing checks it.
 
-The digests are of bytes, so the check is stricter than §1.1 in one respect: a `zarr.json` written
-with its members in another order, or other whitespace, is equivalent under §1.1 but changes the
-`layout` digest. The core writes JSON one way, so only a change to that writer does this; such a
+The digests are of bytes, so the check is stricter than spec/zarrify.md §1.1
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence> in one respect: a
+`zarr.json` written with its members in another order, or other whitespace, is equivalent under that
+section but changes the `layout` digest. The core writes JSON one way, so only a change to that writer does this; such a
 change to a tagged convention needs the digest made canonical first, not a version raised.
 
 `tag` makes `zarrify-<p>-v<N>` for each profile of the registry (formats/*/profile.json) at a
@@ -43,17 +44,15 @@ import json
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping
-from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 import profiles
 
 ROOT = paths.ROOT
 MANIFESTS = paths.rel(paths.MANIFESTS)
-# the members of a manifest's result that are the output (spec/zarrify.md §1.1); the others are
-# the writer's
+# the members of a manifest's result that are the output (spec/zarrify.md §1.1
+# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>); the others are the writer's
 OUTPUT = ("profile", "entries", "layout", "source", "sources", "error")
 MODES = ("plain", "checksums")
 

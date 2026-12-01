@@ -1,8 +1,8 @@
 """The cross-format blocks of the documents, rendered when the documentation site is built
 (docs-site/, `just docs`), and the links of the Markdown the site renders.
 
-    uv run python spec/tools/blocks.py check    # fail on a block no renderer has
-    uv run python spec/tools/blocks.py show <block> [page]   # print a block as the site renders it
+    uv run python tools/blocks.py check    # fail on a block no renderer has
+    uv run python tools/blocks.py show <block> [page]   # print a block as the site renders it
 
 A document marks a block where the site renders one, by a pair of marker comments:
 
@@ -14,7 +14,7 @@ What the site writes in its place is made, at build time, from the profile regis
 (formats/<name>/profile.json) and each format's own files: its document
 (formats/<name>/spec.md), its stored arrays (spec/zarrify/<name>/stored-arrays.md) and its
 user's README (docs/zarrify/<name>/README.md). No list of formats is committed, so adding or
-changing a format edits only that format's files. `check` (and spec/tools/test_blocks.py) renders
+changing a format edits only that format's files. `check` (and tools/test_blocks.py) renders
 every block of every document, so that a block the site would fail on fails `just sections` too,
 and fails on a renderer whose block no document marks.
 
@@ -28,9 +28,7 @@ import posixpath
 import re
 import sys
 from collections.abc import Callable
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 import profiles
 
@@ -254,7 +252,7 @@ def render(text: str, page: str, entries: list[dict]) -> str:
     def one(m: re.Match[str]) -> str:
         make = renderer(m.group(2))
         if make is None:
-            raise ValueError(f"{page}: no renderer of the block {m.group(2)!r} (spec/tools/blocks.py)")
+            raise ValueError(f"{page}: no renderer of the block {m.group(2)!r} (tools/blocks.py)")
         return m.group(1) + make(entries, link) + m.group(4)
 
     return BLOCK.sub(one, text)

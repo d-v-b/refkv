@@ -20,10 +20,8 @@ from collections.abc import Collection
 from pathlib import Path
 
 import paths
-import pytest
-
-sys.path.insert(0, str(paths.SPEC_TOOLS))
 import profiles
+import pytest
 
 SRC = paths.PACKAGE
 
@@ -32,7 +30,7 @@ ZARR_MODULES = ({p.relative_to(SRC).as_posix() for p in (SRC / "zarr").rglob("*.
                 | {"convert.py", "shards.py", "virtualizarr.py"})
 """The modules that may import zarr, relative to the package: the adapter, `refkv.zarr` and its
 submodules (its data types among them), whose import imports it; each module that registers a
-codec, wherever it is, as spec/tools/profiles.py finds them for their entry points; and the
+codec, wherever it is, as tools/profiles.py finds them for their entry points; and the
 VirtualiZarr conversions."""
 
 

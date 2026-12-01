@@ -192,7 +192,6 @@ search-path = [
     "rust/refkv-phkv/bench",
     "rust/refkv-cli/tests",
     "spec",
-    "spec/tools",
     "tools",
 ]
 
@@ -231,6 +230,16 @@ implicit-any-attribute = false
 
 [[tool.pyrefly.sub-config]]
 matches = "python/tools/**"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = false
+implicit-any-lambda = false
+implicit-any-type-argument = false
+implicit-any-empty-container = false
+implicit-any-attribute = false
+
+[[tool.pyrefly.sub-config]]
+matches = "tools/**"
 
 [tool.pyrefly.sub-config.errors]
 implicit-any-parameter = false

@@ -13,7 +13,7 @@ A file holds one format's lines only, so that PRs on different formats do not to
 
 - `#` comment lines at its top, saying why: what the profile changed, and what the frozen reference
   does instead, with a link to the section.
-- One name per line, sorted by `LC_ALL=C sort`. `spec/tools/test_revised.py` checks the order, and
+- One name per line, sorted by `LC_ALL=C sort`. `tools/test_revised.py` checks the order, and
   that each name is in `fixtures/<format>/`.
 
 Python reads the list with `conformance/zarrify/revised_fixtures.py`, and the Node tests with

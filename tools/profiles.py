@@ -1,9 +1,9 @@
 """The profile registry, formats/<name>/profile.json (one file per profile), and what
 derives from it.
 
-    uv run python spec/tools/profiles.py          # write the derived files
-    uv run python spec/tools/profiles.py check    # fail if any derived file is stale, or a CMO copy
-    uv run python spec/tools/profiles.py sample   # one accepted fixture of each file profile
+    uv run python tools/profiles.py          # write the derived files
+    uv run python tools/profiles.py check    # fail if any derived file is stale, or a CMO copy
+    uv run python tools/profiles.py sample   # one accepted fixture of each file profile
 
 The registry is the one place a profile's identity is written, one file per profile so that
 two profiles added at once never touch the same file: its name (the file's), its convention's
@@ -39,7 +39,7 @@ it by. Everything else is derived from it:
   spec/zarrify.md, spec/conventions.md and docs/zarrify/README.md, each format's stored arrays
   and the index of the profiles that return a description, each between a pair of marker
   comments (`<!-- profiles:<block> -->` and `<!-- /profiles -->`), rendered by
-  spec/tools/blocks.py and never committed, so that a format's own files are all that adding it
+  tools/blocks.py and never committed, so that a format's own files are all that adding it
   edits;
 - here, the Python package's source and store classes, one per profile
   (python/src/refkv/pipeline/profile_classes.py, written whole, which refkv.zarrify re-exports):
@@ -48,7 +48,7 @@ it by. Everything else is derived from it:
   justfile and the workflows.
 
 Adding a format is its registry file and its own files; `just profiles` then regenerates the
-classes. `spec/tools/test_profiles.py` checks that the derived files are current (`just
+classes. `tools/test_profiles.py` checks that the derived files are current (`just
 sections` runs it).
 
 The documents also write out each convention's metadata object (CMO, spec/conventions.md §1
@@ -73,7 +73,6 @@ import textwrap
 import tomllib
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 ROOT = paths.ROOT
@@ -237,9 +236,9 @@ def classes(entries: list[dict]) -> list[tuple[str, str, dict]]:
 
 def classes_module(entries: list[dict]) -> str:
     """python/src/refkv/pipeline/profile_classes.py: the classes, as code a type checker reads."""
-    out = ['"""The source and store classes, one per profile of the registry (spec/zarrify.md §1.7',
-           "<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):",
-           "written by spec/tools/profiles.py from formats/*/profile.json (`just profiles`; `just sections`",
+    out = [*'''"""The source and store classes, one per profile of the registry (spec/zarrify.md §1.7
+<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>):'''.splitlines(),
+           "written by tools/profiles.py from formats/*/profile.json (`just profiles`; `just sections`",
            'checks that it is current). Edit the registry, not this file."""',
            "",
            "from __future__ import annotations",
@@ -320,7 +319,7 @@ def layouts(tree: ast.Module) -> list[tuple[str, str]]:
 
 # Each entry-point group of python/pyproject.toml this writes, and what finds its entries in a
 # module: zarr loads a codec or data type by name through its entry point, and refkv a layout
-# plugin, so each module that defines one has one, and maturin cannot generate them (#459, §3.6).
+# plugin, so each module that defines one has one, and maturin cannot generate them (#459, its section 3.6).
 # They are found in every module of the package, wherever it is, so that moving a module (to its
 # format's directory, `paths.of(p).python`) edits no list here.
 ENTRY_POINTS = {
@@ -353,7 +352,7 @@ def _in_python(found: list[Path]) -> str:
     return common.relative_to(paths.PYPROJECT.parent).as_posix() + "/"
 
 
-GENERATED = "# written by spec/tools/profiles.py (`just profiles`)"
+GENERATED = "# written by tools/profiles.py (`just profiles`)"
 
 
 def _toml_key(name: str) -> str:
@@ -457,7 +456,8 @@ def cmo_errors(entries: list[dict], texts: dict[str, str]) -> list[str]:
     """In `texts` (each document's path and Markdown): each copy of a CMO of refkv's conventions
     that is not the registry's, and each format's document whose declaration does not show its
     own. A copy of refkv's is a flat object with a member "uuid" that is an entry's UUID, or that
-    names the key `refkv_zarrified` and has a UUID (not a placeholder, as conventions §1's)."""
+    names the key `refkv_zarrified` and has a UUID (not a placeholder, as in spec/conventions.md §1
+    <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#1-conventions>)."""
     by_uuid = {e["uuid"]: e for e in entries}
     out = []
     for path, text in texts.items():
@@ -508,7 +508,7 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["check"]:
         outdated = stale()
         for p in outdated:
-            print(f"{p}: stale (run `uv run python spec/tools/profiles.py`)", file=sys.stderr)
+            print(f"{p}: stale (run `uv run python tools/profiles.py`)", file=sys.stderr)
         errors = cmo_errors(load(), documents())
         for error in errors:
             print(error, file=sys.stderr)

@@ -3,8 +3,8 @@ r"""The GRIB parameters' short names, names and units (formats/grib/spec.md §3.
 spec/zarrify/grib/parameters.tsv from ecCodes, and rust/refkv-core/src/formats/grib/names_table.rs from it.
 
     uv run --no-project -p 3.13 --with eccodes==2.50.0 --with eccodeslib==2.50.0.33 \
-        python spec/tools/grib_names.py eccodes
-    python spec/tools/grib_names.py
+        python tools/grib_names.py eccodes
+    python tools/grib_names.py
 
 The first writes the table, then the Rust; the second, which needs no ecCodes, the Rust alone.
 The table holds the names ecCodes gives a field that names nothing but its discipline, category
@@ -24,7 +24,6 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 # only `eccodes` mode needs ecCodes: without it, the script still writes the Rust from the table

@@ -344,7 +344,7 @@ good models.
 - **Part 1, the convention:**
   - the unnumbered `## Layout` table of entries;
   - `## 1. Declaration`, with the exact convention metadata object, which
-    `spec/tools/profiles.py check` compares with the registry;
+    `tools/profiles.py check` compares with the registry;
   - the source's fields (a table of field, offset, type and meaning);
   - data types;
   - the arrays;
@@ -390,7 +390,7 @@ yet, or that the parser describes nothing yet.
 Copy an existing entry, such as
 [formats/nrrd/profile.json](../formats/nrrd/profile.json), to
 `formats/<p>/profile.json`:
-- Keep its fourteen members in `FIELDS` order (`spec/tools/profiles.py`, whose docstring says
+- Keep its fourteen members in `FIELDS` order (`tools/profiles.py`, whose docstring says
   what each holds).
 - Give it a fresh UUID and version 0.
 - Set `reference` to `null`, since there is no frozen twin.
@@ -407,7 +407,7 @@ Commit them. The profile tables of `spec/zarrify.md`, `spec/conventions.md` and
 `docs/zarrify/README.md`, the stored arrays of every format and the index of
 descriptions are not committed: the documentation site renders them from the
 registry and your format's own files when it is built (`just docs`,
-`spec/tools/blocks.py`).
+`tools/blocks.py`).
 
 This registry exists because adding a format used to touch about fifteen
 shared files and renumber spec sections. FITS was renumbered twice
@@ -564,7 +564,7 @@ reaches:
 Every codec an archive of the format may name, refkv's own or another package's, is a row of the
 table of codec names in the document's section **Arrays**, sorted by name; a codec the profile
 decodes chunks with also gets a row of that section's table of codecs and their JSON forms.
-`spec/tools/test_codecs.py` fails when the Rust core writes a codec name no document's table has,
+`tools/test_codecs.py` fails when the Rust core writes a codec name no document's table has,
 when two documents give a codec different packages, when a document names a codec its own table
 lacks, or when refkv's `zarr.codecs` entry points and the tables' codecs of the package refkv
 differ.

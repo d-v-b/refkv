@@ -7,7 +7,7 @@ module whose name starts with `_` holds what codecs share.
 Importing this package imports none of them, so that it imports no zarr: `refkv.zarr` imports
 them all, this package's and each format's, found by discovery. zarr also finds each one by name,
 without `refkv.zarr` being imported first, through the `zarr.codecs` entry points of
-python/pyproject.toml, which spec/tools/profiles.py writes from each module's `register_codec` call,
+python/pyproject.toml, which tools/profiles.py writes from each module's `register_codec` call,
 wherever it is (`just profiles`; `just sections` fails until they are written). Each codec's module
 imports `refkv.zarr`, so that loading one registers refkv's data types and the other codecs, and
 turns on zarr's `array.rectilinear_chunks` (so loading a format's codec loads every format's: a codec

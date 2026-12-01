@@ -57,7 +57,7 @@ refkv = "refkv.__main__:main"
 # another extra (refkv.tiff_lzw: images, refkv.stream: media, refkv.precomputed: images and
 # precomputed) names it when a chunk is decoded.
 [project.entry-points."zarr.codecs"]
-# written by spec/tools/profiles.py (`just profiles`) from src/refkv/: edit those, not this
+# written by tools/profiles.py (`just profiles`) from src/refkv/: edit those, not this
 n5_default = "refkv.formats.n5.codecs:N5DefaultCodec"
 packbits = "refkv.codecs.packbits:PackBitsCodec"
 "refkv.fits_tiles" = "refkv.formats.fits.codecs:FitsTilesCodec"
@@ -73,7 +73,7 @@ packbits = "refkv.codecs.packbits:PackBitsCodec"
 # (formats/safetensors/spec.md, its data types: https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types),
 # each an ml_dtypes type
 [project.entry-points."zarr.data_type"]
-# written by spec/tools/profiles.py (`just profiles`) from src/refkv/zarr/dtypes.py: edit those, not this
+# written by tools/profiles.py (`just profiles`) from src/refkv/zarr/dtypes.py: edit those, not this
 bfloat16 = "refkv.zarr.dtypes:BFloat16"
 float4_e2m1fn = "refkv.zarr.dtypes:Float4E2M1FN"
 float6_e2m3fn = "refkv.zarr.dtypes:Float6E2M3FN"
@@ -89,7 +89,7 @@ float8_e8m0fnu = "refkv.zarr.dtypes:Float8E8M0FNU"
 # unless a call names another, and the example plugins (src/refkv/layouts/examples), each under a
 # name of refkv's own
 [project.entry-points."refkv.layouts"]
-# written by spec/tools/profiles.py (`just profiles`) from src/refkv/layouts/: edit those, not this
+# written by tools/profiles.py (`just profiles`) from src/refkv/layouts/: edit those, not this
 "refkv.convention" = "refkv.layouts.convention:Convention"
 "refkv.example.bare" = "refkv.layouts.examples.bare:Bare"
 "refkv.example.hdf5-rechunk" = "refkv.layouts.examples.hdf5_rechunk:Hdf5Rechunk"

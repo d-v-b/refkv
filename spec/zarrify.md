@@ -1083,7 +1083,7 @@ clarification, a table that states what refkv already wrote). After the pointer 
 `Added <date>.`, or, for a document that predates its changelog, points to the log of the
 revisions of VIRTUALIZE.md, this document's earlier name, which records its changes up to
 2026-10-21. A change to a document's text outside its changelog (but for the blocks
-generated from the registry) adds a file, which `spec/tools/changelog.py` checks. A
+generated from the registry) adds a file, which `tools/changelog.py` checks. A
 **profile revision** is a profile's document as of a change's date: two zarrifiers conform to
 the same profile revision ([§1.1](#11-output-and-equivalence)) when they follow the document
 as of the same date. This document's own changes, and those of
@@ -1168,7 +1168,7 @@ at the merge that set its version, reading the versions from the registry; at ve
 ([conventions §1](conventions.md#1-conventions)). Every pull request checks that a tagged
 convention whose outputs changed since its tag (the manifests' digests,
 `conformance/outputs/manifests/`, at the tag and now) has a raised version
-(`spec/tools/versions.py check`, part of `just sections`). A rejection counts as one output,
+(`tools/versions.py check`, part of `just sections`). A rejection counts as one output,
 whatever its message.
 
 Only the TIFF and ND2 profiles have been through the independent

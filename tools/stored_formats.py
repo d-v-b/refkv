@@ -1,12 +1,12 @@
 """Checks that every profile specifies the stored arrays its parser describes.
 
-    uv run python spec/tools/stored_formats.py check
+    uv run python tools/stored_formats.py check
 
 Each profile of the registry (formats/*/profile.json), but a layout, which presents another
-profile's arrays, has a file of its own, `spec/zarrify/<profile>/stored-arrays.md`
-(spec/stored-array.md §7), which says what its parser describes as stored arrays, or that it
-describes none yet. So a profile cannot land without saying, and adding or changing one format's
-stored arrays edits no file another format shares.
+profile's arrays, has a file of its own, `spec/zarrify/<profile>/stored-arrays.md` (spec/stored-array.md
+§7 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>), which says what its
+parser describes as stored arrays, or that it describes none yet. So a profile cannot land without
+saying, and adding or changing one format's stored arrays edits no file another format shares.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 import profiles
 
@@ -46,7 +45,8 @@ def main() -> None:
     for line in found:
         print(line)
     if found:
-        print(f"stored_formats: {len(found)} problem(s); see spec/stored-array.md §7", file=sys.stderr)
+        print(f"stored_formats: {len(found)} problem(s); see spec/stored-array.md "
+              "§7 <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>", file=sys.stderr)
         sys.exit(1)
 
 

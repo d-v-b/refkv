@@ -4,11 +4,8 @@ named, and refkv's `zarr.codecs` entry points are their codecs of the package re
 document's table names every codec the document names, so that it reads alone."""
 
 import re
-import sys
 import tomllib
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
 
 HEADER = "| codec | whose name | its Python package |"  # and, in most documents, `specified in |`

@@ -6,13 +6,9 @@ those of the ZIP binding alone (spec/bindings/vzip.md §12
 <https://github.com/d-v-b/refkv/blob/main/spec/bindings/vzip.md#12-page-index-optional>)."""
 
 import re
-import sys
-from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import paths
+import pytest
 
 ROOT = paths.ROOT
 PROTO = paths.SPEC / "proto"

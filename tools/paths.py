@@ -38,7 +38,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 FORMATS = ROOT / "formats"  # one directory per format: formats/<p>/
 SPEC = ROOT / "spec"
-SPEC_TOOLS = SPEC / "tools"
 ZARRIFY = SPEC / "zarrify"  # the format documents' other files (stored arrays, schemas, changes)
 ZARRIFY_HUB = SPEC / "zarrify.md"  # the document that indexes them
 CONVENTIONS_HUB = SPEC / "conventions.md"
@@ -69,7 +68,7 @@ PYTHON = ROOT / "python"  # the refkv distribution
 PYPROJECT = PYTHON / "pyproject.toml"
 PYTHON_SRC = PYTHON / "src"
 PACKAGE = PYTHON_SRC / "refkv"
-PROFILE_CLASSES = PACKAGE / "pipeline" / "profile_classes.py"  # a class per profile: spec/tools/profiles.py's
+PROFILE_CLASSES = PACKAGE / "pipeline" / "profile_classes.py"  # a class per profile: tools/profiles.py's
 PYTHON_TESTS = PYTHON / "tests"
 JS = ROOT / "js"
 JS_TESTS = JS / "test"

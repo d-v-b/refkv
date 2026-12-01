@@ -41,11 +41,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import blocks
 import paths
 from sphinx.util.matching import Matcher
-
-sys.path.insert(1, str(paths.ROOT / "spec" / "tools"))  # blocks.py's home, until it moves beside this file
-import blocks
 
 MOVED = f"{paths.rel(paths.DOCS_SITE)}/moved.json"  # the site's redirects: old docname to new
 # the changelog, which names the paths of each release's time, and the redirects' old docnames

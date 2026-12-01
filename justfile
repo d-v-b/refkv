@@ -32,11 +32,11 @@ ir-build:
     uv sync -q --locked
 
 # Build the IR core for the browser (wasm32, without the Python bindings) and run its file
-# parsers, on one fixture of each file profile of the registry (spec/tools/profiles.py sample),
+# parsers, on one fixture of each file profile of the registry (tools/profiles.py sample),
 # and its Zarr v2 and N5 store formats, from Node
 ir-wasm:
     rust/refkv-core/wasm/build.sh
-    node rust/refkv-core/wasm/run.mjs $(uv run python spec/tools/profiles.py sample)
+    node rust/refkv-core/wasm/run.mjs $(uv run python tools/profiles.py sample)
     node rust/refkv-core/wasm/store.mjs "$({{paths}} fixtures zarr2)/zarr2_hierarchy" > /dev/null
     node rust/refkv-core/wasm/store.mjs --format n5 "$({{paths}} fixtures n5)/n5_cosem" > /dev/null
 
@@ -112,18 +112,18 @@ outputs-update: ir-build
 # Check that every section reference ("§n") is a link to a heading that exists, and test the check;
 # that what derives from the profile registry (formats/*/profile.json) is current; and that each
 # format document's changelog is in spec/zarrify.md's form, and, with a base (`just sections
-# origin/main`), records every change to the document since it (spec/tools/changelog.py); and that
-# every proposal in design/proposals/ has a dated status line (spec/tools/proposals.py); and test
+# origin/main`), records every change to the document since it (tools/changelog.py); and that
+# every proposal in design/proposals/ has a dated status line (tools/proposals.py); and test
 # the repository's paths (tools/paths.py)
 sections base="":
-    uv run pytest -q spec/tools tools
-    uv run python spec/tools/sections.py check
-    uv run python spec/tools/profiles.py check
-    uv run python spec/tools/blocks.py check
-    uv run python spec/tools/proposals.py check
-    uv run python spec/tools/stored_formats.py check
-    uv run python spec/tools/versions.py check
-    uv run python spec/tools/changelog.py check {{ if base != "" { "--base " + base } else { "" } }}
+    uv run pytest -q tools
+    uv run python tools/sections.py check
+    uv run python tools/profiles.py check
+    uv run python tools/blocks.py check
+    uv run python tools/proposals.py check
+    uv run python tools/stored_formats.py check
+    uv run python tools/versions.py check
+    uv run python tools/changelog.py check {{ if base != "" { "--base " + base } else { "" } }}
 
 # Lint every Python file of the repository with ruff (pyproject.toml's [tool.ruff]: every rule, less
 # the ones it names with their reasons)
@@ -160,7 +160,7 @@ docs-serve: docs
 # place a profile's identity is written, one file per profile): the Python package's profile
 # classes, and its entry points. The documents' cross-format blocks are rendered by `just docs`
 profiles:
-    uv run python spec/tools/profiles.py
+    uv run python tools/profiles.py
 
 # Run the spec/bindings/vzip.md conformance suite against the three independent implementations
 conformance out="conformance/results/latest": impls::build
@@ -301,7 +301,7 @@ compare-mutants count="10" seed="0" *args:
 
 # Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):
 # `zarrify-<profile>-v<N>` for each profile of the registry at a version of 1 or more that has no
-# tag, at the commit on main that set the version (spec/tools/versions.py tag); version 0 has none.
+# tag, at the commit on main that set the version (tools/versions.py tag); version 0 has none.
 # It pushes nothing: push a tag with `git push origin refs/tags/<tag>`
 tag-conventions:
     #!/usr/bin/env bash
@@ -311,7 +311,7 @@ tag-conventions:
         echo "tag-conventions: HEAD is on '$branch'; the convention tags are made on main" >&2
         exit 1
     fi
-    python3 spec/tools/versions.py tag
+    python3 tools/versions.py tag
 
 # Zarrify an image file (a URL or a path) or a store (a URL ending in "/") of any format of
 # docs/zarrify/README.md into a vzip archive

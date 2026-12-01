@@ -2,7 +2,6 @@
   "shared": {
     "formats": "formats",
     "spec": "spec",
-    "spec_tools": "spec/tools",
     "zarrify": "spec/zarrify",
     "zarrify_hub": "spec/zarrify.md",
     "conventions_hub": "spec/conventions.md",

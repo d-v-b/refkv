@@ -1,4 +1,4 @@
-"""Tests of spec/tools/sections.py: the anchors, where references are found, and the check
+"""Tests of tools/sections.py: the anchors, where references are found, and the check
 (one test of what it accepts, one per problem it reports)."""
 
 from __future__ import annotations
@@ -6,12 +6,9 @@ from __future__ import annotations
 import argparse
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import sections
 
 URL = sections.URL

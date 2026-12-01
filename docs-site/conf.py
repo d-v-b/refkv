@@ -3,13 +3,13 @@
 
 The site renders the repository's Markdown where it is, at the same paths: README.md, docs/ and
 spec/, and each format's files of the kinds `RENDERED` names (`include_patterns`), so that every
-relative link between them, and every link to a section's heading (spec/tools/sections.py), works
+relative link between them, and every link to a section's heading (tools/sections.py), works
 on the site as it does on GitHub: MyST gives each heading the anchor GitHub gives it. A page that
 moves leaves a page at its old path that sends the reader on, anchor and all (`MOVED`). As Sphinx
 reads each document (`read`, on its `source-read` event), it:
 
 - renders the document's cross-format blocks (`<!-- profiles:<block> -->`) from the profile
-  registry (formats/<name>/profile.json) and each format's own files (spec/tools/blocks.py),
+  registry (formats/<name>/profile.json) and each format's own files (tools/blocks.py),
   so that no list of formats is committed;
 - points a link to a file the site does not render (code, a schema, a directory with no README)
   at that file on GitHub, and leaves a link to a path that does not exist for MyST to report
@@ -33,17 +33,15 @@ from typing import Any
 from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
 
-# tools/, then spec/tools/, on the path
+# tools/ on the path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import blocks
 import paths
-
-sys.path.insert(0, str(paths.SPEC_TOOLS))
-import blocks  # spec/tools, put on the path above
 import profiles
 
 ROOT = paths.ROOT
 REPO = "https://github.com/d-v-b/refkv"
-# an HTML anchor, as the documents mark a definition in a paragraph (spec/tools/sections.py reads them)
+# an HTML anchor, as the documents mark a definition in a paragraph (tools/sections.py reads them)
 ANCHOR = re.compile(r"""<a\s+(?:id|name)=["']([^"']+)["']>\s*</a>""")
 
 project = "refkv"
@@ -95,7 +93,7 @@ def github(path: str, anchor: str) -> str:
 
 def pending_changes(path: str) -> bool:
     """Whether `path` is the changes directory of a format's document that records no change yet,
-    which its changelog pointer names all the same (spec/tools/changelog.py)."""
+    which its changelog pointer names all the same (tools/changelog.py)."""
     found = paths.owner(path, ("changes",))
     return found is not None and path == paths.template("changes", found[1]) and paths.of(found[1]).spec.is_file()
 
@@ -147,7 +145,7 @@ def page(text: str, here: str, docname: str, sources: set[str]) -> str:
         if path in sources or path.startswith(".."):
             return target
         # a path that does not exist stays as it is, which MyST reports, but a format's changelog
-        # pointer before its first change (spec/tools/changelog.py)
+        # pointer before its first change (tools/changelog.py)
         if not (ROOT / path).exists() and not pending_changes(path):
             return target
         if f"{path}/README.md" in sources:

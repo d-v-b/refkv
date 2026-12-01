@@ -55,7 +55,7 @@ assert not {"refkv.vzip.archive", "refkv.vzip.store"} & set(sys.modules), "impor
 
 def registers_a_codec(path: Path) -> bool:
     """Whether the module at `path` registers a codec when it is imported: a module-level
-    `register_codec("<name>", <Class>)` call, the rule by which spec/tools/profiles.py writes a
+    `register_codec("<name>", <Class>)` call, the rule by which tools/profiles.py writes a
     `zarr.codecs` entry point (this script reads only the install, so it states the rule again)."""
     return any(isinstance(node, ast.Expr) and isinstance(call := node.value, ast.Call)
                and isinstance(call.func, ast.Name) and call.func.id == "register_codec"

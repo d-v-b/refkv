@@ -1,7 +1,7 @@
 # The documentation site (docs-site/conf.py; `just docs`): built on every pull request and push to
 # main, failing on any warning (a link to a heading or document that does not exist, a block with
 # no renderer). Its cross-format pages are rendered from the profile registry (formats/*/profile.json)
-# and each format's files as it builds (spec/tools/blocks.py).
+# and each format's files as it builds (tools/blocks.py).
 #
 # GitHub Pages serves the gh-pages branch (Settings → Pages → Deploy from a branch: gh-pages, /):
 # main's site at its root, and each pull request's at pr-preview/pr-<n>/, which a comment on the
@@ -37,7 +37,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust-cache: none
-      # Sphinx, MyST and the theme (pyproject.toml's docs group); the site imports spec/tools, not refkv
+      # Sphinx, MyST and the theme (pyproject.toml's docs group); the site imports tools/, not refkv
       - run: uv sync --only-group docs --locked
       - run: UV_NO_SYNC=1 just docs
       - uses: actions/upload-artifact@v4

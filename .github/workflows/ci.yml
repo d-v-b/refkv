@@ -326,7 +326,7 @@ jobs:
   sections:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # spec/tools imports neither refkv nor its Rust core: install the tools, not the project
+    # tools/ imports neither refkv nor its Rust core: install the tools, not the project
     env:
       UV_NO_SYNC: "1"
     steps:
@@ -338,12 +338,12 @@ jobs:
         with:
           rust-cache: none
       - run: uv sync --all-groups --locked --no-install-package refkv
-      # every "§n" is a link to its heading, and every such link resolves (spec/tools/sections.py);
+      # every "§n" is a link to its heading, and every such link resolves (tools/sections.py);
       # on a pull request, each format document it changes since the merge base with the base branch
       # records the change with a file of its changelog, spec/zarrify/changes/<name>/
-      # (spec/tools/changelog.py); every proposal in design/proposals/ has a dated status line
-      # (spec/tools/proposals.py); and a tagged convention whose outputs changed since its tag has
-      # a raised version (spec/tools/versions.py), checked against the tags this full clone holds
+      # (tools/changelog.py); every proposal in design/proposals/ has a dated status line
+      # (tools/proposals.py); and a tagged convention whose outputs changed since its tag has
+      # a raised version (tools/versions.py), checked against the tags this full clone holds
       - if: github.event_name != 'pull_request'
         run: just sections
       - if: github.event_name == 'pull_request'

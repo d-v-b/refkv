@@ -1,5 +1,5 @@
 // The messages of the ZIP binding alone: spec/bindings/vzip.md §12, the page index
-// (format version 0). spec/tools/test_proto.py checks that this file and that section match;
+// (format version 0). tools/test_proto.py checks that this file and that section match;
 // edit both. The messages of every store are in refkv.proto.
 syntax = "proto3";
 package refkv.vzip.v0;
