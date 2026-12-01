@@ -32,7 +32,9 @@ def test_changelogs_that_are_well_formed():
 
 def test_the_pointer_leads_to_the_changes():
     """The pointer is labeled by the format's name and links its change directory from its document."""
-    label, target = re.fullmatch(r"Changes: \[(.*)\]\((.*)\), one file per change\.", POINTER).groups()
+    m = re.fullmatch(r"Changes: \[(.*)\]\((.*)\), one file per change\.", POINTER)
+    assert m is not None, POINTER
+    label, target = m.groups()
     assert label == "changes/x/"
     assert posixpath.normpath(posixpath.join(posixpath.dirname(paths.template("spec", "x")), target)) == (
         paths.template("changes", "x"))
