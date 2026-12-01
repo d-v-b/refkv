@@ -1,6 +1,7 @@
 # Nightly, and on demand: the zarrifiers and the frozen reference on the public corpus (network) and on
-# corrupted copies of the fixtures, and the corpus inputs' fingerprints. The caching
-# proxy's blocks are kept between runs, so upstream servers see each block once.
+# corrupted copies of the fixtures, the corpus inputs' fingerprints, and the bindings' conformance
+# suites (vzip's and phkv's). The caching proxy's blocks are kept between runs, so upstream servers
+# see each block once.
 name: nightly
 
 on:
@@ -159,7 +160,7 @@ jobs:
       - run: uv sync --all-groups --locked
       - run: just js::wasm
       # A new seed each night (the run number), printed so that a failure can be rerun. Every
-      # profile's fixtures get mutants (tools/mutate.py), about 2,300 inputs a copy, which the runner
+      # profile's fixtures get mutants (tools/mutate.py), about 2,750 inputs a copy, which the runner
       # compares at about 170 a minute: 4 copies keep the job within its timeout.
       - run: |
           echo "mutants seed ${{ github.run_number }}"
@@ -170,3 +171,52 @@ jobs:
           name: mutants
           path: |
             conformance/results/mutants-out/results.json
+
+  conformance-vzip:
+    # spec/bindings/vzip.md's conformance suite (conformance/vzip/run.py, HARNESS.md): the reference
+    # writes the vectors, and the three independent implementations (conformance/impls/README.md)
+    # read them, write the descriptions and read one another's archives. It fails on a failure that
+    # conformance/vzip/known_gaps.json does not list, and on a gap listed there that no longer fails,
+    # so a gap closed or opened shows here. Its large_entries archive is a sparse file of 8 GiB. The
+    # run took 12 to 15 minutes on a busy laptop.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          rust-cache: |
+            rust
+            conformance/impls/rust
+      - run: uv sync --all-groups --locked
+      - run: just conformance
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-vzip
+          path: |
+            conformance/results/latest/SUMMARY.md
+            conformance/results/latest/VERDICT.md
+            conformance/results/latest/report.json
+
+  conformance-phkv:
+    # spec/bindings/phkv.md's conformance suite (conformance/phkv/HARNESS.md): the reference (the Rust
+    # core, through Python) and the JavaScript implementation, with the reference's sections stored,
+    # DEFLATE-compressed and Zstandard-compressed. It fails on a failure that
+    # conformance/phkv/known_gaps.json (known_gaps_zstd.json for the last) does not list, and on a gap
+    # listed there that no longer fails. The three runs took 38 minutes on a busy laptop
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: uv sync --all-groups --locked
+      - run: just conformance-phkv
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-phkv
+          path: |
+            conformance/results/phkv/*/SUMMARY.md
+            conformance/results/phkv/*/VERDICT.md
+            conformance/results/phkv/*/report.json
