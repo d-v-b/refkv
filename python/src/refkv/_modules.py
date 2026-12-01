@@ -13,8 +13,9 @@ from types import ModuleType
 from typing import Any
 
 import refkv.formats
+from refkv.profiles import REGISTRY
 
-__all__ = ["format_hooks", "format_module", "format_modules", "submodules"]
+__all__ = ["format_hooks", "format_module", "format_modules", "profile_modules", "submodules"]
 
 
 def submodules(package: str, path: Iterable[str]) -> dict[str, ModuleType]:
@@ -53,6 +54,18 @@ def format_module(profile: str, name: str) -> ModuleType | None:
             raise
         return None
     return None if spec is None else importlib.import_module(f"{package}.{name}")
+
+
+@functools.cache
+def profile_modules(name: str) -> dict[str, ModuleType]:
+    """The module `name` (such as `virtualizarr`) of each format's package that has one
+    (`format_module`), imported, by the name of its profile in the registry, in ascending order: how
+    shared code that keys a format's code by its profile (a layout's writers) finds it."""
+    found = {}
+    for profile in sorted(str(e["name"]) for e in REGISTRY):
+        if (module := format_module(profile, name)) is not None:
+            found[profile] = module
+    return found
 
 
 def format_hooks(name: str) -> list[Callable[..., Any]]:
