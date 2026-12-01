@@ -40,7 +40,8 @@ import paths
 import profiles
 
 ROOT = paths.ROOT
-BLOCK = re.compile(r"(<!-- generated:([\w-]+) -->\n)(.*?)(\n<!-- /generated -->)", re.DOTALL)
+# a pair of markers and the table between them, which may be none (a new document's empty pair)
+BLOCK = re.compile(r"(<!-- generated:([\w-]+) -->\n)(?:(.*?)\n)?(<!-- /generated -->)", re.DOTALL)
 STORED_ARRAY = paths.rel(paths.SPEC / "stored-array.md")
 ARRAY_RS = paths.rel(paths.CORE / "src" / "array.rs")
 
@@ -57,7 +58,8 @@ def cmo_type(e: dict) -> str:
     """The table of a format's `ConventionMetadata`: its CMO at version 0 and at a version N from
     1 (`profiles.cmo`, the URLs of each)."""
     zero, tagged = profiles.cmo(e | {"version": 0}), profiles.cmo(e | {"version": 1})
-    at_n = {k: v.replace("-v1/", "-v<N>/") for k, v in tagged.items()}
+    tag = f"zarrify-{e['name']}-v"
+    at_n = {k: v.replace(f"{tag}1/", f"{tag}<N>/") for k, v in tagged.items()}
 
     def versions(key: str) -> str:
         return f'at version 0, `"{zero[key]}"`; at version `N` ≥ 1, `"{at_n[key]}"`'
@@ -84,10 +86,10 @@ def render_cmo_type(path: str, _old: str) -> str:
 # --- the IR's codecs, from array::CODECS -----------------------------------------------------
 
 # an entry of CODECS: its name, and its parameters, a slice literal or the name of a constant
-CODEC_ENTRY = re.compile(r'CodecEntry\s*\{\s*name:\s*"([^"]+)",\s*parameters:\s*(&\[.*?\]|[A-Z_]+)\s*\}', re.DOTALL)
+CODEC_ENTRY = re.compile(r'CodecEntry\s*\{\s*name:\s*"([^"]+)",\s*parameters:\s*(&\[.*?\]|[A-Z_]+),?\s*\}', re.DOTALL)
 # a parameter of an entry: fixed("x"), or ParamEntry { name: "x", column: Some(ColumnType::T) | None }
 PARAM = re.compile(r'fixed\("([^"]+)"\)'
-                   r'|ParamEntry\s*\{\s*name:\s*"([^"]+)",\s*column:\s*(?:Some\(ColumnType::(\w+)\)|None)\s*\}')
+                   r'|ParamEntry\s*\{\s*name:\s*"([^"]+)",\s*column:\s*(?:Some\(ColumnType::(\w+)\)|None),?\s*\}')
 
 
 def parameters(literal: str) -> list[tuple[str, str | None]]:
@@ -138,7 +140,7 @@ def cells(row: str) -> list[str]:
 def render_codecs(path: str, old: str) -> str:
     if path != STORED_ARRAY:
         raise TableError(f"{path}: the block codecs is only {STORED_ARRAY}'s")
-    lines = old.split("\n")
+    lines = old.split("\n") if old else []
     if len(lines) < 2 or cells(lines[0]) != CODEC_COLUMNS:
         raise TableError(f"{path}: the codecs table's header is not | {' | '.join(CODEC_COLUMNS)} |")
     if not all(re.fullmatch(r":?-+:?", c) for c in cells(lines[1])) or len(cells(lines[1])) != len(CODEC_COLUMNS):
@@ -169,9 +171,11 @@ def unwritten(path: str, text: str) -> list[str]:
     out = []
     for m in BLOCK.finditer(text):
         if m.group(2) == "codecs":
-            for line in m.group(3).split("\n")[2:]:
+            for line in (m.group(3) or "").split("\n")[2:]:
                 row = cells(line)
                 empty = [CODEC_COLUMNS[i] for i in PROSE if not row[i]]
+                if row[2] != "none" and row[4] == "none":  # a codec that gained parameters
+                    empty.append(CODEC_COLUMNS[4])
                 if empty:
                     out.append(f"{path}: the codec {row[0]} has no {', '.join(empty)}: write them in its row")
     return out
@@ -200,7 +204,7 @@ def render(path: str, text: str) -> str:
         make = RENDERERS.get(m.group(2))
         if make is None:
             raise TableError(f"{path}: no renderer of the block {m.group(2)!r} (tools/tables.py)")
-        return m.group(1) + make(path, m.group(3)) + m.group(4)
+        return m.group(1) + make(path, m.group(3) or "") + "\n" + m.group(4)
 
     return BLOCK.sub(one, text)
 

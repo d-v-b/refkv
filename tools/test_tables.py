@@ -11,7 +11,10 @@ pub const CODECS: &[CodecEntry] = &[
     // a comment between entries, and an entry commented out
     // CodecEntry { name: "lzf", parameters: &[] },
     CodecEntry { name: "skip", parameters: &[fixed("length")] },
-    CodecEntry { name: "h264", parameters: PICTURE },
+    CodecEntry {
+        name: "h264",
+        parameters: PICTURE,
+    },
 ];
 
 const PICTURE: &[ParamEntry] = &[fixed("setup"), ParamEntry { name: "sync", column: Some(ColumnType::UInt64) }];
@@ -39,9 +42,10 @@ def test_the_generated_tables_are_current():
 
 @pytest.mark.usefixtures("array_rs")
 def test_what_is_written():
-    """A codecs table, written from CODECS: a row per codec in its order, its names, parameters and
-    columns written and its prose kept, a codec it no longer has (commented out) dropped, and a codec without
-    parameters given none; the CMO's type of an entry, from the registry."""
+    """A codecs table, written from CODECS (as rustfmt lays an entry out, too): a row per codec in its
+    order, its names, parameters and columns written and its prose kept, a codec it no longer has
+    (commented out) dropped, and a codec without parameters given none; the CMO's type of an entry,
+    from the registry, into an empty pair of markers too, and of a name that ends as a tag does."""
     assert tables.codecs(ARRAY_RS) == [("zlib", []), ("skip", [("length", None)]),
                                        ("h264", [("setup", None), ("sync", "UInt64")])]
     old = HEADER + (
@@ -59,6 +63,12 @@ def test_what_is_written():
     texts = {tables.STORED_ARRAY: block("codecs", old)}
     assert tables.derived(texts) == ({tables.STORED_ARRAY: block("codecs", want)}, [])
     tiff = next(e for e in profiles.load() if e["name"] == "tiff")
+    doc = paths.template("spec", "tiff")
+    empty = "## 1. Declaration\n\n<!-- generated:cmo-type -->\n<!-- /generated -->\n\n## 2. Next\n"
+    assert tables.derived({doc: empty}) == ({doc: empty.replace("-->\n<", f"-->\n{tables.cmo_type(tiff)}\n<")}, [])
+    named_v1 = tables.cmo_type(tiff | {"name": "x-v1"}).split("\n")[3]
+    assert "/formats/x-v1/schema.json" in named_v1
+    assert "zarrify-x-v1-v<N>/" in named_v1
     rows = tables.cmo_type(tiff).split("\n")
     assert rows[2] == f'| `uuid` | string | required | `"{tiff["uuid"]}"`, the same for every version |'
     assert rows[4] == ('| `spec_url` | string | required | at version 0, '
@@ -92,6 +102,18 @@ def test_a_codec_without_its_prose():
     missing = "has no Takes, The parameters' values, Decoding makes: write them in its row"
     assert problems == [f"{tables.STORED_ARRAY}: the codec `skip` {missing}",
                         f"{tables.STORED_ARRAY}: the codec `h264` {missing}"]
+
+
+@pytest.mark.usefixtures("array_rs")
+def test_a_codec_that_gained_parameters():
+    """A codec whose row says its parameters' values are none, which CODECS now gives some."""
+    old = HEADER + (
+        "| `zlib` | a stream | none | none | none | its bytes |\n"
+        "| `skip` | bytes | none | none | none | the rest |\n"
+        "| `h264` | a unit | x | x | `setup`: a place; `sync`: 1 at a sync point | a picture |"
+    )
+    _, problems = tables.derived({tables.STORED_ARRAY: block("codecs", old)})
+    assert problems == [f"{tables.STORED_ARRAY}: the codec `skip` has no The parameters' values: write them in its row"]
 
 
 @pytest.mark.usefixtures("array_rs")
