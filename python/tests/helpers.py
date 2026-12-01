@@ -3,6 +3,7 @@
 from functools import cache
 from pathlib import Path
 
+import corpus
 import paths
 import xarray as xr
 from obspec_utils.registry import ObjectStoreRegistry
@@ -17,14 +18,16 @@ from refkv.uri import file_uri
 
 @cache
 def accepted_fixtures() -> tuple[tuple[Path, Parsed], ...]:
-    """Each fixture of a fixture directory (tools/paths.py) that its profile accepts, with what `read` made of it,
-    closed (its profile, IR and description stay readable): read once a session, for the tests
-    that check something of every fixture. A fixture directory holds files of other profiles too,
-    such as an ND2 file's NumPy sidecars, so a test groups them by `Parsed.profile`."""
+    """Each fixture directly in a fixture directory (conformance/corpus.py's `top_level`) that a
+    profile accepts, with what `read` made of it, closed (its profile, IR and description stay
+    readable): read once a session, for the tests that check something of every fixture. A fixture
+    directory holds files of other profiles too, such as an ND2 file's NumPy sidecars, so a test
+    groups them by `Parsed.profile`."""
     out = []
-    for path in (p for d in paths.fixture_dirs() for p in sorted(paths.of(d).fixtures.iterdir())):
-        if "reject" in path.name or path.name.startswith("."):
+    for key in corpus.top_level():
+        if corpus.rejected(key):
             continue
+        path = paths.fixture(key.removesuffix("/"))
         try:
             with read(str(path)) as p:
                 out.append((path, p))

@@ -9,9 +9,9 @@ its format's) holds, for each of the directory's inputs, with and without checks
 digests of the output's parts, or the error that refuses the input. A change that alters an output
 alters the manifest, and its diff names the inputs and the parts.
 
-The corpus is rust/refkv-cli/tests/identical.py's: every file of a fixture directory with the
-suffix of a profile of the registry, and every store directory in a store profile's. An input is
-named by its key, `<dir>/<path>`. A file is zarrified from the path `fixtures/<key>`, which is
+The corpus is conformance/corpus.py's: every file of a fixture directory with the suffix of a
+profile of the registry, and every store directory in a store profile's. An input is named by its
+key, `<dir>/<path>`. A file is zarrified from the path `fixtures/<key>`, which is
 then its source's URL, relative to a directory of its own whose `fixtures` holds a link to each
 fixture directory, by its name; a store with `url=https://data.example/<key>`. So a manifest depends neither on
 where the repository is nor on where it keeps its fixtures.
@@ -81,9 +81,9 @@ def texts(recs: list[dict[str, Any]]) -> dict[str, str]:
 def committed() -> dict[str, str]:
     """The committed manifest files' texts, by fixture directory."""
     return {d: p.read_text(encoding="utf-8") for d, p in paths.each("manifest").items()}
-sys.path.insert(0, str(paths.CLI_TESTS))
+sys.path.insert(0, str(paths.CONFORMANCE))
 
-from identical import corpus  # noqa: E402
+import corpus  # noqa: E402
 
 from refkv import ReferenceStore  # noqa: E402
 from refkv.pb import Reference, parts  # noqa: E402
@@ -195,8 +195,11 @@ def records(names: list[str], jobs: int) -> list[dict[str, Any]]:
 
 
 def inputs() -> list[str]:
-    files, stores = corpus()
-    return sorted(files + [f"{s}/" for s in stores])
+    """The corpus's inputs (conformance/corpus.py), but a file whose suffix the registry names only
+    with the one before it (`.nii.gz`, `.map.gz`: `.gz` is no profile's): the manifests do not yet
+    record those, which the corpus enumerated before had left out."""
+    ends = set(corpus.suffixes())
+    return sorted(k for k in corpus.inputs() if k.endswith("/") or PurePosixPath(k).suffix in ends)
 
 
 def differences(was: dict[str, Any] | None, now: dict[str, Any] | None) -> list[str]:

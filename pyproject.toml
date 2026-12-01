@@ -110,7 +110,7 @@ refkv = { workspace = true }
 # module's file name is its own: python/tests/test_module_names.py)
 [tool.pytest.ini_options]
 testpaths = ["python/tests", "formats"]
-pythonpath = ["tools", "python/tests", "python/tests/ir"]
+pythonpath = ["tools", "conformance", "python/tests", "python/tests/ir"]
 
 # ruff (`just lint`): every rule, less the ones below, each with its reason
 [tool.ruff]
@@ -185,6 +185,7 @@ search-path = [
     "python/tests",
     "python/tests/ir",
     "python/tests/reference",
+    "conformance",
     "conformance/zarrify/reference",
     "conformance/vzip",
     "conformance/phkv",
