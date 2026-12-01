@@ -576,7 +576,9 @@ def test_examples_import_only_refkv_s_public_api():
 
     public = {"refkv", "refkv.build", "refkv.ir", "refkv.zarrify", "refkv.layouts",
               "refkv.layouts.hierarchy", "refkv.zarrify.coding"}
-    for path in (paths.PACKAGE / "zarrify" / "layouts" / "examples").glob("*.py"):
+    examples = sorted((paths.PACKAGE / "layouts" / "examples").glob("*.py"))
+    assert examples, "no example layout found"
+    for path in examples:
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "refkv":
                 assert routine(node.module) or node.module in public, f"{path.name}: {node.module}"

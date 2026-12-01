@@ -31,7 +31,7 @@ BESIDE: dict[str, tuple[str, str]] = {
 # Those of them that read a file with the files beside it only when it names some, or for some of
 # their files (spec/zarrify.md §1.9
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>):
-# a file run finds out, and starts over (`ir.NamesSiblingsError`).
+# a file run finds out, and starts over (`refkv.host.runs.NamesSiblingsError`).
 ON_DEMAND = frozenset(name for name, (_, run) in _BESIDE.items() if run["form"] == "on_demand")
 # Those whose writers name files in another case than they have (the same section's **Case**).
 CASE = frozenset(name for name, (_, run) in _BESIDE.items() if run.get("case") is True)
