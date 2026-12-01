@@ -181,13 +181,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--ref", default="uv run python -m refkv.vzip.cli --allow-private-hosts")
     ap.add_argument("--skip", action="append", default=[], help="skip descriptions by name")
-    ap.add_argument("--known-gaps", metavar="FILE",
-                    help="a JSON object of fnmatch patterns of failing case ids, each with its reason: "
-                         "failures that do not make the run fail (a pattern that no longer matches one does). "
-                         "A pattern ID covers every failure of the cases it matches, ID@KEY only their failing "
-                         "queries of keys that match KEY. The case ids are read:<impl>:<vector>, "
-                         "cross:<writer>-><reader>:<description>, write:<impl>:<description> and "
-                         "reject:<impl>:<case> (conformance/phkv/HARNESS.md, Known gaps)")
+    ap.add_argument("--known-gaps", metavar="FILE", help=KNOWN_GAPS_HELP)
     args = ap.parse_args()
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -368,6 +362,16 @@ def _summary(report: dict, impls: dict, out: Path) -> None:
     (out / "SUMMARY.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines[:4 + len(impls)]))
 
+
+
+# --known-gaps, as both runners (this one and conformance/phkv/run.py) describe it
+KNOWN_GAPS_HELP = (
+    "a JSON object of fnmatch patterns of failing case ids, each with its reason: failures that do not "
+    "make the run fail (a pattern that no longer matches one does). A pattern ID covers every failure of "
+    "the cases it matches, ID@KEY only their failing queries of keys that match KEY. The case ids are "
+    "read:<impl>:<vector>, cross:<writer>-><reader>:<description>, write:<impl>:<description> and "
+    "reject:<impl>:<case> (conformance/vzip/HARNESS.md, Known gaps)"
+)
 
 def failing(report: dict) -> dict[str, list[str | None]]:
     """The cases that failed, by id (`read:ref:basic`, `cross:ref->js:basic`, `write:js:basic`...), each

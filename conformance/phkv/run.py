@@ -227,9 +227,7 @@ def main() -> int:
     ap.add_argument("--ref", default="uv run python -m refkv.phkv.cli --allow-private-hosts")
     ap.add_argument("--skip", action="append", default=[], help="skip descriptions by name")
     ap.add_argument("--no-file-sources", action="append", default=[], metavar="NAME")
-    ap.add_argument("--known-gaps", metavar="FILE",
-                    help="a JSON object of fnmatch patterns of failing case ids, each with its reason: "
-                         "failures that do not make the run fail (a pattern that no longer matches one does)")
+    ap.add_argument("--known-gaps", metavar="FILE", help=vzip_run.KNOWN_GAPS_HELP)
     ap.add_argument("--no-files", action="store_true",
                     help="skip every description with a `file:` source, for every implementation "
                          "(the oracle's file: URLs are POSIX's: on Windows, use this)")
