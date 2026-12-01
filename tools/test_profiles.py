@@ -34,6 +34,7 @@ def test_every_profile_has_its_documents():
         last = max(int(n) for n in re.findall(r"^## (\d+)\. ", part1, re.MULTILINE))
         assert profiles.profile_heading(e)[0] == str(last + 1), doc
         assert files.source_model.is_file(), doc
+        assert files.source_model_doc.is_file(), doc
         assert files.fixtures.is_dir(), doc
 
 

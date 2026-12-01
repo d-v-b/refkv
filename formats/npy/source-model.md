@@ -23,9 +23,9 @@ its deflate stream inflates to.
 | `…/preamble` | value | `{magic:bytes[6],major:u1,minor:u1,header_length:<u2}`, or `<u4` for `header_length` | its preamble, `(o, p)` |
 | `…/header` | value | `ascii[n]` | its header, `(o + p, n)`, when `n > 0` |
 | `…/data` | data | | its data, `(o + p + n, B)`, when it is presented and `B > 0`; its form is its recipe alone, `{"recipe": [["src", 0, null]]}`: its type, order and shape are its header's, and an output's data type and codec are its projection's ([design/IR.md §2](../../design/IR.md#2-forms-and-recipes)) |
-| `end`, `end_comment`, `zip64_locator`, `zip64_end`, `central_directory/**` | | | a `.npz` archive's end records and central directory, as [safe.md](../safe/source-model.md) names the zip form's |
+| `end`, `end_comment`, `zip64_locator`, `zip64_end`, `central_directory/**` | | | a `.npz` archive's end records and central directory, as [SAFE's source model](../safe/source-model.md) names the zip form's |
 | `entries/<i>` | struct | | a `.npz` archive's central directory entry `i`: its local header and data, `[lho, ds + cs)` |
-| `entries/<i>/local_header`, `…/name`, `…/extra` | value | | as [safe.md](../safe/source-model.md) names them |
+| `entries/<i>/local_header`, `…/name`, `…/extra` | value | | as [SAFE's source model](../safe/source-model.md) names them |
 | `entries/<i>/data` | struct | | a stored member whose preamble and header were read, `(ds, cs)`: the NPY elements above |
 | `entries/<i>/data` | derived | | a deflated member, `(ds, cs)`. One whose preamble and header were read has the form `{"transform":"deflate","prefix":p + n}`, with `"size":us` when its array is presented, and the NPY elements above in its space, at their offsets in what its stream inflates to: `…/preamble` at `(0, p)`, `…/header` at `(p, n)` and `…/data` at `(p + n, B)`. Any other has the form `{"transform":"deflate"}` and nothing in its space |
 | `entries/<i>/data` | value | `bytes[cs]` | any other member, when `cs > 0`, opaque |
