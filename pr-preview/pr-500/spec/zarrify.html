@@ -205,6 +205,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Specification</span></p>
 <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="REVISIONS.html">Spec revision log</a></li>
 <li class="toctree-l1"><a class="reference internal" href="TECHNIQUES.html">Mapping image formats to Zarr: techniques</a></li>
 <li class="toctree-l1"><a class="reference internal" href="conventions.html">refkv’s Zarr conventions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="layout.html">Layouts written by plugins</a></li>
@@ -1983,10 +1984,10 @@ a store whose listing has more than 100000 objects (counting every listed
 entries. The Python reference has no limit of its own beyond 2^24 objects, past which every zarrifier
 rejects the store (<code class="docutils literal notranslate"><span class="pre">budget:</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">16777216</span> <span class="pre">objects</span></code>);
 its run on a 470000-chunk OpenOrganelle level is recorded in
-<code class="docutils literal notranslate"><span class="pre">spec/history/virtualize/REVISIONS.md</span></code> (revision 12). Store profiles do not shard
+<a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-12-store-inputs-n5-and-zarr-v2">revision 12 of the revision log</a>. Store profiles do not shard
 (<a class="reference internal" href="#virtual-shards">§2.1</a>): no store convention asks for shards.</p>
 <p>Implementations were written from this document alone, round by round (they are in git
-history); <code class="docutils literal notranslate"><span class="pre">spec/history/virtualize/REVISIONS.md</span></code> records what each
+history); <a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md">the revision log</a> records what each
 round found and how this document changed, up to revision 29; since then each
 profile’s document records its own changes.</p>
 <p>Both write the pins of <a class="reference internal" href="#input">§1.2</a> and <a class="reference internal" href="#store-inputs">§1.4</a>, and record checksums when asked to
@@ -2033,7 +2034,7 @@ convention whose outputs changed since its tag (the manifests’ digests,
 whatever its message.</p>
 <p>Only the TIFF and ND2 profiles have been through the independent
 implementation rounds (revisions 1 to 4); every profile added since
-(<code class="docutils literal notranslate"><span class="pre">spec/history/virtualize/REVISIONS.md</span></code> says when) has not.</p>
+(<a class="reference external" href="https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md">the revision log</a> says when) has not.</p>
 </section>
 </section>
 

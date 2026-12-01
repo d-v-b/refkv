@@ -173,7 +173,7 @@ Notes:
   `jrc_hela-2.n5/em/fibsem-uint16/s0` (382288 blocks) took 328 s, almost all
   of it the 383 listing requests, and gave a 43.7 MB archive (40.1 MB of it
   block URLs, which deflate to 0.98 MB) that opens in 1.2 s
-  ([REVISIONS.md](../../../spec/history/virtualize/REVISIONS.md), revision 12).
+  ([REVISIONS.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), revision 12).
 - **The archive grows with the number of blocks:** one `url` source and one
   entry per block, about 115 bytes each. Prefer zarrifying the levels or
   groups you need.

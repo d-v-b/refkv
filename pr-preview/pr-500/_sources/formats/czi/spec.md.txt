@@ -13,9 +13,9 @@ Schema: [schema.json](../../spec/zarrify/czi/schema.json)
 Changes: [changes/czi/](../../spec/zarrify/changes/czi/), one file per change.
 
 Changes before 2026-10-22 are recorded in
-[the revision log of VIRTUALIZE.md](../../spec/history/virtualize/REVISIONS.md), this document's earlier
+[the revision log of VIRTUALIZE.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), this document's earlier
 name, up to
-[revision 29](../../spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
+[revision 29](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry).
 
 This document has three parts ([docs/format-documents.md §1](../../docs/format-documents.md#1-parts)).
 
@@ -1122,7 +1122,7 @@ reads of up to 1 MiB), plus the metadata XML and the attachment headers:
 498 requests and 1.7 MB read for a 505 MB slide of 481 subblocks, 31
 requests for a 5.9 MB line scan of 3575 subblocks. The archives are 29 KB
 to 1.7 MB; no document exceeds 1.9 KB. Details per file are in
-`spec/history/virtualize/REVISIONS.md` (revision 18).
+[revision 18 of the revision log](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-18-the-zeiss-czi-profile).
 
 ### 7.9 Several files
 

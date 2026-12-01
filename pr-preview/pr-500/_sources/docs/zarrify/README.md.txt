@@ -51,7 +51,7 @@ Their public test inputs are listed in [corpus_safe.txt](../../conformance/zarri
 
 **Numbers in these pages.** The outputs, timings, request counts and archive
 sizes quoted in the format pages were measured at spec/zarrify.md revision 16
-([spec/history/virtualize/REVISIONS.md](../../spec/history/virtualize/REVISIONS.md)).
+([the revision log of spec/zarrify.md](https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md), at the tag `history/zarrify-revisions`).
 Since then, the archives also keep the
 source's whole metadata (below), so they are larger than the sizes quoted.
 TIFF and ND2 are now read through a read planner, so their request counts
