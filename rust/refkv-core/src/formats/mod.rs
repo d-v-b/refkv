@@ -3,13 +3,15 @@
 //! format adds its own directory and edits no shared list. A format's directory holds its parser,
 //! its own modules (its description, plan, stored arrays, codecs, store run), its source model
 //! (`schema.json`), and its projection (`project.rs`), which build.rs mounts as
-//! `crate::project::<m>` beside the projections' shared helpers. A layout of the registry (kind
-//! `layout`) has a directory too, which declares the layout ([`crate::layouts::Layout`]).
+//! `crate::project::<m>` beside the projections' shared helpers.
 //!
-//! A format is what refkv reads: [`File`] for a format whose input is a file, [`Store`] for one
-//! whose input is a store (or a file with its siblings). What refkv writes of what it read is a
-//! layout's ([`crate::layouts`]): refkv's convention of the format is its module's
-//! [`crate::layouts::Convention`].
+//! A format is what refkv reads: [`File`] for a format whose input is a file (its module's
+//! `Profile`), [`Store`] for one whose input is a store, or a file with its siblings (its
+//! `Store`). What refkv writes of what it read is a layout's ([`crate::layouts`]): refkv's
+//! convention of the format is its module's `Convention` (and `StoreConvention`), a
+//! [`crate::layouts::Convention`]. A layout of the registry (kind `layout`) is not a format, but
+//! has its home here too, as every entry of the registry does: its module declares the layout
+//! (`Layout`, a [`crate::layouts::Beside`]).
 
 use crate::ir::Ir;
 use crate::out::Chunking;
@@ -104,7 +106,8 @@ impl<P: Store> AnyStore for P {
 }
 
 /// Compiles only when the format `P` and the convention `C` of it take one description type: a
-/// layout reads what the format's parser gives. build.rs asserts it of each format.
+/// layout reads what the format declares its parser gives. build.rs asserts it of each format.
+/// (That a parser gives what its format declares is not checked: `File::parser` erases it.)
 #[allow(dead_code)]
 pub(crate) const fn same_description<P, C>()
 where

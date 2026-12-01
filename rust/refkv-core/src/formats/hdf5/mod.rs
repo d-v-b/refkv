@@ -26,7 +26,7 @@ pub mod types;
 pub mod walk;
 pub mod codec;
 
-pub use file::{hex, unhex, Hdf5, Profile};
+pub use file::{hex, unhex, Convention, Hdf5, Profile};
 
 use crate::error::Error;
 use crate::infra::fed::{Fed, Overlap, uint};
@@ -2401,10 +2401,13 @@ impl crate::formats::Store for Store {
     }
 }
 
-impl crate::layouts::Convention for Store {
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
     type Description = description::Store;
     /// The hierarchy's nodes (`crate::project::hdf5_nodes::Nodes`), the plan of each file, are made
-    /// by `project` itself: a layout reads them as JSON (`crate::project::hdf5::hierarchy`).
+    /// by `write` itself: a layout reads them as JSON (`crate::project::hdf5::hierarchy`).
     type Plan = ();
     fn plan(&self, _: &crate::ir::Ir, _: &description::Store, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())

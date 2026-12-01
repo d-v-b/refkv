@@ -41,7 +41,7 @@ fn kind(ispg: i64, nz: i64) -> &'static str {
 /// refkv's plan of a file: the kind of file, the array's axes, the name of each of the file's
 /// dimensions (sections, rows, columns) in the stored order, whether the axis map gave them, its
 /// shape and its cut (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>),
-/// made once for `reads` and once for `project`.
+/// made for each of `reads`, the image and the dataset beside it.
 pub struct Plan {
     pub kind: &'static str,
     pub axes: Vec<&'static str>,
@@ -261,7 +261,8 @@ pub(crate) fn image(ir: &Ir, description: &Description, plan: &Plan) -> crate::e
         array["fill_value"] = json!({"real": 0, "imag": 0});
     }
     let sizes: Map<String, J> = axes.iter().zip(shape).map(|(a, s)| (a.to_string(), json!(s))).collect();
-    // `layouts`: the layouts written beside the image, which their writing lists (`layouts::write`)
+    // `layouts`: the layouts written beside the image, empty here: writing them lists them
+    // (`layouts::write`), in this member's place, which the summary's order keeps
     let mut summary = json!({
         "kind": kind, "byteOrder": endian, "mode": mode, "dataType": data_type, "sizes": sizes,
         "chunkShape": grid, "chunks": chunks.len(),

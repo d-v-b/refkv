@@ -102,6 +102,38 @@ pub struct Out {
     pub shards: Vec<(String, Vec<u64>)>,
 }
 
+/// `items` with, after each, the items `after` gives of it, and `at`, their indexes by key, again;
+/// Err, and both as they were, where a key given is one `at` has or given twice.
+fn splice<V: ?Sized + ToOwned>(items: &mut Vec<(String, V::Owned)>, at: &mut HashMap<String, usize>,
+                               mut after: impl FnMut(&str, &V) -> Vec<(String, V::Owned)>) -> Result<(), ()>
+where
+    V::Owned: std::borrow::Borrow<V>,
+{
+    use std::borrow::Borrow;
+    let mut given: Vec<(usize, Vec<(String, V::Owned)>)> = Vec::new();
+    let mut new: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for (i, (k, v)) in items.iter().enumerate() {
+        let more = after(k, v.borrow());
+        if more.iter().any(|(m, _)| at.contains_key(m) || !new.insert(m.clone())) {
+            return Err(());
+        }
+        if !more.is_empty() {
+            given.push((i, more));
+        }
+    }
+    let mut out = Vec::with_capacity(items.len() + new.len());
+    let mut given = given.into_iter().peekable();
+    for (i, item) in std::mem::take(items).into_iter().enumerate() {
+        out.push(item);
+        if given.peek().is_some_and(|(j, _)| *j == i) {
+            out.extend(given.next().map(|g| g.1).unwrap_or_default());
+        }
+    }
+    *at = out.iter().enumerate().map(|(i, e)| (e.0.clone(), i)).collect();
+    *items = out;
+    Ok(())
+}
+
 /// JSON text as the hosts write documents: compact, UTF-8 (no \u escapes but
 /// for control characters), members in insertion order.
 pub fn to_text(v: &J) -> String {
@@ -176,37 +208,17 @@ impl Out {
 
     /// Writes, after each bytes entry, the entries `after` gives of it (none, for most), in order:
     /// a layout written into a hierarchy places its entries beside those it repeats. A key given
-    /// is not one the output has.
-    pub fn splice_entries(&mut self, mut after: impl FnMut(&str, &[u8]) -> Vec<(String, Vec<u8>)>) -> crate::error::Res<()> {
-        let mut entries = Vec::with_capacity(self.entries.len());
-        for (k, v) in std::mem::take(&mut self.entries) {
-            let more = after(&k, &v);
-            entries.push((k, v));
-            entries.extend(more);
-        }
-        self.entries = entries;
-        self.entry_at = self.entries.iter().enumerate().map(|(i, e)| (e.0.clone(), i)).collect();
-        if self.entry_at.len() != self.entries.len() {
-            return Err(crate::error::Error::internal("an entry spliced in at a key the output has"));
-        }
-        Ok(())
+    /// that the output has, or given twice, is refused, and the output left as it was.
+    pub fn splice_entries(&mut self, after: impl FnMut(&str, &[u8]) -> Vec<(String, Vec<u8>)>) -> crate::error::Res<()> {
+        splice(&mut self.entries, &mut self.entry_at, after)
+            .map_err(|_| Error::internal("an entry spliced in at a key the output has"))
     }
 
     /// Writes, after each reference, the references `after` gives of it, in order, as
-    /// `splice_entries` does entries. A key given is not one the output has.
-    pub fn splice_refs(&mut self, mut after: impl FnMut(&str, &[Part]) -> Vec<(String, Vec<Part>)>) -> crate::error::Res<()> {
-        let mut refs = Vec::with_capacity(self.refs.len());
-        for (k, v) in std::mem::take(&mut self.refs) {
-            let more = after(&k, &v);
-            refs.push((k, v));
-            refs.extend(more);
-        }
-        self.refs = refs;
-        self.ref_at = self.refs.iter().enumerate().map(|(i, e)| (e.0.clone(), i)).collect();
-        if self.ref_at.len() != self.refs.len() {
-            return Err(crate::error::Error::internal("a reference spliced in at a key the output has"));
-        }
-        Ok(())
+    /// `splice_entries` does entries.
+    pub fn splice_refs(&mut self, after: impl FnMut(&str, &[Part]) -> Vec<(String, Vec<Part>)>) -> crate::error::Res<()> {
+        splice(&mut self.refs, &mut self.ref_at, after)
+            .map_err(|_| Error::internal("a reference spliced in at a key the output has"))
     }
 
     /// A range of all of `value`, as a data source: added the first time it is used.

@@ -3,13 +3,13 @@
 //! reads after the parser (`reads`), and writes a hierarchy of it (`write`). A format is only
 //! what refkv reads ([`crate::formats::File`], [`crate::formats::Store`]).
 //!
-//! The layouts are registered: refkv's convention ([`Refkv`], the hierarchy's root, built in),
-//! and each layout of the registry (kind `layout`, formats/<name>/profile.json; build.rs), which
-//! writes beside it in the same hierarchy (conventions §9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>). refkv's
-//! convention is one layout of every format: each format's module gives its own part of it, a
-//! [`Convention`], which [`Refkv`] dispatches to. The Python host's plugin layouts are peers of
-//! these, written over the same parse (`refkv.layouts`).
+//! The layouts are registered: refkv's convention ([`Refkv`], a [`Layout`], the hierarchy's root,
+//! built in), and each layout of the registry (kind `layout`, formats/<name>/profile.json;
+//! build.rs), a [`Beside`], which is written into that hierarchy, beside the image (conventions §9
+//! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), and may
+//! repeat its chunks. refkv's convention is one layout of every format: each format's module
+//! gives its own part of it, a [`Convention`], which [`Refkv`] dispatches to. The Python host's
+//! plugin layouts are peers of refkv's convention, written over the same parse (`refkv.layouts`).
 
 use crate::error::{Error, Res};
 use crate::ir::Ir;
@@ -21,8 +21,9 @@ use crate::run::Format;
 use serde_json::{json, Map, Value as J};
 
 /// refkv's convention of one format: its part of the layout [`Refkv`], which the format's module
-/// declares on its `Profile` (a file format's) or its `Store` (a store format's), and
-/// `Format::convention` and `StoreFormat::convention` name as an [`AnyConvention`]. It reads the
+/// declares as `pub struct Convention` (of a file format, `Profile`) or `pub struct
+/// StoreConvention` (of a store format, `Store`), and `Format::convention` and
+/// `StoreFormat::convention` name as an [`AnyConvention`]. It reads the
 /// format's description (`Description`, the format's own type) and makes its decisions of a
 /// source from the IR and the description alone (`Plan`).
 pub trait Convention: Sync + 'static {
@@ -80,26 +81,26 @@ impl<C: Convention> AnyConvention for C {
 
 /// The format that read a parse: a file run's, or a store run's.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Source {
+pub enum Origin {
     File(Format),
     Store(StoreFormat),
 }
 
-impl Source {
+impl Origin {
     /// refkv's convention of the format.
     pub fn convention(self) -> &'static dyn AnyConvention {
         match self {
-            Source::File(f) => f.convention(),
-            Source::Store(f) => f.convention(),
+            Origin::File(f) => f.convention(),
+            Origin::Store(f) => f.convention(),
         }
     }
 }
 
 /// What a run parsed, which a layout writes: the format that read it, the IR and the format's
-/// description.
+/// description. A run gives one; a layout of several (d-v-b/refkv#459, step 11) is not yet asked.
 #[derive(Clone, Copy)]
-pub struct Parse<'a> {
-    pub source: Source,
+pub struct Input<'a> {
+    pub origin: Origin,
     pub ir: &'a Ir,
     pub description: &'a dyn AnyDescription,
 }
@@ -114,85 +115,88 @@ pub struct Options<'a> {
     pub chunking: Chunking,
 }
 
-/// A registered layout: refkv's convention ([`Refkv`]), or a layout of the registry, which
-/// writes beside it (its module's `Layout`, which `BESIDE` names).
+/// A layout that writes a hierarchy's root: refkv's convention ([`Refkv`]) in the core; the
+/// Python host's plugin layouts are its peers.
 pub trait Layout: Sync {
-    /// The layout's name: `refkv` for refkv's convention, else its profile's in the registry.
-    fn name(&self) -> &'static str;
-    /// The group a layout beside the image writes under the hierarchy's root, by which an
-    /// output's `layouts` names it and the root declares it (conventions §2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>); None for the
-    /// layout that writes the root.
-    fn node(&self) -> Option<&'static str>;
-    /// Refuses a parse the layout cannot write. A layout beside the image is written of the
-    /// parses it admits, and left out of the others' outputs.
-    fn admit(&self, parse: &Parse, chunking: &Chunking) -> Res<()>;
+    /// Refuses a parse the layout cannot write.
+    fn admit(&self, input: &Input, chunking: &Chunking) -> Res<()>;
     /// The source's ranges the layout, cut as `chunking` says, copies into the archive or decodes,
     /// which a file run reads after the parser, of a parse it admits.
-    fn reads(&self, parse: &Parse, chunking: &Chunking) -> Res<Vec<(u64, u64)>>;
-    /// The layout's hierarchy of a parse it admits, without `refkv_source`. A layout beside the
-    /// image writes into the hierarchy it is given (`hierarchy`), whose chunks its own may be;
-    /// the one at the root is given none.
-    fn write(&self, parse: &Parse, options: &Options, hierarchy: Option<Out>) -> Res<Out>;
+    fn reads(&self, input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>>;
+    /// The layout's hierarchy of a parse it admits, without `refkv_source`.
+    fn write(&self, input: &Input, options: &Options) -> Res<Out>;
+}
+
+/// A layout of the registry (kind `layout`): written beside refkv's convention, into its
+/// hierarchy (conventions §9
+/// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), for the
+/// formats it is of. Its module declares it as `pub struct Layout`, which `BESIDE` names.
+pub trait Beside: Sync {
+    /// The group it writes under the hierarchy's root, by which an output's `layouts` names it
+    /// and the root declares it (conventions §2
+    /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>).
+    fn node(&self) -> &'static str;
+    /// Whether it is a layout of what `origin` reads: of the others' parses it is never written.
+    fn of(&self, origin: Origin) -> bool;
+    /// Refuses a parse of its formats that it cannot write.
+    fn admit(&self, input: &Input, chunking: &Chunking) -> Res<()>;
+    /// The source's ranges it, cut as `chunking` says, copies into the archive or decodes, which
+    /// a file run reads after the parser, of a parse it admits.
+    fn reads(&self, input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>>;
+    /// Writes it into `out`, refkv's convention's hierarchy of a parse it admits, whose chunks
+    /// its own may repeat.
+    fn write_into(&self, input: &Input, options: &Options, out: &mut Out) -> Res<()>;
 }
 
 /// refkv's convention: the hierarchy's root, each format's own [`Convention`] of its parse.
 pub struct Refkv;
 
 impl Layout for Refkv {
-    fn name(&self) -> &'static str {
-        "refkv"
+    fn admit(&self, input: &Input, chunking: &Chunking) -> Res<()> {
+        input.origin.convention().admit(input.ir, input.description, chunking)
     }
-    fn node(&self) -> Option<&'static str> {
-        None
+    fn reads(&self, input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
+        input.origin.convention().reads(input.ir, input.description, chunking)
     }
-    fn admit(&self, parse: &Parse, chunking: &Chunking) -> Res<()> {
-        parse.source.convention().admit(parse.ir, parse.description, chunking)
-    }
-    fn reads(&self, parse: &Parse, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
-        parse.source.convention().reads(parse.ir, parse.description, chunking)
-    }
-    fn write(&self, parse: &Parse, options: &Options, hierarchy: Option<Out>) -> Res<Out> {
-        if hierarchy.is_some() {
-            return Err(Error::internal("refkv's convention writes the hierarchy's root"));
-        }
-        parse.source.convention().write(parse.ir, parse.description, options.url, options.copied, &options.chunking)
+    fn write(&self, input: &Input, options: &Options) -> Res<Out> {
+        input.origin.convention().write(input.ir, input.description, options.url, options.copied, &options.chunking)
     }
 }
 
 // `BESIDE`: each layout of the registry (formats/<name>/profile.json, kind `layout`; build.rs)
 include!(concat!(env!("OUT_DIR"), "/layouts.rs"));
 
-/// The layouts of the registry `selected` names by their node (None: every one) that admit
-/// `parse`, in the registry's order.
-fn beside<'a>(parse: &'a Parse, chunking: &'a Chunking, selected: Option<&'a [String]>) -> impl Iterator<Item = &'static dyn Layout> + 'a {
-    BESIDE.iter().copied().filter(move |l| {
-        let named = l.node().is_some_and(|n| selected.is_none_or(|s| s.iter().any(|v| v == n)));
-        named && l.admit(parse, chunking).is_ok()
-    })
+/// The layouts of the registry of the parse's format that `selected` names by their node (None:
+/// every one), in the registry's order.
+fn beside<'a>(origin: Origin, selected: Option<&'a [String]>) -> impl Iterator<Item = &'static dyn Beside> + 'a {
+    BESIDE.iter().copied().filter(move |l| l.of(origin) && selected.is_none_or(|s| s.iter().any(|v| v == l.node())))
 }
 
-/// The source's ranges a run reads after its parser: refkv's convention's, of a parse it admits
-/// (else its refusal), and those of each layout beside it that admits the parse, which any output
-/// of the run may hold.
-pub fn reads(parse: &Parse, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
-    Refkv.admit(parse, chunking)?;
-    let mut ranges = Refkv.reads(parse, chunking)?;
-    for layout in beside(parse, chunking, None) {
-        ranges.extend(layout.reads(parse, chunking)?);
+/// The source's ranges a run reads after its parser, of a parse every layout of it admits (else
+/// the first refusal): refkv's convention's, and those of each layout of the registry of its
+/// format, which any output of the run may hold.
+pub fn reads(input: &Input, chunking: &Chunking) -> Res<Vec<(u64, u64)>> {
+    Refkv.admit(input, chunking)?;
+    let mut ranges = Refkv.reads(input, chunking)?;
+    for layout in beside(input.origin, None) {
+        layout.admit(input, chunking)?;
+        ranges.extend(layout.reads(input, chunking)?);
     }
     Ok(ranges)
 }
 
 /// The built-in output's hierarchy, without `refkv_source`: refkv's convention at the root, then
-/// each layout of the registry `selected` names (None: every one) that admits the parse, written
-/// beside it, which the root then declares (`declare`).
-pub fn write(parse: &Parse, options: &Options, selected: Option<&[String]>) -> Res<Out> {
-    let mut out = Refkv.write(parse, options, None)?;
+/// each layout of the registry of the parse's format that `selected` names (None: every one),
+/// written into it, which the root then declares (`declare`). A parse a layout written refuses is
+/// refused.
+pub fn write(input: &Input, options: &Options, selected: Option<&[String]>) -> Res<Out> {
+    Refkv.admit(input, &options.chunking)?;
+    let mut out = Refkv.write(input, options)?;
     let mut nodes = Vec::new();
-    for layout in beside(parse, &options.chunking, selected) {
-        out = layout.write(parse, options, Some(out))?;
-        nodes.extend(layout.node());
+    for layout in beside(input.origin, selected) {
+        layout.admit(input, &options.chunking)?;
+        layout.write_into(input, options, &mut out)?;
+        nodes.push(layout.node());
     }
     if !nodes.is_empty() {
         declare(&mut out, &nodes)?;
@@ -203,11 +207,12 @@ pub fn write(parse: &Parse, options: &Options, selected: Option<&[String]>) -> R
 /// Declares the layouts written beside the image at `nodes`: the root's refkv property names
 /// them, after its `source` (conventions §2
 /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>), and the summary's
-/// `layouts` lists them.
+/// `layouts` lists them (where a convention with layouts beside it keeps the member's place).
 fn declare(out: &mut Out, nodes: &[&str]) -> Res<()> {
     let at = out.entries.iter().position(|(k, _)| k == "zarr.json").ok_or_else(|| Error::internal("a layout beside a hierarchy without a root"))?;
     let mut root: J = serde_json::from_slice(&out.entries[at].1).map_err(Error::internal)?;
-    let property = &mut root["attributes"][CONVENTION_KEY];
+    let property = root.get_mut("attributes").and_then(|a| a.get_mut(CONVENTION_KEY)).filter(|p| p.is_object())
+        .ok_or_else(|| Error::internal("a layout beside a root that declares no convention"))?;
     let named: Map<String, J> = nodes.iter().map(|n| (n.to_string(), json!(n))).collect();
     *property = insert_after(property, "source", "layouts", J::Object(named));
     out.json("zarr.json", &root);

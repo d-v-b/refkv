@@ -381,7 +381,10 @@ impl crate::formats::Store for Store {
     }
 }
 
-impl crate::layouts::Convention for Store {
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
     type Description = Description;
     type Plan = crate::project::zarr2_nodes::Plan;
     fn plan(&self, ir: &crate::ir::Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {

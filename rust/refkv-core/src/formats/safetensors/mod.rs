@@ -375,7 +375,10 @@ impl crate::formats::File for Profile {
     }
 }
 
-impl crate::layouts::Convention for Profile {
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
     type Description = description::Description;
     type Plan = plan::Plan;
     fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
@@ -440,7 +443,10 @@ impl crate::formats::Store for Store {
     }
 }
 
-impl crate::layouts::Convention for Store {
+/// refkv's convention of the profile's stores (`crate::layouts::Convention`).
+pub struct StoreConvention;
+
+impl crate::layouts::Convention for StoreConvention {
     type Description = description::StoreDescription;
     type Plan = plan::StorePlan;
     fn plan(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::StorePlan> {

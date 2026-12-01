@@ -585,7 +585,7 @@ impl PyRun {
     fn stats(&mut self) -> PyResult<String> {
         Ok(self.get()?.planner.stats_json().to_string())
     }
-    /// Finishes and projects: (the output in `out_py`'s form, the IR). `layouts`, when given, names the layouts the projection writes beside the
+    /// Finishes and projects: (the output in `out_py`'s form, the IR). `layouts`, when given, names the layouts written beside the
     /// image (a format's dataset layout, "dataset"; conventions §9
     /// <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>); by
     /// default, every one. `checksums`: the host records the ranges' checksums, so that a

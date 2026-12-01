@@ -631,7 +631,10 @@ impl crate::formats::File for Profile {
     }
 }
 
-impl crate::layouts::Convention for Profile {
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
     type Description = crate::formats::tiff::description::Description;
     type Plan = crate::formats::tiff::plan::NdpiPlan;
     fn plan(&self, _: &crate::ir::Ir, description: &crate::formats::tiff::description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {

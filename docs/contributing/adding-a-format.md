@@ -292,7 +292,12 @@ and [§5](../../spec/conventions.md#5-units).
   it. An output built with `refkv.build` may present one the profile leaves out.
 
 **A dataset layout (`<p>-dataset`), or not.** See
-[conventions §9](../../spec/conventions.md#9-dataset-layouts).
+[conventions §9](../../spec/conventions.md#9-dataset-layouts). A dataset layout is an entry of
+the registry of kind `layout`, with a module of its own in the Rust core,
+`src/formats/<m>/mod.rs`, declaring a `pub struct Layout` that implements `layouts::Beside`: the
+group it writes under the root (`node`), the formats it is of (`of`), and `admit`, `reads` and
+`write_into`, which writes it into refkv's convention's hierarchy of the parse
+(`src/formats/mrc_dataset/mod.rs`). `build.rs` registers it.
 
 **Virtual shards: consider them whenever units are small and many.** See
 [zarrify §2.1](../../spec/zarrify.md#21-virtual-shards) and

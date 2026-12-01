@@ -274,8 +274,9 @@ These invariants give, for every format at once:
 - In the core, a format is only what refkv reads (`formats::File`, `formats::Store`), and a
   layout is what refkv writes of a parse (`layouts::Layout`: `admit`, `reads`, `write`).
   refkv's convention is the layout at the hierarchy's root, each format giving its part
-  (`layouts::Convention`); the registry's layouts (kind `layout`, such as `mrc-dataset`) are
-  written beside it, into its hierarchy. The Python host's plugin layouts are peers of these.
+  (`layouts::Convention`); the Python host's plugin layouts are its peers. The registry's layouts
+  (kind `layout`, such as `mrc-dataset`; `layouts::Beside`) are of the formats they name and are
+  written into the convention's hierarchy, beside its image, whose chunks they may repeat.
 
 JSON in the mirror becomes a view of the IR, not the record: it need not be
 lossless, because the record is the IR's extents. The tagged-form arms race

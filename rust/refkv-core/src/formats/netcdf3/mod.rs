@@ -563,7 +563,10 @@ impl crate::formats::File for Profile {
     }
 }
 
-impl crate::layouts::Convention for Profile {
+/// refkv's convention of the profile's files (`crate::layouts::Convention`).
+pub struct Convention;
+
+impl crate::layouts::Convention for Convention {
     type Description = Description;
     type Plan = crate::project::netcdf3::Plan;
     fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {

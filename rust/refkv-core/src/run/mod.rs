@@ -16,7 +16,7 @@ use crate::ir::Ir;
 use crate::run::step::Step;
 use crate::out::Chunking;
 use crate::run::plan::{Planner, Request};
-use crate::layouts::Source;
+use crate::layouts::Origin;
 use crate::parsed::{AnyDescription, ParseStats, Parsed};
 use crate::Parser;
 use serde_json::Value as J;
@@ -256,8 +256,8 @@ impl Run {
     /// none. A source refkv's convention refuses is refused here.
     fn begin_copies(&mut self) -> Res<bool> {
         let (ir, description, _) = self.parsed.as_ref().ok_or_else(|| Error::internal("no IR"))?;
-        let parse = crate::layouts::Parse { source: Source::File(self.format), ir, description: &**description };
-        let mut ranges = crate::layouts::reads(&parse, &self.chunking)?;
+        let input = crate::layouts::Input { origin: Origin::File(self.format), ir, description: &**description };
+        let mut ranges = crate::layouts::reads(&input, &self.chunking)?;
         ranges.sort_unstable();
         ranges.dedup();
         if ranges.is_empty() {
@@ -425,8 +425,8 @@ pub struct Options<'a> {
 pub fn output(format: Format, ir: &Ir, description: &dyn AnyDescription, counts: &ParseStats, stats: serde_json::Value,
               url: &str, copied: &crate::project::Copied, options: &Options) -> Res<crate::out::Out> {
     let Options { layouts, checksums, written, chunking } = *options;
-    let parse = crate::layouts::Parse { source: Source::File(format), ir, description };
-    let mut out = crate::layouts::write(&parse, &crate::layouts::Options { url, copied, chunking }, layouts)?;
+    let input = crate::layouts::Input { origin: Origin::File(format), ir, description };
+    let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied, chunking }, layouts)?;
     crate::run::shard::apply_all(&mut out, !checksums)?;
     if let Some(m) = out.summary.as_object_mut() {
         for &k in format.convention().summary_counts() {

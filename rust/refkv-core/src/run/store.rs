@@ -687,8 +687,8 @@ impl StoreParsed {
 #[allow(clippy::too_many_arguments)]
 pub fn store_output(format: StoreFormat, ir: &Ir, description: &dyn AnyDescription, profile: &str, stats: J, read: &Read, url: &str,
                     checksums: bool) -> Res<crate::out::Out> {
-    let parse = crate::layouts::Parse { source: crate::layouts::Source::Store(format), ir, description };
-    let mut out = crate::layouts::write(&parse, &crate::layouts::Options { url, copied: &read.copied, chunking: read.chunking }, None)?;
+    let input = crate::layouts::Input { origin: crate::layouts::Origin::Store(format), ir, description };
+    let mut out = crate::layouts::write(&input, &crate::layouts::Options { url, copied: &read.copied, chunking: read.chunking }, None)?;
     crate::run::shard::refuse(&out)?;
     let mut summary = std::mem::take(&mut out.summary);
     if let Some(m) = summary.as_object_mut() {
