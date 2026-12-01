@@ -194,17 +194,19 @@ pub trait Refine: Sync {
     }
     /// The refinement's own description `d` of a file, with the elements of each IFD of its tree
     /// (`tiles`: each one's tiles and strips, in the tree's order), which the IR has once the
-    /// parse is done.
+    /// parse is done. A refinement that describes a file itself ([`Described::Own`]) gives it;
+    /// for another, an internal error, as for [`Refine::remap_description`] and
+    /// [`Refine::view`], so that none of the three is left out unnoticed.
     fn finish_description(&self, d: &Refined, tiles: &[(Option<u32>, Option<u32>)]) -> Res<Refined> {
-        let _ = tiles;
-        Ok(d.clone())
+        let _ = (d, tiles);
+        Err(crate::error::Error::internal("a refinement's own description it does not finish"))
     }
     /// The refinement's own description `d` of a file of an image across files (formats/tiff/spec.md §7.4
     /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), with each
     /// IR element it names the store IR's (`at`, from the file IR's).
     fn remap_description(&self, d: &Refined, at: &dyn Fn(u32) -> u32) -> Res<Refined> {
-        let _ = at;
-        Ok(d.clone())
+        let _ = (d, at);
+        Err(crate::error::Error::internal("a refinement's own description it does not remap"))
     }
     /// The file the refinement's own description `d` describes, as TIFF's plan reads a file: its
     /// header and IFDs, each IFD's tags as their JSON reads (`plan::View`).
@@ -219,7 +221,9 @@ pub trait Refine: Sync {
         None
     }
     /// The samples of IFD `k`'s image and their bits, where its streams hold other samples than
-    /// its fields say (NDPI's JPEG XR streams): the streams' are the image's.
+    /// its fields say (NDPI's JPEG XR streams): the streams' are the image's. An image that has
+    /// them is coded as a whole by its streams' codec (`stored.rs`): one plane, no predictor,
+    /// and the JPEG XR codec for compression 22610.
     fn stream_samples(&self, t: &Tiff, k: usize) -> Option<(u64, u64)> {
         let _ = (t, k);
         None

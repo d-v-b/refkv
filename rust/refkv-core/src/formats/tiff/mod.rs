@@ -536,7 +536,7 @@ impl Tiff {
     }
 
     /// A scalar tag of the table: its first value is read.
-    pub(crate) fn scalar(&self, tag: u16) -> bool {
+    fn scalar(&self, tag: u16) -> bool {
         self.refinement().map_or(is_scalar(tag), |r| r.scalar(tag))
     }
 
