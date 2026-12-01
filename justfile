@@ -212,6 +212,7 @@ fixtures-check:
     # the files of every fixture directory (a format's, and a group's; no path has a space), which
     # are listed after each run, so that one a generator made is seen
     sums() { find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; }
+    committed="$({{paths}} each fixtures) $({{paths}} each generators)"  # one a generator deletes too
     just fixtures > /dev/null
     fixtures="$({{paths}} each fixtures)"
     first="$(sums $fixtures)"
@@ -223,8 +224,9 @@ fixtures-check:
         echo "fixtures-check: two runs of the generators differ" >&2
         exit 1
     fi
-    # the fixtures, and the generators' directories, which a generator must not write in
-    fixtures="$fixtures $({{paths}} each generators)"
+    # the fixtures, and the generators' directories, which a generator must not write in, as they
+    # were and as they are
+    fixtures="$committed $fixtures $({{paths}} each generators)"
     git diff --exit-code --stat -- $fixtures
     if [ -n "$(git status --porcelain -- $fixtures)" ]; then
         git status --short -- $fixtures >&2
