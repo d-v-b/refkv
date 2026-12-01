@@ -190,7 +190,7 @@ the Python ND2 profile refkv shipped before the core.
 - Rust core: [rust/refkv-core/src/formats/nd2/mod.rs](../../../rust/refkv-core/src/formats/nd2/mod.rs)
   (the parser) and [rust/refkv-core/src/formats/nd2/project.rs](../../../rust/refkv-core/src/formats/nd2/project.rs)
   (the projection)
-- Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
+- Python host: [python/src/refkv/host/](../../../python/src/refkv/host/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/nd2/](../../../conformance/zarrify/reference/refkv_reference/nd2/)
   and [conformance/zarrify/reference/ts/nd2/](../../../conformance/zarrify/reference/ts/nd2/)

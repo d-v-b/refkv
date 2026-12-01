@@ -199,6 +199,7 @@
 <li class="toctree-l1"><a class="reference internal" href="combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="virtual-datasets.html">Virtual datasets with xarray</a></li>
@@ -913,7 +914,7 @@ what each holds).</p></li>
 home #459 gives a format’s files; every reader (the core’s <code class="docutils literal notranslate"><span class="pre">build.rs</span></code>, the spec tools, the browser
 code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
 time (<code class="docutils literal notranslate"><span class="pre">python/tools/registry.py</span></code>).
-Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarrify/profile_classes.py</span></code> (and
+Then run <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code>. It regenerates <code class="docutils literal notranslate"><span class="pre">python/src/refkv/pipeline/profile_classes.py</span></code> (and
 <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>’s entry points for codecs, data types and layouts, <a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>
 and <a class="reference internal" href="#a-new-data-type-only-if-zarr-has-none">§5.5</a>).</p>
 <p>Commit them. The profile tables of <code class="docutils literal notranslate"><span class="pre">spec/zarrify.md</span></code>, <code class="docutils literal notranslate"><span class="pre">spec/conventions.md</span></code> and
@@ -998,6 +999,24 @@ MP3 archive (<a class="reference external" href="https://github.com/d-v-b/refkv/
 <span id="53-the-hosts"></span><h3>5.3 The hosts<a class="headerlink" href="#the-hosts" title="Link to this heading">¶</a></h3>
 <p>A plain file profile needs no change in Python, the browser code or the CLI:
 each reads the registry. Python needs only the generated classes.</p>
+<p>A format’s own Python code, where it has any, is its package <code class="docutils literal notranslate"><span class="pre">python/src/refkv/formats/&lt;m&gt;/</span></code>
+(<code class="docutils literal notranslate"><span class="pre">tools/paths.py</span></code>’s <code class="docutils literal notranslate"><span class="pre">python</span></code> kind), whose <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code> stays empty. Shared code finds each module
+there by its name, never by the format’s, so a format adds or changes its Python in its own package
+alone:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">routines.py</span></code>: its convention’s routines, each listed in its <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, which <code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code>
+and <code class="docutils literal notranslate"><span class="pre">refkv.build</span></code> export (a layout plugin’s tools: hierarchies, coding routines such as
+<code class="docutils literal notranslate"><span class="pre">tiff_codecs</span></code>); the routines several formats share are modules of <code class="docutils literal notranslate"><span class="pre">refkv.routines</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">virtualizarr.py</span></code>: its writer for the <code class="docutils literal notranslate"><span class="pre">refkv.virtualizarr</span></code> layout, <code class="docutils literal notranslate"><span class="pre">write(parsed,</span> <span class="pre">token)</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">codecs.py</span></code>: a codec of its own (<a class="reference internal" href="#a-new-codec-only-if-none-fits">§5.4</a>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hooks.py</span></code>: the functions by which it takes part in a step of shared code
+(<code class="docutils literal notranslate"><span class="pre">refkv._modules.format_hooks</span></code>), each named for the step, such as <code class="docutils literal notranslate"><span class="pre">store_profile</span></code> (a store’s
+profile where the core’s rule finds none) or <code class="docutils literal notranslate"><span class="pre">zarr_document</span></code> (a <code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> as <code class="docutils literal notranslate"><span class="pre">refkv.zarr</span></code>
+serves it); the step’s caller says what it takes.</p></li>
+</ul>
+<p>A format’s module imports no other format’s, nor <code class="docutils literal notranslate"><span class="pre">refkv.zarrify</span></code> or <code class="docutils literal notranslate"><span class="pre">refkv.build</span></code>
+(<code class="docutils literal notranslate"><span class="pre">python/tests/test_layering.py</span></code>), and nothing optional at module level but a codec’s zarr, which
+only <code class="docutils literal notranslate"><span class="pre">refkv.zarr</span></code> and zarr’s entry points load.</p>
 <p>A file read as a store run (<a class="reference internal" href="../spec/zarrify.html#files-read-as-stores"><span class="std std-ref">zarrify §1.8</span></a>, as NRRD’s detached
 headers, VSI’s tiles and GRIB’s index files are) follows
 <a class="reference internal" href="../spec/zarrify.html#sources-beside-the-input"><span class="std std-ref">zarrify §1.9</span></a>, and its document gives that
@@ -1052,9 +1071,11 @@ reaches:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">rust/refkv-core/src/formats/&lt;m&gt;/&lt;codec&gt;.rs</span></code> and its <code class="docutils literal notranslate"><span class="pre">pub</span> <span class="pre">mod</span></code> in the format’s <code class="docutils literal notranslate"><span class="pre">mod.rs</span></code>;</p></li>
 <li><p>the bindings in <code class="docutils literal notranslate"><span class="pre">rust/refkv-python/src/lib.rs</span></code> and
 <code class="docutils literal notranslate"><span class="pre">python/src/refkv/_core.pyi</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">python/src/refkv/zarr/codecs/&lt;codec&gt;.py</span></code>, which registers it
-(<code class="docutils literal notranslate"><span class="pre">register_codec(&quot;&lt;name&gt;&quot;,</span> <span class="pre">&lt;Class&gt;)</span></code>); <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code> writes its <code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code> entry point
-in <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code> from that call, and <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code> fails until it is written;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">python/src/refkv/formats/&lt;m&gt;/codecs.py</span></code>, which registers it
+(<code class="docutils literal notranslate"><span class="pre">register_codec(&quot;&lt;name&gt;&quot;,</span> <span class="pre">&lt;Class&gt;)</span></code>), or, for a codec several formats’ archives name,
+<code class="docutils literal notranslate"><span class="pre">python/src/refkv/codecs/&lt;codec&gt;.py</span></code> (<a class="reference internal" href="#the-hosts">§5.3</a> says where the rest of a format’s
+Python goes); <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">profiles</span></code> writes its <code class="docutils literal notranslate"><span class="pre">zarr.codecs</span></code> entry point in <code class="docutils literal notranslate"><span class="pre">python/pyproject.toml</span></code>
+from that call, wherever it is, and <code class="docutils literal notranslate"><span class="pre">just</span> <span class="pre">sections</span></code> fails until it is written;</p></li>
 <li><p>the wasm export, for the browser;</p></li>
 <li><p>a section in the profile’s own document, as
 <a class="reference internal" href="../spec/zarrify/precomputed.html#the-codec-refkv-precomputed"><span class="std std-ref">precomputed §6</span></a> is, or, for a

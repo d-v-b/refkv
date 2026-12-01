@@ -199,6 +199,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../virtual-datasets.html">Virtual datasets with xarray</a></li>
@@ -623,7 +624,7 @@ cannot display N5 archives yet: it has no <code class="docutils literal notransl
 loads no data. zarr-python reads them, with refkv installed (whose entry points give zarr <code class="docutils literal notranslate"><span class="pre">n5_default</span></code>;
 zarr-n5’s <code class="docutils literal notranslate"><span class="pre">n5_default</span></code> reads them too). With both installed, zarr warns and picks one unless
 its config names one, which refkv leaves to you:
-<code class="docutils literal notranslate"><span class="pre">zarr.config.set({&quot;codecs.n5_default&quot;:</span> <span class="pre">&quot;refkv.zarr.codecs.n5_default.N5DefaultCodec&quot;})</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">zarr.config.set({&quot;codecs.n5_default&quot;:</span> <span class="pre">&quot;refkv.formats.n5.codecs.N5DefaultCodec&quot;})</span></code>, or
 <code class="docutils literal notranslate"><span class="pre">&quot;zarr_n5.codec.default.N5DefaultCodec&quot;</span></code> for zarr-n5’s.
 Neuroglancer’s own N5 data source (<code class="docutils literal notranslate"><span class="pre">&lt;url&gt;|n5:</span></code>), which the fork keeps,
 reads the original store directly, and is the way to view N5 data today.</p>
@@ -699,7 +700,7 @@ stores of <a class="reference external" href="https://github.com/d-v-b/refkv/blo
 <li><p>Rust core: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/n5/mod.rs">rust/refkv-core/src/formats/n5/mod.rs</a>
 (the parser) and <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/rust/refkv-core/src/formats/n5/project.rs">rust/refkv-core/src/formats/n5/project.rs</a>
 (the projection)</p></li>
-<li><p>Python host: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/ir/store.py">python/src/refkv/ir/store.py</a>; browser host:
+<li><p>Python host: <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/python/src/refkv/host/runs.py">python/src/refkv/host/runs.py</a>; browser host:
 <a class="reference external" href="https://github.com/d-v-b/refkv/blob/main/js/src/zarrify/ir/store.ts">js/src/zarrify/ir/store.ts</a></p></li>
 <li><p>Frozen reference: <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/refkv_reference/n5">conformance/zarrify/reference/refkv_reference/n5/</a>
 and <a class="reference external" href="https://github.com/d-v-b/refkv/tree/main/conformance/zarrify/reference/ts/n5">conformance/zarrify/reference/ts/n5/</a></p></li>

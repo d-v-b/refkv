@@ -399,7 +399,7 @@ The registry is one file per format in the format's own directory at the reposit
 home #459 gives a format's files; every reader (the core's `build.rs`, the spec tools, the browser
 code, the documentation site) reads it there, and the Python sdist carries a copy staged at build
 time (`python/tools/registry.py`).
-Then run `just profiles`. It regenerates `python/src/refkv/zarrify/profile_classes.py` (and
+Then run `just profiles`. It regenerates `python/src/refkv/pipeline/profile_classes.py` (and
 `python/pyproject.toml`'s entry points for codecs, data types and layouts, [§5.4](#54-a-new-codec-only-if-none-fits)
 and [§5.5](#55-a-new-data-type-only-if-zarr-has-none)).
 
@@ -480,6 +480,25 @@ can loop forever or ask for a whole file:
 A plain file profile needs no change in Python, the browser code or the CLI:
 each reads the registry. Python needs only the generated classes.
 
+A format's own Python code, where it has any, is its package `python/src/refkv/formats/<m>/`
+(`tools/paths.py`'s `python` kind), whose `__init__.py` stays empty. Shared code finds each module
+there by its name, never by the format's, so a format adds or changes its Python in its own package
+alone:
+
+- `routines.py`: its convention's routines, each listed in its `__all__`, which `refkv.routines`
+  and `refkv.build` export (a layout plugin's tools: hierarchies, coding routines such as
+  `tiff_codecs`); the routines several formats share are modules of `refkv.routines`;
+- `virtualizarr.py`: its writer for the `refkv.virtualizarr` layout, `write(parsed, token)`;
+- `codecs.py`: a codec of its own ([§5.4](#54-a-new-codec-only-if-none-fits));
+- `hooks.py`: the functions by which it takes part in a step of shared code
+  (`refkv._modules.format_hooks`), each named for the step, such as `store_profile` (a store's
+  profile where the core's rule finds none) or `zarr_document` (a `zarr.json` as `refkv.zarr`
+  serves it); the step's caller says what it takes.
+
+A format's module imports no other format's, nor `refkv.zarrify` or `refkv.build`
+(`python/tests/test_layering.py`), and nothing optional at module level but a codec's zarr, which
+only `refkv.zarr` and zarr's entry points load.
+
 A file read as a store run ([zarrify §1.8](../spec/zarrify.md#18-files-read-as-stores), as NRRD's detached
 headers, VSI's tiles and GRIB's index files are) follows
 [zarrify §1.9](../spec/zarrify.md#19-sources-beside-the-input), and its document gives that
@@ -541,9 +560,11 @@ reaches:
 - `rust/refkv-core/src/formats/<m>/<codec>.rs` and its `pub mod` in the format's `mod.rs`;
 - the bindings in `rust/refkv-python/src/lib.rs` and
   `python/src/refkv/_core.pyi`;
-- `python/src/refkv/zarr/codecs/<codec>.py`, which registers it
-  (`register_codec("<name>", <Class>)`); `just profiles` writes its `zarr.codecs` entry point
-  in `python/pyproject.toml` from that call, and `just sections` fails until it is written;
+- `python/src/refkv/formats/<m>/codecs.py`, which registers it
+  (`register_codec("<name>", <Class>)`), or, for a codec several formats' archives name,
+  `python/src/refkv/codecs/<codec>.py` ([§5.3](#53-the-hosts) says where the rest of a format's
+  Python goes); `just profiles` writes its `zarr.codecs` entry point in `python/pyproject.toml`
+  from that call, wherever it is, and `just sections` fails until it is written;
 - the wasm export, for the browser;
 - a section in the profile's own document, as
   [precomputed §6](../spec/zarrify/precomputed.md#6-the-codec-refkvprecomputed) is, or, for a

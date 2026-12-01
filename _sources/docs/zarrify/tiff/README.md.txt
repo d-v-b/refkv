@@ -328,7 +328,7 @@ frozen reference: the Python TIFF profile refkv shipped before the core.
 - Rust core: [rust/refkv-core/src/formats/tiff/mod.rs](../../../rust/refkv-core/src/formats/tiff/mod.rs)
   (the parser) and [rust/refkv-core/src/formats/tiff/project.rs](../../../rust/refkv-core/src/formats/tiff/project.rs)
   (the projection)
-- Python host: [python/src/refkv/ir/](../../../python/src/refkv/ir/); browser host:
+- Python host: [python/src/refkv/host/](../../../python/src/refkv/host/); browser host:
   [js/src/zarrify/ir/](../../../js/src/zarrify/ir/)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/tiff/](../../../conformance/zarrify/reference/refkv_reference/tiff/)
   and [conformance/zarrify/reference/ts/tiff/](../../../conformance/zarrify/reference/ts/tiff/)

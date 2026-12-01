@@ -199,6 +199,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../docs/combining-stores.html">Combining stores</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/format-documents.html">Format documents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/layout-plugins.html">Writing a layout plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../docs/python-api.html">The Python API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-concat.html">A stack of TIFF files as one TIFF file</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/tiff-stack.html">A stack of TIFF files as one array</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../docs/virtual-datasets.html">Virtual datasets with xarray</a></li>
@@ -1136,7 +1137,7 @@ them as one group, a group per shard. A model’s tensors are not also gathered 
 its shards: the index, which the store form checks and keeps, says which shard holds each.</p></li>
 <li><p><strong>Readers of the data types.</strong> zarr-python 3.4 has no <code class="docutils literal notranslate"><span class="pre">bfloat16</span></code>, <code class="docutils literal notranslate"><span class="pre">float8_*</span></code>, <code class="docutils literal notranslate"><span class="pre">float4_*</span></code> or
 <code class="docutils literal notranslate"><span class="pre">float6_*</span></code> data types, and no <code class="docutils literal notranslate"><span class="pre">packbits</span></code> codec: refkv’s zarr extra registers them, through
-<code class="docutils literal notranslate"><span class="pre">ml_dtypes</span></code> (<code class="docutils literal notranslate"><span class="pre">refkv.zarr.dtypes</span></code>, <code class="docutils literal notranslate"><span class="pre">refkv.zarr.codecs.packbits</span></code>). TensorStore 0.1.86 reads
+<code class="docutils literal notranslate"><span class="pre">ml_dtypes</span></code> (<code class="docutils literal notranslate"><span class="pre">refkv.zarr.dtypes</span></code>, <code class="docutils literal notranslate"><span class="pre">refkv.codecs.packbits</span></code>). TensorStore 0.1.86 reads
 <code class="docutils literal notranslate"><span class="pre">bfloat16</span></code>, the <code class="docutils literal notranslate"><span class="pre">float8_*</span></code> types of zarr-extensions and <code class="docutils literal notranslate"><span class="pre">float4_e2m1fn</span></code> with the <code class="docutils literal notranslate"><span class="pre">bytes</span></code> codec,
 but not <code class="docutils literal notranslate"><span class="pre">refkv.float8_e4m3fn</span></code> (it names that type <code class="docutils literal notranslate"><span class="pre">float8_e4m3fn</span></code>), the <code class="docutils literal notranslate"><span class="pre">float6_*</span></code> types, or
 <code class="docutils literal notranslate"><span class="pre">packbits</span></code>. A tensor’s data type is also in the root’s source metadata, as the file names it.</p></li>

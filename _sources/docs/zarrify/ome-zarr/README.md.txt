@@ -177,7 +177,7 @@ with the Python command only).
   [formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs)) and its OME layer,
   [rust/refkv-core/src/formats/ome_zarr/mod.rs](../../../rust/refkv-core/src/formats/ome_zarr/mod.rs), whose checks are the roles of
   [rust/refkv-core/src/formats/ome_zarr/schema.json](../../../rust/refkv-core/src/formats/ome_zarr/schema.json)
-- Python host: [python/src/refkv/ir/store.py](../../../python/src/refkv/ir/store.py); browser host:
+- Python host: [python/src/refkv/host/runs.py](../../../python/src/refkv/host/runs.py); browser host:
   [js/src/zarrify/ir/store.ts](../../../js/src/zarrify/ir/store.ts)
 - Frozen reference: [conformance/zarrify/reference/refkv_reference/ome_zarr/](../../../conformance/zarrify/reference/refkv_reference/ome_zarr/)
   and [conformance/zarrify/reference/ts/ome-zarr/](../../../conformance/zarrify/reference/ts/ome-zarr/)

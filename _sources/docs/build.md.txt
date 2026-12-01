@@ -14,7 +14,10 @@ give them.
 
 `refkv.build.read(location)` reads a file or a store as `zarrify` does, with the same sniffing,
 files beside it, pins, reader policy and object stores, and returns a `Parsed`. It parses and
-stops: it makes no output, and reads nothing that only an output needs.
+stops: it makes no output, and reads nothing that only an output needs. Its keywords `url`, `policy`,
+`registry`, `checksums`, `scope` and `chunking` are `zarrify`'s options of the same names, and
+`max_bytes`, its own, is described below. The pipeline holds a call's options as one `Options`
+([refkv.pipeline.options](../python/src/refkv/pipeline/options.py)), with their defaults.
 
 A `Parsed` holds the input open until it is closed: a local file, and any file read beside it, stays
 mapped, so that the built-in output can still be made of it (`project`, below). Use it as a context
@@ -110,7 +113,11 @@ every output of a core run passes through, from Python, the CLI or the browser (
 only Python knows: the caller's objects, the inputs, the policy's URL rules, the placements and
 the archive. A layout plugin's output is sealed the same way
 ([docs/layout-plugins.md](layout-plugins.md)): `refkv.build.apply(plan(layout), [p])` is what
-`zarrify(..., layout=layout)` does with the input once it is parsed.
+`zarrify(..., layout=layout)` does with the input once it is parsed. Without a plugin, `zarrify`
+seals what refkv's own layout writes (`refkv.layouts.convention`), the output the core sealed as it
+projected it (or a store form's, which joins its files' outputs): `seal(output, [])` makes that the
+store as it is, with none of the checks above but the policy's URL rules (`check_sources`, which
+`zarrify` leaves to `save_vzip`).
 
 `refkv.build.project(p)` is the output `zarrify` writes for the input, as values:
 `seal(project(p).written, [p])` reads what `zarrify` writes. `read` did not make it: the first
@@ -135,7 +142,7 @@ bytes referenced where they lie.
 
 ```python
 from refkv.build import Written, read, seal, stored_array
-from refkv.zarrify.coding import npy_array_type
+from refkv.formats.npy.routines import npy_array_type
 
 with read("weights.npz") as p:
     described = p.ir.stored_arrays().arrays
@@ -189,12 +196,12 @@ call, so that a caller's output can keep any piece of refkv's convention without
 | `filled(value)` | a value with a `Copy` as its bytes, read through the input; any other value as it is |
 | `gzip_member(stream, crc32=, size=)` | a raw deflate stream (a ZIP member's) framed as the gzip member the `gzip` codec reads, the stream referenced where it lies |
 | `source(parsed)` | the references to the input's bytes under `refkv_source` ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), with their placement: a file's at `refkv_source/file`; a store's (or a file read as one's) objects that are not empty under `refkv_source/objects/`, and `refkv_source/zarr.json` with the keys of its empty objects and those its listing ignored, when there are any. refkv's own output leaves out the objects its other entries reference whole (a store's chunk objects), and an output that keeps those references may too |
-| the routines of a format's convention | each format's routines are a module of `refkv.build.routines` named for the format, or for the convention formats share (`refkv.build.routines.hdf5` has `hdf5_hierarchy` and the class it returns, `Hdf5Hierarchy`; `refkv.build.routines.ome` has `ome_image`, the OME-Zarr image of an input of the TIFF family or IMS), whose docstrings say what they give, each made from the parser's description by the function refkv's own projection calls. `refkv.build` exports them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through `refkv.build` they are found at run time |
+| the routines of a format's convention | each format's routines are its package's `routines` module, `refkv.formats.<m>.routines` (`refkv.formats.hdf5.routines` has `hdf5_hierarchy` and the class it returns, `Hdf5Hierarchy`), and those of a convention formats share a module of `refkv.routines` named for it (`refkv.routines.ome` has `ome_image`, the OME-Zarr image of an input of the TIFF family or IMS; `refkv.routines.coding` the coding routines formats share, and `NoCodec`); their docstrings say what they give, each made from the parser's description by the function refkv's own projection calls. `refkv.routines` and `refkv.build` export them too, by the names their modules export, found by discovery; import them from their module where a type checker should see their types, since through `refkv.build` they are found at run time |
 | `declaration(parsed, path, own=, attributes=, url=)` | a node's attributes with refkv's convention declared ([conventions §2](../spec/conventions.md#2-attributes)): at the root, the profile, its version and the source, by `url` (the input's by default) |
 
 ```python
 from refkv.build import Array, Written, declaration, filled, grid, read, seal, source
-from refkv.zarrify.layouts.hierarchy import group
+from refkv.layouts.hierarchy import group
 
 with read("volume.npy") as p:
     span = p.span(p.ir.index("data"))                      # the range that holds the values
@@ -208,7 +215,7 @@ with read("volume.npy") as p:
 ```
 
 A declaration is a claim: an output that keeps it says its subtree follows refkv's convention.
-`seal` does not check that; `refkv.zarrify.layouts.hierarchy.check` does, against the input's
+`seal` does not check that; `refkv.layouts.hierarchy.check` does, against the input's
 references to its bytes (`source`) and against refkv's own outputs the caller gives it as `bases`: it never runs refkv's
 projection itself.
 
