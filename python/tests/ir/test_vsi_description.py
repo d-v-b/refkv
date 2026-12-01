@@ -12,9 +12,7 @@ reference readers.
   time, channel names and wavelengths, z increment, and the coordinates of its `z`, `t` and `c`
   dimensions; the series' `Image Type`; and the tree's text fields that it records under the same
   names. Bio-Formats does not open three fixtures (`BIOFORMATS_CANNOT`): theirs are checked by the
-  other two. Bio-Formats runs in a process of its own (`bioformats_pool`), whose JVM the test
-  process never starts: a JVM that has read every fixture this way left the test process to crash
-  later, in tests of other native libraries, on Linux.
+  other two. Bio-Formats runs in a process of its own (bioformats_process.py says why).
 - The spec, for what neither reader exposes: each tile file's SIS and ETS headers and directory
   records read at their offsets (spec/zarrify/vsi.md §3
   <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#3-the-tile-files>), the stacks' fields
@@ -27,16 +25,14 @@ the output's decisions."""
 
 import base64
 import json
-import multiprocessing
-import os
 import re
 import struct
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
 from functools import cache
 from pathlib import Path
 from typing import Any
 
+import bioformats_process
 import jsonschema
 import paths
 import pytest
@@ -376,41 +372,12 @@ def check_bioformats(path: Path, d: dict, said: list[str], seen: Counter) -> Non
         texts(d["tree"]["fields"])
 
 
-def bioformats_starts() -> bool:
-    """Whether bioio-bioformats starts its JVM and opens a slide (it needs Java and Maven to fetch
-    Bio-Formats), in Bio-Formats' process."""
-    try:
-        from bioio_bioformats import Reader  # noqa: PLC0415 (optional, and it starts a JVM: in this process only)
-
-        Reader(str(VSI / "vsi_no_stacks.vsi"))
-    except Exception:  # noqa: BLE001 - no JVM, no Maven, no network: not a failure of the profile
-        return False
-    return True
-
-
 def bioformats_compared(path: str, d: dict) -> tuple[list[str], Counter]:
     """`check_bioformats` of one slide, in Bio-Formats' process: what differs, and the cases seen."""
     said: list[str] = []
     seen: Counter = Counter()
     check_bioformats(Path(path), d, said, seen)
     return said, seen
-
-
-@cache
-def bioformats_pool() -> ProcessPoolExecutor | None:
-    """The process Bio-Formats runs in, spawned, so that its JVM is never the test process's; None
-    where Bio-Formats does not start."""
-    if os.environ.get("REFKV_NO_BIOFORMATS"):
-        return None
-    pool = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"))
-    if not pool.submit(bioformats_starts).result():
-        pool.shutdown()
-        return None
-    return pool
-
-
-def bioformats_available() -> bool:
-    return bioformats_pool() is not None
 
 
 @cache
@@ -429,9 +396,7 @@ def compared(path: Path, bioformats: bool) -> tuple[tuple[str, ...], Counter]:
     d, ir = got["description"], got["ir"]
     said += [f"not of the schema: {e.message[:200]}" for e in jsonschema.Draft202012Validator(SCHEMA).iter_errors(d)]
     if bioformats:
-        pool = bioformats_pool()
-        assert pool is not None
-        theirs, cases = pool.submit(bioformats_compared, str(path), d).result()
+        theirs, cases = bioformats_process.call(bioformats_compared, str(path), d)
         said += theirs
         seen += cases
     else:
@@ -448,7 +413,7 @@ def test_a_slides_description_is_what_tifffile_and_the_spec_read(path):
 
 @pytest.mark.parametrize("path", [p for p in FILES if p.name not in BIOFORMATS_CANNOT], ids=lambda p: p.name)
 def test_a_slides_description_is_what_bioformats_reads(path):
-    if not bioformats_available():
+    if not bioformats_process.available():
         pytest.skip("Bio-Formats is not available (bioio-bioformats needs a JVM and Maven)")
     said, _ = compared(path, True)
     assert said == ()
@@ -460,7 +425,7 @@ def test_the_fixtures_reach_every_case_the_comparison_reads():
         seen += compared(path, False)[1]
     wanted = ["files", "ifds", "exif ifds", "tags", "JPEG tables", "IFD strips", "tiles", "tile files", "macro images",
               "stacks", "dimensions", "z increments", "channels", "lut colors"]
-    if bioformats_available():
+    if bioformats_process.available():
         for path in FILES:
             if path.name not in BIOFORMATS_CANNOT:
                 seen += compared(path, True)[1]
