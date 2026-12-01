@@ -164,6 +164,7 @@ pub fn images(rules: &Rules, root: &Element, level: usize, has: &dyn Fn(&str) ->
     Ok((images, g.unwrap_or_default()))
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Geocoding {
     pub code: String,
     /// (r, NROWS, NCOLS) in document order

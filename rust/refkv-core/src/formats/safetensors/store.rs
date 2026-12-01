@@ -21,7 +21,7 @@ use crate::ir::{Ir, Res};
 use crate::infra::json;
 use crate::rules::{self, Rules};
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{json, Value as J};
+use super::description::{self as described, Document, StoreDescription};
 use std::collections::{BTreeSet, HashMap};
 
 /// The key of a shard.
@@ -70,6 +70,8 @@ pub struct SafetensorsStore {
     fed: HashMap<usize, Fed>,
     shards: Vec<Shard>,
     docs: Vec<Doc>,
+    /// the keys the listing ignored, which the store reader recorded (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 impl SafetensorsStore {
@@ -85,7 +87,7 @@ impl SafetensorsStore {
             .collect();
         Ok(SafetensorsStore {
             rules: rules::of("safetensors"), phase: Phase::Start, ir: Some(ir), keys: keys.to_vec(), elems: objects,
-            fed: HashMap::new(), shards, docs,
+            fed: HashMap::new(), shards, docs, ignored: Vec::new(),
         })
     }
 
@@ -96,7 +98,7 @@ impl SafetensorsStore {
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>). Every such
     /// shard is described in place, whether or not the hierarchy presents it, and its tensors are
     /// keyed by its `header`; a shard whose header fails a check has the check's message.
-    fn emit(&mut self) -> Res<J> {
+    fn emit(&mut self) -> Res<StoreDescription> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let keys = &self.keys;
         let mut reached = Vec::new();
@@ -104,15 +106,15 @@ impl SafetensorsStore {
         let mut shards = Vec::new();
         for s in &self.shards {
             let e = self.elems[s.k];
-            let mut entry = json!({"key": keys[s.k].0, "object": e});
+            let mut entry = described::Shard { key: keys[s.k].0.clone(), object: e, header: None, error: None };
             match (&s.header, &s.reason) {
                 (Some(h), None) => {
                     ir.describe_in_place(e)?;
                     let (header, tensors) = h.emit(self.rules, &mut ir, e)?;
                     reached.push(tensors);
-                    entry["header"] = header;
+                    entry.header = Some(header);
                 }
-                (_, Some(why)) => entry["error"] = json!(why),
+                (_, Some(why)) => entry.error = Some(why.clone()),
                 (None, None) => return Err(Error::internal("a shard neither checked nor refused")),
             }
             shards.push(entry);
@@ -128,16 +130,16 @@ impl SafetensorsStore {
             match parsed {
                 Ok(doc) => {
                     json::hold(&mut ir, self.elems[d.k], size, &doc.members)?;
-                    documents.push(json!({"key": key, "object": self.elems[d.k], "json": doc.value.text()}));
+                    documents.push(Document { key: key.clone(), object: self.elems[d.k], json: Some(doc.value.text()), error: None });
                 }
-                Err(e) => documents.push(json!({"key": key, "object": self.elems[d.k], "error": e.to_string()})),
+                Err(e) => documents.push(Document { key: key.clone(), object: self.elems[d.k], json: None, error: Some(e.to_string()) }),
             }
         }
         crate::ir::check::finish(&mut ir)?;
         let (arrays, chains, map) = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         self.ir = Some(ir);
-        Ok(json!({"shards": shards, "documents": documents}))
+        Ok(StoreDescription { shards, documents, ignored: self.ignored.clone() })
     }
 }
 
@@ -216,5 +218,9 @@ impl StoreParser for SafetensorsStore {
 
     fn profile(&self) -> Option<&'static str> {
         Some("safetensors")
+    }
+
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
     }
 }

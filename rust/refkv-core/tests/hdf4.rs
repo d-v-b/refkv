@@ -35,19 +35,21 @@ fn accepted_fixtures_rebuild() {
     let all = accepted();
     assert!(all.len() >= 3, "{} fixtures", all.len());
     for (name, data) in all {
-        let (ir, description) = parse_bytes::<Hdf4>(&data).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let parsed = refkv_core::parse_typed::<Hdf4>(&data).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let ir = parsed.ir;
         assert_eq!(rebuilt(&ir, &data), data, "{name}");
-        let plan = refkv_core::project::hdf4::plan(&description).unwrap();
-        let nodes = plan["nodes"].as_array().unwrap();
-        assert!(nodes.iter().any(|n| n.get("array").is_some()), "{name}: no array");
+        let plan = refkv_core::project::hdf4::plan(&parsed.description).unwrap();
+        let nodes = &plan.nodes;
+        assert!(nodes.iter().any(|n| n.array.is_some()), "{name}: no array");
         let keys: Vec<u32> = ir.stored.arrays.iter().map(|d| d.element).collect();
+        let description = serde_json::to_value(&parsed.description).unwrap();
         let datasets = description["datasets"].as_array().unwrap();
-        for node in nodes.iter().filter(|n| n.get("array").is_some() && n["own"].get("number_type").is_some()) {
-            let at = format!("{name}: {}", node["path"]);
-            let d = datasets.iter().find(|d| d["vgroup"] == node["own"]["ref"]).unwrap_or_else(|| panic!("{at}: no dataset"));
+        for node in nodes.iter().filter(|n| n.array.is_some() && n.own.get("number_type").is_some()) {
+            let at = format!("{name}: {}", node.path);
+            let d = datasets.iter().find(|d| d["vgroup"] == node.own["ref"]).unwrap_or_else(|| panic!("{at}: no dataset"));
             let key = d["element"].as_u64().unwrap_or_else(|| panic!("{at}: no element")) as u32;
             assert_eq!(keys.iter().filter(|&&k| k == key).count(), 1, "{at}");
-            assert_eq!(ir.path(key), format!("elements/1965/{}", node["own"]["ref"]), "{at}");
+            assert_eq!(ir.path(key), format!("elements/1965/{}", node.own["ref"]), "{at}");
         }
         let mut storages: Vec<&serde_json::Value> = datasets.iter().map(|d| &d["data"]).collect();
         storages.extend(description["vdatas"].as_array().unwrap().iter().map(|v| &v["data"]));

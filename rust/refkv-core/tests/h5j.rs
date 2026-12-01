@@ -22,31 +22,29 @@ include!(concat!(env!("OUT_DIR"), "/rejects_h5j.rs"));
 fn a_channel_s_mp4_file_takes_the_place_of_its_data() {
     for (name, presented) in [("h5j_two_channels.h5j", vec!["Channel_0", "Channel_1"]), ("h5j_recorded.h5j", vec!["Channel_0"])] {
         let data = std::fs::read(fixtures_dir("h5j").join(name)).unwrap();
-        let (ir, facts) = refkv_core::parse_bytes::<H5jParser>(&data).unwrap();
-        check::check(&ir).unwrap();
-        assert_eq!(rebuilt(&ir, &data), data, "{name}");
+        let parsed = refkv_core::parse_typed::<H5jParser>(&data).unwrap();
+        let (ir, file) = (&parsed.ir, parsed.description.file().unwrap());
+        check::check(ir).unwrap();
+        assert_eq!(rebuilt(ir, &data), data, "{name}");
         // every channel whose MP4 file reads is grafted, presented or not: its track's first sample
         // is an element of the channel's dataset
-        for c in facts["h5j"]["channels"].as_array().unwrap().iter().filter(|c| !c["mp4"].is_null()) {
-            let (offset, length) = (c["offset"].as_u64().unwrap(), c["length"].as_u64().unwrap());
-            for t in c["mp4"]["tracks"].as_array().unwrap() {
-                let first = t["elements"]["first"].as_u64().unwrap() as usize;
+        for c in &file.h5j.as_ref().unwrap().channels {
+            let Some(mp4) = &c.mp4 else { continue };
+            for t in &mp4.tracks {
+                let first = t.elements.first.unwrap() as usize;
                 assert!(ir.path(first as u32).ends_with("/data/samples/0/0"), "{name}: {}", ir.path(first as u32));
-                assert!(ir.start[first] >= offset && ir.start[first] < offset + length, "{name}: a sample outside its channel");
+                assert!(ir.start[first] >= c.offset && ir.start[first] < c.offset + c.length, "{name}: a sample outside its channel");
             }
         }
-        let nodes = refkv_core::project::hdf5_nodes::nodes(&facts).unwrap().nodes;
-        let planned = refkv_core::project::h5j::plan(&facts, &nodes, &Default::default());
-        let channels = planned["channels"].as_array().unwrap();
-        let got: Vec<&str> = channels.iter().filter(|c| c["reason"].is_null()).map(|c| c["name"].as_str().unwrap()).collect();
+        let planned = refkv_core::project::h5j::plan(file, &Default::default()).unwrap();
+        let got: Vec<&str> = planned.channels.iter().filter(|c| c.reason.is_none()).map(|c| c.name.as_str()).collect();
         assert_eq!(got, presented, "{name}");
-        for c in channels.iter().filter(|c| c["reason"].is_null()) {
-            let (offset, length) = (c["offset"].as_u64().unwrap(), c["length"].as_u64().unwrap());
-            let first = c["track"]["first"].as_u64().unwrap() as usize;
-            let count = c["track"]["count"].as_u64().unwrap() as usize;
+        for c in planned.channels.iter().filter(|c| c.reason.is_none()) {
+            let t = &c.presented.as_ref().unwrap().track;
+            let (first, count) = (t.elements.first.unwrap() as usize, t.samples);
             for j in first..first + count {
                 assert!(ir.path(j as u32).ends_with(&format!("/data/samples/0/{}", j - first)), "{}", ir.path(j as u32));
-                assert!(ir.start[j] >= offset && ir.start[j] + ir.len[j] <= offset + length, "{name}: a sample outside its channel");
+                assert!(ir.start[j] >= c.offset && ir.start[j] + ir.len[j] <= c.offset + c.length, "{name}: a sample outside its channel");
             }
         }
     }

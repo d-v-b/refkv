@@ -6,6 +6,7 @@
 use crate::error::Error;
 
 use crate::expr::{self, Env, V};
+use crate::formats::nd2::description::{Attributes, Picture};
 use crate::formats::nd2::lv::{Node, Read, Rec, scalar_flag, scalar_number};
 use serde_json::Value as J;
 use std::sync::OnceLock;
@@ -460,8 +461,8 @@ pub fn derive(env: &mut Env) -> Res<()> {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>), of `env` derived:
 /// each position's `{"x", "y"}`, the stage position through the camera matrix's inverse less half
 /// the image, or null where the image is not calibrated, the matrix is singular, a stage coordinate
-/// is absent or a translation is not finite; and whether none computed is not finite.
-pub fn translations(env: &Env, loops: &[Loop]) -> (J, bool) {
+/// is absent or a translation is not finite (None); and whether none computed is not finite.
+pub fn translations(env: &Env, loops: &[Loop]) -> (Option<Vec<(f64, f64)>>, bool) {
     let num = |k: &str| env.get(k).and_then(|v| v.num()).unwrap_or(f64::NAN);
     let calibrated = env.get("calibrated").is_some_and(|v| v.truthy());
     let det = num("det");
@@ -470,7 +471,7 @@ pub fn translations(env: &Env, loops: &[Loop]) -> (J, bool) {
         None => vec![(env.get("dXPos").and_then(|v| v.num()), env.get("dYPos").and_then(|v| v.num()))],
     };
     if !(calibrated && det != 0.0 && stages.iter().all(|(x, y)| x.is_some() && y.is_some())) {
-        return (J::Null, true);
+        return (None, true);
     }
     let (m11, m12, m21, m22) = (num("dStgLgCT11"), num("dStgLgCT12"), num("dStgLgCT21"), num("dStgLgCT22"));
     let (width, height) = (num("uiWidth"), num("uiHeight"));
@@ -484,55 +485,14 @@ pub fn translations(env: &Env, loops: &[Loop]) -> (J, bool) {
         let x = u - width * sx_scale / 2.0;
         let y = v - height * sy_scale / 2.0;
         finite &= x.is_finite() && y.is_finite();
-        out.push(serde_json::json!({"x": x, "y": y}));
+        out.push((x, y));
     }
-    (if finite { J::Array(out) } else { J::Null }, finite)
+    (finite.then_some(out), finite)
 }
 
 /// The environment of the schema's expressions: its limits, then `members`.
 pub fn env(members: &[(String, V)]) -> Env {
     env_of(members)
-}
-
-/// A member's value as the description writes it (formats/nd2/spec.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>), by its
-/// spec: an integer or a color exactly, a number as a number, a flag, a string, an object by its
-/// members in the schema's order (plane `i` of an indexed object by its source name, the prefix
-/// and `i`); null where absent.
-fn described(v: &V, spec: &J) -> J {
-    match (v, spec["kind"].as_str().unwrap_or("")) {
-        (V::Absent, _) => J::Null,
-        // integers and colors are checked from 0 to 2^53 - 1 and 2^32 - 1: exact as u64
-        (V::Num(x), "integer" | "color") => J::from(*x as u64),
-        (V::Obj(m), "object") => {
-            let indexed = spec.get("indexed");
-            J::Object(
-                m.iter()
-                    .map(|(name, x)| match indexed {
-                        Some(ix) => (format!("{}{name}", ix["prefix"].as_str().unwrap_or("")), described(x, ix)),
-                        None => (name.clone(), described(x, &spec["members"][name])),
-                    })
-                    .collect(),
-            )
-        }
-        _ => v.to_json(),
-    }
-}
-
-/// A loop as the description writes it: its kind, count and depth, and its period (ms) of a time
-/// loop, its step (µm) and whether `dZStep` is negative of a z loop, or its stage positions of a
-/// position loop, each `[x, y]`, a coordinate absent null.
-fn described_loop(l: &Loop) -> J {
-    let mut o = serde_json::json!({"kind": l.kind, "count": l.count as u64, "depth": l.depth});
-    match l.kind.as_str() {
-        "t" => o["period"] = serde_json::json!(l.scale),
-        "z" => {
-            o["step"] = serde_json::json!(l.scale);
-            o["flip"] = J::Bool(l.flip);
-        }
-        _ => o["stage"] = J::Array(l.stage.iter().map(|(x, y)| serde_json::json!([x, y])).collect()),
-    }
-    o
 }
 
 /// A placed frame's header as read: (offset, magic, name length, data length), or
@@ -544,10 +504,11 @@ pub struct FrameHead {
     pub head: Option<(u32, u32, u64)>,
 }
 
-/// What the check gives the parser: the description of the file's attributes, loops and picture
-/// metadata (`json`), and what the frames' reading takes of them.
+/// What the check gives the parser: the description of the file's attributes and picture
+/// metadata (null where the file has none), its loops, and what the frames' reading takes of them.
 pub struct Facts {
-    pub json: J,
+    pub attributes: Attributes,
+    pub picture: Option<Picture>,
     pub loops: Vec<Loop>,
     pub frames: f64,
     pub compressed: bool,
@@ -686,14 +647,9 @@ pub fn check_nd2(
     // the description (formats/nd2/spec.md §7.5
     // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>): the
     // members as read, the loops as flattened, and no derived quantity
-    let picture_spec = serde_json::json!({"kind": "object", "members": p["members"]});
-    let json = serde_json::json!({
-        "attributes": described(&attrs, &serde_json::json!({"kind": "object", "members": a["members"]})),
-        "loops": loops.iter().map(described_loop).collect::<Vec<J>>(),
-        "picture": if picture_member.is_some() { described(&pic, &picture_spec) } else { J::Null },
-    });
     Ok(Facts {
-        json,
+        attributes: Attributes::of(&attrs)?,
+        picture: if picture_member.is_some() { Some(Picture::of(&pic)?) } else { None },
         frames: n_frames,
         compressed,
         height: height as u64,

@@ -10,8 +10,9 @@
 
 use crate::error::Error;
 
-use super::{arr, key, n, obj, strs};
-use crate::formats::dicom::plan::plan;
+use super::key;
+use crate::formats::dicom::description::{Description, Palette, Structure};
+use crate::formats::dicom::plan::Plan;
 use crate::formats::dicom::ADOBE;
 use crate::ir::Ir;
 use crate::formats::dicom::json::{bulk_data_uri, PER_FRAME};
@@ -33,12 +34,12 @@ fn numpy_dtype(data_type: &str) -> String {
 /// The array `palette` (formats/dicom/spec.md §4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>): each chunk one
 /// lookup table's entries, in the file.
-fn palette(refs: &mut Refs, p: &J, endian: &str) -> crate::error::Res<()> {
-    let (entries, cell) = (n(&p["entries"]), n(&p["cell"]));
+fn palette(refs: &mut Refs, p: &Palette, endian: &str) -> crate::error::Res<()> {
+    let (entries, cell) = (p.entries, p.cell);
     let data_type = if cell == 1 { "uint8" } else { "uint16" };
     refs.out.json("palette/zarr.json", &array_json(&[3, entries], data_type, json!([1, entries]), json!([bytes_codec(cell, endian)]), &["c", "i"]));
-    for (k, table) in arr(&p["tables"]).iter().enumerate() {
-        let (start, length) = (n(table), entries * cell);
+    for (k, &table) in p.tables.iter().enumerate() {
+        let (start, length) = (table, entries * cell);
         refs.chunk(format!("palette/c/{k}/0"), start, length, 0, Some(vec![Part::Src(start, length)]))?;
     }
     Ok(())
@@ -77,8 +78,8 @@ const MAX_ROOT: usize = 1 << 16;
 /// that would make the root large (`move_large`), each value kept out of the JSON naming its path
 /// under the source node; and the paths of the pixel data's extra bytes, unreferenced bytes,
 /// fragments and the trailing bytes, where the file has them.
-pub fn root(d: &J) -> J {
-    let model = &d["dicom_json"];
+pub fn root(d: &Description) -> J {
+    let model = &d.dicom_json;
     let mut root = Map::new();
     if !model["preamble"].is_null() {
         root.insert("preamble".into(), model["preamble"].clone());
@@ -94,29 +95,30 @@ pub fn root(d: &J) -> J {
         m.sort_keys();
         root.insert(k.into(), J::Object(m));
     }
-    let pixel = &d["pixel_data"];
-    let structure = &pixel["structure"];
-    let extra = &structure["extra"];
-    if !extra.is_null() && !pixel["encapsulated"].as_bool().unwrap_or(false) {
-        root.insert("pixel_extra".into(), json!(bulk_data_uri(n(&extra["offset"]), n(&extra["bytes"]))));
-    }
-    let eot = &structure["extended_offset_table"];
-    if eot["skips"].as_bool().unwrap_or(false) {
-        root.insert("pixel_unreferenced".into(), json!(true));
-        if !eot["headers"].as_bool().unwrap_or(false) {
-            root.insert("pixel_unreferenced_headers".into(), json!(true));
+    let pixel = &d.pixel_data;
+    match &pixel.structure {
+        Structure::Native { extra, .. } => {
+            if let (Some(extra), false) = (extra, pixel.encapsulated) {
+                root.insert("pixel_extra".into(), json!(bulk_data_uri(extra.offset, extra.bytes)));
+            }
+        }
+        Structure::Encapsulated { offset_table, bounds, extended_offset_table, .. } => {
+            if let Some(eot) = extended_offset_table.as_ref().filter(|e| e.skips) {
+                root.insert("pixel_unreferenced".into(), json!(true));
+                if !eot.headers {
+                    root.insert("pixel_unreferenced_headers".into(), json!(true));
+                }
+            }
+            if bounds.windows(2).any(|w| w[1] - w[0] > 1) {
+                root.insert("pixel_fragments".into(), json!(true));
+            }
+            if *offset_table {
+                root.insert("pixel_offset_table".into(), json!(true));
+            }
         }
     }
-    let bounds: Vec<u64> = arr(&structure["bounds"]).iter().map(n).collect();
-    if bounds.windows(2).any(|w| w[1] - w[0] > 1) {
-        root.insert("pixel_fragments".into(), json!(true));
-    }
-    if structure["offset_table"].as_bool().unwrap_or(false) {
-        root.insert("pixel_offset_table".into(), json!(true));
-    }
-    let trailing = &d["trailing"];
-    if !trailing.is_null() {
-        root.insert("trailing".into(), json!(bulk_data_uri(n(&trailing["offset"]), n(&trailing["bytes"]))));
+    if let Some(trailing) = &d.trailing {
+        root.insert("trailing".into(), json!(bulk_data_uri(trailing.offset, trailing.bytes)));
     }
     J::Object(root)
 }
@@ -155,27 +157,25 @@ fn move_large(meta: &mut Map<String, J>, dataset: &mut Map<String, J>) {
 }
 
 /// The output of the file `description` describes.
-pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
-    let d = description;
-    let plan = plan(d);
-    let attributes = &d["attributes"];
-    let axes = strs(&plan["axes"]);
-    let shape: Vec<u64> = arr(&plan["shape"]).iter().map(n).collect();
-    let chunk: Vec<u64> = arr(&plan["chunk_shape"]).iter().map(n).collect();
-    let data_type = plan["data_type"].as_str().unwrap_or("");
-    let codec = d["compression"].as_str().unwrap_or("native");
-    let spp = n(&attributes["samples_per_pixel"]);
-    let (planar, count, across) = (plan["planar"].as_bool().unwrap_or(false), n(&plan["count"]), n(&plan["across"]));
-    let whole_slide = plan["whole_slide"].as_bool().unwrap_or(false);
-    let fa = plan["frame_axis"].as_str().unwrap_or("z");
-    let little = d["little"].as_bool().unwrap_or(true);
+pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error::Res<Out> {
+    let attributes = &d.attributes;
+    let axes = &plan.axes;
+    let (shape, chunk) = (&plan.shape, &plan.chunk_shape);
+    let data_type = plan.data_type.as_str();
+    let codec = d.compression;
+    let spp = attributes.samples_per_pixel.unwrap_or(0);
+    let (planar, count, across) = (plan.planar, plan.count, plan.across);
+    let whole_slide = plan.whole_slide;
+    let fa = plan.frame_axis;
+    let little = d.little;
     let endian = if little { "little" } else { "big" };
     // an RLE frame decodes to planar samples, all others to interleaved ones
     let mut codecs = if transposed(codec, spp, planar) { vec![transpose_codec(&axes)] } else { vec![] };
     codecs.push(chain(codec, data_type, spp, endian));
-    let mut ome = image_ome(&axes, &obj(&plan["units"]), &[plan["scale"].clone()], None, None)?;
-    let window = plan["window"].clone();
-    let photometric = attributes["photometric_interpretation"].as_str().unwrap_or("");
+    let units: Map<String, J> = plan.units.iter().map(|&(x, u)| (x.to_string(), json!(u))).collect();
+    let mut ome = image_ome(axes, &units, &[json!(plan.scale)], None, None)?;
+    let window = serde_json::to_value(plan.window).map_err(Error::internal)?;
+    let photometric = attributes.photometric_interpretation.as_deref().unwrap_or("");
     let channels: Vec<J> = if spp == 1 {
         let mut c = omero_channel(if photometric == "PALETTE COLOR" { "index" } else { "gray" }, "FFFFFF", Some(&window));
         if photometric == "MONOCHROME1" {
@@ -192,20 +192,20 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
 
     let mut refs = Refs::new(ir, Out::new(url));
     let mut own = root(d);
-    if let Some(p) = d.get("palette").filter(|p| !p.is_null()) {
-        own["palette"] = json!({"path": "palette", "first_mapped": p["first_mapped"], "bits": p["bits"]});
+    if let Some(p) = &d.palette {
+        own["palette"] = json!({"path": "palette", "first_mapped": p.first_mapped, "bits": p.bits});
     }
     refs.out.json("zarr.json", &root_json(ome, "dicom", url, Some(own)));
-    let mut array = array_json(&shape, data_type, json!(chunk), J::Array(codecs), &axes);
+    let mut array = array_json(shape, data_type, json!(chunk), J::Array(codecs), axes);
     if data_type == "bool" {
         array["fill_value"] = json!(false);
     }
     refs.out.json("0/zarr.json", &array);
     // the data elements under Pixel Data, by name index: frames, or fragments
-    let mut members = ir.members(n(&d["elements"]["pixel_data"]) as u32);
+    let mut members = ir.members(d.elements.pixel_data);
     members.sort_unstable();
-    let bounds: Vec<u64> = arr(&plan["bounds"]).iter().map(n).collect();
-    let adobe = plan["adobe"].as_u64().map(|t| t as u8);
+    let bounds = &plan.bounds;
+    let adobe = plan.adobe;
     let mut at = 0usize;
     for f in 0..count {
         // this frame's data elements: (name index, start, length, form)
@@ -247,7 +247,7 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
             refs.chunk(key("0/c/", coords), start, length, form, Some(parts))?;
         }
     }
-    if let Some(p) = d.get("palette").filter(|p| !p.is_null()) {
+    if let Some(p) = &d.palette {
         palette(&mut refs, p, endian)?;
     }
     let mut out = refs.out;
@@ -256,9 +256,9 @@ pub fn project(ir: &Ir, description: &J, url: &str) -> crate::error::Res<Out> {
         "axes": axes,
         "shape": shape,
         "dataType": data_type,
-        "transferSyntax": d["transfer_syntax"],
+        "transferSyntax": d.transfer_syntax,
         "photometric": photometric,
-        "frames": attributes["number_of_frames"].as_f64().map_or(1, |f| f as u64),
+        "frames": attributes.frames().map_or(1, |f| f as u64),
         "wholeSlide": whole_slide,
         "references": references,
     });

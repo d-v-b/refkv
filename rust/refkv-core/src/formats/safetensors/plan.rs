@@ -14,6 +14,7 @@
 
 use crate::error::Error;
 
+use crate::formats::safetensors::description::{Description, StoreDescription};
 use crate::rules::{self, Rules};
 use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -22,12 +23,52 @@ fn rules() -> &'static Rules {
     rules::of("safetensors")
 }
 
-fn list(v: &J) -> &[J] {
-    v.as_array().map_or(&[], Vec::as_slice)
+/// refkv's plan of a file (or of a shard): `own`, the source metadata, each tensor with its `path`
+/// or its `reason`; `arrays`, each presented tensor; `groups`, the groups the paths make; and
+/// `unpresented`, the reason of each tensor not presented, in the header's order.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub own: Map<String, J>,
+    pub arrays: Vec<PlannedArray>,
+    pub groups: BTreeSet<String>,
+    pub unpresented: Vec<&'static str>,
 }
 
-fn n(v: &J) -> u64 {
-    v.as_u64().unwrap_or(0)
+/// A presented tensor: its `path`, `index` (its position in the header), `data` (its data
+/// element), `offset` and `length` (its bytes, from the file's start), `dtype`, Zarr `data_type`,
+/// element `bits`, `fill` value and `shape`.
+#[derive(Clone, Debug)]
+pub struct PlannedArray {
+    pub path: String,
+    pub index: usize,
+    pub data: Option<u32>,
+    pub offset: u64,
+    pub length: u64,
+    pub dtype: String,
+    pub data_type: J,
+    pub bits: u64,
+    pub fill: J,
+    pub shape: Vec<u64>,
+}
+
+/// refkv's plan of a store: `own`, the store's source metadata; `shards`, each presented shard;
+/// `dirs`, the groups above them; `others`, each object referenced whole, its key and size; and
+/// `unpresented`, the count of shards not presented.
+#[derive(Clone, Debug)]
+pub struct StorePlan {
+    pub own: Map<String, J>,
+    pub shards: Vec<PlannedShard>,
+    pub dirs: BTreeSet<String>,
+    pub others: Vec<(String, u64)>,
+    pub unpresented: usize,
+}
+
+/// A presented shard: its key, its group's path, and its file plan.
+#[derive(Clone, Debug)]
+pub struct PlannedShard {
+    pub key: String,
+    pub path: String,
+    pub planned: Plan,
 }
 
 /// A tensor's path, its name with `/` between node names, or why it has none (§4.1
@@ -50,16 +91,13 @@ fn groups_of(path: &str) -> impl Iterator<Item = &str> {
 
 /// The plan of a file (or of a shard) whose header the description `header` gives (§8.5
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>), with
-/// its `elements`: `own`, the source metadata, each tensor with its `path` or its `reason`;
-/// `arrays`, each presented tensor's `path`, `index` (its position in the header), `data` (its data
-/// element), `offset` and `length` (its bytes, from the file's start), `dtype`, `data_type`, `bits`,
-/// `fill` and `shape`; and `groups`, the groups the paths make.
-pub fn plan(header: &J) -> crate::error::Res<J> {
+/// its `elements`.
+pub fn plan(header: &Description) -> crate::error::Res<Plan> {
     let r = rules();
-    let n_header = n(&header["header_length"]);
-    let tensors = list(&header["tensors"]);
-    let data = list(&header["elements"]["tensors"]);
-    let mut paths: Vec<Result<String, &'static str>> = tensors.iter().map(|t| tensor_path(t["name"].as_str().unwrap_or(""))).collect();
+    let n_header = header.header_length;
+    let tensors = &header.tensors;
+    let data = &header.elements.tensors;
+    let mut paths: Vec<Result<String, &'static str>> = tensors.iter().map(|t| tensor_path(&t.name)).collect();
     // a path that is another's group is no array's
     let held: BTreeSet<String> = paths.iter().filter_map(|p| p.as_deref().ok()).flat_map(groups_of).map(str::to_string).collect();
     for p in paths.iter_mut() {
@@ -67,41 +105,45 @@ pub fn plan(header: &J) -> crate::error::Res<J> {
             *p = Err("path");
         }
     }
-    let groups: BTreeSet<&str> = paths.iter().filter_map(|p| p.as_deref().ok()).flat_map(groups_of).collect();
+    let groups: BTreeSet<String> = paths.iter().filter_map(|p| p.as_deref().ok()).flat_map(groups_of).map(str::to_string).collect();
     let mut arrays = Vec::new();
     let mut listed = Vec::new();
+    let mut unpresented = Vec::new();
     for (i, (t, p)) in tensors.iter().zip(&paths).enumerate() {
         let mut j = Map::new();
-        for k in ["name", "dtype", "shape", "data_offsets", "extra"] {
-            if let Some(v) = t.get(k) {
-                j.insert(k.into(), v.clone());
-            }
+        j.insert("name".into(), json!(t.name));
+        j.insert("dtype".into(), json!(t.dtype));
+        j.insert("shape".into(), json!(t.shape));
+        j.insert("data_offsets".into(), json!(t.data_offsets));
+        if let Some(extra) = &t.extra {
+            j.insert("extra".into(), J::Object(extra.clone()));
         }
         match p {
             Ok(p) => {
                 j.insert("path".into(), json!(p));
-                let dtype = t["dtype"].as_str().unwrap_or("");
+                let dtype = t.dtype.as_str();
                 let ty = r.entry("types", dtype).ok_or_else(|| Error::internal(format!("an unknown data type {dtype}")))?;
-                let (begin, end) = (n(&t["data_offsets"][0]), n(&t["data_offsets"][1]));
-                arrays.push(json!({
-                    "path": p, "index": i, "data": data.get(i).cloned().unwrap_or(J::Null), "offset": 8 + n_header + begin,
-                    "length": end - begin, "dtype": dtype, "data_type": ty["dtype"], "bits": ty["bits"], "fill": ty["fill"],
-                    "shape": t["shape"],
-                }));
+                let [begin, end] = t.data_offsets;
+                arrays.push(PlannedArray {
+                    path: p.clone(), index: i, data: data.get(i).copied().flatten(), offset: 8 + n_header + begin,
+                    length: end - begin, dtype: dtype.to_string(), data_type: ty["dtype"].clone(), bits: ty["bits"].as_u64().unwrap_or(0),
+                    fill: ty["fill"].clone(), shape: t.shape.clone(),
+                });
             }
             Err(why) => {
                 j.insert("reason".into(), json!(why));
+                unpresented.push(*why);
             }
         }
         listed.push(J::Object(j));
     }
     let mut own = Map::new();
     own.insert("header_length".into(), json!(n_header));
-    if !header["metadata"].is_null() {
-        own.insert("metadata".into(), header["metadata"].clone());
+    if let Some(m) = header.metadata.as_ref().filter(|m| !m.is_null()) {
+        own.insert("metadata".into(), m.clone());
     }
     own.insert("tensors".into(), J::Array(listed));
-    Ok(json!({"own": own, "arrays": arrays, "groups": groups}))
+    Ok(Plan { own, arrays, groups, unpresented })
 }
 
 /// The directory of a key: its prefix before its last `/` (the root's, empty).
@@ -133,38 +175,43 @@ fn shard_path(key: &str) -> crate::error::Res<String> {
 /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#92-source-metadata>);
 /// `shards`, each presented shard's `key`, `path` and `planned`, its file plan; `dirs`, the groups
 /// above them; and `others`, each object referenced whole, `[key, size]`.
-pub fn plan_store(description: &J, listing: &[(String, u64)]) -> crate::error::Res<J> {
-    let shards = list(&description["shards"]);
+pub fn plan_store(description: &StoreDescription, listing: &[(String, u64)]) -> crate::error::Res<StorePlan> {
+    let shards = &description.shards;
     // a shard whose key is another shard's directory has no group (S3 allows `a` and `a/b`)
-    let shard_dirs: BTreeSet<&str> = shards.iter().filter_map(|s| s["key"].as_str()).flat_map(groups_of).collect();
+    let shard_dirs: BTreeSet<&str> = shards.iter().map(|s| s.key.as_str()).flat_map(groups_of).collect();
     let mut files = Vec::new();
-    let mut presented = Vec::new();
+    let mut presented: Vec<PlannedShard> = Vec::new();
+    let mut unpresented = 0;
     let mut tensors_of: HashMap<String, BTreeSet<String>> = HashMap::new();
     for s in shards {
-        let key = s["key"].as_str().unwrap_or("");
-        let path = match s["error"].as_str() {
+        let key = s.key.as_str();
+        let path = match s.error.as_deref() {
             Some(why) => Err(Error::rejected(why)),
             None if shard_dirs.contains(key) => Err(Error::rejected("path: its key is another shard's directory")),
             None => shard_path(key),
         };
         match path {
             Ok(path) => {
-                let planned = plan(&s["header"])?;
-                let names = list(&s["header"]["tensors"]).iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect();
+                let header = s.header.as_ref().ok_or_else(|| Error::internal("a shard with no header"))?;
+                let planned = plan(header)?;
+                let names = header.tensors.iter().map(|t| t.name.clone()).collect();
                 tensors_of.insert(key.to_string(), names);
                 files.push(json!({"key": key, "path": path}));
-                presented.push(json!({"key": key, "path": path, "planned": planned}));
+                presented.push(PlannedShard { key: key.to_string(), path, planned });
             }
-            Err(why) => files.push(json!({"key": key, "reason": why.to_string()})),
+            Err(why) => {
+                files.push(json!({"key": key, "reason": why.to_string()}));
+                unpresented += 1;
+            }
         }
     }
     let mut indexes = Vec::new();
     let mut configs = Vec::new();
     let mut held = BTreeSet::new();
-    for d in list(&description["documents"]) {
-        let key = d["key"].as_str().unwrap_or("");
-        let Some(text) = d["json"].as_str() else {
-            let record = json!({"key": key, "problem": d["error"]});
+    for d in &description.documents {
+        let key = d.key.as_str();
+        let Some(text) = d.json.as_deref() else {
+            let record = json!({"key": key, "problem": d.error});
             if is_index(key) { indexes.push(record) } else { configs.push(record) }
             continue;
         };
@@ -176,12 +223,12 @@ pub fn plan_store(description: &J, listing: &[(String, u64)]) -> crate::error::R
             configs.push(json!({"key": key, "config": value}));
         }
     }
-    let presented_keys: BTreeSet<&str> = presented.iter().filter_map(|p| p["key"].as_str()).collect();
-    let others: Vec<J> = listing.iter()
+    let presented_keys: BTreeSet<&str> = presented.iter().map(|p| p.key.as_str()).collect();
+    let others: Vec<(String, u64)> = listing.iter()
         .filter(|(k, size)| !held.contains(k.as_str()) && !presented_keys.contains(k.as_str()) && *size > 0)
-        .map(|(k, size)| json!([k, size]))
+        .cloned()
         .collect();
-    let dirs: BTreeSet<&str> = presented.iter().filter_map(|p| p["path"].as_str()).flat_map(groups_of).collect();
+    let dirs: BTreeSet<String> = presented.iter().flat_map(|p| groups_of(&p.path)).map(str::to_string).collect();
     let mut own = Map::new();
     own.insert("files".into(), J::Array(files));
     if !indexes.is_empty() {
@@ -190,7 +237,7 @@ pub fn plan_store(description: &J, listing: &[(String, u64)]) -> crate::error::R
     if !configs.is_empty() {
         own.insert("configs".into(), J::Array(configs));
     }
-    Ok(json!({"own": own, "shards": presented, "dirs": dirs, "others": others}))
+    Ok(StorePlan { own, shards: presented, dirs, others, unpresented })
 }
 
 /// An index's record (§9.2
@@ -260,16 +307,20 @@ mod tests {
     /// shard's directory neither.
     #[test]
     fn a_path_that_is_a_group_is_no_arrays() {
-        let t = |name: &str| json!({"name": name, "dtype": "U8", "shape": [1], "data_offsets": [0, 1]});
-        let header = json!({"header_length": 2, "metadata": null, "tensors": [t("a"), t("a/b")], "elements": {"tensors": [5, 6]}});
+        use crate::formats::safetensors::description::{Elements, Shard, Tensor};
+        let t = |name: &str| Tensor { name: name.into(), dtype: "U8".into(), shape: vec![1], data_offsets: [0, 1], extra: None };
+        let header = Description {
+            header_length: 2, metadata: None, tensors: vec![t("a"), t("a/b")], elements: Elements { length: 1, header: 2, tensors: vec![Some(5), Some(6)] },
+        };
         let p = plan(&header).unwrap();
-        assert_eq!(p["own"]["tensors"][0]["reason"], "path");
-        assert_eq!(p["arrays"].as_array().unwrap().len(), 1);
-        assert_eq!(p["groups"], json!(["a"]));
-        let store = json!({"shards": [{"key": "a", "object": 1, "header": header}, {"key": "a/b", "object": 2, "error": "short"}], "documents": []});
+        assert_eq!(p.own["tensors"][0]["reason"], "path");
+        assert_eq!(p.arrays.len(), 1);
+        assert_eq!(p.groups, BTreeSet::from(["a".to_string()]));
+        let shard = |key: &str, object, header, error: Option<&str>| Shard { key: key.into(), object, header, error: error.map(str::to_string) };
+        let store = StoreDescription { shards: vec![shard("a", 1, Some(header), None), shard("a/b", 2, None, Some("short"))], documents: Vec::new(), ignored: Vec::new() };
         let s = plan_store(&store, &[("a".into(), 9), ("a/b".into(), 3)]).unwrap();
-        assert_eq!(s["own"]["files"][0]["reason"], "path: its key is another shard's directory");
-        assert_eq!(s["own"]["files"][1]["reason"], "short");
-        assert_eq!(s["others"], json!([["a", 9], ["a/b", 3]]));
+        assert_eq!(s.own["files"][0]["reason"], "path: its key is another shard's directory");
+        assert_eq!(s.own["files"][1]["reason"], "short");
+        assert_eq!(s.others, vec![("a".to_string(), 9), ("a/b".to_string(), 3)]);
     }
 }

@@ -11,14 +11,13 @@
 use crate::error::Error;
 
 use super::{contiguous, header_json, json_text, n, Copied};
-use crate::infra::gz;
 use crate::ir::Ir;
+use crate::formats::mrc::description::Description;
 use crate::formats::mrc::{data_type, header};
 use crate::infra::record::Header;
 use crate::out::{array_json, bytes_codec, declared_group, full_window, grid_chunks, gzip_array, gzip_codecs, image_ome, omero_channel, omero_json, root_json, Chunk, Chunking, Out, Part, GZIP_LEVEL};
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
-use std::borrow::Cow;
 
 /// The most bytes of a chunk of the image (formats/mrc/spec.md §4.1
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>).
@@ -46,24 +45,31 @@ fn kind(ispg: i64, nz: i64) -> &'static str {
     }
 }
 
-/// The array's axes, the name of each of the file's dimensions (sections, rows, columns)
-/// in the stored order, whether the axis map gave them, its shape and its cut (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>).
-struct Cut {
-    kind: &'static str,
-    axes: Vec<&'static str>,
+/// refkv's plan of a file: the kind of file, the array's axes, the name of each of the file's
+/// dimensions (sections, rows, columns) in the stored order, whether the axis map gave them, its
+/// shape and its cut (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>),
+/// made once for `reads` and once for `project`.
+pub struct Plan {
+    pub kind: &'static str,
+    pub axes: Vec<&'static str>,
     /// the sections', the rows' and the columns' axis names
-    names: Vec<&'static str>,
-    mapped: bool,
-    shape: Vec<u64>,
-    item: u64,
+    pub names: Vec<&'static str>,
+    pub mapped: bool,
+    pub shape: Vec<u64>,
+    pub item: u64,
     /// a packed mode's bits per value
-    bits: Option<u64>,
-    grid: Vec<u64>,
-    chunks: Vec<(Vec<u64>, Chunk)>,
+    pub bits: Option<u64>,
+    pub grid: Vec<u64>,
+    pub chunks: Vec<(Vec<u64>, Chunk)>,
 }
 
-fn cut(h: &Header, (offset, length): (u64, u64), description: &J, chunking: &Chunking) -> crate::error::Res<Cut> {
+/// refkv's plan of the file the description describes.
+pub fn plan(ir: &Ir, description: &Description, chunking: &Chunking) -> crate::error::Res<Plan> {
+    let (raw, data) = parts(ir, description)?;
+    cut(&header(&raw), (ir.start[data as usize], ir.len[data as usize]), description.gzip.is_some(), chunking)
+}
+
+fn cut(h: &Header, (offset, length): (u64, u64), gzipped: bool, chunking: &Chunking) -> crate::error::Res<Plan> {
     let (nx, ny, nz) = (h.get("nx").i() as u64, h.get("ny").i() as u64, h.get("nz").i() as u64);
     let (ispg, mz) = (h.get("ispg").i(), h.get("mz").i());
     let spec = &crate::rules::of("mrc").table("modes")[h.get("mode").i().to_string()];
@@ -89,12 +95,12 @@ fn cut(h: &Header, (offset, length): (u64, u64), description: &J, chunking: &Chu
     let bits = spec["bits"].as_u64();
     let threshold = chunking.copy_threshold;
     let cut = match bits {
-        _ if description["gzip"].is_object() => Some(contiguous::whole_stream(&shape, (offset, length))),
+        _ if gzipped => Some(contiguous::whole_stream(&shape, (offset, length))),
         Some(k) => contiguous::packed_chunks(offset, &shape, k, CHUNK_BYTES, threshold).filter(|_| (nx * k).is_multiple_of(8)).or_else(|| Some(row_chunks(offset, &shape, k))),
         None => grid_chunks(offset, &shape, item, CHUNK_BYTES, threshold),
     };
     let (grid, chunks) = cut.ok_or_else(|| Error::internal("the data cannot be cut into chunks"))?;
-    Ok(Cut { kind, axes, names: named, mapped, shape, item, bits, grid, chunks })
+    Ok(Plan { kind, axes, names: named, mapped, shape, item, bits, grid, chunks })
 }
 
 /// One chunk per row of packed values, each its whole bytes (formats/mrc/spec.md §8.2
@@ -128,33 +134,33 @@ fn complex_int16() -> J {
 }
 
 /// The header's bytes (in the description, of a gzipped file) and the data's element.
-fn parts<'a>(ir: &'a Ir, description: &J) -> crate::error::Res<(Cow<'a, [u8]>, u32)> {
-    let elements = &description["elements"];
-    let raw = match gz::head_of(description) {
-        Some(head) => Cow::Owned(head),
-        None => Cow::Borrowed(ir.value_bytes(n(&elements["header"]) as u32).ok_or_else(|| Error::internal("the header is not held"))?),
+fn parts<'a>(ir: &'a Ir, description: &'a Description) -> crate::error::Res<(&'a [u8], u32)> {
+    let elements = &description.elements;
+    let raw = match &description.gzip {
+        Some(g) => g.head.as_slice(),
+        None => {
+            let header = elements.header.ok_or_else(|| Error::internal("the header is not held"))?;
+            ir.value_bytes(header).ok_or_else(|| Error::internal("the header is not held"))?
+        }
     };
-    Ok((raw, n(&elements["data"]) as u32))
+    Ok((raw, elements.data))
 }
 
 /// The source's ranges of the edge chunks the projection copies (§8.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#82-chunks>).
-pub fn reads(ir: &Ir, description: &J, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-    let (raw, data) = parts(ir, description)?;
-    let h = header(&raw);
-    let c = cut(&h, (ir.start[data as usize], ir.len[data as usize]), description, chunking)?;
-    Ok(contiguous::copy_reads(&c.chunks).collect())
+pub fn reads(plan: &Plan) -> Vec<(u64, u64)> {
+    contiguous::copy_reads(&plan.chunks).collect()
 }
 
 fn valid(v: f64) -> bool {
     v.is_finite() && v > 0.0
 }
 
-/// The output of the file `description` describes, with the layouts `layouts` names beside the
-/// image (None: every one).
-pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Option<&[String]>, chunking: &Chunking) -> crate::error::Res<Out> {
+/// The output of the file `description` describes, as `plan` cuts it, with the layouts `layouts`
+/// names beside the image (None: every one).
+pub fn project(ir: &Ir, description: &Description, plan: Plan, url: &str, copied: &Copied, layouts: Option<&[String]>) -> crate::error::Res<Out> {
     let (raw, data) = parts(ir, description)?;
-    let h = header(&raw);
+    let h = header(raw);
     let (offset, form) = (ir.start[data as usize], ir.form_id(data).ok_or_else(|| Error::internal("the data has no form"))?);
     let length = ir.len[data as usize];
     let mode = h.get("mode").i();
@@ -183,7 +189,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
     };
 
     // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#41-the-array>)
-    let Cut { kind, axes, names, mapped, shape, item, bits, grid, chunks } = cut(&h, (offset, length), description, chunking)?;
+    let Plan { kind, axes, names, mapped, shape, item, bits, grid, chunks } = plan;
     let mut units: Map<String, J> = Map::new();
     let scales: Vec<J> = axes
         .iter()
@@ -221,9 +227,9 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
     if voxel.iter().all(|v| v.is_some()) {
         own.insert("voxel_size".into(), json!({"x": voxel[0], "y": voxel[1], "z": voxel[2]}));
     }
-    let gzip = &description["gzip"];
-    if gzip.is_object() {
-        own.insert("gzip".into(), json!({"skip": gzip["skip"]}));
+    let gzip = description.gzip.as_ref();
+    if let Some(g) = gzip {
+        own.insert("gzip".into(), json!({"skip": g.skip}));
     }
     // the dataset layout, unless the run's layouts leave it out (formats/mrc/spec.md §8
     // <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#8-mrc-profile>)
@@ -241,8 +247,8 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
         Some(k) => vec![json!({"name": "packbits", "configuration": {"padding_encoding": "none", "last_bit": k - 1}})],
         None => vec![bytes_codec(item, endian)],
     };
-    if gzip.is_object() {
-        codecs.extend(gzip_codecs(n(&gzip["skip"]), GZIP_LEVEL));
+    if let Some(g) = gzip {
+        codecs.extend(gzip_codecs(g.skip, GZIP_LEVEL));
     }
     let mut array = array_json(&shape, data_type, json!(grid), J::Array(codecs), &axes);
     if data_type == "complex64" {
@@ -299,7 +305,7 @@ pub fn project(ir: &Ir, description: &J, url: &str, copied: &Copied, layouts: Op
         "translation": placed, "axisMap": mapped, "extendedHeader": nsymbt,
         "extendedType": json_text(h.bytes("exttyp")), "layouts": if dataset { json!([DATASET]) } else { json!([]) },
     });
-    if gzip.is_object() {
+    if gzip.is_some() {
         summary["gzip"] = json!(true);
     }
     out.summary = summary;

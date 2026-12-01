@@ -248,3 +248,33 @@ fn every_reject_fixture_has_a_test() {
         }
     }
 }
+
+/// The keys a host's listing ignored reach the description as its last member, `ignored`, and
+/// `refkv_source` through it (`Description::unlisted`), as a store run's of any format.
+#[test]
+fn the_ignored_keys_are_the_descriptions_last_member() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/envi");
+    let files: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
+        .map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read(&p).unwrap())).collect();
+    let key = "envi_bil_int16_big.hdr";
+    let ignored = vec!["a/./b".to_string(), "c//".to_string()];
+    let mut run = StoreRun::new(StoreFormat::Envi, vec![(key.to_string(), files[key].len() as u64)], 4).unwrap();
+    run.ignore(ignored.clone(), Vec::new()).unwrap();
+    while let Some(reqs) = run.poll().unwrap() {
+        if reqs.is_empty() {
+            for k in run.probes().to_vec() {
+                run.found(files.get(&k).map(|d| d.len() as u64)).unwrap();
+            }
+            continue;
+        }
+        for (k, q) in reqs.iter().enumerate() {
+            let data = &files[&q.key];
+            run.complete(k, q.spans.iter().map(|&(a, b)| data[a as usize..b as usize].to_vec()).collect()).unwrap();
+        }
+    }
+    let parsed = run.finish().unwrap();
+    assert_eq!(parsed.description.unlisted().ignored, ignored);
+    let description = parsed.description.to_json().unwrap();
+    let (last, value) = description.as_object().unwrap().iter().last().unwrap();
+    assert_eq!((last.as_str(), value), ("ignored", &serde_json::json!(ignored)));
+}

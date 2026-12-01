@@ -16,6 +16,7 @@
 
 use crate::error::Error;
 
+pub mod description;
 pub mod plan;
 pub mod store;
 mod stored;
@@ -26,7 +27,7 @@ use crate::run::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::sans::{self, Asked};
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value as J, json};
+use serde_json::{Map, Value as J};
 
 /// The header's member that is not a tensor.
 const METADATA: &str = "__metadata__";
@@ -246,7 +247,7 @@ impl Header {
     /// and what the tensors' descriptions are built from, keyed by the `header` element, a
     /// tensor's index its position in the header (spec/stored-array.md §2.1
     /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#21-keys>).
-    fn emit(&self, r: &Rules, ir: &mut Ir, parent: u32) -> crate::error::Res<(J, stored::Tensors)> {
+    fn emit(&self, r: &Rules, ir: &mut Ir, parent: u32) -> crate::error::Res<(description::Description, stored::Tensors)> {
         let (n, tensors) = (self.n, &self.tensors);
         let length = ir.value(parent, "length", NO_INDEX, "<u8", 0, (0, 8), Some(&n.to_le_bytes()))?;
         // a checked header is an object, of two bytes at least
@@ -263,7 +264,7 @@ impl Header {
             // <https://github.com/d-v-b/refkv/blob/main/design/IR.md#2-forms-and-recipes>)
             data[i] = Some(ir.data(parent, "tensors/", i as u64, 0, (8 + n + begin, end - begin), r#"{"recipe":[["src",0,null]]}"#)?);
         }
-        let description = self.describe(Some(json!({"length": length, "header": header, "tensors": data})));
+        let description = self.describe(description::Elements { length, header, tensors: data.clone() });
         let mut reached = self.reached(r)?;
         for (t, d) in reached.iter_mut().zip(data) {
             t.element = d;
@@ -276,19 +277,12 @@ impl Header {
     /// its length, its `__metadata__`, and each tensor in the header's order as its entry gives it,
     /// with none of an output's decisions; with `elements`, the IR's elements of the length, the
     /// header and each tensor's data, where the parser emitted them.
-    fn describe(&self, elements: Option<J>) -> J {
-        let tensors: Vec<J> = self.tensors.iter().map(|t| {
-            let mut j = json!({"name": t.name, "dtype": t.dtype, "shape": t.shape, "data_offsets": [t.offsets.0, t.offsets.1]});
-            if !t.extra.is_empty() {
-                j["extra"] = J::Object(t.extra.clone());
-            }
-            j
+    fn describe(&self, elements: description::Elements) -> description::Description {
+        let tensors = self.tensors.iter().map(|t| description::Tensor {
+            name: t.name.clone(), dtype: t.dtype.clone(), shape: t.shape.clone(), data_offsets: [t.offsets.0, t.offsets.1],
+            extra: (!t.extra.is_empty()).then(|| t.extra.clone()),
         }).collect();
-        let mut d = json!({"header_length": self.n, "metadata": self.metadata, "tensors": tensors});
-        if let Some(e) = elements {
-            d["elements"] = e;
-        }
-        d
+        description::Description { header_length: self.n, metadata: self.metadata.clone(), tensors, elements }
     }
 }
 
@@ -306,7 +300,7 @@ pub struct Safetensors {
     ir: Ir,
     rules: &'static Rules,
     asked: Asked,
-    description: J,
+    description: Option<description::Description>,
     /// the header's tensors, described at finish
     reached: Option<stored::Tensors>,
 }
@@ -315,7 +309,7 @@ impl Safetensors {
     pub fn new(size: u64) -> Self {
         Safetensors {
             size, phase: Phase::Start, fed: Fed::new(Overlap::MergeKeep), ir: Ir::new(size), rules: rules::of("safetensors"),
-            asked: Asked::default(), description: J::Null, reached: None,
+            asked: Asked::default(), description: None, reached: None,
         }
     }
 
@@ -338,7 +332,7 @@ impl Safetensors {
                         self.phase = Phase::Done;
                         let (description, reached) = header.emit(self.rules, &mut self.ir, 0)?;
                         self.reached = Some(reached);
-                        self.description = description;
+                        self.description = Some(description);
                         return Ok(Step::Done);
                     }
                     None => {
@@ -356,24 +350,25 @@ impl Safetensors {
     /// (formats/safetensors/spec.md §8.5
     /// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>),
     /// from which the projection makes refkv's plan (`plan.rs`).
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
-        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, self.description, self.asked.stats())?;
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
+        let description = self.description.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, description, self.asked.stats())?;
         let (arrays, chains, map) = stored::described(self.reached.as_slice())?;
         parsed.ir.describe(arrays, chains, map)?;
         Ok(parsed)
     }
 }
 
-crate::parser!(Safetensors);
+crate::parser!(Safetensors, description::Description);
 
 /// The safetensors profile's file run (formats/safetensors/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = description::Description;
+    type Plan = plan::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
     }
     /// A header length, then `{"` (`detect`).
     fn detect(&self, head: &[u8]) -> bool {
@@ -382,11 +377,13 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Safetensors>(size)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::safetensors::project(ir, description, url, copied, chunking)
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let planned = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::safetensors::project(ir, &planned, url, copied, chunking)
     }
-    fn reads(&self, ir: &crate::ir::Ir, description: &serde_json::Value, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
-        crate::project::safetensors::reads(ir, description, chunking)
+    fn reads(&self, ir: &crate::ir::Ir, description: &description::Description, chunking: &crate::out::Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
+        let planned = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::safetensors::reads(&planned, chunking)
     }
 }
 
@@ -408,7 +405,7 @@ mod tests {
         let j = parse_header(text).unwrap();
         assert_eq!(to_text(&j), r#"{"t":{"dtype":"F32","shape":[1],"data_offsets":[0,4],"scale":0.5,"e":100.0,"big":18446744073709551616,"n":-3,"z":-0.0}}"#);
         let t = entry("t", &j["t"]).unwrap();
-        assert_eq!(t.extra["scale"], json!(0.5));
+        assert_eq!(t.extra["scale"], serde_json::json!(0.5));
     }
 
     /// A number out of binary64's range is no JSON the header may hold.
@@ -431,17 +428,18 @@ mod tests {
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = description::StoreDescription;
+    type Plan = plan::StorePlan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, _: &crate::out::Chunking) -> crate::error::Res<plan::StorePlan> {
+        plan::plan_store(description, &crate::project::safetensors::listing(ir))
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &description::StoreDescription, url: &str, _: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::safetensors::store_project(ir, description, url, copied, chunking)
+        let planned = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::safetensors::project_store(ir, &planned, url)
     }
 }

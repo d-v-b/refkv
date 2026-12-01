@@ -23,10 +23,11 @@ use crate::ir::{Ir, NO_INDEX};
 use crate::run::step::Step;
 use crate::rules::{self, Rules};
 use crate::infra::text::text_json;
-use serde_json::{json, Value as J};
+use serde_json::Value as J;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 mod describe;
+pub mod description;
 mod stored;
 use stored::{Desc, DescFill, Layout, Method};
 
@@ -175,9 +176,6 @@ impl Logical {
         }
         out
     }
-    fn json(&self) -> J {
-        J::Array(self.segs.iter().map(|&(d, o, n)| if d.is_some() { json!([o, n]) } else { json!([J::Null, n]) }).collect())
-    }
 }
 
 /// A special element's header.
@@ -269,7 +267,7 @@ pub struct Hdf4 {
     started: bool,
     found: Option<Found>,
     /// the description of the file (`describe`)
-    description: J,
+    description: Option<description::Description>,
 }
 
 /// The parse of one pass: what is read so far, and the elements read whole.
@@ -511,7 +509,7 @@ impl Pass<'_> {
 
 impl Hdf4 {
     pub fn new(size: u64) -> Self {
-        Hdf4 { size, src: Src::new(size), rules: rules::of("hdf4"), asked: Default::default(), started: false, found: None, description: J::Null }
+        Hdf4 { size, src: Src::new(size), rules: rules::of("hdf4"), asked: Default::default(), started: false, found: None, description: None }
     }
 
     pub fn feed(&mut self, offset: u64, data: Vec<u8>) {
@@ -658,7 +656,7 @@ impl Hdf4 {
         acc.done()?;
         let Pass { dds, held, .. } = p;
         self.found = Some(Found { blocks, dds, held, descs });
-        self.description = description;
+        self.description = Some(description);
         Ok(())
     }
 }
@@ -961,7 +959,7 @@ impl Hdf4 {
         Ok(())
     }
     /// The finished IR and the description of the file.
-    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         let Some(found) = self.found else { return Err(Error::internal("the parse is not done")) };
         let mut ir = Ir::new(self.size);
         let src = &self.src;
@@ -994,28 +992,29 @@ impl Hdf4 {
                 el[i] = Some(ir.data(els, &name, d.rf as u64, 0, (d.off, d.len), r#"{"recipe":[["src",0,null]]}"#)?);
             }
         }
-        let crate::parsed::Parsed { mut ir, mut description, stats } = crate::run::sans::finish(true, ir, self.description, self.asked.stats())?;
+        let description = self.description.ok_or_else(|| Error::internal("the parse is not done"))?;
+        let crate::parsed::Parsed { mut ir, mut description, stats } = crate::run::sans::finish(true, ir, description, self.asked.stats())?;
         let (arrays, chains, map) = stored::described(&found.descs, &found.dds, &el)?;
         // each dataset's stored array, by the element that keys it, its Vgroup's ref
         let key_of: HashMap<u64, u32> = arrays.iter().map(|a| (ir.nidx[a.element as usize], a.element)).collect();
         ir.describe(arrays, chains, map)?;
-        for d in description["datasets"].as_array_mut().into_iter().flatten() {
-            d["element"] = d["vgroup"].as_u64().and_then(|r| key_of.get(&r)).map_or(J::Null, |&e| json!(e));
+        for d in &mut description.datasets {
+            d.element = key_of.get(&(d.vgroup as u64)).copied();
         }
         Ok(crate::parsed::Parsed { ir, description, stats })
     }
 }
 
-crate::parser!(Hdf4);
+crate::parser!(Hdf4, description::Description);
 
 /// The HDF4 profile's file run (formats/hdf4/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = description::Description;
+    type Plan = crate::project::hdf4::Plan;
+    fn plan(&self, _: &Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::hdf4::plan(description)
     }
     /// The magic number `0e 03 13 01` at byte 0.
     fn detect(&self, head: &[u8]) -> bool {
@@ -1024,8 +1023,9 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::of::<Hdf4>(size)
     }
-    fn project(&self, ir: &Ir, description: &J, url: &str, copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::hdf4::project(ir, description, url, copied)
+    fn project(&self, ir: &Ir, description: &description::Description, url: &str, _: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::hdf4::project(ir, &plan, url)
     }
     /// The summary holds the parser's `rounds`.
     fn summary_counts(&self) -> &'static [crate::parsed::Count] {

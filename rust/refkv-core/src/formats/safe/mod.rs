@@ -21,6 +21,7 @@
 
 use crate::error::Error;
 
+pub mod description;
 pub mod jp2;
 pub mod product;
 mod stored;
@@ -32,7 +33,6 @@ use crate::run::store::{StoreParser, StoreStep};
 use crate::infra::zip::{self, DEFLATE_FORM};
 use jp2::{BandReader, Codestream};
 use product::{Geocoding, Image};
-use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
 use crate::infra::xmltree::Element;
 
@@ -111,6 +111,8 @@ pub struct Safe {
     ir: Option<Ir>,
     elems: Vec<u32>,
     listed_dirs: Vec<String>,
+    /// the keys the listing ignored, which the store reader recorded (`StoreParser::ignored`)
+    store_ignored: Vec<String>,
     // the zip form
     end: zip::End,
     entries: Vec<zip::Entry>,
@@ -147,7 +149,7 @@ impl Safe {
     fn blank(store: bool, size: u64) -> Safe {
         Safe {
             rules: rules::of("safe"), store, size, phase: if store { Phase::Start } else { Phase::ZipTail }, ir: None, elems: Vec::new(),
-            listed_dirs: Vec::new(), end: zip::End::default(), entries: Vec::new(), zprod: None,
+            listed_dirs: Vec::new(), store_ignored: Vec::new(), end: zip::End::default(), entries: Vec::new(), zprod: None,
             deflated: Vec::new(), raw: HashMap::new(), objs: Vec::new(), by_key: HashMap::new(), markers: HashSet::new(),
             empty_dirs: Vec::new(), asked: Vec::new(), got: HashMap::new(), level: 0, product_obj: 0, tile_obj: 0, metadata: None,
             tile: None, images: Vec::new(), geo: None, readers: Vec::new(), reader_of: HashMap::new(), held: Vec::new(),
@@ -498,7 +500,7 @@ impl Safe {
         }
     }
 
-    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<J>> {
+    pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<description::Description>> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
         }
@@ -511,7 +513,7 @@ impl Safe {
         let (arrays, chains, map) = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         let elements: Vec<u32> = reached.iter().map(|r| r.codestream).collect();
-        Ok(crate::parsed::Parsed { ir, description: self.description(&elements), stats: Default::default() })
+        Ok(crate::parsed::Parsed { ir, description: self.description(&elements)?, stats: Default::default() })
     }
 
     // ---- the IR
@@ -570,35 +572,42 @@ impl Safe {
     /// level and form, its product and tile metadata as XML trees, its tile geocoding, its band
     /// files (each its image file, basename, resolution, band name and codestream, and the IR
     /// element that keys its stored array, `elements[k]`) and its objects.
-    fn description(&self, elements: &[u32]) -> J {
-        let geo = self.geo.as_ref().unwrap();
-        let bands: Vec<J> = self.bands.iter().zip(elements).map(|(b, e)| {
+    fn description(&self, elements: &[u32]) -> crate::error::Res<description::Description> {
+        let unparsed = || Error::internal("the product was not parsed");
+        let geo = self.geo.as_ref().ok_or_else(unparsed)?;
+        let bands = self.bands.iter().zip(elements).map(|(b, &e)| {
             let base = if self.store { 0 } else { self.entries[self.objs[b.obj].entry].ds };
-            json!({"image_file": b.image.text, "key": b.image.key, "basename": b.image.basename, "resolution": b.resolution,
-                   "name": b.name, "base": base, "codestream": b.cs.to_facts(), "element": e})
+            description::Band {
+                image_file: b.image.text.clone(), key: b.image.key.clone(), basename: b.image.basename.clone(), resolution: b.resolution,
+                name: b.name.clone(), base, codestream: b.cs.facts(), element: e,
+            }
         }).collect();
         let held: HashSet<usize> = self.held.iter().copied().collect();
-        let objects: Vec<J> = self.objs.iter().enumerate().map(|(o, obj)| {
-            json!({"key": obj.key, "size": obj.size, "marker": self.markers.contains(&o), "held": held.contains(&o)})
+        let objects = self.objs.iter().enumerate().map(|(o, obj)| {
+            description::Object { key: obj.key.clone(), size: obj.size, marker: self.markers.contains(&o), held: held.contains(&o) }
         }).collect();
-        let ignored: Vec<String> = {
-            let mut v = if self.store { Vec::new() } else { self.zprod.as_ref().map(|p| p.ignored.clone()).unwrap_or_default() };
+        // a directory's: the keys its listing ignored, in the order of their UTF-8 bytes
+        let ignored: Vec<String> = if self.store {
+            self.store_ignored.clone()
+        } else {
+            let mut v = self.zprod.as_ref().map(|p| p.ignored.clone()).unwrap_or_default();
             v.sort();
             v
         };
-        json!({
-            "level": product::LEVELS[self.level].1,
-            "form": if self.store { "store" } else { "zip" },
-            "product_metadata": {"key": self.objs[self.product_obj].key, "document": self.metadata.as_ref().unwrap().to_json()},
-            "tile_metadata": {"key": self.objs[self.tile_obj].key, "document": self.tile.as_ref().unwrap().to_json()},
-            "geocoding": {"code": geo.code, "sizes": geo.sizes.iter().map(|s| [s.0, s.1, s.2]).collect::<Vec<_>>(),
-                          "positions": geo.positions.iter().map(|(r, v)| json!([r, v])).collect::<Vec<_>>(),
-                          "cs_name": geo.cs_name, "cs_code": geo.cs_code},
-            "bands": bands,
-            "objects": objects,
-            "empty_dirs": self.empty_dirs,
-            "ignored": ignored,
-            "reads": {"batches": self.batches, "band_reads": self.readers.iter().map(|r| r.requests).sum::<u64>()},
+        let document = |o: usize, e: &Option<Element>| -> crate::error::Res<description::Document> {
+            Ok(description::Document { key: self.objs[o].key.clone(), document: e.clone().ok_or_else(unparsed)? })
+        };
+        Ok(description::Description {
+            level: product::LEVELS[self.level].1,
+            form: if self.store { description::Form::Store } else { description::Form::Zip },
+            product_metadata: document(self.product_obj, &self.metadata)?,
+            tile_metadata: document(self.tile_obj, &self.tile)?,
+            geocoding: geo.clone(),
+            bands,
+            objects,
+            empty_dirs: self.empty_dirs.clone(),
+            ignored,
+            reads: description::Reads { batches: self.batches, band_reads: self.readers.iter().map(|r| r.requests).sum::<u64>() },
         })
     }
 }
@@ -670,21 +679,25 @@ impl StoreParser for Safe {
         self.listed_dirs = folders.to_vec();
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.store_ignored = keys.to_vec();
+    }
+
     fn finish(self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         Safe::finish(*self).map(|p| (p.ir, Box::new(p.description) as Box<dyn crate::parsed::AnyDescription>))
     }
 }
 
-crate::parser!(Safe);
+crate::parser!(Safe, description::Description);
 
 /// The SAFE profile's file run, of a product's zip form (`.SAFE.zip`; formats/safe/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
-    type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    type Description = description::Description;
+    type Plan = crate::project::safe::Plan;
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(crate::project::safe::plan(description))
     }
     /// A zip local file header: any zip file is taken for a SAFE product's zip form, which
     /// then rejects one that is not (formats/safe/spec.md §8.1
@@ -699,8 +712,9 @@ impl crate::run::FileProfile for Profile {
     fn whole(&self) -> bool {
         false
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, _copied: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::safe::project(ir, description, url)
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied, chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+        let plan = crate::run::FileProfile::plan(self, ir, description, chunking)?;
+        crate::project::safe::project(description, &plan, url)
     }
 }
 
@@ -728,17 +742,18 @@ mod tests {
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = description::Description;
+    type Plan = crate::project::safe::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &crate::ir::Ir, description: &description::Description, _: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        Ok(crate::project::safe::plan(description))
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &crate::ir::Ir, description: &description::Description, url: &str, _copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::safe::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::safe::project(description, &plan, url)
     }
 }

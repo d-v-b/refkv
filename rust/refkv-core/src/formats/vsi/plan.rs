@@ -16,40 +16,230 @@
 
 use crate::error::Error;
 
+use super::description::{self, Description, TagValue, TileFile};
+use super::tree::Value;
 use super::{tiff, MACRO_NAME};
 use crate::infra::fed::Word;
 use crate::out::{payload_size, MAX_PAYLOAD};
 use crate::rules::{self, num, Rules};
-use crate::formats::tiff::plan::unbase64;
+use serde::Serialize;
 use serde_json::{json, Value as J};
 
-/// A tree value's numbers, as the parser reads a field "of several numbers": a number is a list of
-/// one, an array its numbers; anything else, or an array with another member, none.
-fn numbers(v: &J) -> Option<Vec<f64>> {
-    match v {
-        J::Number(n) => Some(vec![n.as_f64()?]),
-        J::Array(a) => a.iter().map(J::as_f64).collect(),
-        _ => None,
-    }
+/// refkv's plan of a slide: `file` and `stacks`, the root's records of the `.vsi` file and of every
+/// stack; `images`, the images in the order of formats/vsi/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>; and `not_presented`,
+/// the IFD images left out, with their reasons.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub file: File,
+    pub stacks: Vec<StackRecord>,
+    pub images: Vec<Image>,
+    pub not_presented: Vec<NotPresented>,
+}
+
+/// The root's record of the `.vsi` file: its key, size, and the count of its main chain's IFDs.
+#[derive(Clone, Debug, Serialize)]
+pub struct File {
+    pub key: String,
+    pub size: u64,
+    pub ifds: usize,
+}
+
+/// The root's record of a stack: its id, name, type, whether it has a tile file, its size, and the
+/// key of the tile file read.
+#[derive(Clone, Debug, Serialize)]
+pub struct StackRecord {
+    pub id: u32,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub stack_type: Option<i64>,
+    pub external: bool,
+    pub width: Option<u64>,
+    pub height: Option<u64>,
+    pub tile_file: Option<String>,
+}
+
+/// An IFD image left out (§4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>):
+/// its stack's id (None for the macro image), its name, its IFD, and the first reason.
+#[derive(Clone, Debug, Serialize)]
+pub struct NotPresented {
+    pub id: Option<u32>,
+    pub name: String,
+    pub ifd: usize,
+    pub reason: String,
+}
+
+/// An image: its name, its stack's fields as the convention reads them (None for the macro image),
+/// and its pixels, a stack's pyramid or an IFD image.
+#[derive(Clone, Debug)]
+pub struct Image {
+    pub name: String,
+    pub stack: Option<StackImage>,
+    pub source: Source,
+}
+
+/// An image's pixels: a stack's pyramid from its tile file, or an IFD image of the `.vsi` file.
+#[derive(Clone, Debug)]
+pub enum Source {
+    Pyramid(Pyramid),
+    Ifd(IfdImage),
+}
+
+/// A stack's fields as the convention reads them (§2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>). Its JSON is the
+/// image's source metadata (§6.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>),
+/// which leaves out the units' names that the projection reads.
+#[derive(Clone, Debug, Serialize)]
+pub struct StackImage {
+    pub id: u32,
+    #[serde(rename = "type")]
+    pub stack_type: Option<i64>,
+    pub type_name: Option<String>,
+    pub width: Option<u64>,
+    pub height: Option<u64>,
+    pub dimension_sizes: Vec<i64>,
+    pub dimensions: Vec<Dimension>,
+    pub scale: Option<[f64; 2]>,
+    pub unit: Option<String>,
+    /// the table `units`' name of `unit`
+    #[serde(skip)]
+    pub unit_name: Option<String>,
+    pub origin: Option<[f64; 2]>,
+    pub z_step: Option<f64>,
+    pub z_unit: Option<String>,
+    /// the table `units`' name of `z_unit`
+    #[serde(skip)]
+    pub z_unit_name: Option<String>,
+    pub display: Option<[f64; 2]>,
+    pub channels: Vec<Channel>,
+    pub creation_time: Option<i64>,
+    pub magnification: Option<f64>,
+    pub default_ifd: Option<u32>,
+    pub coarse_ifd: Option<u32>,
+}
+
+/// A dimension of a stack beyond x and y: its coordinate in a tile record, and its meaning.
+#[derive(Clone, Debug, Serialize)]
+pub struct Dimension {
+    pub coordinate: usize,
+    pub meaning: String,
+}
+
+/// A channel of the c dimension (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>):
+/// its label, its channel name, its color, its display limits and its wavelength.
+#[derive(Clone, Debug, Serialize)]
+pub struct Channel {
+    pub name: Option<String>,
+    pub channel_name: Option<String>,
+    pub color: Option<String>,
+    pub display: Option<[f64; 2]>,
+    pub wavelength: Option<f64>,
+}
+
+/// A stack's pyramid from its tile file (§4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): the tile file's
+/// key and header as the image's source metadata records it, its data type, sample bytes, samples and
+/// codec, whether its samples are stored blue first, the tile size, the fill value, the level sizes,
+/// the `t`, `c` and `z` sizes, and every tile inside its level as `[element, x, y, level, t, c, z]`,
+/// with the count of those outside.
+#[derive(Clone, Debug)]
+pub struct Pyramid {
+    pub key: String,
+    pub header: EtsSource,
+    pub data_type: String,
+    pub bytes: u64,
+    pub samples: u64,
+    pub codec: String,
+    pub bgr: bool,
+    /// the tile's width and height
+    pub tile: [u64; 2],
+    /// the arrays' fill value, as their metadata writes it
+    pub fill: J,
+    /// each level's width and height
+    pub levels: Vec<[u64; 2]>,
+    pub sizes: Sizes,
+    pub tiles: Vec<[u64; 7]>,
+    pub tiles_outside: u64,
+}
+
+/// The sizes of a pyramid's `t`, `c` and `z` (1 without the dimension).
+#[derive(Clone, Copy, Debug)]
+pub struct Sizes {
+    pub t: u64,
+    pub c: u64,
+    pub z: u64,
+}
+
+/// A tile file's header, as an image's source metadata records it (§6.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>).
+#[derive(Clone, Debug, Serialize)]
+pub struct EtsSource {
+    pub key: String,
+    pub size: u64,
+    pub version: i32,
+    pub coordinates: i32,
+    pub tiles: i32,
+    pub ets_version: i32,
+    pub pixel_type: i32,
+    pub data_type: String,
+    pub samples: i32,
+    pub colorspace: i32,
+    pub compression: i32,
+    pub codec: String,
+    pub quality: i32,
+    pub tile_width: i32,
+    pub tile_height: i32,
+    pub tile_depth: i32,
+    #[serde(serialize_with = "description::base64")]
+    pub background: Vec<u8>,
+    pub component_order: i32,
+    pub use_pyramid: bool,
+    pub dimensions: i32,
+    pub dimension_sizes: Vec<i32>,
+}
+
+/// An IFD image of the `.vsi` file (§4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>): its index,
+/// size, samples, bits, compression and photometric interpretation, its strips as
+/// `[element, offset, length]`, and its JPEG prefix.
+#[derive(Clone, Debug)]
+pub struct IfdImage {
+    pub index: usize,
+    pub width: u64,
+    pub height: u64,
+    pub samples: u64,
+    pub bits: u64,
+    pub compression: u64,
+    pub photometric: u64,
+    pub strips: Vec<[u64; 3]>,
+    pub prefix: Vec<u8>,
+}
+
+/// A tree value's numbers, as the parser reads a field "of several numbers" (`Value::numbers`).
+fn numbers(v: &Option<Value>) -> Option<Vec<f64>> {
+    v.as_ref()?.numbers()
 }
 
 /// Two numbers `[a, b]`, from a value of at least two.
-fn pair(v: &J) -> Option<(f64, f64)> {
-    numbers(v).filter(|v| v.len() >= 2).map(|v| (v[0], v[1]))
+fn pair(v: &Option<Value>) -> Option<[f64; 2]> {
+    numbers(v).filter(|v| v.len() >= 2).map(|v| [v[0], v[1]])
 }
 
-fn pair_json(p: Option<(f64, f64)>) -> J {
-    p.map_or(J::Null, |(a, b)| json!([a, b]))
+/// A tree value as one number.
+fn number(v: &Option<Value>) -> Option<f64> {
+    v.as_ref()?.number()
 }
 
-fn index(v: &J) -> Option<usize> {
-    v.as_u64().map(|x| x as usize)
+/// A tree value as a text.
+fn text(v: &Option<Value>) -> Option<&str> {
+    v.as_ref()?.text()
 }
 
 /// A stack, as the convention reads its described fields (formats/vsi/spec.md §2.2
 /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>).
 struct Stack<'a> {
-    d: &'a J,
+    d: &'a description::Stack,
     name: String,
     stack_type: Option<i64>,
     width: Option<u64>,
@@ -60,124 +250,127 @@ struct Stack<'a> {
 }
 
 impl<'a> Stack<'a> {
-    fn of(d: &'a J) -> Self {
-        let boundary = numbers(&d["image_boundary"]).filter(|v| v.len() >= 4);
-        let mut dims: Vec<(usize, String)> = d["dimensions"]
-            .as_array()
-            .map(|a| a.iter().map(|x| (2 + x["index"].as_u64().unwrap_or(0) as usize, x["meaning"].as_str().unwrap_or("").to_string())).collect())
-            .unwrap_or_default();
+    fn of(d: &'a description::Stack) -> Self {
+        let boundary = numbers(&d.image_boundary).filter(|v| v.len() >= 4);
+        let mut dims: Vec<(usize, String)> = d.dimensions.iter().map(|x| (2 + x.index, x.meaning.clone())).collect();
         dims.sort_by_key(|x| x.0);
         Stack {
             d,
-            name: d["name"].as_str().unwrap_or("").to_string(),
-            stack_type: d["type"].as_f64().map(|t| t as i64),
+            name: text(&d.name).unwrap_or("").to_string(),
+            stack_type: number(&d.stack_type).map(|t| t as i64),
             width: boundary.as_ref().map(|v| v[2].max(0.0) as u64),
             height: boundary.as_ref().map(|v| v[3].max(0.0) as u64),
-            external: d["has_external_file"].as_f64().is_some_and(|v| v != 0.0),
+            external: number(&d.has_external_file).is_some_and(|v| v != 0.0),
             dims,
         }
     }
 }
 
-/// refkv's plan of the slide a description describes: `file` and `stacks`, the root's records of the
-/// `.vsi` file and of every stack; `images`, the images in the order of formats/vsi/spec.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>, each a pyramid's (`ets`) or
-/// an IFD image's (`ifd`) with its stack's fields as the convention reads them; and `not_presented`,
-/// the IFD images left out, with their reasons.
-pub fn plan(description: &J) -> crate::error::Res<J> {
+/// refkv's plan of the slide a description describes.
+pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     let rules = rules::of("vsi");
     let d = description;
-    let stacks: Vec<Stack> = d["stacks"].as_array().map(|a| a.iter().map(Stack::of).collect()).unwrap_or_default();
-    let tile_files = d["tile_files"].as_array().map(Vec::as_slice).unwrap_or_default();
-    let unit_name = |u: &J| u.as_str().and_then(|u| rules.table("units").get(u).cloned());
+    let stacks: Vec<Stack> = d.stacks.iter().map(Stack::of).collect();
+    let tile_files = &d.tile_files;
+    let unit_name = |u: Option<&str>| u.and_then(|u| rules.table("units").get(u)).and_then(J::as_str).map(str::to_string);
     let mut images = Vec::new();
-    let mut left_out = Vec::new();
+    let mut not_presented = Vec::new();
     for s in &stacks {
         let sd = s.d;
-        let z_step = sd["z_increment"]["value"].as_f64();
-        let z_unit = &sd["z_increment"]["unit"];
-        let channels: Vec<J> = sd["channels"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .map(|c| {
-                        let name = c["dimension_name"].as_str().or_else(|| c["channel_name"].as_str());
-                        json!({"name": name, "channel_name": c["channel_name"], "color": c["lut_color"],
-                               "display": pair_json(pair(&c["display_limits"])), "wavelength": c["wavelength"].as_f64()})
-                    })
-                    .collect()
+        let z_step = sd.z_increment.as_ref().and_then(|z| z.value.number());
+        let z_unit = sd.z_increment.as_ref().and_then(|z| z.unit.clone());
+        let channels: Vec<Channel> = sd
+            .channels
+            .iter()
+            .map(|c| Channel {
+                name: c.dimension_name.clone().or_else(|| c.channel_name.clone()),
+                channel_name: c.channel_name.clone(),
+                color: c.lut_color.clone(),
+                display: pair(&c.display_limits),
+                wavelength: number(&c.wavelength),
             })
-            .unwrap_or_default();
-        let mut im = json!({
-            "kind": "stack", "id": sd["id"], "name": s.name, "type": s.stack_type, "type_name": sd["type_name"],
-            "width": s.width, "height": s.height,
-            "dimension_sizes": numbers(&sd["dimension_sizes"]).unwrap_or_default().iter().map(|v| *v as i64).collect::<Vec<_>>(),
-            "dimensions": s.dims.iter().map(|(c, m)| json!({"coordinate": c, "meaning": m})).collect::<Vec<_>>(),
-            "scale": pair_json(pair(&sd["frame_scale"])), "unit": sd["frame_unit"].as_str(), "unit_name": unit_name(&sd["frame_unit"]),
-            "origin": pair_json(pair(&sd["frame_origin"])),
-            "z_step": z_step, "z_unit": z_unit.as_str(), "z_unit_name": unit_name(z_unit),
-            "display": pair_json(pair(&sd["display_limits"])),
-            "channels": channels,
-            "creation_time": sd["creation_time"].as_f64().map(|v| v as i64), "magnification": sd["magnification"].as_f64(),
-            "default_ifd": sd["default_ifd"], "coarse_ifd": sd["coarse_ifd"],
-        });
-        if let Some(f) = index(&sd["tile_file"]) {
+            .collect();
+        let unit = text(&sd.frame_unit).map(str::to_string);
+        let image = StackImage {
+            id: sd.id,
+            stack_type: s.stack_type,
+            type_name: sd.type_name.clone(),
+            width: s.width,
+            height: s.height,
+            dimension_sizes: numbers(&sd.dimension_sizes).unwrap_or_default().iter().map(|v| *v as i64).collect(),
+            dimensions: s.dims.iter().map(|(c, m)| Dimension { coordinate: *c, meaning: m.clone() }).collect(),
+            scale: pair(&sd.frame_scale),
+            unit_name: unit_name(unit.as_deref()),
+            unit,
+            origin: pair(&sd.frame_origin),
+            z_step,
+            z_unit_name: unit_name(z_unit.as_deref()),
+            z_unit,
+            display: pair(&sd.display_limits),
+            channels,
+            creation_time: number(&sd.creation_time).map(|v| v as i64),
+            magnification: number(&sd.magnification),
+            default_ifd: sd.default_ifd,
+            coarse_ifd: sd.coarse_ifd,
+        };
+        let source = if let Some(f) = sd.tile_file {
             let file = tile_files.get(f).ok_or_else(|| Error::internal(format!("no tile file {f}")))?;
-            im["ets"] = pyramid(rules, s, file)?;
-        } else if let Some(k) = index(&sd["default_ifd"]) {
+            Source::Pyramid(pyramid(rules, s, file)?)
+        } else if let Some(k) = sd.default_ifd.map(|k| k as usize) {
             match ifd_image(rules, d, k, &s.name) {
-                Ok(ifd) => im["ifd"] = ifd,
+                Ok(ifd) => Source::Ifd(ifd),
                 Err(reason) => {
-                    left_out.push(json!({"id": sd["id"], "name": s.name, "ifd": k, "reason": reason.to_string()}));
+                    not_presented.push(NotPresented { id: Some(sd.id), name: s.name.clone(), ifd: k, reason: reason.to_string() });
                     continue;
                 }
             }
         } else {
             continue;
-        }
-        images.push(im);
+        };
+        images.push(Image { name: s.name.clone(), stack: Some(image), source });
     }
     // the macro image: the collection volume's default sample IFD
-    if let Some(k) = index(&d["macro_ifd"]) {
+    if let Some(k) = d.macro_ifd.map(|k| k as usize) {
         match ifd_image(rules, d, k, MACRO_NAME) {
-            Ok(ifd) => images.push(json!({"kind": "macro", "name": MACRO_NAME, "ifd": ifd})),
-            Err(reason) => left_out.push(json!({"id": null, "name": MACRO_NAME, "ifd": k, "reason": reason.to_string()})),
+            Ok(ifd) => images.push(Image { name: MACRO_NAME.to_string(), stack: None, source: Source::Ifd(ifd) }),
+            Err(reason) => not_presented.push(NotPresented { id: None, name: MACRO_NAME.to_string(), ifd: k, reason: reason.to_string() }),
         }
     }
-    let ifds = d["ifds"].as_array().map(Vec::as_slice).unwrap_or_default();
-    Ok(json!({
-        "file": {"key": d["key"], "size": d["size"], "ifds": ifds.iter().filter(|f| f["exif"] == false).count()},
-        "stacks": stacks.iter().map(|s| json!({
-            "id": s.d["id"], "name": s.name, "type": s.stack_type, "external": s.external, "width": s.width, "height": s.height,
-            "tile_file": index(&s.d["tile_file"]).and_then(|f| tile_files.get(f)).map(|f| f["key"].clone()),
-        })).collect::<Vec<_>>(),
-        "images": images,
-        "not_presented": left_out,
-    }))
-}
-
-/// The unsigned values of an IFD's described tag, where the profile reads them.
-fn ints(ifd: &J, tag: u16) -> Option<Vec<u64>> {
-    ifd["tags"][tag.to_string()]["value"].as_array()?.iter().map(J::as_u64).collect()
+    Ok(Plan {
+        file: File { key: d.key.clone(), size: d.size, ifds: d.ifds.iter().filter(|f| !f.exif).count() },
+        stacks: stacks
+            .iter()
+            .map(|s| StackRecord {
+                id: s.d.id,
+                name: s.name.clone(),
+                stack_type: s.stack_type,
+                external: s.external,
+                width: s.width,
+                height: s.height,
+                tile_file: s.d.tile_file.and_then(|f| tile_files.get(f)).map(|f| f.key.clone()),
+            })
+            .collect(),
+        images,
+        not_presented,
+    })
 }
 
 /// The (offset, length) pairs of an IFD's table of `offsets` and `counts`, where it has both, of
 /// one length.
-fn segments(ifd: &J, offsets: u16, counts: u16) -> Option<Vec<(u64, u64)>> {
-    let (o, c) = (ints(ifd, offsets)?, ints(ifd, counts)?);
-    (o.len() == c.len()).then(|| o.into_iter().zip(c).collect())
+fn segments(ifd: &description::Ifd, offsets: u16, counts: u16) -> Option<Vec<(u64, u64)>> {
+    let (o, c) = (ifd.ints(offsets)?, ifd.ints(counts)?);
+    (o.len() == c.len()).then(|| o.iter().copied().zip(c.iter().copied()).collect())
 }
 
 /// IFD `k` of the chain as an image the layout can present, or the first reason it cannot (§4.4
-/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>):
-/// its size, samples, bits, compression and photometric interpretation, its strips as
-/// `[element, offset, length]`, and its JPEG prefix.
-fn ifd_image(rules: &Rules, d: &J, k: usize, what: &str) -> crate::error::Res<J> {
-    let ifd = d["ifds"]
-        .as_array()
-        .and_then(|a| a.iter().find(|f| index(&f["index"]) == Some(k) && f["exif"] == false))
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#44-ifd-images-that-are-not-presented>).
+fn ifd_image(rules: &Rules, d: &Description, k: usize, what: &str) -> crate::error::Res<IfdImage> {
+    let ifd = d
+        .ifds
+        .iter()
+        .find(|f| f.index == k && !f.exif)
         .ok_or_else(|| Error::rejected(format!("{what}: the .vsi file has no IFD {k}")))?;
-    let g = |t: u16| ints(ifd, t).and_then(|v| v.first().copied());
+    let g = |t: u16| ifd.ints(t).and_then(|v| v.first().copied());
     let (width, height) = (g(256).unwrap_or(0), g(257).unwrap_or(0));
     let compression = g(259).unwrap_or(1);
     let samples = g(277).unwrap_or(1);
@@ -201,24 +394,27 @@ fn ifd_image(rules: &Rules, d: &J, k: usize, what: &str) -> crate::error::Res<J>
             ("format", num(format as f64)),
         ]),
     )?;
-    let size = d["size"].as_u64().unwrap_or(0);
+    let size = d.size;
     for &(o, n) in &strips {
         if n == 0 || o.checked_add(n).is_none_or(|e| e > size) {
             return Err(Error::rejected(format!("IFD {k} ({what}): a strip ({n} bytes at {o}) is outside the {size}-byte .vsi file")));
         }
     }
     // the JPEG prefix: the Adobe marker for 3 samples, then the body of JPEGTables
-    let prefix = if compression == 7 && ints(ifd, 259).is_some() {
-        let tables = ifd["tags"]["347"]["value"].as_str().and_then(unbase64);
-        crate::formats::tiff::jpeg_frame(samples, photometric == 2, tables.as_deref()).0
+    let prefix = if compression == 7 && ifd.ints(259).is_some() {
+        let tables = match ifd.tag(347).and_then(|t| t.value.as_ref()) {
+            Some(TagValue::Bytes(b)) => Some(b.as_slice()),
+            _ => None,
+        };
+        crate::formats::tiff::jpeg_frame(samples, photometric == 2, tables).0
     } else {
         Vec::new()
     };
     // the IFD's elements, where it lies in a TIFF region: its strips' and then its tiles' (§2.3
     // <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#23-the-tiff-images>)
-    let held = |name: &str| -> Option<Vec<u64>> { ifd[name].as_array().map(|a| a.iter().filter_map(J::as_u64).collect()) };
-    let (from_strips, from_tiles) = (held("strips"), held("tiles").filter(|t| !t.is_empty()));
-    if ifd["element"].is_null() || (from_strips.is_none() && from_tiles.is_none()) {
+    let held = |t: &Option<Vec<Option<u32>>>| -> Option<Vec<u64>> { t.as_ref().map(|a| a.iter().flatten().map(|&e| e as u64).collect()) };
+    let (from_strips, from_tiles) = (held(&ifd.strips), held(&ifd.tiles).filter(|t| !t.is_empty()));
+    if ifd.element.is_none() || (from_strips.is_none() && from_tiles.is_none()) {
         return Err(Error::rejected(format!("IFD {k} ({what}) is not inside the metadata tree")));
     }
     let els: Vec<u64> = from_strips.into_iter().chain(from_tiles).flatten().collect();
@@ -228,12 +424,17 @@ fn ifd_image(rules: &Rules, d: &J, k: usize, what: &str) -> crate::error::Res<J>
     if compression != 7 && payload_size(&tiff::runs("", strips.iter().copied())) > MAX_PAYLOAD {
         return Err(Error::rejected(format!("IFD {k} ({what}): its strips do not fit in a reference of {MAX_PAYLOAD} bytes")));
     }
-    Ok(json!({
-        "index": k, "width": width, "height": height, "samples": samples, "bits": bits,
-        "compression": compression, "photometric": photometric,
-        "strips": strips.iter().zip(&els).map(|(&(o, n), &e)| json!([e, o, n])).collect::<Vec<_>>(),
-        "prefix": prefix,
-    }))
+    Ok(IfdImage {
+        index: k,
+        width,
+        height,
+        samples,
+        bits,
+        compression,
+        photometric,
+        strips: strips.iter().zip(&els).map(|(&(o, n), &e)| [e, o, n]).collect(),
+        prefix,
+    })
 }
 
 /// The size of coordinate `c` (2 or more) of a tile file: the ETS header's, or 1 past the dimensions
@@ -267,31 +468,20 @@ fn fill_value(data_type: &str, b: &[u8]) -> J {
 }
 
 /// A stack's pyramid from its tile file (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): the tile file's
-/// key and header as the image's source metadata records it, its data type, sample bytes, samples and
-/// codec, whether its samples are stored blue first, the tile size, the fill value, the level sizes,
-/// the `t`, `c` and `z` sizes, and every tile inside its level as `[element, x, y, level, t, c, z]`,
-/// with the count of those outside.
-fn pyramid(rules: &Rules, s: &Stack, f: &J) -> crate::error::Res<J> {
-    let (sis, e) = (&f["sis"], &f["ets"]);
-    let i = |v: &J| v.as_i64().unwrap_or(0);
-    let nc = i(&sis["coordinates"]).max(0) as usize;
-    let level_coord = (e["use_pyramid"] == true).then(|| nc.saturating_sub(1));
-    let sizes: Vec<i64> = e["dimension_sizes"].as_array().map(|a| a.iter().map(i).collect()).unwrap_or_default();
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>).
+fn pyramid(rules: &Rules, s: &Stack, f: &TileFile) -> crate::error::Res<Pyramid> {
+    let (sis, e) = (&f.sis, &f.ets);
+    let nc = (sis.coordinates as i64).max(0) as usize;
+    let level_coord = e.use_pyramid.then(|| nc.saturating_sub(1));
+    let sizes: Vec<i64> = e.dimension_sizes.iter().map(|&v| v as i64).collect();
     let coord_of = |m: &str| s.dims.iter().find(|d| d.1 == m && Some(d.0) != level_coord && d.0 < nc).map(|d| d.0);
     let (tc, cc, zc) = (coord_of("t"), coord_of("c"), coord_of("z"));
     let size_of = |c: Option<usize>| c.map_or(1, |c| coord_size(&sizes, c).max(1));
     // each tile: (element, coordinates)
-    let tiles: Vec<(u64, Vec<i64>)> = f["tiles"]
-        .as_array()
-        .map(|a| a.iter().map(|t| {
-            let v = t.as_array().map(Vec::as_slice).unwrap_or_default();
-            (v.first().and_then(J::as_u64).unwrap_or(0), v.iter().skip(3).map(i).collect())
-        }).collect())
-        .unwrap_or_default();
+    let tiles: Vec<(u64, Vec<i64>)> = f.tiles.iter().map(|t| (t.element as u64, t.coords.iter().map(|&c| c as i64).collect())).collect();
     let at = |t: &[i64], c: usize| t.get(c).copied().unwrap_or(0);
     let levels = if let Some(lc) = level_coord { tiles.iter().map(|t| at(&t.1, lc)).max().unwrap_or(0) + 1 } else { 1 } as usize;
-    let (tw, th) = (i(&e["tile_width"]) as u64, i(&e["tile_height"]) as u64);
+    let (tw, th) = (e.tile_width as i64 as u64, e.tile_height as i64 as u64);
     // the level sizes, as Bio-Formats computes them from the stack's size and the tiles
     let (w0, h0) = (s.width.unwrap_or(0), s.height.unwrap_or(0));
     let mut max_x = vec![0i64; levels];
@@ -301,9 +491,9 @@ fn pyramid(rules: &Rules, s: &Stack, f: &J) -> crate::error::Res<J> {
         max_x[l] = max_x[l].max(at(t, 0));
         max_y[l] = max_y[l].max(at(t, 1));
     }
-    let mut lv: Vec<(u64, u64)> = vec![(w0, h0)];
+    let mut lv: Vec<[u64; 2]> = vec![[w0, h0]];
     for l in 1..levels {
-        let (pw, ph) = lv[l - 1];
+        let [pw, ph] = lv[l - 1];
         let (mx, my) = (tw * (max_x[l] as u64 + 1), th * (max_y[l] as u64 + 1));
         let mut w = pw / 2;
         if pw % 2 == 1 && w < mx {
@@ -317,44 +507,50 @@ fn pyramid(rules: &Rules, s: &Stack, f: &J) -> crate::error::Res<J> {
         } else if h > my {
             h = my;
         }
-        lv.push((w, h));
+        lv.push([w, h]);
     }
     let mut inside = Vec::with_capacity(tiles.len());
     let mut outside = 0u64;
     for (el, t) in &tiles {
         let l = level_coord.map_or(0, |lc| at(t, lc) as usize);
-        let (w, h) = lv[l];
+        let [w, h] = lv[l];
         let (x, y) = (at(t, 0) as u64, at(t, 1) as u64);
         if x >= w.div_ceil(tw) || y >= h.div_ceil(th) {
             outside += 1;
             continue;
         }
         let of = |c: Option<usize>| c.map_or(0, |c| at(t, c) as u64);
-        inside.push(json!([el, x, y, l, of(tc), of(cc), of(zc)]));
+        inside.push([*el, x, y, l as u64, of(tc), of(cc), of(zc)]);
     }
-    let (pixel_type, compression) = (i(&e["pixel_type"]), i(&e["compression"]));
-    let p = &rules.table("pixel_types")[pixel_type.to_string()];
+    let p = &rules.table("pixel_types")[e.pixel_type.to_string()];
     let data_type = p["dtype"].as_str().unwrap_or("uint8").to_string();
     let bytes = p["bytes"].as_u64().unwrap_or(1);
-    let codec = rules.table("compressions")[compression.to_string()].as_str().unwrap_or("raw").to_string();
-    let mut background = e["background"].as_str().and_then(unbase64).unwrap_or_default();
+    let codec = rules.table("compressions")[e.compression.to_string()].as_str().unwrap_or("raw").to_string();
+    let mut background = e.background.clone();
     background.resize(40, 0);
     // the tile file's header, as the image's source metadata records it (§6.1
     // <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>)
-    let header = json!({
-        "key": f["key"], "size": f["size"], "version": sis["version"], "coordinates": sis["coordinates"], "tiles": sis["tiles"],
-        "ets_version": e["version"], "pixel_type": pixel_type, "data_type": data_type, "samples": e["channels"],
-        "colorspace": e["colorspace"], "compression": compression, "codec": codec, "quality": e["quality"],
-        "tile_width": e["tile_width"], "tile_height": e["tile_height"], "tile_depth": e["tile_depth"],
-        "background": e["background"], "component_order": e["component_order"],
-        "use_pyramid": e["use_pyramid"], "dimensions": e["dimensions"], "dimension_sizes": e["dimension_sizes"],
-    });
-    Ok(json!({
-        "key": f["key"], "header": header,
-        "data_type": data_type, "bytes": bytes, "samples": e["channels"], "codec": codec,
-        "bgr": i(&e["component_order"]) == 1 && compression == super::ets::RAW as i64,
-        "tile": [tw, th], "fill": fill_value(&data_type, &background), "levels": lv.iter().map(|&(w, h)| json!([w, h])).collect::<Vec<_>>(),
-        "sizes": {"t": size_of(tc), "c": size_of(cc), "z": size_of(zc)},
-        "tiles": inside, "tiles_outside": outside,
-    }))
+    let header = EtsSource {
+        key: f.key.clone(), size: f.size, version: sis.version, coordinates: sis.coordinates, tiles: sis.tiles,
+        ets_version: e.version, pixel_type: e.pixel_type, data_type: data_type.clone(), samples: e.channels,
+        colorspace: e.colorspace, compression: e.compression, codec: codec.clone(), quality: e.quality,
+        tile_width: e.tile_width, tile_height: e.tile_height, tile_depth: e.tile_depth,
+        background: e.background.clone(), component_order: e.component_order,
+        use_pyramid: e.use_pyramid, dimensions: e.dimensions, dimension_sizes: e.dimension_sizes.clone(),
+    };
+    Ok(Pyramid {
+        key: f.key.clone(),
+        header,
+        bytes,
+        samples: e.channels.max(0) as u64,
+        bgr: e.component_order == 1 && e.compression == super::ets::RAW,
+        tile: [tw, th],
+        fill: fill_value(&data_type, &background),
+        data_type,
+        codec,
+        levels: lv,
+        sizes: Sizes { t: size_of(tc) as u64, c: size_of(cc) as u64, z: size_of(zc) as u64 },
+        tiles: inside,
+        tiles_outside: outside,
+    })
 }

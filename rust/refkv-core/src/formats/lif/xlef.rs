@@ -19,10 +19,11 @@ use crate::run::beside::{self, Written};
 use crate::expr::V;
 use crate::ir::{Ir, Res, NO_INDEX};
 use crate::formats::lif::{self, Lif, Tree};
+use crate::formats::lif::description::{self as described, Description, Entry, Lof, Reference, SetDescription};
 use crate::run::step::Step;
 use crate::rules::{self, Rules, flag, num, text};
 use crate::run::store::{StoreParser, StoreStep};
-use serde_json::{Map, Value as J, json};
+use serde_json::{Map, Value as J};
 use std::collections::{HashMap, HashSet};
 
 /// How LAS X writes a name (formats/lif/spec.md §8.2
@@ -56,14 +57,6 @@ impl Role {
     }
 }
 
-/// A child of a `Memory` element that names a file.
-struct Entry {
-    tag: String,
-    file: String,
-    offset: Option<String>,
-    size: Option<String>,
-}
-
 impl Entry {
     /// Whether it is a `Block` of a LOF.
     fn names_lof(&self) -> bool {
@@ -75,7 +68,7 @@ impl Entry {
 /// keys of the documents it names, each with the `UUID` that names it.
 struct Document {
     key: String,
-    name: J,
+    name: Option<String>,
     attributes: Map<String, J>,
     image: bool,
     memory: Option<Map<String, J>>,
@@ -142,8 +135,10 @@ pub struct Xlef {
     lofs: Vec<Named>,
     lof_of: HashMap<usize, usize>,
     /// the parsers' (object's index, by, IR, description), in `lofs`' order
-    parsed: Vec<(usize, usize, Ir, J)>,
-    finished: Option<(Ir, J)>,
+    parsed: Vec<(usize, usize, Ir, Description)>,
+    /// the keys the store's listing ignored (`StoreParser::ignored`)
+    ignored: Vec<String>,
+    finished: Option<(Ir, SetDescription)>,
 }
 
 fn dir_of(key: &str) -> &str {
@@ -184,6 +179,7 @@ impl Xlef {
             lofs: Vec::new(),
             lof_of: HashMap::new(),
             parsed: Vec::new(),
+            ignored: Vec::new(),
             finished: None,
         };
         x.charge(0)?;
@@ -276,7 +272,7 @@ impl Xlef {
         }
         self.doc_of.insert(index, at);
         self.docs.push(Document {
-            name: tree.attr(element, "Name").map_or(J::Null, J::String),
+            name: tree.attr(element, "Name"),
             attributes: tree.attrs(element),
             image: tree.at(element, &["Data", "Image"]).is_some(),
             memory: memory.map(|m| tree.attrs(m)),
@@ -380,14 +376,14 @@ impl Xlef {
     /// A LOF against the `Block` that names it: that it has an image where the document is one,
     /// and its `UniqueID`. Whether the `Block`'s range fits the LOF's block, and the image the
     /// range, is refkv's plan's (`lif::plan::plan_set`), after the image's own checks.
-    fn check_lof(&self, doc: &Document, key: &str, description: &J) -> Res<()> {
-        let images = description["images"].as_array().map_or(0, Vec::len);
+    fn check_lof(&self, doc: &Document, key: &str, description: &Description) -> Res<()> {
+        let images = description.images.len();
         self.rules.check(
             "lof_image",
             rules::env([("document", text(&doc.key)), ("key", text(key)), ("has", flag(!doc.image || images > 0))]),
         )?;
         let unique = doc.attributes.get("UniqueID").and_then(J::as_str);
-        let theirs = description["unique_id"].as_str();
+        let theirs = description.unique_id.as_deref();
         self.rules.check(
             "identity",
             rules::env([
@@ -441,36 +437,39 @@ impl Xlef {
             // `declared_by`: the key of each image's stored array, the LOF's XML, by its id in the
             // store (spec/stored-array.md §2.1
             // <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#21-keys>)
-            for im in description["images"].as_array_mut().into_iter().flatten().filter(|im| !im["declared_by"].is_null()) {
-                let key = im["declared_by"][0].as_u64().and_then(|k| at.get(k as usize));
-                im["declared_by"][0] = json!(key.ok_or_else(|| Error::internal("a LOF's image names no element of its XML"))?);
+            for (k, _) in description.images.iter_mut().filter_map(|im| im.declared_by.as_mut()) {
+                *k = *at.get(*k as usize).ok_or_else(|| Error::internal("a LOF's image names no element of its XML"))?;
             }
             lof_of.insert(by, lofs.len());
             let (key, size) = &self.keys[index];
-            lofs.push(json!({"key": key, "size": size, "object": e, "document": by, "description": description}));
+            lofs.push(Lof { key: key.clone(), size: *size, object: e, document: by, description });
         }
         let mut documents = Vec::with_capacity(self.docs.len());
         for (d, doc) in self.docs.iter().enumerate() {
             let mut references = Vec::with_capacity(doc.references.len());
             for (k, uuid) in &doc.references {
                 let index = self.known(k).ok_or_else(|| Error::internal("a reference names no object"))?;
-                references.push(json!({"key": self.keys[index].0, "uuid": uuid, "document": self.doc_of[&index]}));
+                references.push(Reference { key: self.keys[index].0.clone(), uuid: uuid.clone(), document: self.doc_of[&index] });
             }
-            let entries: Vec<J> =
-                doc.entries.iter().map(|e| json!({"tag": e.tag, "file": e.file, "offset": e.offset, "size": e.size})).collect();
-            documents.push(json!({
-                "key": doc.key, "name": doc.name, "attributes": doc.attributes, "image": doc.image, "memory": doc.memory,
-                "entries": entries, "references": references, "lof": lof_of.get(&d),
-            }));
+            documents.push(described::Document {
+                key: doc.key.clone(),
+                name: doc.name.clone(),
+                attributes: doc.attributes.clone(),
+                image: doc.image,
+                memory: doc.memory.clone(),
+                entries: doc.entries.clone(),
+                references,
+                lof: lof_of.get(&d).copied(),
+            });
         }
-        let files: Vec<&str> = self.keys[1..].iter().map(|k| k.0.as_str()).collect();
-        let description = json!({
-            "version": self.version,
-            "named_key": self.keys[0].0,
-            "files": files,
-            "documents": documents,
-            "lofs": lofs,
-        });
+        let description = SetDescription {
+            version: self.version,
+            named_key: self.keys[0].0.clone(),
+            files: self.keys[1..].iter().map(|k| k.0.clone()).collect(),
+            documents,
+            lofs,
+            ignored: std::mem::take(&mut self.ignored),
+        };
         let parsed = crate::run::sans::finish(true, ir, description, Default::default())?;
         self.finished = Some((parsed.ir, parsed.description));
         Ok(())
@@ -534,6 +533,10 @@ impl StoreParser for Xlef {
             }
             Phase::Join | Phase::Done => {}
         }
+    }
+
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
     }
 
     fn resolved(&mut self, written: &str, key: &str) -> Res<()> {

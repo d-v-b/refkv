@@ -14,6 +14,8 @@ use refkv_core::ir::{Ir, OBJECT};
 use refkv_core::out::{Out, Part};
 use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
+use refkv_core::formats::vsi::description::Description;
+use refkv_core::formats::vsi::plan::Source;
 
 fn fixtures() -> PathBuf {
     common::fixtures_dir("vsi")
@@ -404,68 +406,71 @@ fn every_accepted_fixtures_plan_finds_its_descriptions() {
         if !name.ends_with(".vsi") || name.starts_with("vsi_reject") {
             continue;
         }
-        let (ir, description, _, _) = parsed(&path).and_then(|p| p.0.into_json()).unwrap_or_else(|m| panic!("{name}: {m}"));
-        let plan = refkv_core::formats::vsi::plan::plan(&description).unwrap_or_else(|m| panic!("{name}: {m}"));
+        let parsed = parsed(&path).unwrap_or_else(|m| panic!("{name}: {m}")).0;
+        let description: &Description = parsed.description.get().unwrap_or_else(|m| panic!("{name}: {m}"));
+        let plan = refkv_core::formats::vsi::plan::plan(description).unwrap_or_else(|m| panic!("{name}: {m}"));
+        let ir = &parsed.ir;
         let s = &ir.stored;
         assert!(s.undescribed_keys.is_empty(), "{name}");
         let described = |key: u32| -> Vec<usize> { (0..s.arrays.len()).filter(|&k| s.arrays[k].element == key).collect() };
         let rows = |k: usize| -> Vec<u32> { (0..s.map.len()).filter(|&r| s.map.array[r] == k as u32).map(|r| s.map.element[r].unwrap()).collect() };
         // each main-chain IFD's struct, where its image is described there, by its index
-        let by_index: Vec<Option<u32>> = description["ifds"]
-            .as_array()
-            .unwrap()
+        let by_index: Vec<Option<u32>> = description
+            .ifds
             .iter()
-            .filter(|f| f["exif"] == false)
-            .map(|f| f["element"].as_u64().map(|x| x as u32).filter(|&e| !described(e).is_empty()))
+            .filter(|f| !f.exif)
+            .map(|f| f.element.filter(|&e| !described(e).is_empty()))
             .collect();
-        assert_eq!(by_index.len() as u64, plan["file"]["ifds"].as_u64().unwrap(), "{name}");
+        assert_eq!(by_index.len(), plan.file.ifds, "{name}");
         // an IFD's key: its struct, whose one description has no index
-        let ifd = |index: &serde_json::Value, at: &str| -> Option<usize> {
-            let key = by_index[index.as_u64().unwrap() as usize]?;
+        let ifd = |index: usize, at: &str| -> Option<usize> {
+            let key = by_index[index]?;
             assert!(ir.path(key).rsplit('/').nth(1).is_some_and(|n| n == "ifds"), "{at}: {}", ir.path(key));
             let [k] = described(key)[..] else { panic!("{at}: not one description") };
             assert_eq!(s.arrays[k].index, None, "{at}");
             Some(k)
         };
-        for (i, im) in plan["images"].as_array().unwrap().iter().enumerate() {
+        for (i, im) in plan.images.iter().enumerate() {
             let at = format!("{name} image {i}");
-            let key = match im.get("ets") {
-                Some(ets) => description["tile_files"].as_array().unwrap().iter().find(|f| f["key"] == ets["key"]).and_then(|f| f["header"].as_u64()),
-                None => by_index[im["ifd"]["index"].as_u64().unwrap() as usize].map(u64::from),
+            let key = match &im.source {
+                Source::Pyramid(ets) => description.tile_files.iter().find(|f| f.key == ets.key).map(|f| f.header),
+                Source::Ifd(f) => by_index[f.index],
             }
-            .unwrap_or_else(|| panic!("{at}: no key")) as u32;
-            if let Some(ets) = im.get("ets") {
-                assert_eq!(ir.path(key), format!("{}/ets", ets["key"].as_str().unwrap()), "{at}");
-                let found = described(key);
-                let indexes: Vec<Option<u64>> = found.iter().map(|&k| s.arrays[k].index).collect();
-                assert_eq!(indexes, (0..ets["levels"].as_array().unwrap().len() as u64).map(Some).collect::<Vec<_>>(), "{at}");
-                // each tile the plan lists is a row of its level's description
-                let held: Vec<Vec<u32>> = found.iter().map(|&k| rows(k)).collect();
-                for t in ets["tiles"].as_array().unwrap() {
-                    let (element, level) = (t[0].as_u64().unwrap() as u32, t[3].as_u64().unwrap() as usize);
-                    assert!(s.arrays[found[level]].grid.is_some() && held[level].contains(&element), "{at}: tile {t}");
+            .unwrap_or_else(|| panic!("{at}: no key"));
+            match &im.source {
+                Source::Pyramid(ets) => {
+                    assert_eq!(ir.path(key), format!("{}/ets", ets.key), "{at}");
+                    let found = described(key);
+                    let indexes: Vec<Option<u64>> = found.iter().map(|&k| s.arrays[k].index).collect();
+                    assert_eq!(indexes, (0..ets.levels.len() as u64).map(Some).collect::<Vec<_>>(), "{at}");
+                    // each tile the plan lists is a row of its level's description
+                    let held: Vec<Vec<u32>> = found.iter().map(|&k| rows(k)).collect();
+                    for t in &ets.tiles {
+                        let (element, level) = (t[0] as u32, t[3] as usize);
+                        assert!(s.arrays[found[level]].grid.is_some() && held[level].contains(&element), "{at}: tile {t:?}");
+                    }
+                    pyramids += 1;
+                    levels += found.len();
                 }
-                pyramids += 1;
-                levels += found.len();
-            } else {
-                let k = ifd(&im["ifd"]["index"], &at).unwrap_or_else(|| panic!("{at}: no description"));
-                assert_eq!(s.arrays[k].element, key, "{at}");
-                assert!(s.arrays[k].grid.is_some(), "{at}");
-                let strips: Vec<u32> = im["ifd"]["strips"].as_array().unwrap().iter().map(|t| t[0].as_u64().unwrap() as u32).collect();
-                assert_eq!(rows(k), strips, "{at}");
-                ifd_images += 1;
+                Source::Ifd(f) => {
+                    let k = ifd(f.index, &at).unwrap_or_else(|| panic!("{at}: no description"));
+                    assert_eq!(s.arrays[k].element, key, "{at}");
+                    assert!(s.arrays[k].grid.is_some(), "{at}");
+                    let strips: Vec<u32> = f.strips.iter().map(|t| t[0] as u32).collect();
+                    assert_eq!(rows(k), strips, "{at}");
+                    ifd_images += 1;
+                }
             }
             // a stack's thumbnail, which no image presents
-            if let Some(index) = im.get("coarse_ifd").filter(|v| !v.is_null()) {
-                assert!(ifd(index, &at).is_some(), "{at}: no description of the thumbnail");
+            if let Some(index) = im.stack.as_ref().and_then(|s| s.coarse_ifd) {
+                assert!(ifd(index as usize, &at).is_some(), "{at}: no description of the thumbnail");
                 thumbnails += 1;
             }
         }
         // an image left out is described where its IFD has elements
-        for (i, im) in plan["not_presented"].as_array().unwrap().iter().enumerate() {
-            let index = im["ifd"].as_u64().unwrap() as usize;
-            match by_index.get(index).copied().flatten() {
-                Some(_) => assert!(ifd(&im["ifd"], &format!("{name} left out {i}")).is_some()),
+        for (i, im) in plan.not_presented.iter().enumerate() {
+            match by_index.get(im.ifd).copied().flatten() {
+                Some(_) => assert!(ifd(im.ifd, &format!("{name} left out {i}")).is_some()),
                 None => unkeyed += 1,
             }
             left_out += 1;

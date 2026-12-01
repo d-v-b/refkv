@@ -24,7 +24,10 @@ use crate::run::store::{StoreParser, StoreStep};
 use crate::infra::text::{text_json, utf8_or_latin1};
 use serde_json::{Map, Value as J, json};
 
+pub mod description;
 mod stored;
+
+use description::{Data, Description, Elements};
 
 /// The bytes of the header file read first, and of each window `line skip` scans.
 const WINDOW: u64 = 1 << 16;
@@ -597,6 +600,8 @@ pub struct Nrrd {
     asked: Vec<(usize, u64, u64)>,
     got: std::collections::HashMap<(usize, u64, u64), Vec<u8>>,
     batches: u64,
+    /// the keys the listing ignored, which the description carries (`StoreParser::ignored`)
+    ignored: Vec<String>,
 }
 
 impl Nrrd {
@@ -629,6 +634,7 @@ impl Nrrd {
             asked: Vec::new(),
             got: Default::default(),
             batches: 0,
+            ignored: Vec::new(),
         })
     }
 
@@ -737,7 +743,7 @@ impl Nrrd {
 
     /// The IR (formats/nrrd/source-model.md
     /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements>) and the facts.
-    fn emit(&mut self) -> Res<J> {
+    fn emit(&mut self) -> Res<Description> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;
         let f = self.fields.clone().ok_or_else(|| Error::internal("no fields"))?;
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
@@ -805,28 +811,29 @@ impl Nrrd {
         let (arrays, chains, map) = stored::described(&reached)?;
         ir.describe(arrays, chains, map)?;
         self.ir = Some(ir);
-        let finite = |v: &[f64]| J::Array(v.iter().map(|x| if x.is_finite() { json!(x) } else { J::Null }).collect());
-        let texts = |v: &[Vec<u8>]| J::Array(v.iter().map(|u| json!(shown(u))).collect());
-        let description = json!({
-            "magic": h.magic,
-            "fields": J::Object(h.fields.iter().map(|(k, v)| (k.clone(), text_json(v))).collect()),
-            "key_values": key_values(&h),
-            "comments": h.comments.iter().map(|c| text_json(c)).collect::<Vec<_>>(),
-            "dimension": f.dimension, "type": f.type_name, "item": f.item, "encoding": f.encoding,
-            "endian": f.little.map(|l| if l { "little" } else { "big" }),
-            "sizes": f.sizes, "line_skip": f.line_skip, "byte_skip": f.byte_skip,
-            "directions": f.directions.as_ref().map(|d| d.iter().map(|v| v.as_deref().map(finite)).collect::<Vec<_>>()),
-            "origin": f.origin.as_deref().map(finite),
-            "space_units": f.space_units.as_deref().map(texts),
-            "spacings": f.spacings.as_deref().map(finite),
-            "units": f.units.as_deref().map(texts),
-            "kinds": f.kinds,
-            "min": f.min.filter(|x| x.is_finite()), "max": f.max.filter(|x| x.is_finite()),
-            "header_key": self.keys[0].0, "header_size": self.keys[0].1,
-            "data_key": self.keys[self.data].0,
-            "data": {"offset": self.start, "bytes": self.length},
-            "elements": {"header_file": self.elems[0], "lines": lines, "data_file": self.elems[self.data], "data": data},
-        });
+        let finite = |v: &[f64]| v.iter().map(|x| Some(*x).filter(|x| x.is_finite())).collect::<Vec<_>>();
+        let texts = |v: &[Vec<u8>]| v.iter().map(|u| shown(u)).collect::<Vec<_>>();
+        let description = Description {
+            magic: h.magic.clone(),
+            fields: J::Object(h.fields.iter().map(|(k, v)| (k.clone(), text_json(v))).collect()),
+            key_values: key_values(&h),
+            comments: h.comments.iter().map(|c| text_json(c)).collect(),
+            dimension: f.dimension, type_name: f.type_name, item: f.item, encoding: f.encoding,
+            endian: f.little.map(|l| if l { "little" } else { "big" }),
+            sizes: f.sizes, line_skip: f.line_skip, byte_skip: f.byte_skip,
+            directions: f.directions.as_ref().map(|d| d.iter().map(|v| v.as_deref().map(finite)).collect()),
+            origin: f.origin.as_deref().map(finite),
+            space_units: f.space_units.as_deref().map(texts),
+            spacings: f.spacings.as_deref().map(finite),
+            units: f.units.as_deref().map(texts),
+            kinds: f.kinds,
+            min: f.min.filter(|x| x.is_finite()), max: f.max.filter(|x| x.is_finite()),
+            header_key: self.keys[0].0.clone(), header_size: self.keys[0].1,
+            data_key: self.keys[self.data].0.clone(),
+            data: Data { offset: self.start, bytes: self.length },
+            elements: Elements { header_file: self.elems[0], lines, data_file: self.elems[self.data], data },
+            ignored: std::mem::take(&mut self.ignored),
+        };
         // the description (§8.7 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>);
         // the edge chunks the run read for the projection and the run's counts are apart
         // (`StoreParser::copied`, `StoreParser::counts`)
@@ -946,6 +953,10 @@ impl StoreParser for Nrrd {
         self.got.insert((object, offset, data.len() as u64), data.to_vec());
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn found(&mut self, key: &str, index: usize, size: Option<u64>) -> Res<Option<u32>> {
         let Some(size) = size else { return Ok(None) };
         let ir = self.ir.as_mut().ok_or_else(|| Error::internal("no IR"))?;
@@ -995,9 +1006,10 @@ impl StoreParser for Nrrd {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
+    /// never made: the file run is refused (`parser`)
+    type Description = Description;
     type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
     /// `NRRD000`, a version digit and a line end (`detect`).
@@ -1007,7 +1019,7 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, _size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::refused("a NRRD file is zarrified as a store run, with its data file")
     }
-    fn project(&self, _: &Ir, _: &J, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+    fn project(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         Err(Error::rejected("a NRRD input is zarrified as a store run"))
     }
 }
@@ -1021,17 +1033,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = crate::project::nrrd::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &Ir, description: &Description, chunking: &crate::out::Chunking) -> crate::error::Res<Self::Plan> {
+        crate::project::nrrd::plan(description, chunking)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &Ir, description: &Description, url: &str, copied: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::nrrd::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::nrrd::project(ir, description, plan, url, copied)
     }
 }

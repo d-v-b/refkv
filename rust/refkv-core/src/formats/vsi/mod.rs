@@ -18,6 +18,7 @@
 use crate::error::Error;
 
 mod describe;
+pub mod description;
 pub mod ets;
 pub mod plan;
 mod stored;
@@ -30,6 +31,7 @@ use crate::rules::{self, Rules, flag, num, text};
 use crate::run::store::{StoreParser, StoreStep};
 use serde_json::{Value as J, json};
 use std::collections::{HashMap, HashSet};
+use description::Description;
 use tree::{Container, Kind};
 
 // tags of the metadata tree (Bio-Formats' names)
@@ -111,8 +113,9 @@ struct Stack {
     /// the tile file's directory key, and the index of its file in `ets` once found
     dir: String,
     file: Option<usize>,
-    /// the stack's fields as the description gives them (`describe`), the tree's values as read
-    described: J,
+    /// the stack's fields as the description gives them (`describe`), the tree's values as read;
+    /// its `tile_file` is set when the description is made
+    described: description::Stack,
 }
 
 /// A tile file: its listing index, key, size, and what was read of it.
@@ -148,6 +151,8 @@ pub struct Vsi {
     asked: Vec<(usize, u64, u64)>,
     got: HashMap<(usize, u64, u64), Vec<u8>>,
     batches: u64,
+    /// the keys the listing ignored (`StoreParser::ignored`), which the description carries
+    ignored: Vec<String>,
 }
 
 impl Vsi {
@@ -179,6 +184,7 @@ impl Vsi {
             asked: Vec::new(),
             got: HashMap::new(),
             batches: 0,
+            ignored: Vec::new(),
         })
     }
 
@@ -234,23 +240,35 @@ impl Vsi {
             let Some(sc) = f.child() else { continue };
             let mut s = Stack { id: f.tag2.unwrap_or(0), ..Default::default() };
             // the description's fields (`describe`): each the first value field of its tag, as read
-            let value = |c: Option<&Container>, tag: u32| c.and_then(|c| tree::value_of(rules, b, c, tag)).unwrap_or(J::Null);
+            let value = |c: Option<&Container>, tag: u32| c.and_then(|c| tree::value_of(rules, b, c, tag));
             let fc = sc.volume(IMAGE_FRAME_VOLUME);
             let xp = fc.and_then(|fc| fc.volume(EXTERNAL_FILE_PROPERTIES));
             let pc = sc.volume(MULTIDIM_STACK_PROPERTIES);
             let ifd_of = |tag: u32| fc.and_then(|fc| fc.fields.iter().find(|x| x.tag == tag && x.kind == Kind::TiffIfd)).and_then(|x| x.tag2);
             let stack_type = value(pc, STACK_TYPE);
-            let mut described = json!({
-                "id": s.id, "name": value(pc, STACK_NAME), "type": stack_type,
-                "type_name": stack_type.as_f64().map(|t| t as i64).and_then(|t| rules.table("stack_types").get(t.to_string()).cloned()),
-                "has_external_file": value(xp, HAS_EXTERNAL_FILE), "image_boundary": value(xp, IMAGE_BOUNDARY),
-                "dimension_sizes": value(Some(sc), DIMENSION_SIZE),
-                "default_ifd": ifd_of(DEFAULT_SAMPLE_IFD), "coarse_ifd": ifd_of(COARSE_FRAME_IFD),
-                "frame_scale": value(pc, RWC_FRAME_SCALE), "frame_origin": value(pc, RWC_FRAME_ORIGIN),
-                "frame_unit": value(pc, RWC_FRAME_UNIT), "display_limits": value(pc, DISPLAY_LIMITS),
-                "creation_time": value(pc, CREATION_TIME),
-                "magnification": pc.and_then(|pc| find_value(rules, b, pc, OBJECTIVE_MAG)),
-            });
+            let type_name = stack_type
+                .as_ref()
+                .and_then(tree::Value::number)
+                .map(|t| t as i64)
+                .and_then(|t| rules.table("stack_types").get(t.to_string()).and_then(J::as_str).map(str::to_string));
+            let mut described = description::Stack {
+                id: s.id,
+                name: value(pc, STACK_NAME),
+                stack_type,
+                type_name,
+                has_external_file: value(xp, HAS_EXTERNAL_FILE),
+                image_boundary: value(xp, IMAGE_BOUNDARY),
+                dimension_sizes: value(Some(sc), DIMENSION_SIZE),
+                default_ifd: ifd_of(DEFAULT_SAMPLE_IFD),
+                coarse_ifd: ifd_of(COARSE_FRAME_IFD),
+                frame_scale: value(pc, RWC_FRAME_SCALE),
+                frame_origin: value(pc, RWC_FRAME_ORIGIN),
+                frame_unit: value(pc, RWC_FRAME_UNIT),
+                display_limits: value(pc, DISPLAY_LIMITS),
+                creation_time: value(pc, CREATION_TIME),
+                magnification: pc.and_then(|pc| find_value(rules, b, pc, OBJECTIVE_MAG)),
+                ..Default::default()
+            };
             if let Some(xp) = xp {
                 if let Some(v) = tree::numbers_of(rules, b, xp, IMAGE_BOUNDARY).filter(|v| v.len() >= 4) {
                     s.width = Some(v[2].max(0.0) as u64);
@@ -263,14 +281,14 @@ impl Vsi {
             }
             // the dimensions (§2.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>): the description volumes, by their second tag
             let mut dims = Vec::new();
-            let mut z_increment = J::Null;
+            let mut z_increment = None;
             let mut channels = Vec::new();
             for d in sc.fields.iter().filter(|x| x.tag == DIMENSION_DESCRIPTION_VOLUME && x.kind == Kind::Volume) {
                 let Some(dc) = d.child() else { continue };
                 let index = d.tag2.unwrap_or(0) as usize;
                 let psets: Vec<&Container> = dc.fields.iter().filter(|x| x.tag == CHANNEL_PROPERTIES).filter_map(|x| x.child()).collect();
-                let code = psets.iter().find_map(|p| tree::value_of(rules, b, p, DIMENSION_MEANING).filter(J::is_number));
-                let meaning = match code.as_ref().and_then(J::as_f64) {
+                let code = psets.iter().find_map(|p| tree::value_of(rules, b, p, DIMENSION_MEANING).filter(|v| v.number().is_some()));
+                let meaning = match code.as_ref().and_then(tree::Value::number) {
                     Some(c) => rules.table("dimension_meanings").get((c as i64).to_string()).and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| format!("meaning {}", c as i64)),
                     None if psets.iter().any(|p| p.field(Z_START).is_some()) => "z".into(),
                     None if psets.iter().any(|p| p.field(TIME_START).is_some() || p.field(DIMENSION_VALUE_ID).is_some()) => "t".into(),
@@ -279,27 +297,29 @@ impl Vsi {
                 };
                 if meaning == "z" {
                     for p in &psets {
-                        if let Some((v, u)) = tree::mdim_value(rules, b, p, Z_INCREMENT) {
-                            z_increment = json!({"value": v, "unit": u});
+                        if let Some((value, unit)) = tree::mdim_value(rules, b, p, Z_INCREMENT) {
+                            z_increment = Some(description::Increment { value, unit });
                         }
                     }
                 }
                 if meaning == "c" {
                     for p in &psets {
-                        channels.push(json!({
-                            "dimension_name": tree::text_of(rules, b, p, DIMENSION_NAME), "channel_name": tree::text_of(rules, b, p, CHANNEL_NAME),
-                            "lut_color": lut_color(rules, b, p), "display_limits": value(Some(p), DISPLAY_LIMITS),
-                            "wavelength": tree::mdim_value(rules, b, p, CHANNEL_WAVELENGTH).map_or(J::Null, |(v, _)| v),
-                        }));
+                        channels.push(description::Channel {
+                            dimension_name: tree::text_of(rules, b, p, DIMENSION_NAME),
+                            channel_name: tree::text_of(rules, b, p, CHANNEL_NAME),
+                            lut_color: lut_color(rules, b, p),
+                            display_limits: value(Some(p), DISPLAY_LIMITS),
+                            wavelength: tree::mdim_value(rules, b, p, CHANNEL_WAVELENGTH).map(|(v, _)| v),
+                        });
                     }
                 }
-                dims.push(json!({"index": index, "meaning_code": code, "meaning": meaning}));
+                dims.push(description::Dimension { index, meaning_code: code, meaning: meaning.clone() });
                 s.dims.push(Dim { coord: 2 + index, meaning });
             }
             s.dims.sort_by_key(|d| d.coord);
-            described["dimensions"] = J::Array(dims);
-            described["z_increment"] = z_increment;
-            described["channels"] = J::Array(channels);
+            described.dimensions = dims;
+            described.z_increment = z_increment;
+            described.channels = channels;
             s.described = described;
             self.rules.check(
                 "stack",
@@ -438,7 +458,7 @@ impl Vsi {
         Ok(parent)
     }
 
-    fn emit(&mut self) -> Res<J> {
+    fn emit(&mut self) -> Res<Description> {
         let rules = self.rules;
         let file = std::mem::take(&mut self.file);
         let tree = self.tree.take().ok_or_else(|| Error::internal("no tree"))?;
@@ -570,6 +590,10 @@ impl StoreParser for Vsi {
         json!({"ifds": self.ifds.len(), "tileFiles": self.files.len(), "tiles": self.files.iter().map(|f| f.tiles.len()).sum::<usize>(), "batches": self.batches})
     }
 
+    fn ignored(&mut self, keys: &[String]) {
+        self.ignored = keys.to_vec();
+    }
+
     fn finish(mut self: Box<Self>) -> crate::error::Res<(Ir, Box<dyn crate::parsed::AnyDescription>)> {
         if self.phase != Phase::Done {
             return Err(Error::internal("the parse is not done"));
@@ -601,8 +625,8 @@ fn lut_color(rules: &Rules, b: &[u8], p: &Container) -> Option<String> {
 }
 
 /// The first value of `tag` anywhere under `c` (depth first) that is a number.
-fn find_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<J> {
-    if let Some(v) = tree::value_of(rules, b, c, tag).filter(|v| v.is_number()) {
+fn find_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<tree::Value> {
+    if let Some(v) = tree::value_of(rules, b, c, tag).filter(|v| v.number().is_some()) {
         return Some(v);
     }
     c.fields.iter().filter_map(|f| f.child()).find_map(|child| find_value(rules, b, child, tag))
@@ -616,9 +640,10 @@ fn find_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<J> {
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
-    type Description = serde_json::Value;
+    type Description = Description;
+    /// none: a VSI file is never a file run (`parser` refuses it)
     type Plan = ();
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
+    fn plan(&self, _: &Ir, _: &Description, _: &crate::out::Chunking) -> crate::error::Res<()> {
         Ok(())
     }
     /// A TIFF whose byte 8 starts its metadata tree (`detect`), tested before TIFF.
@@ -628,7 +653,7 @@ impl crate::run::FileProfile for Profile {
     fn parser(&self, _size: u64) -> crate::run::AnyParser {
         crate::run::AnyParser::refused("a VSI file is zarrified as a store run, with its tile files")
     }
-    fn project(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
+    fn project(&self, _: &Ir, _: &Description, _: &str, _: &crate::project::Copied, _chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
         Err(Error::rejected("a VSI input is zarrified as a store run"))
     }
 }
@@ -642,17 +667,18 @@ pub fn store_parser(ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)]
 pub struct Store;
 
 impl crate::run::store::StoreProfile for Store {
-    type Description = serde_json::Value;
-    type Plan = ();
+    type Description = Description;
+    type Plan = plan::Plan;
     fn parser(&self, ir: crate::ir::Ir, objects: Vec<u32>, keys: &[(String, u64)], chunking: &crate::out::Chunking)
               -> crate::ir::Res<Box<dyn crate::run::store::StoreParser>> {
         store_parser(ir, objects, keys, chunking)
     }
-    fn plan(&self, _: &crate::ir::Ir, _: &serde_json::Value, _: &crate::out::Chunking) -> crate::error::Res<()> {
-        Ok(())
+    fn plan(&self, _: &Ir, description: &Description, _: &crate::out::Chunking) -> crate::error::Res<plan::Plan> {
+        plan::plan(description)
     }
-    fn project(&self, ir: &crate::ir::Ir, description: &serde_json::Value, url: &str, copied: &crate::project::Copied,
+    fn project(&self, ir: &Ir, description: &Description, url: &str, _: &crate::project::Copied,
                chunking: &crate::out::Chunking) -> crate::error::Res<crate::out::Out> {
-        crate::project::vsi::store_project(ir, description, url, copied, chunking)
+        let plan = crate::run::store::StoreProfile::plan(self, ir, description, chunking)?;
+        crate::project::vsi::project(ir, description, &plan, url)
     }
 }
