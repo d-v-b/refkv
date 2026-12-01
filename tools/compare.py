@@ -197,12 +197,15 @@ def from_vzip(path: Path) -> dict:
 
 
 def _zip_view(path: Path) -> dict:
-    """An archive's output as zipfile reads it."""
+    """An archive's output as zipfile reads it, each entry by the name its records hold
+    (`orig_filename`: `filename` is cut at a NUL and, on Windows, has `/` for `\\`, where a key is
+    any UTF-8, spec/refkv.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#21-keys>)."""
     z = zipfile.ZipFile(path)
     sources = [_source(s) for s in decode_source_table(z.read("__vz__/sources"))]
     entries: dict[str, tuple[str, object]] = {}
     for info in z.infolist():
-        if info.filename.startswith("__vz__/"):
+        name = info.orig_filename
+        if name.startswith("__vz__/"):
             continue
         ex, p, ref = info.extra, 0, None
         while p < len(ex):
@@ -213,11 +216,11 @@ def _zip_view(path: Path) -> dict:
                 ref = [_range(r) for r in Concat.decode(ex[p + 4 : p + 4 + n]).parts]
             p += 4 + n
         if ref is not None:
-            entries[info.filename] = ("ranges", ref)
-        elif info.filename.endswith("zarr.json"):
-            entries[info.filename] = ("json", json.loads(z.read(info), object_pairs_hook=_no_duplicates))
+            entries[name] = ("ranges", ref)
+        elif name.endswith("zarr.json"):
+            entries[name] = ("json", json.loads(z.read(info), object_pairs_hook=_no_duplicates))
         else:
-            entries[info.filename] = ("bytes", hashlib.sha256(z.read(info)).hexdigest())
+            entries[name] = ("bytes", hashlib.sha256(z.read(info)).hexdigest())
     return {"sources": sources, "entries": entries}
 
 
