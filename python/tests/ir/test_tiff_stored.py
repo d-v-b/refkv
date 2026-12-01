@@ -20,17 +20,17 @@ from pathlib import Path
 
 import imagecodecs
 import numpy as np
+import paths
 import pytest
 import tifffile
 from described import Described, described
-from ir_helpers import FIXTURES
 
 from refkv.ir.stored import Codec, Each, ElementPlace, Source, Sparse, StoredArray, Value
 
 # files the TIFF profile rejects, whose names do not say so
 REJECTED = {"mm_split_MMStack_Pos0_1.ome.tif", "unsupported_predictor_2_float.tif"}
 FILES = sorted(
-    p for d in ("tiff", "qptiff") for p in (FIXTURES / d).iterdir()
+    p for d in ("tiff", "qptiff") for p in paths.of(d).fixtures.iterdir()
     if p.is_file() and "reject" not in p.name and p.name not in REJECTED
 )
 # the compressions whose decoding restores the stored bytes, by their codec (spec/stored-array.md

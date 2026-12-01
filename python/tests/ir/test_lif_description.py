@@ -26,13 +26,13 @@ from pathlib import Path
 
 import jsonschema
 import liffile
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
-FILES = sorted(p for p in (FIXTURES / "lif").iterdir() if p.is_file() and "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "lif" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("lif").fixtures.iterdir() if p.is_file() and "reject" not in p.name)
+SCHEMA = json.loads(paths.of("lif").description.read_text())
 # members a description never has: the output's decisions (spec/zarrify/lif.md §9
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#9-the-description>)
 DECISIONS = {"data_type", "item", "interleaved", "axes", "shape", "chunk_shape", "offsets", "order", "colors",

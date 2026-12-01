@@ -4,8 +4,8 @@ its projection, and an output's ETag pin."""
 import json
 from typing import override
 
+import paths
 import pytest
-from ir_helpers import FIXTURES
 
 from refkv import _core, _sync
 from refkv.ir import drive, new_run, parse_async
@@ -83,7 +83,7 @@ def test_a_run_that_defers_its_projection_reads_for_an_output_only_once_asked():
     """A run told to leave the built-in projection's reads out is done with its IR whole, and has
     read nothing for an output; asked for them, it reads them and projects what a run that read
     them itself outputs, as often as asked and with other options."""
-    path = str(FIXTURES / "tiff" / "edge_aperio_position.tif")  # its omero windows sample a chunk
+    path = str(paths.of("tiff").fixtures / "edge_aperio_position.tif")  # its omero windows sample a chunk
     transport = open_transport(path, None)
     whole = new_run("tiff", transport)
     drive(whole, transport)
@@ -119,7 +119,7 @@ def test_an_outputs_own_reads_count_for_its_etag_pin():
     """The source's ETag is pinned when every response gave the same strong one, the responses
     to the reads an output alone makes among them: one of those answered without an ETag leaves
     the output no pin, though the parse's responses all gave one."""
-    path = str(FIXTURES / "tiff" / "edge_aperio_position.tif")  # its omero windows sample a chunk
+    path = str(paths.of("tiff").fixtures / "edge_aperio_position.tif")  # its omero windows sample a chunk
 
     class Tagged(FileTransport):
         """A file whose reads give a strong ETag, up to its `strong`th."""

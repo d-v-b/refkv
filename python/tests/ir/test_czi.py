@@ -8,8 +8,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import override
 
 import numpy as np
+import paths
 import pytest
-from ir_helpers import FIXTURES, REVISED, as_the_reference, same_hierarchy, zarrified
+from ir_helpers import REVISED, as_the_reference, same_hierarchy, zarrified
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 from refkv_reference.czi.xml import read_xml_values
 
@@ -21,7 +22,7 @@ from refkv.ir.planner import HttpTransport
 from refkv.policy import Policy
 from refkv.zarrify import Rejected
 
-CZIS = sorted(p for p in (FIXTURES / "czi").iterdir() if p.name not in REVISED)
+CZIS = sorted(p for p in paths.of("czi").fixtures.iterdir() if p.name not in REVISED)
 
 
 @pytest.mark.parametrize("path", [p for p in CZIS if p.name not in REVISED], ids=lambda p: p.name)
@@ -58,7 +59,7 @@ def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
     """spec/zarrify/czi.md §3.1
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>: every
     value, read through zarr-python and `refkv.zarr`, and the output references each file whole."""
-    out, g, _ = zarrified(FIXTURES / "czi" / "czi_lzw.czi", tmp_path, "czi")
+    out, g, _ = zarrified(paths.of("czi").fixtures / "czi_lzw.czi", tmp_path, "czi")
     for k, want, codecs in lzw_cases():
         meta = json.loads(out.bytes_entries[f"{k}/0/zarr.json"])
         assert meta["codecs"][-2:] == codecs
@@ -76,7 +77,7 @@ def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
             for j in range(2)]
     assert np.array_equal(ndarray(clipped[...]), np.vstack(rows))
 
-    out, g, _ = zarrified(FIXTURES / "czi" / "czi_ljpeg.czi", tmp_path, "czi")
+    out, g, _ = zarrified(paths.of("czi").fixtures / "czi_ljpeg.czi", tmp_path, "czi")
     twelve = ramp("<u2", 1, 12, 8, 2) % 4096
     # the last two are lossless streams under JpgFile
     wants = [ramp("u1", 1, 12, 8, 0), ramp("<u2", 1, 12, 8, 1), twelve,
@@ -87,7 +88,7 @@ def test_lzw_lossless_and_12_bit_subblocks_read_their_pixels(tmp_path):
         assert got.dtype == want.dtype
         assert np.array_equal(got, want)
 
-    out, g, _ = zarrified(FIXTURES / "czi" / "czi_jpeg_12bit.czi", tmp_path, "czi")
+    out, g, _ = zarrified(paths.of("czi").fixtures / "czi_jpeg_12bit.czi", tmp_path, "czi")
     assert json.loads(out.bytes_entries["0/0/zarr.json"])["codecs"] == [{"name": "imagecodecs_jpeg"}]
     smooth = (np.arange(32 * 16, dtype=np.uint16).reshape(16, 32) * 7).astype("<u2")
     want = np.hstack([smooth, smooth + 64])
@@ -103,7 +104,7 @@ def test_a_stream_that_does_not_fit_its_subblock_has_no_array(tmp_path):
     an 8-bit JPEG under Gray16 (it would read as 0 to 255), a lossless stream of the wrong
     precision or of 3 components, a stream of another kind, and LZW codes in the other bit order,
     are unplaced, their data kept as bytes; the rest of the file is read."""
-    out, g, ir = zarrified(FIXTURES / "czi" / "czi_codec_unplaced.czi", tmp_path, "czi")
+    out, g, ir = zarrified(paths.of("czi").fixtures / "czi_codec_unplaced.czi", tmp_path, "czi")
     assert at(g.get_group("OME").attrs, "ome", "series") == ["0"]
     assert at(g.get_group("0").attrs, "refkv_zarrified", "czi") == {"dimensions": {"S": 8}}
     assert "tiles/zarr.json" not in out.bytes_entries

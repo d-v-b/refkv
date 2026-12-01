@@ -45,6 +45,7 @@ from __future__ import annotations
 import itertools
 import shutil
 import struct
+import sys
 import zlib
 from collections.abc import Callable
 from pathlib import Path
@@ -53,7 +54,10 @@ from typing import cast
 import imagecodecs
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "vsi"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("vsi").fixtures
 EXPECTED = OUT / "expected"
 
 # ---------------------------------------------------------------- the tree

@@ -21,7 +21,10 @@ from typing import NotRequired, TypedDict
 
 import numpy as np
 
-OUT = Path(__file__).parents[2] / "nd2"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("nd2").fixtures
 MAGIC = 0x0ABECEDA
 NAME_PAD = 4072  # NIS-Elements pads chunk names so that headers are 4 KiB
 
@@ -671,7 +674,7 @@ def sized_level(target: int, legacy: bool = True) -> bytes:
     """A level with `target` bytes of JSON, of numbers and strings that JSON
     writers format differently."""
     # the frozen reference twin of the ND2 profile (conformance/zarrify/reference)
-    sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify" / "reference"))
+    sys.path.insert(0, str(paths.REFERENCE))
     from refkv_reference.nd2.lv import decode_lv  # noqa: PLC0415 (importable once its path is on sys.path)
     from refkv_reference.nd2.source import json_size, lv_json  # noqa: PLC0415 (as above)
 

@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import override
 
+import paths
 import pytest
 
 import refkv.policy
@@ -31,7 +32,7 @@ from refkv.uri import file_uri
 from refkv.vzip.archive import SPEC_REVISION, VZipWriter
 from refkv.vzip.store import VZipStore
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "vzip"))
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
 from python_writer import VZipWriter as PyVZipWriter
 
 BLOB = bytes(range(256)) * 64  # 16 KiB

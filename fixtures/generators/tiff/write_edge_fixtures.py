@@ -14,10 +14,14 @@ from __future__ import annotations
 
 import itertools
 import struct
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-OUT = Path(__file__).parents[2] / "tiff"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("tiff").fixtures
 
 SHORT, LONG, ASCII, UNDEFINED = 3, 4, 2, 7
 SIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 8: 2, 12: 8, 13: 4, 16: 8, 99: 1}

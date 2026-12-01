@@ -11,14 +11,16 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "fixtures" / "generators" / "ims"))
-sys.path.insert(0, str(ROOT / "conformance" / "zarrify" / "reference"))
-# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
-import write_fixtures as wf  # noqa: E402
-from refkv_reference.ims.hdf5 import Hdf5, le  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))  # run as a script, outside pytest
+import paths
 
-from refkv._narrow import integer  # noqa: E402
+sys.path.insert(0, str(paths.of("ims").generators))
+sys.path.insert(0, str(paths.REFERENCE))
+# pyrefly: ignore[missing-import]  # on sys.path above; the config's search-path lacks fixtures/generators
+import write_fixtures as wf
+from refkv_reference.ims.hdf5 import Hdf5, le
+
+from refkv._narrow import integer
 
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)

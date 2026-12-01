@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import paths
 import pytest
-from ir_helpers import FIXTURES, ROOT
 
 from refkv.build import read
 
@@ -23,8 +23,8 @@ try:
 except (ImportError, RuntimeError):  # no ecCodes library for this platform
     pytest.skip("no ecCodes library", allow_module_level=True)
 
-FILES = sorted(p for p in (FIXTURES / "grib").glob("*.grib2") if "reject" not in p.name)
-SCHEMA = json.loads((ROOT / "spec" / "zarrify" / "grib" / "description.json").read_text())
+FILES = sorted(p for p in paths.of("grib").fixtures.glob("*.grib2") if "reject" not in p.name)
+SCHEMA = json.loads(paths.of("grib").description.read_text())
 # members a description never has: the output's decisions (spec/zarrify/grib.md §8.7
 # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>)
 DECISIONS = {"reason", "own", "unpresented", "variables", "name", "data_type", "codecs", "counts"}

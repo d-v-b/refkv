@@ -10,8 +10,9 @@ import { jsonSize, MULTISCALES, typed, wkt2 } from "../../../conformance/zarrify
 import { folders } from "../../../conformance/zarrify/reference/ts/safe/product.ts";
 import { SafeError } from "../../../conformance/zarrify/reference/ts/safe/virtualize.ts";
 import { StoreError } from "../../../conformance/zarrify/reference/ts/legacy.ts";
+import { fixture, fixtures } from "../../src/paths_node.ts";
 
-const FIXTURES = fileURLToPath(new URL("../../../fixtures/safe/", import.meta.url));
+const FIXTURES = fileURLToPath(fixtures("safe"));
 const utf8 = new TextDecoder();
 
 async function zarrify(name: string) {
@@ -107,7 +108,7 @@ test("the two forms give the same documents", async () => {
     // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#12-input>), each object its
     // listed size (§1.4
     // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>)
-    assert.deepEqual(b.sources[0], { url: `https://data.test/safe/${z}`, size: BigInt(fs.statSync(new URL(`../../../fixtures/safe/${z}`, import.meta.url)).size) });
+    assert.deepEqual(b.sources[0], { url: `https://data.test/safe/${z}`, size: BigInt(fs.statSync(fixture(`safe/${z}`)).size) });
     assert.ok(a.sources.every((x) => x.url === undefined || x.size !== undefined));
     assert.deepEqual(a.sources.slice(-n), b.sources.slice(-n)); // the same data sources
   }

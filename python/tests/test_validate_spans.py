@@ -3,12 +3,12 @@
 rules 1 and 2): entries may be padded apart, but padding holds no local header."""
 
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).parents[2]
-sys.path.insert(0, str(ROOT / "conformance" / "vzip"))
+import paths
 
-from validate import check_spans  # noqa: E402
+sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
+
+from validate import check_spans
 
 PAD = b"\0" * 4096
 

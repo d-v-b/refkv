@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import shutil
 import struct
+import sys
 import zlib
 from collections.abc import Sequence
 from pathlib import Path
@@ -31,7 +32,10 @@ import numpy as np
 import zarr
 from zarr.codecs import BloscCodec, BytesCodec, Crc32cCodec, TransposeCodec, ZstdCodec
 
-OUT = Path(__file__).parents[2] / "zarr3"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("zarr3").fixtures
 
 
 def put(path: Path, data: bytes) -> None:

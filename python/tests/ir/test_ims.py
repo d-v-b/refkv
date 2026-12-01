@@ -7,16 +7,17 @@ import json
 import h5py
 import hdf5plugin  # noqa: F401  (h5py reads the fixtures' LZ4 through it)
 import numpy as np
+import paths
 import pytest
 import zarr
-from ir_helpers import FIXTURES, as_the_reference, zarrified
+from ir_helpers import as_the_reference, zarrified
 from refkv_reference import virtualize  # the frozen reference (ir_helpers)
 from refkv_reference.legacy import Output
 
 from refkv._narrow import string
 from refkv.ir import zarrify as via_ir
 
-IMS = sorted((FIXTURES / "ims").rglob("*.ims"))
+IMS = sorted(paths.of("ims").fixtures.rglob("*.ims"))
 # the pipelines the frozen reference rejects, which the profile has presented since
 FILTERED = (
     "ims_fletcher32.ims",
@@ -42,7 +43,7 @@ def test_projects_as_the_reference(path, tmp_path):
 
 @pytest.mark.parametrize("name", FILTERED)
 def test_filter_pipelines_read_as_h5py_reads_them(name, tmp_path):
-    path = FIXTURES / "ims" / name
+    path = paths.of("ims").fixtures / name
     _, root, _ = zarrified(path, tmp_path, "ims")
     with h5py.File(path, "r") as f:
         want = f["DataSet/ResolutionLevel 0/TimePoint 0/Channel 0/Data"][:2, :6, :7]
@@ -52,7 +53,7 @@ def test_filter_pipelines_read_as_h5py_reads_them(name, tmp_path):
 
 
 def test_a_file_after_a_user_block_reads_as_h5py_reads_it(tmp_path):
-    path = FIXTURES / "ims" / USER_BLOCK
+    path = paths.of("ims").fixtures / USER_BLOCK
     _, root, _ = zarrified(path, tmp_path, "ims")
     with h5py.File(path, "r") as f:
         want = f["DataSet/ResolutionLevel 0/TimePoint 0/Channel 0/Data"][:3, :6, :7]

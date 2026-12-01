@@ -5,8 +5,8 @@ own writer writes, byte for byte."""
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
+import paths
 import pytest
 
 import refkv
@@ -17,16 +17,15 @@ from refkv.uri import is_uri_reference
 from refkv.zarrify import _zarrify, zarrify
 from refkv.zarrify.common import Output, reading_own_files, reference_store
 
-sys.path.insert(0, str(Path(__file__).parents[2] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
 LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the stores on 127.0.0.1
 
 
 @pytest.fixture(scope="module")
 def proxy(tmp_path_factory):
-    return Proxy(FIXTURES, tmp_path_factory.mktemp("cache"))
+    return Proxy(paths.fixture_tree(), tmp_path_factory.mktemp("cache"))
 
 
 # (fixture, a store, checksums, format): a TIFF through the Rust core, NIfTI, MRC, an MP3, a FLAC file
@@ -65,7 +64,7 @@ INPUTS = [
 
 @pytest.mark.parametrize(("name", "is_store", "checksums", "fmt"), INPUTS, ids=str)
 def test_zarrify_returns_the_store_it_saves(proxy, tmp_path, name, is_store, checksums, fmt):
-    location, policy = (proxy.local_store(name), LOOPBACK) if is_store else (str(FIXTURES / name), None)
+    location, policy = (proxy.local_store(name), LOOPBACK) if is_store else (str(paths.fixture(name)), None)
     store = zarrify(location, checksums=checksums, policy=policy)
     assert isinstance(store, refkv.ReferenceStore)
     _, out = _zarrify(location, checksums=checksums, policy=policy)
@@ -75,7 +74,7 @@ def test_zarrify_returns_the_store_it_saves(proxy, tmp_path, name, is_store, che
     out.write(str(tmp_path / "old.vzip"))
     assert (tmp_path / "new.vzip").read_bytes() == (tmp_path / "old.vzip").read_bytes()
 
-    reading = policy or Policy(prefixes=((FIXTURES / name).parent.as_uri() + "/",))
+    reading = policy or Policy(prefixes=(paths.fixture(name).parent.as_uri() + "/",))
     saved = refkv.open(str(tmp_path / "new.vzip"), policy=reading)
     keys = store.list()
     assert keys == saved.list()
@@ -91,7 +90,7 @@ def test_a_local_input_is_named_by_its_percent_encoded_path(tmp_path, monkeypatc
     in memory and once saved, whatever the names of the file and its directory hold, given as
     an absolute or a relative path. A VSI slide's tile files are named beside it."""
     monkeypatch.chdir(tmp_path)
-    nifti, vsi = FIXTURES / "nifti" / "nifti_block_x_split.nii", FIXTURES / "vsi" / "vsi_raw_bgr.vsi"
+    nifti, vsi = paths.of("nifti").fixtures / "nifti_block_x_split.nii", paths.of("vsi").fixtures / "vsi_raw_bgr.vsi"
     table = [  # (directory, file name, the fixture, relative)
         ("d", "a b.nii", nifti, False),
         ("d d", "a.nii", nifti, False),
@@ -126,7 +125,7 @@ def test_a_zarrified_store_reads_its_files_and_its_saved_archive_needs_a_policy(
     """The store `zarrify` returns reads its input with no policy argument. Whoever opens what it
     saved names the files (spec §6.7
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy> rule 1)."""
-    path = FIXTURES / "nifti" / "nifti_block_x_split.nii"
+    path = paths.of("nifti").fixtures / "nifti_block_x_split.nii"
     store = zarrify(str(path))
     key = next(k for k in store.list() if store.classify(k) == "reference")
     data = store.get(key)
@@ -144,7 +143,7 @@ def test_a_zarrified_store_refuses_a_link_put_in_place_of_its_file(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy> rule 1)."""
     (tmp_path / "in").mkdir()
     path = tmp_path / "in" / "x.nii"
-    shutil.copy(FIXTURES / "nifti" / "nifti_block_x_split.nii", path)
+    shutil.copy(paths.of("nifti").fixtures / "nifti_block_x_split.nii", path)
     store = zarrify(str(path))
     assert store.policy.prefixes == (f"{(tmp_path / 'in').as_uri()}/",)
     key = next(k for k in store.list() if store.classify(k) == "reference")
@@ -184,7 +183,7 @@ def test_reference_store_rejects_a_duplicate_key(entries):
 @pytest.mark.parametrize("module", ["refkv.zarrify", "refkv.ir"])
 def test_cli_refuses_to_save_sources_its_policy_refuses(tmp_path, module):
     out = tmp_path / "out.vzip"
-    p = subprocess.run([sys.executable, "-m", module, str(FIXTURES / "nifti/nifti_block_x_split.nii"),
+    p = subprocess.run([sys.executable, "-m", module, str(paths.fixture("nifti/nifti_block_x_split.nii")),
                         str(out), "--url", "http://127.0.0.1/x.nii"], capture_output=True, text=True, check=False)
     assert p.returncode == 1, p.stderr
     assert "error: not saving" in p.stderr, p.stderr

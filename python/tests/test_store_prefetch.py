@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import override
 from xml.sax.saxutils import escape
 
+import paths
 import pytest
 
 import refkv.zarrify
@@ -25,8 +26,7 @@ from refkv.policy import Policy
 from refkv.zarrify import Rejected
 from refkv.zarrify import _zarrify_store as zarrify_store  # the profile output, not the store
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
-STORES = sorted(p for f in ("n5", "zarr2", "ome-zarr") for p in (FIXTURES / f).iterdir() if p.is_dir())
+STORES = sorted(p for f in ("n5", "zarr2", "ome-zarr") for p in paths.of(f).fixtures.iterdir() if p.is_dir())
 URL = "http://h/b/s/"
 LISTING = "http://h/b/?list-type=2&prefix=s%2F"
 
@@ -219,7 +219,7 @@ def s3_server():
 def test_concurrent_reads_over_kept_alive_connections(s3_server):
     # The store's own reader (no test opener): each thread keeps its connections alive.
     url, state = s3_server
-    state["objects"] = directory(FIXTURES / "ome-zarr" / "ome_zarr_plate")
+    state["objects"] = directory(paths.of("ome-zarr").fixtures / "ome_zarr_plate")
     results = []
     for workers in (1, 8):
         state["reads"].clear()

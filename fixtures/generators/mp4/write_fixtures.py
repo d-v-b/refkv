@@ -33,7 +33,10 @@ from pathlib import Path
 
 from PIL import Image
 
-OUT = Path(__file__).parents[2] / "mp4"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("mp4").fixtures
 CONTAINERS = {b"moov", b"trak", b"mdia", b"minf", b"stbl", b"edts", b"dinf", b"mvex", b"moof", b"traf"}
 
 

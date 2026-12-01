@@ -9,6 +9,8 @@ zarr-python by js/test/ome-zarr/verify.py.
 import sys
 from pathlib import Path
 
+import paths
+
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference)
 sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify" / "reference"))
 
@@ -24,7 +26,7 @@ from refkv_reference.zarr2 import virtualize_zarr2
 from refkv._narrow import JSON, at, mapping, sequence
 from refkv.zarrify import Rejected
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "ome-zarr"
+FIXTURES = paths.of("ome-zarr").fixtures
 URL = "https://data.test/ome-zarr/{}/"
 OME_MEMBERS = {"multiscales", "omero", "labels", "image-label", "plate", "well", "bioformats2raw.layout", "series"}
 IMAGE = {"multiscales"}

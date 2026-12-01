@@ -11,12 +11,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { directoryStore } from "../conformance/directory_store.ts";
 import { crc32c } from "../src/deflate.ts";
+import { fixture } from "../src/paths_node.ts";
 import { EtagLog } from "../src/http.ts";
 import { addChecksums, zarrifyImage, zarrifyStore } from "../src/zarrify/index.ts";
 import { blockReader } from "../src/zarrify/common.ts";
 
-const FIXTURES = new URL("../../fixtures/", import.meta.url);
-const read = (rel: string) => new Uint8Array(fs.readFileSync(new URL(rel, FIXTURES)));
+const read = (rel: string) => new Uint8Array(fs.readFileSync(fixture(rel)));
 
 async function image(rel: string, etag: string | undefined, checksums: boolean) {
   const bytes = read(rel);
@@ -47,7 +47,7 @@ test("pins sources and checksums ranges", async () => {
     }
   }
   // A store input: every source pins its object's size.
-  const dir = new URL("zarr2/zarr2_dtypes/", FIXTURES);
+  const dir = fixture("zarr2/zarr2_dtypes/");
   for (const checksums of [false, true]) {
     const v = await zarrifyStore(directoryStore(fileURLToPath(dir), "https://data.test/s/"), { checksums });
     assert.ok(v.sources.length > 0);

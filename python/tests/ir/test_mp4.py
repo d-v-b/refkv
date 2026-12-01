@@ -8,9 +8,9 @@ import json
 
 import av
 import numpy as np
+import paths
 import pytest
 from imagecodecs import jpeg_decode
-from ir_helpers import FIXTURES
 from ir_helpers import zarrified as shared_zarrified
 from zarr.core.metadata import ArrayV3Metadata
 
@@ -19,7 +19,7 @@ from refkv._narrow import at, integer, mapping, ndarray, sequence, string
 from refkv.zarr.codecs import stream
 from refkv.zarr.codecs.stream import Planes, Shared, StreamCodec, stream_units
 
-FILES = sorted(p for p in (FIXTURES / "mp4").iterdir() if p.suffix in (".mp4", ".mov"))
+FILES = sorted(p for p in paths.of("mp4").fixtures.iterdir() if p.suffix in (".mp4", ".mov"))
 ACCEPTED = [p for p in FILES if "reject" not in p.name]
 # AAC with noise substitution: a chunk decodes its noise from a generator of its own
 # (spec/zarrify/mp4.md §4.2
@@ -187,7 +187,7 @@ def test_video_chunks_start_at_keyframes(tmp_path):
     chunks of at most 7 has a rectilinear grid; a chunk that starts at a keyframe has no
     lead-in, and one inside a group decodes from its keyframe (§8.3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>)."""
-    path = FIXTURES / "mp4" / "mp4_h264_long.mp4"
+    path = paths.of("mp4").fixtures / "mp4_h264_long.mp4"
     out, root = zarrified(path, tmp_path)
     assert root.get_array("tracks/1/y").chunks == (250, 32, 32)
     _units, positions = chunk_units(out, "tracks/1/y/c/1/0/0", path.read_bytes())
@@ -199,7 +199,7 @@ def test_video_chunks_start_at_keyframes(tmp_path):
     assert codecs[0]["configuration"]["format"] == "h264"
     assert codecs[0]["configuration"]["setup"]
 
-    path = FIXTURES / "mp4" / "mp4_h264_irregular_groups.mp4"
+    path = paths.of("mp4").fixtures / "mp4_h264_irregular_groups.mp4"
     out, root = zarrified(path, tmp_path, chunk_frames=7)
     grid = json.loads(out.bytes_entries["tracks/1/y/zarr.json"])["chunk_grid"]
     assert grid == {"name": "rectilinear", "configuration": {"kind": "inline",
@@ -229,7 +229,7 @@ def test_an_open_group_s_leading_pictures_decode_from_the_group_before(tmp_path)
     (spec/zarrify/mp4.md §8.3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>); every picture is
     ffmpeg's."""
-    path = FIXTURES / "mp4" / "mp4_h264_open_gop.mp4"
+    path = paths.of("mp4").fixtures / "mp4_h264_open_gop.mp4"
     out, root = zarrified(path, tmp_path, 11)
     grid = json.loads(out.bytes_entries["tracks/1/y/zarr.json"])["chunk_grid"]
     assert grid["configuration"]["chunk_shapes"][0][:2] == [11, 1]
@@ -253,7 +253,7 @@ def test_hevc_leading_pictures_decode_from_the_irap_picture_before(tmp_path):
     from the CRA picture at 24, whose RASL pictures the decoder skips; mp4_hevc_radl.mp4's RADL
     pictures, which the profile cannot tell from RASL pictures without reading the samples, lead
     in the same way. Every picture is ffmpeg's."""
-    path = FIXTURES / "mp4" / "mp4_hevc_open_gop.mp4"
+    path = paths.of("mp4").fixtures / "mp4_hevc_open_gop.mp4"
     out, root = zarrified(path, tmp_path, 11)
     grid = json.loads(out.bytes_entries["tracks/1/y/zarr.json"])["chunk_grid"]
     assert grid["configuration"]["chunk_shapes"][0] == [11, 1, 11, 1, 11, 5]
@@ -263,14 +263,14 @@ def test_hevc_leading_pictures_decode_from_the_irap_picture_before(tmp_path):
     assert positions == [-1] * 11 + [0]
     _units, positions = chunk_units(out, "tracks/1/y/c/4/0/0", data)
     assert positions[:3] == [0, -1, -1]  # the CRA picture, then its RASL pictures, dropped
-    path = FIXTURES / "mp4" / "mp4_hevc_radl.mp4"
+    path = paths.of("mp4").fixtures / "mp4_hevc_radl.mp4"
     out, root = zarrified(path, tmp_path, 9)
     # picture 9, a RADL picture of the IDR picture presented at 10 (decode index 8), is in chunk 1
     _units, positions = chunk_units(out, "tracks/1/y/c/1/0/0", path.read_bytes())
     assert positions[0] == -1
     assert len(positions) == 10  # from the IDR picture at decode index 0
     for name in ("mp4_hevc_open_gop.mp4", "mp4_hevc_radl.mp4"):
-        path = FIXTURES / "mp4" / name
+        path = paths.of("mp4").fixtures / name
         _out, root = zarrified(path, tmp_path, 11)
         _kind, frames, _ = decoded(path, 0)
         track = root.get_group("tracks/1")
@@ -286,7 +286,7 @@ def test_a_video_chunk_s_planes_decode_once(tmp_path, monkeypatch):
     decode = stream.decode_chunk
     monkeypatch.setattr(stream, "decode_chunk", lambda *a: calls.append(1) or decode(*a))
     monkeypatch.setattr(stream, "SHARED", Shared(1 << 26))
-    path = FIXTURES / "mp4" / "mp4_h264_irregular_groups.mp4"
+    path = paths.of("mp4").fixtures / "mp4_h264_irregular_groups.mp4"
     out, root = zarrified(path, tmp_path, chunk_frames=7)
     _kind, frames, _ = decoded(path, 0)
     track = root.get_group("tracks/1")
@@ -371,7 +371,7 @@ TRACKS = [
 
 def test_records_the_tracks_it_does_not_zarrify(tmp_path):
     for name, projected, reasons in TRACKS:
-        out, root = zarrified(FIXTURES / "mp4" / name, tmp_path)
+        out, root = zarrified(paths.of("mp4").fixtures / name, tmp_path)
         tracks = [mapping(t) for t in sequence(at(root.attrs, "refkv_zarrified", "mp4", "tracks"))]
         assert [t["path"] for t in tracks if t["path"]] == projected, name
         assert {t["id"]: string(t["reason"])[:len(reasons[integer(t["id"])])]
@@ -383,7 +383,7 @@ def test_reads_the_movie_and_track_metadata(tmp_path):
     """The brands, the timescales, the edit list (recorded, not applied) and a VFR track's
     presentation times (spec/zarrify/mp4.md §5
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#5-source-metadata>)."""
-    _out, root = zarrified(FIXTURES / "mp4" / "mp4_h264_bframes.mp4", tmp_path)
+    _out, root = zarrified(paths.of("mp4").fixtures / "mp4_h264_bframes.mp4", tmp_path)
     meta = mapping(at(root.attrs, "refkv_zarrified", "mp4"))
     assert at(meta, "brand", "major") == "isom"
     assert "mp41" in sequence(at(meta, "brand", "compatible"))
@@ -395,14 +395,14 @@ def test_reads_the_movie_and_track_metadata(tmp_path):
     assert track["format"] == "h264"
     assert (track["profile"], track["bit_depth"]) == (100, 8)
     # an iPhone's HDR video, as x265 codes it: QuickTime's brand, hvc1, Main 10
-    out, root = zarrified(FIXTURES / "mp4" / "mov_hevc_main10_aac.mov", tmp_path)
+    out, root = zarrified(paths.of("mp4").fixtures / "mov_hevc_main10_aac.mov", tmp_path)
     assert at(root.attrs, "refkv_zarrified", "mp4", "brand", "major") == "qt  "
     track = mapping(at(root["tracks/1"].attrs, "refkv_zarrified", "mp4"))
     assert (track["codec"], track["format"], track["profile"], track["bit_depth"]) == ("hvc1", "hevc", 2, 10)
     config = json.loads(out.bytes_entries["tracks/1/y/zarr.json"])
     assert config["data_type"] == "uint16"
     assert config["codecs"][0]["configuration"]["format"] == "hevc"
-    _, root = zarrified(FIXTURES / "mp4" / "mp4_h264_vfr.mp4", tmp_path)
+    _, root = zarrified(paths.of("mp4").fixtures / "mp4_h264_vfr.mp4", tmp_path)
     times = ndarray(root.get_array("tracks/1/time")[...])
     assert at(root["tracks/1"].attrs, "refkv_zarrified", "mp4", "timescale") == 1000
     assert len(set(np.diff(times).tolist())) > 1  # the steps differ
@@ -433,7 +433,7 @@ def test_a_pcm_track_is_the_file_s_bytes(tmp_path):
         ("mov_frag_pcm_s32be.mov", "int32", "big", 1),
     ]
     for name, data_type, endian, channels in cases:
-        out, root = zarrified(FIXTURES / "mp4" / name, tmp_path, 7)
+        out, root = zarrified(paths.of("mp4").fixtures / name, tmp_path, 7)
         tracks = sequence(at(root.attrs, "refkv_zarrified", "mp4", "tracks"))
         track = next(t for t in tracks if at(t, "handler") == "soun")
         path = string(at(track, "path"))
@@ -449,14 +449,14 @@ def test_a_pcm_track_is_the_file_s_bytes(tmp_path):
             assert shapes == [[[7168, frames // 7168], frames % 7168], channels], name
         tm = mapping(at(root[path].attrs, "refkv_zarrified", "mp4"))
         assert tm["chunk_frames"] == 7168, name
-    out, _root = zarrified(FIXTURES / "mp4" / "mov_pcm_s16le_h264.mov", tmp_path)
+    out, _root = zarrified(paths.of("mp4").fixtures / "mov_pcm_s16le_h264.mov", tmp_path)
     parts = out.refs["tracks/2/samples/c/0/0"]
     assert len(parts) > 1, "the video between the audio's chunks"
     assert sum(p[1] for p in parts if isinstance(p, tuple)) == 8000 * 2
     meta = json.loads(out.bytes_entries["tracks/2/samples/zarr.json"])
     assert meta["chunk_grid"]["configuration"]["chunk_shape"] == [8000, 1]
     # a version 2 sound description's rate and channels are its own fields
-    _, root = zarrified(FIXTURES / "mp4" / "mov_pcm_96k_lpcm.mov", tmp_path)
+    _, root = zarrified(paths.of("mp4").fixtures / "mov_pcm_96k_lpcm.mov", tmp_path)
     tm = mapping(at(root["tracks/1"].attrs, "refkv_zarrified", "mp4"))
     assert (tm["sample_rate"], tm["channels"], tm["codec"], tm["format"]) == (96000, 2, "lpcm", "pcm")
 
@@ -467,7 +467,7 @@ def test_an_he_aac_track_is_twice_its_core(tmp_path):
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>)."""
     for name in ("mp4_he_aac.mp4", "mp4_he_aac_v2.mp4", "mp4_he_aac_hierarchical.mp4",
                  "mp4_he_aac_v2_hierarchical.mp4"):
-        _out, root = zarrified(FIXTURES / "mp4" / name, tmp_path)
+        _out, root = zarrified(paths.of("mp4").fixtures / name, tmp_path)
         track = mapping(at(root["tracks/1"].attrs, "refkv_zarrified", "mp4"))
         assert (track["format"], track["sample_rate"], track["channels"], track["samples_per_frame"]) == (
             "aac", 44100, 2, 2048), name
@@ -478,7 +478,7 @@ def test_an_he_aac_chunk_s_lead_in_reaches_its_headers(tmp_path):
     headers (spec/zarrify/mp4.md §8.3
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>): a tone's chunks are
     the whole stream's, but for the error SBR's filter banks leave, some 70 dB below it."""
-    path = FIXTURES / "mp4" / "mp4_he_aac_v2_long.mp4"
+    path = paths.of("mp4").fixtures / "mp4_he_aac_v2_long.mp4"
     _kind, frames, _pts = decoded(path, 0)
     want = samples(frames)
     _, root = zarrified(path, tmp_path, 7)
@@ -499,12 +499,12 @@ def test_reads_a_fragmented_file_s_tracks(tmp_path):
     (`mp4_frag_hybrid.mp4`) the track is the same one."""
     # (file, sync samples, whether its mdhd box counts the samples)
     for name in ("mp4_frag_h264_aac.mp4", "mp4_frag_hybrid.mp4", "mp4_frag_dash.mp4"):
-        _out, root = zarrified(FIXTURES / "mp4" / name, tmp_path)
+        _out, root = zarrified(paths.of("mp4").fixtures / name, tmp_path)
         track = mapping(at(root["tracks/1"].attrs, "refkv_zarrified", "mp4"))
         assert (track["frames"], track["sync_samples"]) == (30, 3), name
         assert integer(track["duration"]) == 30 * 1024, name
-    _, plain = zarrified(FIXTURES / "mp4" / "mp4_h264_bframes.mp4", tmp_path)
-    _, hybrid = zarrified(FIXTURES / "mp4" / "mp4_frag_hybrid.mp4", tmp_path)
+    _, plain = zarrified(paths.of("mp4").fixtures / "mp4_h264_bframes.mp4", tmp_path)
+    _, hybrid = zarrified(paths.of("mp4").fixtures / "mp4_frag_hybrid.mp4", tmp_path)
     for p in ("y", "u", "v", "time"):
         assert np.array_equal(ndarray(hybrid.get_array(f"tracks/1/{p}")[...]),
                               ndarray(plain.get_array(f"tracks/1/{p}")[...])), p
@@ -514,7 +514,7 @@ def test_a_chroma_plane_of_a_monochrome_stream_is_an_error(tmp_path):
     """A 4:0:0 picture has a Y plane alone (conventions §10
     <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#10-coded-streams>): a codec that
     asks for its U plane is an error, not a plane of zeros."""
-    path = FIXTURES / "mp4" / "mp4_hevc_gray12.mp4"
+    path = paths.of("mp4").fixtures / "mp4_hevc_gray12.mp4"
     out, root = zarrified(path, tmp_path)
     units, positions = chunk_units(out, "tracks/1/y/c/0/0/0", path.read_bytes())
     meta = root.get_array("tracks/1/y").metadata

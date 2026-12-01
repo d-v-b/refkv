@@ -39,9 +39,9 @@ from pathlib import Path
 from shutil import copyfile
 
 import numpy as np
+import paths
 import pytest
 from described import Described, described
-from ir_helpers import FIXTURES
 from test_mrc_stored import header
 
 from refkv import _core
@@ -49,7 +49,7 @@ from refkv._narrow import JSON, at, mapping
 from refkv.ir.stored import ElementPlace, StoredArray, Value
 from refkv.zarrify.common import Output
 
-FILES = sorted(p for p in (FIXTURES / "mrc").iterdir() if "reject" not in p.name)
+FILES = sorted(p for p in paths.of("mrc").fixtures.iterdir() if "reject" not in p.name)
 HEADER = 1024
 # where the header's fields the profile reads of the data are in it: (offset, length)
 MZ, ISPG = (36, 4), (88, 4)
@@ -412,7 +412,7 @@ def test_an_edge_chunk_past_the_payload_is_a_copy_of_what_the_description_gives(
     description's unit gives, and the zero bytes. No file reaches the limit, so the run is given
     one of 8 bytes."""
     path = tmp_path / "copied.mrc"
-    copyfile(FIXTURES / "mrc" / "mrc_chunk_edge_literal.mrc", path)
+    copyfile(paths.of("mrc").fixtures / "mrc_chunk_edge_literal.mrc", path)
     said, seen = compared(path, 8)
     assert said == ()
     assert {k: v for k, v in seen.items() if v} == {

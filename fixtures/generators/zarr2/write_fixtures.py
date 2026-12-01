@@ -30,6 +30,7 @@ import base64
 import gzip
 import json
 import shutil
+import sys
 from pathlib import Path
 from typing import Literal
 
@@ -46,7 +47,10 @@ def pinned_gzip(data: bytes, level: int = 9) -> bytes:
     out[9] = 255
     return bytes(out)
 
-OUT = Path(__file__).parents[2] / "zarr2"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths  # noqa: E402
+
+OUT = paths.of("zarr2").fixtures
 RNG = np.random.default_rng(2)
 
 

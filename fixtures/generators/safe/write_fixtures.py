@@ -42,6 +42,7 @@ import hashlib
 import io
 import shutil
 import struct
+import sys
 import tempfile
 import zlib
 from collections.abc import Container, Sequence
@@ -51,7 +52,10 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 
-OUT = Path(__file__).parents[2] / "safe"
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import paths
+
+OUT = paths.of("safe").fixtures
 ULX, ULY = 499980, 5200020
 SIZES = {10: 110, 20: 55, 60: 19}
 TILES = {10: 32, 20: 20, 60: 6}

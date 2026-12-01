@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import paths
 import xarray as xr
 from obspec_utils.registry import ObjectStoreRegistry
 from obstore.store import LocalStore
@@ -15,8 +16,6 @@ from refkv.build import NoIrError, Parsed, read
 from refkv.uri import file_uri
 from refkv.zarrify.common import Rejected
 
-FIXTURES = Path(__file__).parents[2] / "fixtures"
-
 
 @cache
 def accepted_fixtures() -> tuple[tuple[Path, Parsed], ...]:
@@ -25,8 +24,8 @@ def accepted_fixtures() -> tuple[tuple[Path, Parsed], ...]:
     that check something of every fixture. A fixture directory holds files of other profiles too,
     such as an ND2 file's NumPy sidecars, so a test groups them by `Parsed.profile`."""
     out = []
-    for path in sorted(FIXTURES.glob("*/*")):
-        if "reject" in path.name or path.name.startswith(".") or path.parent.name == "generators":
+    for path in (p for d in paths.fixture_dirs() for p in sorted(paths.of(d).fixtures.iterdir())):
+        if "reject" in path.name or path.name.startswith("."):
             continue
         try:
             with read(str(path)) as p:

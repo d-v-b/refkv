@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+import paths
 import pytest
 import zarr
 from zarr.storage import LocalStore
@@ -27,10 +28,10 @@ from refkv._narrow import mapping, ndarray
 from refkv.policy import Policy
 from refkv.zarrify import _zarrify as zarrify
 
-sys.path.insert(0, str(Path(__file__).parents[3] / "conformance" / "zarrify"))
+sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 from proxy import Proxy
 
-FIXTURES = Path(__file__).parents[3] / "fixtures" / "zarr3"
+FIXTURES = paths.of("zarr3").fixtures
 DECLARATION = ("zarr_conventions", "refkv_zarrified")
 # a codec no reader has, which the profile passes through: zarr-python cannot read either side
 UNKNOWN_CODEC = "custom"
@@ -54,9 +55,9 @@ def source(name: str, tmp: Path) -> LocalStore:
 
 @pytest.mark.parametrize("name", INPUTS)
 def test_the_arrays_read_as_zarr_python_reads_the_store(name, tmp_path):
-    base = Proxy(FIXTURES.parents[1], tmp_path).base
+    base = Proxy(FIXTURES, tmp_path).base
     policy = Policy(allow_private_hosts=True)
-    url = f"{base}f/fixtures/zarr3/{name}" + ("" if name.endswith(".zip") else "/")
+    url = f"{base}f/{name}" + ("" if name.endswith(".zip") else "/")
     fmt, out = zarrify(url, policy=policy)
     assert fmt == "zarr3"
     got, want = refkv.zarr.store(out.to_store(policy=policy)), source(name, tmp_path)

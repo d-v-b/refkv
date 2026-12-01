@@ -8,10 +8,10 @@ import json
 from typing import Any
 
 import numpy as np
+import paths
 import pydicom
 import pytest
 import zarr
-from ir_helpers import FIXTURES
 from zarr.core.sync import sync
 
 import refkv.zarr
@@ -22,7 +22,7 @@ from refkv.policy import crc32c
 from refkv.zarrify import DicomSource, Rejected, zarrify, zarrify_async, zarrify_store
 from refkv.zarrify.dicom_series import zarrify_series_async
 
-SERIES = FIXTURES / "dicom_series"
+SERIES = paths.of("dicom_series").fixtures
 URL = "https://example.org/series/"
 
 

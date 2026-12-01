@@ -14,6 +14,7 @@ job.
 from __future__ import annotations
 
 import functools
+import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -44,7 +45,8 @@ from virtualizarr.parsers import (
 
 from refkv.virtualizarr import RefkvParser
 
-ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import paths
 
 
 @dataclass(frozen=True)
@@ -298,6 +300,6 @@ def test_numpy_floor() -> None:
         numpy = next(r for r in map(Requirement, requirements) if r.name == "numpy" and not r.marker)
         return next(s.version for s in numpy.specifier if s.operator == ">=")
 
-    ours = tomllib.loads((ROOT / "python" / "pyproject.toml").read_text())["project"]["dependencies"]
+    ours = tomllib.loads(paths.PYPROJECT.read_text())["project"]["dependencies"]
     theirs = requires("virtualizarr") or []
     assert Version(floor(ours)) <= Version(floor(theirs))
