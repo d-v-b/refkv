@@ -18,7 +18,7 @@
 #   becomes is the one the queue tested;
 # - light: every pull request, stacked or not, and a push to main with the merge queue on: the
 #   section references and lint, the IR core's tests, the Python tests, the install without
-#   extras, the output digests and the VirtualiZarr parity, on Linux.
+#   extras and from the sdist, the output digests and the VirtualiZarr parity, on Linux.
 # `ci-ok` needs every job and passes when each passed or was skipped for its tier: it is the one
 # check to require of main and of the merge queue (a skipped matrix job reports no name of its
 # own, so a check per job cannot be required).
@@ -327,6 +327,17 @@ jobs:
       - run: uv venv "$ZARR_VENV"
       - run: uv pip install --python "$ZARR_VENV" "./python[zarr]"
       - run: just base-install-check "$ZARR_PYTHON" zarr
+      # the sdist installs on its own and runs, on Linux: a pull request does not run release.yml,
+      # and pip's build above reads the source tree, not the sdist's file lists. It is built by
+      # python/justfile's `sdist` (the profile registry staged, git's version written), the same
+      # steps as release.yml's sdist job, which runs them through maturin-action instead
+      - if: runner.os == 'Linux'
+        run: just python::sdist
+      - if: runner.os == 'Linux'
+        run: |
+          uv venv --seed "$RUNNER_TEMP/sdist"
+          "$RUNNER_TEMP/sdist/bin/python" -m pip install python/dist/*.tar.gz
+          just base-install-check "$RUNNER_TEMP/sdist/bin/python" base
 
   sections:
     runs-on: ubuntu-latest
