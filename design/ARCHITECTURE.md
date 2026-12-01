@@ -461,8 +461,10 @@ cannot, and name the same places themselves, so that a move of a template edits 
 `build.rs` scripts, which find the registry and the format's modules;
 the workflows' `paths:` filters (`.github/workflows/release.yml`); the JS tests' globs, which
 `node --test` takes on its command line (`js/justfile`, `js/package.json`) and `js/tsconfig.json`'s
-`include`; and the globs of the `pyproject.toml` files (the root's pytest `testpaths` and pyrefly
-sub-config, `python/pyproject.toml`'s maturin `include` and uv `cache-keys`).
+`include`; the paths and globs of the `pyproject.toml` files (the root's pytest `testpaths` and
+pyrefly sub-config, `python/pyproject.toml`'s maturin `include` and uv `cache-keys`); and the
+convention's published URLs of a format's schema and document (`rust/refkv-core/src/out.rs`, and
+`js/src/zarrify/common.ts`, which `js/test/conventions.test.ts` checks against `paths.json`).
 Two of its kinds sit outside the homes, where their tools find them: the core's integration test,
 `rust/refkv-core/tests/<m>.rs` (where Cargo discovers integration tests), and, where it has one,
 the format's class in the Python bindings' crate, `rust/refkv-python/src/formats/<m>.rs`. A few
