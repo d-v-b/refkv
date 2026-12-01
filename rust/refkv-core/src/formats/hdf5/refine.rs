@@ -18,9 +18,12 @@
 //! <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>). Within
 //! a kind the table's order holds, and two refinements of one kind must claim no file in common.
 //!
-//! What a run asks of its parser ([`Refining`]) decides which claim counts, not which tests run, so
-//! that a parse reads the same bytes whichever profile of the family its run is of; but a store
-//! run tests no extension, as an extension reads its file alone (formats/hdf5/spec.md §8.1).
+//! What a run asks of its parser ([`Refining`]) decides which claims count. The tests run in the
+//! order above until one whose claim counts claims the file, so a run that requires a refinement
+//! tests past a claim that does not count (an Imaris file's, in a run of the H5J profile), and
+//! the run then reads what that refinement's reading reads; a store run tests no extension, as an
+//! extension reads its file alone (formats/h5j/spec.md §8.1
+//! <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>).
 
 use super::description::{Description, File};
 use super::R;
@@ -102,12 +105,14 @@ pub enum Refining {
     /// The extension's of this name alone, whose file the input must be: a run of that profile,
     /// which the input names (spec/zarrify.md §1.7
     /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#17-named-inputs-and-layouts>).
-    /// The tests before its still run, their claims ignored; a file it does not claim is rejected
-    /// with its `unclaimed`.
+    /// Every test runs, the others' claims ignored; a file it does not claim is rejected with its
+    /// `unclaimed`.
     Requires(&'static str),
-    /// A store run's, which reads the files a file names: no extension is tested, as each reads
-    /// its file alone, so the store reads every file as HDF5 (formats/hdf5/spec.md §8.6
-    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>); a
+    /// A store run's, which reads the files a file names (formats/hdf5/spec.md §8.6
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>): no
+    /// extension is tested, as each reads its file alone (formats/h5j/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>), so
+    /// the store reads every file as HDF5; a
     /// replacing refinement still takes a file it claims, which the store then leaves out.
     Stored,
 }

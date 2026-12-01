@@ -323,7 +323,7 @@ impl crate::Parser for H5jParser {
     fn new(size: u64) -> Self {
         let mut h = Hdf5::new(size);
         // the profile's name
-        h.refining(Refining::Requires("h5j"));
+        h.refining(Refining::Requires(crate::run::Format::H5j.name()));
         H5jParser(h)
     }
     fn step(&mut self) -> crate::error::Res<Step> {
