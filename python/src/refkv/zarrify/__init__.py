@@ -115,11 +115,12 @@ CONVENTION = Convention()
 
 
 async def _built_in(parse: stage.Parse, policy: Policy | None, registry: Resolver,
-                    on_thread: Callable[[Callable[[], ReferenceStore]], Awaitable[ReferenceStore]]) -> ReferenceStore:
+                    on_thread: Callable[[Callable[[], ReferenceStore]], Awaitable[ReferenceStore]],
+                    convention: Convention = CONVENTION) -> ReferenceStore:
     """The output the built-in layout writes of a parsed input (`Convention`: the core's projection,
     or the output a store form made), sealed as a `refkv.ReferenceStore` by `on_thread` (with the
     checksums, which read the input's sources)."""
-    out = await CONVENTION.write_async([parse], CONVENTION.options({}))
+    out = await convention.write_async([parse], convention.options({}))
     return await on_thread(functools.partial(seal, out, [], policy=policy, registry=registry,
                                              info={"format": parse.fmt, **out.summary}, check_sources=False))
 
@@ -261,6 +262,8 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       of a profile the plugin's `formats` name: the output is then the plugin's, written from
       the input as parsed (a `refkv.build.Parsed`) and sealed (`refkv.build.seal`); refkv's own
       output is built only where the plugin asks for it. `layouts` is None.
+      `Layout("refkv.convention")` names refkv's own layout, which a call writes when it names
+      none: its option `layouts` (`["image"]` or `["image", "dataset"]`) is `layouts`'.
     - `chunking`: how refkv's convention cuts the source into chunks (`Chunking`: the edge chunk
       payload past which a chunk is copied, the frames of an MP3, MP4 or H5J chunk and of a FLAC
       shard); by default, the convention's. Another is for tests, so that small files reach the
@@ -304,6 +307,11 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
       input, or failed."""
     given = keywords("zarrify_async", ZarrifyOptions.__optional_keys__, opts)
     planned = await _on_own_thread(_planned, layout, layouts)
+    convention = CONVENTION
+    if planned is not None and type(planned.plugin) is Convention:  # not a plugin's subclass of it
+        # refkv's own layout, named (`Layout("refkv.convention")`): the output a call that names no
+        # layout writes, its option `layouts` the parse's, as `layouts=` is
+        convention, layouts, planned = planned.plugin, planned.plugin.layouts(planned.fresh_options()), None
     if isinstance(location, (Source, Store)):
         beside = {"url": url, **given}
         if named := [k for k in SOURCE_OPTIONS if beside.get(k) is not None]:
@@ -321,7 +329,7 @@ async def zarrify_async(location: str | Source | Store, url: str | None = None, 
                                     written=planned is None)
     if planned is not None:
         return await _laid_out(planned, parse, where, options, resolver)
-    return await _built_in(parse, options.policy, resolver, _on_own_thread)
+    return await _built_in(parse, options.policy, resolver, _on_own_thread, convention)
 
 
 def zarrify(location: str | Source | Store, url: str | None = None, *, layout: Layout | None = None,

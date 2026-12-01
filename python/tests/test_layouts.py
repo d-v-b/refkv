@@ -35,6 +35,7 @@ from refkv.build import (
     Value,
     Written,
     Zeros,
+    apply,
     concat,
     cut,
     fits,
@@ -50,12 +51,13 @@ from refkv.layouts import (
     LayoutUsageError,
     dump,
     encode_entries,
+    plan,
 )
 from refkv.layouts.convention import Convention
 from refkv.layouts.hierarchy import array, check, chunk_coords, chunk_key, copy, group, node_name
 from refkv.pipeline.options import Options
 from refkv.pipeline.parse import parse_async
-from refkv.zarrify import Image, Rejected, zarrify
+from refkv.zarrify import Dataset, Image, Rejected, zarrify
 from refkv.zarrify.__main__ import main
 from refkv.zarrify.coding import NoCodec, hdf5_attributes, tiff_byte_order, tiff_codecs, tiff_data_type, tiff_tags
 
@@ -762,22 +764,71 @@ def test_a_write_that_returns_an_output_the_core_sealed_is_a_failure():
 
 
 def test_refkv_s_own_layout_is_registered_beside_the_plugins():
-    """The built-in layout is the entry point `refkv` of the plugins' group, and what it writes of an
-    input's parse, sealed, is what `zarrify` returns; it is not among the plugins a call names."""
-    [entry] = [e for e in importlib.metadata.entry_points(group=layouts.GROUP) if e.name == "refkv"]
+    """The built-in layout is the entry point `refkv.convention` of the plugins' group, and what it
+    writes of an input's parse, sealed, is what `zarrify` returns."""
+    [entry] = [e for e in importlib.metadata.entry_points(group=layouts.GROUP) if e.name == "refkv.convention"]
     assert entry.load() is Convention
     convention = Convention()
-    assert (convention.name, convention.formats) == ("refkv", "*")
+    assert (convention.name, convention.formats) == ("refkv.convention", "*")
     parse = _sync.run(parse_async(TIFF, Options()))
     out = convention.write([parse], convention.options({}))
     store, built = seal(out, [], info={"format": parse.fmt, **out.summary}, check_sources=False), zarrify(TIFF)
     assert (store.sources, store.mapping, store.info) == (built.sources, built.mapping, built.info)
-    # a call writes it by naming no plugin: an unknown name's message lists the plugins alone
-    with pytest.raises(LayoutUsageError, match="no layout plugin is named") as e:
-        zarrify(TIFF, layout=Layout("acme.none"))
-    listed = str(e.value).rpartition(": ")[2].rstrip(")").split(", ")
-    assert "refkv" not in listed
-    assert "refkv.example.bare" in listed
+
+
+def test_every_installed_layout_plans_by_its_entry_point_s_name():
+    """Each entry point of the group, refkv's own layout among them, is a layout a call names."""
+    points = importlib.metadata.entry_points(group=layouts.GROUP)
+    assert "refkv.convention" in points.names
+    for entry in points:
+        assert plan(Layout(entry.name)).name == entry.name
+
+
+MRC = str(paths.of("mrc").fixtures / "mrc_chunk_sections.mrc")  # a format with a dataset layout
+
+
+@pytest.mark.parametrize(("source", "url", "options", "given"), [
+    (TIFF, None, None, None),
+    (NETCDF, None, None, None),
+    (MRC, None, None, None),
+    (MRC, None, {"layouts": ["image"]}, [Image()]),
+    (MRC, None, {"layouts": ["dataset", "image"]}, [Image(), Dataset()]),
+    (f"{paths.fixture('zarr2/zarr2_hierarchy')}/", "https://data.example/zarr2/zarr2_hierarchy/", None, None),
+])
+def test_naming_refkv_s_own_layout_writes_what_naming_none_writes(tmp_path, source, url, options, given):
+    """`Layout("refkv.convention")` writes the archive a call that names no layout writes, byte for
+    byte, its option `layouts` the call's `layouts=`."""
+    named = zarrify(source, url, layout=Layout("refkv.convention", options))
+    default = zarrify(source, url, layouts=given)
+    named.save_vzip(tmp_path / "named.vzip")
+    default.save_vzip(tmp_path / "default.vzip")
+    assert (tmp_path / "named.vzip").read_bytes() == (tmp_path / "default.vzip").read_bytes()
+    assert named.info == default.info
+
+
+def test_refkv_s_own_layout_and_layouts_are_not_both_named():
+    with pytest.raises(LayoutUsageError, match="not both"):
+        zarrify(TIFF, layout=Layout("refkv.convention"), layouts=[Image()])
+
+
+def test_a_plugin_that_subclasses_refkv_s_own_layout_is_a_plugin():
+    """A plugin of its own that subclasses `Convention` writes its own output: it is not taken as
+    refkv's own layout."""
+    class Sub(Convention):
+        name = "acme.sub"
+
+        @override
+        def write(self, inputs, options):
+            raise RuntimeError("the plugin's own write")
+
+    with pytest.raises(LayoutFailed, match="the plugin's own write"):
+        zarrify(TIFF, layout=Layout(Sub()))
+
+
+def test_apply_refuses_refkv_s_own_layout():
+    """`apply` gives a layout `Parsed` inputs, and refkv's own layout writes the parse: zarrify writes it."""
+    with read(TIFF) as p, pytest.raises(LayoutUsageError, match=r"^refkv\.convention: refkv's own layout writes"):
+        apply(plan(Layout("refkv.convention")), [p])
 
 
 @pytest.mark.parametrize(("given", "canonical"), [
@@ -791,7 +842,7 @@ def test_refkv_s_own_layout_s_options_are_its_layouts(given, canonical):
 
 
 def test_refkv_s_own_layout_refuses_an_option_it_does_not_take():
-    with pytest.raises(ValueError, match=r"unknown options \['chunks'\]: refkv takes layouts"):
+    with pytest.raises(ValueError, match=r"unknown options \['chunks'\]: refkv\.convention takes layouts"):
         Convention().options({"chunks": 2})
 
 

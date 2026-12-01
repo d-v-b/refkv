@@ -14,10 +14,12 @@ from refkv.layouts import (
     BASE_PROFILES,
     LayoutFailed,
     LayoutRejected,
+    LayoutUsageError,
     Planned,
     _text,
     described,
 )
+from refkv.layouts.convention import Convention
 from refkv.pipeline.seal import SealError, core_sealed, not_entries, seal
 
 if TYPE_CHECKING:
@@ -48,7 +50,8 @@ def apply(planned: Planned, inputs: Sequence[Parsed], *, info: Mapping[str, obje
     it; the plugin's `write(inputs, options)` runs; and `seal` vouches for what it returned,
     `info` the store's, with the plugin's name as its `layouts`.
 
-    Raises `LayoutRejected` for an input of a profile or version the plugin does not read, or
+    Raises `LayoutUsageError` for refkv's own layout (`refkv.layouts.convention`), which `zarrify`
+    writes; `LayoutRejected` for an input of a profile or version the plugin does not read, or
     one the plugin rejects (`refkv.zarrify.Rejected`), and `LayoutFailed` for a plugin that
     raises anything else or an output `seal` refuses. An error of refkv's own reads of an input
     is neither: a read the built-in output makes that fails (where the plugin asked for that
@@ -58,6 +61,9 @@ def apply(planned: Planned, inputs: Sequence[Parsed], *, info: Mapping[str, obje
     asks for the built-in output (`project`), or was read for checksums. The sources' URLs are
     not held to the reader policy here: `save_vzip` holds them, as for refkv's own output."""
     name = planned.name
+    if type(planned.plugin) is Convention:  # given the parse, not a Parsed: `zarrify` writes it
+        raise LayoutUsageError(f"{name}: refkv's own layout writes an input as the parse stage left it, not "
+                               f"a Parsed: zarrify writes it (layout=Layout({name!r}), or no layout)")
     for parsed in inputs:
         if not planned.reads(parsed.profile, parsed.version):
             reads = "every profile" if isinstance(planned.formats, frozenset) else ", ".join(
