@@ -102,6 +102,14 @@ members = ["python"]
 [tool.uv.sources]
 refkv = { workspace = true }
 
+# pytest: the repository's tests, the package's (python/tests) and each format's (formats/<p>/tests,
+# wherever under formats/ a test module is), which conftest.py at the root gives its fixtures; and
+# the directories of the helper modules they import (`paths`, `helpers`, `outputs`, `ir_helpers`,
+# `described`): a test module's own directory is on sys.path too, for the helpers beside it
+[tool.pytest.ini_options]
+testpaths = ["python/tests", "formats"]
+pythonpath = ["tools", "python/tests", "python/tests/ir"]
+
 # ruff (`just lint`): every rule, less the ones below, each with its reason
 [tool.ruff]
 target-version = "py312"
@@ -203,6 +211,16 @@ unnecessary-type-conversion = false
 # they leave unannotated is Any (the values they index are narrowed: refkv._narrow)
 [[tool.pyrefly.sub-config]]
 matches = "python/tests/**"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = false
+implicit-any-lambda = false
+implicit-any-type-argument = false
+implicit-any-empty-container = false
+implicit-any-attribute = false
+
+[[tool.pyrefly.sub-config]]
+matches = "formats/**"
 
 [tool.pyrefly.sub-config.errors]
 implicit-any-parameter = false

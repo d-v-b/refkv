@@ -18,9 +18,10 @@ idr_tiff := "https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant
 default:
     @just --list --list-submodules
 
-# Test the Python package (python/src/refkv; it zarrifies every format of docs/zarrify/README.md with the Rust core, built first)
+# Test the Python package (python/src/refkv; it zarrifies every format of docs/zarrify/README.md with the Rust core, built first):
+# pyproject.toml's testpaths, the package's tests and each format's
 test *args: ir-build
-    uv run pytest -q python/tests {{args}}
+    uv run pytest -q {{args}}
 
 # Build refkv (python/: the package, with its bindings to the IR core rust/refkv-core, the
 # parsers, the read planner and the projections, as the module refkv._core) into
@@ -39,9 +40,9 @@ ir-wasm:
     node rust/refkv-core/wasm/store.mjs "$({{paths}} fixtures zarr2)/zarr2_hierarchy" > /dev/null
     node rust/refkv-core/wasm/store.mjs --format n5 "$({{paths}} fixtures n5)/n5_cosem" > /dev/null
 
-# Test the IR core (Rust) and its Python host (after ir-build)
+# Test the IR core (Rust) and its Python host (after ir-build): python/tests/ir and each format's tests
 ir-test *args: ir-rust-test ir-build
-    uv run pytest -q python/tests/ir {{args}}
+    uv run pytest -q python/tests/ir "$({{paths}} formats)" {{args}}
 
 # Test the IR core's Rust crate (with its features zarrs and arrow, which only tests and the
 # Python bindings enable), and build its Python bindings' crate (rust/refkv-python) alone

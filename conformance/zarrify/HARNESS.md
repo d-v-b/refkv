@@ -293,7 +293,7 @@ modules but for those names, and which translate them (`current_names`,
 with the current ones (`at_revision`), and the codecs renamed since as the shipped code names
 them (`CODEC_NAMES`), and leaves out its source metadata node
 under either name; the tests that compare the frozen profiles with the Rust core
-do the same (`python/tests/ir/conftest.py`, `js/test/ir/compare.ts`).
+do the same (`python/tests/ir/ir_helpers.py`, `js/test/ir/compare.ts`).
 
 **The frozen reference stays.** The frozen implementations
 (`conformance/zarrify/reference/refkv_reference`, which `ref` runs, and

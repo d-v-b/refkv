@@ -115,11 +115,12 @@ jobs:
           assert not sys._is_gil_enabled(), "an import re-enabled the GIL"'
       - env:
           UV_PYTHON: "3.14t"
+        # each module left out by its file name, wherever its directory is
         run: >-
-          uv run pytest -q python/tests
-          --ignore=python/tests/ir/test_fits.py --ignore=python/tests/ir/test_zero_padding.py
-          --ignore=python/tests/ir/test_fits_stored.py --ignore=python/tests/ir/test_fits_presented.py
-          --ignore=python/tests/test_layout_virtualizarr.py
+          uv run pytest -q
+          --ignore-glob='*/test_fits.py' --ignore-glob='*/test_zero_padding.py'
+          --ignore-glob='*/test_fits_stored.py' --ignore-glob='*/test_fits_presented.py'
+          --ignore-glob='*/test_layout_virtualizarr.py'
 
   # The Python tests with refkv's dependencies at the floors python/pyproject.toml declares,
   # numpy's among them (numpy>=2.1.0, VirtualiZarr's floor), on the oldest Python it allows: the
@@ -158,7 +159,7 @@ jobs:
       - run: npm ci
         working-directory: js
       - run: just js::wasm
-      - run: uv run pytest -q python/tests
+      - run: uv run pytest -q
 
   # The JS library and its tests run on the oldest Node that js/package.json's engines
   # allows (the LTS most users have; pixi's default environment) and on the newest (its

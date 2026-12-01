@@ -118,9 +118,9 @@ def test_rejects_what_the_reference_rejects(root):
 
 @pytest.fixture(scope="module")
 def n5_probes(tmp_path_factory) -> Path:
-    """The hostile N5 stores at the tests' sizes (python/tests/ir/gen_n5_probes.py --small)."""
+    """The hostile N5 stores at the tests' sizes (gen_n5_probes.py --small, beside this module)."""
     out = tmp_path_factory.mktemp("n5_probes")
-    subprocess.run([sys.executable, "python/tests/ir/gen_n5_probes.py", str(out), "--small"],
+    subprocess.run([sys.executable, str(Path(__file__).with_name("gen_n5_probes.py")), str(out), "--small"],
                    cwd=paths.ROOT, check=True, capture_output=True)
     return out
 

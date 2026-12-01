@@ -12,9 +12,10 @@ out := source_directory() / "dist"
 default:
     @just --list
 
-# Run the package's tests in the repository's environment (uv sync builds refkv into it first)
+# Run the package's tests in the repository's environment (uv sync builds refkv into it first): the
+# root pyproject.toml's testpaths, the package's tests and each format's
 test *args:
-    cd .. && uv sync -q --locked && uv run pytest -q python/tests {{args}}
+    cd .. && uv sync -q --locked && uv run pytest -q {{args}}
 
 # Build the bindings crate alone with cargo (no tests of its own: this checks it compiles and links)
 cargo-test:
