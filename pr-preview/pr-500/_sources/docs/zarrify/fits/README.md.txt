@@ -75,7 +75,7 @@ system cards describe for astropy and the viewers.
 not interpreted (astropy.wcs reads them from the node's metadata); value
 scaling, in images and in table columns, is recorded, not applied; a column is
 a field of its table's rows, not an array of its own.
-[spec/zarrify/fits.md §8](../../../spec/zarrify/fits.md#8-what-the-layout-does-not-express)
+[formats/fits/spec.md §8](../../../formats/fits/spec.md#8-what-the-layout-does-not-express)
 lists them.
 
 ## Try it
@@ -194,7 +194,7 @@ dequantizer against streams and values astropy's codec produced.
 those files and on the public files of
 [corpus_fits.txt](../../../conformance/zarrify/corpus_fits.txt).
 
-- Convention and profile: [spec/zarrify/fits.md](../../../spec/zarrify/fits.md)
+- Convention and profile: [formats/fits/spec.md](../../../formats/fits/spec.md)
 - Rust core: [rust/refkv-core/src/formats/fits/mod.rs](../../../rust/refkv-core/src/formats/fits/mod.rs), the codec [rust/refkv-core/src/formats/fits/codec.rs](../../../rust/refkv-core/src/formats/fits/codec.rs)
 - Fixtures: [fixtures/fits/](../../../fixtures/fits/)
 - Design: [design/plans/fits.md](../../../design/plans/fits.md)

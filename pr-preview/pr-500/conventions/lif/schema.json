@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the file's version, and which file of the family it is when not a LIF file (spec/zarrify/lif.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>)",
+              "description": "The root's: the file's version, and which file of the family it is when not a LIF file (formats/lif/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#51-the-root>)",
               "properties": {
                 "version": {
                   "enum": [
@@ -205,7 +205,7 @@
             },
             {
               "type": "object",
-              "description": "A series image's: its image element, memory, dimensions and channels, and its field (spec/zarrify/lif.md §5.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>)",
+              "description": "A series image's: its image element, memory, dimensions and channels, and its field (formats/lif/spec.md §5.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#52-the-images>)",
               "properties": {
                 "image": {
                   "type": "integer",
@@ -360,7 +360,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

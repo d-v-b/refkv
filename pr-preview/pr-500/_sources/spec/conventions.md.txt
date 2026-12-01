@@ -1,7 +1,7 @@
 # refkv's Zarr conventions
 
 This document held the rules every format's convention shared. Each format's document,
-`zarrify/<p>.md`, now states the ones its output follows, for that format alone, in its last part,
+`formats/<p>/spec.md`, now states the ones its output follows, for that format alone, in its last part,
 **The convention's general rules** ([docs/format-documents.md](../docs/format-documents.md) is the
 grammar of a document), so that each document reads alone, a tagged one included (d-v-b/refkv#459,
 step 2d). What remains here points to where each rule went, so that links to it still lead
@@ -97,7 +97,7 @@ The grammar of a format's document is [docs/format-documents.md](../docs/format-
 
 ## 12. GRIB messages
 
-The codec `refkv.grib` is GRIB's own: [grib §3.4](zarrify/grib.md#34-the-codec-refkvgrib).
+The codec `refkv.grib` is GRIB's own: [grib §3.4](../formats/grib/spec.md#34-the-codec-refkvgrib).
 
 ## The shared types
 

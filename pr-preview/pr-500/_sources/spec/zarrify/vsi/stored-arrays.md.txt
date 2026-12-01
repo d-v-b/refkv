@@ -1,6 +1,6 @@
 # VSI: stored arrays
 
-What the VSI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the VSI profile](../vsi.md).
+What the VSI parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the VSI profile](../../../formats/vsi/spec.md).
 
 A VSI slide's arrays are described by its store
 parser itself ([stored-array.md §6](../../stored-array.md#6-in-the-ir)), in the store IR of the `.vsi` file and its tile files: each
@@ -11,7 +11,7 @@ its arrays, a pyramid's tile file's `ets` element or an IFD image's IFD; and the
 for an IFD with no description, so that what names an IFD by that index (a stack's `coarse_ifd`,
 an entry of `not_presented`) finds its image's.
 
-- **A tile file's arrays** ([vsi.md §3](../vsi.md#3-the-tile-files)) are its levels,
+- **A tile file's arrays** ([vsi.md §3](../../../formats/vsi/spec.md#3-the-tile-files)) are its levels,
   one array a level, from 0 to the greatest level coordinate among its tiles (level 0 alone
   without `use_pyramid`, and in a file of no tiles). They are keyed by the file's `ets` element,
   the ETS header, a kind of element that may declare several arrays: a level's index is the level.
@@ -28,7 +28,7 @@ an entry of `not_presented`) finds its image's.
   no size: it is as large as its tiles reach, as many tile heights as its greatest row coordinate
   plus one, and as many tile widths as its greatest column coordinate plus one. (Bio-Formats
   halves the level before, and stops at that extent,
-  [vsi.md §4.1](../vsi.md#41-the-pyramid): that crop is the profile's.)
+  [vsi.md §4.1](../../../formats/vsi/spec.md#41-the-pyramid): that crop is the profile's.)
 - **`item_bits`** is eight times the bytes of a sample of the header's `pixel_type`.
 - **The grid** is a tile a unit: `Each(1)` on every axis before the rows, then `Each` of
   `tile_height`, of `tile_width` and, where there are samples, of `channels`, under `full` (a tile
@@ -51,7 +51,7 @@ an entry of `not_presented`) finds its image's.
   any color conversion) need not be in the background's color space.
 - **No grid**, and no shape, for a level after 0 that holds no tile, below one that holds some:
   the file declares no extent for it.
-- **An IFD's image** ([vsi.md §2.3](../vsi.md#23-the-tiff-images)). Every IFD of the
+- **An IFD's image** ([vsi.md §2.3](../../../formats/vsi/spec.md#23-the-tiff-images)). Every IFD of the
   `.vsi` file's chain that lies in a TIFF region of the tree, and declares a size, is described
   as a TIFF's ([tiff/stored-arrays.md](../tiff/stored-arrays.md)), by the same code, keyed by its struct (`ifds/<j>`), with no index: the macro image,
   a stack's default sample IFD, and each stack's coarse thumbnail. The byte order's declaration

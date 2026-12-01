@@ -40,7 +40,7 @@ A Zarr v3 hierarchy whose root is an OME-NGFF 0.5 image, one array per scale, fu
   ([conventions §8](../../../spec/conventions.md#8-the-sources-bytes)).
 
 The layout and its reasons are in
-[spec/zarrify/precomputed.md](../../../spec/zarrify/precomputed.md).
+[formats/precomputed/spec.md](../../../formats/precomputed/spec.md).
 
 ## Try it
 

@@ -4,6 +4,6 @@ store that is not empty and not a present chunk's, the documents the convention 
 is referenced whole at `refkv_source/objects/<k>`; the keys of the empty objects are
 `refkv_source`'s member `empty`, and its source metadata is `{"empty": E, "ignored": I}`, each
 member only when it is not empty, with no `ir`, so the group `refkv_source` is written only when
-it has one ([§5](../../zarr2.md#5-other-objects),
+it has one ([§5](../../../../formats/zarr2/spec.md#5-other-objects),
 [conventions §8](../../../conventions.md#8-the-sources-bytes)). The escaping of the objects' keys
 moved to [conventions §8](../../../conventions.md#8-the-sources-bytes), unchanged.

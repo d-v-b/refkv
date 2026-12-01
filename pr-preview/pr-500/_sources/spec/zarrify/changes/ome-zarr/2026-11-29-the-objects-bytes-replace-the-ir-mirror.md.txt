@@ -4,5 +4,5 @@ convention's does: every object that is not empty, not a present chunk's and not
 at its own key, the node documents among them, is referenced whole at `refkv_source/objects/<k>`,
 and `refkv_source`'s source metadata is `{"empty": E, "ignored": I}`, each member only when it is
 not empty, with no `ir`, so `refkv_source` declares the convention only when it has one
-([§2](../../ome-zarr.md#2-hierarchy),
+([§2](../../../../formats/ome-zarr/spec.md#2-hierarchy),
 [conventions §8](../../../conventions.md#8-the-sources-bytes)).

@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: a .npy file's array, or a .npz archive's members (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#51-the-root)",
+              "description": "The root's: a .npy file's array, or a .npz archive's members (https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#51-the-root)",
               "properties": {
                 "kind": {
                   "enum": [
@@ -241,7 +241,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
@@ -317,7 +317,7 @@
     },
     "npyHeader": {
       "type": "object",
-      "description": "An NPY preamble and header (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#type-npyheader)",
+      "description": "An NPY preamble and header (https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#type-npyheader)",
       "properties": {
         "version": {
           "type": "array",
@@ -364,7 +364,7 @@
     },
     "npyMember": {
       "type": "object",
-      "description": "A member of a .npz archive (https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#type-npymember)",
+      "description": "A member of a .npz archive (https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#type-npymember)",
       "properties": {
         "name": {
           "$ref": "#/$defs/text"

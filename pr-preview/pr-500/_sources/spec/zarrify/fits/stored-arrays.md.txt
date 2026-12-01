@@ -1,6 +1,6 @@
 # FITS: stored arrays
 
-What the FITS parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the FITS profile](../fits.md).
+What the FITS parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the FITS profile](../../../formats/fits/spec.md).
 
 Every HDU with an axis (`NAXIS` above 0) has
 descriptions, whether or not the profile presents them, keyed by its `header` element
@@ -9,7 +9,7 @@ index. An image (the primary HDU, or an `IMAGE` extension) has one array, index 
 (`TABLE` or `BINTABLE`) two, its rows (0) and its heap (1); a tile-compressed image (a `BINTABLE`
 with `ZIMAGE = T`) three, its image (0) and its table's rows (1) and heap (2). The parser's
 description gives the key: each HDU's `elements` has its `header`'s id, which keys its arrays
-unless it is of no axes, and so holds none ([fits.md §9.6](../fits.md#96-the-description)). In a compressed file ([fits.md §2.1](../fits.md#21-a-compressed-file))
+unless it is of no axes, and so holds none ([fits.md §9.6](../../../formats/fits/spec.md#96-the-description)). In a compressed file ([fits.md §2.1](../../../formats/fits/spec.md#21-a-compressed-file))
 the headers and the units' elements are in the `stream` element's space: a unit's bytes are the
 decoded file's.
 
@@ -34,19 +34,19 @@ decoded file's.
   table's text) is the profile's, from the header's `TFORMn` and `TBCOLn`. Rows of no bytes
   (`NAXIS1` of 0) have no `item_bits` and no grid; nor have a binary table's rows where its
   `TFORMn` are not all forms the profile reads
-  ([fits.md §4.1](../fits.md#41-rows-as-a-struct)) or their fields' bytes are not
+  ([fits.md §4.1](../../../formats/fits/spec.md#41-rows-as-a-struct)) or their fields' bytes are not
   `NAXIS1` in all, since readers do not agree on where such a row is: the standard's rows are
   `NAXIS1` bytes each, as the profile cuts them, and astropy's the fields' bytes, one row after
   another. An ASCII table's row is `NAXIS1` characters, which its fields need not fill.
 - **A table's heap** is the `H` bytes from `THEAP` to the end of the data
-  ([fits.md §4.3](../fits.md#43-the-heap)), of shape [`H`] and `item_bits` 8: one
+  ([fits.md §4.3](../../../formats/fits/spec.md#43-the-heap)), of shape [`H`] and `item_bits` 8: one
   unit, the `heap` element, in an empty chain. An empty heap is described too, with no row; an
   ASCII table's is empty unless its `PCOUNT` is not 0. Which of its bytes a row's descriptor
   names is the profile's.
 - **A tile-compressed image's image** has `shape` `ZNAXISn` to `ZNAXIS1`, `axes` as an image's,
   and `item_bits` |`ZBITPIX`|, or, where it is quantized (below), 32. Its grid is its tiles:
   `Each` of `ZTILEn` to `ZTILE1` (with the defaults of
-  [fits.md §3.3](../fits.md#33-tile-compressed-images)), under `short`, an edge tile
+  [fits.md §3.3](../../../formats/fits/spec.md#33-tile-compressed-images)), under `short`, an edge tile
   cut to the image. Each row of its table that holds a tile is a row of the chunk
   map, at the tile's coordinates (the table's rows are the tiles in storage order, `ZNAXIS1`'s
   fastest): the tile's bytes in the heap, a range of the element of its chunk of the heap
@@ -56,7 +56,7 @@ decoded file's.
   - **The first chain** is that of a tile in `COMPRESSED_DATA`, by `ZCMPTYPE`: `fits_rice` for
     `RICE_1` and `RICE_ONE`, its `block_size` and `byte_pix` the places of the `ZVALi` cards of
     the parameters `BLOCKSIZE` and `BYTEPIX`
-    ([fits.md §3.3](../fits.md#33-tile-compressed-images)), each absent where the
+    ([fits.md §3.3](../../../formats/fits/spec.md#33-tile-compressed-images)), each absent where the
     header has no such card; `gzip` for `GZIP_1`; `shuffle`, then `gzip`, for `GZIP_2`, the
     shuffle's `element_size` a value, the bytes of an element (4 under quantization), for which
     the header has no card; and no codec for `NOCOMPRESS`.

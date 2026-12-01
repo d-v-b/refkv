@@ -185,8 +185,8 @@ and browser hosts of the core must write the same archive, `refkv_source`
 included, and both must match, outside `refkv_source`, the frozen reference:
 the Python ND2 profile refkv shipped before the core.
 
-- Profile: [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md#part-2-the-profile); convention:
-  [spec/zarrify/nd2.md](../../../spec/zarrify/nd2.md)
+- Profile: [formats/nd2/spec.md](../../../formats/nd2/spec.md#part-2-the-profile); convention:
+  [formats/nd2/spec.md](../../../formats/nd2/spec.md)
 - Rust core: [rust/refkv-core/src/formats/nd2/mod.rs](../../../rust/refkv-core/src/formats/nd2/mod.rs)
   (the parser) and [rust/refkv-core/src/formats/nd2/project.rs](../../../rust/refkv-core/src/formats/nd2/project.rs)
   (the projection)

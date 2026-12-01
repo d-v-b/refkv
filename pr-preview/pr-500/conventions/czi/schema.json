@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the file header (spec/zarrify/czi.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#51-the-root>)",
+              "description": "The root's: the file header (formats/czi/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#51-the-root>)",
               "properties": {
                 "version": {
                   "type": "array",
@@ -174,7 +174,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "The keys of the image's other files, in order (spec/zarrify/czi.md §7.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>)"
+                  "description": "The keys of the image's other files, in order (formats/czi/spec.md §7.9 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>)"
                 }
               },
               "required": [
@@ -188,7 +188,7 @@
             },
             {
               "type": "object",
-              "description": "An image's: the dimensions that select its series (spec/zarrify/czi.md §4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#42-images>)",
+              "description": "An image's: the dimensions that select its series (formats/czi/spec.md §4.2 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>)",
               "properties": {
                 "dimensions": {
                   "type": "object",
@@ -224,7 +224,7 @@
             },
             {
               "type": "object",
-              "description": "A tile array's: its tile position, the planes at its index 0, and its copy (spec/zarrify/czi.md §4.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#44-tiles>)",
+              "description": "A tile array's: its tile position, the planes at its index 0, and its copy (formats/czi/spec.md §4.4 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>)",
               "properties": {
                 "dimensions": {
                   "type": "object",
@@ -372,7 +372,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

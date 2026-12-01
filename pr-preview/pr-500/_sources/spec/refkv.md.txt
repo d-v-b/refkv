@@ -767,7 +767,7 @@ This section applies to readers that support `http:` and `https:`.
     the pin says that this representation is what the writer listed. An
     object store serves objects that way when they were uploaded with a
     `Content-Encoding` (the chunks of a Neuroglancer precomputed volume,
-    [the precomputed convention §6.3](zarrify/precomputed.md#63-content-codings)),
+    [the precomputed convention §6.3](../formats/precomputed/spec.md#63-content-codings)),
     and a compressing proxy, which this rule is here to catch, changes the
     total or sends no range. A reader that cannot see the header or stops the
     body being decoded (a browser's `fetch`) does not make the exception.

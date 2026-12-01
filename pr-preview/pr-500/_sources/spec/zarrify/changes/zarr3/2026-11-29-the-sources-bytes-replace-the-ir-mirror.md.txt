@@ -5,5 +5,5 @@ referenced whole at `refkv_source/objects/<k>`, and the keys of the empty object
 `refkv_source`'s member `empty`; in the zipped form, `refkv_source/file` references the zip file
 whole and the root's `source` gives its `size`. `refkv_source`'s source metadata is `empty` and
 `ignored`, each only when it is not empty, with no `ir`, and the group is written only when it has
-one ([§5](../../zarr3.md#5-other-objects), [§7.3](../../zarr3.md#73-chunks-and-other-objects),
+one ([§5](../../../../formats/zarr3/spec.md#5-other-objects), [§7.3](../../../../formats/zarr3/spec.md#73-chunks-and-other-objects),
 [conventions §8](../../../conventions.md#8-the-sources-bytes)).

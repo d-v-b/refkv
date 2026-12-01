@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the byte order, the kind of file, the data type, the header, and what the layout derives from it (spec/zarrify/mrc.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#5-source-metadata>)",
+              "description": "The root's: the byte order, the kind of file, the data type, the header, and what the layout derives from it (formats/mrc/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata>)",
               "properties": {
                 "byte_order": {
                   "enum": [
@@ -261,7 +261,7 @@
                 },
                 "gzip": {
                   "type": "object",
-                  "description": "A file gzipped whole: where the data starts in its stream (spec/zarrify/mrc.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>)",
+                  "description": "A file gzipped whole: where the data starts in its stream (formats/mrc/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>)",
                   "properties": {
                     "skip": {
                       "type": "integer",
@@ -344,7 +344,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

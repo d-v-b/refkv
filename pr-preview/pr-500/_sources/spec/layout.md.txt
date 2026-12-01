@@ -34,7 +34,7 @@ nor `ome-zarr` `zarr2`), to the versions of that profile's convention it reads. 
 registry has no file or store profile of are ignored, and at least one of the names must be one
 it has. A store input's IR is a store IR
 ([design/IR.md §4](../design/IR.md#4-store-irs)); the DICOM store form
-([zarrify/dicom.md §9](zarrify/dicom.md#9-the-store-form)) keeps no IR, and takes no plugin. A call whose input is of a profile or version the plugin
+([zarrify/dicom.md §9](../formats/dicom/spec.md#9-the-store-form)) keeps no IR, and takes no plugin. A call whose input is of a profile or version the plugin
 does not read is a rejection of the layout request ([§6](#6-errors)), made once the input is
 parsed and before anything is built of it.
 
@@ -189,14 +189,14 @@ parameters the section rejects.
 
 | routine | section |
 |---|---|
-| a TIFF IFD's data type, from SampleFormat and BitsPerSample | [tiff.md §4.3](zarrify/tiff.md#43-data-types-and-codecs) (the `format` and `image` roles) |
-| a TIFF IFD's codecs | [tiff.md §4.3](zarrify/tiff.md#43-data-types-and-codecs) (`format`, `image`, `samples`, `predictor`); EER's for a chunk shape the plugin gives, as its codec decodes one |
+| a TIFF IFD's data type, from SampleFormat and BitsPerSample | [tiff.md §4.3](../formats/tiff/spec.md#43-data-types-and-codecs) (the `format` and `image` roles) |
+| a TIFF IFD's codecs | [tiff.md §4.3](../formats/tiff/spec.md#43-data-types-and-codecs) (`format`, `image`, `samples`, `predictor`); EER's for a chunk shape the plugin gives, as its codec decodes one |
 | a TIFF IFD's byte order, its own file's header's | [TIFF's source model](../design/source-models/tiff.md#elements) |
-| a CZI subblock form's codecs | [czi.md §3.1](zarrify/czi.md#31-pixel-types-and-codecs) |
-| a VSI tile file's codec | [vsi.md §4.1](zarrify/vsi.md#41-the-pyramid) |
-| a DICOM frame's codec, by its transfer syntax | [dicom.md §2.1](zarrify/dicom.md#21-transfer-syntax) |
-| gzip, after `refkv.skip` of an inflated stream's first bytes (the codecs after `bytes`) | [npy.md §4.4](zarrify/npy.md#44-the-refkvskip-codec) |
-| an HDF5 node's attributes, the encodings JSON needed undone by their described datatypes | [hdf5.md §6](zarrify/hdf5.md#6-attributes), [§7](zarrify/hdf5.md#7-source-metadata) |
+| a CZI subblock form's codecs | [czi.md §3.1](../formats/czi/spec.md#31-pixel-types-and-codecs) |
+| a VSI tile file's codec | [vsi.md §4.1](../formats/vsi/spec.md#41-the-pyramid) |
+| a DICOM frame's codec, by its transfer syntax | [dicom.md §2.1](../formats/dicom/spec.md#21-transfer-syntax) |
+| gzip, after `refkv.skip` of an inflated stream's first bytes (the codecs after `bytes`) | [npy.md §4.4](../formats/npy/spec.md#44-the-refkvskip-codec) |
+| an HDF5 node's attributes, the encodings JSON needed undone by their described datatypes | [hdf5.md §6](../formats/hdf5/spec.md#6-attributes), [§7](../formats/hdf5/spec.md#7-source-metadata) |
 
 ## 6. Errors
 

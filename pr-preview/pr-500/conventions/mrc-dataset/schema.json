@@ -138,7 +138,7 @@
       "anyOf": [
         {
           "type": "object",
-          "description": "The dataset group's: the MRC convention's root source metadata, member for member (spec/zarrify/mrc-dataset.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc-dataset.md#4-source-metadata>)",
+          "description": "The dataset group's: the MRC convention's root source metadata, member for member (formats/mrc-dataset/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc-dataset/spec.md#4-source-metadata>)",
           "properties": {
             "byte_order": {
               "enum": [
@@ -254,7 +254,7 @@
             },
             "gzip": {
               "type": "object",
-              "description": "A file gzipped whole: where the data starts in its stream (spec/zarrify/mrc.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>)",
+              "description": "A file gzipped whole: where the data starts in its stream (formats/mrc/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>)",
               "properties": {
                 "skip": {
                   "type": "integer",

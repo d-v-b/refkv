@@ -74,7 +74,7 @@ is shown orthogonal), the space group and symmetry operators, the
 SerialEM extended headers (tilt angles, doses), and the meaning of a
 stack's index (micrographs or particles, not z-slices; volumes, not time
 points) are recorded in the header or left in the file, but not in the layout.
-[spec/zarrify/mrc.md §7](../../../spec/zarrify/mrc.md#7-what-the-layout-does-not-express)
+[formats/mrc/spec.md §7](../../../formats/mrc/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
 ## Try it
@@ -212,6 +212,6 @@ through Python. `compare.py` checks that the Python and browser outputs are
 equivalent on those files and on the public files of
 [corpus_mrc.txt](../../../conformance/zarrify/corpus_mrc.txt).
 
-- Profile: [spec/zarrify/mrc.md](../../../spec/zarrify/mrc.md#part-2-the-profile)
+- Profile: [formats/mrc/spec.md](../../../formats/mrc/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/mrc/mod.rs](../../../rust/refkv-core/src/formats/mrc/mod.rs)
 - Fixtures: [fixtures/mrc/](../../../fixtures/mrc/)

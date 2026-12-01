@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the stream's parameters, STREAMINFO's fields, and the decoded metadata blocks and tags (spec/zarrify/flac.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#51-the-root>)",
+              "description": "The root's: the stream's parameters, STREAMINFO's fields, and the decoded metadata blocks and tags (formats/flac/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#51-the-root>)",
               "properties": {
                 "sample_rate": {
                   "type": "integer",
@@ -631,7 +631,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

@@ -29,7 +29,7 @@ array.
   `complex128`, date-times and timedeltas, fixed-length Unicode, structures,
   either byte order; `|O` strings with `vlen-utf8` as `string`; `|S<n>` and
   `|V<n>` as `uint8` with a last axis of `n`, as
-  [NPY's](../../../spec/zarrify/npy.md#3-data-types) are); `fill_value`
+  [NPY's](../../../formats/npy/spec.md#3-data-types) are); `fill_value`
   carried over (`null` becomes the type's zero).
 - **Codecs:** `transpose` for `order: "F"`, the filters (`vlen-utf8`,
   `numcodecs.fixedscaleoffset`, `numcodecs.quantize`), `bytes` with the byte order, then the
@@ -197,7 +197,7 @@ through `python/src/refkv` and zarr-python, with zarr-python's own Zarr v2 reade
 those stores and on the 6 OpenOrganelle stores of
 [corpus_zarr2.txt](../../../conformance/zarrify/corpus_zarr2.txt).
 
-- Profile: [spec/zarrify/zarr2.md](../../../spec/zarrify/zarr2.md#part-2-the-profile)
+- Profile: [formats/zarr2/spec.md](../../../formats/zarr2/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/zarr2/mod.rs](../../../rust/refkv-core/src/formats/zarr2/mod.rs) (the parser) and
   [rust/refkv-core/src/formats/zarr2/project.rs](../../../rust/refkv-core/src/formats/zarr2/project.rs) (the projection)
 - Python host: [python/src/refkv/host/runs.py](../../../python/src/refkv/host/runs.py); browser host:

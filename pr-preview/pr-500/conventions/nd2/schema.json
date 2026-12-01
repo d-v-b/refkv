@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the signature and the decoded chunks it keeps (spec/zarrify/nd2.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#5-source-metadata>)",
+              "description": "The root's: the signature and the decoded chunks it keeps (formats/nd2/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#5-source-metadata>)",
               "properties": {
                 "signature": {
                   "$ref": "#/$defs/text",
@@ -229,7 +229,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

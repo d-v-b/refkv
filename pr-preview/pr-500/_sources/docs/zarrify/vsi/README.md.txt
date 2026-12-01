@@ -61,7 +61,7 @@ with `OME/zarr.json` listing the series.
 have no pixels are listed but are no image; the thumbnails of each stack
 (its coarse IFDs) stay in the file; the z and time start values, the
 wavelengths and the full LUTs stay in the metadata.
-[spec/zarrify/vsi.md §8](../../../spec/zarrify/vsi.md#8-what-the-layout-does-not-express)
+[formats/vsi/spec.md §8](../../../formats/vsi/spec.md#8-what-the-layout-does-not-express)
 lists them.
 
 ## Try it
@@ -210,6 +210,6 @@ when they are at hand. `compare.py` checks that the Python and browser
 outputs are equivalent on the synthetic slides and on the public slides of
 [corpus_vsi.txt](../../../conformance/zarrify/corpus_vsi.txt).
 
-- Profile: [spec/zarrify/vsi.md](../../../spec/zarrify/vsi.md#part-2-the-profile)
+- Profile: [formats/vsi/spec.md](../../../formats/vsi/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/vsi/](../../../rust/refkv-core/src/formats/vsi/)
 - Fixtures: [fixtures/vsi/](../../../fixtures/vsi/)

@@ -108,5 +108,5 @@ compares the values, the axes, the scales and every header field with pynrrd's r
 `python/tests/ir/test_nrrd.py` does the same for the Python host, and
 `rust/refkv-core/tests/nrrd.rs` checks the layout and each rejection.
 
-- Profile: [spec/zarrify/nrrd.md](../../../spec/zarrify/nrrd.md#part-2-the-profile)
+- Profile: [formats/nrrd/spec.md](../../../formats/nrrd/spec.md#part-2-the-profile)
 - Core: [rust/refkv-core/src/formats/nrrd/mod.rs](../../../rust/refkv-core/src/formats/nrrd/mod.rs)

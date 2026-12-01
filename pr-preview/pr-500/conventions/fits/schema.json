@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the table of HDUs and the primary header's cards (spec/zarrify/fits.md §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#51-the-root>)",
+              "description": "The root's: the table of HDUs and the primary header's cards (formats/fits/spec.md §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#51-the-root>)",
               "properties": {
                 "hdus": {
                   "type": "array",
@@ -231,7 +231,7 @@
                           },
                           {
                             "type": "object",
-                            "description": "A tile-compressed image's compression (spec/zarrify/fits.md §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>)",
+                            "description": "A tile-compressed image's compression (formats/fits/spec.md §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>)",
                             "properties": {
                               "type": {
                                 "enum": [
@@ -412,7 +412,7 @@
                     },
                     {
                       "type": "object",
-                      "description": "A compressed file's compression (spec/zarrify/fits.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>)",
+                      "description": "A compressed file's compression (formats/fits/spec.md §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>)",
                       "properties": {
                         "method": {
                           "enum": [
@@ -616,7 +616,7 @@
                   }
                 },
                 "not_struct": {
-                  "description": "Why a table's rows are bytes, null when they are a struct (spec/zarrify/fits.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#41-rows-as-a-struct>)",
+                  "description": "Why a table's rows are bytes, null when they are a struct (formats/fits/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>)",
                   "enum": [
                     null,
                     "ascii",
@@ -696,7 +696,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",

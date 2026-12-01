@@ -186,7 +186,7 @@ those files and on the 12 public files of
 (nibabel's and NiiVue's test data, SPM templates and dcm2niix regression
 data).
 
-- Profile: [spec/zarrify/nifti.md](../../../spec/zarrify/nifti.md#part-2-the-profile)
+- Profile: [formats/nifti/spec.md](../../../formats/nifti/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/nifti/mod.rs](../../../rust/refkv-core/src/formats/nifti/mod.rs)
   (the parser) and [rust/refkv-core/src/formats/nifti/project.rs](../../../rust/refkv-core/src/formats/nifti/project.rs)
   (the projection)

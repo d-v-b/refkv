@@ -1,6 +1,6 @@
 # GRIB: stored arrays
 
-What the GRIB parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the GRIB profile](../grib.md).
+What the GRIB parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the GRIB profile](../../../formats/grib/spec.md).
 
 Every message of a GRIB edition 2 file has
 descriptions, whether or not the profile presents its fields, keyed by its element
@@ -10,7 +10,7 @@ in effect at it) is an array, indexed in the order of their sections, a bitmap b
 The file's store parser describes them itself ([stored-array.md §6](../../stored-array.md#6-in-the-ir)). A field's array is the values
 its section 7 codes, in the file's order: how fields stack into a variable, where on its grid a
 bitmap puts a field's values, and which way a grid's rows run are the profile's. The description
-([grib.md §8.7](../grib.md#87-the-description)) gives the keys: each entry of `fields` has `element`, the id of its message's element, `array`, the
+([grib.md §8.7](../../../formats/grib/spec.md#87-the-description)) gives the keys: each entry of `fields` has `element`, the id of its message's element, `array`, the
 index of its values' array, and `mask`, the index of the bitmap that says which points its values
 are (its own, or, under indicator 254, the message's last one before it), or null. Below, an octet
 is numbered from 1 in its section, a section is the element `messages/<i>/sections/<j>`, and `n`

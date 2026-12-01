@@ -1,6 +1,6 @@
 # NumPy: stored arrays
 
-What the NumPy parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the NumPy profile](../npy.md).
+What the NumPy parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the NumPy profile](../../../formats/npy/spec.md).
 
 A `.npy` file's array, and each stored
 (method 0) or deflated (method 8) `.npz` member's whose header was read, is a stored array, keyed by

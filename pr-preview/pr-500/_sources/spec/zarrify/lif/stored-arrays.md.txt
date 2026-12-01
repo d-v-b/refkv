@@ -1,24 +1,24 @@
 # LIF: stored arrays
 
-What the LIF parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the LIF profile](../lif.md).
+What the LIF parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the LIF profile](../../../formats/lif/spec.md).
 
 Every image of a LIF, LOF or LIFEXT file
-([lif.md §2.3](../lif.md#23-images)) is a stored array, keyed by the element that
+([lif.md §2.3](../../../formats/lif/spec.md#23-images)) is a stored array, keyed by the element that
 holds the XML that declares it, a kind of element that may declare several arrays: `header/xml`,
 or, of a LOF, `description/xml`, with the image's index among that XML's images, in document
 order. The facts give the key: each image's `declared_by` is that element's id and the index, a
 pair. Below, a dimension's `N` and `s` are its `NumberOfElements` and `BytesInc`, `e` is the bytes
 of a sample, and `o` the channels' `BytesInc` in ascending order
-([lif.md §3.2](../lif.md#32-channels)): the sample of channel `c` at the index `i` of
+([lif.md §3.2](../../../formats/lif/spec.md#32-channels)): the sample of channel `c` at the index `i` of
 each dimension lies `o_c + Σ i × s` bytes into the image's bytes, which start with the data of its
 memory block.
 
-- **A LAS X project** ([lif.md §8](../lif.md#8-las-x-documents)) is a store whose
+- **A LAS X project** ([lif.md §8](../../../formats/lif/spec.md#8-las-x-documents)) is a store whose
   LOFs' IRs are grafted, each with its descriptions ([stored-array.md §6](../../stored-array.md#6-in-the-ir)): an image is its LOF's,
   keyed by `description/xml` under the LOF's object, and the store's parser renumbers the id in
   `declared_by`. Its bytes start at the `Offset` of the document's `Block`, counted in the block's
   data. An image the project holds in other files than one LOF is not read
-  ([lif.md §8.4](../lif.md#84-the-images)), and has no description; the image of a
+  ([lif.md §8.4](../../../formats/lif/spec.md#84-the-images)), and has no description; the image of a
   LOF that a document that is no image names is read, and is described, though the profile
   presents none of it.
 - **Declarations.** One: the key's element, the XML's whole text, in UTF-16, whose
@@ -39,7 +39,7 @@ memory block.
   (liffile 2026.10.14 orders two dimensions of one `BytesInc` the other way; only dimensions of
   one element can be so in an image with a grid.)
 - **`item_bits`** is `8 × e`: the channels' `Resolution`, rounded up to 8, 16, 32 or 64
-  ([lif.md §3.1](../lif.md#31-data-types)). The parser refuses an image whose
+  ([lif.md §3.1](../../../formats/lif/spec.md#31-data-types)). The parser refuses an image whose
   channels differ.
 - **The grid.** From the fastest axis on, the span of the axes so far is the bytes from their
   first sample to the end of their last: `e` before any, and with each axis the place of its last

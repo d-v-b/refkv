@@ -1,3 +1,3 @@
 Changed 2026-11-30, with no change to any output: the link to the profile's registry entry
 names its one place, the format's own directory,
-`formats/nd2/profile.json` ([§7](../../nd2.md#7-nd2-profile)).
+`formats/nd2/profile.json` ([§7](../../../../formats/nd2/spec.md#7-nd2-profile)).

@@ -51,7 +51,7 @@ compressed by a method other than deflate (bzip2, LZMA; `method`), is not a
 header refkv cannot read (`header`), has a data type Zarr cannot hold (object arrays, which
 are pickles, and long doubles; `datatype`), or is truncated (`size`). A `.npy` file of such an
 array, and an archive with no member to present, are rejected.
-[spec/zarrify/npy.md §7](../../../spec/zarrify/npy.md#7-what-the-layout-does-not-express)
+[formats/npy/spec.md §7](../../../formats/npy/spec.md#7-what-the-layout-does-not-express)
 lists what the layout does not express.
 
 ## Try it
@@ -122,7 +122,7 @@ doubles, and truncated members.
 Rejected:
 
 - A `.npy` file whose header does not read, of a data type Zarr cannot hold, or shorter than
-  its data ([spec §8.2](../../../spec/zarrify/npy.md#82-an-npy-file)).
+  its data ([spec §8.2](../../../formats/npy/spec.md#82-an-npy-file)).
 - An archive with no member to present.
 
 ## How it's verified
@@ -135,5 +135,5 @@ type; it checks the members an archive leaves out and their reasons, the chunk s
 copied edge chunks. `js/test/npy/verify.py` does the same for the browser code. The inputs the profile rejects are listed with their messages in
 [conformance/zarrify/rejects/npy.json](../../../conformance/zarrify/rejects/npy.json).
 
-- Profile: [spec/zarrify/npy.md](../../../spec/zarrify/npy.md#part-2-the-profile)
+- Profile: [formats/npy/spec.md](../../../formats/npy/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/npy/](../../../rust/refkv-core/src/formats/npy/)

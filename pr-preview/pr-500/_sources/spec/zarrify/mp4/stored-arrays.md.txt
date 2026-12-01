@@ -1,13 +1,13 @@
 # MP4: stored arrays
 
-What the MP4 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the MP4 profile](../mp4.md).
+What the MP4 parser describes as stored arrays ([stored-array.md](../../stored-array.md)), part of [the MP4 profile](../../../formats/mp4/spec.md).
 
 Every track whose handler is `vide` or `soun` has
 descriptions, whether or not the profile zarrifies it, keyed by its `trak` box, a kind of element
 that may declare several arrays: each of a track's has an index. The parser's description gives the
 key: each such track's `elements` has the id of its `trak` box as `trak`
-([mp4.md §8.5](../mp4.md#85-the-description)). A track's samples are its tables', then its
-track fragments', in decode order ([mp4.md §3](../mp4.md#3-tracks-and-samples)), each
+([mp4.md §8.5](../../../formats/mp4/spec.md#85-the-description)). A track's samples are its tables', then its
+track fragments', in decode order ([mp4.md §3](../../../formats/mp4/spec.md#3-tracks-and-samples)), each
 the element `samples/<T>/<j>`.
 
 - **Declarations.** The `fields` value of the track's first sample entry (its `data` value, of a
@@ -30,7 +30,7 @@ the element `samples/<T>/<j>`.
     under `short`.
   - The chain is the codec (`h264`, `hevc`, `av1` or `vp9`): its `setup` the configuration box's
     `data` value, its `plane` the array's index, and `sync` a unit parameter, 1 for a sync sample
-    ([mp4.md §3](../mp4.md#3-tracks-and-samples)) and 0 for any other.
+    ([mp4.md §3](../../../formats/mp4/spec.md#3-tracks-and-samples)) and 0 for any other.
   - Each sample is a row of each of the track's arrays: its element.
 - **A Motion JPEG track** (`jpeg`, `mjpa`, `dmb1`, or `mp4v` of object type indication 0x6C), of
   one sample description, whose first sample's frame header the parser read, of the sample entry's

@@ -1,5 +1,5 @@
 Changed 2026-11-29, with no change to any output: the rules of spec/conventions.md that this
-convention follows are stated here, in [Part 3](../../dicom.md#part-3-the-conventions-general-rules)
-([§10](../../dicom.md#10-attributes)–[§14](../../dicom.md#14-the-sources-bytes)), and
-[§1](../../dicom.md#1-declaration) gives the convention metadata object's type; spec/conventions.md
+convention follows are stated here, in [Part 3](../../../../formats/dicom/spec.md#part-3-the-conventions-general-rules)
+([§10](../../../../formats/dicom/spec.md#10-attributes)–[§14](../../../../formats/dicom/spec.md#14-the-sources-bytes)), and
+[§1](../../../../formats/dicom/spec.md#1-declaration) gives the convention metadata object's type; spec/conventions.md
 only points to them now.

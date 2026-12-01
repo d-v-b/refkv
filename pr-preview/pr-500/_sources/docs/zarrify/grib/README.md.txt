@@ -80,7 +80,7 @@ Rejected:
 
 - GRIB edition 1, and files that do not parse as edition 2 messages: a truncated message, one
   without its `7777` end, sections out of order or over 1 MiB
-  ([spec §8.4](../../../spec/zarrify/grib.md#84-checks-and-rejection)).
+  ([spec §8.4](../../../formats/grib/spec.md#84-checks-and-rejection)).
 - A file none of whose fields is presented.
 
 ## Measured
@@ -107,5 +107,5 @@ refkv 0.2.0 does not):
 uv run docs/zarrify/grib/example.py
 ```
 
-The profile is [spec/zarrify/grib.md](../../../spec/zarrify/grib.md), and the codec
-[spec/zarrify/grib.md §3.4](../../../spec/zarrify/grib.md#34-the-codec-refkvgrib).
+The profile is [formats/grib/spec.md](../../../formats/grib/spec.md), and the codec
+[formats/grib/spec.md §3.4](../../../formats/grib/spec.md#34-the-codec-refkvgrib).

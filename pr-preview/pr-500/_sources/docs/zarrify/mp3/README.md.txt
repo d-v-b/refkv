@@ -58,7 +58,7 @@ and an APE tag's items stay in the file, not translated; the
 samples a decoder gives are not bit-exact across decoders (the standards
 allow a difference of a few units); a stream whose frames borrow bits from
 frames that are not there (two files joined) decodes as the reader's
-decoder has it. [spec/zarrify/mp3.md §7](../../../spec/zarrify/mp3.md#7-what-the-layout-does-not-express)
+decoder has it. [formats/mp3/spec.md §7](../../../formats/mp3/spec.md#7-what-the-layout-does-not-express)
 lists them.
 
 ## Try it
@@ -183,7 +183,7 @@ checks that the Python and browser outputs are equivalent on those files
 and on the public file of
 [corpus_mp3.txt](../../../conformance/zarrify/corpus_mp3.txt).
 
-- Profile: [spec/zarrify/mp3.md](../../../spec/zarrify/mp3.md#part-2-the-profile)
+- Profile: [formats/mp3/spec.md](../../../formats/mp3/spec.md#part-2-the-profile)
 - Rust core: [rust/refkv-core/src/formats/mp3/mod.rs](../../../rust/refkv-core/src/formats/mp3/mod.rs)
 - Codec: [python/src/refkv/codecs/stream.py](../../../python/src/refkv/codecs/stream.py) (`refkv.stream`)
 - Fixtures: [fixtures/mp3/](../../../fixtures/mp3/)

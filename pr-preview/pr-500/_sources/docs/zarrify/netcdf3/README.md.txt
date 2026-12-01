@@ -46,7 +46,7 @@ node may take (empty, `.`, `..`, `zarr.json`, starting with `__`, holding `/`,
 not UTF-8, or `refkv_source`), or that repeats a name; an attribute named
 `zarr_conventions` or `refkv_zarrified`; and a `_FillValue` that xarray's Zarr
 backend cannot decode (on a `char` variable, a NaN on an integer variable).
-[spec/zarrify/netcdf3.md](../../../spec/zarrify/netcdf3.md) gives each reason.
+[formats/netcdf3/spec.md](../../../formats/netcdf3/spec.md) gives each reason.
 
 ## Try it
 
@@ -110,7 +110,7 @@ Rejected:
 
 netCDF-C opens some of the rejected files, reading bytes past the file's end as
 zeros; refkv refuses to reference bytes the file does not hold.
-[spec/zarrify/netcdf3.md §7.4](../../../spec/zarrify/netcdf3.md#74-checks) has
+[formats/netcdf3/spec.md §7.4](../../../formats/netcdf3/spec.md#74-checks) has
 the messages.
 
 ## Performance

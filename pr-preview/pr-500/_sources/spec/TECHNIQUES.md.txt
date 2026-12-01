@@ -85,7 +85,7 @@ which joining cannot do. A key per unit costs about 100 bytes of an archive; a u
 16, plus its range when it does not meet the one before. A partial read stays exact. What it does not
 do is make every reader cheaper: a reader that fetches one inner chunk at a time asks its store for
 as many values as before, and only a store that merges reads spares the source. The limit is the 65,519-byte payload of a reference, which rules it out at the scale of a
-Neuroglancer precomputed shard ([precomputed](zarrify/precomputed.md)), and it needs a regular grid
+Neuroglancer precomputed shard ([precomputed](../formats/precomputed/spec.md)), and it needs a regular grid
 of units that share a shape.
 
 A format whose units can't be made to decode independently (multi-file
@@ -246,4 +246,4 @@ This note's proposal came before the conventions, and they settled the questions
    that become arrays.
 5. **Index order vs physical order:** option 1. ND2's z index is flipped for a negative
    `dZStep`, so that z increases with position
-   ([nd2.md §4.3](zarrify/nd2.md#43-output)).
+   ([nd2.md §4.3](../formats/nd2/spec.md#43-output)).

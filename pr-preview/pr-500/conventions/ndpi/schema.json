@@ -145,7 +145,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "The root's: the first image's acquisition tags and the focal planes (spec/zarrify/ndpi.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#5-source-metadata>)",
+              "description": "The root's: the first image's acquisition tags and the focal planes (formats/ndpi/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>)",
               "properties": {
                 "Fluorescence": {
                   "$ref": "#/$defs/text",
@@ -247,7 +247,7 @@
                     "additionalProperties": false
                   },
                   "minItems": 1,
-                  "description": "The images of positive Magnification in no level, in chain order (spec/zarrify/ndpi.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>)"
+                  "description": "The images of positive Magnification in no level, in chain order (formats/ndpi/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>)"
                 }
               },
               "minProperties": 1,
@@ -314,7 +314,7 @@
             "type": "string"
           },
           "minItems": 1,
-          "description": "A SAFE product's empty directories (spec/zarrify/safe.md §6.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>)"
+          "description": "A SAFE product's empty directories (formats/safe/spec.md §6.3 <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>)"
         },
         "empty": {
           "type": "array",
