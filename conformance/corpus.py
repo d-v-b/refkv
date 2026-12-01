@@ -1,8 +1,8 @@
 """The fixture corpus: the inputs of the fixture directories that the tools and the tests zarrify,
 enumerated here once.
 
-An input is named by its key, `<fixture directory>/<path>` (tools/paths.py), a store's without a
-trailing `/`. The inputs are:
+An input is named by its key, `<fixture directory>/<path>` (tools/paths.py); `inputs` and
+`top_level` end a directory's with `/`, `stores` does not. The inputs are:
 
 - the stores: each directory directly under the fixture directory of a store profile of the
   registry (formats/*/profile.json, `kind` `store` or `both`);
@@ -91,6 +91,6 @@ def top_level(tree: paths.FixtureTree | None = None) -> list[str]:
 
 
 def rejected(key: str) -> bool:
-    """Whether the input `key` is one its profile must reject: its name says so
+    """Whether the input `key` is one its profile must reject: its name says so, holding `reject`
     (`<profile>_reject_*`, conformance/zarrify/HARNESS.md)."""
     return "reject" in key.rstrip("/").rpartition("/")[2]

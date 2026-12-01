@@ -12,7 +12,7 @@ def test_the_inputs_are_the_registrys_files_and_stores(tmp_path):
     input. `top_level` is what lies directly in a directory, but hidden names; `rejected` is by the
     input's own name."""
     store = corpus.store_profiles()[0]
-    suffix = max(corpus.suffixes(), key=lambda s: s.count("."))  # `.nii.gz`: more than its last part
+    suffix = max(corpus.suffixes(), key=lambda s: s.count("."))  # one of several parts, as `.nii.gz`
     files = {
         "a/one" + suffix: b"1",
         "a/deep/two" + suffix: b"2",

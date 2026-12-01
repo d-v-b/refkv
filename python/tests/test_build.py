@@ -90,10 +90,11 @@ CASES = [
 
 
 def _resealed_differs(path: str, url: str | None, checksums: bool,
-                      built: ReferenceStore | Rejected | None = None) -> list[str]:
+                      built: ReferenceStore | str | None = None) -> list[str]:
     """What differs between `seal` of `project`'s output of the input at `path` and the store
     `zarrify` writes of it (none: the same), or the two outcomes, when either refuses it; `built`
-    the store, or the Rejected, `zarrify` gave already, if it has (helpers.zarrified_fixture)."""
+    the store, or `Rejected: <message>`, `zarrify` gave already, if it has
+    (helpers.zarrified_fixture)."""
     try:
         with read(path, url, checksums=checksums) as p:
             pr = project(p)
@@ -107,15 +108,14 @@ def _resealed_differs(path: str, url: str | None, checksums: bool,
         try:
             built = zarrify(path, url, checksums=checksums)
         except Rejected as e:
-            built = e
-    written: ReferenceStore | str = f"Rejected: {built}" if isinstance(built, Rejected) else built
-    if isinstance(resealed, str) or isinstance(written, str):
-        return [] if resealed == written else [str(resealed), str(written)]
+            built = f"Rejected: {e}"
+    if isinstance(resealed, str) or isinstance(built, str):
+        return [] if resealed == built else [str(resealed), str(built)]
     return [what for what, a, b in [
-        ("sources", resealed.sources, written.sources),
-        ("mapping", resealed.mapping, written.mapping),
-        ("read_at_open", sorted(resealed.read_at_open), sorted(written.read_at_open)),
-        ("compressed", sorted(resealed.compressed), sorted(written.compressed)),
+        ("sources", resealed.sources, built.sources),
+        ("mapping", resealed.mapping, built.mapping),
+        ("read_at_open", sorted(resealed.read_at_open), sorted(built.read_at_open)),
+        ("compressed", sorted(resealed.compressed), sorted(built.compressed)),
     ] if a != b]
 
 

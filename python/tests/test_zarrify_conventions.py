@@ -29,7 +29,6 @@ from jsonschema import Draft7Validator, Draft202012Validator
 
 from refkv._narrow import at, mapping, sequence, string
 from refkv.profiles import CONVENTION_KEY, PROFILES, UUIDS, convention
-from refkv.zarrify import Rejected
 
 # the frozen reference twins (conformance/zarrify/reference/refkv_reference): `declare` and `same`
 sys.path.insert(0, str(paths.REFERENCE))
@@ -71,7 +70,7 @@ def python_docs(key: str):
     """(format, {key: zarr.json document}) of the store `zarrify` writes of the input `key` (the
     session's, helpers.zarrified_fixture), or None if the input is rejected."""
     out = zarrified_fixture(key)
-    if isinstance(out, Rejected):
+    if isinstance(out, str):  # rejected
         return None
     return out.info["format"], {k: json.loads(v) for k, v in out.mapping.items()
                                 if k.endswith("zarr.json") and isinstance(v, bytes)}

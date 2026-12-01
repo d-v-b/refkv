@@ -125,6 +125,7 @@ def is_unplaced(file: bytes, c: czifile.CziFile, e: czifile.CziDirectoryEntryDV)
     it allows and §3.2 does not: a Zstandard frame that declares no content size, and a lossless
     JPEG stream of a pixel type other than Gray8 and Gray16."""
     sb = e.read_segment_data(c)
+    assert isinstance(sb, czifile.CziSubBlockSegmentData), "a deleted segment"
     n = 32 + 20 * e.dimensions_count
     if file[e.file_position + 48:e.file_position + 48 + n] != file[e.offset:e.offset + n]:
         return True

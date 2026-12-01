@@ -16,7 +16,7 @@ from refkv import ReferenceStore
 from refkv.build import NoIrError, Parsed, read
 from refkv.errors import Rejected
 from refkv.uri import file_uri
-from refkv.zarrify import zarrify as zarrify_store
+from refkv.zarrify import zarrify as zarrify_input
 
 
 @cache
@@ -47,17 +47,18 @@ def fixture_url(key: str) -> str:
 
 
 @cache
-def zarrified_fixture(key: str) -> ReferenceStore | Rejected:
+def zarrified_fixture(key: str) -> ReferenceStore | str:
     """What `refkv.zarrify.zarrify` makes of the fixture `key` (`<directory>/<path>`, a store's
     ending in `/`), read from its path (a store's without the `/`) and named by
-    `fixture_url(key)`, without checksums; or the Rejected that refuses it. Zarrified once a
-    session, for the tests that check something of the output of every input of the corpus
-    (conformance/corpus.py) or of every accepted fixture: each would otherwise zarrify the corpus
-    again. A test must not change what it is given."""
+    `fixture_url(key)`, without checksums; or, when a profile rejects it, `Rejected: <message>`.
+    Zarrified once a session, for the tests that check something of the output of every input of
+    the corpus (conformance/corpus.py) or of every accepted fixture: each would otherwise zarrify
+    the corpus again. A refusal is kept as its message, not as the exception, whose traceback holds
+    the run's frames and so the files it mapped, hundreds of them over the corpus."""
     try:
-        return zarrify_store(str(paths.fixture(key.removesuffix("/"))), url=fixture_url(key))
+        return zarrify_input(str(paths.fixture(key.removesuffix("/"))), url=fixture_url(key))
     except Rejected as e:
-        return e
+        return f"Rejected: {e}"
 
 
 def zarrify(path, loadable_variables=("time", "lat", "lon")) -> xr.Dataset:
