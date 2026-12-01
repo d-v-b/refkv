@@ -34,7 +34,9 @@ BEFORE: dict[str, str | bytes] = {
     ),
     "data/b.txt": "b\n",
     "CHANGELOG.md": "notes/mrc.md\n",
-    "docs-site/moved.json": '{"older/page": "notes/mrc#a", "split/page": {"to": "notes/mrc", "else": "https://e.org/x"}}\n',
+    "docs-site/moved.json": '{"older/page": "notes/mrc#a", '
+                            '"split/page": {"to": "notes/mrc", "else": "https://e.org/x"}, '
+                            '"split2/page": {"to": "README", "else": "notes/mrc"}}\n',
     "data/a.bin": b"\0notes/mrc.md data/b.txt",  # a binary file
 }
 # a dated change note, a format's and a hub's: a record, whose prose names where things were that day
@@ -117,7 +119,8 @@ def test_relink(tmp_path: Path):
     # the moved document's old page redirects to its new one, as does a page that redirected to it (by its
     # `to`, where it names two pages); a document the site does not render has no page to redirect to
     assert json.loads(read("docs-site/moved.json")) == {"notes/mrc": "fmt/mrc/spec", "older/page": "fmt/mrc/spec#a",
-                                                        "split/page": {"to": "fmt/mrc/spec", "else": "https://e.org/x"}}
+                                                        "split/page": {"to": "fmt/mrc/spec", "else": "https://e.org/x"},
+                                                        "split2/page": {"to": "README", "else": "fmt/mrc/spec"}}
     # a second run changes nothing
     snapshot = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file() and ".git" not in p.parts}
     assert relink.relink(tmp_path, table, rendered) == ([], warnings)

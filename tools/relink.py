@@ -34,7 +34,6 @@ or a different file from each.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import json
 import posixpath
 import re
@@ -334,10 +333,10 @@ def excluded(path: str) -> bool:
 
 
 def record(path: str) -> bool:
-    """Whether `path` is a dated change note, a format's (its `changes` template's) or a hub's (under
-    `paths.CHANGES`): a record, whose prose relink leaves as it was written."""
-    return (fnmatch.fnmatchcase(path, f"{paths.template('changes', '*')}/*")
-            or path.startswith(f"{paths.rel(paths.CHANGES)}/"))
+    """Whether `path` is a dated change note, a file of a format's `changes` directory or of a hub's
+    (`paths.CHANGES/<hub>/`): a record, whose prose relink leaves as it was written."""
+    notes = posixpath.dirname(path)
+    return paths.matches("changes", notes) or posixpath.dirname(notes) == paths.rel(paths.CHANGES)
 
 
 def site_pages() -> Callable[[str], bool]:
@@ -357,21 +356,27 @@ def add_redirects(text: str | None, moves: Moves, pages: Callable[[str], bool]) 
     except json.JSONDecodeError as e:
         raise RelinkError(f"{MOVED}: not JSON ({e})") from e
     if not (isinstance(moved, dict) and all(
-            isinstance(v, str) or (isinstance(v, dict) and isinstance(v.get("to"), str)) for v in moved.values())):
-        raise RelinkError(f"{MOVED}: not an object of old docname to new")
+            isinstance(v, str) or (isinstance(v, dict) and v.keys() == {"to", "else"}
+                                   and all(isinstance(w, str) for w in v.values()))
+            for v in moved.values())):
+        raise RelinkError(f'{MOVED}: not an object of old docname to new (or to {{"to", "else"}})')
     now = {o.removesuffix(".md"): n.removesuffix(".md") for o, n in moves.files.items()
            if o.endswith(".md") and n.endswith(".md") and pages(n)}
     gone = {o.removesuffix(".md"): n for o, n in moves.files.items() if o.endswith(".md") and o not in moves.new}
-    # each redirect's page, and its fragment: an entry that names two pages (`{"to", "else"}`) by its `to`
-    targets = {k: (v if isinstance(v, str) else v["to"]).partition("#") for k, v in moved.items()}
-    if lost := sorted((k, page) for k, (page, _, _) in targets.items() if page in gone and page not in now):
+    # each redirect's pages, by key: one, or an entry's two (`{"to", "else"}`)
+    targets = {k: {"": v} if isinstance(v, str) else v for k, v in moved.items()}
+    if lost := sorted((k, page) for k, v in targets.items() for page, _, _ in (t.partition("#") for t in v.values())
+                      if page in gone and page not in now):
         k, page = lost[0]
         raise RelinkError(f"{MOVED}: {k} redirects to {page}, which moves to {gone[page]}, a path the site does "
                           "not render: change or drop that redirect")
-    redirects: dict[str, str | dict[str, str]] = {}
-    for k, (page, hash_, fragment) in targets.items():
-        to = now.get(page, page) + hash_ + fragment
-        redirects[k] = to if isinstance(moved[k], str) else {**moved[k], "to": to}
+
+    def follow(target: str) -> str:
+        page, hash_, fragment = target.partition("#")
+        return now.get(page, page) + hash_ + fragment
+
+    redirects: dict[str, str | dict[str, str]] = {
+        k: follow(v) if isinstance(v, str) else {role: follow(t) for role, t in v.items()} for k, v in moved.items()}
     redirects |= now
     return json.dumps({k: v for k, v in sorted(redirects.items()) if f"{k}.md" not in moves.new}, indent=2) + "\n"
 

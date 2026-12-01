@@ -283,7 +283,9 @@ def convention_page(name: str) -> str:
 # A page whose sections went two ways, some to a page of the site and the rest elsewhere (a log
 # whose old entries are kept at a tag), names both: {"to": <a page of the site>, "else": <a URL or
 # page, with no fragment>}. A link with no fragment, or one the built page `to` has an `id` for,
-# goes to `to`; any other goes to `else`, with its fragment.
+# goes to `to`; any other goes to `else`, with its fragment, unchanged: a GitHub page there finds a
+# heading by GitHub's anchor, which the site gave each heading too, but not by the site's other id
+# for it (the `¶` link's, docutils', which differs where the heading has dots or dashes).
 MOVED = paths.DOCS_SITE / "moved.json"
 URL = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
