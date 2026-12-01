@@ -1,5 +1,5 @@
-//! The description of a VSI slide (spec/zarrify/vsi.md §9.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>): what the
+//! The description of a VSI slide (formats/vsi/spec.md §9.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>): what the
 //! parser found of the `.vsi` file's and the tile files' known structures, in Olympus's own terms,
 //! beside the IR. The `.vsi` file's TIFF header and IFDs as the profile reads them, its metadata
 //! tree, the fields of each stack the profile reads, and each tile file's SIS and ETS headers and
@@ -15,9 +15,9 @@ use crate::formats::tiff::Unit;
 use serde_json::Value as J;
 use std::collections::HashMap;
 
-/// The IFD tags the profile reads (spec/zarrify/vsi.md §2.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#23-the-tiff-images>, §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#43-the-macro-image>): the image's
+/// The IFD tags the profile reads (formats/vsi/spec.md §2.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#23-the-tiff-images>, §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>): the image's
 /// size, samples, bits, compression, photometric interpretation, planar configuration, sample
 /// format, its strips' and tiles' tables, JPEGTables, and the EXIF IFD's offset.
 pub const TAGS: [u16; 17] = [256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 322, 323, 324, 325, 339, 347, 34665];

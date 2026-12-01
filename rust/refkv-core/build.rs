@@ -1,6 +1,6 @@
 //! What each profile adds to the crate, generated from the profile registry,
 //! ../../formats/<name>/profile.json beside the crates (one file per profile, at the repository's
-//! root, and at the sdist's; spec/tools/profiles.py validates it),
+//! root, and at the sdist's; tools/profiles.py validates it),
 //! so that adding a format adds its own files and edits no shared list:
 //!
 //! - `modules.rs`, included by src/formats/mod.rs: `pub mod <m>` for every profile but a dataset
@@ -18,10 +18,11 @@
 //! - `schemas.rs`, included by src/rules.rs: the source models, src/formats/<m>/schema.json, by the
 //!   profile's name;
 //! - `rejects_<dir>.rs`, which the integration test tests/<dir>.rs includes (`-` as `_`): a
-//!   `reject!(test, "input", "message")` line per case of the repository's
-//!   conformance/zarrify/rejects/<dir>.json, the inputs in fixtures/<dir> its profile
-//!   rejects, so that the Rust tests and the Python ones (python/tests/ir/test_rejects.py) read
-//!   one table. Outside the repository (a packaged crate) there are no tables, and none is written.
+//!   `reject!(test, "input", "message")` line per case of the repository's table of the inputs
+//!   in the fixture directory `<dir>` its profile rejects (where tools/paths.json's template
+//!   `rejects` puts it), so that the Rust tests and the Python ones
+//!   (python/tests/ir/test_rejects.py) read one table. Outside the repository (a packaged crate,
+//!   which has no tools/paths.json) there are no tables, and none is written.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -84,7 +85,7 @@ fn store_formats(all: &[Entry]) -> String {
          #[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum StoreFormat {\n",
     );
     for (e, _) in &runs {
-        writeln!(text, "    /// The {} profile's store run (spec/zarrify/{}.md).\n    {},", e.title, e.name, e.variant()).unwrap();
+        writeln!(text, "    /// The {} profile's store run (formats/{}/spec.md).\n    {},", e.title, e.name, e.variant()).unwrap();
     }
     text.push_str("}\n\nimpl StoreFormat {\n    pub fn from_name(s: &str) -> Option<StoreFormat> {\n        match s {\n");
     for (e, _) in &runs {
@@ -171,12 +172,22 @@ fn entries(formats: &Path) -> Vec<Entry> {
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // the registry (formats/, which holds only it, until each format's other files move there in
-    // #459's step 8), and the modules a profile adds or removes
+    // the registry's files (formats/<p>/profile.json), and the modules a profile adds or removes;
+    // not formats/ whole, which Cargo would watch to its last file, each format's fixtures and
+    // documents with the profile. A profile added without a module of its own in src/ (a layout)
+    // is seen in the repository's tools/paths.json, which lists every format's name: `just
+    // profiles` writes it (and `just sections` fails until it does). The sdist has no
+    // tools/paths.json, and builds once.
     let formats = root.join("../../formats");
-    println!("cargo::rerun-if-changed={}", formats.display());
     println!("cargo::rerun-if-changed=src");
+    let paths = root.join("../../tools/paths.json");
+    if paths.is_file() {
+        println!("cargo::rerun-if-changed={}", paths.display());
+    }
     let all = entries(&formats);
+    for e in &all {
+        println!("cargo::rerun-if-changed={}", e.path.display());
+    }
     let src = root.join("src");
 
     let mut modules = String::new();
@@ -201,7 +212,7 @@ fn main() {
          #[derive(Clone, Copy, PartialEq, Eq, Debug)]\npub enum Format {\n",
     );
     for e in &files {
-        writeln!(formats, "    /// The {} profile (spec/zarrify/{}.md).\n    {},", e.title, e.name, e.variant()).unwrap();
+        writeln!(formats, "    /// The {} profile (formats/{}/spec.md).\n    {},", e.title, e.name, e.variant()).unwrap();
     }
     formats.push_str("}\n\nimpl Format {\n    /// Every file profile's format, by name.\n    pub const ALL: &'static [Format] = &[");
     formats.push_str(&files.iter().map(|e| format!("Format::{}", e.variant())).collect::<Vec<_>>().join(", "));
@@ -242,7 +253,14 @@ fn main() {
     let mut generated = vec![("modules.rs".to_string(), modules), ("projections.rs".into(), projections), ("formats.rs".into(), formats),
                              ("store_formats.rs".into(), store_formats),
                              ("registry.rs".into(), registry), ("schemas.rs".into(), schema)];
-    generated.extend(rejects(&root.join("../../conformance/zarrify/rejects")));
+    generated.extend(rejects(&root.join("../..")));
+    // a table removed: its file goes, so that no test reads its cases
+    for e in std::fs::read_dir(&out).unwrap() {
+        let name = e.unwrap().file_name().into_string().unwrap_or_default();
+        if name.starts_with("rejects_") && name.ends_with(".rs") && !generated.iter().any(|(n, _)| *n == name) {
+            std::fs::remove_file(out.join(&name)).unwrap();
+        }
+    }
     for (name, text) in generated {
         let path = out.join(name);
         if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
@@ -251,17 +269,25 @@ fn main() {
     }
 }
 
-/// `rejects_<dir>.rs` for each table `<dir>.json` in `tables`: a `reject!` line per case, the
-/// test's name, the input (relative to fixtures/<dir>) and the message, as string literals.
-fn rejects(tables: &Path) -> Vec<(String, String)> {
-    let Ok(files) = std::fs::read_dir(tables) else { return Vec::new() };
-    println!("cargo::rerun-if-changed={}", tables.display());
+/// `rejects_<dir>.rs` for each table of rejected inputs under the repository `repo` (tools/paths.json's
+/// template `rejects`, `<dir>` its `{p}` with `-` as `_`): a `reject!` line per case, the test's
+/// name, the input (relative to the fixture directory) and the message, as string literals. None
+/// without tools/paths.json: the sdist holds the crates and the registry alone.
+///
+/// Each table is watched, not a directory: formats/ holds the fixtures, and a format's
+/// conformance/ its manifest, which `just outputs-update` rewrites. So a table added to a format
+/// is read only at the next change of src/, of a profile or of tools/paths.json (`main` watches
+/// them; a format added changes tools/paths.json); until then a test's `include!` of it fails to
+/// build (touch src/ to rebuild). A table removed takes its file from `OUT_DIR` (`main`).
+fn rejects(repo: &Path) -> Vec<(String, String)> {
+    let paths = repo.join("tools/paths.json");
+    let Ok(text) = std::fs::read_to_string(&paths) else { return Vec::new() };
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", paths.display()));
+    let template = v["templates"]["rejects"].as_str().unwrap_or_else(|| panic!("{}: no template rejects", paths.display()));
     let mut out = Vec::new();
-    let mut tables: Vec<PathBuf> = files.map(|d| d.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
-    tables.sort();
-    for table in tables {
+    for (dir, table) in each(repo, template) {
         println!("cargo::rerun-if-changed={}", table.display());
-        let dir = table.file_stem().unwrap().to_str().unwrap().replace('-', "_");
+        let dir = dir.replace('-', "_");
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&table).unwrap())
             .unwrap_or_else(|e| panic!("{}: {e}", table.display()));
         let mut text = format!("// Generated by build.rs from {}.
@@ -273,4 +299,34 @@ fn rejects(tables: &Path) -> Vec<(String, String)> {
         out.push((format!("rejects_{dir}.rs"), text));
     }
     out
+}
+
+/// Every file of `template` under `repo`, by the name its `{p}` (or `{m}`) matches, sorted by path,
+/// as tools/paths.py's `each`: the template's one placeholder is in one component of its path.
+fn each(repo: &Path, template: &str) -> Vec<(String, PathBuf)> {
+    // a second placeholder, anywhere, would be matched as its literal text, and find nothing
+    let placeholders = template.matches("{p}").count() + template.matches("{m}").count();
+    assert!(placeholders == 1, "{template}: {placeholders} placeholders, not one {{p}} or {{m}}");
+    let parts: Vec<&str> = template.split('/').collect();
+    let i = parts.iter().position(|c| c.contains("{p}") || c.contains("{m}")).unwrap();
+    let (head, tail) = parts[i].split_once("{p}").or_else(|| parts[i].split_once("{m}")).unwrap();
+    let parent = repo.join(parts[..i].join("/"));
+    let rest = parts[i + 1..].join("/");
+    let Ok(entries) = std::fs::read_dir(&parent) else { return Vec::new() };
+    if rest.is_empty() {
+        // the directory of the files alone, where one added shows; a directory above them (formats/)
+        // would be watched to its last file, each format's fixtures with it
+        println!("cargo::rerun-if-changed={}", parent.display());
+    }
+    let mut found = Vec::new();
+    for e in entries {
+        let Ok(name) = e.unwrap().file_name().into_string() else { continue };
+        let Some(p) = name.strip_prefix(head).and_then(|n| n.strip_suffix(tail)).filter(|p| !p.is_empty()) else { continue };
+        let path = if rest.is_empty() { parent.join(&name) } else { parent.join(&name).join(&rest) };
+        if path.is_file() {
+            found.push((p.to_string(), path));
+        }
+    }
+    found.sort_by(|a, b| a.1.cmp(&b.1));
+    found
 }

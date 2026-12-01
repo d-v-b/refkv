@@ -46,6 +46,10 @@ mod run;
 mod store;
 mod transport;
 mod vsi;
+// the unit tests' fixtures, by the templates of tools/paths.json: the core's tests' reader of it
+#[cfg(test)]
+#[path = "../../refkv-core/tests/common/paths.rs"]
+mod paths;
 
 use std::process::ExitCode;
 use std::time::Duration;

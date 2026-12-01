@@ -373,8 +373,8 @@ def test_an_hdf5_files_description_is_what_h5py_reads():
                     refs = np.asarray(obj[()], dtype=object).reshape(-1)
                     assert len(values["paths"]) == len(refs), at
                     for p, r in zip(values["paths"], refs, strict=True):
-                        # the canonical path (spec/zarrify/hdf5.md §2.2
-                        # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#22-paths>) is
+                        # the canonical path (formats/hdf5/spec.md §2.2
+                        # <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>) is
                         # one of the object's paths, not always the one h5py names, of an object
                         # with several hard links
                         assert (f[p] == f[r]) if r else p == "", at
@@ -449,7 +449,7 @@ def test_a_netcdf3_files_description_is_what_netcdf_c_and_scipy_read():
             description: Any = parsed.description
         dims, variables = description["dimensions"], description["variables"]
         # netCDF-C refuses a name that is not UTF-8, and cannot read a streamed record count, as
-        # python/tests/ir/test_netcdf3.py says
+        # formats/netcdf3/tests/test_netcdf3.py says
         try:
             ds = None if description["numrecs"] is None else netCDF4.Dataset(path)
         except UnicodeDecodeError:
@@ -584,7 +584,7 @@ def test_zarr_stores_read_from_their_stored_arrays_as_zarr_python_reads_them(mon
                           "not followed", "sharded", "no item_bits", "no grid", "zarr-python refuses",
                           "empty chunk"), 0)
     for path in ZARR:
-        fmt = 2 if path.parent.name == "zarr2" else 3
+        fmt = 2 if paths.fixture_key(path).startswith("zarr2/") else 3
         with read(path) as parsed:
             stored = parsed.ir.stored_arrays()
             built: dict[str, tuple[Array, bytes | None]] = {}

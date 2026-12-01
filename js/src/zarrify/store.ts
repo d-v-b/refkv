@@ -3,10 +3,10 @@
 // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>): the listing,
 // object reads, the strict JSON reader, and the output of a store profile (one url source per
 // chunk object). Shared by the N5 (§8
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#8-n5-profile>), Zarr v2 (§7
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#7-zarr-v2-profile>) and
+// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#8-n5-profile>), Zarr v2 (§7
+// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile>) and
 // OME-Zarr (§11
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#11-ome-zarr-profile>)
+// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#11-ome-zarr-profile>)
 // profiles.
 
 import { checkAddress, checkPolicy, type Policy, RefkvError } from "../archive.ts";
@@ -397,8 +397,8 @@ export interface Store {
   requests: number;
   read(key: string): Promise<Uint8Array>;
   /**
-   * The bytes [offset, offset + length) of the object `key` (spec/zarrify/safe.md §8.2
-   * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#82-objects-and-reading>).
+   * The bytes [offset, offset + length) of the object `key` (formats/safe/spec.md §8.2
+   * <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#82-objects-and-reading>).
    */
   readRange?(key: string, offset: number, length: number): Promise<Uint8Array>;
   /** The size of the object `key` when the store has it, else undefined: the answer to a run's
@@ -573,7 +573,7 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Throws a resolution error unless the reader policy (spec/refkv.md §6.7 <https://github.com/d-v-b/refkv/blob/main/spec/refkv.md#67-reader-policy>) lets the store at
  * `base` request `url`: an http(s) URL (§7.2
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#72-file>), allowed by rules 1
+ * <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#72-file>), allowed by rules 1
  * and 2, its host as
  * written (an IP literal, or `localhost`) allowed by rule 3. */
 function allowStoreUrl(policy: Policy, base: string, url: string): void {
@@ -827,9 +827,9 @@ export function parentOf(path: string): string {
 }
 
 /**
- * Paths in classification order: by number of segments, then by key (spec/zarrify/n5.md §2
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>, spec/zarrify/zarr2.md
- * §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>).
+ * Paths in classification order: by number of segments, then by key (formats/n5/spec.md §2
+ * <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>, formats/zarr2/spec.md
+ * §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>).
  */
 export function byDepth(paths: Iterable<string>): string[] {
   return [...paths].sort((a, b) => depth(a) - depth(b) || compareKeys(a, b));
@@ -893,10 +893,10 @@ export function implicitGroups(nodes: Iterable<string>): Set<string> {
 }
 
 /**
- * Is `s` a decimal integer without leading zeros below `limit` (spec/zarrify/n5.md §3.1
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>,
- * spec/zarrify/zarr2.md §3
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>)?
+ * Is `s` a decimal integer without leading zeros below `limit` (formats/n5/spec.md §3.1
+ * <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#31-chunks>,
+ * formats/zarr2/spec.md §3
+ * <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>)?
  */
 export function canonicalIndex(s: string, limit: number): boolean {
   return /^(0|[1-9][0-9]{0,16})$/.test(s) && Number(s) < limit;
@@ -963,16 +963,16 @@ export interface StoreResult {
 export const SOURCE_GROUP = "refkv_source";
 export const OBJECTS = "refkv_source/objects/";
 /**
- * The empty objects' keys under a root array (spec/zarrify/zarr2.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+ * The empty objects' keys under a root array (formats/zarr2/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
  */
 export const EMPTY_KEY = "refkv_source/empty.json";
 // A last segment that a Zarr reader takes for a node's document, followed by any number of `~`.
 const NODE_NAME = /^(?:zarr\.json|\.zarray|\.zgroup)~*$/;
 
-/** The hierarchy's key of the other object `key` (spec/zarrify/zarr2.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
- * spec/zarrify/n5.md §6
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>):
+/** The hierarchy's key of the other object `key` (formats/zarr2/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>,
+ * formats/n5/spec.md §6
+ * <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>):
  * `refkv_source/objects/<key>`, with `~` appended to a last
  * segment that is `zarr.json`, `.zarray` or `.zgroup` followed by any number of `~`, so
  * that no Zarr reader opens a node there, and the key maps back one to one. */
@@ -980,9 +980,9 @@ export function objectKey(key: string): string {
   return OBJECTS + key + (NODE_NAME.test(key.slice(key.lastIndexOf("/") + 1)) ? "~" : "");
 }
 
-/** A store node's source metadata S (spec/zarrify/zarr2.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>, spec/zarrify/n5.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>,
- * spec/zarrify/ome-zarr.md §8
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>):
+/** A store node's source metadata S (formats/zarr2/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>, formats/n5/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#5-source-metadata>,
+ * formats/ome-zarr/spec.md §8
+ * <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>):
  * `{"attributes": A, "metadata": M, "unversioned": U}`,
  * each member only when it is not empty. */
 export function sourceMetadata(
@@ -1003,10 +1003,10 @@ export function sourceMetadata(
  * the keys of the empty ones (empty chunk objects included) and the recorded `ignored`
  * keys (§1.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), and
  * adds the group `refkv_source` when there is one
- * (spec/zarrify/zarr2.md §5
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
- * spec/zarrify/n5.md §6
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>). Returns how
+ * (formats/zarr2/spec.md §5
+ * <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>,
+ * formats/n5/spec.md §6
+ * <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>). Returns how
  * many objects
  * are kept. A hierarchy with a node at `refkv_source` or below it then rejects the input
  * (`nodes`: every node path). */
@@ -1077,10 +1077,10 @@ const BLOSC_NAMES = ["blosclz", "lz4", "lz4hc", "snappy", "zlib", "zstd"];
 const MAX_BLOCK = 2 ** 31 - 1;
 
 /**
- * The Zarr v3 blosc codec of an n5-blosc or numcodecs Blosc configuration (spec/zarrify/n5.md §3
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#3-datasets>,
- * spec/zarrify/zarr2.md §3.1
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#31-compressors>).
+ * The Zarr v3 blosc codec of an n5-blosc or numcodecs Blosc configuration (formats/n5/spec.md §3
+ * <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>,
+ * formats/zarr2/spec.md §3.1
+ * <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>).
  */
 export function bloscCodec(
   c: { [k: string]: Json },

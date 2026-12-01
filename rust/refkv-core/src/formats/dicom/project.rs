@@ -1,7 +1,7 @@
-//! The DICOM image projection (spec/zarrify/dicom.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>) from a valid IR and
+//! The DICOM image projection (formats/dicom/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>) from a valid IR and
 //! the parser's description of the file (§7.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>), through
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>), through
 //! refkv's plan of it (`dicom::plan::plan`): each frame's chunk names the IR's data elements under
 //! the top-level Pixel Data (its fragments by the plan's `bounds`, or one per frame), made explicit
 //! about its color transform for a JPEG with three samples; the plan holds the array, its scales
@@ -31,8 +31,8 @@ fn numpy_dtype(data_type: &str) -> String {
     format!("{order}{kind}{size}")
 }
 
-/// The array `palette` (spec/zarrify/dicom.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>): each chunk one
+/// The array `palette` (formats/dicom/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>): each chunk one
 /// lookup table's entries, in the file.
 fn palette(refs: &mut Refs, p: &Palette, endian: &str) -> crate::error::Res<()> {
     let (entries, cell) = (p.entries, p.cell);
@@ -46,14 +46,14 @@ fn palette(refs: &mut Refs, p: &Palette, endian: &str) -> crate::error::Res<()> 
 }
 
 /// Whether a frame's samples are stored interleaved, so that `transpose` comes first: 3 samples
-/// of Planar Configuration 0, but for RLE, whose frames decode to planar samples (spec/zarrify/dicom.md
-/// §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#21-transfer-syntax>).
+/// of Planar Configuration 0, but for RLE, whose frames decode to planar samples (formats/dicom/spec.md
+/// §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#21-transfer-syntax>).
 pub fn transposed(codec: &str, spp: u64, planar: bool) -> bool {
     spp == 3 && !planar && codec != "dicomrle"
 }
 
-/// The codec of a frame after any `transpose` (spec/zarrify/dicom.md §2.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#21-transfer-syntax>), by the
+/// The codec of a frame after any `transpose` (formats/dicom/spec.md §2.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#21-transfer-syntax>), by the
 /// transfer syntax's codec (`native` for none), for samples of `data_type`, `spp` a pixel, in the
 /// byte order `endian` of native ones.
 pub fn chain(codec: &str, data_type: &str, spp: u64, endian: &str) -> J {
@@ -72,7 +72,7 @@ const MAX_MEMBER: usize = 1 << 14;
 const MAX_ROOT: usize = 1 << 16;
 
 /// The root's source metadata (§5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#51-the-root>), from the
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#51-the-root>), from the
 /// description's file in the DICOM JSON Model (`dicom_json`): the preamble where it is not all
 /// zeros; `meta` and `dataset` without the Per-Frame Functional Groups Sequence and the members
 /// that would make the root large (`move_large`), each value kept out of the JSON naming its path

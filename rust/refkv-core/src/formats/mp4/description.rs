@@ -1,5 +1,5 @@
-//! The MP4 profile's description of a file (spec/zarrify/mp4.md §8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>): what the
+//! The MP4 profile's description of a file (formats/mp4/spec.md §8.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>): what the
 //! parser found of each track (`describe.rs`), which refkv's plan and projection read
 //! (`project.rs`), and the H5J profile of each channel's MP4 file. Its JSON, a host's
 //! `description()`, is its `Serialize`'s.

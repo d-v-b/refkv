@@ -1,5 +1,5 @@
-//! The H5J profile's part of the HDF5 parser's description of an H5J file (spec/zarrify/h5j.md
-//! §8.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#86-the-description>): its
+//! The H5J profile's part of the HDF5 parser's description of an H5J file (formats/h5j/spec.md
+//! §8.6 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#86-the-description>): its
 //! `h5j` member (`crate::formats::hdf5::description::File::h5j`), each channel's dataset and its
 //! MP4 file's description, which refkv's plan and projection read (`project.rs`).
 

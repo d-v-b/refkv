@@ -1,5 +1,5 @@
-//! The MRC profile's description of a file (spec/zarrify/mrc.md §8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>): what the
+//! The MRC profile's description of a file (formats/mrc/spec.md §8.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>): what the
 //! parser found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 
@@ -41,8 +41,8 @@ pub struct Elements {
     pub data: u32,
 }
 
-/// A gzipped file's stream (spec/zarrify/mrc.md §8.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>): the bytes
+/// A gzipped file's stream (formats/mrc/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>): the bytes
 /// before its data, and its inflated header, which the IR cannot hold (its JSON: hex,
 /// `infra::gz::head`).
 #[derive(Clone, Debug, Serialize)]

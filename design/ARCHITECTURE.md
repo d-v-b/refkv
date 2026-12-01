@@ -6,7 +6,7 @@ the Rust core [rust/refkv-core](../rust/refkv-core/).
 
 **Normative text.** This document adds no rules. The IR mirror is specified by
 [design/IR.md](IR.md), each format's
-source model by its document in [spec/zarrify/](../spec/zarrify/), and the rest
+source model by its document, `<p>/spec.md` under [formats/](../formats/), and the rest
 by [spec/zarrify.md](../spec/zarrify.md) and [spec/refkv.md](../spec/refkv.md).
 Where this document and those differ, they are right.
 
@@ -15,7 +15,7 @@ them only in [§3.1](#31-two-stages-instead-of-one):
 - stored arrays, the IR's description of each array a source stores, which
   [spec/stored-array.md](../spec/stored-array.md) specifies;
 - format descriptions, a format's known structures in the source's own terms,
-  specified in its document in [spec/zarrify/](../spec/zarrify/) (all but IMS's
+  specified in its document, `<p>/spec.md` under [formats/](../formats/) (all but IMS's
   and H5J's, files the HDF5 parser reads);
 - every output as a peer projection of the parsed input (d-v-b/refkv#378):
   `refkv.build` and the core's `seal` ([docs/build.md](../docs/build.md)), and
@@ -70,7 +70,7 @@ about twenty tagged forms (`{"latin1"}`, `{"utf16"}`, `{"int"}`,
 `Gathered`/`Structures`, hex fills, base64 data forms, ...), several of which
 collide with user keys in copied attributes. Even so, some information is
 still lost: ND2's LV record types (so LV chunks cannot be rebuilt, as the ND2
-convention [§5.1](../spec/zarrify/nd2.md#51-decoded-chunks) admits), ND2 XML attributes and text, DICOM number spelling, IMS object
+convention [§5.1](../formats/nd2/spec.md#51-decoded-chunks) admits), ND2 XML attributes and text, DICOM number spelling, IMS object
 comments, and every colliding name under the shared [conventions §6](../spec/conventions.md#6-source-metadata-as-json) rule.
 
 SAFE and CZI took the other view: the source bytes are the record, kept by
@@ -342,7 +342,7 @@ complete rests on the frozen reference and the independent readers
 ([HARNESS.md](../conformance/zarrify/HARNESS.md)).
 
 The spec reorganized along the same line: per format, a normative **source model**
-(the IR's elements, with canonical names, in `spec/zarrify/<p>.md`); shared, the
+(the IR's elements, with canonical names, in `formats/<p>/spec.md`); shared, the
 **IR invariants** and the mirror
 ([design/IR.md](IR.md)). The proposal's budget
 table and read planner did not become spec.
@@ -413,7 +413,7 @@ All four are decided; the first two were reversed on 2026-11-29.
    An archive now references the source's bytes instead
    ([conventions §8](../spec/conventions.md#8-the-sources-bytes)), so no metadata is lost: what
    a convention does not present, refkv reads again by parsing those bytes. The IR's model is
-   [IR.md](IR.md), and each format's source model is in [source-models/](source-models/), both
+   [IR.md](IR.md), and each format's source model is in its `formats/<p>/source-model.md`, both
    internal; the core's checker still proves that every IR's leaves partition its source.
    ([spec/stored-array.md](../spec/stored-array.md) specifies a part of the IR that no output
    stores: the stored-array descriptions.)

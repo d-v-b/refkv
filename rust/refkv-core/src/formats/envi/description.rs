@@ -1,5 +1,5 @@
-//! The ENVI profile's description of a raster (spec/zarrify/envi.md §8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>): what the
+//! The ENVI profile's description of a raster (formats/envi/spec.md §8.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>): what the
 //! parser found, which refkv's plan (`project::envi::image`) reads. Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 

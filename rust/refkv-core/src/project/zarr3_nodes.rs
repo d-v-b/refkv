@@ -1,8 +1,8 @@
-//! The Zarr v3 convention's decisions (spec/zarrify/zarr3.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>–§4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>), made from
+//! The Zarr v3 convention's decisions (formats/zarr3/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>–§4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>), made from
 //! the parser's description of the store (§7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#76-the-description>): its
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>): its
 //! candidates classified from the root down ([`classify`]), a node's document checked by the source
 //! model schema (`src/formats/zarr3/schema.json`), a node below an array or a node left out not a node, and a
 //! node that fails below the root left out and recorded; a zipped array with a chunk the zip file
@@ -116,8 +116,8 @@ pub fn hierarchy(description: &Description) -> Res<Plan> {
 }
 
 /// An array's chunk keys: its encoding (`v2`, else `default`), separator and the chunks along
-/// each axis (spec/zarrify/zarr3.md
-/// §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#31-chunk-grids-and-chunk-keys>).
+/// each axis (formats/zarr3/spec.md
+/// §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#31-chunk-grids-and-chunk-keys>).
 #[derive(Clone, Debug)]
 pub struct Grid {
     pub v2: bool,
@@ -198,9 +198,9 @@ pub struct ArrayInfo {
     pub sharded: bool,
 }
 
-/// Checks a node's document (spec/zarrify/zarr3.md
-/// §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>,
-/// §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#3-arrays>): an array's
+/// Checks a node's document (formats/zarr3/spec.md
+/// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>,
+/// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#3-arrays>): an array's
 /// chunk keys, or None for a group.
 fn check(shown: &str, key: &str, d: &Jv) -> Res<Option<ArrayInfo>> {
     let s = schema();
@@ -253,8 +253,8 @@ fn uuid() -> String {
 }
 
 /// A node's `zarr.json` as the hierarchy writes it before the declaration, and the attributes
-/// moved into its source metadata (spec/zarrify/zarr3.md
-/// §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>): its
+/// moved into its source metadata (formats/zarr3/spec.md
+/// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>): its
 /// members in order but `consolidated_metadata`, with `attributes` the attributes kept in
 /// place (appended when it has none). `refkv_zarrified` moves, and so does `zarr_conventions`
 /// unless it is a nonempty array of which no element is an object whose `uuid` is the
@@ -290,9 +290,9 @@ pub struct Classified {
 }
 
 /// Classifies the candidates `cands` (from the root down), each with its document's bytes or why
-/// they were not read (spec/zarrify/zarr3.md
-/// §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>,
-/// §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#33-nodes-that-are-not-presented>).
+/// they were not read (formats/zarr3/spec.md
+/// §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>,
+/// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#33-nodes-that-are-not-presented>).
 pub fn classify(cands: &[String], docs: &HashMap<String, crate::error::Res<Vec<u8>>>) -> Res<Classified> {
     let mut c = Classified { presented: BTreeMap::new(), left_out: BTreeMap::new(), implicit: BTreeSet::new(), held: BTreeMap::new() };
     // the arrays and the nodes left out: a candidate below one is not a node
@@ -357,8 +357,8 @@ impl Classified {
         found
     }
 
-    /// Whether a key is a chunk key of a presented array (spec/zarrify/zarr3.md
-    /// §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#31-chunk-grids-and-chunk-keys>),
+    /// Whether a key is a chunk key of a presented array (formats/zarr3/spec.md
+    /// §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#31-chunk-grids-and-chunk-keys>),
     /// and of which.
     fn chunk_of(&self, key: &str) -> Option<String> {
         let (rest, path, a) = self.owner(key)?;

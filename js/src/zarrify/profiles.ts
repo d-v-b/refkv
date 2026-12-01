@@ -7,7 +7,7 @@ import { REGISTRY as ENTRIES } from "#profiles";
 /** A profile's or dataset layout's name: a registry entry's `name`. */
 export type Profile = string;
 
-/** A registry entry (spec/tools/profiles.py documents its members). */
+/** A registry entry (tools/profiles.py documents its members). */
 export interface ProfileEntry {
   name: Profile;
   title: string;
@@ -15,7 +15,7 @@ export interface ProfileEntry {
   version: number;
   kind: "file" | "store" | "both" | "layout";
   /** The profile's store run in the core, or null: a store a listing finds, or a file read with the
-   * files beside it, always or on demand (spec/tools/profiles.py). */
+   * files beside it, always or on demand (tools/profiles.py). */
   store_run:
     | {
         form: "listed";

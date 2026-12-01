@@ -1,15 +1,15 @@
-//! The TIFF parser (src/formats/tiff/mod.rs; spec/zarrify/tiff.md): one test per rejected fixture; NDPI
+//! The TIFF parser (src/formats/tiff/mod.rs; formats/tiff/spec.md): one test per rejected fixture; NDPI
 //! found as NDPI; and the round-3 probes built here (IFD loops, huge counts, too many IFDs).
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::parse_bytes;
 use refkv_core::formats::tiff::Tiff;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/tiff.json (build.rs), each the message its check gives
+// one test per case of formats/tiff/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject_tiff!($name, concat!("tiff/", $input), $msg);
@@ -17,24 +17,24 @@ macro_rules! reject {
 }
 include!(concat!(env!("OUT_DIR"), "/rejects_tiff.rs"));
 
-/// The TIFF parser reads an NDPI as NDPI (spec/zarrify/ndpi.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>): each
+/// The TIFF parser reads an NDPI as NDPI (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>): each
 /// accepted NDPI fixture's facts name the profile, and a TIFF's do not.
 #[test]
 fn the_tiff_parser_finds_ndpi() {
     for (file, ndpi) in [("ndpi/ndpi_levels.ndpi", true), ("ndpi/ndpi_pointers.ndpi", true), ("tiff/jpeg_gray.tif", false)] {
-        let data = std::fs::read(fixtures().join(file)).unwrap();
+        let data = std::fs::read(fixture(file)).unwrap();
         let (_, _, plan) = common::tiff_plan(&data).unwrap();
         assert_eq!(plan["profile"] == "ndpi", ndpi, "{file}");
     }
 }
 
-/// A Micro-Manager file's summary is a JSON object whose numbers are finite (spec/zarrify/tiff.md
-/// §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>):
+/// A Micro-Manager file's summary is a JSON object whose numbers are finite (formats/tiff/spec.md
+/// §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
 /// its description holds it, its numbers as written.
 #[test]
 fn a_micromanager_summary_is_read() {
-    let data = std::fs::read(fixtures().join("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
+    let data = std::fs::read(fixture("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
     let (_, description) = parse_bytes::<Tiff>(&data).unwrap();
     let summary = &description["micromanager"]["summary"];
     assert_eq!(summary["PixelSize_um"], serde_json::json!(0.5));
@@ -45,7 +45,7 @@ fn a_micromanager_summary_is_read() {
 /// the file is a TIFF like another, and its stack of pages without OME-XML is rejected.
 #[test]
 fn a_summary_with_a_number_not_finite_is_none() {
-    let mut data = std::fs::read(fixtures().join("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
+    let mut data = std::fs::read(fixture("tiff/mm_single_MMStack_Pos0.ome.tif")).unwrap();
     let (old, new) = (br#""1.4.22""#, b"1e400   ");
     let at = data.windows(old.len()).position(|w| w == old).unwrap();
     data[at..at + old.len()].copy_from_slice(new);
@@ -221,7 +221,7 @@ fn planes_name_their_descriptions(name: &str, ir: &refkv_core::ir::Ir, facts: &s
 fn every_accepted_fixtures_planes_name_their_descriptions() {
     let (mut planes, mut unmodeled, mut skipped) = (0, Vec::new(), Vec::new());
     for dir in ["tiff", "qptiff"] {
-        for e in std::fs::read_dir(fixtures().join(dir)).unwrap() {
+        for e in std::fs::read_dir(fixtures_dir(dir)).unwrap() {
             let p = e.unwrap().path();
             let name = p.file_name().unwrap().to_str().unwrap().to_string();
             if name.contains("reject") || !p.is_file() {
@@ -252,7 +252,7 @@ fn every_accepted_fixtures_planes_name_their_descriptions() {
 /// `ignored`.
 fn run_set(key: &str, ignored: Vec<String>) -> refkv_core::run::store::StoreParsed {
     use refkv_core::run::store::{StoreFormat, StoreRun};
-    let dir = fixtures().join("tiff");
+    let dir = fixtures_dir("tiff");
     let key = key.to_string();
     let mut files = std::collections::BTreeMap::from([(key.clone(), std::fs::read(dir.join(&key)).unwrap())]);
     let mut run = StoreRun::new(StoreFormat::Tiff, vec![(key.clone(), files[&key].len() as u64)], 4).unwrap();
@@ -311,8 +311,8 @@ fn a_sets_description_names_its_file_and_carries_the_ignored_keys() {
     }
 }
 
-// ---- which IFD is tiled, and the tables that list its tiles (spec/zarrify/tiff.md §2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>)
+// ---- which IFD is tiled, and the tables that list its tiles (formats/tiff/spec.md §2
+// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>)
 
 type Entry = (u16, u16, u32, u32);
 const TILE_SIZE: [Entry; 2] = [(322, 3, 1, 16), (323, 3, 1, 16)];
@@ -410,7 +410,7 @@ fn tile_tables_without_a_tile_size_are_not_strips() {
 #[test]
 fn a_level_tail_the_parser_left_out_for_its_budget_is_rejected_with_the_tails_message() {
     use refkv_core::formats::tiff::description::{Description, LzwTail, Tail};
-    let data = std::fs::read(fixtures().join("tiff/strips_uint16_lzw_short.tif")).unwrap();
+    let data = std::fs::read(fixture("tiff/strips_uint16_lzw_short.tif")).unwrap();
     let mut description = refkv_core::parse_typed::<Tiff>(&data).unwrap().description;
     let Description::Tiff(file) = &mut description else { panic!("not a TIFF's description") };
     // the level's tail left out, and another range read to the file's size in its place

@@ -1,15 +1,15 @@
-//! The netCDF3 parser (src/formats/netcdf3/; spec/zarrify/netcdf3.md): one test per rejected fixture, the
+//! The netCDF3 parser (src/formats/netcdf3/; formats/netcdf3/spec.md): one test per rejected fixture, the
 //! rebuild of each accepted fixture from its IR's leaves, its variables' descriptions keyed by
 //! the header, and no panic on any cut or corrupted copy of one. The values are checked against
-//! netCDF4-python and scipy by python/tests/ir/test_netcdf3.py.
+//! netCDF4-python and scipy by formats/netcdf3/tests/test_netcdf3.py.
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::formats::netcdf3::{named, Netcdf3};
 use refkv_core::parse_bytes;
 
-// one test per case of conformance/zarrify/rejects/netcdf3.json (build.rs), each the message its check gives
+// one test per case of formats/netcdf3/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Netcdf3, concat!("netcdf3/", $input), $msg);
@@ -18,7 +18,7 @@ macro_rules! reject {
 include!(concat!(env!("OUT_DIR"), "/rejects_netcdf3.rs"));
 
 fn accepted() -> Vec<(String, Vec<u8>)> {
-    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures().join("netcdf3"))
+    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures_dir("netcdf3"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|x| x == "nc") && !p.to_string_lossy().contains("reject"))
@@ -59,7 +59,7 @@ fn accepted_fixtures_rebuild() {
 #[test]
 fn cut_and_corrupted_files_never_panic() {
     for name in ["netcdf3/netcdf3_classic.nc", "netcdf3/netcdf3_64bit_data.nc"] {
-        let data = std::fs::read(fixtures().join(name)).unwrap();
+        let data = std::fs::read(fixture(name)).unwrap();
         for n in 0..data.len() {
             let _ = parse_bytes::<Netcdf3>(&data[..n]);
         }

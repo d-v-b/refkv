@@ -1,6 +1,6 @@
-//! The safetensors profile's descriptions (spec/zarrify/safetensors.md §8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>, of a
-//! file; §9.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#97-the-description>,
+//! The safetensors profile's descriptions (formats/safetensors/spec.md §8.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>, of a
+//! file; §9.7 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description>,
 //! of a store), which refkv's plan reads (`plan.rs`). Their JSON, a host's `description()`, is
 //! their `Serialize`'s.
 

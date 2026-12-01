@@ -1,6 +1,6 @@
-// Series, layers, levels and tiles (spec/zarrify/czi.md §3.3–§4.4).
+// Series, layers, levels and tiles (formats/czi/spec.md §3.3–§4.4).
 
-// libCZI's pyramid layer tables (spec/zarrify/czi.md §3.4): [v, delta, n].
+// libCZI's pyramid layer tables (formats/czi/spec.md §3.4): [v, delta, n].
 const LAYERS_2: [number, number, number][] = [[2, 0.1, 1], [4, 0.2, 2], [8, 0.4, 3], [16, 0.8, 4], [32, 1, 5],
   [64, 1, 6], [128, 1, 7], [256, 2, 8], [512, 4, 9], [1024, 10, 10]];
 const LAYERS_3: [number, number, number][] = [[3, 0.1, 1], [9, 0.2, 2], [27, 0.8, 3], [81, 1.5, 4], [243, 2, 5],
@@ -27,11 +27,11 @@ export function compareTuples(a: readonly number[], b: readonly number[]): numbe
 /** [PixelType, Compression, hi-lo]. */
 export type Form = [number, number, boolean];
 
-/** A placed subblock (spec/zarrify/czi.md §3.2). */
+/** A placed subblock (formats/czi/spec.md §3.2). */
 export interface Placed {
   index: number;
   /** Per series letter, its Start, or -Infinity when absent: sorted as tuples,
-   * an absent letter before any Start (spec/zarrify/czi.md §3.3). */
+   * an absent letter before any Start (formats/czi/spec.md §3.3). */
   series: number[];
   seriesKey: string;
   plane: [number, number, number]; // [t, c, z]
@@ -61,7 +61,7 @@ export interface Level {
   cells: [Placed, number, number][]; // [subblock, column, row]
 }
 
-/** The level `b` is when it is regular (spec/zarrify/czi.md §3.5), else undefined. */
+/** The level `b` is when it is regular (formats/czi/spec.md §3.5), else undefined. */
 export function classify(b: Placed[]): Level | undefined {
   const forms = new Set(b.map((s) => s.form.join(",")));
   if (forms.size !== 1) return undefined;
@@ -124,7 +124,7 @@ export function rowBand(h: number, h2: number, w: number, q: number): number {
 }
 
 /** The axes of an image or tile array over its subblocks' planes, the least
- * t, c, z, and the extent along each (spec/zarrify/czi.md §4.2). */
+ * t, c, z, and the extent along each (formats/czi/spec.md §4.2). */
 export function planeAxes(
   planes: [number, number, number][], p: number,
 ): [string[], Record<string, number>, Record<string, number>] {

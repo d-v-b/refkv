@@ -1,8 +1,8 @@
-//! The Zarr v2 projection (spec/zarrify/zarr2.md
-//! §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>,
-//! §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>,
-//! §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
-//! §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#72-chunks-and-other-objects>):
+//! The Zarr v2 projection (formats/zarr2/spec.md
+//! §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>,
+//! §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>,
+//! §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>,
+//! §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#72-chunks-and-other-objects>):
 //! a valid store IR and the description of `mod.rs` into the hierarchy, the convention's
 //! decisions made of it by [`super::zarr2_nodes::hierarchy`]. A `zarr.json` per node (the
 //! convention declared on the root and on every node with source metadata), an entry per
@@ -29,8 +29,8 @@ fn doc_key(path: &str) -> String {
     if path.is_empty() { "zarr.json".into() } else { format!("{path}/zarr.json") }
 }
 
-/// Is `rest` (a key below an array) one of the array's chunk keys (spec/zarrify/zarr2.md
-/// §3.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>)?
+/// Is `rest` (a key below an array) one of the array's chunk keys (formats/zarr2/spec.md
+/// §3.2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>)?
 pub fn is_chunk(rest: &str, grid: &[u64], sep: &str) -> bool {
     if grid.is_empty() {
         return rest == "0";
@@ -43,9 +43,9 @@ pub fn is_chunk(rest: &str, grid: &[u64], sep: &str) -> bool {
 }
 
 /// The hierarchy of a Zarr v2 store, or, when the plan says the root declares OME-NGFF 0.4
-/// (`profile` "ome-zarr"), of an OME-Zarr one (spec/zarrify/ome-zarr.md
-/// §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>–§8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>): its
+/// (`profile` "ome-zarr"), of an OME-Zarr one (formats/ome-zarr/spec.md
+/// §5 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>–§8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>): its
 /// groups' `ome`, its levels' `dimension_names` and its OME-XML at its own key, and the
 /// OME-Zarr convention declared in place of the Zarr v2 one.
 pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
@@ -55,8 +55,8 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
 /// The convention's hierarchy of the store as [`project`] writes it but for refkv's declarations
 /// and the objects under `refkv_source/`: each node's `zarr.json` with only its own attributes (an
 /// OME group's `ome`), and each chunk; with each node, by path, its kind (`array` or `group`)
-/// and its source metadata `S` as JSON text, or null (spec/zarrify/zarr2.md
-/// §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>). The
+/// and its source metadata `S` as JSON text, or null (formats/zarr2/spec.md
+/// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>). The
 /// decisions are [`super::zarr2_nodes::hierarchy`]'s, the function the projection calls; a
 /// layout that presents the store otherwise calls this (`refkv.build.zarr_hierarchy`).
 pub fn hierarchy(ir: &Ir, description: &Description) -> crate::error::Res<(Vec<J>, Out)> {
@@ -134,8 +134,8 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
         }
         let chunk = owner.is_some_and(|(rest, g, sep, _)| is_chunk(rest, g, sep));
         if xml.contains(key.as_str()) && !chunk {
-            // an OME-XML object of a collection, at its own key (spec/zarrify/ome-zarr.md
-            // §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#7-chunks-and-ome-xml>)
+            // an OME-XML object of a collection, at its own key (formats/ome-zarr/spec.md
+            // §7 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#7-chunks-and-ome-xml>)
             if n > 0 {
                 check_key(&key)?;
                 out.refs(&key, vec![Part::Obj(key.clone(), 0, n)]);
@@ -144,8 +144,8 @@ fn build(ir: &Ir, planned: &Plan, url: &str, declared: bool, nodes_out: &mut Vec
             if n > 0 {
                 chunks += 1;
                 // a trailing axis has one chunk, and one index more in the entry's key
-                // (spec/zarrify/zarr2.md §3.2
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>)
+                // (formats/zarr2/spec.md §3.2
+                // <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>)
                 let entry = match owner {
                     Some((_, g, sep, true)) if !g.is_empty() => format!("{key}{sep}0"),
                     _ => key.clone(),

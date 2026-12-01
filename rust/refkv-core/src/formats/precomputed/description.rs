@@ -1,5 +1,5 @@
-//! The precomputed store format's description of a store (spec/zarrify/precomputed.md §11.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/precomputed.md#114-the-description>):
+//! The precomputed store format's description of a store (formats/precomputed/spec.md §11.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#114-the-description>):
 //! `info` as parsed, which refkv's plan and projection (`project.rs`) read. Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 

@@ -1,5 +1,5 @@
-//! The HDF5 projection (spec/zarrify/hdf5.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#2-the-hierarchy>) from a valid
+//! The HDF5 projection (formats/hdf5/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#2-the-hierarchy>) from a valid
 //! IR and the parser's description of the file: a group per HDF5 group and an array per presented
 //! dataset, at their canonical paths, with the attributes and storage the convention decides
 //! (`super::hdf5_nodes`). The chunks are, by the
@@ -25,8 +25,8 @@ use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
 const PROFILE: &str = "hdf5";
-/// The chunk limit of contiguous data (spec/zarrify/hdf5.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#32-chunks>).
+/// The chunk limit of contiguous data (formats/hdf5/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>).
 const CHUNK_BYTES: u64 = 1 << 20;
 /// A string's share of a chunk's payload, and a chunk's (2048 strings).
 const STRING_ITEM: u64 = 32;
@@ -112,8 +112,8 @@ pub fn framed(filter: u64, n: u64) -> bool {
 }
 
 /// The `length` bytes of the source at `offset`, of a chunk `filter` skipped, in that filter's literal
-/// form: what its codec decodes to those bytes (spec/zarrify/hdf5.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#32-chunks>). `adler` is their
+/// form: what its codec decodes to those bytes (formats/hdf5/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>). `adler` is their
 /// Adler-32, for deflate; `item` the elements' bytes, for Blosc.
 fn framed_parts(filter: u64, offset: u64, length: u64, adler: u32, item: u64) -> Vec<Part> {
     let runs = |most: u64, head: &dyn Fn(u64, bool) -> Vec<u8>, first: Vec<u8>, last: Vec<u8>| {
@@ -209,8 +209,8 @@ pub fn project(ir: &Ir, description: &Description, url: &str, copied: &Copied, c
     build(ir, &nodes, summary, url, url, copied, chunking.copy_threshold, None)
 }
 
-/// The HDF5 convention's hierarchy of a file run's description (a description, spec/zarrify/hdf5.md
-/// §8.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#87-the-description>), or a
+/// The HDF5 convention's hierarchy of a file run's description (a description, formats/hdf5/spec.md
+/// §8.7 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>), or a
 /// store run's (`store`): its nodes, and its documents and chunks as the projection writes them,
 /// but for the edge chunks it copies, which it gives apart, as ranges to copy: it reads nothing. The
 /// routine a layout calls for the convention's hierarchy (`refkv.build.hdf5_hierarchy`).
@@ -232,8 +232,8 @@ pub fn hierarchy(ir: &Ir, description: &dyn AnyDescription, store: bool, chunkin
 /// file, which the hierarchy does not hold.
 const EXTERNAL_REFERENCE: &str = "external_reference";
 
-/// Whether `v` holds an object reference (spec/zarrify/hdf5.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#5-object-references>).
+/// Whether `v` holds an object reference (formats/hdf5/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>).
 fn holds_reference(v: &J) -> bool {
     match v {
         J::Object(m) => m.contains_key("_REFERENCE") || m.values().any(holds_reference),
@@ -284,8 +284,8 @@ fn linked_nodes(nodes: &[J], target: &str, at: &str) -> (Vec<J>, Vec<(String, Op
     (moved, left_out)
 }
 
-/// The output of a file read as a store (spec/zarrify/hdf5.md §8.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#86-external-files>), its store
+/// The output of a file read as a store (formats/hdf5/spec.md §8.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>), its store
 /// URL `url`: the named file's hierarchy, with what each of its external links names at the link's
 /// path, one level deep, from the description of each file (`description.files`, by key); the root's
 /// `source.url` is the named file's object URL. A linked file whose hierarchy rejects it is not

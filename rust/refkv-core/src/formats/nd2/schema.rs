@@ -79,8 +79,8 @@ fn object_members<'a>(item: Item<'a>, what: &str) -> Res<Vec<(String, Node<'a>)>
     }
 }
 
-/// A member read by its spec (spec/zarrify/nd2.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#22-lite-variant>): `item` None
+/// A member read by its spec (formats/nd2/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#22-lite-variant>): `item` None
 /// is a missing member.
 fn read(
     item: Option<Item<'_>>,
@@ -373,8 +373,8 @@ pub struct Loop {
     pub stage: Vec<(Option<f64>, Option<f64>)>,
 }
 
-/// The flattening of spec/zarrify/nd2.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata> (rules 1 to 3).
+/// The flattening of formats/nd2/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata> (rules 1 to 3).
 pub fn flatten(root: &V) -> Vec<Loop> {
     let mut loops: Vec<Loop> = Vec::new();
     fn visit(node: &V, depth: u32, loops: &mut Vec<Loop>) {
@@ -429,7 +429,7 @@ pub fn flatten(root: &V) -> Vec<Loop> {
 }
 
 /// The picture metadata's members of a file without it: every member at its default
-/// (spec/zarrify/nd2.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#3-metadata>).
+/// (formats/nd2/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#3-metadata>).
 pub fn picture_defaults() -> Res<Vec<(String, V)>> {
     let empty: Vec<(String, Node)> = Vec::new();
     read_members(&empty, &nd2()["objects"]["picture"]["members"], &[])
@@ -457,8 +457,8 @@ pub fn derive(env: &mut Env) -> Res<()> {
     Ok(())
 }
 
-/// The positions' stage translations (spec/zarrify/nd2.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#43-output>), of `env` derived:
+/// The positions' stage translations (formats/nd2/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>), of `env` derived:
 /// each position's `{"x", "y"}`, the stage position through the camera matrix's inverse less half
 /// the image, or null where the image is not calibrated, the matrix is singular, a stage coordinate
 /// is absent or a translation is not finite (None); and whether none computed is not finite.
@@ -644,8 +644,8 @@ pub fn check_nd2(
             return Err(Error::rejected(c["message"].as_str().unwrap()));
         }
     }
-    // the description (spec/zarrify/nd2.md §7.5
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>): the
+    // the description (formats/nd2/spec.md §7.5
+    // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>): the
     // members as read, the loops as flattened, and no derived quantity
     Ok(Facts {
         attributes: Attributes::of(&attrs)?,

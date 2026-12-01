@@ -1,5 +1,5 @@
-//! The sans-IO HDF5 parser (spec/zarrify/hdf5.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md>): any HDF5 file, NWB files
+//! The sans-IO HDF5 parser (formats/hdf5/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md>): any HDF5 file, NWB files
 //! first among them, as a Zarr hierarchy of its groups and datasets. Its phases, each run in
 //! rounds (the reader's replay):
 //!
@@ -13,12 +13,12 @@
 //!    (variable-length strings, object references and records: their storage, read and decoded),
 //!    the global heap collections that strings name, and the Adler-32 of the chunks deflate
 //!    skipped.
-//! 4. **Description**: every object of the file as it gives it (spec/zarrify/hdf5.md §8.7
-//!    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#87-the-description>), with
+//! 4. **Description**: every object of the file as it gives it (formats/hdf5/spec.md §8.7
+//!    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>), with
 //!    none of the hierarchy's decisions: the projection makes them (`crate::project::hdf5_nodes`).
 //!
-//! `finish` emits the IR as the IMS walk does (spec/zarrify/ims.md §5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>), every
+//! `finish` emits the IR as the IMS walk does (formats/ims/spec.md §5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>), every
 //! dataset's storage described whatever the room.
 
 use crate::error::Error;
@@ -73,7 +73,7 @@ pub struct Hdf5 {
     ims: Option<Box<crate::formats::ims::Ims>>,
     /// the bytes fed while sniffing, which the IMS parser is given
     log: Vec<(u64, Vec<u8>)>,
-    /// the file is an H5J file (spec/zarrify/h5j.md): found so by the sniff, or required to be by
+    /// the file is an H5J file (formats/h5j/spec.md): found so by the sniff, or required to be by
     /// a run of the H5J profile; and its channels' parses, once the description is made
     h5j: bool,
     h5j_required: bool,
@@ -173,8 +173,8 @@ impl Hdf5 {
     }
 
     /// A parser that never finds the file to be an H5J file, as a store run's are (the H5J profile
-    /// reads one file, spec/zarrify/h5j.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#81-choosing-the-profile>).
+    /// reads one file, formats/h5j/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>).
     pub fn not_h5j(&mut self) {
         self.h5j_off = true;
     }
@@ -235,8 +235,8 @@ impl Hdf5 {
                         Phase::Facts if self.h5j => Phase::Channels,
                         _ => Phase::Done,
                     };
-                    // an H5J file is read alone: the files it names are not read (spec/zarrify/h5j.md
-                    // §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#81-choosing-the-profile>)
+                    // an H5J file is read alone: the files it names are not read (formats/h5j/spec.md
+                    // §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)
                     if (named || channels_read) && self.found.is_none() && !self.names.is_empty() && !self.h5j {
                         return Ok(Step::Beside);
                     }
@@ -271,8 +271,8 @@ impl Hdf5 {
         }
     }
 
-    // ---- phase 1: an Imaris file is the IMS profile's (spec/zarrify/hdf5.md §8.1
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#81-choosing-the-profile>)
+    // ---- phase 1: an Imaris file is the IMS profile's (formats/hdf5/spec.md §8.1
+    // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#81-choosing-the-profile>)
 
     fn sniff(&mut self) -> R<()> {
         let sb = self.h.superblock()?;
@@ -291,8 +291,8 @@ impl Hdf5 {
             }
             self.ims = Some(ims);
         } else {
-            // an H5J file (spec/zarrify/h5j.md §8.1
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#81-choosing-the-profile>)
+            // an H5J file (formats/h5j/spec.md §8.1
+            // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#81-choosing-the-profile>)
             self.h5j = !self.h5j_off && crate::formats::h5j::is_h5j(&mut self.h, sb.root)?;
             if self.h5j_required && !self.h5j {
                 return super::bad("not an H5J file: the root has no group Channels of links Channel_<n>");
@@ -311,8 +311,8 @@ impl Hdf5 {
             match crate::formats::h5j::Channels::new(&nodes.nodes) {
                 Ok(c) => self.channels = Some(c),
                 Err(m) if self.h5j_required => return Err(Fail::Bad(m)),
-                // too many channels: a file the sniff chose is the HDF5 profile's (spec/zarrify/h5j.md
-                // §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#83-checks>)
+                // too many channels: a file the sniff chose is the HDF5 profile's (formats/h5j/spec.md
+                // §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>)
                 Err(_) => {
                     self.h5j = false;
                     return Ok(());
@@ -324,8 +324,8 @@ impl Hdf5 {
             return Err(Fail::Miss);
         }
         // with no channel to present, a file the sniff chose is the HDF5 profile's; one named as the
-        // H5J profile's input is rejected (spec/zarrify/h5j.md §8.3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#83-checks>)
+        // H5J profile's input is rejected (formats/h5j/spec.md §8.3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#83-checks>)
         if let Some(m) = channels.none_presented() {
             if self.h5j_required {
                 return Err(Fail::Bad(m));
@@ -336,8 +336,8 @@ impl Hdf5 {
         Ok(())
     }
 
-    // ---- phase 2: the walk (spec/zarrify/hdf5.md §8.2
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#82-reading>)
+    // ---- phase 2: the walk (formats/hdf5/spec.md §8.2
+    // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#82-reading>)
 
     fn walk(&mut self) -> R<()> {
         let sb = self.h.superblock()?;
@@ -393,8 +393,8 @@ impl Hdf5 {
 
     /// The objects in canonical order: depth first from the root group, each group's hard links
     /// in ascending byte order of their names, each object at the first path that reaches it
-    /// (spec/zarrify/hdf5.md §2.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#22-paths>).
+    /// (formats/hdf5/spec.md §2.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#22-paths>).
     fn tree(&mut self) {
         let root = self.h.sb.as_ref().map_or(0, |s| s.root);
         let mut seen = HashSet::new();
@@ -425,8 +425,8 @@ impl Hdf5 {
     }
 
     /// Each object read strictly: its header, a group's links, its attributes, a dataset's
-    /// messages and chunk index (spec/zarrify/hdf5.md §8.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#83-checks>).
+    /// messages and chunk index (formats/hdf5/spec.md §8.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>).
     fn strict(&mut self) -> R<()> {
         let mut acc = Acc::default();
         for (at, _) in self.order.clone() {
@@ -457,8 +457,8 @@ impl Hdf5 {
         acc.done()
     }
 
-    /// The keys the file names, and each dataset's external slots (spec/zarrify/hdf5.md §8.6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#86-external-files>): a name
+    /// The keys the file names, and each dataset's external slots (formats/hdf5/spec.md §8.6
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>): a name
     /// the steps of a written name reject stays recorded and names no key.
     fn read_names(&mut self) -> R<()> {
         let mut acc = Acc::default();
@@ -497,9 +497,9 @@ impl Hdf5 {
         super::stored::external_ranges(self.slots.get(&at)?, total, self.found.as_ref()?)
     }
 
-    // ---- phase 3: the pointers of strings and references (spec/zarrify/hdf5.md §4
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#4-variable-length-strings>, §5
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#5-object-references>)
+    // ---- phase 3: the pointers of strings and references (formats/hdf5/spec.md §4
+    // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#4-variable-length-strings>, §5
+    // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#5-object-references>)
 
     /// The dataset's elements' bytes, row-major: its contiguous storage, its compact data, or
     /// its chunks decoded (deflate and shuffle) and placed; unallocated parts are zero.
@@ -549,8 +549,8 @@ impl Hdf5 {
     }
 
     /// The Adler-32 of each chunk of the dataset at `at` that deflate skipped, which the literal
-    /// around it needs (spec/zarrify/hdf5.md §3.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#32-chunks>).
+    /// around it needs (formats/hdf5/spec.md §3.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>).
     fn read_skipped(&mut self, at: u64, ds: &Dataset, size: u64) -> R<()> {
         if ds.layout != Layout::Chunked {
             return Ok(());
@@ -574,8 +574,8 @@ impl Hdf5 {
 
     fn data(&mut self) -> R<()> {
         let mut acc = Acc::default();
-        // the strings decoded so far: a dataset past the budget is not read (spec/zarrify/hdf5.md
-        // §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#83-checks>)
+        // the strings decoded so far: a dataset past the budget is not read (formats/hdf5/spec.md
+        // §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#83-checks>)
         let mut strings = self.strings_before;
         for (at, _) in self.order.clone() {
             let r = (|| -> R<()> {
@@ -664,8 +664,8 @@ impl Hdf5 {
         acc.done()
     }
 
-    // ---- phase 4: the description (spec/zarrify/hdf5.md §8.7
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#87-the-description>)
+    // ---- phase 4: the description (formats/hdf5/spec.md §8.7
+    // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>)
 
     /// The attributes of an object, in ascending byte order of their names: each one's name, and
     /// its datatype, dimensions and value, or that it is shared, or why it does not read.
@@ -1202,8 +1202,8 @@ pub fn unhex(s: &str) -> Vec<u8> {
     (0..s.len() / 2).filter_map(|k| u8::from_str_radix(&s[2 * k..2 * k + 2], 16).ok()).collect()
 }
 
-/// How a dataset whose elements the description decodes is presented (spec/zarrify/hdf5.md §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#87-the-description>): one of
+/// How a dataset whose elements the description decodes is presented (formats/hdf5/spec.md §8.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): one of
 /// variable-length strings, object references or records, of no external files, held in as many
 /// bytes as its elements, compact, contiguous, or chunked with only the filters the parser undoes
 /// (Fletcher32 last) and its edge chunks whole; else None.
@@ -1246,7 +1246,7 @@ impl crate::Parser for Hdf5 {
 }
 
 /// The HDF5 parser of a run of the H5J profile, which requires the file to be an H5J file
-/// (spec/zarrify/h5j.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md>).
+/// (formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>).
 pub struct H5jParser(Hdf5);
 
 impl crate::Parser for H5jParser {
@@ -1270,7 +1270,7 @@ impl crate::Parser for H5jParser {
     }
 }
 
-/// The HDF5 profile's file run (spec/zarrify/hdf5.md).
+/// The HDF5 profile's file run (formats/hdf5/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

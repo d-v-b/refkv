@@ -1,10 +1,10 @@
-"""The host's side of an input read with the files beside it: a VSI input (spec/zarrify/vsi.md
-§9.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>), the
+"""The host's side of an input read with the files beside it: a VSI input (formats/vsi/spec.md
+§9.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>), the
 `.vsi` file named by the input and the tile files beside it, and a NRRD input
-(spec/zarrify/nrrd.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>),
+(formats/nrrd/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>),
 the header file named by the input and a detached header's data file, and a LAS X project
-(spec/zarrify/lif.md §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#8-las-x-documents>).
+(formats/lif/spec.md §8
+<https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>).
 The Rust core's `vsi`, `nrrd` and `lif` store formats ask for those files by key
 (`refkv.host.runs.drive_store`'s probes) rather
 than from a listing, since a plain web server cannot list a directory. The files are the objects

@@ -1,5 +1,5 @@
 """`refkv.h5_bitshuffle`: a chunk of HDF5's bitshuffle filter (32008), with or without its LZ4
-(spec/zarrify/hdf5.md §3.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#34-the-codec-refkvh5_bitshuffle>),
+(formats/hdf5/spec.md §3.4 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#34-the-codec-refkvh5_bitshuffle>),
 decoded by the Rust core. It has no encoder.
 """
 

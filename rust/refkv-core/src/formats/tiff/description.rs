@@ -1,8 +1,8 @@
-//! The TIFF family's description of a file (spec/zarrify/tiff.md §7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>,
-//! spec/zarrify/ndpi.md §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#71-the-description>),
-//! and of an image across files (spec/zarrify/tiff.md §7.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>): what the
+//! The TIFF family's description of a file (formats/tiff/spec.md §7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>,
+//! formats/ndpi/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>),
+//! and of an image across files (formats/tiff/spec.md §7.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>): what the
 //! parser found (`describe.rs`), which refkv's plan reads (`plan.rs`). One parser describes a
 //! TIFF, a QPTIFF and an NDPI, so the three profiles share one type, [`Description`]. Its JSON,
 //! a host's `description()`, is its `Serialize`'s.
@@ -188,8 +188,8 @@ impl Serialize for Pairs {
     }
 }
 
-/// The first IFD's OME-XML (spec/zarrify/tiff.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#3-ome-xml>): the root's
+/// The first IFD's OME-XML (formats/tiff/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#3-ome-xml>): the root's
 /// `UUID`, the first image's name, its Pixels' attributes, its TiffData elements, its first
 /// Plane at (0, 0, 0) and the attributes of its first `MAX_OMERO` Channels.
 #[derive(Clone, Debug, Serialize)]
@@ -211,8 +211,8 @@ pub struct TiffData {
     pub uuid: Option<String>,
 }
 
-/// A Micro-Manager stack file's own header (spec/zarrify/tiff.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>): its
+/// A Micro-Manager stack file's own header (formats/tiff/spec.md §7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>): its
 /// summary, source metadata the plan copies as it is, and its index map; and what refkv's plan
 /// reads of the summary, which its JSON does not repeat.
 #[derive(Clone, Debug, Serialize)]
@@ -262,8 +262,8 @@ impl Serialize for MmEntry {
     }
 }
 
-/// An ImageJ hyperstack (spec/zarrify/tiff.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>): its images, frames,
+/// An ImageJ hyperstack (formats/tiff/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>): its images, frames,
 /// channels and slices; of a stack in one IFD, the bytes of a plane, and each plane after the
 /// first (null until the parse is done).
 #[derive(Clone, Debug, Serialize)]
@@ -432,8 +432,8 @@ impl Serialize for Frame {
     }
 }
 
-/// An image across files (spec/zarrify/tiff.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>), the `tiff`
+/// An image across files (formats/tiff/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), the `tiff`
 /// store run's: the named file's description, its key, each other file's key and description,
 /// their elements those of the store IR, and the keys the listing ignored.
 #[derive(Clone, Debug, Serialize)]

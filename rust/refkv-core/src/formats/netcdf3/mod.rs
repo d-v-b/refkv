@@ -1,10 +1,10 @@
-//! The sans-IO netCDF3 parser (spec/zarrify/netcdf3.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md>): the classic (CDF-1),
+//! The sans-IO netCDF3 parser (formats/netcdf3/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md>): the classic (CDF-1),
 //! 64-bit offset (CDF-2) and 64-bit data (CDF-5) formats: their dimensions, attributes and
 //! variables, as the header gives them.
 //!
 //! The header is read from byte 0 in rounds (§7.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#72-reading>): the first
+//! <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>): the first
 //! 64 KiB, then a prefix at least twice as long while the header runs past what was read. Each
 //! pass parses the header from its start, so a rejection never depends on the reads. The data is
 //! never read.
@@ -12,8 +12,8 @@
 //! `finish` emits the IR: the header, the data of each fixed-size variable, and the records, and
 //! describes each variable as the file stores it (spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>; `stored.rs`);
-//! beside it, the description of the file (spec/zarrify/netcdf3.md §7.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>), from
+//! beside it, the description of the file (formats/netcdf3/spec.md §7.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>), from
 //! which the projection makes the hierarchy.
 
 use crate::error::Error;
@@ -36,8 +36,8 @@ use description::{Attribute, Description, Dimension, Elements, Text, Variable};
 
 const PROFILE: &str = "netcdf3";
 
-// The header's tags (spec/zarrify/netcdf3.md §7.2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#72-reading>)
+// The header's tags (formats/netcdf3/spec.md §7.2
+// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>)
 const NC_DIMENSION: u32 = 10;
 const NC_VARIABLE: u32 = 11;
 const NC_ATTRIBUTE: u32 = 12;
@@ -48,8 +48,8 @@ pub fn detect(head: &[u8]) -> bool {
     head.len() >= 4 && &head[..3] == b"CDF" && matches!(head[3], 1 | 2 | 5)
 }
 
-/// A type of the format (spec/zarrify/netcdf3.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#31-data-types>), in the
+/// A type of the format (formats/netcdf3/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#31-data-types>), in the
 /// format's terms: its name, its bytes, and how its values read.
 #[derive(Clone, Copy, Debug)]
 pub struct Ty {
@@ -92,8 +92,8 @@ pub fn named(name: &str) -> Option<Ty> {
 
 impl Ty {
     /// One value of the type in `b` (its bytes, big-endian), as an attribute's value is written
-    /// (spec/zarrify/netcdf3.md §5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>): an
+    /// (formats/netcdf3/spec.md §5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>): an
     /// integer exact, a float as a float value.
     pub fn value(&self, b: &[u8]) -> J {
         if self.float {
@@ -165,8 +165,8 @@ impl<'a> Rd<'a> {
     fn pad(&mut self, n: u64) -> R<()> {
         self.bytes((4 - n % 4) % 4).map(|_| ())
     }
-    /// A name: its bytes to the first NUL, as netCDF-C reads it (spec/zarrify/netcdf3.md §7.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#72-reading>).
+    /// A name: its bytes to the first NUL, as netCDF-C reads it (formats/netcdf3/spec.md §7.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>).
     fn name(&mut self) -> R<Vec<u8>> {
         let n = self.size()?;
         let b = self.bytes(n)?;
@@ -245,9 +245,9 @@ fn att_list(r: &mut Rd, version: u8, what: &str) -> R<Vec<Attr>> {
     Ok(out)
 }
 
-/// The header of a file of `size` bytes, from its first bytes `b` (spec/zarrify/netcdf3.md §7.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#72-reading>), and the
-/// header's checks of §7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#74-checks>.
+/// The header of a file of `size` bytes, from its first bytes `b` (formats/netcdf3/spec.md §7.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>), and the
+/// header's checks of §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#74-checks>.
 fn header(b: &[u8], size: u64, budget: u64) -> R<Header> {
     if size < 4 {
         return bad("not a netCDF3 file");
@@ -300,8 +300,8 @@ fn header(b: &[u8], size: u64, budget: u64) -> R<Header> {
     Ok(Header { version, numrecs, dims, attrs, vars, end: r.p })
 }
 
-/// A variable's layout, as the profile computes it (spec/zarrify/netcdf3.md §7.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#72-reading>).
+/// A variable's layout, as the profile computes it (formats/netcdf3/spec.md §7.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#72-reading>).
 #[derive(Clone, Debug)]
 struct Layout {
     record: bool,
@@ -311,8 +311,8 @@ struct Layout {
     shape: Vec<u64>,
 }
 
-/// What the file holds where, by the checks of the data (spec/zarrify/netcdf3.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#74-checks>).
+/// What the file holds where, by the checks of the data (formats/netcdf3/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#74-checks>).
 #[derive(Debug)]
 struct Placed {
     layouts: Vec<Layout>,
@@ -408,8 +408,8 @@ fn place(h: &Header, size: u64) -> R<Placed> {
     Ok(Placed { layouts, records, recsize, begin_rec, span })
 }
 
-/// An attribute's values as JSON (spec/zarrify/netcdf3.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>).
+/// An attribute's values as JSON (formats/netcdf3/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>).
 fn attribute_json(a: &Attr) -> J {
     let Some(t) = ty(a.code) else { return J::Null };
     if a.code == NC_CHAR {
@@ -420,8 +420,8 @@ fn attribute_json(a: &Attr) -> J {
     if values.len() == 1 { values.into_iter().next().unwrap_or(J::Null) } else { J::Array(values) }
 }
 
-/// An attribute list as the description gives it (spec/zarrify/netcdf3.md §7.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>): each
+/// An attribute list as the description gives it (formats/netcdf3/spec.md §7.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): each
 /// attribute's name, type, count and value, and the bytes of one of one value.
 fn attributes_json(attrs: &[Attr]) -> Vec<Attribute> {
     attrs.iter().map(|a| Attribute {
@@ -459,8 +459,8 @@ impl Netcdf3 {
         if self.found.is_some() {
             return Ok(Step::Done);
         }
-        // a file of fewer than 4 bytes holds no magic number (spec/zarrify/netcdf3.md §7.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#74-checks>)
+        // a file of fewer than 4 bytes holds no magic number (formats/netcdf3/spec.md §7.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#74-checks>)
         if self.size < 4 {
             return Err(Error::rejected("not a netCDF3 file"));
         }
@@ -488,10 +488,10 @@ impl Netcdf3 {
         }
     }
 
-    /// The finished IR (design/source-models/netcdf3.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/netcdf3.md>), with
+    /// The finished IR (formats/netcdf3/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/source-model.md>), with
     /// each variable described (`stored.rs`), and the description of the file (§7.7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>): its
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): its
     /// dimensions, attributes and variables as the header gives them, with none of the output's
     /// decisions (a node's name, a data type, a fill value, a chunk), which the projection makes.
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
@@ -532,8 +532,8 @@ impl Netcdf3 {
 }
 
 /// The description of a file whose header `h` the IR's element `header` holds, its variables
-/// placed as `p` (spec/zarrify/netcdf3.md §7.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>).
+/// placed as `p` (formats/netcdf3/spec.md §7.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>).
 fn description(h: &Header, p: &Placed, header: u32) -> Description {
     let dimensions = h.dims.iter().map(|d| Dimension { name: Text::of(&d.name), length: d.len }).collect();
     let variables = h.vars.iter().zip(&p.layouts).map(|(v, l)| Variable {
@@ -549,7 +549,7 @@ fn description(h: &Header, p: &Placed, header: u32) -> Description {
 
 crate::parser!(Netcdf3, Description);
 
-/// The netCDF3 profile's file run (spec/zarrify/netcdf3.md).
+/// The netCDF3 profile's file run (formats/netcdf3/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

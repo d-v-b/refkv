@@ -76,8 +76,8 @@ pub fn call(name: &str, p: &J) -> R<J> {
         }
         "npy_array_type" => {
             // an NPY header's text, as the profile reads it: the data type its `descr` is
-            // presented as (spec/zarrify/npy.md §3
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>), with
+            // presented as (formats/npy/spec.md §3
+            // <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>), with
             // its header's order and shape
             let rules = rules::of("npy");
             let header = crate::formats::npy::header::parse(text(p, "header")?, rules.limit("max_rank") as usize)
@@ -126,8 +126,8 @@ pub fn call(name: &str, p: &J) -> R<J> {
     }
 }
 
-/// The compressions the CZI profile reads (spec/zarrify/czi.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>).
+/// The compressions the CZI profile reads (formats/czi/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>).
 const CZI_COMPRESSIONS: [i64; 7] = [
     crate::formats::czi::coding::UNCOMPRESSED as i64, crate::formats::czi::coding::JPEG as i64, crate::formats::czi::coding::LJPEG as i64,
     crate::formats::czi::coding::LZW as i64, crate::formats::czi::coding::JPEGXR as i64, crate::formats::czi::coding::ZSTD0 as i64, crate::formats::czi::coding::ZSTD1 as i64,
@@ -181,8 +181,8 @@ fn int(tags: &Map<String, J>, tag: u16, default: u64) -> R<u64> {
 }
 
 /// The data type of TIFF samples of SampleFormat `sample_format` and BitsPerSample `bits`
-/// (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>):
+/// (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>):
 /// packed samples, of 1 or 12 bits, held in the smallest type that takes them. The profile's
 /// checks have accepted them.
 pub fn tiff_data_type_of(sample_format: u64, bits: u64) -> crate::error::Res<String> {
@@ -279,8 +279,8 @@ fn tiff_codecs_of(tags: &Map<String, J>, little: bool, x: usize, row: u64, chunk
             return Err(Refused::NoCodec("EER's codec follows the chunk shape: give chunk_shape".to_string()));
         };
         // one shape for every chunk: a level in strips whose last is short has none (an IFD is
-        // tiled with TileWidth and TileLength, spec/zarrify/tiff.md §2
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>)
+        // tiled with TileWidth and TileLength, formats/tiff/spec.md §2
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>)
         let length = int(tags, 257, 0)?;
         let tiled = tags.contains_key("322") && tags.contains_key("323");
         if !tiled && rows > 0 && length % rows != 0 {
@@ -361,8 +361,8 @@ mod tests {
     }
 
     /// An EER image in strips whose last strip is short has no codec, and an IFD without both
-    /// TileWidth and TileLength is in strips (spec/zarrify/tiff.md §2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>).
+    /// TileWidth and TileLength is in strips (formats/tiff/spec.md §2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>).
     #[test]
     fn tiff_codecs_refuse_eer_strips_whose_last_is_short() {
         for size in [vec![], vec![(322, json!([8]))], vec![(323, json!([4]))]] {

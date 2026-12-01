@@ -5,13 +5,12 @@ and store.
 Every fixture is zarrified by both implementations (the browser one under
 Node, through js/conformance/documents.ts). In each accepted output, every
 node that declares the profile's convention validates against its JSON Schema
-(spec/zarrify/<profile>/schema.json): the root always declares it, with the
+(formats/<profile>/schema.json): the root always declares it, with the
 provenance members, and another node only when it has source metadata, with
 only that member. No node has any other attribute besides `ome` (but an HDF5 node, which holds the
 source's own). The inputs are every fixture of every profile of the registry
 (formats/*/profile.json): the files of its suffixes, and a store profile's directories."""
 
-import importlib.util
 import json
 import shutil
 import subprocess
@@ -19,6 +18,10 @@ import sys
 from pathlib import Path
 
 import paths
+
+# the registry's tool (tools/profiles.py), which checks the documents' copies of each CMO against
+# its own `cmo` without importing refkv: here, `cmo` is checked against refkv's
+import profiles as spec_profiles
 import pytest
 from jsonschema import Draft7Validator, Draft202012Validator
 from outputs import zarrified as zarrify  # the profile output, not the store
@@ -34,32 +37,24 @@ from refkv_reference._legacy_common import declare, same
 ROOT = paths.ROOT
 FILES = {string(e["name"]): [f"*{s}" for s in sequence(e["suffixes"])] for e in REGISTRY if e["suffixes"]}
 STORES = tuple(string(e["name"]) for e in REGISTRY if e["kind"] in ("store", "both"))
-# The GeoZarr members a SAFE node may hold (spec/zarrify/safe.md §5
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#5-georeferencing-geozarr>), each
-# validated by its own convention's schema (spec/zarrify/safe/geozarr/).
+# The GeoZarr members a SAFE node may hold (formats/safe/spec.md §5
+# <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#5-georeferencing-geozarr>), each
+# validated by its own convention's schema (formats/safe/data/geozarr/).
 GEOZARR = {"proj:": "proj", "spatial:": "spatial", "multiscales": "multiscales"}
 # The CF attributes a dataset layout's variables may carry (spec/conventions.md §9
 # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#9-dataset-layouts>), on the nodes
 # below the layouts the root names.
 DATASET_ATTRS = {"units", "long_name", "actual_range", "scale_factor", "add_offset"}
 # The CF attributes of a GRIB hierarchy's variables and coordinates, beside the numbers that identify
-# a variable, `GRIB_<key>` (spec/zarrify/grib.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#3-the-hierarchy>)
+# a variable, `GRIB_<key>` (formats/grib/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#3-the-hierarchy>)
 GRIB_ATTRS = {"units", "long_name", "standard_name", "calendar", "coordinates", "bounds", "scale_factor", "add_offset"}
 # What names a template 3.101 grid, on its group (spec/conventions.md §2
 # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#2-attributes>).
 GRIB_GRID_ATTRS = {"GRIB_numberOfGridUsed", "GRIB_numberOfGridInReference", "GRIB_uuidOfHGrid"}
-# The registry's tool (spec/tools/profiles.py), which checks the documents' copies of each CMO
-# against its own `cmo` without importing refkv: here, `cmo` is checked against refkv's.
-_tool = importlib.util.spec_from_file_location("spec_tools_profiles", paths.SPEC_TOOLS / "profiles.py")
-assert _tool is not None
-assert _tool.loader is not None
-spec_profiles = importlib.util.module_from_spec(_tool)
-_tool.loader.exec_module(spec_profiles)
-
 
 def geozarr_schema(name: str) -> Draft7Validator:
-    path = paths.of("safe").spec_dir / "geozarr" / f"{name}.schema.json"
+    path = paths.of("safe").data / "geozarr" / f"{name}.schema.json"
     return Draft7Validator(json.loads(path.read_text()))
 
 
@@ -117,7 +112,7 @@ def test_the_documents_cmos_are_the_ones_refkv_writes():
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node for the browser implementation")
 def test_every_output_declares_its_profile_where_the_convention_says():
     # the browser code cannot list a directory, so it finds no name written in another case than the
-    # file has (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)
+    # file has (formats/lif/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)
     cases = [c for c in inputs() if c[0].name != "lif_xlef_lowercase.xlef"]
     p = subprocess.run(["node", str(paths.JS_CONFORMANCE / "documents.ts")], cwd=ROOT,
                        input=json.dumps([[str(path), url] for path, url in cases]), capture_output=True,
@@ -149,14 +144,14 @@ def test_every_output_declares_its_profile_where_the_convention_says():
                 if layouts and key.startswith(layouts) and at(doc, "node_type") == "array":
                     geo |= set(attrs) & DATASET_ATTRS
                 # an HDF5 node's attributes are the source's own, as hdmf-zarr's convention places
-                # them (spec/zarrify/hdf5.md §2.1
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#21-declaration-and-attributes>),
-                # and so are an HDF4 node's, netCDF's attributes (spec/zarrify/hdf4.md §7
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>), a
-                # netCDF3 node's (spec/zarrify/netcdf3.md §5
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>), and a
-                # Zarr v3 node's (spec/zarrify/zarr3.md §4
-                # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#4-source-metadata>)
+                # them (formats/hdf5/spec.md §2.1
+                # <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#21-declaration-and-attributes>),
+                # and so are an HDF4 node's, netCDF's attributes (formats/hdf4/spec.md §7
+                # <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>), a
+                # netCDF3 node's (formats/netcdf3/spec.md §5
+                # <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>), and a
+                # Zarr v3 node's (formats/zarr3/spec.md §4
+                # <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#4-source-metadata>)
                 if fmt in ("hdf4", "hdf5", "netcdf3", "zarr3") and not key.startswith("refkv_source/"):
                     geo |= set(attrs) - {"zarr_conventions", CONVENTION_KEY}
                 assert set(attrs) - geo <= {"ome", "zarr_conventions", CONVENTION_KEY}, (impl, path.name, key)

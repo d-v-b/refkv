@@ -38,7 +38,7 @@ ENVI_PASSTHROUGH = ("description", "sensor type", "acquisition time", "wavelengt
                     "projection info", "coordinate system string", "x start", "y start", "default bands",
                     "default stretch", "z plot titles", "z plot range", "sun azimuth", "sun elevation")
 # refkv's axis names (envi.md §4.1
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#41-the-array>), as ENVIParser names them
+# <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>), as ENVIParser names them
 ENVI_AXES = {"c": "band", "y": "y", "x": "x"}
 
 
@@ -94,7 +94,7 @@ def _envi(image: EnviImage) -> Written:
     codecs = list(doc["codecs"])
     rank = len(doc["shape"])
     # the file's axis order, outermost first: refkv's transpose codec's order (envi.md §4.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#41-the-array>), which
+    # <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#41-the-array>), which
     # ENVIParser presents as the array's own
     order = codecs.pop(0)["configuration"]["order"] if codecs[0]["name"] == "transpose" else list(range(rank))
     chunk_shape = doc["chunk_grid"]["configuration"]["chunk_shape"]

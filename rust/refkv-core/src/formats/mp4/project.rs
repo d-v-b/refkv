@@ -1,11 +1,11 @@
-//! The MP4 projection (spec/zarrify/mp4.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#4-the-layout>, and the source
-//! metadata of §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#5-source-metadata>)
+//! The MP4 projection (formats/mp4/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#4-the-layout>, and the source
+//! metadata of §5 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#5-source-metadata>)
 //! from a valid IR: a group per track the profile zarrifies, with the planes of an H.264 or
 //! HEVC track's pictures and their presentation times, or an audio track's samples, each chunk a
-//! `refkv.stream` chunk of the track's samples, or a PCM track's own bytes (spec/zarrify/mp4.md
-//! §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>); from the parser's
-//! description of the file (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>)
+//! `refkv.stream` chunk of the track's samples, or a PCM track's own bytes (formats/mp4/spec.md
+//! §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>); from the parser's
+//! description of the file (§8.5 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>)
 //! and refkv's plan of it (`plan`), which decides which tracks it zarrifies and how.
 
 use crate::error::Error;
@@ -20,7 +20,7 @@ use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
 /// The most bytes of luma a video chunk decodes to (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>), and the most
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>), and the most
 /// values of a chunk of the time array.
 const CHUNK_LUMA: u64 = 1 << 25;
 const TIME_CHUNK: u64 = 1 << 17;
@@ -43,7 +43,7 @@ pub fn video_chunk(limit: u64, width: u64, height: u64, bytes: u64) -> u64 {
 
 /// The lengths of the video chunks of `count` presented pictures, at most `per` each, the
 /// sync samples presented at `sync` (ascending, from 0) (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>): from picture
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>): from picture
 /// `a`, a chunk runs to the end when at most `per` pictures are left; else to the last sync
 /// sample after `a` and at most `per` pictures on, so that it holds whole groups of pictures
 /// and the next starts with a sync sample; else `per` pictures, splitting a group longer than
@@ -86,7 +86,7 @@ pub fn grid_lengths(lengths: &[u64]) -> J {
 }
 
 /// The samples of a video chunk of the presented frames `[a, b)` (§8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>): in decode order,
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>): in decode order,
 /// from the last sync sample at or before the first of them in decode order (or, while the
 /// chunk holds a leading picture of that sync sample, the one before it) to the last of
 /// them, each with its position (its presentation index less `a`, or -1 when it is not in
@@ -149,8 +149,8 @@ pub fn pcm_parts(a: u64, b: u64, frame: u64, runs: &[(u64, u64)], at: &mut (usiz
 }
 
 /// A video track's chunks of at most `chunk` pictures (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>, §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>), its `count` samples
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>, §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>), its `count` samples
 /// the IR's elements from `first` on, presented at `pts` with the sync samples `sync`: each chunk's
 /// length along the pictures' axis, with its first presented picture's range and its
 /// `refkv.stream` parts; and the pictures in presentation order, by decode index.
@@ -213,7 +213,7 @@ pub fn codec_of(t: &Track) -> &str {
 }
 
 /// A track's source metadata (§5.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#52-the-tracks>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#52-the-tracks>).
 fn track_json(t: &Track, c: &Coding, chunk: u64) -> J {
     let mut m = Map::new();
     // a PCM track's frames are its bytes', not its elements'
@@ -257,7 +257,7 @@ fn track_json(t: &Track, c: &Coding, chunk: u64) -> J {
 }
 
 /// The presentation times of a video track's pictures, in the track's timescale, little-endian
-/// int64 deflated (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>).
+/// int64 deflated (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>).
 fn time_array(out: &mut Out, dir: &str, order: &[usize], pts: &[i64]) {
     let count = order.len();
     gzip_array(out, &format!("{dir}/time"), "int64", count as u64, TIME_CHUNK, "time", vec![], json!({}), |q, c| {
@@ -268,8 +268,8 @@ fn time_array(out: &mut Out, dir: &str, order: &[usize], pts: &[i64]) {
     });
 }
 
-/// Whether a described sample entry stores each sample as a JPEG stream (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): `jpeg`, `mjpa`,
+/// Whether a described sample entry stores each sample as a JPEG stream (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>): `jpeg`, `mjpa`,
 /// `dmb1`, or `mp4v` of object type indication 0x6C.
 fn is_mjpeg(e: &Entry) -> bool {
     match e.typ.as_str() {
@@ -279,8 +279,8 @@ fn is_mjpeg(e: &Entry) -> bool {
     }
 }
 
-/// How refkv's convention zarrifies a track (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): its format, its
+/// How refkv's convention zarrifies a track (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>): its format, its
 /// samples' geometry with the arrays' data type, and what its arrays read.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Coding {
@@ -343,8 +343,8 @@ impl TrackPlan {
     }
 }
 
-/// refkv's plan of a described track (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>), before the checks
+/// refkv's plan of a described track (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>), before the checks
 /// across tracks (`track_plans`).
 fn track_plan(t: &Track) -> TrackPlan {
     match classify(t) {
@@ -378,7 +378,7 @@ fn classify(t: &Track) -> crate::error::Res<Coding> {
     let pts = pts_of(t);
     // a picture's presentation time for each sample: the description gives none when the stts box
     // and the fragments do not count the samples laid out (§8.5
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#85-the-description>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#85-the-description>)
     let untimed = || {
         if t.pts.is_none() || pts.len() as u64 != count || t.sync.is_none() {
             Err(Error::rejected(format!("its stts box and track fragments do not give each of its {count} samples a time")))
@@ -558,8 +558,8 @@ fn ragged(t: &Track, frame: u64) -> Option<String> {
 }
 
 /// refkv's plan of the tracks a description describes, each as `track_plan` gives it, in the
-/// order of the `trak` boxes (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>): after the reasons of
+/// order of the `trak` boxes (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>): after the reasons of
 /// its own, a track whose ID an earlier zarrified track has is not zarrified, nor a PCM track a
 /// sample of which is not a whole number of its frames. Without the check that one track is.
 pub fn track_plans(description: &Description) -> Vec<TrackPlan> {
@@ -585,9 +585,9 @@ pub fn track_plans(description: &Description) -> Vec<TrackPlan> {
         .collect()
 }
 
-/// refkv's plan of the file a description describes (spec/zarrify/mp4.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#82-tracks>, §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>): `tracks`, each
+/// refkv's plan of the file a description describes (formats/mp4/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#82-tracks>, §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>): `tracks`, each
 /// track's plan (`track_plans`), in the description's order, and `chunk_frames`, the most frames of
 /// a chunk (`chunking`'s). The plan is public data that belongs to refkv's convention, not to the IR.
 #[derive(Clone, Debug, PartialEq)]
@@ -617,7 +617,7 @@ pub fn plan(description: &Description, chunking: &Chunking) -> crate::error::Res
 pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> crate::error::Res<Out> {
     let limit = plan.chunk_frames.max(1);
     let tracks: Vec<(&Track, &TrackPlan)> = description.tracks.iter().zip(&plan.tracks).collect();
-    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#51-the-root>)
+    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#51-the-root>)
     let mut own = Map::new();
     if let Some(brand) = &description.brand {
         own.insert("brand".into(), serde_json::to_value(brand).map_err(Error::internal)?);
@@ -647,7 +647,7 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
         match c {
             &Coding::Mjpeg { width: w, height: h, channels } => {
                 // a picture a chunk, each its sample's own JPEG stream, in presentation order (§4.3
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#43-motion-jpeg-tracks>)
+                // <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#43-motion-jpeg-tracks>)
                 let pts = pts_of(t);
                 let mut order: Vec<usize> = (0..count).collect();
                 order.sort_by_key(|&d| pts[d]);
@@ -671,7 +671,7 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
             }
             &Coding::Pcm { data_type, endian, bytes, channels, frames, .. } => {
                 // the samples, in chunks of the file's own bytes (§4.2
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>)
+                // <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#42-audio-tracks>)
                 let frame = channels * bytes;
                 chunk = limit * PCM_FRAMES;
                 chunks = frames.div_ceil(chunk) as usize;
@@ -697,7 +697,7 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
             }
             Coding::Video { width, height, data_type, chroma, setup, .. } => {
                 // the planes of the pictures, in presentation order (§4.1
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#41-video-tracks>):
+                // <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#41-video-tracks>):
                 // uint8 for 8 bits a sample, uint16 for more
                 let (w, h, data_type) = (*width, *height, *data_type);
                 chunk = video_chunk(limit, w, h, if data_type == "uint16" { 2 } else { 1 });
@@ -724,7 +724,7 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
                 time_array(&mut refs.out, &dir, &order, pts_of(t));
             }
             Coding::Audio { setup, channels, spf, .. } => {
-                // the samples (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#42-audio-tracks>)
+                // the samples (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#42-audio-tracks>)
                 let (spf, channels) = (*spf, *channels);
                 chunk = limit;
                 refs.out.json(&format!("{dir}/zarr.json"), &declared_group(Map::new(), "mp4", None, Some(track_json(t, c, chunk))));

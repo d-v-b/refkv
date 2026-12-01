@@ -1,4 +1,4 @@
-//! What the per-format parser tests share: the fixtures, a rebuild from an IR's leaves,
+//! What the per-format parser tests share: the fixtures' paths (tools/paths.json's, `paths`), a
 //! `reject!`, one test per rejected fixture, and a store in memory: its files, listing and run.
 #![allow(dead_code, unused_macros, unused_imports)]
 
@@ -6,9 +6,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use refkv_core::run::store::StoreRun;
 
-pub fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
-}
+mod paths;
+pub use paths::{fixture, fixtures_dir, root, template};
 
 /// The source's bytes again, from the leaves of its IR.
 pub fn rebuilt(ir: &refkv_core::ir::Ir, data: &[u8]) -> Vec<u8> {
@@ -62,7 +61,7 @@ macro_rules! reject {
     ($name:ident, $p:ty, $file:expr, $msg:expr) => {
         #[test]
         fn $name() {
-            let data = std::fs::read($crate::common::fixtures().join($file)).unwrap();
+            let data = std::fs::read($crate::common::fixture($file)).unwrap();
             match refkv_core::parse_bytes::<$p>(&data) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $file),
@@ -102,7 +101,7 @@ macro_rules! reject_tiff {
     ($name:ident, $file:expr, $msg:expr) => {
         #[test]
         fn $name() {
-            let data = std::fs::read($crate::common::fixtures().join($file)).unwrap();
+            let data = std::fs::read($crate::common::fixture($file)).unwrap();
             match $crate::common::tiff_plan(&data) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $file),

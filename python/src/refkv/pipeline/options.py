@@ -21,7 +21,7 @@ store class gives one of its own (`Source.options()`, `Store.options()`). A layo
 (`layout=`, `layouts=`) are not in it.
 
 `Source` and `Store` are the classes' bases. There is one class per profile of the registry
-(formats/*/profile.json), in `refkv.pipeline.profile_classes`, which spec/tools/profiles.py writes
+(formats/*/profile.json), in `refkv.pipeline.profile_classes`, which tools/profiles.py writes
 from it (`just profiles`): `<Name>Source` for a file profile (`TiffSource`, `Mp4Source`,
 `NdpiSource`, ...), `<Name>Store` for a store profile (`Zarr2Store`, `N5Store`, `OmeZarrStore`),
 and both for a profile whose input is either (`SafeSource`, a `.SAFE.zip` file, and `SafeStore`, a

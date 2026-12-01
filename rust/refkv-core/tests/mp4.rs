@@ -1,4 +1,4 @@
-//! The MP4 parser (src/formats/mp4/mod.rs; spec/zarrify/mp4.md): one test per rejected fixture.
+//! The MP4 parser (src/formats/mp4/mod.rs; formats/mp4/spec.md): one test per rejected fixture.
 
 mod common;
 
@@ -7,12 +7,12 @@ use refkv_core::formats::mp4::description::Description;
 use refkv_core::formats::mp4::Mp4;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/mp4.json (build.rs), each the message its check gives
+// one test per case of formats/mp4/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         #[test]
         fn $name() {
-            let data = std::fs::read(common::fixtures().join(concat!("mp4/", $input))).unwrap();
+            let data = std::fs::read(common::fixture(concat!("mp4/", $input))).unwrap();
             match planned(&data) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
@@ -64,7 +64,7 @@ fn with_plan(description: &Description) -> refkv_core::error::Res<serde_json::Va
 /// the first, is opaque.
 #[test]
 fn ftyp_boxes_are_read() {
-    let plain = std::fs::read(common::fixtures().join("mp4/mp4_h264_baseline.mp4")).unwrap();
+    let plain = std::fs::read(common::fixture("mp4/mp4_h264_baseline.mp4")).unwrap();
     let brand = serde_json::json!({"major": "isom", "minor": 512, "compatible": ["isom", "iso2", "avc1", "mp41"]});
     // the 32-byte ftyp box and the 8-byte free box after it, as one 40-byte ftyp box with a
     // 16-byte header
@@ -86,7 +86,7 @@ fn ftyp_boxes_are_read() {
 /// box for the rest of the 40 bytes.
 #[test]
 fn an_ftyp_box_too_short_for_its_fields_fails() {
-    let plain = std::fs::read(common::fixtures().join("mp4/mp4_h264_baseline.mp4")).unwrap();
+    let plain = std::fs::read(common::fixture("mp4/mp4_h264_baseline.mp4")).unwrap();
     let short = [&12u32.to_be_bytes()[..], b"ftypisom", &28u32.to_be_bytes(), b"free", &[0; 20]].concat();
     let large = [&1u32.to_be_bytes()[..], b"ftyp", &20u64.to_be_bytes(), b"isom", &20u32.to_be_bytes(), b"free", &[0; 12]].concat();
     for head in [short, large] {
@@ -111,7 +111,7 @@ fn samples_of(ir: &refkv_core::ir::Ir, facts: &serde_json::Value, index: usize) 
 /// box's rest, the samples are the same.
 #[test]
 fn a_run_without_a_data_offset_follows_the_run_before() {
-    let plain = std::fs::read(common::fixtures().join("mp4/mp4_frag_offsets.mp4")).unwrap();
+    let plain = std::fs::read(common::fixture("mp4/mp4_frag_offsets.mp4")).unwrap();
     let find = |from: usize| from + plain[from..].windows(4).position(|w| w == b"trun").unwrap();
     let (first, second) = (find(0), find(find(0) + 4));
     let (flags, table) = (second + 4, second + 16);
@@ -136,7 +136,7 @@ fn a_run_without_a_data_offset_follows_the_run_before() {
 fn a_motion_jpeg_track_reads_its_first_sample_s_frame_header() {
     const GROWN: u32 = 1 << 20;
     for (name, want) in [("mov_mjpeg.mov", 1), ("mov_mjpeg_late_header.mov", 2)] {
-        let plain = std::fs::read(common::fixtures().join("mp4").join(name)).unwrap();
+        let plain = std::fs::read(common::fixtures_dir("mp4").join(name)).unwrap();
         let mdat = plain.windows(4).position(|w| w == b"mdat").unwrap() - 4;
         let moov = plain.windows(4).rposition(|w| w == b"moov").unwrap() - 4;
         let stco = plain.windows(4).rposition(|w| w == b"stco").unwrap();
@@ -172,7 +172,7 @@ fn a_motion_jpeg_track_reads_its_first_sample_s_frame_header() {
 /// the elements are the track's bytes: 8192 frames of 4 bytes, in fragments.
 #[test]
 fn a_pcm_run_is_one_element() {
-    let file = std::fs::read(common::fixtures().join("mp4/mov_frag_pcm_s32be.mov")).unwrap();
+    let file = std::fs::read(common::fixture("mp4/mov_frag_pcm_s32be.mov")).unwrap();
     let runs = file.windows(4).filter(|w| w == b"trun").count();
     let (ir, facts) = planned(&file).unwrap();
     assert_eq!(facts["tracks"][0]["format"], "pcm");
@@ -187,7 +187,7 @@ fn a_pcm_run_is_one_element() {
 /// first read and any read ahead, a fragment takes one read.
 #[test]
 fn a_fragment_takes_one_read() {
-    let plain = std::fs::read(common::fixtures().join("mp4/mp4_frag_hevc_moof_base.mp4")).unwrap();
+    let plain = std::fs::read(common::fixture("mp4/mp4_frag_hevc_moof_base.mp4")).unwrap();
     let (mut data, mut p, mut moofs) = (Vec::new(), 0, 0u64);
     while p < plain.len() {
         let n = u32::from_be_bytes(plain[p..p + 4].try_into().unwrap()) as usize;
@@ -240,7 +240,7 @@ fn moof_boxes_past_the_limit_fail() {
 #[test]
 fn every_accepted_fixtures_tracks_name_their_descriptions() {
     let (mut tracks, mut planes) = (0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("mp4")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("mp4")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !(name.ends_with(".mp4") || name.ends_with(".mov")) {

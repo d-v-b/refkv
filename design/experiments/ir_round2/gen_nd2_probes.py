@@ -4,7 +4,7 @@ record bombs, failed decodes,
 repeated names, sparse families, positions without frames, sparse frame times.
 Usage: uv run python design/experiments/ir_round2/gen_nd2_probes.py <out dir>"""
 import sys, struct, zlib
-sys.path.insert(0, "fixtures/generators/nd2")
+sys.path.insert(0, "formats/nd2/generators")
 from pathlib import Path
 from write_fixtures import Nd2, lv, level, compressed, attributes, picture, node, experiment
 out = Path(sys.argv[1])

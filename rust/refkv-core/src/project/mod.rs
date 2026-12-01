@@ -1,14 +1,14 @@
 //! The image projections (design/ARCHITECTURE.md §3.4
 //! <https://github.com/d-v-b/refkv/blob/main/design/ARCHITECTURE.md#34-projections>): a valid IR and
 //! its description into
-//! today's Zarr hierarchy (spec/zarrify/tiff.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>,
-//! spec/zarrify/czi.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#4-output>,
-//! spec/zarrify/nd2.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#4-the-image>, and ND2's root
+//! today's Zarr hierarchy (formats/tiff/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>,
+//! formats/czi/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#4-output>,
+//! formats/nd2/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#4-the-image>, and ND2's root
 //! source metadata of §5.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>). A
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>). A
 //! projection checks nothing (the parser checked the schema)
 //! and reads nothing (the IR holds what it needs).
 
@@ -75,10 +75,10 @@ pub fn ome_image_reads(profile: &str, ir: &Ir, description: &dyn AnyDescription)
 }
 
 /// The OME-Zarr 0.5 image refkv's convention writes at the root of a TIFF, QPTIFF, NDPI or IMS
-/// input (spec/zarrify/tiff.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>,
-/// spec/zarrify/qptiff.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>,
-/// spec/zarrify/ndpi.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>,
-/// spec/zarrify/ims.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>),
+/// input (formats/tiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>,
+/// formats/qptiff/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>,
+/// formats/ndpi/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>,
+/// formats/ims/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>),
 /// as refkv's own output presents it but for the IR mirror; of the TIFF family, made from the
 /// parser's description through refkv's plan (`tiff::plan::plan`). Its nodes: the root group, with
 /// its attributes without refkv's declarations and its source metadata (`own`), then each level's
@@ -151,10 +151,10 @@ pub(crate) fn float_json(bits: u64, width: usize, v: f64) -> J {
 }
 
 /// A count or index of a description or plan (an integer, or a number written as a float).
-/// A header value as the root's source metadata writes it (spec/zarrify/mrc.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#5-source-metadata>,
-/// spec/zarrify/nifti.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>): an
+/// A header value as the root's source metadata writes it (formats/mrc/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#5-source-metadata>,
+/// formats/nifti/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>): an
 /// integer exactly, whatever its magnitude; a float as a number, "NaN", "Infinity" or
 /// "-Infinity", or {"bits": hex} for a negative zero or a NaN other than the canonical one.
 fn header_value(h: &Header, at: usize, kind: &str) -> J {

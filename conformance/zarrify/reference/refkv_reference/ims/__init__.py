@@ -1,4 +1,4 @@
-"""Imaris IMS files, which are HDF5 files (spec/zarrify/ims.md)."""
+"""Imaris IMS files, which are HDF5 files (formats/ims/spec.md)."""
 
 from refkv_reference.ims.virtualize import virtualize_ims
 

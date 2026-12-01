@@ -1,5 +1,5 @@
 // Every tag of a TIFF's IFDs as JSON: the source metadata of the TIFF and NDPI
-// conventions (spec/zarrify/tiff.md §5).
+// conventions (formats/tiff/spec.md §5).
 
 import {
   base64, blobChunks, type ByteReader, declare, emitPlans, familyPlans, jsonNumber, type Plan, planEntries, type Profile,
@@ -16,9 +16,9 @@ export const SIZES: Record<number, number> = {
 // are not recorded; the bytes they locate are, where the convention says so.
 export const LAYOUT = new Set([273, 279, 288, 289, 324, 325, 513, 514, 519, 520, 521]);
 // JPEGQTables, JPEGDCTables and JPEGACTables: each value is the offset of a
-// table, kept as the family <path>/<name> (spec/zarrify/tiff.md §5).
+// table, kept as the family <path>/<name> (formats/tiff/spec.md §5).
 const TABLES: [number, string][] = [[519, "jpeg_q_tables"], [520, "jpeg_dc_tables"], [521, "jpeg_ac_tables"]];
-// The pointer tags (spec/zarrify/tiff.md §5): SubIFDs, these, and any
+// The pointer tags (formats/tiff/spec.md §5): SubIFDs, these, and any
 // other tag of type IFD or IFD8 that is not in the convention's table. The
 // IFDs they point to are recorded, each in its own group, at <path>/<name>.
 const POINTERS: Record<number, string> = { 34665: "exif", 34853: "gps", 40965: "interoperability" };
@@ -87,7 +87,7 @@ function valueJson(data: Uint8Array, type: number, count: number, le: boolean): 
 export type Found = [number, number, () => Promise<Entry[]>];
 
 const utf8 = new TextEncoder();
-/** The bytes of a value's compact JSON in UTF-8 (spec/zarrify/tiff.md §5). */
+/** The bytes of a value's compact JSON in UTF-8 (formats/tiff/spec.md §5). */
 const jsonSize = (v: unknown) => utf8.encode(JSON.stringify(v)).length;
 
 /** A lower bound of the size of a value's JSON (jsonSize), from its type and count. */
@@ -101,7 +101,7 @@ const hex = (b: Uint8Array | undefined) => Array.from(b ?? [], (x) => x.toString
 /** An entry's field type, count and value field, which locate its value. */
 const where = (e: Entry) => `${e.type},${e.count},${hex(e.field)}`;
 
-/** Translates IFDs (spec/zarrify/tiff.md §5): each IFD's source metadata
+/** Translates IFDs (formats/tiff/spec.md §5): each IFD's source metadata
  * (collected in `groups`, by path), small values as JSON and large ones as arrays
  * of the source metadata node (collected in `arrays`). `table` holds the tags of
  * the convention's table, which are never pointers; `entriesAt` finds the IFD at an
@@ -197,7 +197,7 @@ export class Translator {
   }
 
   /** Whether a value of JSON `size` is JSON within the IFD's `budget` and the total
-   * (spec/zarrify/tiff.md §5); either way, it spends the total. */
+   * (formats/tiff/spec.md §5); either way, it spends the total. */
   private spend(budget: [number], size: number): boolean {
     const fits = size <= budget[0] && size <= this.total;
     if (fits) budget[0] -= size;
@@ -276,7 +276,7 @@ export class Translator {
 
   /** Old-style JPEG tables (JPEGQTables, JPEGDCTables, JPEGACTables): member i of the
    * family at `path/name` is the table at value i, 64 bytes for a quantization table, else
-   * 16 bytes of counts and as many values as they sum to (spec/zarrify/tiff.md §5). */
+   * 16 bytes of counts and as many values as they sum to (formats/tiff/spec.md §5). */
   private async tables(e: Entry, path: string, name: string, quantization: boolean,
     same: Record<string, string>): Promise<void> {
     await this.keep(`${quantization ? "q" : "huffman"},${where(e)}`, path, name, same, async () => {
@@ -295,7 +295,7 @@ export class Translator {
     });
   }
 
-  /** Strips or tiles as the family of bytes `<path>/<name>` (spec/zarrify/tiff.md §5). */
+  /** Strips or tiles as the family of bytes `<path>/<name>` (formats/tiff/spec.md §5). */
   private async family(offsets: Entry, counts: Entry, path: string, name: string,
     same: Record<string, string>): Promise<void> {
     await this.keep(`data,${where(offsets)},${where(counts)}`, path, name, same, async () => {
@@ -363,7 +363,7 @@ export class Translator {
   }
 
   /** The path of the IFD a pointer value `at` leads to, recording it at `child` (and
-   * translating it) when it is new (spec/zarrify/tiff.md §5), or null. */
+   * translating it) when it is new (formats/tiff/spec.md §5), or null. */
   private async lead(at: number, child: string, depth: number): Promise<string | null> {
     const known = this.recorded.get(at);
     if (known !== undefined) return known;

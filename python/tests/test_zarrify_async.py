@@ -2,21 +2,18 @@
 `zarrify_store` wait for, which zarrify an input without blocking the event loop."""
 
 import asyncio
-import sys
 import threading
 import time
 
 import paths
 import pytest
+from proxy import Proxy
 
 from refkv import _sync
 from refkv.host import planner
 from refkv.pipeline.parse import NOT_SUPPORTED
 from refkv.policy import Policy
 from refkv.zarrify import Rejected, zarrify, zarrify_async, zarrify_store, zarrify_store_async
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the fixtures on 127.0.0.1
 

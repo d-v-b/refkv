@@ -1,16 +1,15 @@
-//! The NIfTI parser (src/formats/nifti/mod.rs; spec/zarrify/nifti.md): one test per rejected fixture.
+//! The NIfTI parser (src/formats/nifti/mod.rs; formats/nifti/spec.md): one test per rejected fixture.
 
 mod common;
 
 use refkv_core::run::step::Step;
 use std::collections::BTreeMap;
-use std::path::Path;
 use refkv_core::formats::nifti::Nifti;
 use refkv_core::out::Part;
 use refkv_core::run::Format;
 use refkv_core::run::store::{StoreFormat, StoreRun};
 
-// one test per case of conformance/zarrify/rejects/nifti.json (build.rs), each the message its check gives:
+// one test per case of formats/nifti/conformance/rejects.json (build.rs), each the message its check gives:
 // a file's by its parser, a header-and-image pair's by a store run, the file beside it found in the directory
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
@@ -23,10 +22,10 @@ macro_rules! reject {
 }
 
 fn fixture(key: &str) -> Option<Vec<u8>> {
-    std::fs::read(common::fixtures().join("nifti").join(key)).ok()
+    std::fs::read(common::fixtures_dir("nifti").join(key)).ok()
 }
 
-/// The rejection of the input `key` of fixtures/nifti.
+/// The rejection of the input `key` of formats/nifti/fixtures.
 fn rejection(key: &str) -> String {
     let data = fixture(key).unwrap();
     if refkv_core::formats::nifti::detect_pair(&data).is_some() {
@@ -79,7 +78,7 @@ fn a_file_with_the_pairs_magic_starts_over_as_a_store() {
 #[test]
 fn accepted_pairs_have_one_array() {
     let mut accepted = 0;
-    for entry in std::fs::read_dir(common::fixtures().join("nifti")).unwrap() {
+    for entry in std::fs::read_dir(common::fixtures_dir("nifti")).unwrap() {
         let key = entry.unwrap().file_name().into_string().unwrap();
         if key.starts_with("nifti_pair_") && key.to_lowercase().ends_with(".hdr") {
             let out = run_pair(&key, &fixture(&key).unwrap(), fixture).unwrap();
@@ -122,8 +121,8 @@ fn a_gzipped_header_file_is_of_no_format() {
 }
 
 /// A file gzipped whole is chosen by what its first bytes inflate to, and read at its start and
-/// its trailer alone, however long its stream (spec/zarrify/nifti.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>).
+/// its trailer alone, however long its stream (formats/nifti/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>).
 #[test]
 fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
     let mut plain = vec![0u8; 352];
@@ -159,8 +158,8 @@ fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
     assert_eq!(facts.gzip.map(|g| g.skip), Some(352));
 }
 
-/// Every accepted fixture's description (spec/zarrify/nifti.md §7.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>) names its
+/// Every accepted fixture's description (formats/nifti/spec.md §7.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>) names its
 /// voxels' stored description by its key (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the `header`
 /// element of a single file, or of a pair's header file, and of a gzipped file its one element, its
@@ -169,7 +168,7 @@ fn a_gzipped_file_is_read_at_its_start_and_its_trailer() {
 #[test]
 fn every_accepted_fixtures_description_names_its_stored_array() {
     let (mut single, mut gzipped, mut pairs) = (0, 0, 0);
-    for entry in std::fs::read_dir(common::fixtures().join("nifti")).unwrap() {
+    for entry in std::fs::read_dir(common::fixtures_dir("nifti")).unwrap() {
         let key = entry.unwrap().file_name().into_string().unwrap();
         let lower = key.to_lowercase();
         if key.contains("reject") || lower.ends_with(".img") {
@@ -208,7 +207,7 @@ fn every_accepted_fixtures_description_names_its_stored_array() {
 /// `refkv_source` through it (`Description::unlisted`), as a store run's of any format.
 #[test]
 fn the_ignored_keys_are_the_descriptions_last_member() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/nifti");
+    let dir = common::fixtures_dir("nifti");
     let files: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
         .map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read(&p).unwrap())).collect();
     let key = "nifti_pair_edge_chunk.hdr";

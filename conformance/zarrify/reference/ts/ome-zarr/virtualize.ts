@@ -1,5 +1,5 @@
-// The OME-Zarr profile (spec/zarrify/ome-zarr.md, §11
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#11-ome-zarr-profile>): an
+// The OME-Zarr profile (formats/ome-zarr/spec.md, §11
+// <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#11-ome-zarr-profile>): an
 // OME-Zarr 0.4 hierarchy
 // on Zarr v2 storage as OME-Zarr 0.5 on Zarr v3, each chunk referenced in place.
 
@@ -41,8 +41,8 @@ const ALNUM = /^[A-Za-z0-9]+$/;
 const get = (o: Obj, k: string): Json | undefined => (has(o, k) ? o[k] : undefined);
 
 /**
- * A relative path (spec/zarrify/ome-zarr.md §3
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#3-ome-groups>): one or more
+ * A relative path (formats/ome-zarr/spec.md §3
+ * <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#3-ome-groups>): one or more
  * segments separated by `/`, none empty, `.` or `..`.
  */
 export function relPath(p: unknown): p is string {
@@ -67,7 +67,7 @@ function version04(a: Obj, key: string): boolean {
  */
 export async function declares04(store: Store): Promise<boolean> {
   const objects = store.objects;
-  prefetch(store); // the documents §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#7-zarr-v2-profile> reads, these among them
+  prefetch(store); // the documents §7 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#7-zarr-v2-profile> reads, these among them
   const attrs = async (path: string): Promise<Obj | undefined> => {
     if (!objects.has(join(path, ".zgroup")) || !objects.has(join(path, ".zattrs"))) return undefined;
     const a = await readDocument(store, join(path, ".zattrs"), { keep: true }); // read again by readHierarchy
@@ -103,8 +103,8 @@ export async function declares04(store: Store): Promise<boolean> {
 }
 
 /**
- * `rel` resolved against the group path `base` (spec/zarrify/ome-zarr.md §4
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation>, image-label
+ * `rel` resolved against the group path `base` (formats/ome-zarr/spec.md §4
+ * <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation>, image-label
  * `source`), or undefined above the root.
  */
 export function resolve(base: string, rel: string): string | undefined {
@@ -122,8 +122,8 @@ export function resolve(base: string, rel: string): string | undefined {
 }
 
 /**
- * The scale of a valid list of coordinate transformations (spec/zarrify/ome-zarr.md §4
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation>).
+ * The scale of a valid list of coordinate transformations (formats/ome-zarr/spec.md §4
+ * <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation>).
  */
 function transforms(where: string, ts: Json | undefined, n: number): number[] {
   if (!Array.isArray(ts) || (ts.length !== 1 && ts.length !== 2) || !ts.every(isObject)) {
@@ -149,7 +149,7 @@ const sorted = (xs: Iterable<string>) => [...xs].sort(compareKeys);
 const lastSegment = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { summary: object }> {
-  const h = await readHierarchy(store); // spec/zarrify/ome-zarr.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#2-hierarchy>: every rule of spec/zarrify/zarr2.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>–§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>
+  const h = await readHierarchy(store); // formats/ome-zarr/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#2-hierarchy>: every rule of formats/zarr2/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>–§3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>
   const attrs = h.groups;
   const arrays = h.arrays;
   for (const path of sorted(attrs.keys())) {
@@ -160,8 +160,8 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
   const omeGroups = sorted([...attrs.keys()].filter((p) => seriesGroups.has(p) || OME_KEYS.some((k) => has(attrs.get(p)!, k))));
   const images = new Set([...attrs.keys()].filter((p) => has(attrs.get(p)!, "multiscales")));
 
-  // spec/zarrify/ome-zarr.md §4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation> Images.
+  // formats/ome-zarr/spec.md §4
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> Images.
   const levels: [string, number, number, string, string[]][] = []; // (image, multiscale, dataset, array, axis names)
   const multiscales = new Map<string, Obj[]>();
   for (const g of sorted(images)) {
@@ -214,8 +214,8 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
     });
   }
 
-  // spec/zarrify/ome-zarr.md §4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation> omero.
+  // formats/ome-zarr/spec.md §4
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> omero.
   for (const g of omeGroups) {
     const a = attrs.get(g)!;
     if (!has(a, "omero")) continue;
@@ -233,8 +233,8 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
     }
   }
 
-  // spec/zarrify/ome-zarr.md §4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation> Labels.
+  // formats/ome-zarr/spec.md §4
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> Labels.
   const labelImages = new Set<string>();
   const kept = new Map<string, number>(); // `${label image}\0${multiscale}` -> datasets kept, when fewer than all
   const keptKey = (g: string, i: number) => `${g}\0${i}`;
@@ -302,8 +302,8 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
     }
   }
 
-  // spec/zarrify/ome-zarr.md §4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation> Plates and
+  // formats/ome-zarr/spec.md §4
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> Plates and
   // wells.
   const wells = new Set([...attrs.keys()].filter((p) => has(attrs.get(p)!, "well")));
   const wellImages = new Map<string, Obj[]>();
@@ -381,8 +381,8 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
     }
   }
 
-  // spec/zarrify/ome-zarr.md §4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation> Collections
+  // formats/ome-zarr/spec.md §4
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> Collections
   // (bioformats2raw.layout).
   for (const g of collections) {
     const a = attrs.get(g)!;
@@ -402,10 +402,10 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
     }
   }
 
-  // spec/zarrify/ome-zarr.md §4
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#4-validation> I8 and
-  // spec/zarrify/ome-zarr.md §6
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#6-arrays>: the axis names
+  // formats/ome-zarr/spec.md §4
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#4-validation> I8 and
+  // formats/ome-zarr/spec.md §6
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#6-arrays>: the axis names
   // of the levels the output keeps.
   const names = new Map<string, string[]>();
   for (const [g, i, j, target, axisNames] of levels) {
@@ -421,10 +421,10 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
     dropped += (multiscales.get(g)![i].datasets as Json[]).length - n;
   }
 
-  // spec/zarrify/ome-zarr.md §5
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>,
-  // spec/zarrify/ome-zarr.md §6
-  // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#6-arrays> Output.
+  // formats/ome-zarr/spec.md §5
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>,
+  // formats/ome-zarr/spec.md §6
+  // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#6-arrays> Output.
   const groups = new Map<string, Obj>();
   const omes = new Map<string, Json>();
   const unversioned = new Map<string, string[]>();
@@ -436,8 +436,8 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
     }
     const keys = seriesGroups.has(path) ? [...OME_KEYS, "series"] : OME_KEYS;
     const ome: Obj = { version: "0.5" };
-    const restored = new Set<string>(); // the OME members that the inverse of §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes> gives back from `ome`
-    const bare: string[] = []; // those of them without a version (spec/zarrify/ome-zarr.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#5-group-attributes>, §8 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>)
+    const restored = new Set<string>(); // the OME members that the inverse of §5 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes> gives back from `ome`
+    const bare: string[] = []; // those of them without a version (formats/ome-zarr/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#5-group-attributes>, §8 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>)
     for (const k of keys) {
       if (!has(a, k)) continue;
       let v = a[k];
@@ -470,8 +470,8 @@ export async function virtualizeOmeZarr(store: Store): Promise<StoreResult & { s
       }
       ome[k] = v;
     }
-    // The attributes A keep what the inverse does not give back (spec/zarrify/ome-zarr.md §8
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>).
+    // The attributes A keep what the inverse does not give back (formats/ome-zarr/spec.md §8
+    // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>).
     groups.set(path, without(a, [...restored]));
     omes.set(path, ome);
     if (bare.length) unversioned.set(path, bare);

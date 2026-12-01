@@ -1,4 +1,4 @@
-//! The NumPy parser (src/npy; spec/zarrify/npy.md): every accepted fixture's IR rebuilds it and
+//! The NumPy parser (src/npy; formats/npy/spec.md): every accepted fixture's IR rebuilds it and
 //! presents its arrays, and one test per rejected fixture.
 
 mod common;
@@ -7,7 +7,7 @@ use refkv_core::formats::npy::Npy;
 
 #[test]
 fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
-    let dir = common::fixtures().join("npy");
+    let dir = common::fixtures_dir("npy");
     let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
     let mut seen = 0;
@@ -43,7 +43,7 @@ fn declared(a: &serde_json::Value) -> (refkv_core::formats::npy::header::Header,
 #[test]
 fn every_accepted_fixtures_arrays_are_described_as_their_headers_declare_them() {
     use refkv_core::array::{AxisUnits, Edge, Place};
-    let dir = common::fixtures().join("npy");
+    let dir = common::fixtures_dir("npy");
     let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
     let (mut described, mut ungridded, mut deflated) = (0, 0, 0);
@@ -129,7 +129,7 @@ fn every_accepted_fixtures_arrays_are_described_as_their_headers_declare_them() 
 /// for a deflated member its `deflate`, the central directory's CRC-32 and size.
 #[test]
 fn every_fixtures_descriptions_are_found_by_their_header_elements() {
-    let dir = common::fixtures().join("npy");
+    let dir = common::fixtures_dir("npy");
     let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
     let mut found = 0;
@@ -235,7 +235,7 @@ fn an_array_of_no_elements_projects_whatever_its_other_axes() {
     }
 }
 
-// one test per case of conformance/zarrify/rejects/npy.json (build.rs), each the message its check gives
+// one test per case of formats/npy/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Npy, concat!("npy/", $input), $msg);
@@ -248,7 +248,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_npy.rs"));
 /// prefix, and the IR holds the header's bytes.
 #[test]
 fn a_deflated_members_header_is_in_the_streams_derived_space() {
-    let data = std::fs::read(common::fixtures().join("npy").join("npz_compressed.npz")).unwrap();
+    let data = std::fs::read(common::fixtures_dir("npy").join("npz_compressed.npz")).unwrap();
     let (ir, description) = refkv_core::parse_bytes::<Npy>(&data).unwrap();
     let header = description["arrays"][0]["stored"].as_u64().unwrap() as usize;
     let stream = ir.space[header] as usize;

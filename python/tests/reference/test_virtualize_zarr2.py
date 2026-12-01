@@ -1,5 +1,5 @@
-"""The frozen Python Zarr v2 virtualizer (spec/zarrify/zarr2.md, revision 25) on the synthetic
-stores: the reference twin conformance/zarrify/compare.py compares the Rust IR's output with.
+"""The frozen Python Zarr v2 virtualizer (formats/zarr2/spec.md, revision 25) on the synthetic
+stores: the reference twin tools/compare.py compares the Rust IR's output with.
 """
 
 import sys
@@ -121,12 +121,12 @@ def test_virtualizes_the_synthetic_stores(tmp_path):
     assert isinstance(out, StoreOutput)
     assert [k for k, _ in out.chunks if k.startswith(("nan/", "inf/"))] == ["inf/1.0", "nan/1.0"]
     # The empty one's key is listed with the empty objects (§3.2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>, §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>, §5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>).
     assert out.docs["vzip_source/zarr.json"]["attributes"] == declare({}, "zarr2", None, {"empty": ["nan/0.0"]})
     # Stray objects and nodes inside arrays are kept whole under vzip_source/objects/
-    # (spec/zarrify/zarr2.md §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>);
+    # (formats/zarr2/spec.md §5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>);
     # .zmetadata is not.
     _, out = virtualize(str(FIXTURES / "zarr2_hierarchy"), url=URL.format("h"))
     assert isinstance(out, StoreOutput)
@@ -160,8 +160,8 @@ def test_virtualizes_the_synthetic_stores(tmp_path):
         zattrs = json.loads((FIXTURES / "zarr2_conventions" / path / ".zattrs").read_text())
         assert out.docs[key(path)]["attributes"] == declare({}, "zarr2", URL.format("c") if path == "" else None,
                                                             {"attributes": zattrs}), path
-    # Source metadata (spec/zarrify/zarr2.md §4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>): the
+    # Source metadata (formats/zarr2/spec.md §4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>): the
     # attributes, with integers beyond 2^53
     # kept exact, and the members of .zarray and .zgroup the Zarr v3 metadata does not reproduce.
     url = URL.format("zarr2_source_metadata")
@@ -177,7 +177,7 @@ def test_virtualizes_the_synthetic_stores(tmp_path):
     for path in ("neg_zero_f4", "zlib_9", "zstd_checksum"):
         assert out.docs[key(path)]["attributes"] == {}, path
     # A float fill written as an integer beyond 2^53 - 1 is kept as written (§4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>).
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>).
     assert out.docs[key("big_fill_f8")]["attributes"] == declare(
         {}, "zarr2", None, {"metadata": {"fill_value": 18446744073709551616}})
     # The archive holds the integers' every digit, and the hex fill.
@@ -273,10 +273,10 @@ def test_rejects(name, message):
 
 def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     """An array has no children: under a root array, other objects are plain keys, with no
-    vzip_source group (spec/zarrify/zarr2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>;
-    spec/zarrify/n5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>)."""
+    vzip_source group (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>;
+    formats/n5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>)."""
     for name in ("zarr2/zarr2_root_array_objects", "n5/n5_root_dataset_objects"):
         _, out = virtualize(str(paths.fixture(name)), url=f"https://data.test/{name}/")
         assert isinstance(out, StoreOutput)
@@ -294,10 +294,10 @@ def test_root_array_keeps_other_objects_without_a_group(tmp_path):
     out.write(str(archive))
     with zipfile.ZipFile(archive) as z:
         assert z.read("vzip_source/empty.json") == '{"empty":["empty","\u00e9mpty"]}'.encode()
-    # An empty chunk object of a root array is listed there too (spec/zarrify/zarr2.md §3.2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>,
-    # spec/zarrify/n5.md §3.1
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>).
+    # An empty chunk object of a root array is listed there too (formats/zarr2/spec.md §3.2
+    # <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>,
+    # formats/n5/spec.md §3.1
+    # <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#31-chunks>).
     for name in ("zarr2/zarr2_root_array_empty_chunk", "n5/n5_root_dataset_empty_block"):
         _, out = virtualize(str(paths.fixture(name)), url=f"https://data.test/{name}/")
         assert isinstance(out, StoreOutput)

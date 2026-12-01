@@ -141,7 +141,7 @@ is believed complete, but it can change without regard for existing
 archives, and it has no production users, release history or support. The
 implementations in this repository are reference implementations written to
 test the specification, not libraries to build on. Changes are recorded in
-the [changelog](../spec/history/archive/REVISIONS.md). Feedback is welcome;
+the [changelog](../spec/REVISIONS.md). Feedback is welcome;
 dependence is not advised.
 
 ## Where the ideas come from
@@ -259,7 +259,7 @@ files that tile a regular grid.
   ([spec/refkv.md §5.1](../spec/refkv.md#51-pins), since revision 3), per
   source rather than per chunk. What remains open is that browsers often
   cannot check pins: servers must expose the headers to cross-origin pages
-  ([open feedback](../spec/history/archive/REVISIONS.md)).
+  ([open feedback](../spec/REVISIONS.md#open-feedback-browser-readers-from-the-neuroglancer-driver)).
 - **Updates.** Appending a day of data means rewriting the archive, or
   stacking archives where later ones shadow earlier ones (not yet designed).
 - **Other bindings.** The model claims any store that can tell bytes from

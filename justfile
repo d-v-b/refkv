@@ -18,9 +18,10 @@ idr_tiff := "https://ftp.ebi.ac.uk/pub/databases/IDR/idr0096-tratwal-marrowquant
 default:
     @just --list --list-submodules
 
-# Test the Python package (python/src/refkv; it zarrifies every format of docs/zarrify/README.md with the Rust core, built first)
+# Test the Python package (python/src/refkv; it zarrifies every format of docs/zarrify/README.md with the Rust core, built first):
+# pyproject.toml's testpaths, the package's tests and each format's
 test *args: ir-build
-    uv run pytest -q python/tests {{args}}
+    uv run pytest -q {{args}}
 
 # Build refkv (python/: the package, with its bindings to the IR core rust/refkv-core, the
 # parsers, the read planner and the projections, as the module refkv._core) into
@@ -31,17 +32,17 @@ ir-build:
     uv sync -q --locked
 
 # Build the IR core for the browser (wasm32, without the Python bindings) and run its file
-# parsers, on one fixture of each file profile of the registry (spec/tools/profiles.py sample),
+# parsers, on one fixture of each file profile of the registry (tools/profiles.py sample),
 # and its Zarr v2 and N5 store formats, from Node
 ir-wasm:
     rust/refkv-core/wasm/build.sh
-    node rust/refkv-core/wasm/run.mjs $(uv run python spec/tools/profiles.py sample)
+    node rust/refkv-core/wasm/run.mjs $(uv run python tools/profiles.py sample)
     node rust/refkv-core/wasm/store.mjs "$({{paths}} fixtures zarr2)/zarr2_hierarchy" > /dev/null
     node rust/refkv-core/wasm/store.mjs --format n5 "$({{paths}} fixtures n5)/n5_cosem" > /dev/null
 
-# Test the IR core (Rust) and its Python host (after ir-build)
+# Test the IR core (Rust) and its Python host (after ir-build): python/tests/ir and each format's tests
 ir-test *args: ir-rust-test ir-build
-    uv run pytest -q python/tests/ir {{args}}
+    uv run pytest -q python/tests/ir "$({{paths}} formats)" {{args}}
 
 # Test the IR core's Rust crate (with its features zarrs and arrow, which only tests and the
 # Python bindings enable), and build its Python bindings' crate (rust/refkv-python) alone
@@ -98,37 +99,31 @@ virtualizarr-parity *args: ir-build
     uv run pytest -q conformance/virtualizarr {{args}}
 
 # Check that zarrify makes of every input of the fixture corpus the output the committed manifest
-# records (conformance/outputs/digest.py: a digest of each output's entries, source table,
+# records (tools/digest.py: a digest of each output's entries, source table,
 # placement and summary, with and without checksums, or the error that refuses the input)
 outputs-check *args: ir-build
-    uv run python conformance/outputs/digest.py {{args}}
+    uv run python tools/digest.py {{args}}
 
 # Rewrite the manifest of outputs, after a change that is meant to alter them: commit it with the
 # change, so that its diff names the inputs whose outputs changed
 outputs-update: ir-build
-    uv run python conformance/outputs/digest.py --update
+    uv run python tools/digest.py --update
 
 # Check that every section reference ("§n") is a link to a heading that exists, and test the check;
 # that what derives from the profile registry (formats/*/profile.json) is current; and that each
 # format document's changelog is in spec/zarrify.md's form, and, with a base (`just sections
-# origin/main`), records every change to the document since it (spec/tools/changelog.py); and that
-# every proposal in design/proposals/ has a dated status line (spec/tools/proposals.py); and test
+# origin/main`), records every change to the document since it (tools/changelog.py); and that
+# every proposal in design/proposals/ has a dated status line (tools/proposals.py); and test
 # the repository's paths (tools/paths.py)
 sections base="":
-    uv run pytest -q spec/tools tools
-    uv run python spec/tools/sections.py check
-    uv run python spec/tools/profiles.py check
-    uv run python spec/tools/blocks.py check
-    uv run python spec/tools/proposals.py check
-    uv run python spec/tools/stored_formats.py check
-    uv run python spec/tools/versions.py check
-    uv run python spec/tools/changelog.py check {{ if base != "" { "--base " + base } else { "" } }}
-
-# Report the files the branch changes, since its merge base with `base`, outside the paths of the
-# formats it changes and the files shared on purpose (spec/tools/independence.py); it warns, and
-# fails only with --strict
-independence base="origin/main" *args:
-    uv run python spec/tools/independence.py --base {{base}} {{args}}
+    uv run pytest -q tools
+    uv run python tools/sections.py check
+    uv run python tools/profiles.py check
+    uv run python tools/blocks.py check
+    uv run python tools/proposals.py check
+    uv run python tools/stored_formats.py check
+    uv run python tools/versions.py check
+    uv run python tools/changelog.py check {{ if base != "" { "--base " + base } else { "" } }}
 
 # Lint every Python file of the repository with ruff (pyproject.toml's [tool.ruff]: every rule, less
 # the ones it names with their reasons)
@@ -141,13 +136,11 @@ typecheck:
     uv run pyrefly check
 
 # Run before every push what CI's `sections` job runs (.github/workflows/ci.yml): the section checks
-# and the format independence report against a freshly fetched origin/main, lint and typecheck; and
-# the documentation site's build
+# against a freshly fetched origin/main, lint and typecheck; and the documentation site's build
 # (.github/workflows/docs.yml)
 preflight:
     git fetch --no-tags origin main
     just sections origin/main
-    just independence origin/main
     just lint
     just typecheck
     just docs
@@ -167,7 +160,7 @@ docs-serve: docs
 # place a profile's identity is written, one file per profile): the Python package's profile
 # classes, and its entry points. The documents' cross-format blocks are rendered by `just docs`
 profiles:
-    uv run python spec/tools/profiles.py
+    uv run python tools/profiles.py
 
 # Run the spec/bindings/vzip.md conformance suite against the three independent implementations
 conformance out="conformance/results/latest": impls::build
@@ -197,8 +190,8 @@ conformance-phkv out="conformance/results/phkv":
         --impl js="node --no-warnings conformance/phkv/impls/js/cli.ts --allow-private-hosts" \
         --no-file-sources js
 
-# Regenerate the synthetic files and stores in fixtures/<format>: every generator
-# fixtures/generators/<format>/write_*.py but those with a line `# fixtures: on demand`, which need
+# Regenerate the synthetic files and stores in formats/<format>/fixtures: every generator
+# formats/<format>/generators/write_*.py but those with a line `# fixtures: on demand`, which need
 # the network or other tools (the line says which): `just fixtures-of <format>` runs those
 fixtures:
     #!/usr/bin/env bash
@@ -208,7 +201,7 @@ fixtures:
         uv run python "$g"
     done
 
-# Regenerate one format's fixtures: fixtures/generators/<format>/write_*.py
+# Regenerate one format's fixtures: formats/<format>/generators/write_*.py
 fixtures-of format:
     for g in "$({{paths}} generators {{format}})"/write_*.py; do uv run python "$g"; done
 
@@ -216,39 +209,49 @@ fixtures-of format:
 fixtures-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    fixtures="$({{paths}} fixtures '*')"  # every fixture directory, and the generators'
-    generators="$({{paths}} generators '*')"
-    sums() { find $fixtures -path "$generators" -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; }
+    # the files of every fixture directory (a format's, and a group's; no path has a space), which
+    # are listed after each run, so that one a generator made is seen
+    sums() { find "$@" -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256; }
+    committed="$({{paths}} each fixtures) $({{paths}} each generators)"  # one a generator deletes too
     just fixtures > /dev/null
-    first="$(sums)"
+    fixtures="$({{paths}} each fixtures)"
+    first="$(sums $fixtures)"
     sleep 2  # past a one-second timestamp
     just fixtures > /dev/null
-    if [ "$first" != "$(sums)" ]; then
-        diff <(echo "$first") <(sums) >&2 || true
+    fixtures="$({{paths}} each fixtures)"
+    if [ "$first" != "$(sums $fixtures)" ]; then
+        diff <(echo "$first") <(sums $fixtures) >&2 || true
         echo "fixtures-check: two runs of the generators differ" >&2
         exit 1
     fi
-    git diff --exit-code --stat -- "$fixtures"
-    if [ -n "$(git status --porcelain -- "$fixtures")" ]; then
-        git status --short -- "$fixtures" >&2
-        echo "fixtures-check: the generators' output differs from the committed fixtures" >&2
+    # the fixtures, as they were and as they are, and every format's other files (its generators,
+    # conformance/, tests/ ...), which a generator must not write in: no change and no file
+    # untracked under formats/, one .gitignore ignores included (a *.vzip, a build/), but for the
+    # Python caches it names that running a generator writes (__pycache__/, *.py[oc]) (a tree
+    # with edits of its own there fails too)
+    fixtures="$committed $fixtures $({{paths}} formats)"
+    caches=(':(exclude,glob)**/__pycache__/**' ':(exclude,glob)**/*.py[oc]')
+    if [ -n "$(git status --porcelain --ignored --untracked-files=all -- $fixtures "${caches[@]}")" ]; then
+        git diff --stat -- $fixtures >&2
+        git status --short --ignored --untracked-files=all -- $fixtures "${caches[@]}" >&2
+        echo "fixtures-check: the generators' output differs from the committed fixtures, or a file is under formats/ that is not committed (a generator's, or one of the tree's own, an ignored one included: delete it)" >&2
         exit 1
     fi
 
-# Regenerate the conventions' JSON schemas (spec/generate_schemas.py, from spec/source_metadata/)
+# Regenerate the conventions' JSON schemas (tools/generate_schemas.py, from each formats/<p>/source-metadata.py)
 # and check that they are the committed ones
 schemas-check:
     #!/usr/bin/env bash
     set -euo pipefail
     schemas="$({{paths}} schema '*')"
-    uv run python spec/generate_schemas.py > /dev/null
+    uv run python tools/generate_schemas.py > /dev/null
     if [ -n "$(git status --porcelain -- "$schemas")" ]; then
         git status --short -- "$schemas" >&2
-        echo "schemas-check: spec/generate_schemas.py's output differs from the committed schemas" >&2
+        echo "schemas-check: tools/generate_schemas.py's output differs from the committed schemas" >&2
         exit 1
     fi
 
-# Run every format's example, docs/zarrify/<format>/example.py, against this checkout's code and
+# Run every format's example, formats/<format>/docs/example.py, against this checkout's code and
 # environment (network), each figure saved as <dir>/<format>.png; the scripts' PEP 723 headers
 # are not used (examples-standalone runs the scripts as a user does)
 examples dir="examples-out": ir-build
@@ -281,13 +284,13 @@ examples-standalone dir="examples-out":
     if [ ${#failed[@]} -gt 0 ]; then printf "failed: %s\n" "${failed[@]}"; exit 1; fi
 
 # Check the browser zarrifier's pixels against an independent reader, for every format that has
-# one: every js/test/<format>/verify.py (each says which reader it needs)
+# one: every formats/<format>/js/verify.py (each says which reader it needs)
 verify:
     #!/usr/bin/env bash
     set -euo pipefail
     for v in $({{paths}} js_tests '*')/verify.py; do uv run python "$v"; done
 
-# Check one format's pixels: js/test/<format>/verify.py
+# Check one format's pixels: formats/<format>/js/verify.py
 verify-of format:
     uv run python "$({{paths}} js_tests {{format}})/verify.py"
 
@@ -297,18 +300,18 @@ compare-formats *args:
 
 # spec/zarrify.md: compare implementations on the corpus (network; e.g. `just compare --quick`)
 compare *args:
-    uv run python conformance/zarrify/compare.py conformance/results/zarrify {{args}}
+    uv run python tools/compare.py conformance/results/zarrify {{args}}
 
 # spec/zarrify.md: compare implementations on corrupted copies of the synthetic files
 compare-mutants count="10" seed="0" *args:
     rm -rf conformance/results/mutants
-    python3 conformance/zarrify/mutate.py conformance/results/mutants {{count}} {{seed}}
-    uv run python conformance/zarrify/compare.py conformance/results/mutants-out \
+    python3 tools/mutate.py conformance/results/mutants {{count}} {{seed}}
+    uv run python tools/compare.py conformance/results/mutants-out \
         --fixtures conformance/results/mutants {{args}}
 
 # Tag each convention's version, as the post-merge workflow does (.github/workflows/tag-conventions.yml):
 # `zarrify-<profile>-v<N>` for each profile of the registry at a version of 1 or more that has no
-# tag, at the commit on main that set the version (spec/tools/versions.py tag); version 0 has none.
+# tag, at the commit on main that set the version (tools/versions.py tag); version 0 has none.
 # It pushes nothing: push a tag with `git push origin refs/tags/<tag>`
 tag-conventions:
     #!/usr/bin/env bash
@@ -318,7 +321,7 @@ tag-conventions:
         echo "tag-conventions: HEAD is on '$branch'; the convention tags are made on main" >&2
         exit 1
     fi
-    python3 spec/tools/versions.py tag
+    python3 tools/versions.py tag
 
 # Zarrify an image file (a URL or a path) or a store (a URL ending in "/") of any format of
 # docs/zarrify/README.md into a vzip archive

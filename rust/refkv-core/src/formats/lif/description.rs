@@ -1,5 +1,5 @@
 //! The LIF profile's description of a LIF, LOF or LIFEXT file, and of a LAS X project
-//! (spec/zarrify/lif.md §9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#9-the-description>):
+//! (formats/lif/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#9-the-description>):
 //! what the parser found of the file's known structures, in Leica's own terms, beside the IR
 //! (`describe.rs` and `xlef.rs` build it). refkv's plan (`plan.rs`) reads it. Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
@@ -12,8 +12,8 @@
 use serde::Serialize;
 use serde_json::{Map, Value as J};
 
-/// Which file of the family a file is (spec/zarrify/lif.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#22-the-xml-header>).
+/// Which file of the family a file is (formats/lif/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#22-the-xml-header>).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum File {
@@ -57,8 +57,8 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// A LOF's parts that a LIF file does not have (spec/zarrify/lif.md §2.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>): its two
+/// A LOF's parts that a LIF file does not have (formats/lif/spec.md §2.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>): its two
 /// version fields, where its XML block is and its XML's characters, and whether its XML is an
 /// older writer's.
 #[derive(Clone, Debug, Serialize)]
@@ -87,10 +87,10 @@ pub struct Tail {
     pub length: u64,
 }
 
-/// An image element of the XML (spec/zarrify/lif.md §2.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#23-images>): its `Name`, the
+/// An image element of the XML (formats/lif/spec.md §2.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#23-images>): its `Name`, the
 /// names of the elements down to it, the parent block a LIFEXT file's image names
-/// (spec/zarrify/lif.md §2.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#26-lifext-files>),
+/// (formats/lif/spec.md §2.6 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#26-lifext-files>),
 /// its attributes, `Memory`, dimensions and channels, its `TileScanInfo` attachment, the memory
 /// block it names (an index into `blocks`), and the key of its stored array.
 #[derive(Clone, Debug, Serialize)]
@@ -207,8 +207,8 @@ pub struct TileScan {
     pub tiles: Vec<Map<String, J>>,
 }
 
-// ---- a LAS X project (spec/zarrify/lif.md §8
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#8-las-x-documents>)
+// ---- a LAS X project (formats/lif/spec.md §8
+// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>)
 
 /// A LAS X project's description: the named document's version and key, the keys of the other
 /// files the run found, the documents in the order they were read, the LOFs, each with its own

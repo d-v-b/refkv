@@ -1,13 +1,13 @@
-//! The H5J parser (src/formats/h5j/mod.rs, the HDF5 parser's last phase; spec/zarrify/h5j.md): one test per
+//! The H5J parser (src/formats/h5j/mod.rs, the HDF5 parser's last phase; formats/h5j/spec.md): one test per
 //! rejected fixture, and the IR of an accepted one.
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::formats::hdf5::file::H5jParser;
 
-// one test per case of conformance/zarrify/rejects/h5j.json (build.rs), each the message its check gives
+// one test per case of formats/h5j/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, H5jParser, concat!("h5j/", $input), $msg);
@@ -21,7 +21,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_h5j.rs"));
 #[test]
 fn a_channel_s_mp4_file_takes_the_place_of_its_data() {
     for (name, presented) in [("h5j_two_channels.h5j", vec!["Channel_0", "Channel_1"]), ("h5j_recorded.h5j", vec!["Channel_0"])] {
-        let data = std::fs::read(fixtures().join("h5j").join(name)).unwrap();
+        let data = std::fs::read(fixtures_dir("h5j").join(name)).unwrap();
         let parsed = refkv_core::parse_typed::<H5jParser>(&data).unwrap();
         let (ir, file) = (&parsed.ir, parsed.description.file().unwrap());
         check::check(ir).unwrap();

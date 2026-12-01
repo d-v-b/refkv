@@ -88,8 +88,8 @@ impl Frames {
 /// How native frames of `bits` bits a sample are cut into units, in a value of `length` bytes:
 /// (the frames of a unit, a unit's bytes, the units). A frame is a unit, but 1-bit frames, which
 /// follow each other with no padding, are one unit together where a frame's bits do not end on a
-/// byte (spec/zarrify/dicom.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>). None where the
+/// byte (formats/dicom/spec.md §7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>). None where the
 /// value does not hold the frames.
 fn cut(f: &Frames, bits: u64, length: u64) -> Option<(u64, u64, u64)> {
     let n = f.count() as u128;
@@ -118,8 +118,8 @@ fn child(ir: &Ir, parent: u32, name: &str) -> Option<u32> {
     ir.children(parent).iter().copied().find(|&c| ir.nidx[c as usize] == NO_INDEX && ir.names.get(ir.name[c as usize]) == name)
 }
 
-/// The header of a data element the IR holds as one value (`{H,v:T}`, design/source-models/dicom.md
-/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/dicom.md#elements>), read off its
+/// The header of a data element the IR holds as one value (`{H,v:T}`, formats/dicom/source-model.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/source-model.md#elements>), read off its
 /// type: its bytes, whether it has a VR, and its byte order.
 struct Header {
     length: u64,

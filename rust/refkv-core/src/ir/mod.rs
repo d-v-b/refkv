@@ -71,8 +71,8 @@ fn escape_name(t: &str) -> String {
 }
 
 /// The (name, name index) of siblings named by texts the source gives (an ND2
-/// chunk's, LV record's or XML element's name; design/source-models/nd2.md
-/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>), in order:
+/// chunk's, LV record's or XML element's name; formats/nd2/source-model.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>), in order:
 /// a text that is not empty, holds no `/` or `~`, is none of the parent's `fixed`
 /// names and is the first of its siblings' with that text is the name itself, with
 /// no index; any other is the text with `%`, `/` and `~` percent-encoded, then `~`,
@@ -908,7 +908,7 @@ impl Ir {
     /// The file IR `from` joined to this file IR, which is not finished, under its struct `under`,
     /// the struct taking the place of its root: as a file held in a range of this one's bytes is
     /// described in place, `from`'s byte 0 being this one's byte `shift` (an H5J channel's MP4 file,
-    /// spec/zarrify/h5j.md <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md>). `from`
+    /// formats/h5j/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md>). `from`
     /// may be finished; its stored arrays are not joined (the caller joins them with the ids this
     /// gives, [`crate::array::join_grafted`]). The ids `from`'s elements have here, by their ids there.
     pub fn graft_file(&mut self, from: &Ir, under: u32, shift: u64) -> Res<Vec<u32>> {

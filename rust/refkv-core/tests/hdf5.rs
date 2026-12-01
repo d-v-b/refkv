@@ -1,20 +1,20 @@
-//! The HDF5 parser (src/formats/hdf5/file.rs; spec/zarrify/hdf5.md): one test per rejected fixture, an
+//! The HDF5 parser (src/formats/hdf5/file.rs; formats/hdf5/spec.md): one test per rejected fixture, an
 //! Imaris file handed to the IMS parser, the rebuild of each accepted fixture from its IR's
 //! leaves, and the description's datasets and their stored arrays.
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::formats::hdf5::Hdf5;
 use refkv_core::Parser;
 
-// one test per case of conformance/zarrify/rejects/hdf5.json (build.rs), each the message its check
+// one test per case of formats/hdf5/conformance/rejects.json (build.rs), each the message its check
 // gives: the parser's, or, for a dataset whose elements do not read, the hierarchy's that presents it
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         #[test]
         fn $name() {
-            let data = std::fs::read(common::fixtures().join(concat!("hdf5/", $input))).unwrap();
+            let data = std::fs::read(common::fixture(concat!("hdf5/", $input))).unwrap();
             let got = refkv_core::parse_typed::<Hdf5>(&data).and_then(|p| refkv_core::project::hdf5_nodes::nodes(p.description.file()?).map(|_| ()));
             match got {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
@@ -41,7 +41,7 @@ fn alone(data: &[u8]) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json:
 #[test]
 fn accepted_fixtures_rebuild() {
     let mut n = 0;
-    for e in std::fs::read_dir(fixtures().join("hdf5")).unwrap() {
+    for e in std::fs::read_dir(fixtures_dir("hdf5")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !(name.ends_with(".h5") || name.ends_with(".nwb")) {
@@ -62,7 +62,7 @@ fn accepted_fixtures_rebuild() {
 #[test]
 fn every_accepted_fixtures_datasets_have_their_descriptions() {
     let mut datasets = 0;
-    for e in std::fs::read_dir(fixtures().join("hdf5")).unwrap() {
+    for e in std::fs::read_dir(fixtures_dir("hdf5")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !(name.ends_with(".h5") || name.ends_with(".nwb")) {
@@ -91,7 +91,7 @@ fn every_accepted_fixtures_datasets_have_their_descriptions() {
 #[test]
 fn a_store_runs_datasets_name_their_storage_in_their_objects() {
     use refkv_core::run::store::{StoreFormat, StoreRun};
-    let dir = fixtures().join("hdf5");
+    let dir = fixtures_dir("hdf5");
     let key = "hdf5_external.h5".to_string();
     let mut files = std::collections::BTreeMap::from([(key.clone(), std::fs::read(dir.join(&key)).unwrap())]);
     let mut run = StoreRun::new(StoreFormat::Hdf5, vec![(key.clone(), files[&key].len() as u64)], 4).unwrap();
@@ -148,7 +148,7 @@ fn counted(data: &[u8], strings_before: u128, whole: bool) -> serde_json::Value 
 /// the parse takes its rounds or has the file at once.
 #[test]
 fn the_string_budget_passes_at_the_same_dataset_whatever_the_rounds() {
-    let data = std::fs::read(fixtures().join("hdf5/hdf5_strings.h5")).unwrap();
+    let data = std::fs::read(fixture("hdf5/hdf5_strings.h5")).unwrap();
     // the file's string datasets in canonical order: `ascii` (4), `chunked` (100), `grid` (6), ...
     let before = 1_048_576 - 104;
     let strings = |d: &serde_json::Value| -> Vec<(String, bool, Option<String>)> {
@@ -169,7 +169,7 @@ fn the_string_budget_passes_at_the_same_dataset_whatever_the_rounds() {
 /// is the IMS parser's.
 #[test]
 fn an_imaris_file_is_found_to_be_ims() {
-    let data = std::fs::read(fixtures().join("ims/ims_earliest_uint16_deflate.ims")).unwrap();
+    let data = std::fs::read(fixture("ims/ims_earliest_uint16_deflate.ims")).unwrap();
     let mut p = Hdf5::new(data.len() as u64);
     loop {
         match p.step().unwrap() {

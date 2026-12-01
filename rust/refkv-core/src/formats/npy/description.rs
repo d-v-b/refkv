@@ -1,5 +1,5 @@
-//! The NumPy profile's description of a file (spec/zarrify/npy.md §8.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#86-the-description>): what the parser
+//! The NumPy profile's description of a file (formats/npy/spec.md §8.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#86-the-description>): what the parser
 //! found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 
@@ -16,8 +16,8 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// The root's source metadata (spec/zarrify/npy.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#51-the-root>): a `.npy` file's
+/// The root's source metadata (formats/npy/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#51-the-root>): a `.npy` file's
 /// header, or a `.npz` archive's members.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]

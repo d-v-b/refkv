@@ -1,8 +1,8 @@
-"""Files gzipped whole (spec/zarrify/nifti.md §7.4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>,
-spec/zarrify/mrc.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>):
+"""Files gzipped whole (formats/nifti/spec.md §7.4
+<https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>,
+formats/mrc/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>):
 each presents the array its plain file presents, in one chunk of the whole stream. Their rejections
-are in conformance/zarrify/rejects/."""
+are in formats/nifti/conformance/rejects.json and formats/mrc/conformance/rejects.json."""
 
 import gzip
 from typing import Any

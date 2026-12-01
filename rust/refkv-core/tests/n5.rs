@@ -8,13 +8,13 @@ mod common;
 
 use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use refkv_core::ir::check::check;
 use refkv_core::out::Out;
 use refkv_core::run::store::StoreFormat;
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/n5")
+    common::fixtures_dir("n5")
 }
 
 /// The output of the N5 format over a store in memory, with the recorded ignored keys.
@@ -99,7 +99,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/n5.json (build.rs)
+// one test per case of formats/n5/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_n5.rs"));
 
 #[test]
@@ -157,8 +157,8 @@ fn a_blosc_blocksize_that_is_a_list_is_refused() {
 
 #[test]
 fn a_node_at_refkv_source_is_refused_even_with_nothing_else_to_keep() {
-    // refkv_source is the output's, always (spec/zarrify/n5.md §6
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>)
+    // refkv_source is the output's, always (formats/n5/spec.md §6
+    // <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>)
     let files = BTreeMap::from([
         ("attributes.json".to_string(), b"{}".to_vec()),
         ("refkv_source/attributes.json".to_string(), b"{}".to_vec()),

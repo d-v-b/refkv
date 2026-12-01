@@ -1,10 +1,10 @@
-//! The FLAC parser (src/formats/flac/mod.rs; spec/zarrify/flac.md): one test per rejected fixture.
+//! The FLAC parser (src/formats/flac/mod.rs; formats/flac/spec.md): one test per rejected fixture.
 
 mod common;
 
 use refkv_core::formats::flac::Flac;
 
-// one test per case of conformance/zarrify/rejects/flac.json (build.rs), each the message its check gives
+// one test per case of formats/flac/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Flac, concat!("flac/", $input), $msg);
@@ -28,11 +28,11 @@ fn reads(data: &[u8]) -> (Vec<(u64, u64)>, refkv_core::ir::Ir) {
 /// A file whose 1 MiB picture lies between STREAMINFO and a padding block before the frames
 /// (flac_mono_16.flac's): the profile reads the first 64 KiB, the padding block's header with the
 /// 64 KiB after it, and the frames past that, but not the picture's data past the first window
-/// (spec/zarrify/flac.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#81-the-stream>);
+/// (formats/flac/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#81-the-stream>);
 /// the file is rebuilt from the IR.
 #[test]
 fn a_pictures_data_is_not_read() {
-    let src = std::fs::read(common::fixtures().join("flac/flac_mono_16.flac")).unwrap();
+    let src = std::fs::read(common::fixture("flac/flac_mono_16.flac")).unwrap();
     let (info, frames) = (&src[8..42], &src[42..]);
     let mut pic = vec![0, 0, 0, 3, 0, 0, 0, 9];
     pic.extend_from_slice(b"image/png");
@@ -62,7 +62,7 @@ fn a_pictures_data_is_not_read() {
 #[test]
 fn the_host_says_whether_it_records_checksums() {
     use refkv_core::run::{Format, Run};
-    let data = std::fs::read(common::fixtures().join("flac/flac_blocks.flac")).unwrap();
+    let data = std::fs::read(common::fixture("flac/flac_blocks.flac")).unwrap();
     for checksums in [false, true] {
         let mut r = Run::new(Format::Flac, data.len() as u64, false, 4);
         while let Some(reqs) = r.poll().unwrap() {
@@ -102,7 +102,7 @@ fn windowed(data: &[u8], window: u64) -> (refkv_core::ir::Ir, serde_json::Value,
 /// the samples), in more rounds for smaller windows.
 #[test]
 fn frames_found_across_windows_are_the_same() {
-    let src = std::fs::read(common::fixtures().join("flac/flac_many_frames.flac")).unwrap();
+    let src = std::fs::read(common::fixture("flac/flac_many_frames.flac")).unwrap();
     let (info, frames) = (&src[8..42], &src[42..]);
     let mut data = b"fLaC\x00\x00\x00\x22".to_vec();
     data.extend_from_slice(info);

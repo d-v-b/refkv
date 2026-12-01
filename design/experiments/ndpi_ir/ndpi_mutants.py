@@ -7,7 +7,7 @@ from mutate import mutate
 
 out = Path(sys.argv[1]); count = int(sys.argv[2]); rng = random.Random(int(sys.argv[3]))
 out.mkdir(parents=True, exist_ok=True)
-for p in sorted(Path("fixtures/ndpi").glob("*.ndpi")):
+for p in sorted(Path("formats/ndpi/fixtures").glob("*.ndpi")):
     data = p.read_bytes()
     v = struct.unpack("<Q", data[4:12])[0]
     # the IFD chain's extents, and the strips' first bytes

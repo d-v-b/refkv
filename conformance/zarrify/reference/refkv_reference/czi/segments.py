@@ -1,4 +1,4 @@
-"""Reading a CZI file's segments (spec/zarrify/czi.md §2, spec/zarrify.md §13.2)."""
+"""Reading a CZI file's segments (formats/czi/spec.md §2, spec/zarrify.md §13.2)."""
 
 from __future__ import annotations
 
@@ -59,7 +59,7 @@ def segment_header(read: Reader, size: int, o: int, expected: bytes, what: str) 
 
 
 def guid(b: bytes) -> str:
-    """A GUID as text (spec/zarrify/czi.md §2.2)."""
+    """A GUID as text (formats/czi/spec.md §2.2)."""
     a, b1, c = struct.unpack_from("<IHH", b)
     return f"{a:08x}-{b1:04x}-{c:04x}-{b[8:10].hex()}-{b[10:16].hex()}"
 

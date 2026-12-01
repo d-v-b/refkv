@@ -1,5 +1,5 @@
-//! The NRRD profile's description of an input (spec/zarrify/nrrd.md §8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>): what the
+//! The NRRD profile's description of an input (formats/nrrd/spec.md §8.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>): what the
 //! parser found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 

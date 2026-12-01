@@ -1,14 +1,14 @@
-//! The HDF4 parser (src/formats/hdf4/; spec/zarrify/hdf4.md): one test per rejected fixture, the
+//! The HDF4 parser (src/formats/hdf4/; formats/hdf4/spec.md): one test per rejected fixture, the
 //! rebuild of each accepted fixture from its IR's leaves, its arrays' chunks within the file, and
-//! no panic on any cut or corrupted copy of one. The values are checked against pyhdf by python/tests/ir/test_hdf4.py.
+//! no panic on any cut or corrupted copy of one. The values are checked against pyhdf by formats/hdf4/tests/test_hdf4.py.
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::formats::hdf4::Hdf4;
 use refkv_core::parse_bytes;
 
-// one test per case of conformance/zarrify/rejects/hdf4.json (build.rs), each the message its check gives
+// one test per case of formats/hdf4/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Hdf4, concat!("hdf4/", $input), $msg);
@@ -17,7 +17,7 @@ macro_rules! reject {
 include!(concat!(env!("OUT_DIR"), "/rejects_hdf4.rs"));
 
 fn accepted() -> Vec<(String, Vec<u8>)> {
-    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures().join("hdf4"))
+    let mut out: Vec<(String, Vec<u8>)> = std::fs::read_dir(fixtures_dir("hdf4"))
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|x| x == "hdf") && !p.to_string_lossy().contains("reject"))
@@ -69,7 +69,7 @@ fn accepted_fixtures_rebuild() {
 #[test]
 fn cut_and_corrupted_files_never_panic() {
     for name in ["hdf4/hdf4_small.hdf", "hdf4/hdf4_tables.hdf"] {
-        corrupt(&std::fs::read(fixtures().join(name)).unwrap());
+        corrupt(&std::fs::read(fixture(name)).unwrap());
     }
 }
 

@@ -1,4 +1,4 @@
-//! The SAFE parser in both forms (src/formats/safe/; spec/zarrify/safe.md): every product fixture
+//! The SAFE parser in both forms (src/formats/safe/; formats/safe/spec.md): every product fixture
 //! it accepts is a valid IR that rebuilds its source from its leaves (a directory's held
 //! documents, a zip file byte for byte), and whose output references the source's bytes; its band
 //! files are described in place; and one test per rejected fixture (each the role the schema
@@ -17,7 +17,7 @@ use refkv_core::run::{run_bytes, run_finished, Format};
 use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/safe")
+    common::fixtures_dir("safe")
 }
 
 /// The directory form's output, its IR, or the rejection.
@@ -142,7 +142,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/safe.json (build.rs)
+// one test per case of formats/safe/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_safe.rs"));
 
 #[test]

@@ -8,6 +8,7 @@ import sys
 import paths
 import pytest
 from outputs import zarrified
+from proxy import Proxy
 
 import refkv
 from refkv.errors import ResolutionError
@@ -16,9 +17,6 @@ from refkv.pb import Range, Source
 from refkv.policy import Policy
 from refkv.uri import is_uri_reference
 from refkv.zarrify import zarrify
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
-from proxy import Proxy
 
 LOOPBACK = Policy(allow_private_hosts=True)  # the proxy serves the stores on 127.0.0.1
 

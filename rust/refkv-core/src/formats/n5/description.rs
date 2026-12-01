@@ -1,5 +1,5 @@
-//! The N5 store format's description of a store (spec/zarrify/n5.md §8.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#83-the-description>): each node,
+//! The N5 store format's description of a store (formats/n5/spec.md §8.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#83-the-description>): each node,
 //! by path and kind, with its document as parsed, which refkv's plan and projection
 //! (`project.rs`) read. Its JSON, a host's `description()`, is its `Serialize`'s.
 

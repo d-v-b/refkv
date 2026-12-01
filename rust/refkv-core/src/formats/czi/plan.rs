@@ -1,8 +1,8 @@
-//! refkv's plan of a CZI image (spec/zarrify/czi.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#3-placement>, §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#4-output>), made from the parser's
-//! description alone (spec/zarrify/czi.md §7.10
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>): which
+//! refkv's plan of a CZI image (formats/czi/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#3-placement>, §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#4-output>), made from the parser's
+//! description alone (formats/czi/spec.md §7.10
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>): which
 //! subblocks are placed, their series, layers and levels, the images and tile arrays with their axes,
 //! sizes, chunks and row bands, the scales, units and position, and the root's source metadata. It
 //! belongs to refkv's convention, not to the IR: the parser's IR does not depend on it. The image's
@@ -36,8 +36,8 @@ pub struct Plan {
     pub named_key: Option<String>,
 }
 
-/// The root's source metadata (spec/zarrify/czi.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#51-the-root>): the file header's
+/// The root's source metadata (formats/czi/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#51-the-root>): the file header's
 /// version, GUIDs, part and update flag, and of an image across files its parts' keys.
 #[derive(Clone, Debug, Serialize)]
 pub struct Root {
@@ -50,8 +50,8 @@ pub struct Root {
     pub parts: Option<Vec<String>>,
 }
 
-/// An image (spec/zarrify/czi.md §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#42-images>): its series' dimensions,
+/// An image (formats/czi/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>): its series' dimensions,
 /// its scene's name, its axes, the least t, c and z of its planes and the extent along each, its
 /// form and data type, its units, each level's scales and translation, and its levels.
 #[derive(Clone, Debug)]
@@ -70,8 +70,8 @@ pub struct Image {
     pub levels: Vec<LevelPlan>,
 }
 
-/// An image's level (spec/zarrify/czi.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#43-image-arrays>): its array's
+/// An image's level (formats/czi/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>): its array's
 /// shape and chunk lengths (each an integer or a rectilinear grid's run-length list), its factor,
 /// its grid of tiles, its row bands, its cells, and each cell's subblock's struct (`declared_by`,
 /// the key of its description).
@@ -86,8 +86,8 @@ pub struct LevelPlan {
     pub declared_by: Vec<u32>,
 }
 
-/// A tile array (spec/zarrify/czi.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#44-tiles>): its series' dimensions,
+/// A tile array (formats/czi/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>): its series' dimensions,
 /// position, logical and stored size, least planes and copy, its axes, form, data type, shape,
 /// chunk lengths and row bands, its members, and each member's subblock's struct.
 #[derive(Clone, Debug)]
@@ -180,8 +180,8 @@ fn values(v: &cxml::Values) -> cxml::Values {
     }
 }
 
-/// Entry `index` of the image's when it is placed (spec/zarrify/czi.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#32-conforming-and-unplaced-subblocks>):
+/// Entry `index` of the image's when it is placed (formats/czi/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>):
 /// an entry that read its subblock, whose copy agrees, whose stream is what the entry says, with
 /// its pixels' element.
 fn placed(index: usize, e: &Entry) -> Option<Placed> {
@@ -253,9 +253,9 @@ struct Level {
 }
 
 
-// ---- the layout (spec/zarrify/czi.md §3.2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#32-conforming-and-unplaced-subblocks>–§4.4
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#44-tiles>): placement, series,
+// ---- the layout (formats/czi/spec.md §3.2
+// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#32-conforming-and-unplaced-subblocks>–§4.4
+// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>): placement, series,
 // layers, levels, tiles
 
 const LAYERS_2: [(f64, f64, u32); 10] = [
@@ -281,8 +281,8 @@ fn layer(wl: i64, hl: i64, w: i64, h: i64) -> Option<(u32, u32)> {
     None
 }
 
-/// The level `b` is when it is regular (spec/zarrify/czi.md §3.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#35-regular-levels>), else None.
+/// The level `b` is when it is regular (formats/czi/spec.md §3.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#35-regular-levels>), else None.
 fn classify(b: &[usize], ps: &[Placed]) -> Option<Level> {
     let f0 = ps[b[0]].form;
     if b.iter().any(|&i| ps[i].form != f0) {
@@ -371,8 +371,8 @@ fn row_band(h: u128, h2: u128, w: u128, q: u128, max_band: u128) -> u128 {
 }
 
 /// The y chunk lengths of `r` tile rows of height h (the last h2), and the bands:
-/// (rows a band holds, bands per tile row). Divisor bands (spec/zarrify/czi.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#43-image-arrays>)
+/// (rows a band holds, bands per tile row). Divisor bands (formats/czi/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>)
 /// when they hold at least band_floor bytes; else bands of the most rows within
 /// max_band bytes, the last of each tile row shorter (a rectilinear grid), so that
 /// a prime height cannot make a chunk per row.
@@ -456,8 +456,8 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
     let max_band = rules.limit("max_band") as u64;
     let floor = rules.limit("band_floor") as u64;
     // series, layers and levels (§3.3
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#33-series>–§3.5
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#35-regular-levels>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#33-series>–§3.5
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#35-regular-levels>)
     let mut by_series: BTreeMap<Vec<(u8, i64)>, Vec<usize>> = BTreeMap::new();
     for (k, p) in ps.iter().enumerate() {
         by_series.entry(p.series.clone()).or_default().push(k);
@@ -492,8 +492,8 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
     }
     rules.check("images", rules::env([("images", num(images.len() as f64))]))?;
     // the images (§4.2
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#42-images>, §4.3
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#43-image-arrays>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>, §4.3
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>)
     let um = 1.0 / 1e-6;
     let px = v.px.map(|x| x * um);
     let py = v.py.map(|x| x * um);
@@ -576,7 +576,7 @@ fn image(ps: Vec<Placed>, subblocks: usize, v: cxml::Values, header: &FileHeader
         });
     }
     // tiles, one array per tile position and copy (§4.4
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#44-tiles>)
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>)
     tiles.sort_by_key(|&k| ps[k].index);
     type G = (Vec<(u8, i64)>, i64, i64, i64, i64, i64, i64, u64, u64, (i32, i32, bool));
     let mut copies: HashMap<(G, (i64, i64, i64)), u64> = HashMap::new();

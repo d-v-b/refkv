@@ -142,7 +142,7 @@ the store machinery (the listing, the object and JSON readers). The TypeScript
 zarrifiers the core replaced are kept, frozen, in `conformance/zarrify/reference/ts/` (with CLIs
 `conformance/zarrify/reference/ts/virtualize.ts` and `virtualize_file.ts`), for
 comparisons. The Python implementation (`python -m refkv.zarrify`)
-produces equivalent archives; `conformance/zarrify/compare.py` checks that.
+produces equivalent archives; `tools/compare.py` checks that.
 
 A file or a store at an http(s) URL is read under the reader policy (spec/refkv.md
 [§6.7](../spec/refkv.md#67-reader-policy)), a store's listing, object reads and redirects included: loopback,
@@ -153,7 +153,7 @@ response exposed the same strong one.
 
 The browser runs the same Rust core as Python, so a file format gives the same hierarchy,
 and refuses the same inputs (with HTTP 422), in both. What each format gives, and what it
-refuses, is in the format's own page, `docs/zarrify/<format>/README.md` ("What you get" and
+refuses, is in the format's own page, `formats/<format>/docs/README.md` ("What you get" and
 "Supported and not supported", with "In the browser" where there is more to say; the index is
 [docs/zarrify/README.md](../docs/zarrify/README.md#formats)).
 
@@ -232,11 +232,11 @@ limit of this implementation, [spec/zarrify.md Appendix A](../spec/zarrify.md#ap
 ## Tests
 
 ```bash
-node --test js/test/                                        # unit tests
+node --test "js/test/**/*.test.ts" "formats/*/js/*.test.ts"  # unit tests (`just js::test`)
 uv run python js/conformance/run_write.py /tmp/vzip-write   # the kit's write cases
 just verify                                                 # every format's fixtures vs an independent reader
-uv run python js/test/<format>/verify.py                    # one format's (`just verify-of <format>`)
-uv run python conformance/zarrify/compare.py /tmp/vcmp    # reference vs Python vs browser zarrifier
+uv run python formats/<format>/js/verify.py                 # one format's (`just verify-of <format>`)
+uv run python tools/compare.py /tmp/vcmp    # reference vs Python vs browser zarrifier
 node demo/e2e.mjs <image file url> <out dir>             # demo + Neuroglancer, and a shared archive, in Chromium
 node demo/e2e_examples.mjs <out dir> [example id …]      # every demo example, with its viewer
 ```
@@ -252,7 +252,7 @@ node demo/e2e_examples.mjs <out dir> [example id …]      # every demo example,
   a format added since the core, such as MRC, does not have; `py`, the
   Python command; `web`, this code under Node) on the synthetic files, every
   OME-TIFF of IDR idr0096 and the public files of every format
-  (`conformance/zarrify/corpus_*.txt`), and compares their outputs
+  (`formats/*/conformance/corpus.txt`), and compares their outputs
   ([HARNESS.md](../conformance/zarrify/HARNESS.md)).
 - The verify scripts and `compare.py` serve fixtures from 127.0.0.1, so they
   run the zarrifiers with private hosts allowed.

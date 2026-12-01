@@ -1,7 +1,7 @@
 //! A sans-IO parser of MRC2014 files (CCP4 maps, image stacks, volumes and volume stacks)
-//! into the IR (spec/zarrify/mrc.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#8-mrc-profile>, and the
-//! source model of design/source-models/mrc.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mrc.md>).
+//! into the IR (formats/mrc/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#8-mrc-profile>, and the
+//! source model of formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>).
 //!
 //! One round: the 1024-byte header. The schema (`src/formats/mrc/schema.json`) holds every check, in
 //! the profile's order. The IR is the header (one record value), the extended header
@@ -9,13 +9,13 @@
 //! and a gap for the bytes after it.
 //!
 //! A file gzipped whole (§8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>) takes other
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>) takes other
 //! rounds: the start of the stream, inflated as far as the header, and its trailer. Its IR is one
 //! `data` element, the whole file; the header is in the description, as the file's bytes do not
 //! show it.
 //!
-//! The parser returns the IR and a description of the file (spec/zarrify/mrc.md §8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>), and
+//! The parser returns the IR and a description of the file (formats/mrc/spec.md §8.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>), and
 //! describes the file's array as the file stores it (spec/stored-array.md §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>; `mrc/stored.rs`),
 //! keyed by its header, or a gzipped file's stream.
@@ -53,7 +53,7 @@ pub const NVERSION_STANDARD: std::ops::Range<i64> = 20140..21000;
 
 /// The header's fields (`i4`, `f4`, `u1`, `b` for opaque bytes, `c` for text, or `l` for the
 /// ten 80-byte labels), in the standard's order
-/// (spec/zarrify/mrc.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#2-the-header>).
+/// (formats/mrc/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#2-the-header>).
 pub const FIELDS: [Field; 30] = [
     ("nx", 0, "i4", 1), ("ny", 4, "i4", 1), ("nz", 8, "i4", 1), ("mode", 12, "i4", 1),
     ("nxstart", 16, "i4", 1), ("nystart", 20, "i4", 1), ("nzstart", 24, "i4", 1),
@@ -80,8 +80,8 @@ pub fn header(raw: &[u8]) -> Header<'_> {
 }
 
 /// The position of a file's first value along x, y and z: `origin`, negated in a file whose
-/// origin has IMOD's sign (spec/zarrify/mrc.md §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#42-scales-units-and-position>).
+/// origin has IMOD's sign (formats/mrc/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#42-scales-units-and-position>).
 /// Adding 0 makes a stored or negated zero `0`, not `-0`.
 pub fn position(h: &Header) -> Vec<f64> {
     let stamped = h.number(IMOD_STAMP, "i4").i() == IMOD;
@@ -90,8 +90,8 @@ pub fn position(h: &Header) -> Vec<f64> {
     h.values("origin").iter().map(|v| if imod_sign { -v.f() } else { v.f() } + 0.0).collect()
 }
 
-/// The Zarr data type of a file's values (spec/zarrify/mrc.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>), the profile's table
+/// The Zarr data type of a file's values (formats/mrc/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>), the profile's table
 /// of modes. In a file with IMOD's stamp, mode 0 is unsigned unless bit 0 of IMOD's flags is set ("1
 /// = bytes are stored as signed (the default as of IMOD 4.9)", imodFlags in
 /// <https://bio3d.colorado.edu/imod/doc/mrc_format.txt>) or NVERSION declares the standard (the same
@@ -167,11 +167,11 @@ impl Mrc {
         }
     }
 
-    /// The header and its checks (spec/zarrify/mrc.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#81-header>), then the
+    /// The header and its checks (formats/mrc/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#81-header>), then the
     /// elements of the header, the extended header and the data. `got` is the file's first bytes,
     /// or those a gzipped file's stream holds, with its trailer's size (§8.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>): a
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>): a
     /// stream's size is checked against the trailer, so no file's size bounds the data.
     fn head(&mut self, got: &[u8], isize: Option<u32>) -> Res<()> {
         if !detect(got) {
@@ -202,8 +202,8 @@ impl Mrc {
                 rules::env([("ispg", num(ispg as f64)), ("nz", num(dims[2] as f64)), ("mz", num(mz as f64))]),
             )?;
         }
-        // a packed mode's rows each start on a byte (spec/zarrify/mrc.md §3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#3-data-types>)
+        // a packed mode's rows each start on a byte (formats/mrc/spec.md §3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#3-data-types>)
         let bits = spec["bits"].as_u64();
         let row = bits.map_or((dims[0] as u128).saturating_mul(bytes as u128), |k| (dims[0] as u128).saturating_mul(k as u128).div_ceil(8));
         let total = dims[1..].iter().fold(row, |a, &s| a.saturating_mul(s as u128));
@@ -229,7 +229,7 @@ impl Mrc {
             gzip,
         };
         // its type as the header's mode gives it, not an output's data type, which is its
-        // projection's (design/source-models/mrc.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mrc.md>)
+        // projection's (formats/mrc/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mrc/source-model.md>)
         let geometry = match bits {
             Some(k) => json!({"mode": code, "samples": 1, "bits": k}),
             None => json!({"mode": code, "samples": 1}),
@@ -272,7 +272,7 @@ impl Mrc {
     }
 
     /// The finished IR, with the file's array described (`stored.rs`), and the description of the
-    /// file (§8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>).
+    /// file (§8.5 <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>).
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
         let mut parsed = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
@@ -286,8 +286,8 @@ impl Mrc {
 
 crate::parser!(Mrc, Description);
 
-/// The description of the file (spec/zarrify/mrc.md §8.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#85-the-description>): its byte
+/// The description of the file (formats/mrc/spec.md §8.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#85-the-description>): its byte
 /// order, every field of its header as the root's source metadata gives them, the data's range
 /// (in what a gzipped file's stream inflates to), a gzipped file's stream, and the ids of its IR
 /// elements. It holds none of the output's decisions: no data type, kind, axes or voxel size.
@@ -301,7 +301,7 @@ fn describe(h: &Header, (offset, bytes): (u64, u64), elements: Elements, gzip: O
     }
 }
 
-/// The MRC profile's file run (spec/zarrify/mrc.md).
+/// The MRC profile's file run (formats/mrc/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
@@ -315,7 +315,7 @@ impl crate::run::FileProfile for Profile {
         detect(head)
     }
     /// An MRC file gzipped whole (§8.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mrc.md#84-gzipped-files>).
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mrc/spec.md#84-gzipped-files>).
     fn detect_gzipped(&self, inflated: &[u8]) -> bool {
         detect(inflated)
     }

@@ -1,5 +1,5 @@
-//! A sans-IO parser of GRIB edition 2 files (spec/zarrify/grib.md, the profile's §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#8-grib-profile>) as a store run
+//! A sans-IO parser of GRIB edition 2 files (formats/grib/spec.md, the profile's §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#8-grib-profile>) as a store run
 //! ([`crate::run::store::StoreParser`]) whose objects are the GRIB file and, when one exists beside it,
 //! its index: NOAA's `<file>.idx` or ECMWF's `<stem>.index`, probed by key (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The GRIB file, whose
@@ -39,14 +39,14 @@ const HEAD: u64 = 1 << 14;
 const WALK: u64 = 1 << 16;
 
 /// Whether a file's first bytes are a GRIB edition 2 message's: `GRIB`, then edition 2 at
-/// octet 8 (spec/zarrify/grib.md §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#81-choosing-the-profile>).
+/// octet 8 (formats/grib/spec.md §8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#81-choosing-the-profile>).
 pub fn detect(head: &[u8]) -> bool {
     head.len() >= 8 && &head[..4] == b"GRIB" && head[7] == 2
 }
 
-/// The index keys probed beside the file named `key` (spec/zarrify/grib.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#82-finding-the-messages>):
+/// The index keys probed beside the file named `key` (formats/grib/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>):
 /// `<key>.idx`, and, when `key` ends in `.grib2`, `.grb2`, `.grib` or `.grb`, the key with that
 /// suffix replaced by `.index`.
 pub fn index_keys(key: &str) -> Vec<String> {
@@ -165,8 +165,8 @@ fn scan(rules: &Rules, fed: &Fed, start: u64, size: u64) -> Res<Scan> {
     Ok(Scan::Done(Message { start, length, discipline: ind.discipline, head: head.to_vec(), sections: secs, bytes }))
 }
 
-/// A field of a message, interpreted (spec/zarrify/grib.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#2-the-source>).
+/// A field of a message, interpreted (formats/grib/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#2-the-source>).
 #[derive(Clone, Debug)]
 struct Field {
     message: usize,
@@ -179,8 +179,8 @@ struct Field {
     bitmap: u8,
     reason: Option<&'static str>,
     /// the field's sections 1 to 7 as a message of its own would hold them, as (offset, length)
-    /// in the file: a reused bitmap's section 6 in place of its own (spec/zarrify/grib.md §8.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#85-chunks>)
+    /// in the file: a reused bitmap's section 6 in place of its own (formats/grib/spec.md §8.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#85-chunks>)
     parts: Vec<(u64, u64)>,
     /// the message holds this field alone
     single: bool,
@@ -193,8 +193,8 @@ struct Field {
 }
 
 /// The fields of message `m` (its index `i`), each with what of it the parser does not interpret, if any
-/// (spec/zarrify/grib.md §2.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#26-what-is-not-presented>).
+/// (formats/grib/spec.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#26-what-is-not-presented>).
 fn fields_of(rules: &Rules, i: usize, m: &Message) -> Res<Vec<Field>> {
     let body = |s: Option<Section>| -> &[u8] {
         let k = s.and_then(|s| m.sections.iter().position(|x| *x == s)).unwrap_or(0);
@@ -280,8 +280,8 @@ impl Grib {
         self.keys[0].1
     }
 
-    /// Sets the index aside, where the file disagrees with it (spec/zarrify/grib.md §8.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#82-finding-the-messages>): the
+    /// Sets the index aside, where the file disagrees with it (formats/grib/spec.md §8.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>): the
     /// run walks the file from here, and the messages read at the offsets it listed from `from` on
     /// are read again if the walk reaches them.
     fn set_aside(&mut self, from: u64) {
@@ -369,8 +369,8 @@ impl Grib {
         }
     }
 
-    /// The IR (design/source-models/grib.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>) and the facts.
+    /// The IR (formats/grib/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/source-model.md#elements>) and the facts.
     fn emit(&mut self) -> Res<description::Description> {
         let mut ir = self.ir.take().ok_or_else(|| Error::internal("no IR"))?;
         let file = self.elems[0];
@@ -446,8 +446,8 @@ impl Grib {
             claimed.push((m.start, m.length));
             fields.extend(found);
         }
-        // the gaps (design/source-models/grib.md
-        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/grib.md#elements>): padding
+        // the gaps (formats/grib/source-model.md
+        // <https://github.com/d-v-b/refkv/blob/main/formats/grib/source-model.md#elements>): padding
         for &(o, n) in &self.gaps {
             ir.add(GAP, file, "gaps/", o, "", 0, Some((o, n)))?;
         }
@@ -488,8 +488,8 @@ impl Grib {
     }
 }
 
-/// A field as the description gives it (spec/zarrify/grib.md §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>).
+/// A field as the description gives it (formats/grib/spec.md §8.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#87-the-description>).
 fn field_of(f: &Field) -> description::Field {
     let discipline = f.discipline;
     let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
@@ -634,8 +634,8 @@ impl StoreParser for Grib {
     }
 
     /// Every key it probes is an index file, which a GRIB file may be without
-    /// (spec/zarrify/grib.md §8.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#82-finding-the-messages>).
+    /// (formats/grib/spec.md §8.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#82-finding-the-messages>).
     fn optional(&self, _key: &str) -> bool {
         true
     }
@@ -675,8 +675,8 @@ impl StoreParser for Grib {
 }
 
 /// A GRIB file's run: zarrified as a store run of the `grib` store format, with its index when
-/// one is beside it (spec/zarrify/grib.md §8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#8-grib-profile>), never as a
+/// one is beside it (formats/grib/spec.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#8-grib-profile>), never as a
 /// file run: `Format::sniff` names it so that a host sends the file to
 /// [`crate::run::store::StoreRun`].
 pub struct Profile;

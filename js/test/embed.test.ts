@@ -144,7 +144,7 @@ test("rejects a refkv.fits_tiles configuration it cannot read", async () => {
   await assert.rejects(decodeFitsTiles(new Uint8Array(8), { compression: "HCOMPRESS_1" }, [2, 2]), /^Error: refkv\.fits_tiles: /);
 });
 
-/** A little-endian float64 .npy array's values (fixtures/grib/expected). */
+/** A little-endian float64 .npy array's values (formats/grib/fixtures/expected). */
 function npyFloat64(path: string): Float64Array {
   const b = fixture(path);
   const len = new DataView(b.buffer, b.byteOffset).getUint16(8, true);
@@ -153,7 +153,7 @@ function npyFloat64(path: string): Float64Array {
 }
 
 test("decodes refkv.grib chunks to eccodes' values", async () => {
-  // fields of 16 × 12 grids (fixtures/generators/grib/write_fixtures.py): a polar stereographic
+  // fields of 16 × 12 grids (formats/grib/generators/write_fixtures.py): a polar stereographic
   // grid, alternate rows reversed,
   // CCSDS across reference sample intervals, PNG with every filter, JPEG 2000 in tiles and
   // truncated at a rate, complex packing's primary and secondary missing values, and a bitmap

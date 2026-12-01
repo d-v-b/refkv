@@ -1,5 +1,5 @@
-"""refkv's zarr data types (refkv.zarr.dtypes: ml_dtypes types, spec/zarrify/safetensors.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>) and its
+"""refkv's zarr data types (refkv.zarr.dtypes: ml_dtypes types, formats/safetensors/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>) and its
 `packbits` codec (refkv.codecs.packbits): fill values read and written, arrays written
 and read back through zarr, and one test per refusal."""
 

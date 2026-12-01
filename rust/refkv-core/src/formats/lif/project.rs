@@ -1,10 +1,10 @@
-//! The LIF image projection (spec/zarrify/lif.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#4-output>, and the source
-//! metadata of §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#5-source-metadata>)
+//! The LIF image projection (formats/lif/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#4-output>, and the source
+//! metadata of §5 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#5-source-metadata>)
 //! from a valid IR, the parser's description and refkv's plan of it (`lif::plan`), which holds
 //! each image's checks and layout: one image per field of each image element, whose
-//! chunks are bands of a plane of its memory block. A LAS X project (spec/zarrify/lif.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#8-las-x-documents>) has the same
+//! chunks are bands of a plane of its memory block. A LAS X project (formats/lif/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>) has the same
 //! images, whose memory blocks are in the LOFs of a store IR.
 
 use crate::error::Error;
@@ -21,8 +21,8 @@ use serde_json::{json, Map, Value as J};
 use std::collections::HashMap;
 
 /// The longest image name, in UTF-8 bytes, an image's `name` takes, and the most channels its
-/// `omero` lists (spec/zarrify/lif.md §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#42-images>).
+/// `omero` lists (formats/lif/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#42-images>).
 const MAX_NAME: usize = 256;
 const MAX_OMERO: usize = 64;
 /// The DimID of a mosaic's tiles.
@@ -76,8 +76,8 @@ pub fn project(ir: &Ir, description: &Description, plan: &Plan, url: &str) -> cr
 
 /// A LAS X project's output, from its store IR, the store run's description and refkv's plan of
 /// it (`lif::plan::plan_set`): the root names the named document and records every sibling and
-/// every image it leaves out (spec/zarrify/lif.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>).
+/// every image it leaves out (formats/lif/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#51-the-root>).
 pub fn project_set(ir: &Ir, description: &SetDescription, plan: &SetPlan, url: &str) -> crate::error::Res<Out> {
     let series = plan.series;
     let mut out = Out::new(url);
@@ -90,8 +90,8 @@ pub fn project_set(ir: &Ir, description: &SetDescription, plan: &SetPlan, url: &
     let mut refs = Refs::new(ir, out);
     let chunks = images(ir, &plan.images, &mut refs)?;
     let mut out = refs.out;
-    // a LOF no image uses: still a source, as an object nothing else uses (spec/zarrify/lif.md §8.2
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)
+    // a LOF no image uses: still a source, as an object nothing else uses (formats/lif/spec.md §8.2
+    // <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)
     for (key, size) in &plan.unused {
         out.refs(&object_key(key), vec![Part::Obj(key.clone(), 0, *size)]);
     }
@@ -124,7 +124,7 @@ fn images(ir: &Ir, images: &[ImagePlan], refs: &mut Refs) -> crate::error::Res<u
         }
         codecs.push(bytes_codec(im.item, "little"));
         let array = array_json(shape, data_type, json!(im.chunk_shape), J::Array(codecs), axes);
-        // omero (spec/zarrify/lif.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#43-image-arrays>)
+        // omero (formats/lif/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#43-image-arrays>)
         let colors = &im.colors;
         let resolution = &im.resolution;
         let omero = (colors.len() <= MAX_OMERO).then(|| {

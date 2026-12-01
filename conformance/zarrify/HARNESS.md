@@ -1,7 +1,7 @@
 # Zarrification harness
 
-For [spec/zarrify.md](../../spec/zarrify.md) and its profiles in
-[spec/zarrify/](../../spec/zarrify/) (version 0, draft). This
+For [spec/zarrify.md](../../spec/zarrify.md) and its profiles, each
+`<p>/spec.md` under [formats/](../../formats/) (version 0, draft). This
 document says how an implementation is run and checked. It adds no rules to
 the specification.
 
@@ -52,7 +52,7 @@ followed by the key ([§1.4](../../spec/zarrify.md#14-store-inputs)).
 
 A store may also be listed the Hugging Face Hub's way
 ([§1.5](../../spec/zarrify.md#15-listing-a-store)). The server is a Hub endpoint at
-`http://127.0.0.1:<port>/hub/`, which `compare.py` passes to the implementations it runs
+`http://127.0.0.1:<port>/hub/`, which [`compare.py`](../../tools/compare.py) passes to the implementations it runs
 as `HF_ENDPOINT`. There the model repository `f/fixtures` is the fixture directory, so
 `http://127.0.0.1:<port>/hub/f/fixtures/tree/main/<format>/<store name>/` is a fixture
 store. Any other repository is the Hub's own, read through the server's cache. A tree page
@@ -113,17 +113,18 @@ implementation that wrote it.
 
 ## Test inputs
 
-The synthetic files in `fixtures/`, one directory per profile of the registry
-(`formats/*/profile.json`; a file profile's files have its suffixes, a
+The synthetic files of the fixture directories, one per profile of the registry
+(`formats/<p>/fixtures`, beside `formats/<p>/profile.json`, and a group of a profile's inputs,
+such as `formats/dicom/series`: tools/paths.py; a file profile's files have its suffixes, a
 store profile's directory holds one directory per store), are good first inputs. Their names say what they
 exercise, and `unsupported_*`, `edge_reject_*` and `<profile>_reject_*`
-inputs must be rejected. `conformance/zarrify/rejects/<directory>.json` lists
-each rejected input of `fixtures/<directory>` with the start of the message the
+inputs must be rejected. A profile's `formats/<p>/conformance/rejects.json` lists
+each rejected input of its fixture directory with the start of the message the
 reference implementation gives for it; an implementation need not give the same
 message. To serve the inputs the way the harness does, run:
 
 ```
-python conformance/zarrify/proxy.py fixtures /tmp/vzip-proxy-cache 8765
+python tools/proxy.py fixtures /tmp/vzip-proxy-cache 8765
 ```
 
 Then `http://127.0.0.1:8765/f/<format>/<file name>` is a fixture file, and
@@ -148,11 +149,11 @@ include:
   (an OME-Zarr 0.4 plate from IDR, 24634 objects, path-style listing).
 
 `compare.py --fixtures <dir>` compares only the fixture files and stores under `<dir>` (as
-`mutate.py` writes them): a store is a directory directly under `<dir>/<p>/`, for each profile
+[`mutate.py`](../../tools/mutate.py) writes them): a store is a directory directly under `<dir>/<p>/`, for each profile
 `<p>` of the registry whose kind is `store` or `both`. `compare.py --local` compares only the
 repository's own fixtures, as CI does. `--large` adds the corpus
 inputs marked `py-only`, which every implementation but the browser's runs. A mutant of a
-fixture in [`revised/`](revised/README.md) compares as its fixture does: without the frozen reference.
+fixture in [`REVISED.md`](REVISED.md) compares as its fixture does: without the frozen reference.
 
 When a remote server does not serve an input (a timeout, a reset connection, an HTTP error
 after the proxy's retries, or a 404 for the input itself), the proxy answers the request
@@ -178,7 +179,7 @@ with the first's:
   (its registry entry's `reference` is null, formats/*/profile.json) was
   never implemented outside the core, so it has no reference: its inputs
   (`no-ref` in the corpus) compare `py` with `web` alone. So do the fixtures whose
-  layout or verdict a profile changed after the freeze ([`revised/`](revised/README.md)), the stores
+  layout or verdict a profile changed after the freeze ([`REVISED.md`](REVISED.md)), the stores
   listed the Hub's way, and an input the reference rejects that the others zarrify
   with a profile it never had.
 - `py`: `python -m refkv.zarrify --allow-private-hosts`.
@@ -228,15 +229,15 @@ and SAFE, Zarr v2 and N5 (`STORES_REVISION`), the last before they moved to the 
 which their roots record with their old `vzip_source`; nothing else in them changed
 (an edit made so that a reference archive does not claim a revision it does not
 implement), but for the frozen IMS code's citations of the subsections of revision 25's
-[IMS §5](../../spec/history/virtualize/ims.r25.md#5-source-metadata), which point
-at that snapshot, since [IMS §5](../../spec/zarrify/ims.md#5-source-metadata) no longer has
+[IMS §5](https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#5-source-metadata), which point
+at that snapshot, since [IMS §5](../../formats/ims/spec.md#5-source-metadata) no longer has
 them. `compare.py` drops the frozen revision a reference root records (the shipped
 code records none since revision 29). For NIfTI it also leaves out of
 that root's source metadata the members the mirror held instead, until step 2d (`header_rest`,
 `extender`, `extensions`, `extensions_truncated`, `unparsed` and `trailing`: raw
 bytes, and paths of the reference's `vzip_source` arrays), and reads the shipped
 code's NIfTI edge-chunk padding, a range of the output's zero data source since
-[nifti.md §7.2](../../spec/zarrify/nifti.md#72-chunks) changed, as the literal range of
+[nifti.md §7.2](../../formats/nifti/spec.md#72-chunks) changed, as the literal range of
 its bytes that the reference writes (`literal_padding`), so that the zero data source
 drops out with the sources no compared entry uses. It also leaves out of the shipped
 code's root image the `omero` of TIFF and NDPI, added after the freeze (`without_added`). It
@@ -252,7 +253,7 @@ SAFE value's), which the reference writes as an integer, its digit string or the
 the shipped code writes, in those values only (`with_exact_integers`, `exact_integers.py`). One
 difference it does not read away: a DICOM `IS` value with a value that is not a valid `IS` has no
 typed values in a gathered sequence's bounds since then
-([dicom.md §5.2](../../spec/zarrify/dicom.md#52-the-datasets-as-json)), so a sequence whose
+([dicom.md §5.2](../../formats/dicom/spec.md#52-the-datasets-as-json)), so a sequence whose
 bounds that changes is gathered by one and not the other, and diverges; no input of the corpus
 has one.
 It drops the size the shipped root's `source` gives a file, and reads DICOM's `BulkDataURI`,
@@ -263,7 +264,7 @@ number, the names the reference keeps (below), those members, that `omero`, the 
 form, those integers, the source's size, DICOM's bulk data, and the sources no compared entry
 uses, with the order of the url sources (above). A
 profile added since (such as MRC) has no reference, and compares `py` with `web` alone, as
-does a fixture of [`revised/`](revised/README.md).
+does a fixture of [`REVISED.md`](REVISED.md).
 
 **Stores, since revision 26,** are on the core too (its `zarr2`, `n5` and `safe` store
 formats), and compared as TIFF, ND2 and CZI are. `ref` runs the frozen store dispatch
@@ -293,7 +294,7 @@ modules but for those names, and which translate them (`current_names`,
 with the current ones (`at_revision`), and the codecs renamed since as the shipped code names
 them (`CODEC_NAMES`), and leaves out its source metadata node
 under either name; the tests that compare the frozen profiles with the Rust core
-do the same (`python/tests/ir/conftest.py`, `js/test/ir/compare.ts`).
+do the same (`python/tests/ir/ir_helpers.py`, `js/test/ir/compare.ts`).
 
 **The frozen reference stays.** The frozen implementations
 (`conformance/zarrify/reference/refkv_reference`, which `ref` runs, and

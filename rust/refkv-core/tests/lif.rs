@@ -1,4 +1,4 @@
-//! The LIF parser (src/formats/lif/mod.rs; spec/zarrify/lif.md): one test per rejected fixture.
+//! The LIF parser (src/formats/lif/mod.rs; formats/lif/spec.md): one test per rejected fixture.
 
 mod common;
 
@@ -48,7 +48,7 @@ fn set_description(parsed: &StoreParsed) -> &SetDescription {
 }
 
 fn lif_dir() -> PathBuf {
-    common::fixtures().join("lif")
+    common::fixtures_dir("lif")
 }
 
 /// The rejection of the fixture `input`: of a file run, or a project's store run, by its parser or
@@ -64,7 +64,7 @@ fn rejection(input: &str) -> String {
     result.err().unwrap_or_else(|| panic!("{input} was accepted")).to_string()
 }
 
-// one test per case of conformance/zarrify/rejects/lif.json (build.rs), each the message its check gives
+// one test per case of formats/lif/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         #[test]
@@ -132,7 +132,7 @@ fn an_image_with_no_stored_array_declares_nothing() {
 /// and dropped the fixed part, forever).
 #[test]
 fn an_unpredicted_long_block_id_is_read() {
-    let data = std::fs::read(common::fixtures().join("lif/lif_long_block_id.lif")).unwrap();
+    let data = std::fs::read(common::fixture("lif/lif_long_block_id.lif")).unwrap();
     let (ir, facts) = refkv_core::parse_bytes::<Lif>(&data).unwrap();
     assert_eq!(facts["blocks"].as_array().unwrap().len(), 3);
     assert!(facts["rounds"].as_u64().unwrap() <= 5, "{}", facts["rounds"]);

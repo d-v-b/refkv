@@ -1,9 +1,9 @@
-//! The GRIB projection (spec/zarrify/grib.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#3-the-hierarchy>–§4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing>, and the
-//! chunks of the profile's §8.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#85-chunks>)
-//! from a valid store IR and the parser's description of the file (spec/zarrify/grib.md §8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>): a group
+//! The GRIB projection (formats/grib/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#3-the-hierarchy>–§4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>, and the
+//! chunks of the profile's §8.5 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#85-chunks>)
+//! from a valid store IR and the parser's description of the file (formats/grib/spec.md §8.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#87-the-description>): a group
 //! per grid, holding its coordinates and an array per variable, whose chunks are the file's
 //! messages, one field each. refkv's plan ([`plan`]) decides which fields are presented.
 
@@ -89,8 +89,8 @@ fn duration(s: i64) -> String {
 }
 
 /// The name of a field's fixed surfaces (its level dimension's, when it has values), and its
-/// units (spec/zarrify/grib.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#32-names>).
+/// units (formats/grib/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#32-names>).
 fn level_name(centre: u64, first: u64, second: u64) -> (String, Option<&'static str>) {
     let one = |k: u64| names::surface(centre, k as u8).map_or_else(|| (format!("level{k}"), None), |(n, u)| (n.to_string(), u));
     let (a, u) = one(first);
@@ -106,8 +106,8 @@ fn level_name(centre: u64, first: u64, second: u64) -> (String, Option<&'static 
     (format!("{a}To{b}"), u)
 }
 
-/// A variable: the fields of one identity (spec/zarrify/grib.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#31-variables>).
+/// A variable: the fields of one identity (formats/grib/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#31-variables>).
 struct Variable<'a> {
     fields: Vec<&'a Field>,
     name: String,
@@ -115,8 +115,8 @@ struct Variable<'a> {
     member: bool,
 }
 
-/// The CRS's WKT2 (spec/zarrify/grib.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing>), from a
+/// The CRS's WKT2 (formats/grib/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>), from a
 /// grid's description: its Earth and projection.
 fn wkt2(g: &Grid) -> Option<String> {
     // a non-finite value, null in the description's JSON, gives no ellipsoid
@@ -194,7 +194,7 @@ fn lon180(l: f64) -> f64 {
     (l + 180.0).rem_euclid(360.0) - 180.0
 }
 
-/// `r(d)` of spec/zarrify/grib.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing>: degrees as radians.
+/// `r(d)` of formats/grib/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>: degrees as radians.
 fn radians(d: f64) -> f64 {
     d * (std::f64::consts::PI / 180.0)
 }
@@ -212,12 +212,12 @@ fn axis_and_eccentricity(earth: Option<&Earth>) -> (f64, f64) {
     (a, libm::sqrt(fl * (2.0 - fl)))
 }
 
-/// `m(x)` of spec/zarrify/grib.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing> (Snyder's 14-15).
+/// `m(x)` of formats/grib/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing> (Snyder's 14-15).
 fn big_m(x: f64, e: f64) -> f64 {
     libm::cos(x) / libm::sqrt(1.0 - e * e * libm::sin(x) * libm::sin(x))
 }
 
-/// `t(x)` of spec/zarrify/grib.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing> (Snyder's 15-9).
+/// `t(x)` of formats/grib/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing> (Snyder's 15-9).
 fn big_t(x: f64, e: f64) -> f64 {
     let s = libm::sin(x);
     libm::tan(std::f64::consts::FRAC_PI_4 - x / 2.0) / libm::pow((1.0 - e * s) / (1.0 + e * s), e / 2.0)
@@ -226,8 +226,8 @@ fn big_t(x: f64, e: f64) -> f64 {
 /// The Lambert conformal conic projection's forward map (Snyder, *Map Projections: A Working
 /// Manual*, 1987, eqs. 15-1 to 15-10, 14-15): the easting and northing in meters of a latitude
 /// and longitude in degrees, the origin at (`latin1`, `lov`), computed in the order written with
-/// musl's libm functions (spec/zarrify/grib.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing>), so that every
+/// musl's libm functions (formats/grib/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>), so that every
 /// host gets the same bits.
 pub fn lambert(lat: f64, lon: f64, latin1: f64, latin2: f64, lov: f64, earth: Option<&Earth>) -> (f64, f64) {
     use libm::{log, pow, sin};
@@ -378,8 +378,8 @@ fn point_array(out: &mut Out, path: &str, values: &[f64], units: &str, standard:
     }
 }
 
-/// A field's chunk (spec/zarrify/grib.md §8.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#85-chunks>): its message, when
+/// A field's chunk (formats/grib/spec.md §8.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#85-chunks>): its message, when
 /// the message holds it alone; else a message of its own, made of its sections between a new
 /// section 0 and a `7777`.
 fn chunk_parts(field: &Field, messages: &[(u64, u64)], key: &str) -> Vec<Part> {
@@ -399,8 +399,8 @@ fn chunk_parts(field: &Field, messages: &[(u64, u64)], key: &str) -> Vec<Part> {
     out
 }
 
-/// refkv's plan of the file the description `d` describes (spec/zarrify/grib.md §2.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#26-what-is-not-presented>): its
+/// refkv's plan of the file the description `d` describes (formats/grib/spec.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#26-what-is-not-presented>): its
 /// fields, each with the `reason` it is not presented, if any (what of it the parser does not
 /// interpret, else the convention's: a packing the codec does not decode, a predefined or missing
 /// bitmap, or values that are not its grid's points); the root's source metadata, `own`; and the
@@ -511,8 +511,8 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
             taken.extend(["latitude".to_string(), "longitude".to_string()]);
         }
         // a field whose cell an earlier one of its identity holds goes to the next copy, an array
-        // of its own (spec/zarrify/grib.md §3.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#31-variables>)
+        // of its own (formats/grib/spec.md §3.1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#31-variables>)
         let mut copies: Vec<Vec<&Field>> = Vec::new();
         for id in &order {
             let mut cells: BTreeMap<String, usize> = BTreeMap::new();
@@ -589,7 +589,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
             (k, v)
         }).collect();
 
-        // the group: its georeferencing (§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#4-georeferencing>)
+        // the group: its georeferencing (§4 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#4-georeferencing>)
         let mut a = Map::new();
         let names: Vec<&str> = dimensions.iter().map(|d| d.name).collect();
         let lengths: Vec<u64> = dimensions.iter().map(|d| d.len).collect();
@@ -620,7 +620,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
         }
         out.json(&format!("{group}/zarr.json"), &group_doc(a));
 
-        // the coordinates (§3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#33-coordinates>)
+        // the coordinates (§3.3 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#33-coordinates>)
         let tv: Vec<f64> = times.iter().map(|&t| t as f64).collect();
         values_array(&mut out, &format!("{group}/time"), &["time"], &[tv.len() as u64], &tv,
                      json!({"units": "seconds since 1970-01-01T00:00:00Z", "calendar": "proleptic_gregorian", "standard_name": "forecast_reference_time", "long_name": "initial time of forecast"}));
@@ -675,7 +675,7 @@ pub fn project(d: &Description, planned: &Plan, url: &str) -> crate::error::Res<
             point_array(&mut out, &format!("{group}/longitude"), lons, "degrees_east", "longitude");
         }
 
-        // the variables' arrays and chunks (§3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#31-variables>)
+        // the variables' arrays and chunks (§3.1 <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#31-variables>)
         for v in &variables {
             let x = v.fields[0];
             let mut dims: Vec<String> = vec!["time".into(), "step".into()];

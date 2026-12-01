@@ -1,6 +1,6 @@
-//! The names the GRIB convention gives arrays and dimensions (spec/zarrify/grib.md §3.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#32-names>): a parameter's
-//! short name, name and units, from the table spec/tools/grib_names.py generates from ecCodes'
+//! The names the GRIB convention gives arrays and dimensions (formats/grib/spec.md §3.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#32-names>): a parameter's
+//! short name, name and units, from the table tools/grib_names.py generates from ecCodes'
 //! definitions (spec/zarrify/grib/parameters.tsv, as `names_table.rs`); a fixed surface type's name
 //! and units (code table 4.5, spec/zarrify/grib/surfaces.tsv); a statistical process's (code table
 //! 4.10, spec/zarrify/grib/statistics.tsv). The tests hold the code to the spec's tables.
@@ -136,7 +136,7 @@ mod tests {
                 _ => panic!("a row of parameters.tsv has {} columns", r.len()),
             })
             .collect();
-        // a difference: names_table.rs is out of date with the table (run spec/tools/grib_names.py)
+        // a difference: names_table.rs is out of date with the table (run tools/grib_names.py)
         for (k, (ours, theirs)) in PARAMETERS.iter().zip(&spec).enumerate() {
             assert_eq!(ours, theirs, "line {} of parameters.tsv", k + 2);
         }

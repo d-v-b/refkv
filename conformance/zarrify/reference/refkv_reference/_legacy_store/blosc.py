@@ -15,10 +15,10 @@ MAX_BLOCK = 2**31 - 1
 
 def blosc_codec(c: Mapping[str, JSON], typesize: int, shuffles: Mapping[int, str]) -> dict[str, object]:
     """The Zarr v3 blosc codec of an n5-blosc or numcodecs Blosc configuration
-    (spec/zarrify/n5.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#3-datasets>,
-    spec/zarrify/zarr2.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#31-compressors>)."""
+    (formats/n5/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>,
+    formats/zarr2/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>)."""
     cname, clevel, shuffle = c.get("cname"), as_int(c.get("clevel"), 0, 9), as_int(c.get("shuffle"))
     blocksize = as_int(c.get("blocksize", 0), 0, MAX_BLOCK)
     if cname not in BLOSC_NAMES:

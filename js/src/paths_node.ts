@@ -15,6 +15,12 @@ interface PathsJson {
   shared: Record<string, string>;
   /** Each kind of a format's file, relative to the root: `{p}` its name, `{m}` its module name. */
   templates: Record<string, string>;
+  /** The fixture directories that are a group of a format's inputs, by name: [its format, its name
+   * in its format's home]. */
+  groups: Record<string, [string, string]>;
+  /** Where a group's file of a kind is, for the kinds whose group's file is not the template's
+   * with the group's name for `{p}`: `{p}` and `{m}` its format's, `{g}` its name in its home. */
+  group_templates: Record<string, string>;
 }
 
 const PATHS: PathsJson = JSON.parse(fs.readFileSync(new URL("tools/paths.json", ROOT), "utf8"));
@@ -25,7 +31,7 @@ function at(rel: string): URL {
   return fs.statSync(url, { throwIfNoEntry: false })?.isDirectory() ? new URL(`${rel}/`, ROOT) : url;
 }
 
-/** The shared location `name` (a key of paths.json's `shared`, such as "fixtures" or "target"), or
+/** The shared location `name` (a key of paths.json's `shared`, such as "phkv_fixtures" or "target"), or
  * the path `sub` inside it. */
 export function shared(name: string, ...sub: string[]): URL {
   const rel = PATHS.shared[name];
@@ -33,12 +39,25 @@ export function shared(name: string, ...sub: string[]): URL {
   return at([rel, ...sub].join("/"));
 }
 
-/** The path of `kind` (a key of paths.json's `templates`) for the format `p`, or the path `sub`
- * inside it. */
+/** The path of `kind` (a key of paths.json's `templates`) for the format `p` (or the fixture
+ * directory `p`, a group's name of paths.json's `groups`), relative to the root, as tools/paths.py's
+ * `template`. */
+function template(kind: string, p: string): string {
+  const t = PATHS.templates[kind];
+  if (t === undefined) throw new Error(`tools/paths.json names no kind ${kind}`);
+  const group = PATHS.groups[p];
+  const grouped = PATHS.group_templates[kind];
+  if (group !== undefined && grouped !== undefined) {
+    const [f, g] = group;
+    return grouped.replaceAll("{p}", f).replaceAll("{m}", f.replaceAll("-", "_")).replaceAll("{g}", g);
+  }
+  return t.replaceAll("{p}", p).replaceAll("{m}", p.replaceAll("-", "_"));
+}
+
+/** The path of `kind` (a key of paths.json's `templates`) for the format `p` (or the fixture
+ * directory `p`), or the path `sub` inside it. */
 export function path(kind: string, p: string, ...sub: string[]): URL {
-  const template = PATHS.templates[kind];
-  if (template === undefined) throw new Error(`tools/paths.json names no kind ${kind}`);
-  return at([template.replaceAll("{p}", p).replaceAll("{m}", p.replaceAll("-", "_")), ...sub].join("/"));
+  return at([template(kind, p), ...sub].join("/"));
 }
 
 /** The files of the format `p`, by kind: `of("tiff").demo`. */
@@ -52,13 +71,14 @@ export function names(): string[] {
 }
 
 /** Every file or directory of `kind` that exists, by the name its path gives, in the order of the
- * paths: every match of the template, a format's or not, as tools/paths.py's `each`. */
+ * paths: every match of the template, a format's or not, and each group's, as tools/paths.py's
+ * `each`. */
 export function each(kind: string): Map<string, URL> {
-  const template = PATHS.templates[kind];
-  if (template === undefined) throw new Error(`tools/paths.json names no kind ${kind}`);
+  const pattern = PATHS.templates[kind];
+  if (pattern === undefined) throw new Error(`tools/paths.json names no kind ${kind}`);
   const modules = new Map(names().map((p) => [p.replaceAll("-", "_"), p]));
   let found: [string, string][] = [["", ""]];
-  for (const segment of template.split("/")) {
+  for (const segment of pattern.split("/")) {
     const slot = segment.includes("{p}") ? "{p}" : segment.includes("{m}") ? "{m}" : null;
     if (slot === null) {
       found = found.map(([name, rel]) => [name, rel ? `${rel}/${segment}` : segment]);
@@ -76,7 +96,21 @@ export function each(kind: string): Map<string, URL> {
         });
     });
   }
-  return new Map(found.filter(([, rel]) => fs.existsSync(new URL(rel, ROOT))).map(([name, rel]) => [name, at(rel)]));
+  const named = new Map(found.filter(([, rel]) => fs.existsSync(new URL(rel, ROOT))));
+  for (const g of Object.keys(PATHS.groups)) {
+    const rel = template(kind, g);
+    if (fs.existsSync(new URL(rel, ROOT))) named.set(g, rel);
+  }
+  return new Map([...named].sort(([, a], [, b]) => byComponents(a, b)).map(([name, rel]) => [name, at(rel)]));
+}
+
+/** The order of two relative paths, component by component, as Python orders its `Path`s. */
+function byComponents(a: string, b: string): number {
+  const [x, y] = [a.split("/"), b.split("/")];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  }
+  return x.length - y.length;
 }
 
 /** The fixture directory `dir`: a format's name, or a group of its inputs (`dicom_series`). */

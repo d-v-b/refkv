@@ -1,7 +1,7 @@
-//! The ND2 image projection (spec/zarrify/nd2.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#4-the-image>, and the root's
+//! The ND2 image projection (formats/nd2/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#4-the-image>, and the root's
 //! source metadata
-//! of §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>) from
+//! of §5.1 <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>) from
 //! a valid IR: the IR holds what it needs.
 
 use crate::error::Error;
@@ -22,14 +22,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 const MAX_ROOT_JSON: usize = 1 << 14;
 /// The most JSON of the root's chunks.
 const MAX_ROOT_TOTAL: usize = 1 << 16;
-/// The names of the tags (spec/zarrify/nd2.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>).
+/// The names of the tags (formats/nd2/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
 const TAGS: [&str; 2] = ["utf16", "float"];
 
 use crate::out::{int_json, int_text, js_string_size, json_size};
 
-// ---- values as JSON (spec/zarrify/nd2.md §5.1
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>)
+// ---- values as JSON (formats/nd2/spec.md §5.1
+// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>)
 
 
 /// A binary64 as JSON: itself, or a tag for NaN, the infinities and -0.
@@ -103,8 +103,8 @@ fn int_range(runtype: &str) -> Option<(i128, i128)> {
     Some(if signed { (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1) } else { (0, (1i128 << bits) - 1) })
 }
 
-/// An XML variant value by its runtype (spec/zarrify/nd2.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>).
+/// An XML variant value by its runtype (formats/nd2/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
 fn scalar(runtype: Option<&str>, value: &str) -> J {
     if let Some((lo, hi)) = runtype.and_then(int_range) {
         // an integer of its runtype's width; any other value is text
@@ -140,8 +140,8 @@ impl Values<'_> {
     }
 
     /// The name the source gives an LV record or an XML element: its element's name
-    /// with `source_names`'s rule undone (design/source-models/nd2.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>).
+    /// with `source_names`'s rule undone (formats/nd2/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>).
     fn source_name(&self, i: u32) -> String {
         source_text(self.ir.names.get(self.ir.name[i as usize]), self.ir.nidx[i as usize])
     }
@@ -225,10 +225,10 @@ fn frame_scaled(name: &[u8]) -> bool {
         && digits.iter().any(|&c| c != b'0')
 }
 
-/// The root's `chunks` (spec/zarrify/nd2.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>): the decoded
+/// The root's `chunks` (formats/nd2/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>): the decoded
 /// chunks of the description (`chunks`, §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>) that do not grow
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>) that do not grow
 /// with the frames, have at most 16 KiB of JSON, and fit the root's budget.
 fn root_chunks(ir: &Ir, chunks: &[Chunk]) -> crate::error::Res<J> {
     let mut vals = Values { ir, types: HashMap::new() };
@@ -274,8 +274,8 @@ fn root_chunks(ir: &Ir, chunks: &[Chunk]) -> crate::error::Res<J> {
     Ok(J::Object(out))
 }
 
-// ---- the image (spec/zarrify/nd2.md §4
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#4-the-image>)
+// ---- the image (formats/nd2/spec.md §4
+// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#4-the-image>)
 
 /// Each placed frame's pixels: f -> (start, length), runs expanded.
 fn placed_frames(ir: &Ir) -> BTreeMap<u64, (u64, u64)> {
@@ -415,8 +415,8 @@ mod tests {
     use super::*;
     use crate::out::to_text;
 
-    /// An XML variant's integer of its runtype's width, exact (spec/zarrify/nd2.md §5.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>).
+    /// An XML variant's integer of its runtype's width, exact (formats/nd2/spec.md §5.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>).
     #[test]
     fn an_xml_integer_within_its_width_is_exact() {
         for (rt, v, want) in [("lx_int8", "-128", "-128"), ("lx_uint8", "+0255", "255"), ("lx_int32", "-0", "0"),

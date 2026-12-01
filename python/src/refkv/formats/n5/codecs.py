@@ -1,5 +1,5 @@
 """`n5_default`: an N5 default-mode block, header included (zarr-extensions `codecs/n5_default`;
-spec/zarrify/n5.md).
+formats/n5/spec.md).
 
 zarr-n5 registers an `n5_default` too, which decodes refkv's N5 archives as this one does. With
 both installed, zarr-python picks one, and warns, unless its config names one:

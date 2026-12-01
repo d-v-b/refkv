@@ -50,7 +50,7 @@ async function header(read: ByteReader, offset: number): Promise<Header> {
   return { nameLength, dataLength, name };
 }
 
-// ---- typed member access (spec/zarrify/nd2.md §2.2)
+// ---- typed member access (formats/nd2/spec.md §2.2)
 
 const REQUIRED = Symbol("required");
 type Fallback<T> = T | typeof REQUIRED;
@@ -121,13 +121,13 @@ function members(v: LV | undefined, what: string): LV[] {
   return reject(`${what} is not an object or a list`);
 }
 
-/** The members of `items` that are valid by the validity list `flags` (spec/zarrify/nd2.md §3). */
+/** The members of `items` that are valid by the validity list `flags` (formats/nd2/spec.md §3). */
 function valid<T>(items: T[], flags: LV | undefined, what: string): T[] {
   const f = list(flags, what)?.map((x) => flag(x, `${what} entry`));
   return f === undefined ? items : items.filter((_, i) => i < f.length && f[i]);
 }
 
-// ---- experiment (spec/zarrify/nd2.md §3)
+// ---- experiment (formats/nd2/spec.md §3)
 
 interface Loop {
   kind: "t" | "p" | "z";
@@ -198,7 +198,7 @@ function nodeLoop(node: LVObject): Omit<Loop, "depth"> | "spectral" | undefined 
   return count ? loop : undefined;
 }
 
-/** Flattens the experiment tree into loops (spec/zarrify/nd2.md §3). */
+/** Flattens the experiment tree into loops (formats/nd2/spec.md §3). */
 export function flattenExperiment(root: LV | undefined): Loop[] {
   const loops: Loop[] = [];
   const visit = (node: LVObject, depth: number) => {
@@ -296,7 +296,7 @@ export async function virtualizeNd2(
     }
   };
 
-  // spec/zarrify/nd2.md §3: attributes.
+  // formats/nd2/spec.md §3: attributes.
   const attributes = await chunk("ImageAttributesLV!");
   if (attributes === undefined) return reject("no ImageAttributesLV! chunk");
   const attrs = obj(attributes.get("SLxImageAttributes"), "SLxImageAttributes");
@@ -324,7 +324,7 @@ export async function virtualizeNd2(
   if (widthBytes < rowBytes) reject("uiWidthBytes is less than a row");
   if (compressed && widthBytes !== rowBytes) reject("compressed frames with padded rows are not supported");
 
-  // spec/zarrify/nd2.md §3: experiment.
+  // formats/nd2/spec.md §3: experiment.
   const exp = await chunk("ImageMetadataLV!");
   const loops = flattenExperiment(exp?.get("SLxExperiment"));
   const positions = loops.find((l) => l.kind === "p")?.count ?? 1;
@@ -333,7 +333,7 @@ export async function virtualizeNd2(
       `or more than ${MAX_POSITION_CHANNELS} positions x components`);
   }
 
-  // spec/zarrify/nd2.md §3: picture metadata.
+  // formats/nd2/spec.md §3: picture metadata.
   const seq = await chunk("ImageMetadataSeqLV|0!");
   const picture: LVObject = (seq && obj(seq.get("SLxPictureMetadata"), "SLxPictureMetadata", null)) ??
     new Map();
@@ -342,7 +342,7 @@ export async function virtualizeNd2(
   let aspect = number(picture.get("dAspect"), "dAspect", 1);
   const [m11, m12, m21, m22] = ([["11", 1], ["12", 0], ["21", 0], ["22", 1]] as const)
     .map(([k, fallback]) => number(picture.get(`dStgLgCT${k}`), `dStgLgCT${k}`, fallback));
-  // The stage position without a position loop (spec/zarrify/nd2.md §4.3).
+  // The stage position without a position loop (formats/nd2/spec.md §4.3).
   const pictureStage: [number | null, number | null] = [
     number(picture.get("dXPos"), "dXPos", null),
     number(picture.get("dYPos"), "dYPos", null),
@@ -364,7 +364,7 @@ export async function virtualizeNd2(
     });
   }
 
-  // spec/zarrify/nd2.md §4.2: channels.
+  // formats/nd2/spec.md §4.2: channels.
   let labels: string[] = [];
   let colors: string[] = [];
   const counts = [...planes.values()].map((p) => p.k);
@@ -447,7 +447,7 @@ export async function virtualizeNd2(
     };
   }
 
-  // spec/zarrify/nd2.md §4.3: output.
+  // formats/nd2/spec.md §4.3: output.
   const loopOf = (kind: string) => loops.find((l) => l.kind === kind);
   const t = loopOf("t");
   const z = loopOf("z");
@@ -487,7 +487,7 @@ export async function virtualizeNd2(
   const utf8 = new TextEncoder();
   const json = (v: unknown) => utf8.encode(stringifyJson(v));
   const group = (attributes: unknown) => json({ zarr_format: 3, node_type: "group", attributes });
-  // spec/zarrify/nd2.md §4.3 stage positions: where each position's image goes.
+  // formats/nd2/spec.md §4.3 stage positions: where each position's image goes.
   const det = m11 * m22 - m12 * m21;
   let translations: number[][] | undefined;
   const stages = p ? p.stage ?? [] : [pictureStage];
@@ -500,7 +500,7 @@ export async function virtualizeNd2(
       return axes.map((a) => shift[a] ?? 0);
     });
   }
-  // The source metadata (spec/zarrify/nd2.md §5): the small file-level
+  // The source metadata (formats/nd2/spec.md §5): the small file-level
   // chunks at the root; the rest on vzip_source.
   const stamps = new Map<number, number>();
   for (const f of present) stamps.set(f, (await frameChunks(f))[0][0][0] - 8);

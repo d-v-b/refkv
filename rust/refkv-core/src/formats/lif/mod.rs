@@ -1,6 +1,6 @@
-//! A sans-IO parser of Leica LIF, LOF and LIFEXT files into the IR (spec/zarrify/lif.md §7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#7-lif-profile>, and the source
-//! model of design/source-models/lif.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>).
+//! A sans-IO parser of Leica LIF, LOF and LIFEXT files into the IR (formats/lif/spec.md §7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#7-lif-profile>, and the source
+//! model of formats/lif/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/lif/source-model.md#elements>).
 //!
 //! Rounds: (1) the file's first 64 KiB, the header block and usually its whole XML; (2) the rest
 //! of the XML, when it is longer; (3) the walk over the memory blocks, a batch of block headers
@@ -37,16 +37,16 @@ const BLOCK_TYPES: [&str; 2] = [
     "{test:<u4,length:<u4,magic:u1,size:<u4,magic2:u1,characters:<u4}",
     "{test:<u4,length:<u4,magic:u1,size:<u8,magic2:u1,characters:<u4}",
 ];
-/// A LOF's version fields and its memory block's fixed part (spec/zarrify/lif.md §2.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>).
+/// A LOF's version fields and its memory block's fixed part (formats/lif/spec.md §2.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>).
 const OBJECT_VERSIONS: u64 = 10;
 const OBJECT_VERSIONS_TYPE: &str = "{magic:u1,version:<u4,magic2:u1,version2:<u4}";
 const OBJECT_BLOCK: u64 = 9;
 const OBJECT_BLOCK_TYPE: &str = "{magic:u1,size:<u8}";
 /// The header block's XML text in a LOF.
 const OBJECT_FILE: &str = "LMS_Object_File";
-/// The test value and the magic byte (spec/zarrify/lif.md §2.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#21-blocks>).
+/// The test value and the magic byte (formats/lif/spec.md §2.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#21-blocks>).
 pub const TEST: u32 = 0x70;
 pub const MAGIC: u8 = 0x2A;
 /// The first read: the header block and, usually, its XML.
@@ -56,23 +56,23 @@ const OBJECT_XML: u64 = 1 << 20;
 /// The block headers a walk round asks for, and the ID bytes it reads with a header it guesses.
 const PREDICT: usize = 4096;
 const ID_GUESS: u64 = 256;
-/// The blocks the walk reads at most (spec/zarrify/lif.md §7.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#73-rejection>).
+/// The blocks the walk reads at most (formats/lif/spec.md §7.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#73-rejection>).
 const MAX_BLOCKS: usize = 1 << 20;
 /// The longest value the mirror's view shows.
 const SHOWN: u64 = 1024;
 /// The largest integer JSON and binary64 hold exactly.
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
-/// Whether a file's first bytes are a LIF file's (spec/zarrify/lif.md §7.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#71-detection>): the test value
+/// Whether a file's first bytes are a LIF file's (formats/lif/spec.md §7.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#71-detection>): the test value
 /// 0x70 as a 32-bit integer at byte 0, and the magic byte at byte 8.
 pub fn detect(head: &[u8]) -> bool {
     head.len() >= 9 && head[..4] == [0x70, 0, 0, 0] && head[8] == MAGIC
 }
 
-// ---- the XML header as a tree of tags (spec/zarrify/lif.md §2.2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#22-the-xml-header>)
+// ---- the XML header as a tree of tags (formats/lif/spec.md §2.2
+// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#22-the-xml-header>)
 
 struct Node<'a> {
     tag: TagRef<'a>,
@@ -82,8 +82,8 @@ struct Node<'a> {
     last: u32,
 }
 
-/// The elements of the tag scan, nested as the CZI convention nests them (spec/zarrify/czi.md
-/// §2.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml>): a
+/// The elements of the tag scan, nested as the CZI convention nests them (formats/czi/spec.md
+/// §2.7 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#27-the-metadata-xml>): a
 /// start tag that is not self-closing opens an element, an end tag closes the innermost open
 /// element of its name and every element opened after it, and one that matches none is ignored.
 pub struct Tree<'a> {
@@ -252,8 +252,8 @@ enum Phase {
     Done,
 }
 
-/// A LOF's parts that a LIF file does not have (spec/zarrify/lif.md §2.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>): its
+/// A LOF's parts that a LIF file does not have (formats/lif/spec.md §2.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>): its
 /// version fields, and its XML block, at `at`.
 #[derive(Default)]
 struct Object {
@@ -333,8 +333,8 @@ impl Lif {
     }
 
     /// A parser of a LOF that a document names, whose `Block` has the `Offset` `offset`
-    /// (spec/zarrify/lif.md §8.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>).
+    /// (formats/lif/spec.md §8.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>).
     pub fn in_set(size: u64, offset: u64) -> Self {
         Lif { offset, ..Lif::new(size) }
     }
@@ -415,8 +415,8 @@ impl Lif {
         }
     }
 
-    /// The header block (spec/zarrify/lif.md §2.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#21-blocks>): its test value,
+    /// The header block (formats/lif/spec.md §2.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#21-blocks>): its test value,
     /// magic byte and XML length.
     fn header(&mut self) -> Res<()> {
         self.rules.check("file", rules::env([("size", num(self.size as f64))]))?;
@@ -436,8 +436,8 @@ impl Lif {
         Ok(())
     }
 
-    /// The XML header (spec/zarrify/lif.md §2.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#22-the-xml-header>): its root
+    /// The XML header (formats/lif/spec.md §2.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#22-the-xml-header>): its root
     /// and version, and the `Memory` elements the walk predicts.
     fn read_xml(&mut self) -> Res<()> {
         let xml = self.fed.get(HEAD, 2 * self.chars).ok_or_else(|| Error::internal("no XML"))?;
@@ -453,8 +453,8 @@ impl Lif {
         self.document(x.as_deref())
     }
 
-    /// A LOF's parts after its header block (spec/zarrify/lif.md §2.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>): its
+    /// A LOF's parts after its header block (formats/lif/spec.md §2.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>): its
     /// version fields, its memory block's fixed part and where its XML block is. The memory block
     /// is the file's one, whatever its XML says of it.
     fn object_parts(&mut self) -> Res<()> {
@@ -504,8 +504,8 @@ impl Lif {
 
     /// A LOF's XML: LAS X's, as a LIF file's XML header, or an older writer's, whose root is the
     /// image element's `Data` and is read as if it were that of `LMSDataContainerHeader` and an
-    /// `Element` that has no attributes (spec/zarrify/lif.md §2.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>).
+    /// `Element` that has no attributes (formats/lif/spec.md §2.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>).
     fn object_xml(&mut self) -> Res<()> {
         let n = 2 * self.object.chars;
         let xml = self.fed.get(self.object.at + HEAD, n).ok_or_else(|| Error::internal("no XML"))?;
@@ -565,8 +565,8 @@ impl Lif {
         Ok(())
     }
 
-    /// A memory block's data size is 32 bits wide only in a LIF file of version 1 (spec/zarrify/lif.md
-    /// §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#21-blocks>): a LIFEXT
+    /// A memory block's data size is 32 bits wide only in a LIF file of version 1 (formats/lif/spec.md
+    /// §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#21-blocks>): a LIFEXT
     /// file of `Version` 1 has 64-bit sizes.
     fn narrow(&self) -> bool {
         self.version == 1 && self.file == File::Lif
@@ -576,8 +576,8 @@ impl Lif {
         if self.narrow() { 18 } else { 22 }
     }
 
-    /// Walks the blocks from `at` while their headers are held (spec/zarrify/lif.md §7.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#72-reading>); the reads of the
+    /// Walks the blocks from `at` while their headers are held (formats/lif/spec.md §7.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#72-reading>); the reads of the
     /// next round when a header is not, or None when the walk is over.
     fn walk(&mut self) -> Option<Vec<(u64, u64)>> {
         let fixed = self.fixed();
@@ -675,8 +675,8 @@ impl Lif {
         Ok(())
     }
 
-    /// The IR (design/source-models/lif.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>).
+    /// The IR (formats/lif/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/source-model.md#elements>).
     fn emit(&mut self) -> Res<()> {
         let xml_len = 2 * self.chars;
         let header = self.ir.struct_(0, "header", NO_INDEX, 0, Some((0, HEAD + xml_len)))?;
@@ -781,8 +781,8 @@ fn reached(im: &description::Image, block: usize, start: u64) -> Option<stored::
     Some(stored::Reached { dims, offsets, item: plan::item(resolution), block, start })
 }
 
-/// An image element, as the description holds it (spec/zarrify/lif.md §2.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#23-images>), before the memory
+/// An image element, as the description holds it (formats/lif/spec.md §2.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#23-images>), before the memory
 /// block it names is known.
 fn read_image(t: &Tree, n: u32) -> description::Image {
     let desc = t.at(n, &["Data", "Image", "ImageDescription"]);
@@ -792,7 +792,7 @@ fn read_image(t: &Tree, n: u32) -> description::Image {
     let (dims, channels) = (list("Dimensions", "DimensionDescription"), list("Channels", "ChannelDescription"));
     let mut path = Vec::new();
     // in a LIFEXT file, the memory block in the parent LIF of the image this image is of
-    // (spec/zarrify/lif.md §2.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#26-lifext-files>)
+    // (formats/lif/spec.md §2.6 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#26-lifext-files>)
     let mut parent = None;
     let mut e = n;
     while e != NONE {
@@ -822,7 +822,7 @@ fn read_image(t: &Tree, n: u32) -> description::Image {
     }
 }
 
-/// The LIF profile's file run (spec/zarrify/lif.md).
+/// The LIF profile's file run (formats/lif/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

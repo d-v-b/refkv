@@ -1,5 +1,5 @@
-//! The SAFE profile's description of a product (spec/zarrify/safe.md §8.11
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#811-the-description>), of
+//! The SAFE profile's description of a product (formats/safe/spec.md §8.11
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#811-the-description>), of
 //! either form, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 

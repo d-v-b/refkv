@@ -1,7 +1,7 @@
 //! A sans-IO parser of MP3 files (MPEG-1, MPEG-2 and MPEG-2.5 Layer III audio) into the IR
-//! (spec/zarrify/mp3.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#8-mp3-profile>, and the
-//! source model of design/source-models/mp3.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/mp3.md#elements>).
+//! (formats/mp3/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#8-mp3-profile>, and the
+//! source model of formats/mp3/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/mp3/source-model.md#elements>).
 //!
 //! One round: the whole file (an MP3 has no index; each frame's header gives the next). The
 //! schema (`src/formats/mp3/schema.json`) holds every check, in the profile's order. The IR is the ID3v2
@@ -44,17 +44,17 @@ const BITRATES: [[[u32; 15]; 3]; 2] = [
 ];
 /// The most bytes of earlier frames a frame's main data may begin in (`main_data_begin`, 9
 /// bits in MPEG-1 and 8 in MPEG-2 and 2.5), by version: the bit reservoir a decoder must hold
-/// before a frame to decode it as the stream does (spec/zarrify/mp3.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>).
+/// before a frame to decode it as the stream does (formats/mp3/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#82-chunks>).
 pub const RESERVOIR: [u64; 4] = [255, 0, 255, 511];
 
-/// The frames of a chunk (spec/zarrify/mp3.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>): the default of
+/// The frames of a chunk (formats/mp3/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>): the default of
 /// `out::Chunking::chunk_frames`, which refkv's plan of a file reads (`project::mp3::plan`).
 pub const DEFAULT_CHUNK_FRAMES: usize = 256;
 
-/// A frame header's fields (spec/zarrify/mp3.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#2-frames>).
+/// A frame header's fields (formats/mp3/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#2-frames>).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Head {
     /// the version bits: 0 MPEG-2.5, 2 MPEG-2, 3 MPEG-1
@@ -165,8 +165,8 @@ fn is_info(f: &[u8], h: &Head) -> bool {
     xing_at(f, h).is_some() || f.get(36..40) == Some(b"VBRI")
 }
 
-/// The fields of an info frame (spec/zarrify/mp3.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#51-the-root>): the tag, the
+/// The fields of an info frame (formats/mp3/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#51-the-root>): the tag, the
 /// frame and byte counts and the quality it holds (null when it does not), and the encoder,
 /// delay and padding of a LAME tag after a Xing or Info tag.
 fn info_json(f: &[u8], h: &Head) -> Info {
@@ -229,8 +229,8 @@ fn differs(s: &Head, h: &Head) -> (&'static str, String, String) {
     }
 }
 
-/// The ID3v1 tag's fields (spec/zarrify/mp3.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#51-the-root>), its 128 bytes `b`:
+/// The ID3v1 tag's fields (formats/mp3/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#51-the-root>), its 128 bytes `b`:
 /// each text field up to its first NUL, as a text value, an ID3v1.1 tag's track number, and the
 /// genre byte.
 pub fn id3v1_json(b: &[u8]) -> J {
@@ -290,8 +290,8 @@ impl Mp3 {
         }
     }
 
-    /// The whole file (spec/zarrify/mp3.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#81-the-stream>): the ID3v2
+    /// The whole file (formats/mp3/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#81-the-stream>): the ID3v2
     /// tags, the trailing tags, then the frames between them, and the elements of each.
     fn scan(&mut self) -> Res<()> {
         let n = self.size;
@@ -447,7 +447,7 @@ impl Mp3 {
             None => None,
         };
         let stray = e - a - used - info.map_or(0, |(_, h)| h.length());
-        // the description (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#84-the-description>)
+        // the description (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#84-the-description>)
         self.facts = Some(Description {
             version: VERSIONS[s.version as usize], layer: 3, sample_rate: s.rate(), channels: s.channels(),
             channel_mode: MODES[frames[0].1.mode as usize], samples_per_frame: s.samples(), frames: frames.len(),
@@ -468,7 +468,7 @@ impl Mp3 {
 
 crate::parser!(Mp3, Description);
 
-/// The MP3 profile's file run (spec/zarrify/mp3.md): the file read whole.
+/// The MP3 profile's file run (formats/mp3/spec.md): the file read whole.
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

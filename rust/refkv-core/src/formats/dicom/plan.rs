@@ -1,8 +1,8 @@
-//! refkv's plan of a DICOM file's image (spec/zarrify/dicom.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image> and §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>): the decisions of
+//! refkv's plan of a DICOM file's image (formats/dicom/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image> and §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>): the decisions of
 //! refkv's convention, made from the parser's description of the file (§7.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>) and nothing
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>) and nothing
 //! else: whether it is a whole-slide image and how its tiles are arranged, the frames' axis, the
 //! axes, shape and chunk shape, the data type, the scales and units, the omero window, how the
 //! frames are referenced, and a JPEG's color transform. The plan is public data, which the
@@ -22,7 +22,7 @@ pub enum End {
     Number(f64),
 }
 
-/// The omero window (§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>):
+/// The omero window (§4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>):
 /// the stored values' range, and where it starts and ends.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Window {
@@ -109,14 +109,14 @@ pub fn plan(d: &Description) -> Plan {
     let native = codec == "native";
     let photometric = a.photometric_interpretation.as_deref().unwrap_or("");
 
-    // spec/zarrify/dicom.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>
+    // formats/dicom/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>
     let whole_slide = a.sop_class_uid.as_deref() == super::rules().table("whole_slide").as_str();
     let (width, height, across) = match (whole_slide, a.total_pixel_matrix_columns, a.total_pixel_matrix_rows) {
         (true, Some(w), Some(h)) => (w, h, w.div_ceil(columns.max(1))),
         _ => (columns, rows, 1),
     };
 
-    // spec/zarrify/dicom.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>
+    // formats/dicom/spec.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>
     let pointer = a.frame_increment_pointer.as_deref();
     let fa = if matches!(pointer, Some("00181063" | "00181065")) { "t" } else { "z" };
     let mut axes = Vec::new();

@@ -107,8 +107,8 @@ export async function zarrifyToArchive(input: FileInput | string, options: Embed
   return { archive: await writeVzip(desc), format: (summary as { format?: string }).format ?? format, summary };
 }
 
-/** Decodes a chunk of the `refkv.fits_tiles` codec (spec/zarrify/fits.md §3.3
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>)
+/** Decodes a chunk of the `refkv.fits_tiles` codec (formats/fits/spec.md §3.3
+ * <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>)
  * with the codec's `configuration` into the pixels of the chunk shape `shape`, little-endian
  * values of the array's data type, as the Rust core decodes it (refkv.zarr's codec too). */
 export async function decodeFitsTiles(chunk: Uint8Array, configuration: unknown, shape: number[]): Promise<Uint8Array> {
@@ -130,8 +130,8 @@ export async function decodeFitsTiles(chunk: Uint8Array, configuration: unknown,
   }
 }
 
-/** Decodes a chunk of the `refkv.grib` codec (spec/zarrify/grib.md §3.4
- * <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>), a GRIB
+/** Decodes a chunk of the `refkv.grib` codec (formats/grib/spec.md §3.4
+ * <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>), a GRIB
  * message, with the codec's `configuration` into the values of the chunk shape `shape` (its
  * field's grid), NaN where missing, as the Rust core decodes it (refkv.zarr's codec too):
  * binary64, rounded to nearest for a `float32` array. */

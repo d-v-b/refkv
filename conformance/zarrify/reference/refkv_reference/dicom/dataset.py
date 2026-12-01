@@ -1,6 +1,6 @@
-"""Walking a DICOM file's elements (spec/zarrify/dicom.md §7.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#71-elements>–§7.3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#73-datasets-and-sequences>)."""
+"""Walking a DICOM file's elements (formats/dicom/spec.md §7.1
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#71-elements>–§7.3
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ UNDEFINED = 0xFFFFFFFF
 ITEM, ITEM_END, SEQUENCE_END = 0xFFFEE000, 0xFFFEE00D, 0xFFFEE0DD
 PIXEL_DATA = 0x7FE00010
 # The sequences of defined length that are walked (§7.3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#73-datasets-and-sequences>, rule
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>, rule
 # 3): Shared Functional Groups and Pixel Measures.
 WALKED = {0x52009229, 0x00289110}
 MAX_DEPTH = 64
@@ -56,7 +56,7 @@ class Walker:
 
     def header(self, pos: int, end: int, enc: Encoding) -> Element:
         """The element at `pos`, whose header must end by `end` (§7.1
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#71-elements>)."""
+        <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#71-elements>)."""
         if pos + 8 > end:
             raise Rejected(f"the element at {pos} runs past its container")
         b = self.read(pos, 8)
@@ -76,7 +76,7 @@ class Walker:
 
     def meta(self) -> tuple[Dataset, int]:
         """The File Meta Information, and where the dataset starts (§7.2
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#72-file>)."""
+        <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#72-file>)."""
         elements: Dataset = {}
         pos = 132
         while pos + 2 <= self.size and struct.unpack("<H", self.read(pos, 2))[0] == 2:
@@ -93,7 +93,7 @@ class Walker:
                 top: bool = False) -> tuple[Dataset, int]:
         """The elements from `pos`: to `end` (defined), or to an item
         delimiter within `end` (§7.3
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#73-datasets-and-sequences>).
+        <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>).
         The top-level dataset stops at Pixel Data, whose header is the last one read."""
         elements: Dataset = {}
         while True:
@@ -134,7 +134,7 @@ class Walker:
                  depth: int) -> tuple[list[Dataset], int]:
         """A sequence's items: to `end` if its length is defined, else to a
         sequence delimiter within `limit` (§7.3
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#73-datasets-and-sequences>)."""
+        <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>)."""
         container = limit if end is None else end
         items: list[Dataset] = []
         while True:
@@ -161,7 +161,7 @@ class Walker:
     def fragments(self, pos: int, limit: int, little: bool) -> tuple[list[tuple[int, int, int]], int]:
         """The items of a fragment sequence at `pos`, as (item offset, data
         offset, data length), and where the sequence ends (§7.5
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>)."""
+        <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>)."""
         order = "<" if little else ">"
         items = []
         while True:

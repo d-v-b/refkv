@@ -4,9 +4,9 @@ writes what `zarrify` writes for every HDF5 fixture, a file or a store of one wi
 names: the same source table, keys, documents, references, references to the
 source's bytes and placement, and it rejects
 the inputs `zarrify` rejects. The convention's decisions are the routine `hdf5_hierarchy`'s, made
-from the parser's description; what the projection adds is the layout: spec/zarrify/hdf5.md §2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#2-the-hierarchy>, each node with its
-declaration (§2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#21-declaration-and-attributes>),
+from the parser's description; what the projection adds is the layout: formats/hdf5/spec.md §2
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#2-the-hierarchy>, each node with its
+declaration (§2.1 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#21-declaration-and-attributes>),
 and the references to the source's bytes (`refkv.build.source`).
 
 It uses neither `project` nor a copy of a built-in array: refkv's own output is made to raise
@@ -29,7 +29,7 @@ FIXTURES = sorted(p for p in paths.of("hdf5").fixtures.iterdir()
 
 
 def projected(parsed: Parsed) -> Written:
-    """An HDF5 input's output as spec/zarrify/hdf5.md specifies it, from the HDF5 convention's
+    """An HDF5 input's output as formats/hdf5/spec.md specifies it, from the HDF5 convention's
     hierarchy, the declarations and the references to the source's bytes."""
     hierarchy = hdf5_hierarchy(parsed)
     out = Written()

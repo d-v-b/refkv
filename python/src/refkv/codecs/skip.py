@@ -2,10 +2,10 @@
 (spec/conventions.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#3-arrays>).
 A deflated member of a `.npz` archive inflates to its NPY header and then its data, and `gzip`
 gives both: this codec, after it in decoding, drops the header
-(spec/zarrify/npy.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#84-chunks>).
+(formats/npy/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#84-chunks>).
 A compressed FITS file's array is one chunk, the whole stream, which decodes to the other HDUs too:
 `keep` stops at the array's end
-(spec/zarrify/fits.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>).
+(formats/fits/spec.md §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>).
 """
 
 from __future__ import annotations

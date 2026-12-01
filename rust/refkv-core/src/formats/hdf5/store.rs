@@ -1,5 +1,5 @@
-//! An HDF5 file that names siblings, read as a store (spec/zarrify/hdf5.md §8.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#86-external-files>): the named
+//! An HDF5 file that names siblings, read as a store (formats/hdf5/spec.md §8.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>): the named
 //! file's parser, paused at `Step::Beside` while the run probes the keys it names, then a parser of
 //! each file an external link names. The description is each file's, and the mirror each file's IR
 //! at its object; the projection presents the named file's hierarchy with what each link names at
@@ -183,8 +183,8 @@ impl StoreParser for Hdf5Store {
         Ok((ir, Box::new(description)))
     }
 
-    /// The named file's read rounds, which the summary holds (spec/zarrify/hdf5.md §8.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#85-summary>).
+    /// The named file's read rounds, which the summary holds (formats/hdf5/spec.md §8.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#85-summary>).
     fn counts(&self) -> J {
         json!({"rounds": self.named.rounds()})
     }

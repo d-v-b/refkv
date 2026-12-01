@@ -303,8 +303,8 @@ mod tests {
         array_json(shape, "uint8", json!(chunks), json!([{"name": "bytes"}]), &["y", "x"][2 - shape.len()..])
     }
 
-    /// The worst a TIFF's shard of compressed strips can be (spec/zarrify/tiff.md §4.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>): 2^10 strips all
+    /// The worst a TIFF's shard of compressed strips can be (formats/tiff/spec.md §4.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>): 2^10 strips all
     /// apart, at offsets and of lengths as large as a file can give, and an LZW tail.
     #[test]
     fn a_shard_of_1024_ranges_apart_fits_a_payload() {

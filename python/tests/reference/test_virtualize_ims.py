@@ -1,8 +1,8 @@
-"""The frozen Python IMS virtualizer (spec/zarrify/ims.md, revision 25) on the synthetic fixtures.
+"""The frozen Python IMS virtualizer (formats/ims/spec.md, revision 25) on the synthetic fixtures.
 
 Equivalence with the browser virtualizer is checked by
-conformance/zarrify/compare.py, and pixel correctness by
-js/test/ims/verify.py.
+tools/compare.py, and pixel correctness by
+formats/ims/js/verify.py.
 """
 
 import itertools
@@ -32,8 +32,8 @@ FIXTURES = paths.of("ims").fixtures
 
 
 def table_paths(out) -> list[str]:
-    """The paths of the object table (spec/zarrify/ims.md §5.7
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#57-the-object-table>) of a
+    """The paths of the object table (formats/ims/spec.md §5.7
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#57-the-object-table>) of a
     virtualized file."""
     e = out.bytes_entries
     shape = json.loads(e["vzip_source/objects/parent/zarr.json"])["shape"]
@@ -210,9 +210,9 @@ I32 = {"class": "integer", "size": 4, "order": "little", "signed": True}
 
 
 def test_describe_type():
-    """Each datatype class's description (spec/zarrify/ims.md §5.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#52-datatypes>);
-    js/test/ims/source.test.ts has the same cases."""
+    """Each datatype class's description (formats/ims/spec.md §5.2
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#52-datatypes>);
+    formats/ims/js/source.test.ts has the same cases."""
     cases = [
         ([0x10, 0, 0, 0, 2, 0, 0, 0, 0, 0, 16, 0], {"class": "integer", "size": 2, "order": "little", "signed": False}),
         ([0x10, 0x09, 0, 0, 4, 0, 0, 0, 0, 0, 32, 0], {"class": "integer", "size": 4, "order": "big", "signed": True}),
@@ -254,9 +254,9 @@ def test_describe_type_rejects_a_truncated_datatype():
 
 def test_source_node_holds_the_hdf5_tree():
     """Groups, datasets, links and named datatypes of the HDF5 file under vzip_source/hdf5
-    (spec/zarrify/ims.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>);
-    js/test/ims/verify.py checks every value against h5py."""
+    (formats/ims/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
+    formats/ims/js/verify.py checks every value against h5py."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_reconstruction.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -307,9 +307,9 @@ def test_source_node_holds_the_hdf5_tree():
 def test_source_node_keeps_what_the_review_found():
     """Datatypes and shapes of attributes, named datatypes, references, external
     storage and links, null dataspaces, fill values, names and the attribute
-    budget (spec/zarrify/ims.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>);
-    js/test/ims/verify.py rebuilds them all."""
+    budget (formats/ims/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
+    formats/ims/js/verify.py rebuilds them all."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_review.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -398,8 +398,8 @@ def test_source_node_keeps_integer_fill_values_beyond_2_53():
             "DataSetInfo": 4, "Thumbnail": 1}),
 ])
 def test_source_node_counts_the_members_beyond_the_object_limit(monkeypatch, max_objects, per_image, overflow):
-    """The walk meets at most MAX_OBJECTS + PER_IMAGE x (Data datasets) objects (spec/zarrify/ims.md
-    §5.1 <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#51-the-tree>), so that the
+    """The walk meets at most MAX_OBJECTS + PER_IMAGE x (Data datasets) objects (formats/ims/spec.md
+    §5.1 <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#51-the-tree>), so that the
     image's tree leaves DataSetInfo and Thumbnail room; the members beyond are counted.
     The time-lapse has 12 Data datasets (2 levels, 3 time points, 2 channels), each with Histogram and
     Histogram1024: 57 objects of the image's tree and 8 others, the root included."""
@@ -420,9 +420,9 @@ def test_source_node_counts_the_members_beyond_the_object_limit(monkeypatch, max
 def test_source_node_keeps_what_the_second_review_found():
     """Documents over their budget, shared datatypes, references at any depth, compound
     datasets with variable-length members, filters, region references, virtual datasets
-    and NaNs (spec/zarrify/ims.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>);
-    js/test/ims/verify.py rebuilds them all."""
+    and NaNs (formats/ims/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
+    formats/ims/js/verify.py rebuilds them all."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_review2.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -505,10 +505,10 @@ def test_source_node_keeps_what_the_third_review_found():
     indexes in a spilled document; variable-length data that HDF5 left unshuffled
     (filter mask bit 0); tiny chunks indexed implicitly; attribute data referenced
     where the file holds it; the image datasets' shapes; and the names and channels
-    the root lists (spec/zarrify/ims.md §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#4-output>, §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#5-source-metadata>);
-    js/test/ims/verify.py rebuilds them all, and js/test/ims/review.test.ts has the same cases."""
+    the root lists (formats/ims/spec.md §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>, §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
+    formats/ims/js/verify.py rebuilds them all, and formats/ims/js/review.test.ts has the same cases."""
     path = FIXTURES / "ims_latest_review3.ims"
     raw = path.read_bytes()
     _, out = virtualize(str(path), url="https://data.test/x")
@@ -583,8 +583,8 @@ def array(out, path: str, source: bytes) -> np.ndarray:
 def test_source_node_copies_partial_edge_chunks_stored_unfiltered():
     """Datasets whose partial edge chunks HDF5 stores unfiltered (H5Pset_chunk_opts): those chunks
     are copied raw and the others decoded, under every chunk index and with shuffle and
-    Fletcher32; without a partial chunk, the chunks are referenced (spec/zarrify/ims.md §5.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#54-datasets>)."""
+    Fletcher32; without a partial chunk, the chunks are referenced (formats/ims/spec.md §5.4
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#54-datasets>)."""
     path = FIXTURES / "ims_latest_raw_edges.ims"
     raw = path.read_bytes()
     _, out = virtualize(str(path), url="https://data.test/x")
@@ -604,8 +604,8 @@ def test_source_node_copies_partial_edge_chunks_stored_unfiltered():
 
 def test_source_node_lists_region_references_over_the_budget_of_selections():
     """400 references to a selection of about 20 KB: the dataset is unsupported, and what
-    it read does not count against the references after it (spec/zarrify/ims.md §5.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#54-datasets>)."""
+    it read does not count against the references after it (formats/ims/spec.md §5.4
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#54-datasets>)."""
     _, out = virtualize(str(FIXTURES / "ims_latest_review3.ims"), url="https://data.test/x")
     assert isinstance(out, Output)
     r = json.loads(out.bytes_entries["vzip_source/hdf5/R/zarr.json"])["attributes"]["vzip_virtualized"]["ims"]
@@ -622,9 +622,9 @@ def test_source_node_lists_references_in_a_chunk_too_large_to_decode():
 
 def test_source_node_reads_every_chunk_index():
     """Extensible arrays, version 2 B-trees, implicit and fixed array indexes at maximum
-    dimensions (spec/zarrify/ims.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#75-datasets-and-chunks>);
-    js/test/ims/verify.py compares the data with h5py."""
+    dimensions (formats/ims/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>);
+    formats/ims/js/verify.py compares the data with h5py."""
     _, out = virtualize(str(FIXTURES / "ims_latest_indexes.ims"), url="https://data.test/x")
     assert isinstance(out, Output)
     group = json.loads(out.bytes_entries["vzip_source/hdf5/Indexes/zarr.json"])
@@ -639,9 +639,9 @@ def test_source_node_reads_every_chunk_index():
 
 
 def test_json_text():
-    """The JSON text whose size a document's budget counts (spec/zarrify/ims.md §5.6
-    <https://github.com/d-v-b/refkv/blob/main/spec/history/virtualize/ims.r25.md#56-documents>);
-    js/test/ims/source.test.ts has the same cases."""
+    """The JSON text whose size a document's budget counts (formats/ims/spec.md §5.6
+    <https://github.com/d-v-b/refkv/blob/history/zarrify-ims-r25/spec/virtualize/ims.md#56-documents>);
+    formats/ims/js/source.test.ts has the same cases."""
     cases = [
         (None, "null"), (True, "true"), (0, "0"), (-0.0, "0"), (2.0, "2"), (1.5, "1.5"), (1e-7, "1e-7"),
         (0.000001, "0.000001"), (1e20, "100000000000000000000"), (1e21, "1e+21"), (-1.25e-300, "-1.25e-300"),
@@ -656,9 +656,9 @@ def test_json_text():
 
 
 def test_parse_selection():
-    """Serialized selections of each type and version (spec/zarrify/ims.md §7.9
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#79-source-metadata-structures>);
-    js/test/ims/source.test.ts has the same cases."""
+    """Serialized selections of each type and version (formats/ims/spec.md §7.9
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#79-source-metadata-structures>);
+    formats/ims/js/source.test.ts has the same cases."""
     u32 = lambda *v: b"".join(x.to_bytes(4, "little") for x in v)  # noqa: E731
     u64 = lambda *v: b"".join(x.to_bytes(8, "little") for x in v)  # noqa: E731
     cases = [
@@ -715,8 +715,8 @@ def _dataset(dims, maxdims, chunk):
 
 
 def test_max_grid():
-    """The chunk counts at the maximum dimensions (spec/zarrify/ims.md §7.5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#75-datasets-and-chunks>)."""
+    """The chunk counts at the maximum dimensions (formats/ims/spec.md §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>)."""
     assert _max_grid(_dataset([5, 6], None, [2, 4]), False) == [3, 2]
     assert _max_grid(_dataset([5, 6], [9, 6], [2, 4]), False) == [5, 2]
     assert _max_grid(_dataset([5, 6], [UNDEFINED, 6], [2, 4]), True) == [None, 2]

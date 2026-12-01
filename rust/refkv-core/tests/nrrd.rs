@@ -1,7 +1,7 @@
-//! The NRRD parser (src/formats/nrrd/mod.rs; spec/zarrify/nrrd.md): every input it accepts is a valid store
+//! The NRRD parser (src/formats/nrrd/mod.rs; formats/nrrd/spec.md): every input it accepts is a valid store
 //! IR whose objects (the header file and a detached header's data file, described in place)
 //! rebuild from their leaves, and whose output references the source's bytes; its arrays are laid out as the convention says (the values are checked against pynrrd by
-//! python/tests/ir/test_nrrd.py and js/test/nrrd/verify.py); and one test per rejected fixture
+//! formats/nrrd/tests/test_nrrd.py and formats/nrrd/js/verify.py); and one test per rejected fixture
 //! (each the role the schema names), the run driven as a host drives it, its probe answered from
 //! the fixture directory.
 
@@ -21,7 +21,7 @@ use serde_json::{json, Value as J};
 type Ran = (Out, Ir, BTreeMap<String, Vec<u8>>);
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/nrrd")
+    common::fixtures_dir("nrrd")
 }
 
 /// Runs the NRRD store format on the header file `key` of `files` (by key), probing for a data
@@ -366,11 +366,11 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/nrrd.json (build.rs)
+// one test per case of formats/nrrd/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_nrrd.rs"));
 
-/// Each accepted fixture's description (spec/zarrify/nrrd.md §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>) names its
+/// Each accepted fixture's description (formats/nrrd/spec.md §8.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>) names its
 /// array's stored description by its key, the header file's object (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the IR's one
 /// stored description, with no index, whose one row is the `data` element of the data's file, the
@@ -434,7 +434,7 @@ fn every_reject_fixture_has_a_test() {
 /// `refkv_source` through it (`Description::unlisted`), as a store run's of any format.
 #[test]
 fn the_ignored_keys_are_the_descriptions_last_member() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/nrrd");
+    let dir = fixtures();
     let files: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
         .map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read(&p).unwrap())).collect();
     let key = "nrrd_detached_byte_skip_end.nhdr";

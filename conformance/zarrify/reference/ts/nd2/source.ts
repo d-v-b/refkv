@@ -1,5 +1,5 @@
 // An ND2 file's metadata chunks as JSON, and its numeric streams as arrays:
-// the source metadata of the ND2 convention (spec/zarrify/nd2.md §5).
+// the source metadata of the ND2 convention (formats/nd2/spec.md §5).
 
 import {
   blobChunks, type ByteReader, declare, decodeText, familyPlans, gridChunks, latin1, type Part, type Plan, setMember,
@@ -22,13 +22,13 @@ const LISTS: Record<string, string> = { other: "other/names", empty: "other/empt
 const MAX_COPIED = 2 ** 16; // the chunk limit of an array of copied values (spec/conventions.md §7)
 const MAX_FAMILY = 2 ** 24; // a family member's index is less than this
 const MAX_STAMPS = 2 ** 20; // the frame times' written chunks hold at most this many bytes, or 512 per placed frame
-const MAX_TAG_JSON = 2 ** 14; // the most JSON of a declared stream's tag (spec/zarrify/nd2.md §5.2)
+const MAX_TAG_JSON = 2 ** 14; // the most JSON of a declared stream's tag (formats/nd2/spec.md §5.2)
 const DOCUMENTS = new Set(["zarr.json", ".zarray", ".zgroup"]); // names a path segment cannot have
 const MAX_CHUNK = 2 ** 24; // the largest chunk of contiguous values (spec/conventions.md §7)
 const MAX_PADDING = 2n ** 16n - 2n ** 10n; // the most zero bytes an edge chunk's reference holds
 const SMALL_PADDING = 2n ** 10n; // edge padding small enough to take the fewest chunks
 const MAX_TOTAL_PADDING = 2n ** 20n; // the most zero bytes all edge chunks of a cut hold
-const TAGS = new Set(["utf16", "int", "float"]); // the names of the tags (spec/zarrify/nd2.md §5.1)
+const TAGS = new Set(["utf16", "int", "float"]); // the names of the tags (formats/nd2/spec.md §5.1)
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 // Streams that every ND2 writer uses without declaring them: one value per frame.
 export const STREAMS: Record<string, string> = {
@@ -44,7 +44,7 @@ const DECLARATIONS = "CustomDataVar|CustomDataV2_0!";
 const INDEX = /^(0|[1-9][0-9]*)$/; // a name that is an array index: a plain object would order it first
 const OTHER = "other"; // the reserved path of the chunks that have no path of their own
 
-// ---- JSON (spec/zarrify/nd2.md §5.1)
+// ---- JSON (formats/nd2/spec.md §5.1)
 
 const pairLike = (j: unknown) => Array.isArray(j) && j.length === 2 && typeof j[0] === "string";
 
@@ -69,7 +69,7 @@ export function plain(v: unknown): unknown {
   return Array.isArray(v) ? v.map(plain) : v;
 }
 
-/** A number as JSON: itself, or a tag when JSON cannot hold it exactly (spec/zarrify/nd2.md §5.1). */
+/** A number as JSON: itself, or a tag when JSON cannot hold it exactly (formats/nd2/spec.md §5.1). */
 function numberJson(v: number | bigint): unknown {
   if (typeof v === "bigint") return v <= MAX_SAFE && v >= -MAX_SAFE ? Number(v) : { int: v.toString() };
   if (Number.isNaN(v)) return { float: "NaN" };
@@ -92,14 +92,14 @@ function lvTree(v: LV): unknown {
   return numberJson(v.value as number | bigint);
 }
 
-/** An LV value as JSON (spec/zarrify/nd2.md §5.1). */
+/** An LV value as JSON (formats/nd2/spec.md §5.1). */
 export const lvJson = (v: LV): unknown => plain(lvTree(v));
 
 const utf8 = new TextEncoder();
-/** The length in UTF-8 bytes of `v` as JSON.stringify writes it (spec/zarrify/nd2.md §5.1). */
+/** The length in UTF-8 bytes of `v` as JSON.stringify writes it (formats/nd2/spec.md §5.1). */
 export const jsonSize = (v: unknown) => utf8.encode(JSON.stringify(v)).length;
 
-// ---- XML variants (spec/zarrify/nd2.md §5.1)
+// ---- XML variants (formats/nd2/spec.md §5.1)
 
 function scalar(runtype: string | undefined, value: string): unknown {
   if (runtype !== undefined && INTS.has(runtype) && /^[+-]?[0-9]+$/.test(value)) {
@@ -192,7 +192,7 @@ function declaredStreams(doc: unknown): Map<string, [string, unknown, number]> {
   return out;
 }
 
-// ---- paths (spec/zarrify/nd2.md §5.3)
+// ---- paths (formats/nd2/spec.md §5.3)
 
 const segment = (s: string) =>
   s.replace(/\./g, "") !== "" && !s.startsWith("__") && !s.includes("/") && !s.includes("\0") && !DOCUMENTS.has(s);
@@ -257,7 +257,7 @@ function divmod(a: number, b: number): [number, number] {
 }
 
 /** Frame f's index in the frame grid, row-major over the loops, with a flipped
- * z index when the z loop flips (spec/zarrify/nd2.md §4.3). (The flip is
+ * z index when the z loop flips (formats/nd2/spec.md §4.3). (The flip is
  * its own inverse: the frame at grid index g is gridIndex(g).) */
 export function gridIndex(loops: GridLoop[], f: number): number {
   const coords: number[] = [];
@@ -320,7 +320,7 @@ function gridChunk(shape: number[], a: number, c: number, g: number): [string, n
     Math.min(c, n - q * c) * inner];
 }
 
-/** A chunk whose name says it holds LV data (spec/zarrify/nd2.md §5.1). */
+/** A chunk whose name says it holds LV data (formats/nd2/spec.md §5.1). */
 const lvNamed = (name: string) => name.endsWith("LV!") || name.includes("LV|");
 
 const bytesOf = (latin: string) => Uint8Array.from(latin, (c) => c.charCodeAt(0));
@@ -331,13 +331,13 @@ type Kept = { kind: "bytes"; name: string; start: number; d: number } | { kind: 
 type Member = [number, number, number, string]; // index, offset, length, chunk name
 
 /** A declared stream's source metadata: its member, or past 16 KiB of JSON its
- * index among the members (spec/zarrify/nd2.md §5.2). */
+ * index among the members (formats/nd2/spec.md §5.2). */
 function tagOf([, tag, index]: [string, unknown, number]): Record<string, unknown> {
   const value = plain(tag);
   return jsonSize(value) <= MAX_TAG_JSON ? { tag: value } : { tag_index: index };
 }
 
-/** The chunk map's chunks (spec/zarrify/nd2.md §5), in map order, sharing one budget. */
+/** The chunk map's chunks (formats/nd2/spec.md §5), in map order, sharing one budget. */
 export async function sourceMetadata(
   read: ByteReader,
   size: number,

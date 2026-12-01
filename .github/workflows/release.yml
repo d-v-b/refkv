@@ -24,6 +24,7 @@ on:
       - python/src/**
       - python/tools/**
       - python/tests/check_base_install.py
+      - tools/paths.py
       - rust/refkv-core/**
       - formats/*/profile.json
       - rust/refkv-vzip/**

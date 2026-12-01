@@ -82,8 +82,8 @@ def _level(parsed: Parsed, i: int, to: str) -> dict[str, bytes | Reference]:
     spp = _one(tags, 277, 1) or 1
     interleaved = spp > 1 and _one(tags, 284, 1) == 1
     # an IFD with a tile's size is tiled, and its tiles are listed in the strips' tables where it
-    # has neither table of its own, as libtiff and tifffile read it (spec/zarrify/tiff.md §2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>)
+    # has neither table of its own, as libtiff and tifffile read it (formats/tiff/spec.md §2
+    # <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>)
     tiled = 322 in tags and 323 in tags
     if tiled:
         name, rows, cols = "tiles", _one(tags, 323), _one(tags, 322)

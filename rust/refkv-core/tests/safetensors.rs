@@ -1,4 +1,4 @@
-//! The safetensors parser (src/safetensors.rs; spec/zarrify/safetensors.md): every accepted fixture's IR rebuilds it and
+//! The safetensors parser (src/safetensors.rs; formats/safetensors/spec.md): every accepted fixture's IR rebuilds it and
 //! presents its tensors, and one test per rejected fixture.
 
 mod common;
@@ -9,7 +9,7 @@ use refkv_core::formats::safetensors::Safetensors;
 
 #[test]
 fn every_accepted_fixture_rebuilds_and_presents_its_arrays() {
-    let dir = common::fixtures().join("safetensors");
+    let dir = common::fixtures_dir("safetensors");
     let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     names.sort();
     let mut seen = 0;
@@ -66,7 +66,7 @@ fn check_header(ir: &refkv_core::ir::Ir, typed: &Description, at: &str) -> (usiz
 #[test]
 fn every_accepted_fixtures_description_names_its_stored_arrays() {
     let (mut tensors, mut presented) = (0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("safetensors")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("safetensors")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if !p.is_file() || name.contains("reject") {
@@ -90,7 +90,7 @@ fn a_stores_description_names_each_shards_stored_arrays() {
     use refkv_core::run::store::{run_store_parsed, StoreFormat};
     let (mut presented, mut unpresented, mut none) = (0, 0, 0);
     for store in ["st_store_model", "st_store_mixed"] {
-        let files = common::walk(&common::fixtures().join("safetensors").join(store));
+        let files = common::walk(&common::fixtures_dir("safetensors").join(store));
         let data: Vec<&Vec<u8>> = files.values().collect();
         let listing = common::listing(&files);
         let parsed = run_store_parsed(StoreFormat::Safetensors, listing.clone(), &|k| data[k].clone()).unwrap();
@@ -117,7 +117,7 @@ fn a_stores_description_names_each_shards_stored_arrays() {
     assert_eq!((presented, unpresented, none), (5, 1, 1));
 }
 
-// one test per case of conformance/zarrify/rejects/safetensors.json (build.rs), each the message its check gives
+// one test per case of formats/safetensors/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Safetensors, concat!("safetensors/", $input), $msg);

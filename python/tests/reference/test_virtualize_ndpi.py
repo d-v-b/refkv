@@ -1,8 +1,8 @@
-"""The frozen Python NDPI virtualizer (spec/zarrify/ndpi.md at revision 25): its JPEG
+"""The frozen Python NDPI virtualizer (formats/ndpi/spec.md at revision 25): its JPEG
 header parser and the data sources that hold the header.
 
-Whole files are checked by conformance/zarrify/compare.py and
-js/test/ndpi/verify.py.
+Whole files are checked by tools/compare.py and
+formats/ndpi/js/verify.py.
 """
 
 import base64
@@ -49,7 +49,7 @@ def test_ndpi_jpeg_header_rejects_progressive():
 
 
 def test_ndpi_header_pieces_are_data_sources():
-    # §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: the
+    # §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: the
     # header up to SOF0 and after it are ranges of data sources, one
     # per distinct byte string in order of first use, shared by every chunk
     # and level; the bytes are the strip's own.
@@ -98,8 +98,8 @@ def test_ndpi_rejects(name, message):
 
 
 def test_ndpi_records_every_ifd_in_its_own_group():
-    """spec/zarrify/ndpi.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#5-source-metadata>: each IFD on
+    """formats/ndpi/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>: each IFD on
     its own group of vzip_source, the
     pointer tags' IFDs read in NDPI's layout, a duplicate tag, an unknown field type
     (its value field and high word), and the macro image's contiguous strips as one range."""
@@ -125,8 +125,8 @@ def test_ndpi_records_every_ifd_in_its_own_group():
 
 
 def test_ndpi_reads_only_the_values_it_uses():
-    """spec/zarrify/ndpi.md §7
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>: the values of
+    """formats/ndpi/spec.md §7
+    <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>: the values of
     an IFD that is not a level are not read, so the
     macro image's McuStarts (LONG8, above 2^53 - 1) does not reject; its strip is kept."""
     path = paths.of("ndpi").fixtures / "ndpi_unused_values.ndpi"

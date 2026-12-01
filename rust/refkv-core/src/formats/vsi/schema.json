@@ -1,7 +1,7 @@
 {
   "source_model": "vsi",
   "version": 1,
-  "about": "The source model of an Olympus VSI slide (spec/zarrify/vsi.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#6-source-metadata>): the elements the parser emits for the .vsi file (a little-endian classic TIFF whose byte 8 starts the metadata tree) and for each .ets tile file beside it, the tables of the formats' codes, and the roles each structure plays, with the constraints an input must meet to have the VSI convention's layout (spec/zarrify/vsi.md §9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#9-vsi-profile>). The parser checks them in this order; the projection reads a valid IR and checks nothing.",
+  "about": "The source model of an Olympus VSI slide (formats/vsi/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#6-source-metadata>): the elements the parser emits for the .vsi file (a little-endian classic TIFF whose byte 8 starts the metadata tree) and for each .ets tile file beside it, the tables of the formats' codes, and the roles each structure plays, with the constraints an input must meet to have the VSI convention's layout (formats/vsi/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#9-vsi-profile>). The parser checks them in this order; the projection reads a valid IR and checks nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_fields": 1048576,
@@ -191,7 +191,7 @@
     }
   },
   "elements": {
-    "about": "The store IR of a VSI input (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the .vsi file and each tile file read are objects described in place, under the directories of their keys (design/source-models/vsi.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/vsi.md#the-store-ir>).",
+    "about": "The store IR of a VSI input (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>): the .vsi file and each tile file read are objects described in place, under the directories of their keys (formats/vsi/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/vsi/source-model.md#the-store-ir>).",
     "<name>.vsi": {
       "kind": "object",
       "about": "the .vsi file, described in place",

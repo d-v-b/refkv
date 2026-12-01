@@ -1,11 +1,11 @@
-//! The NDPI profile (spec/zarrify/ndpi.md), read by the TIFF parser: one test per rejected
+//! The NDPI profile (formats/ndpi/spec.md), read by the TIFF parser: one test per rejected
 //! fixture.
 
 mod common;
 
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/ndpi.json (build.rs), each the message its check gives
+// one test per case of formats/ndpi/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject_tiff!($name, concat!("ndpi/", $input), $msg);
@@ -20,7 +20,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_ndpi.rs"));
 #[test]
 fn every_accepted_fixtures_planes_name_their_descriptions() {
     let (mut planes, mut cut) = (0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("ndpi")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("ndpi")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.ends_with(".ndpi") {

@@ -1,14 +1,14 @@
-//! The safetensors projection (spec/zarrify/safetensors.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#4-the-hierarchy>) from a
+//! The safetensors projection (formats/safetensors/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#4-the-hierarchy>) from a
 //! valid IR and the parser's description of the file (§8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>),
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>),
 //! through refkv's plan of it (`safetensors::plan`): a root group with the source metadata, a group
 //! for each prefix of a tensor's path, and an array per presented tensor, its chunks cut from its `data` element
 //! as conventions §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays> cuts
 //! contiguous values; a packed tensor's (4 or 6 bits an element) cut by elements and mapped to
-//! its bytes (spec/zarrify/safetensors.md §8.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>).
+//! its bytes (formats/safetensors/spec.md §8.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>).
 
 use crate::error::Error;
 
@@ -20,8 +20,8 @@ use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
 
-/// The most bytes of a chunk (spec/zarrify/safetensors.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>).
+/// The most bytes of a chunk (formats/safetensors/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>).
 const CHUNK_BYTES: u64 = 1 << 20;
 
 /// A tensor's chunk shape and chunks (their coordinates and references).
@@ -45,7 +45,7 @@ fn cut(a: &PlannedArray, threshold: usize) -> crate::error::Res<Cut> {
 }
 
 /// The source's ranges of the edge chunks the projection copies (§8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>).
 pub fn reads(planned: &Plan, chunking: &Chunking) -> crate::error::Res<Vec<(u64, u64)>> {
     let threshold = chunking.copy_threshold;
     let mut out = Vec::new();
@@ -55,7 +55,7 @@ pub fn reads(planned: &Plan, chunking: &Chunking) -> crate::error::Res<Vec<(u64,
     Ok(out)
 }
 
-/// A tensor's `zarr.json` (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#42-the-arrays>).
+/// A tensor's `zarr.json` (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#42-the-arrays>).
 fn array_doc(a: &PlannedArray, chunk_shape: &[u64]) -> J {
     let shape = &a.shape;
     let codec = match a.bits {
@@ -95,7 +95,7 @@ pub fn project(ir: &Ir, planned: &Plan, url: &str, copied: &Copied, chunking: &C
     for (a, (_, chunks)) in arrays.iter().zip(cuts) {
         let path = a.path.as_str();
         // a chunk of rank 0 is `<path>/c` (§8.3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#83-chunks>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#83-chunks>)
         let prefix = if a.shape.is_empty() { format!("{path}/c") } else { format!("{path}/c/") };
         let form = a.data.and_then(|d| ir.form_id(d)).unwrap_or(0);
         contiguous::emit(&mut refs, chunks, (a.offset, a.length, form), copied, &[&prefix], |k| k, &mut zeros)?;
@@ -109,8 +109,8 @@ pub fn project(ir: &Ir, planned: &Plan, url: &str, copied: &Copied, chunking: &C
     Ok(out)
 }
 
-/// The store form's projection (spec/zarrify/safetensors.md §9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#9-the-store-form>): the
+/// The store form's projection (formats/safetensors/spec.md §9
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#9-the-store-form>): the
 /// root group, declaring the convention with the store's source metadata; a group per directory
 /// above a shard; a group per presented shard at its key, declaring the convention with the
 /// shard's own source metadata, holding its tensors as the file form lays them out, each chunk a

@@ -1,7 +1,7 @@
 {
   "source_model": "zarr3",
   "version": 1,
-  "about": "The source model of a Zarr v3 store, listed or zipped (spec/zarrify/zarr3.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#7-zarr-v3-profile>): the roles a node's zarr.json plays, an array's members among them, and, in the zip form, the zip file's end records, entries and documents, each with the constraints a store must meet to have the convention's layout. The parser reads the listing or the zip file's central directory, then every candidate's zarr.json (JSON by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>), and checks this schema for each node, from the root down; the projection reads a valid IR and checks nothing.",
+  "about": "The source model of a Zarr v3 store, listed or zipped (formats/zarr3/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#7-zarr-v3-profile>): the roles a node's zarr.json plays, an array's members among them, and, in the zip form, the zip file's end records, entries and documents, each with the constraints a store must meet to have the convention's layout. The parser reads the listing or the zip file's central directory, then every candidate's zarr.json (JSON by spec/zarrify.md §1.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#16-json-documents>), and checks this schema for each node, from the root down; the projection reads a valid IR and checks nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_dims": 32,
@@ -11,7 +11,7 @@
   "tables": {
     "about": {
       "node_types": "the values of node_type",
-      "grids": "the chunk grids whose chunk keys the convention computes (spec/zarrify/zarr3.md §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#31-chunk-grids-and-chunk-keys>)",
+      "grids": "the chunk grids whose chunk keys the convention computes (formats/zarr3/spec.md §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#31-chunk-grids-and-chunk-keys>)",
       "encodings": "the chunk key encodings, by name: the separator when the configuration gives none",
       "separators": "the separators a chunk key encoding takes"
     },
@@ -35,7 +35,7 @@
   "elements": {
     "about": "The IR of a Zarr v3 store. Names in angle brackets are variables.",
     "store form": {
-      "about": "design/source-models/zarr3.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/zarr3.md#a-listed-store>: the store's directories and objects (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and in each node document read, a value per top-level member"
+      "about": "formats/zarr3/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/source-model.md#a-listed-store>: the store's directories and objects (design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), and in each node document read, a value per top-level member"
     },
     "zip form": {
       "entries/<i>": "struct: the local header and data of central directory entry i, for each object that is not empty",
@@ -54,7 +54,7 @@
   },
   "roles": {
     "node": {
-      "about": "a node's zarr.json (spec/zarrify/zarr3.md §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#2-nodes>)",
+      "about": "a node's zarr.json (formats/zarr3/spec.md §2 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#2-nodes>)",
       "given": {
         "key": "the key of its zarr.json",
         "object": "the document is a JSON object",
@@ -82,7 +82,7 @@
       ]
     },
     "array": {
-      "about": "an array's zarr.json (spec/zarrify/zarr3.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#3-arrays>): the members the convention reads; shape_ok, grid_ok and the other flags are the parser's verdicts on the members' forms",
+      "about": "an array's zarr.json (formats/zarr3/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#3-arrays>): the members the convention reads; shape_ok, grid_ok and the other flags are the parser's verdicts on the members' forms",
       "given": {
         "path": "",
         "shape": "",
@@ -175,7 +175,7 @@
       ]
     },
     "zip_stored": {
-      "about": "a stored object (spec/zarrify/zarr3.md §7.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#74-the-zip-form>)",
+      "about": "a stored object (formats/zarr3/spec.md §7.4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#74-the-zip-form>)",
       "given": {
         "key": "",
         "same_size": "cs = us"

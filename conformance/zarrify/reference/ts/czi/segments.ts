@@ -1,4 +1,4 @@
-// Reading a CZI file's segments (spec/zarrify/czi.md §2, spec/zarrify.md §13.2).
+// Reading a CZI file's segments (formats/czi/spec.md §2, spec/zarrify.md §13.2).
 
 import { batched, type ByteReader, Prefetched } from "../legacy.ts";
 import { COMPRESSIONS, PIXEL_TYPES } from "./coding.ts";
@@ -70,7 +70,7 @@ async function segmentHeader(
   return checkHeader(await read(o, 32), o, expected, what);
 }
 
-/** A GUID as text (spec/zarrify/czi.md §2.2). */
+/** A GUID as text (formats/czi/spec.md §2.2). */
 export function guid(b: Uint8Array): string {
   const v = dv(b);
   const h = (x: number, n: number) => x.toString(16).padStart(n, "0");

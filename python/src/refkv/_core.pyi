@@ -362,20 +362,20 @@ def registry() -> str:
     """The profile registry (formats/*/profile.json, as the core holds it): its entries, by
     name, as a JSON array."""
 def h5_bitshuffle_decode(chunk: bytes, elementsize: int, block_size: int, lz4: bool) -> bytes:
-    """The `refkv.h5_bitshuffle` codec (spec/zarrify/hdf5.md §3.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#34-the-codec-refkvh5_bitshuffle>): a chunk's bytes
+    """The `refkv.h5_bitshuffle` codec (formats/hdf5/spec.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#34-the-codec-refkvh5_bitshuffle>): a chunk's bytes
     from HDF5's bitshuffle filter."""
 
 
 def fits_tiles_decode(chunk: bytes, config: str, chunk_shape: Sequence[int]) -> bytes:
-    """The `refkv.fits_tiles` codec (spec/zarrify/fits.md §3.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>): a
+    """The `refkv.fits_tiles` codec (formats/fits/spec.md §3.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>): a
     chunk's pixels, as little-endian bytes of the array's data type in C order over
     `chunk_shape`, from the chunk's bytes and the codec's configuration (JSON). Raises
     ValueError for a bad configuration or chunk."""
 def grib_decode(chunk: bytes, config: str, chunk_shape: Sequence[int]) -> bytes:
-    """The `refkv.grib` codec (spec/zarrify/grib.md §3.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#34-the-codec-refkvgrib>): the values
+    """The `refkv.grib` codec (formats/grib/spec.md §3.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#34-the-codec-refkvgrib>): the values
     of a field of the GRIB message `chunk`, as little-endian float64 in C order over
     `chunk_shape`, NaN where missing, from the codec's configuration (JSON). Raises
     ValueError for a bad configuration or message."""

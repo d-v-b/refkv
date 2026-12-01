@@ -1,5 +1,5 @@
-//! A sans-IO parser of NRRD inputs (spec/zarrify/nrrd.md, the profile's §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#8-nrrd-profile>) as a store run
+//! A sans-IO parser of NRRD inputs (formats/nrrd/spec.md, the profile's §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>) as a store run
 //! ([`crate::run::store::StoreParser`]) whose objects are the header file and, for a detached header,
 //! the data file its `data file` field names, probed by key (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>). The files the chunks
@@ -31,12 +31,12 @@ use description::{Data, Description, Elements};
 
 /// The bytes of the header file read first, and of each window `line skip` scans.
 const WINDOW: u64 = 1 << 16;
-/// The most bytes of a chunk of the image (spec/zarrify/nrrd.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>), as NIfTI's.
+/// The most bytes of a chunk of the image (formats/nrrd/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), as NIfTI's.
 pub const CHUNK_BYTES: u64 = 1 << 17;
 
-/// Whether a file's first bytes are a NRRD header's (spec/zarrify/nrrd.md §8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#8-nrrd-profile>): `NRRD000`, a
+/// Whether a file's first bytes are a NRRD header's (formats/nrrd/spec.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>): `NRRD000`, a
 /// digit from 1 to 5, and a line end.
 pub fn detect(head: &[u8]) -> bool {
     head.len() >= 9 && head.starts_with(b"NRRD000") && (b'1'..=b'5').contains(&head[7]) && matches!(head[8], b'\n' | b'\r')
@@ -55,7 +55,7 @@ fn problem(p: Option<String>) -> V {
     p.map_or(V::Absent, |p| text(&p))
 }
 
-// ---- the header (§8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#81-the-header>)
+// ---- the header (§8.1 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#81-the-header>)
 
 /// A header's lines and what they say: each line's extent (its line end included), the
 /// fields by name (in their order, each with its descriptor), where each field is (its line's
@@ -143,8 +143,8 @@ fn trim(b: &[u8]) -> &[u8] {
     &b[s..e.max(s)]
 }
 
-/// Parses the header's lines (spec/zarrify/nrrd.md §8.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#81-the-header>): `b` is the
+/// Parses the header's lines (formats/nrrd/spec.md §8.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#81-the-header>): `b` is the
 /// header, through the blank line that ends it, or to its file's end.
 pub fn parse(rules: &Rules, b: &[u8]) -> Res<Header> {
     let mut h = Header::default();
@@ -213,7 +213,7 @@ fn line(rules: &Rules, h: &mut Header, t: &[u8]) -> Option<String> {
     None
 }
 
-// ---- the fields (§8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#82-the-fields>)
+// ---- the fields (§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#82-the-fields>)
 
 /// A field's descriptor split at spaces and tabs.
 fn words(d: &[u8]) -> Vec<&[u8]> {
@@ -342,13 +342,13 @@ pub fn vectors(d: &[u8]) -> Option<Vec<Option<Vec<f64>>>> {
     Some(out)
 }
 
-/// What the header's fields give the layout (spec/zarrify/nrrd.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#82-the-fields>), checked.
+/// What the header's fields give the layout (formats/nrrd/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#82-the-fields>), checked.
 #[derive(Debug, Clone)]
 pub struct Fields {
     pub dimension: usize,
     /// the `type` field's descriptor, trimmed, in lower case: one of the names of the table of §3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#3-data-types-and-encodings>,
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#3-data-types-and-encodings>,
     /// an alias such as `short` or `signed short int` as written
     pub type_name: String,
     pub item: u64,
@@ -404,8 +404,8 @@ fn values<T>(rules: &Rules, h: &Header, field: &str, shape: Shape, one: impl Fn(
     Ok(v)
 }
 
-/// The fields the layout reads, each checked, in this order (spec/zarrify/nrrd.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#82-the-fields>); `header_key`
+/// The fields the layout reads, each checked, in this order (formats/nrrd/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#82-the-fields>); `header_key`
 /// is the header file's key, which the data file must not be.
 pub fn fields(rules: &Rules, h: &Header, header_key: &str) -> Res<Fields> {
     let max_dim = rules.limit("max_dimension") as i64;
@@ -523,8 +523,8 @@ pub fn fields(rules: &Rules, h: &Header, header_key: &str) -> Res<Fields> {
     })
 }
 
-/// The key of a detached header's one data file (spec/zarrify/nrrd.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>), relative to
+/// The key of a detached header's one data file (formats/nrrd/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>), relative to
 /// the header's directory: its descriptor without `.` segments.
 fn data_file(rules: &Rules, d: &[u8], header_key: &str) -> Res<String> {
     let d = trim(d);
@@ -538,8 +538,8 @@ fn data_file(rules: &Rules, d: &[u8], header_key: &str) -> Res<String> {
     Ok(key.unwrap_or_default())
 }
 
-/// Each axis's place in the image (spec/zarrify/nrrd.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>), in the header's
+/// Each axis's place in the image (formats/nrrd/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), in the header's
 /// axis order (fastest first): `x`, `y` and `z` for the spatial axes in that order, `t` and `c`.
 pub fn axes(rules: &Rules, dimension: usize, kinds: Option<&[String]>, none_direction: impl Fn(usize) -> bool) -> Res<Vec<&'static str>> {
     let roles: Vec<&str> = (0..dimension)
@@ -560,7 +560,7 @@ pub fn axes(rules: &Rules, dimension: usize, kinds: Option<&[String]>, none_dire
     }).collect()
 }
 
-// ---- the run (§8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#84-the-data>)
+// ---- the run (§8.4 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#84-the-data>)
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
@@ -644,8 +644,8 @@ impl Nrrd {
         self.got.remove(&k)
     }
 
-    /// The header, once read (spec/zarrify/nrrd.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#81-the-header>): its magic is
+    /// The header, once read (formats/nrrd/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#81-the-header>): its magic is
     /// checked as soon as its first line is held, and more of the file is read until a blank line
     /// ends the header or the file ends. None while more is to be read.
     fn read_head(&mut self) -> Res<Option<usize>> {
@@ -670,9 +670,9 @@ impl Nrrd {
         Ok(None)
     }
 
-    /// The header's fields and checks (spec/zarrify/nrrd.md §8.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#81-the-header>–§8.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>): the data
+    /// The header's fields and checks (formats/nrrd/spec.md §8.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#81-the-header>–§8.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>): the data
     /// file to probe, when the header is detached.
     fn read_header(&mut self, end: usize) -> Res<Option<String>> {
         let h = parse(self.rules, &self.head[..end])?;
@@ -680,7 +680,7 @@ impl Nrrd {
         self.rules.check("attached", rules::env([("detached", flag(h.field("data file").is_some())), ("blank", flag(blank))]))?;
         let f = fields(self.rules, &h, &self.keys[0].0)?;
         // the axes' roles are checked here; the projection names the axes (§4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>)
         axes(self.rules, f.dimension, f.kinds.as_deref(), |i| f.directions.as_ref().is_some_and(|d| d[i].is_none()))?;
         let probe = f.data_file.clone();
         self.base = if probe.is_some() { 0 } else { end as u64 };
@@ -689,8 +689,8 @@ impl Nrrd {
         Ok(probe)
     }
 
-    /// Line skip's scan (spec/zarrify/nrrd.md §8.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#84-the-data>): the window
+    /// Line skip's scan (formats/nrrd/spec.md §8.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#84-the-data>): the window
     /// read last, then the next to read, or None when its lines are found (`base` then past them).
     fn skip_lines(&mut self, window: Option<Vec<u8>>) -> Res<Option<(usize, u64, u64)>> {
         let wanted = self.fields.as_ref().map_or(0, |f| f.line_skip);
@@ -712,8 +712,8 @@ impl Nrrd {
         Ok(Some((self.data, self.scan, WINDOW.min(size - self.scan).min(max - scanned))))
     }
 
-    /// The data's extent (spec/zarrify/nrrd.md §8.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#84-the-data>), checked: the
+    /// The data's extent (formats/nrrd/spec.md §8.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#84-the-data>), checked: the
     /// first bytes of a gzip stream to read.
     fn place_data(&mut self) -> Res<Option<(usize, u64, u64)>> {
         let f = self.fields.as_ref().ok_or_else(|| Error::internal("no fields"))?;
@@ -735,14 +735,14 @@ impl Nrrd {
         Ok(gzip.then_some((self.data, start, 3)))
     }
 
-    /// The stored array's shape, its slowest axis first (spec/zarrify/nrrd.md §4.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#41-the-array>).
+    /// The stored array's shape, its slowest axis first (formats/nrrd/spec.md §4.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>).
     fn stored_shape(&self) -> Vec<u64> {
         self.fields.as_ref().map(|f| f.sizes.iter().rev().copied().collect()).unwrap_or_default()
     }
 
-    /// The IR (design/source-models/nrrd.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#elements>) and the facts.
+    /// The IR (formats/nrrd/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#elements>) and the facts.
     fn emit(&mut self) -> Res<Description> {
         let h = self.header.clone().ok_or_else(|| Error::internal("no header"))?;
         let f = self.fields.clone().ok_or_else(|| Error::internal("no fields"))?;
@@ -834,7 +834,7 @@ impl Nrrd {
             elements: Elements { header_file: self.elems[0], lines, data_file: self.elems[self.data], data },
             ignored: std::mem::take(&mut self.ignored),
         };
-        // the description (§8.7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#87-the-description>);
+        // the description (§8.7 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#87-the-description>);
         // the edge chunks the run read for the projection and the run's counts are apart
         // (`StoreParser::copied`, `StoreParser::counts`)
         Ok(description)
@@ -906,8 +906,8 @@ impl Nrrd {
                         }).collect();
                         self.asked.extend(self.copies.iter().map(|&(o, n)| (self.data, o, n)));
                     }
-                    // a detached header file is held (design/source-models/nrrd.md
-                    // <https://github.com/d-v-b/refkv/blob/main/design/source-models/nrrd.md#the-store-ir>):
+                    // a detached header file is held (formats/nrrd/source-model.md
+                    // <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/source-model.md#the-store-ir>):
                     // read whole, in one request, when the header's reads did not reach its end (a
                     // first read of it all the run keeps; reads to its end, `emit` holds)
                     let size = self.keys[0].1;
@@ -979,7 +979,7 @@ impl StoreParser for Nrrd {
     }
 
     /// The edge chunks the projection copies (§8.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#85-chunks>), each by its
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#85-chunks>), each by its
     /// (offset, length) in the data's object.
     fn copied(&mut self) -> crate::project::Copied {
         std::mem::take(&mut self.copied).into_iter().map(|(o, b)| ((o, b.len() as u64), b)).collect()
@@ -999,8 +999,8 @@ impl StoreParser for Nrrd {
 }
 
 /// A NRRD input's file run: a header file, with its data after it or in the data file it names,
-/// zarrified as a store run of the `nrrd` store format (spec/zarrify/nrrd.md §8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#8-nrrd-profile>), never as a
+/// zarrified as a store run of the `nrrd` store format (formats/nrrd/spec.md §8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#8-nrrd-profile>), never as a
 /// file run: `Format::sniff` names it so that a host sends the file to
 /// [`crate::run::store::StoreRun`].
 pub struct Profile;

@@ -1,5 +1,5 @@
-"""The DICOM profile (spec/zarrify/dicom.md, §7
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#7-dicom-profile>)."""
+"""The DICOM profile (formats/dicom/spec.md, §7
+<https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#7-dicom-profile>)."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ from refkv_reference.dicom.dataset import (
 )
 
 MAX_SAFE = 2**53 - 1
-# Transfer syntaxes (spec/zarrify/dicom.md §2.1
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#21-transfer-syntax>): the
+# Transfer syntaxes (formats/dicom/spec.md §2.1
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#21-transfer-syntax>): the
 # dataset's encoding, and the codec of encapsulated frames (None for native pixel data).
 SYNTAXES: dict[bytes, tuple[Encoding, str | None]] = {
     b"1.2.840.10008.1.2": (IMPLICIT_LE, None),
@@ -30,15 +30,15 @@ SYNTAXES: dict[bytes, tuple[Encoding, str | None]] = {
     b"1.2.840.10008.1.2.4.91": (EXPLICIT_LE, "jpeg2k"),
 }
 WHOLE_SLIDE = b"1.2.840.10008.5.1.4.1.1.77.1.6"
-# Photometric interpretations by pixel data and samples per pixel (spec/zarrify/dicom.md §3
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>).
+# Photometric interpretations by pixel data and samples per pixel (formats/dicom/spec.md §3
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>).
 PHOTOMETRIC = {
     (None, 1): {b"MONOCHROME1", b"MONOCHROME2"}, (None, 3): {b"RGB"},
     ("jpeg", 1): {b"MONOCHROME1", b"MONOCHROME2"}, ("jpeg", 3): {b"RGB", b"YBR_FULL", b"YBR_FULL_422"},
     ("jpeg2k", 1): {b"MONOCHROME1", b"MONOCHROME2"}, ("jpeg2k", 3): {b"RGB", b"YBR_ICT", b"YBR_RCT"},
 }
 # SOI and the Adobe APP14 marker, without its last byte, the color transform (spec/zarrify.md
-# §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>).
+# §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>).
 ADOBE = bytes.fromhex("FFD8FFEE000E41646F6265006400000000")
 DECIMAL = re.compile(rb"[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?")
 INTEGER = re.compile(rb"([+-]?)([0-9]+)")
@@ -50,12 +50,12 @@ def is_dicom(head: bytes) -> bool:
     return head[128:132] == b"DICM"
 
 
-# ---- attribute values (spec/zarrify/dicom.md §2.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#22-attributes>)
+# ---- attribute values (formats/dicom/spec.md §2.2
+# <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#22-attributes>)
 
 class Values:
-    """Reads the attributes of a dataset by their kind (spec/zarrify/dicom.md §2.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#22-attributes>)."""
+    """Reads the attributes of a dataset by their kind (formats/dicom/spec.md §2.2
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#22-attributes>)."""
 
     def __init__(self, read: Reader, ds: Dataset | None) -> None:
         self.read = read
@@ -147,7 +147,7 @@ def _check_range(offset: int, length: int, size: int) -> None:
 
 
 def virtualize_dicom(url: str, read: Reader, size: int) -> Output:
-    # §7.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#72-file>
+    # §7.2 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#72-file>
     if size < 132 or read(128, 4) != b"DICM":
         raise Rejected("not a DICOM file")
     walker = Walker(read, size)
@@ -159,12 +159,12 @@ def virtualize_dicom(url: str, read: Reader, size: int) -> Output:
     encoding, codec = SYNTAXES[syntax]
 
     # §7.3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#73-datasets-and-sequences>
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>
     top, _ = walker.dataset(start, size, False, encoding, 0, top=True)
     pixel = top[PIXEL_DATA]
 
-    # spec/zarrify/dicom.md §2.2
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#22-attributes>: the Pixel
+    # formats/dicom/spec.md §2.2
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#22-attributes>: the Pixel
     # Measures item of the Shared Functional Groups, if any.
     measures = None
     shared = top.get(0x52009229)
@@ -196,8 +196,8 @@ def virtualize_dicom(url: str, read: Reader, size: int) -> Output:
         in_item, at_top = m.decimals(tag), v.decimals(tag)
         fg[tag] = in_item if in_item is not None else at_top
 
-    # spec/zarrify/dicom.md §3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>
+    # formats/dicom/spec.md §3
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>
     spp = _need(spp, "Samples per Pixel")
     photometric = _need(photometric, "Photometric Interpretation")
     rows, columns = _need(rows, "Rows"), _need(columns, "Columns")
@@ -243,8 +243,8 @@ def virtualize_dicom(url: str, read: Reader, size: int) -> Output:
     else:
         width_px, height_px, across = columns, rows, 1
 
-    # spec/zarrify/dicom.md §7.5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: each frame's
+    # formats/dicom/spec.md §7.5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: each frame's
     # ranges, and the samples' when planar.
     planar_native = codec is None and spp == 3 and planar == 1
     frame_size = rows * columns * spp * (bits_allocated // 8)
@@ -254,8 +254,8 @@ def virtualize_dicom(url: str, read: Reader, size: int) -> Output:
     # whether it holds the frames' item headers.
     unreferenced = None
     # Each fragment's (frame, data length), when a frame has more than one,
-    # and whether the Basic Offset Table is not empty (spec/zarrify/dicom.md §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+    # and whether the Basic Offset Table is not empty (formats/dicom/spec.md §5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
     fragment_lengths: list[tuple[int, int]] | None = None
     offset_table = False
     if codec is None:
@@ -354,10 +354,10 @@ def virtualize_dicom(url: str, read: Reader, size: int) -> Output:
                 ranges = [ADOBE + bytes([0 if photometric == b"RGB" else 1]), (o + 2, length - 2)] + ranges[1:]
             frame_ranges.append(ranges)
 
-    # spec/zarrify/dicom.md §4
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#4-output>;
-    # spec/zarrify/dicom.md §7.6
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#76-chunk-references>: the
+    # formats/dicom/spec.md §4
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#4-output>;
+    # formats/dicom/spec.md §7.6
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#76-chunk-references>: the
     # chunk references
     # The frames are along t when the Frame Increment Pointer is Frame Time or Frame Time Vector.
     fa = "t" if increment in (0x00181063, 0x00181065) else "z"
@@ -407,8 +407,8 @@ def virtualize_dicom(url: str, read: Reader, size: int) -> Output:
     ome["omero"] = {"channels": channels}
 
     out = Output(url)
-    # The source metadata (spec/zarrify/dicom.md §5
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>).
+    # The source metadata (formats/dicom/spec.md §5
+    # <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>).
     root_meta, node_meta, plans = source_metadata(read, size, dataset_start, encoding, pixel_end, pixel_extra,
                                                   unreferenced, codec is not None and eot is not None,
                                                   fragment_lengths, offset_table)

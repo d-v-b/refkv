@@ -1,5 +1,5 @@
-//! The description of a CZI file (spec/zarrify/czi.md §7.10
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>): what the
+//! The description of a CZI file (formats/czi/spec.md §7.10
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>): what the
 //! parser found of the file's known structures, in CZI's own terms, beside the IR. It holds the
 //! file header, the segments the profile read, the subblock directory's entries with their
 //! dimension entries and, of each, its subblock's header, whether its copy of its entry agrees and
@@ -19,8 +19,8 @@ fn cstr(b: &[u8]) -> Text {
     Text(b[..n].to_vec())
 }
 
-/// An attachment entry's 128 bytes (spec/zarrify/czi.md §2.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#26-attachments>): its schema, and
+/// An attachment entry's 128 bytes (formats/czi/spec.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#26-attachments>): its schema, and
 /// of an `A1` entry its fields.
 pub(super) fn attachment_entry(e: &[u8]) -> Attachment {
     let schema = Text(e[..2].to_vec());
@@ -76,10 +76,10 @@ impl Czi {
         }
     }
 
-    /// Entry `i` (spec/zarrify/czi.md §2.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#23-the-subblock-directory>), with
-    /// its subblock's header where this file holds it (spec/zarrify/czi.md §2.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#24-subblocks>).
+    /// Entry `i` (formats/czi/spec.md §2.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#23-the-subblock-directory>), with
+    /// its subblock's header where this file holds it (formats/czi/spec.md §2.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#24-subblocks>).
     fn entry(&self, i: usize) -> description::Entry {
         let e = &self.entries[i];
         let b = self.entry_bytes(i);

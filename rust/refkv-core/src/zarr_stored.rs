@@ -35,9 +35,9 @@ pub struct Keys {
 impl Keys {
     /// The chunk indexes `rest` names (a key below the array, after its path), in the document's
     /// order of the axes, or None for a key that is not one of the array's chunk keys
-    /// (spec/zarrify/zarr2.md §3.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#32-chunks>, spec/zarrify/zarr3.md
-    /// §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#31-chunk-grids-and-chunk-keys>).
+    /// (formats/zarr2/spec.md §3.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#32-chunks>, formats/zarr3/spec.md
+    /// §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#31-chunk-grids-and-chunk-keys>).
     pub fn coords(&self, rest: &str) -> Option<Vec<u64>> {
         if self.v2 {
             return v2_coords(rest, &self.counts, &self.sep);
@@ -265,8 +265,8 @@ fn zarr2_chain(z: &Jv) -> Option<Chain> {
     Some(chain)
 }
 
-/// The bytes of one element a Zarr v2 fill value gives (spec/zarrify/zarr2.md
-/// §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>), of an element
+/// The bytes of one element a Zarr v2 fill value gives (formats/zarr2/spec.md
+/// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>), of an element
 /// of `descr`, of `item` bytes, as NumPy makes them of the value: a number or boolean of the
 /// type, in its byte order; a datetime's or timedelta's integer, or `NaT`; a string of a `U`
 /// type, as UTF-32 padded with zeros; base64 of a bytes, void or structured type's bytes, padded
@@ -474,8 +474,8 @@ struct DataType {
     bits: u64,
 }
 
-/// The data types of Zarr v3's core (spec/zarrify/zarr3.md
-/// §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#3-arrays>): `bool`, the
+/// The data types of Zarr v3's core (formats/zarr3/spec.md
+/// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#3-arrays>): `bool`, the
 /// integers, the floats, the complex numbers and `r<N>`. None for any other, whose elements the
 /// description does not know.
 fn data_type(v: Option<&Jv>) -> Option<DataType> {

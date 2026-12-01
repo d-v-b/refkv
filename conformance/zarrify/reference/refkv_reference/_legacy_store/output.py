@@ -26,16 +26,16 @@ from refkv.host.urls import object_url
 GROUP_IMPLICIT: dict[str, object] = {"zarr_format": 3, "node_type": "group", "attributes": {}}
 SOURCE_GROUP = "refkv_source"
 OBJECTS = "refkv_source/objects/"
-EMPTY_KEY = "refkv_source/empty.json"  # the empty objects' keys under a root array (spec/zarrify/zarr2.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>)
+EMPTY_KEY = "refkv_source/empty.json"  # the empty objects' keys under a root array (formats/zarr2/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>)
 # A last segment that a Zarr reader takes for a node's document, followed by any number of `~`.
 _NODE_NAME = re.compile(r"(?:zarr\.json|\.zarray|\.zgroup)~*\Z")
 
 
 def object_key(key: str) -> str:
-    """The hierarchy's key of the other object `key` (spec/zarrify/zarr2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
-    spec/zarrify/n5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>):
+    """The hierarchy's key of the other object `key` (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>,
+    formats/n5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>):
     `refkv_source/objects/<key>`, with `~` appended to a last
     segment that is `zarr.json`, `.zarray` or `.zgroup` followed by any number of `~`, so
     that no Zarr reader opens a node there, and the key maps back one to one."""
@@ -44,12 +44,12 @@ def object_key(key: str) -> str:
 
 def source_metadata(attributes: Mapping[str, object], metadata: Mapping[str, object],
                     unversioned: list[str] | None = None) -> dict[str, object]:
-    """A store node's source metadata S (spec/zarrify/zarr2.md §4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>,
-    spec/zarrify/n5.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>,
-    spec/zarrify/ome-zarr.md §8
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#8-source-metadata>):
+    """A store node's source metadata S (formats/zarr2/spec.md §4
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>,
+    formats/n5/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#5-source-metadata>,
+    formats/ome-zarr/spec.md §8
+    <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#8-source-metadata>):
     `{"attributes": A, "metadata": M, "unversioned": U}`, each member only when it is not empty."""
     s: dict[str, object] = {}
     if attributes:
@@ -116,10 +116,10 @@ class StoreOutput:
         included) and the recorded `ignored` keys (§1.4
         <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>), and adds the
         group
-        `refkv_source` when there is one (spec/zarrify/zarr2.md §5
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>,
-        spec/zarrify/n5.md §6
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>). Returns
+        `refkv_source` when there is one (formats/zarr2/spec.md §5
+        <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>,
+        formats/n5/spec.md §6
+        <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>). Returns
         how many objects are kept. A hierarchy with a
         node at `refkv_source` or below it then rejects the input (`nodes`: every node path)."""
         empty = sorted(k for k, n in objects.items() if n == 0 and k not in used)

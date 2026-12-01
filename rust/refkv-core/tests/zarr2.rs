@@ -1,4 +1,4 @@
-//! The Zarr v2 store format (src/formats/zarr2/mod.rs, src/formats/zarr2/project.rs; spec/zarrify/zarr2.md): one
+//! The Zarr v2 store format (src/formats/zarr2/mod.rs, src/formats/zarr2/project.rs; formats/zarr2/spec.md): one
 //! test over the fixture stores it accepts (their hierarchies' counts, their IRs rebuilding every
 //! document read, and their outputs referencing the stores' objects), one of the JSON documents it
 //! reads, and one test per rejected fixture
@@ -8,7 +8,7 @@ mod common;
 
 use common::{assert_source_referenced, assert_store_rebuilt, drive, listing, walk};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use refkv_core::infra::json;
 use refkv_core::out::{Out, Part};
 use refkv_core::project::store::object_key;
@@ -16,7 +16,7 @@ use refkv_core::project::zarr2::is_chunk;
 use refkv_core::run::store::{run_store, run_store_parsed, StoreFormat, StoreRun};
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zarr2")
+    common::fixtures_dir("zarr2")
 }
 
 /// The output of the store `files`, and its IR.
@@ -219,5 +219,5 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/zarr2.json (build.rs)
+// one test per case of formats/zarr2/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_zarr2.rs"));

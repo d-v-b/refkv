@@ -1,9 +1,9 @@
-//! refkv's plan of a LIF, LOF or LIFEXT file's images, and of a LAS X project's (spec/zarrify/lif.md
-//! §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#3-placement>, §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#4-output> and §8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>), made from the
-//! parser's description alone (§9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#9-the-description>):
-//! each image's checks (§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#73-rejection>),
+//! refkv's plan of a LIF, LOF or LIFEXT file's images, and of a LAS X project's (formats/lif/spec.md
+//! §3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement>, §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#4-output> and §8.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>), made from the
+//! parser's description alone (§9 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#9-the-description>):
+//! each image's checks (§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#73-rejection>),
 //! its data type, channels, axes, fields, bands, scales and units, the memory block its planes
 //! lie in, and its source metadata; of a project, the walk over its documents, which images it
 //! presents, and the LOFs no image uses. These are decisions of refkv's convention, which the
@@ -20,13 +20,13 @@ use serde::Serialize;
 use serde_json::{Map, Value as J, json};
 use std::collections::{HashMap, HashSet};
 
-/// The bytes of a band of rows (spec/zarrify/lif.md §3.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#34-rows-and-bands>).
+/// The bytes of a band of rows (formats/lif/spec.md §3.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#34-rows-and-bands>).
 const BAND: u64 = 1 << 24;
 
 /// refkv's plan of a LIF, LOF or LIFEXT file: each image's layout and source metadata, the
-/// series, and the file's version `V` (spec/zarrify/lif.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>).
+/// series, and the file's version `V` (formats/lif/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#51-the-root>).
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub images: Vec<ImagePlan>,
@@ -54,17 +54,17 @@ pub struct NotPresented {
     pub reason: String,
 }
 
-/// An image's plan (spec/zarrify/lif.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#3-placement> and §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#43-image-arrays>): its name,
+/// An image's plan (formats/lif/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement> and §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#43-image-arrays>): its name,
 /// source metadata and array, its channels' colors and bits, its planes and bands, the memory
 /// block its planes lie in, its fields and their tiles, and its scales and units.
 #[derive(Clone, Debug)]
 pub struct ImagePlan {
     /// its element's `Name`, or of a project's image its document's
     pub name: Option<String>,
-    /// its source metadata (spec/zarrify/lif.md §5.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>), but a
+    /// its source metadata (formats/lif/spec.md §5.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#52-the-images>), but a
     /// field's index and tile
     pub meta: Map<String, J>,
     pub data_type: &'static str,
@@ -109,8 +109,8 @@ fn decimal(v: Option<&str>) -> Option<f64> {
     crate::infra::xml::decimal_value(v?.trim_matches([' ', '\t', '\r', '\n']), false)
 }
 
-/// The bytes of a sample of `resolution` bits (spec/zarrify/lif.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#31-data-types>).
+/// The bytes of a sample of `resolution` bits (formats/lif/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#31-data-types>).
 pub(super) fn item(resolution: u64) -> u64 {
     match resolution {
         1..=8 => 1,
@@ -142,7 +142,7 @@ fn unit(s: &str) -> Option<(&'static str, Option<f64>)> {
 }
 
 /// A channel's color from its ChannelTag (1, 2, 3: red, green, blue) or its LUTName
-/// (spec/zarrify/lif.md §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#43-image-arrays>).
+/// (formats/lif/spec.md §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#43-image-arrays>).
 fn color(tag: Option<u64>, lut: Option<&str>) -> &'static str {
     match tag {
         Some(1) => return "FF0000",
@@ -161,8 +161,8 @@ fn color(tag: Option<u64>, lut: Option<&str>) -> &'static str {
     }
 }
 
-/// The source metadata of an image (spec/zarrify/lif.md §5.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#52-the-images>): the names down
+/// The source metadata of an image (formats/lif/spec.md §5.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#52-the-images>): the names down
 /// to it, its parent block, attributes, `Memory`, dimensions and channels, as the XML writes them.
 fn source_meta(im: &Image) -> Map<String, J> {
     let mut meta = Map::new();
@@ -185,8 +185,8 @@ fn memory_block_id(im: &Image) -> Option<&str> {
 }
 
 /// refkv's plan of a LIF, LOF or LIFEXT file's description: each image's layout and source
-/// metadata (`images`), the series, and the file's version `V` (spec/zarrify/lif.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#51-the-root>): its root's, or 2 of
+/// metadata (`images`), the series, and the file's version `V` (formats/lif/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#51-the-root>): its root's, or 2 of
 /// an older writer's LOF, whose root has none and which is read as of version 2.
 pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     let (images, series) = images(description, 0)?;
@@ -243,8 +243,8 @@ fn images(d: &Description, offset: u64) -> crate::error::Res<(Vec<ImagePlan>, u6
     Ok((out, series))
 }
 
-/// An image's checks and layout (spec/zarrify/lif.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#3-placement>), of a file of `size`
+/// An image's checks and layout (formats/lif/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement>), of a file of `size`
 /// bytes.
 fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) -> crate::error::Res<Layout> {
     let base = |extra: Vec<(&'static str, V)>| {
@@ -301,8 +301,8 @@ fn image(rules: &Rules, k: usize, name: &str, im: &Image, lof: bool, size: u64) 
     Layout::of(rules, base(vec![("references", num(references as f64))]), &dims, &channels, &resolutions, im)
 }
 
-/// An image's layout (spec/zarrify/lif.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#3-placement>).
+/// An image's layout (formats/lif/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement>).
 struct Layout {
     data_type: &'static str,
     item: u64,
@@ -415,8 +415,8 @@ impl Layout {
             (_, 4) => "float32",
             _ => "float64",
         };
-        // scales and units (spec/zarrify/lif.md §4.3
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#43-image-arrays>)
+        // scales and units (formats/lif/spec.md §4.3
+        // <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#43-image-arrays>)
         let mut units = Map::new();
         let scale = axes
             .iter()
@@ -479,8 +479,8 @@ impl Layout {
         })
     }
 
-    /// The fields' offsets and the band height (spec/zarrify/lif.md §3.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#34-rows-and-bands>), once
+    /// The fields' offsets and the band height (formats/lif/spec.md §3.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#34-rows-and-bands>), once
     /// the image is known to lie within its block, whose data starts at `base`.
     fn place(&mut self, base: u64, block: usize) {
         self.base = base;
@@ -588,11 +588,11 @@ fn image_plan(im: &Image, f: Layout, k: usize) -> ImagePlan {
     }
 }
 
-// ---- a LAS X project (spec/zarrify/lif.md §8
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#8-las-x-documents>)
+// ---- a LAS X project (formats/lif/spec.md §8
+// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>)
 
-/// Why a document's image is not presented (spec/zarrify/lif.md §8.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>).
+/// Why a document's image is not presented (formats/lif/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>).
 fn left_out(doc: &Document) -> String {
     let entries = &doc.entries;
     let Some(first) = entries.first() else {
@@ -606,8 +606,8 @@ fn left_out(doc: &Document) -> String {
 }
 
 /// refkv's plan of a LAS X project's description: each LOF's images and its `Block`'s checks,
-/// then the walk over the documents, a document before those it names (spec/zarrify/lif.md §8.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>): the images it
+/// then the walk over the documents, a document before those it names (formats/lif/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>): the images it
 /// presents (`images`), those it leaves out (`not_presented`), the LOFs no image uses (`unused`),
 /// the series and the LOFs' blocks.
 pub fn plan_set(d: &SetDescription) -> crate::error::Res<SetPlan> {

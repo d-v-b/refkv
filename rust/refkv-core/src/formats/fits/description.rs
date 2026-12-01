@@ -1,5 +1,5 @@
-//! The FITS profile's description of a file (spec/zarrify/fits.md §9.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#96-the-description>): what the
+//! The FITS profile's description of a file (formats/fits/spec.md §9.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#96-the-description>): what the
 //! parser found, which refkv's plan and projection read (`project.rs`) and the stored arrays are
 //! built from (`stored.rs`). Its JSON, a host's `description()`, is its `Serialize`'s.
 
@@ -17,8 +17,8 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// A compressed file's stream (spec/zarrify/fits.md §2.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>): its
+/// A compressed file's stream (formats/fits/spec.md §2.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>): its
 /// method (`gzip`, `bzip2`), the file's bytes, and the bytes it decodes to.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Stream {
@@ -95,8 +95,8 @@ impl Table {
     }
 }
 
-/// A tile-compressed image (spec/zarrify/fits.md §3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>): its
+/// A tile-compressed image (formats/fits/spec.md §3.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>): its
 /// algorithm and its parameters, its pixels' BITPIX, its shape and its tiles' (slowest axis first),
 /// its quantization, its blank value, its table's columns, rows and tiles.
 #[derive(Clone, Debug, Serialize)]

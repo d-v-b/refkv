@@ -1,10 +1,10 @@
-//! refkv's plan of a safetensors file or store (spec/zarrify/safetensors.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#4-the-hierarchy>, §9.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#91-the-hierarchy>,
-//! §9.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#92-source-metadata>):
+//! refkv's plan of a safetensors file or store (formats/safetensors/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#4-the-hierarchy>, §9.1
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#91-the-hierarchy>,
+//! §9.2 <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#92-source-metadata>):
 //! the convention's decisions, made from the parser's description alone (§8.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>, §9.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#97-the-description>):
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>, §9.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description>):
 //! which tensors are presented, at which paths, and why the others are not; the groups their paths
 //! make; each presented tensor's Zarr data type, fill value and element bits; the source metadata;
 //! and, of a store, which shards are presented, the groups of their keys, whether each index agrees
@@ -72,7 +72,7 @@ pub struct PlannedShard {
 }
 
 /// A tensor's path, its name with `/` between node names, or why it has none (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#41-paths>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#41-paths>).
 pub fn tensor_path(name: &str) -> Result<String, &'static str> {
     let parts: Vec<&str> = name.split('/').collect();
     if parts.iter().any(|p| p.is_empty() || *p == "." || *p == ".." || p.starts_with("__") || *p == "zarr.json") {
@@ -90,7 +90,7 @@ fn groups_of(path: &str) -> impl Iterator<Item = &str> {
 }
 
 /// The plan of a file (or of a shard) whose header the description `header` gives (§8.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#85-the-description>), with
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#85-the-description>), with
 /// its `elements`.
 pub fn plan(header: &Description) -> crate::error::Res<Plan> {
     let r = rules();
@@ -158,7 +158,7 @@ fn is_index(key: &str) -> bool {
 
 /// The path of a shard's group, its key, or why it has none: a key segment that is not a Zarr
 /// node name, or a first segment `refkv_source` (§9.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#91-the-hierarchy>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#91-the-hierarchy>).
 fn shard_path(key: &str) -> crate::error::Res<String> {
     if key.split('/').any(|p| p.starts_with("__") || p == "zarr.json") {
         return Err(Error::rejected("name: a segment of its key is not a Zarr node name"));
@@ -170,9 +170,9 @@ fn shard_path(key: &str) -> crate::error::Res<String> {
 }
 
 /// The plan of a store whose description is `description` (§9.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#97-the-description>) and
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#97-the-description>) and
 /// whose listing is `listing` (each key and size): `own`, the store's source metadata (§9.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#92-source-metadata>);
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#92-source-metadata>);
 /// `shards`, each presented shard's `key`, `path` and `planned`, its file plan; `dirs`, the groups
 /// above them; and `others`, each object referenced whole, `[key, size]`.
 pub fn plan_store(description: &StoreDescription, listing: &[(String, u64)]) -> crate::error::Res<StorePlan> {
@@ -241,7 +241,7 @@ pub fn plan_store(description: &StoreDescription, listing: &[(String, u64)]) -> 
 }
 
 /// An index's record (§9.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#92-source-metadata>): its
+/// <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#92-source-metadata>): its
 /// `metadata`, and how its `weight_map` disagrees with the presented shards beside it, whose
 /// headers decide.
 fn index_record(key: &str, value: &J, tensors_of: &HashMap<String, BTreeSet<String>>) -> J {

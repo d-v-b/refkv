@@ -1,10 +1,10 @@
-//! The CZI image projection (spec/zarrify/czi.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#4-output>) from a valid IR and the
+//! The CZI image projection (formats/czi/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#4-output>) from a valid IR and the
 //! parser's description, through refkv's plan (`czi::plan`): each image level's cells and each tile
 //! array's members name the IR's data elements. Row bands come from the plan: `rows` a band holds
 //! and `per` bands a tile row
-//! (spec/zarrify/czi.md §4.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#43-image-arrays>, with the
+//! (formats/czi/spec.md §4.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#43-image-arrays>, with the
 //! parser's band floor).
 
 use crate::error::Error;
@@ -19,8 +19,8 @@ use crate::out::{bioformats2raw, bytes_codec, declare_array, declared_group, ima
 use crate::ir::refs::Refs;
 use serde_json::{json, Map, Value as J};
 
-/// The node of the tile arrays (spec/zarrify/czi.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#44-tiles>).
+/// The node of the tile arrays (formats/czi/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#44-tiles>).
 const TILES: &str = "tiles";
 /// The most channel indexes of an image that get `omero` metadata.
 const MAX_OMERO: u64 = 64;
@@ -45,8 +45,8 @@ fn dims_json(dims: &[(char, i64)]) -> Map<String, J> {
     dims.iter().map(|(l, v)| (l.to_string(), json!(v))).collect()
 }
 
-/// The codecs of a form (spec/zarrify/czi.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>):
+/// The codecs of a form (formats/czi/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>):
 /// `transpose` for samples, then the compression's (`chain`).
 fn codecs(form: Form, data_type: &str, p: u64, axes: &[&str]) -> J {
     let mut out = if p > 1 { vec![transpose_codec(axes)] } else { vec![] };
@@ -54,8 +54,8 @@ fn codecs(form: Form, data_type: &str, p: u64, axes: &[&str]) -> J {
     J::Array(out)
 }
 
-/// The codecs of a form after any `transpose` (spec/zarrify/czi.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#31-pixel-types-and-codecs>):
+/// The codecs of a form after any `transpose` (formats/czi/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#31-pixel-types-and-codecs>):
 /// the compression's, for samples of `data_type`.
 pub fn chain(form: Form, data_type: &str) -> Vec<J> {
     let mut out = Vec::new();
@@ -108,8 +108,8 @@ fn times(v: f64, full: i64) -> J {
     json!(v * full as f64)
 }
 
-/// The `omero` channels of an image (spec/zarrify/czi.md §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#42-images>), or None past 64
+/// The `omero` channels of an image (formats/czi/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#42-images>), or None past 64
 /// channel indexes.
 fn omero(values: &cxml::Values, form: Form, data_type: &str, p: u64, lo_c: i64, channels: u64) -> Option<J> {
     if channels * p > MAX_OMERO {
@@ -194,8 +194,8 @@ pub fn project(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
     project_named(ir, plan, url, url)
 }
 
-/// The image of the CZI store run (spec/zarrify/czi.md §7.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>): as `project`,
+/// The image of the CZI store run (formats/czi/spec.md §7.9
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>): as `project`,
 /// its references ranges of the files that hold the subblocks, its root naming the named file.
 pub fn project_set(ir: &Ir, plan: &Plan, url: &str) -> crate::error::Res<Out> {
     let named = super::vsi::object_url(url, plan.named_key.as_deref().unwrap_or(""));

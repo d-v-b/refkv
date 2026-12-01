@@ -37,8 +37,8 @@ def tiff_tags(parsed: Parsed, i: int) -> dict[int, Value | None]:
     """The tags of the IFD that is IR element `i` (`ifds/<n>`, `ifds/<n>/subifds/<j>`, an Exif
     IFD) by number, each the IR's value as it is (a count-1 tag a one-item list; a rational a
     pair), `None` for one the IR keeps no value of (text of more than 1024 bytes, a value
-    outside the file): only a tag's first entry, which the TIFF profile reads (design/source-models/tiff.md
-    <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>). Raises
+    outside the file): only a tag's first entry, which the TIFF profile reads (formats/tiff/source-model.md
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>). Raises
     KeyError for an element that is no IFD."""
     ir = parsed.ir
     if not 0 <= i < len(ir):
@@ -58,8 +58,8 @@ def tiff_tags(parsed: Parsed, i: int) -> dict[int, Value | None]:
 
 
 def tiff_data_type(tags: Mapping[int, Value | None]) -> str:
-    """The data type of an IFD's samples, from SampleFormat and BitsPerSample (spec/zarrify/tiff.md
-    §4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>):
+    """The data type of an IFD's samples, from SampleFormat and BitsPerSample (formats/tiff/spec.md
+    §4.3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>):
     packed samples, of 1 or 12 bits, held in the smallest type that takes them."""
     return str(call("tiff_data_type", tags=_tags_json(tags)))
 
@@ -81,8 +81,8 @@ def tiff_byte_order(parsed: Parsed, i: int) -> bool:
 def tiff_codecs(tags: Mapping[int, Value | None], *, little_endian: bool, x_axis: int,
                 row_length: int, chunk_shape: Sequence[int] | None = None) -> list[dict[str, Any]]:
     """The codecs of an IFD's chunks after any `transpose`, as the TIFF profile writes them
-    (spec/zarrify/tiff.md §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>),
+    (formats/tiff/spec.md §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>),
     the tags checked as the profile checks them: `x_axis` the index of `x` in a chunk as stored
     (1 for interleaved RGB, stored `(y, x, s)`), `row_length` the samples of a stored row of a
     chunk (its width, times SamplesPerPixel when interleaved), which packed samples need, and

@@ -1,6 +1,6 @@
 //! The NIfTI profile's description of a single file or a header-and-image pair
-//! (spec/zarrify/nifti.md §7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>): what the
+//! (formats/nifti/spec.md §7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>): what the
 //! parser found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 
@@ -83,8 +83,8 @@ impl Elements {
     }
 }
 
-/// A gzipped file's stream (spec/zarrify/nifti.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>): the bytes
+/// A gzipped file's stream (formats/nifti/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>): the bytes
 /// before its voxels, its inflated header, which the IR cannot hold (its JSON: hex,
 /// `infra::gz::head`), and the extensions its start holds.
 #[derive(Clone, Debug, Serialize)]

@@ -1,7 +1,7 @@
 # Implementation plan: the HDF5 profile, with NWB as its first target
 
-This plan implements an HDF5 convention and profile (`spec/zarrify/hdf5.md`,
-Part 1 and Part 2 of one document, as [fits.md](../../spec/zarrify/fits.md)
+This plan implements an HDF5 convention and profile (`formats/hdf5/spec.md`,
+Part 1 and Part 2 of one document, as [fits.md](../../formats/fits/spec.md)
 is) in the Rust core, reached from Python, the browser and the CLI, with
 fixtures, a verifier, a public corpus and a docs page. The first target is
 Neurodata Without Borders (NWB 2.x), whose files are HDF5 files. It is a
@@ -16,7 +16,7 @@ storage convention that hdmf-zarr 0.14 reads
 ([§1.3](#13-prior-art)). [§3](#3-the-profile-split) says why NWB is
 neither a separate profile nor a layout in version 0.
 
-**Status.** Implemented: [spec/zarrify/hdf5.md](../../spec/zarrify/hdf5.md)
+**Status.** Implemented: [formats/hdf5/spec.md](../../formats/hdf5/spec.md)
 states what was decided. The implementation departs from this plan in
 four places, the first three decisions of
 [§11](#11-open-questions-and-their-decisions) revised by what the fixtures
@@ -49,7 +49,7 @@ The interop question of item 2 was settled first, as step 1 planned:
 ## 1. Research summary
 
 Sources read: The HDF Group's *HDF5 File Format Specification* version 3;
-the subset of it that [ims.md §7.1](../../spec/zarrify/ims.md#71-hdf5-structures)–[§7.6](../../spec/zarrify/ims.md#76-attributes)
+the subset of it that [ims.md §7.1](../../formats/ims/spec.md#71-hdf5-structures)–[§7.6](../../formats/ims/spec.md#76-attributes)
 specifies and `rust/refkv-core/src/hdf5.rs` reads; the IMS walk
 ([ims.md §5.3](https://github.com/d-v-b/refkv/blob/afd729b0ee2c7e4ca79bcad00c9df31f0bcb52e5/spec/zarrify/ims.md#53-the-walk)) and its code in
 `rust/refkv-core/src/formats/ims/mod.rs`; the source code of LINDI (f48e993, March 2026),
@@ -230,7 +230,7 @@ Zarr file that `NWBZarrIO` opens, with no copy and no conversion.
   with `ETag` exposed, so browser zarrifying and `etag` pins both work
   **[inspected]**.
 
-## 2. The convention (Part 1 of `spec/zarrify/hdf5.md`)
+## 2. The convention (Part 1 of `formats/hdf5/spec.md`)
 
 The hierarchy mirrors the HDF5 file's: the root group is the Zarr root, a
 group is a Zarr group, and a dataset is a Zarr array at the same path. Its
@@ -332,10 +332,10 @@ the data type has no JSON form makes the dataset unpresented.
 
 | layout | chunks | codecs |
 |---|---|---|
-| **contiguous**, allocated | contiguous values ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)), cut with the **limit 2^20 bytes**, as MRC and FITS. A `(22769, 161)` float32 trace is 14 chunks of 1628 rows. Edge chunks are padded by a range of the zero data source or copied, as [fits.md](../../spec/zarrify/fits.md) does | step 3 |
+| **contiguous**, allocated | contiguous values ([conventions §7](../../spec/conventions.md#7-source-values-as-arrays)), cut with the **limit 2^20 bytes**, as MRC and FITS. A `(22769, 161)` float32 trace is 14 chunks of 1628 rows. Edge chunks are padded by a range of the zero data source or copied, as [fits.md](../../formats/fits/spec.md) does | step 3 |
 | **contiguous**, unallocated (undefined address) | none (the fill value) | step 3 |
 | **compact** | one chunk, the whole array: one range of source 0 into the layout message's data, which lies in the object header. A scalar's chunk shape is `[]` | step 3 |
-| **chunked** | HDF5's chunk shape and grid, one Zarr chunk per allocated HDF5 chunk not wholly outside the dataspace, as [ims.md §7.8](../../spec/zarrify/ims.md#78-chunk-references) references it. HDF5 stores edge chunks whole, as Zarr does | `numcodecs.shuffle` (`elementsize` the datatype's size) for filter 2, step 3, then `numcodecs.zlib` for filter 1, in pipeline order |
+| **chunked** | HDF5's chunk shape and grid, one Zarr chunk per allocated HDF5 chunk not wholly outside the dataspace, as [ims.md §7.8](../../formats/ims/spec.md#78-chunk-references) references it. HDF5 stores edge chunks whole, as Zarr does | `numcodecs.shuffle` (`elementsize` the datatype's size) for filter 2, step 3, then `numcodecs.zlib` for filter 1, in pipeline order |
 | **virtual**, or contiguous with an **external files** message | unpresented | |
 
 In version 0, the filters are deflate (1) and shuffle (2). A chunked
@@ -461,7 +461,7 @@ Zarr v3 core has no record type. Three options:
    packed, numeric and of one byte order ([§2.3](#23-datasets)).
 2. **Bytes with a field table.** A `uint8` array `[..., size]`, with each
    member's name, offset and type in source metadata. This is the FITS
-   tables precedent ([fits.md](../../spec/zarrify/fits.md)). It is lossless
+   tables precedent ([fits.md](../../formats/fits/spec.md)). It is lossless
    for any compound, including padded and mixed-endian ones, but no reader
    decodes it.
 3. **One array per member.** Each member is a strided read. A reference
@@ -612,7 +612,7 @@ from it.
 ### 2.12 What the layout does not express
 
 This list is informative, as
-[mrc.md §7](../../spec/zarrify/mrc.md#7-what-the-layout-does-not-express)
+[mrc.md §7](../../formats/mrc/spec.md#7-what-the-layout-does-not-express)
 is:
 
 - NWB's dimension semantics (in the schema);
@@ -653,7 +653,7 @@ labeled-array view of the same bytes, which neither hdmf-zarr nor the
 generic tree is. An `hdf5-dataset` layout would serve xarray in two cases.
 For netCDF-4 and CF files, the generic tree has since come to name dimensions
 from `DIMENSION_LIST`, with dimension scales as coordinates
-([spec/zarrify/hdf5.md §3](../../spec/zarrify/hdf5.md#3-datasets)), so no
+([formats/hdf5/spec.md §3](../../formats/hdf5/spec.md#3-datasets)), so no
 layout is needed. For NWB, each `TimeSeries`
 would become a dataset with `timestamps` (or `starting_time` and `rate`)
 as its time coordinate. That is a convention of its own, not version 0.
@@ -663,7 +663,7 @@ and rejects any non-Imaris HDF5 file. With a generic profile, `hdf5` takes
 the signature and precedence. IMS becomes `sniff: null, chosen_by: "hdf5"`,
 chosen when the root group has a hard link `DataSet` to a group with a
 link `ResolutionLevel 0`, the test that
-[ims.md §2.2](../../spec/zarrify/ims.md#22-the-imaris-layout) opens with.
+[ims.md §2.2](../../formats/ims/spec.md#22-the-imaris-layout) opens with.
 An Imaris file then gets exactly today's output, and is still rejected
 where IMS rejects it (LZ4). A non-Imaris HDF5 file, which IMS rejects
 today, gets the generic hierarchy. A file named as `hdf5`
@@ -672,31 +672,31 @@ that is an Imaris file is the IMS profile's all the same, as a file named
 as `tiff` that is an NDPI file is NDPI's; a file named as `ims` is read by
 the IMS profile alone.
 
-## 4. The profile (Part 2 of `spec/zarrify/hdf5.md`)
+## 4. The profile (Part 2 of `formats/hdf5/spec.md`)
 
 ### 4.1 Choosing the profile
 
 The signature is bytes 0–7, `89 48 44 46 0D 0A 1A 0A`, at IMS's precedence,
 70. A later change searched for a superblock at 512, 1024, … (a user
-block): [spec/zarrify/hdf5.md §8](../../spec/zarrify/hdf5.md#8-hdf5-profile).
+block): [formats/hdf5/spec.md §8](../../formats/hdf5/spec.md#8-hdf5-profile).
 
 ### 4.2 Reading
 
 The profile reads HDF5 by the subset of
-[ims.md §7.1](../../spec/zarrify/ims.md#71-hdf5-structures)–[§7.6](../../spec/zarrify/ims.md#76-attributes),
+[ims.md §7.1](../../formats/ims/spec.md#71-hdf5-structures)–[§7.6](../../formats/ims/spec.md#76-attributes),
 extended:
 
 - **Data layout:** classes 0 (compact) and 1 (contiguous) are accepted,
-  read as [ims.md §7.9](../../spec/zarrify/ims.md#79-source-metadata-structures)
+  read as [ims.md §7.9](../../formats/ims/spec.md#79-source-metadata-structures)
   reads them. Class 3 and the external files message are read and recorded.
 - **Datatypes:** versions 1 to 5, all classes decoded far enough to
   classify ([§2.3](#23-datasets)): the enumeration's base and members, the
   compound's members (offsets and nested types), and the variable-length
   type and character set.
-- **Shared datatypes:** as [ims.md §7.9](../../spec/zarrify/ims.md#79-source-metadata-structures).
+- **Shared datatypes:** as [ims.md §7.9](../../formats/ims/spec.md#79-source-metadata-structures).
 - **The global heap:** the collections that a presented vlen-string
   dataset's or attribute's elements name, read whole, as
-  [ims.md §7.9](../../spec/zarrify/ims.md#79-source-metadata-structures)
+  [ims.md §7.9](../../formats/ims/spec.md#79-source-metadata-structures)
   reads them.
 - **Links:** external links (type 64) are decoded: a file name and a path,
   two NUL-terminated strings after a version byte.
@@ -722,7 +722,7 @@ Per structure, in this order, every listed check applying whatever the
 others find:
 
 - **Structure:** the rules of
-  [ims.md §7.1](../../spec/zarrify/ims.md#71-hdf5-structures)–[§7.6](../../spec/zarrify/ims.md#76-attributes)
+  [ims.md §7.1](../../formats/ims/spec.md#71-hdf5-structures)–[§7.6](../../formats/ims/spec.md#76-attributes)
   for every structure the walk reads, as there. A rule failing in a structure
   the hierarchy depends on (a group's links, a presented dataset's messages
   or chunk index, an attribute's message, a presented string's collection)
@@ -800,7 +800,7 @@ No new codec: `string`/`vlen-utf8`, `struct`, `numcodecs.shuffle` and
 
 ## 6. Tests
 
-`python/tests/ir/test_hdf5.py` and `test_nwb.py`, following the house rule:
+`formats/hdf5/tests/test_hdf5.py` and `test_nwb.py`, following the house rule:
 one test of the accepted combinations, one per error.
 
 - `test_zarrify_hdf5_outputs`, parametrized over the accepted fixtures,
@@ -837,10 +837,10 @@ one test of the accepted combinations, one per error.
 
 ## 7. Fixtures
 
-`fixtures/generators/hdf5/write_fixtures.py` writes `fixtures/hdf5/*.h5` with
+`formats/hdf5/generators/write_fixtures.py` writes `formats/hdf5/fixtures/*.h5` with
 h5py (the IMS generator's untimed property lists, so the files are
-reproducible). `fixtures/generators/nwb/write_fixtures.py` writes
-`fixtures/hdf5/nwb_*.nwb` with pynwb, under fixed `identifier`,
+reproducible). `formats/nwb/generators/write_fixtures.py` writes
+`formats/hdf5/fixtures/nwb_*.nwb` with pynwb, under fixed `identifier`,
 `session_start_time`, `object_id`s and `file_create_date`, so the bytes
 are stable. pynwb and hdmf-zarr become dev dependencies, and the package
 never imports them. Values are seeded ramps.
@@ -910,7 +910,7 @@ with `refkv.zarr` and checks:
 
 ## 9. Corpus
 
-`conformance/zarrify/corpus_hdf5.txt`, each entry `no-ref`, compared py with
+`formats/hdf5/conformance/corpus.txt`, each entry `no-ref`, compared py with
 web over HTTP ranges, from DANDI's public bucket (DANDI's dandisets are CC-BY
 4.0 unless their metadata says otherwise, to record per entry):
 
@@ -924,7 +924,7 @@ web over HTTP ranges, from DANDI's public bucket (DANDI's dandisets are CC-BY
 | 000728 `sub-491604967_ses-501343881-StimC_behavior+image+ophys.nwb` (183 MB) | `https://dandiarchive.s3.amazonaws.com/blobs/0a5/f64/0a5f6405-d361-4d9e-8fde-8ca00be0f3b4` | Allen Brain Observatory, the dandiset whose metadata h5py timed out on (the surveyed file was not recorded; this is its smallest file): the rounds measurement |
 | an OISST netCDF-4 day | the NOAA bucket of [docs/virtual-datasets.md](../../docs/virtual-datasets.md) | shuffle + deflate, dimension scales: the generic profile on a non-NWB file |
 
-The IMS corpus (`corpus_ims.txt`) is re-run under the new selection, and its
+The IMS corpus (`formats/ims/conformance/corpus.txt`) is re-run under the new selection, and its
 outputs MUST NOT change. The URLs are DANDI's content-addressed blob URLs,
 which do not change when a dandiset is republished. Each entry is pinned by
 `ends-sha256`, as the IMS corpus is.
@@ -950,7 +950,7 @@ which do not change when a dandiset is republished. Each entry is pinned by
    in both hosts, CLI; `just ir-wasm`, `identical.py`, the verifier.
 7. **NWB:** the pynwb fixtures, `test_nwb.py`, the `NWBZarrIO` helper and
    its docs.
-8. **Spec, schema, docs** (`docs/zarrify/hdf5/README.md` with an NWB
+8. **Spec, schema, docs** (`formats/hdf5/docs/README.md` with an NWB
    section), `just profiles`, `just sections`.
 9. **Corpus run**, with the round counts and payload sizes recorded.
 
@@ -1017,7 +1017,7 @@ These are recommended answers; the convention states whatever is decided.
     **Decision:** no in version 0. Virtual shards
     ([spec/zarrify.md §2.1](../../spec/zarrify.md#21-virtual-shards)) cut
     keys, not reads, and these chunks are already the reads.
-12. **The HDF5 subset's home.** The subset lives in [ims.md §7.1](../../spec/zarrify/ims.md#71-hdf5-structures)–[§7.6](../../spec/zarrify/ims.md#76-attributes), and
+12. **The HDF5 subset's home.** The subset lives in [ims.md §7.1](../../formats/ims/spec.md#71-hdf5-structures)–[§7.6](../../formats/ims/spec.md#76-attributes), and
     two profiles would then read it. **Decision:** `hdf5.md` cites it in
     version 0 and states its extensions. Moving the text into `hdf5.md`,
     with ims.md citing it, is an editorial change after both are settled.

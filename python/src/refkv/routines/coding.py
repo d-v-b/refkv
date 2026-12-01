@@ -32,8 +32,8 @@ __all__ = ["NoCodec", "gzip_codecs", "hdf5_value"]
 # No codec undoes the coding parameters given: the format's section rejects them, naming them (a
 # ValueError; a plugin turns it into refkv.zarrify.Rejected).
 NoCodec = _core.NoCodec
-# the text that spec/zarrify/hdf5.md §6
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes> gives a float JSON has no number for
+# the text that formats/hdf5/spec.md §6
+# <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes> gives a float JSON has no number for
 _NONFINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
 
 
@@ -46,17 +46,17 @@ def gzip_codecs(skip: int, level: int) -> list[dict[str, Any]]:
     """The codecs after `bytes` of a chunk that is a gzip stream (they are bytes-to-bytes: an
     array's chain is `bytes` and then these): `gzip` of compression level `level` (the NRRD
     profile's 1, the others' 6), after `refkv.skip` of the first `skip` bytes of the inflated
-    stream when `skip` is not 0 (a NumPy file's preamble and header; spec/zarrify/npy.md §4.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#44-the-refkvskip-codec>)."""
+    stream when `skip` is not 0 (a NumPy file's preamble and header; formats/npy/spec.md §4.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#44-the-refkvskip-codec>)."""
     return list(call("gzip_codecs", skip=skip, level=level))
 
 
 def hdf5_value(value: object, datatype: Mapping[str, Any] | None) -> object:
     """An HDF5 attribute's value (or any float value written as the HDF5 profile writes them,
-    such as a netCDF3 attribute's) as the base writes it (spec/zarrify/hdf5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>), its encodings
+    such as a netCDF3 attribute's) as the base writes it (formats/hdf5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>), its encodings
     undone by its described datatype (§7.2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#72-datasets>): a float value
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#72-datasets>): a float value
     (`"NaN"`, `"Infinity"`, a NaN's or −0's bits in hex) as a Python float, a string that is not
     UTF-8 (`{"latin1": T}`) as `T`, its bytes read as Latin-1, a compound's members each by
     theirs; an integer is one already, exact whatever its magnitude. ValueError for a value its
@@ -72,7 +72,7 @@ def hdf5_value(value: object, datatype: Mapping[str, Any] | None) -> object:
         size = int(datatype.get("size", 8))
         if value.startswith("0x") and len(value) == 2 + 2 * size and size in (2, 4, 8):
             return struct.unpack(">" + {2: "e", 4: "f", 8: "d"}[size], int(value, 16).to_bytes(size, "big"))[0]
-        raise ValueError(f"{value!r} is not a float value of hdf5.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>")
+        raise ValueError(f"{value!r} is not a float value of hdf5.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>")
     if kind in ("string", "vlen_string") and isinstance(value, dict) and set(value) == {"latin1"}:
         # text that is not UTF-8, each byte its Latin-1 character (spec/conventions.md §6
         # <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>)

@@ -45,7 +45,7 @@ fn runs_with_different_chunkings_in_one_process_do_not_interfere() {
         (Format::Nifti, "nifti/nifti_chunk_edge_literal.nii", None),
     ];
     for (format, fixture, small_member) in cases {
-        let data = std::fs::read(common::fixtures().join(fixture)).unwrap();
+        let data = std::fs::read(common::fixture(fixture)).unwrap();
         let alone: Vec<String> = [Chunking::default(), small].iter().map(|&c| held(&interleaved(format, &data, &[c])[0])).collect();
         assert_ne!(alone[0], alone[1], "{fixture}: the chunkings give the same output");
         let both = interleaved(format, &data, &[Chunking::default(), small, Chunking::default()]);

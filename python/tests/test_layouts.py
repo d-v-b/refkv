@@ -529,8 +529,8 @@ def test_the_coding_routines_give_the_codecs_of_refkv_s_own_output():
                            row_length=96) == doc["codecs"][1:]
     assert tiff_codecs({259: [65001], 258: [1]}, little_endian=True, x_axis=1, row_length=8, chunk_shape=[4, 8]) == [
         {"name": "imagecodecs_eer", "configuration": {"shape": [4, 8], "skipbits": 7, "horzbits": 2, "vertbits": 2}}]
-    # a netCDF _FillValue's Base64 binary64, undone (spec/zarrify/hdf5.md §6
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>)
+    # a netCDF _FillValue's Base64 binary64, undone (formats/hdf5/spec.md §6
+    # <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
     with opened(NETCDF) as (_, pr):
         assert hdf5_attributes(pr, "sst")["_FillValue"] == -1.5
 
@@ -1084,7 +1084,7 @@ def test_a_name_that_is_no_plain_string_is_a_usage_error():
 
 
 def test_an_integer_fill_value_past_2_53_is_exact(tmp_path):
-    """hdf5.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>: an integer fill value is a
+    """hdf5.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>: an integer fill value is a
     JSON integer whatever its magnitude, so a copy of the dataset is valid Zarr v3 and its fill
     value is the number."""
     path = tmp_path / "big.h5"

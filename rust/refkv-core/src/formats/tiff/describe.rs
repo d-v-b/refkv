@@ -1,6 +1,6 @@
-//! The description of a TIFF, a QPTIFF or an NDPI (spec/zarrify/tiff.md §7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#76-the-description>,
-//! spec/zarrify/ndpi.md §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#71-the-description>):
+//! The description of a TIFF, a QPTIFF or an NDPI (formats/tiff/spec.md §7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#76-the-description>,
+//! formats/ndpi/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>):
 //! what the parser found of the file's known structures, in TIFF's own terms, beside the IR. It
 //! holds every IFD of the tree with the values of its tags the profile reads, the structures the
 //! first IFD's ImageDescription and the file's header hold (OME-XML, an ImageJ hyperstack, a
@@ -195,8 +195,8 @@ impl Tiff {
         Ok(Description::Tiff(Box::new(out)))
     }
 
-    /// The description of an NDPI (spec/zarrify/ndpi.md §7.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#71-the-description>): its
+    /// The description of an NDPI (formats/ndpi/spec.md §7.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#71-the-description>): its
     /// main chain's IFDs with the values of NDPI's table, and of each image with a Magnification
     /// above 0, its tiles with their high bytes, McuStarts with McuStartsHighBytes, its focal
     /// offset, its acquisition tags and its stream's header.
@@ -227,8 +227,8 @@ impl Tiff {
                 let elements = d::Elements { mcu_starts: self.ent_facts(k, 65426), mcu_starts_high: self.ent_facts(k, 65432) };
                 let focal_offset = self.ndpi_focal(k, &mut need);
                 let acquisition = self.ndpi_acquisition(k, &mut need).0;
-                // the Fluorescence refkv's plan labels a single channel with (spec/zarrify/ndpi.md §4
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>)
+                // the Fluorescence refkv's plan labels a single channel with (formats/ndpi/spec.md §4
+                // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>)
                 let label = acquisition
                     .get("Fluorescence")
                     .and_then(|v| v.as_str())

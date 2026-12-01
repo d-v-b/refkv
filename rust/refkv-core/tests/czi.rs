@@ -1,21 +1,21 @@
-//! The CZI parser (src/formats/czi/mod.rs; spec/zarrify/czi.md): one test per rejected fixture, and a
+//! The CZI parser (src/formats/czi/mod.rs; formats/czi/spec.md): one test per rejected fixture, and a
 //! segment id read as its 16 bytes.
 
 mod common;
 
-use common::fixtures;
+use common::{fixture, fixtures_dir};
 use refkv_core::formats::czi::Czi;
 use refkv_core::formats::czi::description::SetDescription;
 use refkv_core::formats::czi::plan::Plan;
 use refkv_core::{parse_bytes, parse_typed};
 
-// one test per case of conformance/zarrify/rejects/czi.json (build.rs), each the message its check
+// one test per case of formats/czi/conformance/rejects.json (build.rs), each the message its check
 // gives: the parser's, or that of refkv's plan of the image (`czi::plan`)
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         #[test]
         fn $name() {
-            let data = std::fs::read(fixtures().join(concat!("czi/", $input))).unwrap();
+            let data = std::fs::read(fixture(concat!("czi/", $input))).unwrap();
             match parse_typed::<Czi>(&data).and_then(|p| refkv_core::formats::czi::plan::plan(&p.description)) {
                 Err(m) => assert!(m.to_string().starts_with($msg), "{m}"),
                 Ok(_) => panic!("{} was accepted", $input),
@@ -27,10 +27,10 @@ include!(concat!(env!("OUT_DIR"), "/rejects_czi.rs"));
 
 #[test]
 fn a_segment_id_with_bytes_after_its_nul_is_not_the_id() {
-    // spec/zarrify/czi.md §2.1
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#21-segments>: the 16 bytes of
+    // formats/czi/spec.md §2.1
+    // <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#21-segments>: the 16 bytes of
     // the id, NUL-padded; a byte after the NUL makes another id
-    let mut data = std::fs::read(fixtures().join("czi/czi_gray8_single.czi")).unwrap();
+    let mut data = std::fs::read(fixture("czi/czi_gray8_single.czi")).unwrap();
     let at = (0..data.len() - 16).find(|&k| data[k..k + 15] == *b"ZISRAWSUBBLOCK\0").unwrap();
     data[at + 15] = 0xDF;
     match parse_bytes::<Czi>(&data) {
@@ -39,10 +39,10 @@ fn a_segment_id_with_bytes_after_its_nul_is_not_the_id() {
     }
 }
 
-/// The IR, the description and refkv's plan of the input `key` of fixtures/czi (`described`).
+/// The IR, the description and refkv's plan of the input `key` of formats/czi/fixtures (`described`).
 fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::Value, Plan)> {
     use refkv_core::run::store::{StoreFormat, StoreRun};
-    let dir = fixtures().join("czi");
+    let dir = fixtures_dir("czi");
     let data = std::fs::read(dir.join(key)).unwrap();
     match parse_typed::<Czi>(&data) {
         Err(m) if m.to_string().starts_with("the file names siblings") => {}
@@ -87,7 +87,7 @@ fn parsed(key: &str) -> refkv_core::error::Res<(refkv_core::ir::Ir, serde_json::
 #[test]
 fn every_accepted_fixtures_plan_names_their_descriptions() {
     let (mut inputs, mut refused, mut entries, mut elsewhere, mut again, mut placed, mut stores) = (0, 0, 0, 0, 0, 0, 0);
-    for e in std::fs::read_dir(fixtures().join("czi")).unwrap() {
+    for e in std::fs::read_dir(fixtures_dir("czi")).unwrap() {
         let name = e.unwrap().file_name().into_string().unwrap();
         if name.contains("reject") || !name.ends_with(".czi") {
             continue;

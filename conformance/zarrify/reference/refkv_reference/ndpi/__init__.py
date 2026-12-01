@@ -1,4 +1,4 @@
-"""Hamamatsu NDPI slides (spec/zarrify/ndpi.md)."""
+"""Hamamatsu NDPI slides (formats/ndpi/spec.md)."""
 
 from refkv_reference.ndpi.virtualize import detect, jpeg_header, virtualize_ndpi
 

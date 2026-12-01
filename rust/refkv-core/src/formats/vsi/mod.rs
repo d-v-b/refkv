@@ -1,11 +1,11 @@
-//! A sans-IO parser of Olympus VSI slides (spec/zarrify/vsi.md, the profile's §9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#9-vsi-profile>) as a store
+//! A sans-IO parser of Olympus VSI slides (formats/vsi/spec.md, the profile's §9
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#9-vsi-profile>) as a store
 //! run ([`crate::run::store::StoreParser`]) whose objects are the `.vsi` file and the tile files
 //! beside it, every one described in place (design/IR.md §4
 //! <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>).
 //!
 //! **Batches.** The `.vsi` file, whole; then the tile files are **probed** (§9.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>): for each
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>): for each
 //! stack the tree says has one, `_<name>_/stack<N>/frame_t.ets`, in one batch, then
 //! `frame_t_0.ets` of each stack whose `frame_t.ets` is absent, in a second, and the first
 //! that exists is the stack's tile file; then every tile file's 64-byte SIS header, in
@@ -67,7 +67,7 @@ const OBJECTIVE_MAG: u32 = 120060;
 
 pub const VSI_HEADER_TYPE: &str = "{byte_order:ascii[2],magic:<u2,first_ifd:<u4}";
 /// The name of the image the root's default sample IFD gives (§4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#43-the-macro-image>), as
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>), as
 /// Bio-Formats names it.
 pub const MACRO_NAME: &str = "macro image";
 
@@ -100,7 +100,7 @@ struct Dim {
 }
 
 /// A stack, as the parser checks it and describes its arrays (§2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>); the rest of its fields
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>); the rest of its fields
 /// are the description's (`described`).
 #[derive(Clone, Debug, Default)]
 struct Stack {
@@ -197,7 +197,7 @@ impl Vsi {
         self.got.remove(&k).ok_or_else(|| Error::internal(format!("the read {k:?} was not fed")))
     }
 
-    // ---- the .vsi file (§9.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#91-the-vsi-file>)
+    // ---- the .vsi file (§9.1 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#91-the-vsi-file>)
 
     fn read_vsi(&mut self) -> Res<Vec<String>> {
         let size = self.keys[self.vsi].1;
@@ -211,7 +211,7 @@ impl Vsi {
         self.file = b;
         self.stacks = self.find_stacks(&root)?;
         self.tree = Some(root);
-        // the tile files to probe (§9.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>)
+        // the tile files to probe (§9.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>)
         let dir = format!("_{}_", self.base());
         let mut keys = Vec::new();
         for (k, s) in self.stacks.iter_mut().enumerate() {
@@ -231,7 +231,7 @@ impl Vsi {
     }
 
     /// The stacks of the tree: each `Multidimensional image volume` of the collection volume
-    /// (§2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>).
+    /// (§2.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>).
     fn find_stacks(&self, root: &Container) -> Res<Vec<Stack>> {
         let (rules, b) = (self.rules, self.file.as_slice());
         let mut out = Vec::new();
@@ -279,7 +279,7 @@ impl Vsi {
             if let Some(pc) = pc {
                 s.name = tree::text_of(rules, b, pc, STACK_NAME).unwrap_or_default();
             }
-            // the dimensions (§2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>): the description volumes, by their second tag
+            // the dimensions (§2.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>): the description volumes, by their second tag
             let mut dims = Vec::new();
             let mut z_increment = None;
             let mut channels = Vec::new();
@@ -336,7 +336,7 @@ impl Vsi {
         Ok(out)
     }
 
-    // ---- the tile files (§9.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>)
+    // ---- the tile files (§9.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>)
 
     /// After the probes: each stack's tile file, and the reads of their SIS headers.
     fn resolve(&mut self) -> Res<()> {
@@ -400,7 +400,7 @@ impl Vsi {
 
     /// The sizes of a stack's coordinates beyond x and y (the ETS header's dimension sizes; 1
     /// past them), the level coordinate when the file has a pyramid, and each tile checked
-    /// (§9.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#93-tiles-and-levels>).
+    /// (§9.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#93-tiles-and-levels>).
     fn check_tiles(&self, f: usize) -> Res<()> {
         let file = &self.files[f];
         let s = &self.stacks[file.stack];
@@ -562,7 +562,7 @@ impl StoreParser for Vsi {
     fn found(&mut self, key: &str, index: usize, size: Option<u64>) -> Res<Option<u32>> {
         let Some(size) = size else { return Ok(None) };
         // the first candidate found is the stack's tile file: a later one is not read, nor an
-        // object of the input (§9.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>)
+        // object of the input (§9.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>)
         if let Some(&(stack, c, _)) = self.probes.iter().find(|p| p.2 == key)
             && c > 0
             && self.probes.iter().any(|p| p.0 == stack && p.1 < c && self.found.contains_key(&p.2))
@@ -583,8 +583,8 @@ impl StoreParser for Vsi {
         Ok(Some(e))
     }
 
-    /// The run's counts, which the summary holds (spec/zarrify/vsi.md §9.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#95-summary>): the IFDs read,
+    /// The run's counts, which the summary holds (formats/vsi/spec.md §9.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#95-summary>): the IFDs read,
     /// the tile files, their tiles and the read batches.
     fn counts(&self) -> J {
         json!({"ifds": self.ifds.len(), "tileFiles": self.files.len(), "tiles": self.files.iter().map(|f| f.tiles.len()).sum::<usize>(), "batches": self.batches})
@@ -609,7 +609,7 @@ fn coord_size(e: &ets::Ets, c: usize) -> i64 {
     if c < e.dimensions.clamp(0, 10) as usize { e.dimension_sizes[c].max(0) as i64 } else { 1 }
 }
 
-/// A channel's color (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#42-channels>):
+/// A channel's color (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>):
 /// the last entry of its display LUT (a BGR array), as `RRGGBB`.
 fn lut_color(rules: &Rules, b: &[u8], p: &Container) -> Option<String> {
     let v = p.fields.iter().find(|f| f.tag == STACK_DISPLAY_LUT && f.kind == Kind::MdimVolume)?.child()?;
@@ -633,8 +633,8 @@ fn find_value(rules: &Rules, b: &[u8], c: &Container, tag: u32) -> Option<tree::
 }
 
 /// An Olympus VSI slide's file run: a `.vsi` file whose tile files lie beside it, zarrified as a
-/// store run of the `vsi` store format (spec/zarrify/vsi.md §9.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>), never
+/// store run of the `vsi` store format (formats/vsi/spec.md §9.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>), never
 /// as a file run: `Format::sniff` names it so that a host sends the file to
 /// [`crate::run::store::StoreRun`].
 pub struct Profile;

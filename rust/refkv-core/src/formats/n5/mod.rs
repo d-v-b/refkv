@@ -1,9 +1,9 @@
-//! The N5 store format on the IR (spec/zarrify/n5.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md>, its §5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#5-source-metadata>; conventions
+//! The N5 store format on the IR (formats/n5/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md>, its §5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#5-source-metadata>; conventions
 //! design/IR.md §4 <https://github.com/d-v-b/refkv/blob/main/design/IR.md#4-store-irs>), sans-IO: from
-//! the listing's IR, it reads the candidates' `attributes.json` (spec/zarrify/n5.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>) from the root down,
+//! the listing's IR, it reads the candidates' `attributes.json` (formats/n5/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>) from the root down,
 //! a round at a time: each round is every candidate not read yet whose candidates above it are
 //! read and are groups (a candidate inside a dataset is never read), so a container is read in
 //! as many rounds as its candidates nest. Each document is read by spec/zarrify.md §1.6
@@ -12,8 +12,8 @@
 //! `dataset`); each is held, one value per top-level member (`ascii[n]`, the value's JSON
 //! text), the rest gaps (`json::hold`: a document of more than 4096 members is one value `json`).
 //! Every other object stays referenced. Beside the IR, the parser returns a description of the
-//! store (spec/zarrify/n5.md §8.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#83-the-description>): each node,
+//! store (formats/n5/spec.md §8.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#83-the-description>): each node,
 //! by path and kind, with its document as parsed, from which the projection (`formats/n5/project.rs`)
 //! makes the hierarchy.
 
@@ -143,8 +143,8 @@ impl N5 {
     }
 }
 
-/// The schema's role `dataset` (spec/zarrify/n5.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#3-datasets>) for the document
+/// The schema's role `dataset` (formats/n5/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#3-datasets>) for the document
 /// `doc` of the dataset at `path`.
 pub fn check_dataset(path: &str, doc: &Jv) -> Res<()> {
     let names = |v: &Jv| crate::expr::V::List(v.members().iter().map(|(k, _)| crate::expr::V::Str(k.text.clone())).collect());
@@ -229,8 +229,8 @@ impl StoreParser for N5 {
 
 /// The description of a store whose nodes are `nodes` (each its path and whether it is a
 /// dataset), read in that order, `docs` their documents, and `ignored` the recorded ignored
-/// keys (spec/zarrify/n5.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#83-the-description>).
+/// keys (formats/n5/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#83-the-description>).
 fn description(nodes: &[(String, bool)], docs: &[(usize, Doc)], ignored: Vec<String>) -> Description {
     let nodes: Vec<Node> = nodes.iter().zip(docs).map(|((path, dataset), (_, doc))| Node {
         path: path.clone(), kind: if *dataset { Kind::Dataset } else { Kind::Group }, json: doc.value.text(),

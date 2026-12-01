@@ -1,5 +1,5 @@
-"""The SAFE profile (spec/zarrify/safe.md, §8
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#8-safe-profile>): the output of a
+"""The SAFE profile (formats/safe/spec.md, §8
+<https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>): the output of a
 Sentinel-2 product, in the directory form (a store input) or the zip form (a file input)."""
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ WORKERS = 16
 
 
 # ---------------------------------------------------------------- the product's objects (§8.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#82-objects-and-reading>, §8.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form>)
+# <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#82-objects-and-reading>, §8.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>)
 
 
 class Objects:
@@ -155,7 +155,7 @@ class ZipObjects(Objects):
 
 
 # ---------------------------------------------------------------- the output (§8.8
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>)
+# <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#88-the-source-table>)
 
 
 @dataclass
@@ -191,7 +191,7 @@ class SafeOutput:
 
     def table(self) -> tuple[list[str], list[bytes], dict[str, list]]:
         """The url sources, the data sources, and the references with numbered sources (§8.8
-        <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#88-the-source-table>)."""
+        <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#88-the-source-table>)."""
         keys = sorted(self.refs)
         if self.form == "zip":
             urls = [self.url]
@@ -369,8 +369,8 @@ def virtualize_product(url: str, objects: Objects) -> SafeOutput:
             edge += padded
         tile_parts += len(cs.tiles)
 
-    # vzip_source (spec/zarrify/safe.md §6.3
-    # <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#63-the-source-metadata-node>).
+    # vzip_source (formats/safe/spec.md §6.3
+    # <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#63-the-source-metadata-node>).
     s = {}
     if in_text:
         s["xml"] = {k: texts[k] for k in sorted(in_text)}
@@ -421,14 +421,14 @@ def virtualize_product(url: str, objects: Objects) -> SafeOutput:
 
 def virtualize_safe_store(store: Store) -> SafeOutput:
     """The directory form (§8
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#8-safe-profile>): a listed
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#8-safe-profile>): a listed
     `.SAFE` directory."""
     return virtualize_product(store.url, StoreObjects(store))
 
 
 def virtualize_safe_zip(url: str, read: Reader, size: int) -> SafeOutput:
     """The zip form (§8.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#84-the-zip-form>): a
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#84-the-zip-form>): a
     `.SAFE.zip` file."""
     objects = ZipObjects(read, size)
     out = virtualize_product(url, objects)
@@ -442,5 +442,5 @@ def virtualize_safe_zip(url: str, read: Reader, size: int) -> SafeOutput:
 
 def is_zip(head: bytes) -> bool:
     """A ZIP local file header's signature (§8.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safe.md#81-choosing-the-profile>)."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/safe/spec.md#81-choosing-the-profile>)."""
     return head[:4] == zipdir.LOCAL

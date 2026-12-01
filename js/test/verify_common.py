@@ -1,4 +1,4 @@
-"""What the js/test/<format>/verify.py scripts share: the reader policy their archives are opened
+"""What the formats/<format>/js/verify.py scripts share: the reader policy their archives are opened
 under, the loop that zarrifies each fixture with the browser code under Node and checks it, and the
 check of the references to the source's bytes every archive holds under `refkv_source`
 (spec/zarrify.md §1.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>,
@@ -65,8 +65,8 @@ BLOCK = 1 << 26
 def object_key(key: str) -> str:
     """The archive's key of a store's object `key` under `refkv_source/objects/`: `~` appended to a
     last segment that is `zarr.json`, `.zarray` or `.zgroup` followed by any number of `~`, so that
-    no Zarr reader opens a node there (spec/zarrify/zarr2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>)."""
+    no Zarr reader opens a node there (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>)."""
     base = key.rsplit("/", 1)[-1].rstrip("~")
     return f"{OBJECTS}{key}{'~' if base in ('zarr.json', '.zarray', '.zgroup') else ''}"
 

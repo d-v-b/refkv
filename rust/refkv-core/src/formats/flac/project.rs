@@ -1,13 +1,13 @@
-//! The FLAC projection (spec/zarrify/flac.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#4-the-layout>, and the root's
+//! The FLAC projection (formats/flac/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#4-the-layout>, and the root's
 //! source metadata of §5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#5-source-metadata>) from a valid
+//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#5-source-metadata>) from a valid
 //! IR: one array of samples, sharded, each frame an inner chunk and each run of frames a shard
-//! (§8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#82-shards>; the run
+//! (§8.2 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#82-shards>; the run
 //! shards the array as spec/zarrify.md §2.1
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards> says), and the
 //! pictures' data as arrays of bytes; from the parser's description of the file (§8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#84-the-description>) and refkv's
+//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>) and refkv's
 //! plan of it (`plan`).
 
 use crate::error::Error;
@@ -33,9 +33,9 @@ pub fn setup(streaminfo: &[u8]) -> Vec<u8> {
     b
 }
 
-/// refkv's plan of the file a description describes (spec/zarrify/flac.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#41-the-array>, §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#82-shards>): `shard_frames`,
+/// refkv's plan of the file a description describes (formats/flac/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>, §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#82-shards>): `shard_frames`,
 /// the frames of a shard (`chunking`'s, 512, or every frame when there are fewer), and `data_type`, the
 /// samples' Zarr data type, the smallest signed integer that holds STREAMINFO's bits. The plan is
 /// public data that belongs to refkv's convention, not to the IR.
@@ -72,7 +72,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     }
     let elements = &d.elements.pictures;
 
-    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#51-the-root>)
+    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#51-the-root>)
     let mut own = Map::new();
     own.insert("sample_rate".into(), json!(rate));
     own.insert("channels".into(), json!(channels));
@@ -103,7 +103,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     let mut out = Out::new(url);
     out.json("zarr.json", &declared_group(Map::new(), "flac", Some(url), Some(J::Object(own))));
 
-    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#41-the-array>)
+    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#41-the-array>)
     let streaminfo = ir.value_bytes(d.elements.streaminfo).ok_or_else(|| Error::internal("STREAMINFO is not held"))?;
     let dtype = plan.data_type;
     let codecs = json!([{"name": "refkv.stream", "configuration": {"format": "flac", "setup": base64(&setup(streaminfo))}}]);
@@ -120,7 +120,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     refs.out.shard(ARRAY, &[per as u64, 1]);
     let shards = count.div_ceil(per);
 
-    // the pictures (§4.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#42-the-pictures>)
+    // the pictures (§4.2 <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#42-the-pictures>)
     if elements.iter().any(Option::is_some) {
         refs.out.json(&format!("{PICTURES}/zarr.json"), &group_doc(Map::new()));
     }

@@ -1,10 +1,10 @@
-//! The ND2 parser (src/formats/nd2/mod.rs; spec/zarrify/nd2.md): one test per rejected fixture.
+//! The ND2 parser (src/formats/nd2/mod.rs; formats/nd2/spec.md): one test per rejected fixture.
 
 mod common;
 
 use refkv_core::formats::nd2::Nd2;
 
-// one test per case of conformance/zarrify/rejects/nd2.json (build.rs), each the message its check gives
+// one test per case of formats/nd2/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Nd2, concat!("nd2/", $input), $msg);
@@ -20,7 +20,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_nd2.rs"));
 #[test]
 fn every_accepted_fixtures_descriptions_are_keyed_by_their_chunks() {
     let (mut files, mut past_arrays, mut rows) = (0, 0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("nd2")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("nd2")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.ends_with(".nd2") {

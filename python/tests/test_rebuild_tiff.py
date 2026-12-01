@@ -4,9 +4,9 @@ projection of a TIFF, QPTIFF or NDPI input written here, in Python, with the pub
 image across files: the same source table, keys, documents, references, references to the
 source's bytes and placement, and it rejects the inputs `zarrify` rejects. The convention's decisions are the routine
 `ome_image`'s, made from the parser's description through refkv's plan; what the projection adds is
-the layout: the image at the root (spec/zarrify/tiff.md §4
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>), each node with its
-declaration (§1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#1-declaration>), and the
+the layout: the image at the root (formats/tiff/spec.md §4
+<https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>), each node with its
+declaration (§1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#1-declaration>), and the
 references to the source's bytes (`refkv.build.source`).
 
 It uses neither `project` nor a copy of a built-in array: refkv's own output is made to raise

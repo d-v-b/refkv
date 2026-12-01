@@ -1,7 +1,7 @@
 //! A sans-IO parser of TIFF, BigTIFF and OME-TIFF files into the IR
-//! (spec/zarrify/tiff.md §7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#7-tiff-profile>,
-//! spec/zarrify/tiff.md): it never reads; it asks for batches
+//! (formats/tiff/spec.md §7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#7-tiff-profile>,
+//! formats/tiff/spec.md): it never reads; it asks for batches
 //! of ranges (`step`), is given their bytes (`feed`), and holds them only until
 //! the step that uses them.
 //!
@@ -15,21 +15,21 @@
 //! image's are refkv's plan's (tiff/plan.rs), which reads the parser's description and nothing
 //! else, and which the convention's projections call.
 //!
-//! **The QPTIFF variant** (spec/zarrify/qptiff.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md>). After the header (and
+//! **The QPTIFF variant** (formats/qptiff/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md>). After the header (and
 //! the NDPI test), the first IFD's Software tag decides whether the file is an Akoya QPTIFF
-//! (`detect_qptiff`, spec/zarrify/qptiff.md §7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#7-qptiff-profile>, which
+//! (`detect_qptiff`, formats/qptiff/spec.md §7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#7-qptiff-profile>, which
 //! never rejects). A QPTIFF is read as a TIFF, with the table of `QPTIFF_TABLE` (the position
 //! tags added), the schema `src/formats/qptiff/schema.json`, and its
 //! own plan (`plan::Src::derive_qptiff`: the channels are the FullResolution images, the levels the
 //! runs of ReducedResolution images, tiled or in strips), which the QPTIFF projection
 //! (`formats/qptiff/project.rs`) reads; `self.qptiff` marks it.
 //!
-//! **The NDPI variant** (spec/zarrify/ndpi.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md>). After the header, the
+//! **The NDPI variant** (formats/ndpi/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md>). After the header, the
 //! parser tests the file for NDPI (§7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>, which never
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>, which never
 //! rejects): a little-endian magic-42 TIFF whose IFD at the u64 at bytes 4–11 has tag 65420. An
 //! NDPI is read by the same rounds with these extension points, each a method that asks
 //! `self.ndpi`:
@@ -82,8 +82,8 @@ fn is_table(tag: u16) -> bool {
     TABLE.contains(&tag)
 }
 
-/// The tags of NDPI's table (spec/zarrify/ndpi.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#2-the-source>), and the tags
+/// The tags of NDPI's table (formats/ndpi/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>), and the tags
 /// NDPI adds to TIFF's layout tags (the tile tables' high bytes, McuStarts and
 /// McuStartsHighBytes).
 const NDPI_TABLE: [u16; 23] = [
@@ -92,29 +92,29 @@ const NDPI_TABLE: [u16; 23] = [
 ];
 const NDPI_SCALARS: [u16; 16] = [256, 257, 259, 262, 273, 277, 279, 282, 283, 296, 322, 323, 65420, 65421, 65422, 65423];
 const NDPI_LAYOUT: [u16; 4] = [65324, 65325, 65426, 65432];
-/// NDPI's acquisition tags (spec/zarrify/ndpi.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#2-the-source>): Fluorescence,
+/// NDPI's acquisition tags (formats/ndpi/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>): Fluorescence,
 /// Wavelength and ExposureTime, each read when of its field types.
 const NDPI_ACQUISITION: [(u16, &str, &[u16]); 3] =
     [(65434, "Fluorescence", &[2]), (65451, "Wavelength", &[11, 12]), (65454, "ExposureTime", &[3, 4])];
-/// The tags of QPTIFF's table (spec/zarrify/qptiff.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#2-the-source>): TIFF's, with
+/// The tags of QPTIFF's table (formats/qptiff/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#2-the-source>): TIFF's, with
 /// the position tags.
 const QPTIFF_TABLE: [u16; 26] = [
     256, 257, 258, 259, 262, 266, 270, 273, 277, 278, 279, 282, 283, 284, 286, 287, 296, 317, 322, 323, 324, 325, 330, 339, 347,
     530,
 ];
 const QPTIFF_SCALARS: [u16; 16] = [256, 257, 259, 262, 266, 277, 278, 282, 283, 284, 286, 287, 296, 317, 322, 323];
-/// What a QPTIFF's Software tag starts with (spec/zarrify/qptiff.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#7-qptiff-profile>).
+/// What a QPTIFF's Software tag starts with (formats/qptiff/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#7-qptiff-profile>).
 const QPI_SOFTWARE: &[u8] = b"PerkinElmer-QPI";
 const MAX_SAFE: u64 = (1 << 53) - 1;
-/// The most bytes and strips of a chunk of joined strips (spec/zarrify/tiff.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>).
+/// The most bytes and strips of a chunk of joined strips (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
 const MAX_JOINED_BYTES: u128 = 1 << 20;
 const MAX_JOINED_STRIPS: u128 = 1 << 10;
-/// The most decoded bytes of a shard of compressed strips (spec/zarrify/tiff.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>).
+/// The most decoded bytes of a shard of compressed strips (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
 const MAX_SHARD_BYTES: u128 = 1 << 30;
 
 fn is_used(tag: u16) -> bool {
@@ -141,8 +141,8 @@ fn unsigned(t: u16) -> bool {
 
 /// An NDPI entry whose value is its 4 bytes plus its high word: an in-line LONG or IFD of
 /// count 1, but for the high tables (OffsetHighBytes, ByteCountHighBytes and
-/// McuStartsHighBytes), whose values are the 32-bit values they store (spec/zarrify/ndpi.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>).
+/// McuStartsHighBytes), whose values are the 32-bit values they store (formats/ndpi/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>).
 fn ndpi_high_word(e: &Ent) -> bool {
     e.inline && e.count == 1 && matches!(e.typ, 4 | 13) && !matches!(e.tag, 65324 | 65325 | 65432)
 }
@@ -257,8 +257,8 @@ enum Stop {
     Beside(Ask),
 }
 
-/// A parser's part in an image across files (spec/zarrify/tiff.md §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>).
+/// A parser's part in an image across files (formats/tiff/spec.md §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>).
 #[derive(Default, PartialEq)]
 enum Role {
     /// A file run, which does not know the file's name; it stops at a sibling.
@@ -290,8 +290,8 @@ struct Family {
     ended: bool,
 }
 
-/// A Micro-Manager stack file's own header (spec/zarrify/tiff.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>), as
+/// A Micro-Manager stack file's own header (formats/tiff/spec.md §7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>), as
 /// the description holds it.
 type Mm = description::MicroManager;
 
@@ -303,8 +303,8 @@ impl Mm {
     }
 }
 
-/// An ImageJ hyperstack (spec/zarrify/tiff.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>): what IFD 0's
+/// An ImageJ hyperstack (formats/tiff/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>): what IFD 0's
 /// ImageDescription says of its planes.
 #[derive(Clone)]
 struct ImageJ {
@@ -316,8 +316,8 @@ struct ImageJ {
     plane_bytes: Option<u64>,
 }
 
-/// The `images`, `frames`, `channels` and `slices` of an ImageJ description (spec/zarrify/tiff.md
-/// §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>): one that
+/// The `images`, `frames`, `channels` and `slices` of an ImageJ description (formats/tiff/spec.md
+/// §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>): one that
 /// starts with `ImageJ=` and whose line `images=` gives more than 1; each of the other three is 1
 /// without its line, `slices` being `images` when none of the three has one.
 fn imagej_lines(d: &str) -> Option<(u64, (u64, u64, u64))> {
@@ -461,8 +461,8 @@ pub struct Tiff {
 }
 
 /// The bytes of a row of `w` pixels of `samples` samples of `bits` bits each, which a row of packed
-/// samples rounds up to a whole byte (spec/zarrify/tiff.md §4.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>).
+/// samples rounds up to a whole byte (formats/tiff/spec.md §4.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>).
 fn row_size(w: u64, bits: u64, samples: u64) -> u128 {
     // at most u64::MAX, so that a row times a count of rows still fits in u128: a row of more
     // bytes is more than any check allows
@@ -470,7 +470,7 @@ fn row_size(w: u64, bits: u64, samples: u64) -> u128 {
 }
 
 /// Whether each strip of StripByteCounts `counts` holds exactly its rows' bytes, `row` bytes a
-/// row (spec/zarrify/tiff.md §4.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#45-strips>):
+/// row (formats/tiff/spec.md §4.5 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#45-strips>):
 /// `rows` rows a strip (at least 1), but the last strip of each sample plane, which holds the
 /// rest of the image's `h` rows (none, for an image of no rows).
 fn strips_hold_their_rows(counts: &[u64], h: u64, rows: u64, row: u128) -> bool {
@@ -480,8 +480,8 @@ fn strips_hold_their_rows(counts: &[u64], h: u64, rows: u64, row: u128) -> bool 
     counts.iter().enumerate().all(|(j, &n)| n as u128 == if j as u64 % strips == strips - 1 { last } else { rows } as u128 * row)
 }
 
-/// An EER compression's skip, horizontal and vertical bits (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>): 8, 2
+/// An EER compression's skip, horizontal and vertical bits (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>): 8, 2
 /// and 2 for 65000; 7, 2 and 2 for 65001; and tags 65007 to 65009 for 65002, `tag(t, default)`
 /// giving each, 7, 2 and 2 without its tag.
 pub fn eer_bits(compression: u64, tag: impl Fn(u16, u64) -> u64) -> (u64, u64, u64) {
@@ -492,16 +492,16 @@ pub fn eer_bits(compression: u64, tag: impl Fn(u16, u64) -> u64) -> (u64, u64, u
     }
 }
 
-/// Whether a compression is EER's (spec/zarrify/tiff.md §4.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#43-data-types-and-codecs>).
+/// Whether a compression is EER's (formats/tiff/spec.md §4.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#43-data-types-and-codecs>).
 fn is_eer(compression: u64) -> bool {
     matches!(compression, 65000..=65002)
 }
 
 /// What the parser found at the layout that the IR's elements follow.
 struct Layout {
-    /// an ImageJ hyperstack's planes (spec/zarrify/tiff.md §4.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>)
+    /// an ImageJ hyperstack's planes (formats/tiff/spec.md §4.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>)
     imagej: Option<ImageJ>,
 }
 
@@ -583,8 +583,8 @@ impl Tiff {
         LAYOUT.contains(&tag) || (self.ndpi && NDPI_LAYOUT.contains(&tag))
     }
 
-    /// A pointer tag (design/source-models/tiff.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#which-ifds>), of the
+    /// A pointer tag (formats/tiff/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#which-ifds>), of the
     /// variant's table and layout tags.
     fn is_pointer(&self, tag: u16, typ: u16) -> bool {
         match tag {
@@ -634,8 +634,8 @@ impl Tiff {
                     let n = 16.min(self.size);
                     let h = self.fed.get(0, n).ok_or_else(|| Error::internal("no header"))?.to_vec();
                     self.fed.clear();
-                    // the NDPI test (spec/zarrify/ndpi.md §7
-                    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>):
+                    // the NDPI test (formats/ndpi/spec.md §7
+                    // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>):
                     // the IFD at V, the u64 at bytes 4–11, of a little-endian classic TIFF
                     if h.len() >= 12 && h[..4] == *b"II*\0" {
                         let v = u64::at(&h, 4, true);
@@ -920,8 +920,8 @@ impl Tiff {
         Ok(())
     }
 
-    /// The QPTIFF test (spec/zarrify/qptiff.md §7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#7-qptiff-profile>): the
+    /// The QPTIFF test (formats/qptiff/spec.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#7-qptiff-profile>): the
     /// first IFD's Software tag (305), ASCII, whose value starts with `PerkinElmer-QPI`. Asks for
     /// the bytes it needs (the IFD's count and entries, then the value's first 15 bytes); a file
     /// that fails any part of the test is a TIFF, so the test never rejects.
@@ -1140,8 +1140,8 @@ impl Tiff {
             let n = self.word(raw, 4);
             let field = raw[4 + fs..4 + 2 * fs].to_vec();
             let nbytes = type_size(typ).and_then(|z| z.checked_mul(n));
-            // NDPI never stores ASCII in line (spec/zarrify/ndpi.md §7
-            // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>)
+            // NDPI never stores ASCII in line (formats/ndpi/spec.md §7
+            // <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>)
             let inline = nbytes.is_some_and(|b| b <= fs as u64 && !(self.ndpi && typ == 2 && b > 0));
             // NDPI: the entry's high word, after the next-IFD offset
             let hat = self.next_of(count) + 8 + 4 * i;
@@ -1261,8 +1261,8 @@ impl Tiff {
 
     /// Asks for the out-of-line values of the IFDs read since the last time: those
     /// the profile reads whatever their size, every IFD's tile and strip tables (the
-    /// source metadata lists the tiles of every IFD with both tables, design/source-models/tiff.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>), and
+    /// source metadata lists the tiles of every IFD with both tables, formats/tiff/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>), and
     /// others up to 64 KiB (within the eager budget). None when there are none to read, or
     /// once they are read.
     fn read_values(&mut self) -> Res<Option<Step>> {
@@ -1332,14 +1332,14 @@ impl Tiff {
     }
 }
 
-// ---- the layout (spec/zarrify/tiff.md §4
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#4-the-image>), as the profile
+// ---- the layout (formats/tiff/spec.md §4
+// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#4-the-image>), as the profile
 // reads it
 
 type Vals = HashMap<u16, Loaded>;
 
-/// The OME-XML of spec/zarrify/tiff.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#3-ome-xml>: the first image's
+/// The OME-XML of formats/tiff/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#3-ome-xml>: the first image's
 /// name, its Pixels' attributes, its TiffData elements, its first Plane at (0, 0, 0), and the
 /// attributes of its first `MAX_OMERO` Channels.
 #[derive(Default, Debug)]
@@ -1354,8 +1354,8 @@ struct Ome {
     channels: Vec<Vec<(String, String)>>,
 }
 
-/// The most channels an image's `omero` lists (spec/zarrify/tiff.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>), so that the root
+/// The most channels an image's `omero` lists (formats/tiff/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>), so that the root
 /// does not grow with the channel count.
 pub const MAX_OMERO: u64 = 64;
 
@@ -1535,8 +1535,8 @@ fn int_attr(rules: &Rules, attrs: &[(String, String)], key: &str, default: u64, 
     Ok(value as u64)
 }
 
-/// The `name = value` fields of an Aperio ImageDescription (spec/zarrify/tiff.md §4.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>), or None.
+/// The `name = value` fields of an Aperio ImageDescription (formats/tiff/spec.md §4.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>), or None.
 fn aperio_fields(d: &str) -> Option<Vec<(String, String)>> {
     if !d.starts_with("Aperio") {
         return None;
@@ -1553,8 +1553,8 @@ fn aperio_fields(d: &str) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-/// An IFD's JPEG prefix (spec/zarrify/tiff.md §7.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>): the Adobe marker
+/// An IFD's JPEG prefix (formats/tiff/spec.md §7.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): the Adobe marker
 /// for 3 samples, then JPEGTables without its SOI and EOI; whether the IFD has JPEGTables, and
 /// whether they are well formed (the `plane` role). Empty when the compression is not JPEG.
 fn jpeg_prefix(m: &Vals, jpeg: bool, spp: u64, photometric: Option<u64>) -> (Vec<u8>, bool, bool) {
@@ -1569,8 +1569,8 @@ fn jpeg_prefix(m: &Vals, jpeg: bool, spp: u64, photometric: Option<u64>) -> (Vec
     (prefix, tables.is_some(), tables_ok)
 }
 
-/// What a JPEG stream of a TIFF image starts with (spec/zarrify/tiff.md §7.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>): the Adobe
+/// What a JPEG stream of a TIFF image starts with (formats/tiff/spec.md §7.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>): the Adobe
 /// marker for 3 samples (transform 0 when the image is RGB, else 1), then the JPEGTables
 /// `tables` without their SOI and EOI; and whether the tables are well formed (tables that are
 /// not are left out).
@@ -1634,8 +1634,8 @@ impl MmStack {
     }
 }
 
-// ---- an image across files (spec/zarrify/tiff.md §7.4
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>)
+// ---- an image across files (formats/tiff/spec.md §7.4
+// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>)
 impl Tiff {
     /// The parser of the named file of a store run, at `key`.
     pub fn named(size: u64, key: &str) -> Tiff {
@@ -1665,8 +1665,8 @@ impl Tiff {
         self.heads.get(&(o, n)).cloned().ok_or(Stop::Need(vec![(o, n)]))
     }
 
-    /// The file's Micro-Manager header, when it has one (spec/zarrify/tiff.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>):
+    /// The file's Micro-Manager header, when it has one (formats/tiff/spec.md §7.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>):
     /// the index map's and the summary's headers at their places, a summary that is a JSON object.
     /// Anything else is a TIFF like another.
     fn micromanager(&self) -> Got<Option<Mm>> {
@@ -1803,10 +1803,10 @@ impl Tiff {
     }
 
     /// What the parser finds at the layout, before it describes the file: of a TIFF that names
-    /// other files, which ones (spec/zarrify/tiff.md §7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>), where a
+    /// other files, which ones (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>), where a
     /// file run stops and a store run probes them; and an ImageJ hyperstack, whose planes in one
-    /// IFD the IR's elements follow (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>).
+    /// IFD the IR's elements follow (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>).
     /// The image's decisions and checks are refkv's plan's (`plan::plan`).
     fn discover(&self) -> Got<Layout> {
         if self.ndpi || self.qptiff || self.set.role == Role::Sibling || self.chain.is_empty() {
@@ -1854,8 +1854,8 @@ impl Tiff {
     }
 
     /// Of a Micro-Manager stack its own index map does not cover: a file run stops, and a store
-    /// run asks for the family's first later file (spec/zarrify/tiff.md §7.5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#75-micro-manager-stacks>). A
+    /// run asks for the family's first later file (formats/tiff/spec.md §7.5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#75-micro-manager-stacks>). A
     /// named file that is a later file is rejected.
     fn mm_family(&self, m: &Mm) -> Got<()> {
         let covered = m.entries.len() as u64 >= m.expected();
@@ -1942,8 +1942,8 @@ impl Tiff {
     }
 
     /// Lets a sibling that waits describe itself, once the named file's parser has found every
-    /// file (spec/zarrify/tiff.md §7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#74-several-files>).
+    /// file (formats/tiff/spec.md §7.4
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#74-several-files>).
     pub fn resume(&mut self) {
         self.set.resumed = true;
     }
@@ -2051,8 +2051,8 @@ impl Tiff {
         }
     }
 
-    /// An ImageJ hyperstack's planes (spec/zarrify/tiff.md §4.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>), the `imagej`
+    /// An ImageJ hyperstack's planes (formats/tiff/spec.md §4.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>), the `imagej`
     /// role: `images` main-chain IFDs, or, in one IFD, IFD 0's strips (uncompressed, each exactly its
     /// rows, each starting where the one before it ends) repeated `images` times, within the file.
     fn imagej_stack(&self, i0: usize, m0: &Vals, f0: (u64, u64, u64, u64), images: u64, sizes: (u64, u64, u64)) -> Got<ImageJ> {
@@ -2097,8 +2097,8 @@ impl Tiff {
     }
 
     /// An IFD with a tile's size, TileWidth and TileLength, is tiled, as libtiff and tifffile read
-    /// it and as its description takes it (spec/zarrify/tiff.md §2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#2-the-source>,
+    /// it and as its description takes it (formats/tiff/spec.md §2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#2-the-source>,
     /// `tiff/stored.rs`).
     fn tiled(&self, k: usize) -> bool {
         self.ifds[k].has(322) && self.ifds[k].has(323)
@@ -2109,8 +2109,8 @@ impl Tiff {
 // ---- the strips and tiles, the planes, and the IFDs other pointer tags lead to
 
 impl Tiff {
-    /// An IFD's JPEG prefix by its own tags (spec/zarrify/tiff.md §7.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#73-chunks>).
+    /// An IFD's JPEG prefix by its own tags (formats/tiff/spec.md §7.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#73-chunks>).
     fn own_prefix(&self, k: usize) -> Vec<u8> {
         if self.ndpi {
             return Vec::new(); // an NDPI strip is a whole JPEG stream
@@ -2221,9 +2221,9 @@ impl Tiff {
             tiles_of.insert(k, t);
         }
         self.data_keys = by_key;
-        // an ImageJ hyperstack's planes (spec/zarrify/tiff.md §4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#41-planes>, design/source-models/tiff.md
-        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/tiff.md#elements>): `imagej/planes/<p>`
+        // an ImageJ hyperstack's planes (formats/tiff/spec.md §4.1
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#41-planes>, formats/tiff/source-model.md
+        // <https://github.com/d-v-b/refkv/blob/main/formats/tiff/source-model.md#elements>): `imagej/planes/<p>`
         // names each plane's IFD; in one IFD, plane `p ≥ 1` is a struct whose strips are IFD 0's
         // shifted by `p × plane_bytes`, and the level's chunks are those structs' members
         if let Some(ij) = self.layout.as_ref().and_then(|l| l.imagej.clone()) {
@@ -2255,8 +2255,8 @@ impl Tiff {
         Ok(())
     }
 
-    /// The pointer tags of the IFDs read, in tree order (spec/zarrify/tiff.md §5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#5-source-metadata>).
+    /// The pointer tags of the IFDs read, in tree order (formats/tiff/spec.md §5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#5-source-metadata>).
     fn start_pointers(&mut self) {
         self.todo.clear();
         let mut ks: Vec<usize> = (0..self.ifds.len()).collect();
@@ -2414,9 +2414,9 @@ impl Tiff {
     }
 }
 
-// ---- the NDPI layout (spec/zarrify/ndpi.md §3
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#3-levels>, §4
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>), as the profile
+// ---- the NDPI layout (formats/ndpi/spec.md §3
+// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#3-levels>, §4
+// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>), as the profile
 // reads it
 
 /// An NDPI tag's values, as the profile reads them.
@@ -2551,8 +2551,8 @@ impl Tiff {
         }
     }
 
-    /// An NDPI IFD's tiles (spec/zarrify/ndpi.md §7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>), for the
+    /// An NDPI IFD's tiles (formats/ndpi/spec.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>), for the
     /// layout and the source model's `tiles` alike: TileOffsets and TileByteCounts, each value
     /// plus its high table's times 2^32. A table of one in-line LONG has its entry's high word
     /// in its value instead, which its high table must hold. None until the tables are read.
@@ -2586,10 +2586,10 @@ impl Tiff {
         }
     }
 
-    /// Level 0's acquisition tags (spec/zarrify/ndpi.md §5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#5-source-metadata>), as the
+    /// Level 0's acquisition tags (formats/ndpi/spec.md §5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#5-source-metadata>), as the
     /// root's source metadata, and the Fluorescence a single channel is labeled with (§4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>). A tag of
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>). A tag of
     /// another field type, without a value, with a value outside the file, or a Fluorescence of
     /// more than `VIEW_VALUE` bytes, is left out; the bytes not read yet are added to `need`.
     fn ndpi_acquisition(&self, k: usize, need: &mut Vec<(u64, u64)>) -> (serde_json::Map<String, J>, Option<String>) {
@@ -2627,8 +2627,8 @@ impl Tiff {
         (own, label)
     }
 
-    /// An image's focal offset in nanometers (spec/zarrify/ndpi.md §2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#2-the-source>): the first
+    /// An image's focal offset in nanometers (formats/ndpi/spec.md §2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#2-the-source>): the first
     /// value of tag 65424, when of its field types, within the file, and at most 2^53 - 1 from 0;
     /// the bytes not read yet are added to `need`. It never rejects.
     fn ndpi_focal(&self, k: usize, need: &mut Vec<(u64, u64)>) -> Option<i64> {
@@ -2650,7 +2650,7 @@ impl Tiff {
     }
 
     /// IFD `k`'s McuStarts `starts` with its McuStartsHighBytes `high`, where it has them
-    /// (spec/zarrify/ndpi.md §7 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#7-ndpi-profile>).
+    /// (formats/ndpi/spec.md §7 <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#7-ndpi-profile>).
     fn mcu_starts(&self, k: usize, starts: Vec<u64>, high: Option<&[u64]>) -> McuStarts {
         let word = self.ifds[k].field(65426).filter(|e| ndpi_high_word(e)).map(|e| e.high);
         let mut x = McuStarts { starts, same_length: true, high_word: true, added: false };
@@ -2667,9 +2667,9 @@ impl Tiff {
 
 }
 
-// ---- the QPTIFF layout (spec/zarrify/qptiff.md §3
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#3-images-and-channels>, §4
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#4-the-image>), as the profile
+// ---- the QPTIFF layout (formats/qptiff/spec.md §3
+// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#3-images-and-channels>, §4
+// <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#4-the-image>), as the profile
 // reads it
 
 impl Qpi {
@@ -2680,7 +2680,7 @@ impl Qpi {
 
 /// The ImageDescription text `x` as a QPI description, or None when it has no
 /// `PerkinElmer-QPI-ImageDescription` start tag. Read with the tag scan of
-/// spec/zarrify/tiff.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#3-ome-xml>,
+/// formats/tiff/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#3-ome-xml>,
 /// tracking depth: an element nested deeper than the root's children (a ScanProfile's `Name`)
 /// is not read. A child's text runs from its start tag to the next tag, skipped sections
 /// removed.
@@ -2775,7 +2775,7 @@ impl crate::Parser for Tiff {
     }
 }
 
-/// The TIFF profile's file run (spec/zarrify/tiff.md); a run of it becomes one of NDPI or
+/// The TIFF profile's file run (formats/tiff/spec.md); a run of it becomes one of NDPI or
 /// QPTIFF when its parser finds the file is one (`Parser::found`).
 pub struct Profile;
 

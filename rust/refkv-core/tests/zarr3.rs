@@ -1,4 +1,4 @@
-//! The Zarr v3 store format (src/formats/zarr3/mod.rs, src/formats/zarr3/project.rs; spec/zarrify/zarr3.md), in both
+//! The Zarr v3 store format (src/formats/zarr3/mod.rs, src/formats/zarr3/project.rs; formats/zarr3/spec.md), in both
 //! forms: one test over the fixture stores and zip files it accepts (their hierarchies' counts,
 //! the documents it writes, the references, the IR rebuilding every document read, or the zip
 //! file byte for byte, and the output referencing the source's bytes), and one test per rejected
@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 const UUID: &str = "95203d0a-6586-426a-b920-3db2f4f1e97e";
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/zarr3")
+    common::fixtures_dir("zarr3")
 }
 
 /// The store `files`' output, and its IR.
@@ -261,5 +261,5 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/zarr3.json (build.rs)
+// one test per case of formats/zarr3/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_zarr3.rs"));

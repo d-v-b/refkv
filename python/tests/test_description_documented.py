@@ -1,6 +1,6 @@
 """Every profile whose parser returns a description specifies it in its own document, in a section
-of Part 2 titled "The description" (`spec/zarrify/<profile>.md`), and every JSON Schema of a
-description, `spec/zarrify/<profile>/description.json`, has that section beside it. No list of the
+of Part 2 titled "The description" (`formats/<profile>/spec.md`), and every JSON Schema of a
+description, `formats/<profile>/description.json`, has that section beside it. No list of the
 profiles that return one is kept anywhere else: this test reads the registry and the fixtures."""
 
 import json
@@ -39,7 +39,7 @@ def test_description_is_documented(profile):
     if profile not in described():
         pytest.skip(f"{profile}'s parser returns no description of its fixtures")
     assert documented(profile), (
-        f"{profile}'s parser returns a description, but spec/zarrify/{profile}.md has no section "
+        f"{profile}'s parser returns a description, but formats/{profile}/spec.md has no section "
         'titled "The description"')
 
 

@@ -1,7 +1,7 @@
-//! refkv's plan of an ND2 file (spec/zarrify/nd2.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#4-the-image>): the decisions of
+//! refkv's plan of an ND2 file (formats/nd2/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#4-the-image>): the decisions of
 //! refkv's convention, made from the parser's description (§7.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>) alone, by the
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>) alone, by the
 //! schema's own derived quantities (`src/formats/nd2/schema.json`'s `derive`). The parser checked the file with
 //! the same quantities, so a plan of a description it returned does not fail.
 
@@ -39,7 +39,7 @@ pub struct Plan {
     pub calibrated: bool,
     /// whether the time loop has a positive period and the z loop a positive step: whether their
     /// axes have a scale and a unit (§4.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#43-output>)
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#43-output>)
     pub timed: bool,
     pub stepped: bool,
     /// the scales along `x`, `y`, `z` and `t` (s), each 1 where the convention gives none (None
@@ -48,7 +48,7 @@ pub struct Plan {
     /// each position's `(x, y)` translation, or empty for none
     pub translations: Vec<(f64, f64)>,
     /// the channels' labels and colors (§4.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#42-channels>)
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#42-channels>)
     pub labels: Vec<String>,
     pub colors: Vec<String>,
 }
@@ -106,8 +106,8 @@ pub fn plan(description: &Description) -> crate::error::Res<Plan> {
     })
 }
 
-/// Labels and colors (spec/zarrify/nd2.md §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#42-channels>): each plane's, where
+/// Labels and colors (formats/nd2/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#42-channels>): each plane's, where
 /// the planes are `a0` to `a<uiCount - 1>`, each of one or three components, together the image's;
 /// else `C<k>` in white.
 fn channels(planes: Option<&Planes>, comp: u64) -> (Vec<String>, Vec<String>) {

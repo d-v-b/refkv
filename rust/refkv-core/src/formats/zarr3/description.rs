@@ -1,5 +1,5 @@
-//! The Zarr v3 profile's description of a store, listed or zipped (spec/zarrify/zarr3.md §7.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#76-the-description>): each
+//! The Zarr v3 profile's description of a store, listed or zipped (formats/zarr3/spec.md §7.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#76-the-description>): each
 //! candidate's document as parsed, and, of the zip form, the zip file's objects, which refkv's
 //! plan (`project/zarr3_nodes.rs`) and projection (`project.rs`) read. Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
@@ -41,9 +41,9 @@ impl crate::parsed::Description for Description {
     }
 }
 
-/// The store's form (spec/zarrify/zarr3.md §7.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#72-reading>, §7.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr3.md#74-the-zip-form>).
+/// The store's form (formats/zarr3/spec.md §7.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#72-reading>, §7.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/zarr3/spec.md#74-the-zip-form>).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Form {

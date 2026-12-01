@@ -268,7 +268,7 @@ URLs and local paths, as refkv names sources by them ([spec/refkv.md §5](../spe
 ## Entry points
 
 The groups the distribution `refkv` declares entry points in ([python/pyproject.toml](../python/pyproject.toml)).
-`spec/tools/profiles.py` writes the last three from the modules that define them.
+`tools/profiles.py` writes the last three from the modules that define them.
 
 - `console_scripts`: `refkv`, the command line, `refkv zarrify <input> <out.vzip>` ([zarrify/README.md](zarrify/README.md#two-ways-to-run-it)).
 - `zarr.codecs`: the codecs refkv's archives name that zarr-python and imagecodecs-zarr do not provide, which zarr loads by name ([zarrify/README.md](zarrify/README.md#formats)).

@@ -80,4 +80,4 @@ class Rejected(Exception):  # noqa: N818 (public name)
 class NoIrError(ValueError):
     """An input whose run keeps no IR, so that `refkv.build.read` has nothing to give: a store of
     DICOM files, which is joined from its files' outputs
-    (spec/zarrify/dicom.md §9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#9-the-store-form>)."""
+    (formats/dicom/spec.md §9 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#9-the-store-form>)."""

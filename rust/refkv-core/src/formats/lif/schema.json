@@ -1,7 +1,7 @@
 {
   "source_model": "lif",
   "version": 1,
-  "about": "The source model of a Leica LIF, LOF or LIFEXT file (design/source-models/lif.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/lif.md#elements>): the elements a parser emits, and the roles the file, its header block, a LOF's parts, its XML header, an image, a dimension, a channel, an image's layout, its memory block and the series play, each with the constraints a file must meet to have the LIF convention's layout (spec/zarrify/lif.md §7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#73-rejection>). The parser checks them in this order, the images in document order; projections read a valid IR and check nothing.",
+  "about": "The source model of a Leica LIF, LOF or LIFEXT file (formats/lif/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/lif/source-model.md#elements>): the elements a parser emits, and the roles the file, its header block, a LOF's parts, its XML header, an image, a dimension, a channel, an image's layout, its memory block and the series play, each with the constraints a file must meet to have the LIF convention's layout (formats/lif/spec.md §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#73-rejection>). The parser checks them in this order, the images in document order; projections read a valid IR and check nothing.",
   "limits": {
     "max_safe": 9007199254740991,
     "head": 13,
@@ -36,7 +36,7 @@
       ]
     },
     "header": {
-      "about": "the header block's fixed part (spec/zarrify/lif.md §2.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#21-blocks>)",
+      "about": "the header block's fixed part (formats/lif/spec.md §2.1 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#21-blocks>)",
       "given": {"test": "its test value", "magic": "its magic byte", "chars": "the XML header's characters", "size": "the file's size"},
       "constraints": [
         {"require": "test == 112 && magic == 42", "message": "not a LIF file: the header block's test value is {test} and its magic byte {magic}, not 112 and 42"},
@@ -45,7 +45,7 @@
       ]
     },
     "xml": {
-      "about": "the XML header (spec/zarrify/lif.md §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#22-the-xml-header>)",
+      "about": "the XML header (formats/lif/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#22-the-xml-header>)",
       "given": {"utf16": "its bytes are well-formed UTF-16", "root": "the root element's name", "version": "the root's Version, an integer or its text"},
       "constraints": [
         {"require": "utf16", "message": "the XML header is not well-formed UTF-16"},
@@ -54,7 +54,7 @@
       ]
     },
     "object": {
-      "about": "a LOF's version fields and memory block's fixed part (spec/zarrify/lif.md §2.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>)",
+      "about": "a LOF's version fields and memory block's fixed part (formats/lif/spec.md §2.5 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>)",
       "given": {"parts": "where they end, the block's data's offset", "size": "the file's size", "magic": "the first version field's magic byte", "magic2": "the second's", "magic3": "the memory block's", "data": "the block's data size", "xml_at": "where the XML block's fixed part ends"},
       "constraints": [
         {"require": "parts <= size", "message": "the {size}-byte LOF is too short for its version fields and its memory block"},
@@ -63,7 +63,7 @@
       ]
     },
     "object_xml": {
-      "about": "a LOF's XML block's fixed part (spec/zarrify/lif.md §2.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>)",
+      "about": "a LOF's XML block's fixed part (formats/lif/spec.md §2.5 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>)",
       "given": {"test": "its test value", "magic": "its magic byte", "chars": "the XML's characters", "at": "the block's offset", "size": "the file's size"},
       "constraints": [
         {"require": "test == 112 && magic == 42", "message": "the LOF's XML block's test value is {test} and its magic byte {magic}, not 112 and 42"},
@@ -72,14 +72,14 @@
       ]
     },
     "object_images": {
-      "about": "the images of a LOF, which has one memory block (spec/zarrify/lif.md §2.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#25-leica-object-files>)",
+      "about": "the images of a LOF, which has one memory block (formats/lif/spec.md §2.5 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#25-leica-object-files>)",
       "given": {"count": "the file's image elements"},
       "constraints": [
         {"require": "count <= 1", "message": "the LOF's XML has {count} images, not at most 1"}
       ]
     },
     "document_size": {
-      "about": "a LAS X document, before it is read whole (spec/zarrify/lif.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#83-limits>)",
+      "about": "a LAS X document, before it is read whole (formats/lif/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>)",
       "given": {"key": "its key", "size": "its size", "total": "the size of the documents so far"},
       "constraints": [
         {"require": "size <= max_document", "message": "the document \"{key}\" of {size} bytes is longer than 2^27 bytes"},
@@ -87,7 +87,7 @@
       ]
     },
     "document": {
-      "about": "a LAS X document, read whole (spec/zarrify/lif.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#81-the-documents>)",
+      "about": "a LAS X document, read whole (formats/lif/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#81-the-documents>)",
       "given": {"key": "its key", "utf8": "its bytes are UTF-8", "root": "the root element's name", "version": "the root's Version, an integer or its text", "element": "the root has a child Element"},
       "constraints": [
         {"require": "utf8", "message": "the document \"{key}\" is not UTF-8"},
@@ -97,21 +97,21 @@
       ]
     },
     "block": {
-      "about": "the Block of a LOF that a document names (spec/zarrify/lif.md §8.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#81-the-documents>)",
+      "about": "the Block of a LOF that a document names (formats/lif/spec.md §8.1 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#81-the-documents>)",
       "given": {"key": "the document's key", "offset": "its Offset", "size": "its Size"},
       "constraints": [
         {"require": "int(offset) && int(size)", "message": "the document \"{key}\" has a Block whose Offset or Size ({offset}, {size}) is not an integer"}
       ]
     },
     "name": {
-      "about": "a written name (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)",
+      "about": "a written name (formats/lif/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)",
       "given": {"name": "the name as written", "what": "the element that holds it", "key": "the document's key", "below": "the name's steps give a key"},
       "constraints": [
         {"require": "below", "message": "the name \"{name}\" of a {what} in \"{key}\" is not a path below the named file's directory: zarrify the file at the top of the set"}
       ]
     },
     "absent": {
-      "about": "a name no file answers (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)",
+      "about": "a name no file answers (formats/lif/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)",
       "given": {"noun": "what the name names", "key": "its key", "found": "false"},
       "constraints": [
         {"require": "found", "message": "the {noun} \"{key}\" does not exist. LAS X writes names in lower case, and a web server cannot list a directory to find the file's own: download the set and zarrify the local copy"}
@@ -125,28 +125,28 @@
       ]
     },
     "named_twice": {
-      "about": "a LOF two documents name (spec/zarrify/lif.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#83-limits>)",
+      "about": "a LOF two documents name (formats/lif/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>)",
       "given": {"key": "its key", "a": "the first document's key", "b": "the second's", "once": "false"},
       "constraints": [
         {"require": "once", "message": "the LOF \"{key}\" is named by both \"{a}\" and \"{b}\""}
       ]
     },
     "lof_file": {
-      "about": "a file a Block names (spec/zarrify/lif.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>)",
+      "about": "a file a Block names (formats/lif/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>)",
       "given": {"key": "its key", "lof": "it is a LOF"},
       "constraints": [
         {"require": "lof", "message": "the LOF \"{key}\" is not a LOF file"}
       ]
     },
     "lof_image": {
-      "about": "a LOF an image's document names (spec/zarrify/lif.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>)",
+      "about": "a LOF an image's document names (formats/lif/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>)",
       "given": {"document": "the document's key", "key": "the LOF's", "has": "the LOF has an image, or the document's element is no image"},
       "constraints": [
         {"require": "has", "message": "the LOF \"{key}\" that \"{document}\" names holds no image"}
       ]
     },
     "block_fits": {
-      "about": "a Block's Offset and Size against its LOF (spec/zarrify/lif.md §8.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#84-the-images>)",
+      "about": "a Block's Offset and Size against its LOF (formats/lif/spec.md §8.4 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#84-the-images>)",
       "given": {"document": "the document's key", "key": "the LOF's", "end": "Offset plus Size", "fits": "it is at most the LOF's data size", "held": "the LOF's data size", "size": "the Block's Size", "need": "the image's extent", "covers": "the Size is at least the extent, or the element is no image"},
       "constraints": [
         {"require": "fits", "message": "the Block in \"{document}\" reaches {end} bytes into the LOF \"{key}\", which holds {held}"},
@@ -154,14 +154,14 @@
       ]
     },
     "identity": {
-      "about": "a named file against what names it, where both record an ID (spec/zarrify/lif.md §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>)",
+      "about": "a named file against what names it, where both record an ID (formats/lif/spec.md §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>)",
       "given": {"noun": "what it is", "key": "its key", "same": "the IDs are one, or one of them is absent"},
       "constraints": [
         {"require": "same", "message": "the {noun} \"{key}\" is not part of this experiment"}
       ]
     },
     "image": {
-      "about": "an image element (spec/zarrify/lif.md §2.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#23-images>)",
+      "about": "an image element (formats/lif/spec.md §2.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#23-images>)",
       "given": {"k": "its index", "name": "its Name", "memory": "it has a Memory element with a MemoryBlockID", "dimensions": "its DimensionDescription elements", "channels": "its ChannelDescription elements"},
       "constraints": [
         {"require": "memory", "message": "image {k} ({name}) has no Memory element with a MemoryBlockID"},
@@ -170,7 +170,7 @@
       ]
     },
     "dimension": {
-      "about": "a DimensionDescription (spec/zarrify/lif.md §2.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#24-dimensions-and-channels>)",
+      "about": "a DimensionDescription (formats/lif/spec.md §2.4 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#24-dimensions-and-channels>)",
       "given": {"k": "", "name": "", "j": "its index", "dim_id": "DimID", "elements": "NumberOfElements", "bytes_inc": "BytesInc", "bit_inc": "BitInc, absent when the attribute is"},
       "constraints": [
         {"require": "int(dim_id) && int(elements) && int(bytes_inc)", "message": "image {k} ({name}): dimension {j}'s DimID, NumberOfElements or BytesInc ({dim_id}, {elements}, {bytes_inc}) is not an integer"},
@@ -179,7 +179,7 @@
       ]
     },
     "channel": {
-      "about": "a ChannelDescription (spec/zarrify/lif.md §2.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#24-dimensions-and-channels>)",
+      "about": "a ChannelDescription (formats/lif/spec.md §2.4 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#24-dimensions-and-channels>)",
       "given": {"k": "", "name": "", "j": "its index", "data_type": "DataType", "resolution": "Resolution", "bytes_inc": "BytesInc", "bit_inc": "BitInc, absent when the attribute is"},
       "constraints": [
         {"require": "int(data_type) && int(resolution) && int(bytes_inc)", "message": "image {k} ({name}): channel {j}'s DataType, Resolution or BytesInc ({data_type}, {resolution}, {bytes_inc}) is not an integer"},
@@ -190,7 +190,7 @@
       ]
     },
     "layout": {
-      "about": "an image's layout (spec/zarrify/lif.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#3-placement>)",
+      "about": "an image's layout (formats/lif/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#3-placement>)",
       "given": {"k": "", "name": "", "x": "it has a dimension of DimID 1", "repeated": "a DimID two dimensions of more than one element have", "types": "the channels' distinct (DataType, bytes) pairs", "distinct": "no two channels have one BytesInc", "offsets": "the channels' BytesInc, ascending", "x_bytes_inc": "X's BytesInc", "arranged": "the channels are planar or interleaved", "rows_overlap": "Y has more than one element and a BytesInc below a row's bytes", "row": "a row's bytes", "y_bytes_inc": "Y's BytesInc", "extent": "the largest of the array's shape", "fields": "the fields", "planes": "the chunks of one row band: times, channels (1 when interleaved), depths and fields", "references": "2^22 + 4 x the file's size, the references a run makes at most"},
       "constraints": [
         {"require": "x", "message": "image {k} ({name}) has no X dimension (DimID 1)"},
@@ -205,7 +205,7 @@
       ]
     },
     "memory": {
-      "about": "the memory block an image names (spec/zarrify/lif.md §2.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#23-images>)",
+      "about": "the memory block an image names (formats/lif/spec.md §2.3 <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#23-images>)",
       "given": {"k": "", "name": "", "id": "its MemoryBlockID", "found": "the blocks of that ID the walk found", "other": "the earlier image that names the block", "need": "the bytes the image's layout reaches", "need_shown": "need in decimal", "held": "the block's data size"},
       "constraints": [
         {"require": "found >= 1", "message": "image {k} ({name}) names memory block {id}, which the file does not hold"},

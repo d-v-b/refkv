@@ -1,5 +1,5 @@
-//! The MP3 profile's description of a file (spec/zarrify/mp3.md §8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#84-the-description>): what the
+//! The MP3 profile's description of a file (formats/mp3/spec.md §8.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#84-the-description>): what the
 //! parser found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 
@@ -34,8 +34,8 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// An info frame's fields (spec/zarrify/mp3.md §5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#51-the-root>): its tag, and the
+/// An info frame's fields (formats/mp3/spec.md §5.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#51-the-root>): its tag, and the
 /// counts, quality, encoder and delays it holds, each null where it holds none.
 #[derive(Clone, Debug, Serialize)]
 pub struct Info {

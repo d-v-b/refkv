@@ -62,8 +62,8 @@ def items(prefix):
         names = sorted(set(re.findall(r'href="([^"?/][^"]*\.ome\.tiff)"', (HERE / "idr_listing.html").read_text())))
         out = [(f"idr-{i:03d}", proxy.remote(base + n)) for i, n in enumerate(names)]
     else:
-        corpus_file = {"czi-": "corpus_czi.txt", "nd2-": "corpus_nd2.txt"}.get(prefix, "corpus_tiff.txt")
-        for line in (W / "conformance/zarrify" / corpus_file).read_text().split("\n"):
+        corpus_format = {"czi-": "czi", "nd2-": "nd2"}.get(prefix, "tiff")
+        for line in (W / "formats" / corpus_format / "conformance/corpus.txt").read_text().split("\n"):
             if not line or line.startswith("#"):
                 continue
             url, name, *_ = line.split("|")

@@ -1,15 +1,11 @@
-"""conformance/zarrify/corpus_hash.py: the corpus lines' fingerprints."""
+"""tools/corpus_hash.py: the corpus lines' fingerprints."""
 
 import hashlib
 import json
-import sys
 from pathlib import Path
 
-import paths
-import pytest
-
-sys.path.insert(0, str(paths.ZARRIFY_CONFORMANCE))
 import corpus_hash
+import pytest
 from proxy import BLOCK, Upstream
 
 

@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-# the tests, and the fixture generators and verifiers (fixtures/generators, js/test/*/verify.py),
+# the tests, and the fixture generators and verifiers (formats/<p>/generators, formats/<p>/js/verify.py),
 # and what the example of docs/virtual-datasets.md imports besides refkv: xarray, VirtualiZarr's
 # HDF5 parser (h5py), and xarray reading netCDF files over HTTPS (h5netcdf, fsspec, aiohttp)
 dev = [
@@ -92,7 +92,7 @@ docs = [
 package = false
 # `uv sync` and `uv run` install every group, as CI's `uv sync --all-groups` does
 default-groups = "all"
-# imagecodecs 2026.11.11 changes what czifile reads in the CZI comparison (python/tests/ir/test_czi_stored.py);
+# imagecodecs 2026.11.11 changes what czifile reads in the CZI comparison (formats/czi/tests/test_czi_stored.py);
 # the free-threaded job does not use uv.lock and took it. Lift this once the comparison is updated for it.
 constraint-dependencies = ["imagecodecs<2026.11.11"]
 
@@ -101,6 +101,15 @@ members = ["python"]
 
 [tool.uv.sources]
 refkv = { workspace = true }
+
+# pytest: the repository's tests, the package's (python/tests) and each format's (formats/<p>/tests,
+# wherever under formats/ a test module is), which conftest.py at the root gives its fixtures; and
+# the directories of the helper modules they import (`paths`, `helpers`, `outputs`, `ir_helpers`,
+# `described`): a test module's own directory is on sys.path too, for the helpers beside it (each
+# module's file name is its own: python/tests/test_module_names.py)
+[tool.pytest.ini_options]
+testpaths = ["python/tests", "formats"]
+pythonpath = ["tools", "python/tests", "python/tests/ir"]
 
 # ruff (`just lint`): every rule, less the ones below, each with its reason
 [tool.ruff]
@@ -168,14 +177,14 @@ project-excludes = ["conformance/zarrify/reference/**", "design/experiments/**"]
 # pynwb's and hdmf's signatures are made at run time by their `docval` decorator, which a type
 # checker cannot read: their objects are Any (the HDF5 fixtures' generator and tests)
 replace-imports-with-any = ["pynwb", "pynwb.*", "hdmf", "hdmf.*", "hdmf_zarr", "hdmf_zarr.*"]
-# the directories the tests and scripts put on sys.path to import their neighbors
+# the directories the tests and scripts put on sys.path to import their neighbors, and pytest
+# puts there for a test module's: each format's tests', written by tools/profiles.py
 search-path = [
     "python/src",
     "python/tests",
     "python/tests/ir",
     "python/tests/reference",
     "js/test",
-    "conformance/zarrify",
     "conformance/zarrify/reference",
     "conformance/vzip",
     "conformance/phkv",
@@ -183,9 +192,38 @@ search-path = [
     "conformance/impls/python/tests",
     "rust/refkv-phkv/bench",
     "rust/refkv-cli/tests",
-    "spec",
-    "spec/tools",
     "tools",
+    # written by tools/profiles.py (`just profiles`) from each format's tests (formats/{p}/tests): edit those, not this
+    "formats/czi/tests",
+    "formats/dicom/tests",
+    "formats/envi/tests",
+    "formats/fits/tests",
+    "formats/flac/tests",
+    "formats/grib/tests",
+    "formats/h5j/tests",
+    "formats/hdf4/tests",
+    "formats/hdf5/tests",
+    "formats/ims/tests",
+    "formats/lif/tests",
+    "formats/mp3/tests",
+    "formats/mp4/tests",
+    "formats/mrc/tests",
+    "formats/n5/tests",
+    "formats/nd2/tests",
+    "formats/ndpi/tests",
+    "formats/netcdf3/tests",
+    "formats/nifti/tests",
+    "formats/npy/tests",
+    "formats/nrrd/tests",
+    "formats/precomputed/tests",
+    "formats/qptiff/tests",
+    "formats/safe/tests",
+    "formats/safetensors/tests",
+    "formats/tiff/tests",
+    "formats/vsi/tests",
+    "formats/zarr2/tests",
+    "formats/zarr3/tests",
+    # end of what tools/profiles.py writes
 ]
 
 [tool.pyrefly.errors]
@@ -212,7 +250,50 @@ implicit-any-empty-container = false
 implicit-any-attribute = false
 
 [[tool.pyrefly.sub-config]]
+matches = "formats/**"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = false
+implicit-any-lambda = false
+implicit-any-type-argument = false
+implicit-any-empty-container = false
+implicit-any-attribute = false
+
+[[tool.pyrefly.sub-config]]
 matches = "python/tools/**"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = false
+implicit-any-lambda = false
+implicit-any-type-argument = false
+implicit-any-empty-container = false
+implicit-any-attribute = false
+
+# the tools written to the strict preset, and their tests, stay checked by it (the first
+# sub-config a file matches applies): paths.py, relink.py
+[[tool.pyrefly.sub-config]]
+matches = "tools/*paths.py"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = true
+implicit-any-lambda = true
+implicit-any-type-argument = true
+implicit-any-empty-container = true
+implicit-any-attribute = true
+
+[[tool.pyrefly.sub-config]]
+matches = "tools/*relink.py"
+
+[tool.pyrefly.sub-config.errors]
+implicit-any-parameter = true
+implicit-any-lambda = true
+implicit-any-type-argument = true
+implicit-any-empty-container = true
+implicit-any-attribute = true
+
+# the other tools and scripts, as the tests' (above)
+[[tool.pyrefly.sub-config]]
+matches = "tools/**"
 
 [tool.pyrefly.sub-config.errors]
 implicit-any-parameter = false
@@ -232,27 +313,7 @@ implicit-any-empty-container = false
 implicit-any-attribute = false
 
 [[tool.pyrefly.sub-config]]
-matches = "fixtures/**"
-
-[tool.pyrefly.sub-config.errors]
-implicit-any-parameter = false
-implicit-any-lambda = false
-implicit-any-type-argument = false
-implicit-any-empty-container = false
-implicit-any-attribute = false
-
-[[tool.pyrefly.sub-config]]
 matches = "js/**"
-
-[tool.pyrefly.sub-config.errors]
-implicit-any-parameter = false
-implicit-any-lambda = false
-implicit-any-type-argument = false
-implicit-any-empty-container = false
-implicit-any-attribute = false
-
-[[tool.pyrefly.sub-config]]
-matches = "spec/**"
 
 [tool.pyrefly.sub-config.errors]
 implicit-any-parameter = false

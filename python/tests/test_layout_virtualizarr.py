@@ -201,7 +201,7 @@ def envi_float(path: Path, data_type: int, dtype: str, ignore: str) -> Path:
 
 
 def _netcdf3_writer():
-    """refkv's netCDF3 fixture writer (fixtures/generators/netcdf3/write_fixtures.py), which writes
+    """refkv's netCDF3 fixture writer (formats/netcdf3/generators/write_fixtures.py), which writes
     what netCDF4-python refuses to: a `_FillValue` of another type than its variable's."""
     writer = paths.of("netcdf3").generators / "write_fixtures.py"
     spec = importlib.util.spec_from_file_location("netcdf3_writer", writer)

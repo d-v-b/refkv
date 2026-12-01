@@ -1,5 +1,5 @@
-//! The netCDF3 profile's description of a file (spec/zarrify/netcdf3.md §7.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#77-the-description>): its
+//! The netCDF3 profile's description of a file (formats/netcdf3/spec.md §7.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#77-the-description>): its
 //! dimensions, attributes and variables as the header gives them, which refkv's plan and
 //! projection read (`project.rs`). Its JSON, a host's `description()`, is its `Serialize`'s.
 
@@ -75,8 +75,8 @@ pub struct Attribute {
     #[serde(rename = "type")]
     pub ty: &'static str,
     pub count: u64,
-    /// its values as source metadata (spec/zarrify/netcdf3.md §5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>)
+    /// its values as source metadata (formats/netcdf3/spec.md §5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>)
     pub value: J,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,

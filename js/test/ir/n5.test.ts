@@ -60,7 +60,7 @@ test("N5 stores through the core have the frozen zarrifier's hierarchy and refer
 });
 
 test("under a root dataset, the other objects are plain keys of refkv_source/objects/", async () => {
-  // spec/zarrify/n5.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#6-other-objects>:
+  // formats/n5/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#6-other-objects>:
   // no node is a child of the root array; the empty block is listed as empty under refkv_source
   for (const name of ["n5_root_dataset_objects", "n5_root_dataset_empty_block"]) {
     const v = await zarrifyStore(directoryStore(FIXTURES + name, URL_OF(name)));

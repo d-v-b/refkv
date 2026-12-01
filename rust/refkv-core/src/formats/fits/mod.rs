@@ -1,8 +1,8 @@
 //! A sans-IO parser of FITS files (images, multi-extension files, binary and ASCII tables,
-//! tile-compressed images, whole files in gzip or bzip2) into the IR (spec/zarrify/fits.md §9
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#9-fits-profile>, and the
-//! source model of design/source-models/fits.md
-//! <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
+//! tile-compressed images, whole files in gzip or bzip2) into the IR (formats/fits/spec.md §9
+//! <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#9-fits-profile>, and the
+//! source model of formats/fits/source-model.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/fits/source-model.md>).
 //!
 //! Rounds: a window of up to 64 KiB at each HDU's first byte, extended by windows until the
 //! header's END card is found, and for a tile-compressed image its main table (the tile
@@ -40,7 +40,7 @@ const CARDS_PER_BLOCK: u64 = 36;
 /// The bytes read at a time while looking for a header's END card.
 pub const WINDOW: u64 = 1 << 16;
 /// The most bytes of a chunk of a tile-compressed image, decoded (§3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>).
 pub const TILE_CHUNK_BYTES: u64 = 1 << 20;
 
 use crate::error::Res;
@@ -51,7 +51,7 @@ fn simple(head: &[u8]) -> bool {
 }
 
 /// The compression a file's first bytes say it is in (§9.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#91-choosing-the-profile>): a gzip
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#91-choosing-the-profile>): a gzip
 /// member of deflate, or a bzip2 stream at its first block.
 fn compression(head: &[u8]) -> Option<Transform> {
     match head {
@@ -62,7 +62,7 @@ fn compression(head: &[u8]) -> Option<Transform> {
 }
 
 /// A compression's name in a message and in the root's `stream` (§5.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#51-the-root>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#51-the-root>).
 fn method(transform: Transform) -> &'static str {
     if transform == Transform::Gunzip { "gzip" } else { "bzip2" }
 }
@@ -306,7 +306,7 @@ pub struct TileChunk {
 }
 
 /// The chunk grid of a tile-compressed image (§3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>):
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>):
 /// for the image shape and tile shape (both in the array's order, the slowest axis first) and
 /// the bytes of a decoded pixel, the chunk shape, the chunk grid's shape, and the chunks.
 pub fn tile_cut(shape: &[u64], tile: &[u64], item: u64) -> (Vec<u64>, Vec<u64>, Vec<TileChunk>) {
@@ -373,7 +373,7 @@ pub fn tile_at(shape: &[u64], tile: &[u64], r: u64) -> (Vec<u64>, Vec<u64>) {
 // ---- a binary table's rows as a struct
 
 /// A column's field (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#41-rows-as-a-struct>).
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>).
 struct Field {
     /// the data type and fill value of one value
     one: J,
@@ -432,7 +432,7 @@ fn field_of(form: &str) -> Result<Option<Field>, &'static str> {
 }
 
 /// A binary table's rows as a struct (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#41-rows-as-a-struct>): its Zarr
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): its Zarr
 /// data type and fill value, whether a field has a byte order, and each column's field name (None:
 /// a column of no field).
 #[derive(Clone, Debug, PartialEq)]
@@ -444,7 +444,7 @@ pub struct RowStruct {
 }
 
 /// A binary table's rows as a struct, or why they stay bytes (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#41-rows-as-a-struct>): the first
+/// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#41-rows-as-a-struct>): the first
 /// reason that holds, every column's form before any name.
 pub fn row_struct(cards: &[Card], forms: &[String], row_bytes: u64, max_fields: u64, max_row: u64) -> Result<RowStruct, &'static str> {
     let columns = forms.iter().map(|form| field_of(form)).collect::<Result<Vec<_>, _>>()?;
@@ -636,7 +636,7 @@ impl Fits {
 
     /// The whole of a compressed file, fed: decoded once to learn its size and that it decodes,
     /// and its derived element, whose space the HDUs' extents are in (§2.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#21-a-compressed-file>).
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#21-a-compressed-file>).
     fn open(&mut self, transform: Transform) -> Res<()> {
         let raw = self.fed.from(0).to_vec();
         self.fed = Fed::new(Overlap::Run);
@@ -744,7 +744,7 @@ impl Fits {
 
     /// The records of the header fed from the HDU up to and including END, when END is there; each
     /// scanned record is checked to be printable ASCII (§9.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>).
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>).
     fn scan(&self) -> Res<Option<usize>> {
         let mut k = 0;
         let buf = self.fed.from(self.offset);
@@ -812,9 +812,9 @@ impl Fits {
     }
 
     /// The HDU whose header is the first `records` records fed from the HDU (END included), with its
-    /// checks (§9.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>),
-    /// then its elements (design/source-models/fits.md
-    /// <https://github.com/d-v-b/refkv/blob/main/design/source-models/fits.md>).
+    /// checks (§9.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>),
+    /// then its elements (formats/fits/source-model.md
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/source-model.md>).
     fn hdu(&mut self, records: usize, header_bytes: u64) -> Res<()> {
         let hdu = self.index as f64;
         let cards = parse_cards(self.fed.from(self.offset), records - 1);
@@ -874,7 +874,7 @@ impl Fits {
             ]),
         )?;
         let total = total as u64;
-        // tables (§9.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>):
+        // tables (§9.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>):
         // BITPIX 8, NAXIS 2, TFIELDS and a TFORMn per column, the heap's place
         let mut table: Option<Table> = None;
         let mut comp: Option<Comp> = None;
@@ -997,7 +997,7 @@ impl Fits {
     }
 
     /// A tile-compressed image's cards and columns, checked (§9.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>).
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>).
     fn compressed(&self, cards: &[Card], forms: &[String], rows: u64) -> Res<Comp> {
         let hdu = self.index as f64;
         let name = card(cards, "ZCMPTYPE").map(str_of).unwrap_or_default();
@@ -1230,8 +1230,8 @@ impl Fits {
     }
 
     /// The finished IR, with its HDUs' arrays described (`stored.rs`), and the description of
-    /// the file (spec/zarrify/fits.md §9.6
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#96-the-description>): each
+    /// the file (formats/fits/spec.md §9.6
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#96-the-description>): each
     /// HDU as its header and the IR give it, with none of the output's decisions (a data type, a
     /// row's struct, the chunks of a tile-compressed image), which the projection makes.
     pub fn finish(mut self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
@@ -1254,7 +1254,7 @@ impl Fits {
 
 crate::parser!(Fits, Description);
 
-/// The FITS profile's file run (spec/zarrify/fits.md).
+/// The FITS profile's file run (formats/fits/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
@@ -1432,7 +1432,7 @@ mod tests {
         assert!(!detect(&[0x1f, 0x8b, 7, 0]));
     }
 
-    /// The tile grid cut (§3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#33-tile-compressed-images>).
+    /// The tile grid cut (§3.3 <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#33-tile-compressed-images>).
     #[test]
     fn tile_cut_rows_squares_and_planes() {
         // DECam: 4094 row tiles of 2046 float32 (8184 bytes): 128 rows per chunk, 32 chunks

@@ -1,8 +1,8 @@
-//! An NPY header (spec/zarrify/npy.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#2-the-npy-format>): the subset
+//! An NPY header (formats/npy/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#2-the-npy-format>): the subset
 //! of Python's literals NumPy writes, the dictionary of `descr`, `fortran_order` and `shape`, and
 //! the Zarr data type of its `descr` (§3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>).
+//! <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>).
 
 use crate::error::Error;
 
@@ -274,7 +274,7 @@ pub fn parse(text: &str, max_rank: usize) -> crate::error::Res<Header> {
     Ok(Header { descr, fortran_order, shape })
 }
 
-/// A presented data type (§3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>).
+/// A presented data type (§3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dtype {
     /// the Zarr data type

@@ -1,15 +1,15 @@
 """Zarr v3 data types needed to read zarrified files, which zarr-python does not provide: the
 floating-point types of machine learning that a safetensors file's tensors have
-(spec/zarrify/safetensors.md §3
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#3-data-types>), each an
+(formats/safetensors/spec.md §3
+<https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#3-data-types>), each an
 `ml_dtypes` type. Importing this module registers them with zarr.
 
 - zarr-extensions' `bfloat16`, `float8_e5m2`, `float8_e4m3fnuz`, `float8_e5m2fnuz` and
   `float8_e8m0fnu`, read with the `bytes` codec;
 - zarr-extensions' `float4_e2m1fn`, `float6_e2m3fn` and `float6_e3m2fn`, one byte an element in
   memory, which archives store packed (the `packbits` codec, `refkv.codecs.packbits`);
-- refkv's own `refkv.float8_e4m3fn` (spec/zarrify/safetensors.md §3.1
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#31-the-refkvfloat8_e4m3fn-data-type>),
+- refkv's own `refkv.float8_e4m3fn` (formats/safetensors/spec.md §3.1
+  <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#31-the-refkvfloat8_e4m3fn-data-type>),
   the E4M3 type without infinities that PyTorch's `float8_e4m3fn` is: zarr-extensions'
   `float8_e4m3` is the IEEE-style one, with infinities, a different type.
 
@@ -180,8 +180,8 @@ class Float8E5M2(_MlFloat):
 
 @dataclass(frozen=True, kw_only=True)
 class Float8E4M3FN(_MlFloat):
-    """refkv's `refkv.float8_e4m3fn` (spec/zarrify/safetensors.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/safetensors.md#31-the-refkvfloat8_e4m3fn-data-type>):
+    """refkv's `refkv.float8_e4m3fn` (formats/safetensors/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/safetensors/spec.md#31-the-refkvfloat8_e4m3fn-data-type>):
     E4M3 with no infinities, NaN `0x7F`."""
 
     _zarr_v3_name: ClassVar[str] = "refkv.float8_e4m3fn"

@@ -1,0 +1,17 @@
+"""The fixtures whose layout or verdict their profile changed after the freeze
+(conformance/zarrify/REVISED.md)."""
+
+from pathlib import Path
+
+import paths
+
+# each format's list, where it has one
+LISTS = list(paths.each("revised").values())
+
+
+def names_of(path: Path) -> list[str]:
+    """The fixture names of one format's list: its lines, less the comments."""
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+
+
+REVISED = {name for path in LISTS for name in names_of(path)}

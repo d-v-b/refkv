@@ -284,8 +284,8 @@ def test_records_ignored_keys_and_empty_chunks():
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>) and the empty
     chunk objects' keys are
     vzip_source's source metadata under a root group, and vzip_source/empty.json under a root
-    array (spec/zarrify/zarr2.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#5-other-objects>); in UTF-8
+    array (formats/zarr2/spec.md §5
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#5-other-objects>); in UTF-8
     byte order, each member only when not empty."""
     zarray = (b'{"zarr_format": 2, "shape": [4], "chunks": [2], "dtype": "|u1", "compressor": null, '
               b'"fill_value": 7, "order": "C", "filters": null}')
@@ -332,8 +332,8 @@ def test_records_ignored_keys_and_empty_chunks():
 def test_finds_nearest_arrays_and_nodes():
     """find_chunks and classify by nearest ancestor (§1.4
     <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#14-store-inputs>;
-    spec/zarrify/zarr2.md §2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>),
+    formats/zarr2/spec.md §2
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>),
     at any depth, the root array included."""
     def is_chunk(rest: str) -> bool:
         return rest in ("0", "0/0")

@@ -1,5 +1,5 @@
-//! A LAS X project across files (spec/zarrify/lif.md §8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#8-las-x-documents>): the store run
+//! A LAS X project across files (formats/lif/spec.md §8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#8-las-x-documents>): the store run
 //! of the `lif` format, which a file run starts over as when its bytes are an XLEF, XLCF, XLIF or
 //! XLLF document's (spec/zarrify.md §1.9
 //! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#19-sources-beside-the-input>).
@@ -26,16 +26,16 @@ use crate::run::store::{StoreParser, StoreStep};
 use serde_json::{Map, Value as J};
 use std::collections::{HashMap, HashSet};
 
-/// How LAS X writes a name (spec/zarrify/lif.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#82-the-siblings>).
+/// How LAS X writes a name (formats/lif/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#82-the-siblings>).
 const LEICA: Written = Written { percent: true, windows: true, parents: true };
 /// The UTF-8 byte order mark LAS X starts a document with.
 const BOM: &[u8] = b"\xEF\xBB\xBF";
 /// The root the signature looks for.
 const ROOT: &[u8] = b"LMSDataContainerHeader";
 
-/// Whether a file's first bytes are a LAS X document's (spec/zarrify/lif.md §7.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#71-detection>): a UTF-8 byte order
+/// Whether a file's first bytes are a LAS X document's (formats/lif/spec.md §7.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#71-detection>): a UTF-8 byte order
 /// mark or `<?xml`, and `LMSDataContainerHeader` within them.
 pub fn detect(head: &[u8]) -> bool {
     (head.starts_with(BOM) || head.starts_with(b"<?xml")) && head.windows(ROOT.len()).any(|w| w == ROOT)
@@ -145,8 +145,8 @@ fn dir_of(key: &str) -> &str {
     key.rfind('/').map_or("", |k| &key[..k])
 }
 
-/// The rejection of documents that name documents too deep (spec/zarrify/lif.md §8.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#83-limits>).
+/// The rejection of documents that name documents too deep (formats/lif/spec.md §8.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>).
 pub(crate) fn depth() -> Error {
     Error::budget(format!("documents name documents more than {} levels deep", beside::MAX_DEPTH))
 }
@@ -187,8 +187,8 @@ impl Xlef {
         Ok(x)
     }
 
-    /// A document's size against the limits on what is read whole (spec/zarrify/lif.md §8.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#83-limits>).
+    /// A document's size against the limits on what is read whole (formats/lif/spec.md §8.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#83-limits>).
     fn charge(&mut self, index: usize) -> Res<()> {
         let (key, size) = &self.keys[index];
         self.spent = self.spent.saturating_add(*size);
@@ -415,8 +415,8 @@ impl Xlef {
     }
 
     /// The documents and the LOFs' IRs, joined into the store IR, and the description of the
-    /// project (spec/zarrify/lif.md §9
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/lif.md#9-the-description>): its
+    /// project (formats/lif/spec.md §9
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/lif/spec.md#9-the-description>): its
     /// documents, in the order they were read, and its LOFs, each with its own description. Which
     /// images the output presents, in the order the documents name one another, is refkv's plan's
     /// (`lif::plan::plan_set`).

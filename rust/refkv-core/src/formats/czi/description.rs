@@ -1,6 +1,6 @@
-//! The CZI profile's description of a file (spec/zarrify/czi.md §7.10
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#710-the-description>), and of an
-//! image across files (§7.9 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>):
+//! The CZI profile's description of a file (formats/czi/spec.md §7.10
+//! <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#710-the-description>), and of an
+//! image across files (§7.9 <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>):
 //! what the parser found of the file's known structures, in CZI's own terms, beside the IR
 //! (`describe.rs` builds it). refkv's plan (`plan.rs`) reads it. Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
@@ -25,8 +25,8 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// The description of an image across files (spec/zarrify/czi.md §7.9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#79-several-files>): the named
+/// The description of an image across files (formats/czi/spec.md §7.9
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#79-several-files>): the named
 /// file's, its key, and each part's key and description, their elements the store IR's.
 #[derive(Clone, Debug, Serialize)]
 pub struct SetDescription {
@@ -76,8 +76,8 @@ impl Serialize for Float {
     }
 }
 
-/// The file header's fields (spec/zarrify/czi.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#22-the-file-header>).
+/// The file header's fields (formats/czi/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#22-the-file-header>).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct FileHeader {
     pub major: i32,
@@ -109,8 +109,8 @@ pub struct Directory {
     pub entry_count: i64,
 }
 
-/// A directory entry (spec/zarrify/czi.md §2.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#23-the-subblock-directory>): its
+/// A directory entry (formats/czi/spec.md §2.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#23-the-subblock-directory>): its
 /// element (none where its file's IR has none of its bytes), its fields and dimension entries, and
 /// its subblock where this file holds it.
 #[derive(Clone, Debug, Serialize)]
@@ -137,8 +137,8 @@ pub struct Dimension {
     pub stored_size: i32,
 }
 
-/// A subblock's header (spec/zarrify/czi.md §2.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#24-subblocks>): its struct (the
+/// A subblock's header (formats/czi/spec.md §2.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#24-subblocks>): its struct (the
 /// key of its description), sizes and header length, whether its copy of its entry agrees (none
 /// where the IR has no struct of it), what its stream's codec header gives where the copy agrees,
 /// and its pixels' element.
@@ -169,8 +169,8 @@ pub struct Stream {
 }
 
 /// The metadata segment: where it is, its XML's and attachment's sizes, its XML's element, and
-/// the values the profile reads of the XML (spec/zarrify/czi.md §2.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#27-the-metadata-xml>).
+/// the values the profile reads of the XML (formats/czi/spec.md §2.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#27-the-metadata-xml>).
 #[derive(Clone, Debug, Serialize)]
 pub struct Metadata {
     pub position: u64,
@@ -253,8 +253,8 @@ pub struct Attachments {
     pub entries: Vec<Attachment>,
 }
 
-/// An attachment entry (spec/zarrify/czi.md §2.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/czi.md#26-attachments>): its schema, and
+/// An attachment entry (formats/czi/spec.md §2.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/czi/spec.md#26-attachments>): its schema, and
 /// of an `A1` entry its fields.
 #[derive(Clone, Debug, Serialize)]
 pub struct Attachment {

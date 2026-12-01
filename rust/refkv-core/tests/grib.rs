@@ -1,7 +1,7 @@
-//! The GRIB parser (src/formats/grib/; spec/zarrify/grib.md): every input it accepts is a valid store IR
+//! The GRIB parser (src/formats/grib/; formats/grib/spec.md): every input it accepts is a valid store IR
 //! whose objects (the GRIB file, described in place, and an index beside it, held) rebuild from
 //! their leaves, and whose output references the source's bytes; its index is a hint, so an input zarrifies the same with or without it; its fields are laid out as the
-//! convention says (the values are checked against ecCodes by python/tests/ir/test_grib.py); and
+//! convention says (the values are checked against ecCodes by formats/grib/tests/test_grib.py); and
 //! one test per rejected fixture (each the role the schema names), the run driven as a host
 //! drives it, its probe answered from the fixture directory.
 
@@ -19,7 +19,7 @@ use serde_json::Value as J;
 type Ran = (Out, Ir, BTreeMap<String, Vec<u8>>);
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/grib")
+    common::fixtures_dir("grib")
 }
 
 /// Runs the GRIB store format on the file `key` of `files` (by key), probing for an index among
@@ -167,7 +167,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/grib.json (build.rs)
+// one test per case of formats/grib/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_grib.rs"));
 
 /// Every `grib_reject_*` fixture has a test above.
@@ -177,7 +177,7 @@ fn every_reject_fixture_has_a_test() {
     for e in std::fs::read_dir(fixtures()).unwrap() {
         let name = e.unwrap().file_name().to_str().unwrap().to_string();
         if name.contains("_reject_") {
-            assert!(src.contains(&format!("{name:?}")), "{name} has no case in conformance/zarrify/rejects/grib.json");
+            assert!(src.contains(&format!("{name:?}")), "{name} has no case in formats/grib/conformance/rejects.json");
         }
     }
 }
@@ -365,8 +365,8 @@ fn unstructured_of_no_points_is_not_presented() {
     assert_eq!(m, none_presented("grid_size"));
 }
 
-/// A section 3 too short for each new template (spec/zarrify/grib.md §8.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#84-checks-and-rejection>).
+/// A section 3 too short for each new template (formats/grib/spec.md §8.4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#84-checks-and-rejection>).
 #[test]
 fn reject_short_sections_of_each_template() {
     for (name, want) in [

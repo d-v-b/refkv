@@ -1,4 +1,4 @@
-"""CZI pixel types, compressions and codec headers (spec/zarrify/czi.md
+"""CZI pixel types, compressions and codec headers (formats/czi/spec.md
 §3.1–§3.2, spec/zarrify.md §13.4)."""
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def bytes_codec(data_type: str) -> dict:
 
 
 def codec_chain(pixel_type: int, compression: int, hilo: bool) -> list[dict]:
-    """The codecs after `transpose` (spec/zarrify/czi.md §3.1)."""
+    """The codecs after `transpose` (formats/czi/spec.md §3.1)."""
     data_type = PIXEL_TYPES[pixel_type][1]
     if compression == JPEG:
         return [{"name": "imagecodecs_jpeg"}]
@@ -187,7 +187,7 @@ def coded_size(pixel_type: int, compression: int, width: int, height: int, n: in
                ) -> tuple[int, int, bool, int] | None:
     """(coded width, coded height, hi-lo flag, header length) of a subblock whose
     stored size is width x height and whose data is n bytes, or None when it has
-    no coded size (spec/zarrify/czi.md §3.2)."""
+    no coded size (formats/czi/spec.md §3.2)."""
     q = PIXEL_TYPES[pixel_type][3]
     pixels = width * height * q
     if compression == UNCOMPRESSED:

@@ -1,8 +1,8 @@
-//! The ENVI parser (src/formats/envi/mod.rs; spec/zarrify/envi.md): every input it accepts is a valid store
+//! The ENVI parser (src/formats/envi/mod.rs; formats/envi/spec.md): every input it accepts is a valid store
 //! IR whose objects (the header file, held, and the data file, described in place) rebuild from
 //! their leaves, and whose output references the source's bytes; its array is laid out as the
 //! convention says (the values are checked against NumPy and GDAL by
-//! python/tests/ir/test_envi.py and js/test/envi/verify.py); and one test per rejected fixture
+//! formats/envi/tests/test_envi.py and formats/envi/js/verify.py); and one test per rejected fixture
 //! (each the role the schema names), the run driven as a host drives it, its probes answered from
 //! the fixture directory.
 
@@ -20,7 +20,7 @@ use serde_json::{json, Value as J};
 type Ran = (Out, Ir, BTreeMap<String, Vec<u8>>);
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/envi")
+    common::fixtures_dir("envi")
 }
 
 /// Runs the ENVI store format on the header file `key` of `files` (by key), probing for its data
@@ -133,8 +133,8 @@ fn accepted_inputs_are_valid_store_irs_whose_leaves_rebuild_their_files() {
     assert_eq!(paths.len(), 20);
 }
 
-/// The example of spec/zarrify/envi.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#6-example>: a BIL file of
+/// The example of formats/envi/spec.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#6-example>: a BIL file of
 /// big-endian int16, one chunk a line, transposed into `c`, `y`, `x`; the root keeps every field.
 #[test]
 fn the_documents_example() {
@@ -187,7 +187,7 @@ macro_rules! reject {
     };
 }
 
-// one test per case of conformance/zarrify/rejects/envi.json (build.rs)
+// one test per case of formats/envi/conformance/rejects.json (build.rs)
 include!(concat!(env!("OUT_DIR"), "/rejects_envi.rs"));
 
 /// Each accepted fixture's description names its array's stored description by the key, the
@@ -195,8 +195,8 @@ include!(concat!(env!("OUT_DIR"), "/rejects_envi.rs"));
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): the IR's one
 /// description, with no index, whose one row is the `data` element of the data file, the bytes
 /// the description places the data at, in the chain of the compression and the header offset.
-/// The description holds none of the output's decisions (spec/zarrify/envi.md §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/envi.md#87-the-description>): its
+/// The description holds none of the output's decisions (formats/envi/spec.md §8.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/envi/spec.md#87-the-description>): its
 /// `data_type` is the header's code, and it has no Zarr data type, codec, chunk or axis name.
 #[test]
 fn every_accepted_fixtures_description_names_their_stored_array() {
@@ -253,7 +253,7 @@ fn every_reject_fixture_has_a_test() {
 /// `refkv_source` through it (`Description::unlisted`), as a store run's of any format.
 #[test]
 fn the_ignored_keys_are_the_descriptions_last_member() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/envi");
+    let dir = fixtures();
     let files: BTreeMap<String, Vec<u8>> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
         .map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read(&p).unwrap())).collect();
     let key = "envi_bil_int16_big.hdr";

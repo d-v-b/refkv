@@ -143,7 +143,7 @@ With the hybrid profile dropped, the sections renumber as:
 | Appendix C | Appendix A |
 
 About 45 links point into phkv.md from outside it, nearly all in
-`rust/refkv-phkv`. `spec/tools/sections.py check` (the `sections` CI job)
+`rust/refkv-phkv`. `tools/sections.py check` (the `sections` CI job)
 fails on every link to a heading that no longer exists, so the renumbering
 cannot leave a dead one behind.
 

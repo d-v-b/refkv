@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::run::{run_bytes, Format};
 use std::path::Path;
@@ -24,7 +24,7 @@ fn files(dir: &Path, suffixes: &[&str]) -> Vec<std::path::PathBuf> {
     out
 }
 
-/// Every file profile's fixtures (fixtures/<p>, the files of the registry's suffixes): one
+/// Every file profile's fixtures (its fixture directory, the files of the registry's suffixes): one
 /// named as rejected (`unsupported_*`, `*_reject_*`; conformance/zarrify/HARNESS.md) is
 /// rejected, and every other is accepted as a valid IR that rebuilds its source. One whose file run
 /// finds that it has siblings ends there, whichever it is: the store run's tests drive it
@@ -39,7 +39,7 @@ fn accepted_fixtures_are_valid_irs_that_rebuild() {
         }
         let suffixes: Vec<&str> = e["suffixes"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
         let mut accepted = 0;
-        for path in files(&fixtures().join(name), &suffixes) {
+        for path in files(&fixtures_dir(name), &suffixes) {
             let file = path.file_name().unwrap().to_string_lossy().into_owned();
             let rejected = file.contains("reject") || file.starts_with("unsupported");
             let data = std::fs::read(&path).unwrap();

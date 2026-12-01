@@ -1,4 +1,4 @@
-// Nikon's "lite variant" (LV) metadata encoding (spec/zarrify/nd2.md §2.2).
+// Nikon's "lite variant" (LV) metadata encoding (formats/nd2/spec.md §2.2).
 //
 // Objects are Maps, which keep each name at the position of its first
 // appearance (plain objects would move integer-like names first). Scalars
@@ -15,12 +15,12 @@ export interface Scalar {
 export type LV = Scalar | LV[] | LVObject | Uint8Array;
 export type LVObject = Map<string, LV>;
 
-/** Every record of an object in order, with its exact name (spec/zarrify/nd2.md §2.2):
+/** Every record of an object in order, with its exact name (formats/nd2/spec.md §2.2):
  * the Map holds the members as the profile reads them (first position, last value). */
 export const RECORDS = new WeakMap<LVObject, [string, LV][]>();
 
 export class LVError extends Error {}
-/** LV data whose JSON would not keep every byte (spec/zarrify/nd2.md §5.1). */
+/** LV data whose JSON would not keep every byte (formats/nd2/spec.md §5.1). */
 export class LossyError extends LVError {}
 /** LV data with more records and array bytes than its JSON may have bytes. */
 export class TooLargeError extends LVError {}
@@ -102,7 +102,7 @@ function units(b: Uint8Array): Uint8Array {
   return b;
 }
 
-/** A string's exact JSON value (spec/zarrify/nd2.md §5.1). */
+/** A string's exact JSON value (formats/nd2/spec.md §5.1). */
 export function exactText(u: Uint8Array): string | { utf16: string } {
   return wellFormed(u) ? utf16.decode(u) : { utf16: base64(u) };
 }
@@ -117,7 +117,7 @@ const MAX_DEPTH = 100;
 
 /** True if a level's skipped bytes are its offset table: each record's offset from
  * the level record's start, as a u64, each record once, in any order
- * (spec/zarrify/nd2.md §5.1). */
+ * (formats/nd2/spec.md §5.1). */
 function isOffsetTable(layout: [number, Uint8Array][], level: number, table: Uint8Array): boolean {
   const view = new DataView(table.buffer, table.byteOffset, table.byteLength);
   const got = Array.from({ length: layout.length }, (_, i) => view.getBigUint64(8 * i, true)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -125,7 +125,7 @@ function isOffsetTable(layout: [number, Uint8Array][], level: number, table: Uin
   return got.every((x, i) => x === want[i]);
 }
 
-/** The records up to `end`, which are at `depth` (spec/zarrify/nd2.md §2.2).
+/** The records up to `end`, which are at `depth` (formats/nd2/spec.md §2.2).
  * With `exact`, data whose JSON would lose bytes throws LossyError. Each record's
  * [start, name units] is appended to `layout`. `room` ([n]) is spent by 1 per
  * record and by a byte array's length, each at least that many bytes of JSON:
@@ -235,10 +235,10 @@ function object(members: [string, string, LV][]): LVObject {
 /** Decodes a chunk's LV structure; compressed data may inflate to at most `limit`
  * bytes. The inflated size is appended to `inflated`, or, when the stream does not
  * inflate (it is invalid, or inflates past `limit`), the most it could:
- * min(limit, 1032 x the data's length) (spec/zarrify/nd2.md §5.1, the
+ * min(limit, 1032 x the data's length) (formats/nd2/spec.md §5.1, the
  * budget). With `exact`, data that its JSON would not keep whole (up to the
  * layout of compression and offset tables) throws LossyError (the lossless test
- * of spec/zarrify/nd2.md §5.1). With `room`, data of more records and
+ * of formats/nd2/spec.md §5.1). With `room`, data of more records and
  * array bytes than that throws TooLargeError, its JSON being longer; `room`
  * given as [n] is shared, and what the data spends is taken from it. */
 export async function decodeLV(

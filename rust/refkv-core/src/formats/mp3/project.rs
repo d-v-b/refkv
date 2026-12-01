@@ -1,11 +1,11 @@
-//! The MP3 projection (spec/zarrify/mp3.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#4-the-layout>, and the root's
+//! The MP3 projection (formats/mp3/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#4-the-layout>, and the root's
 //! source metadata of §5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#5-source-metadata>) from a valid
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#5-source-metadata>) from a valid
 //! IR and the parser's description of the file (§8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#84-the-description>): one array
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#84-the-description>): one array
 //! of samples whose chunks are runs of frames, each referenced with the frames before it that a
-//! decoder needs (the lead-in, §8.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>),
+//! decoder needs (the lead-in, §8.2 <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#82-chunks>),
 //! as refkv's plan of the file (`plan`) cuts them.
 
 use crate::error::Error;
@@ -21,8 +21,8 @@ use serde_json::{json, Map, Value as J};
 /// The array's path.
 pub const ARRAY: &str = "samples";
 
-/// refkv's plan of the file a description describes (spec/zarrify/mp3.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#82-chunks>): `chunk_frames`, the
+/// refkv's plan of the file a description describes (formats/mp3/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#82-chunks>): `chunk_frames`, the
 /// audio frames of a chunk (`chunking`'s), and `leads`, the first frame of each chunk's lead-in, which holds the
 /// version's bit reservoir of main data before the two frames before the chunk. The plan is public
 /// data that belongs to refkv's convention, not to the IR.
@@ -62,7 +62,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     let constant = kbps.windows(2).all(|w| w[0] == w[1]);
     let bitrate = if constant { json!(kbps[0]) } else { J::Null };
 
-    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#51-the-root>)
+    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#51-the-root>)
     let mut own = Map::new();
     own.insert("version".into(), json!(d.version));
     own.insert("layer".into(), json!(d.layer));
@@ -93,7 +93,7 @@ pub fn project(ir: &Ir, d: &Description, plan: &Plan, url: &str) -> crate::error
     let mut out = Out::new(url);
     out.json("zarr.json", &declared_group(Map::new(), "mp3", Some(url), Some(J::Object(own))));
 
-    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp3.md#41-the-array>)
+    // the array (§4.1 <https://github.com/d-v-b/refkv/blob/main/formats/mp3/spec.md#41-the-array>)
     let shape = [samples, channels];
     let array = array_json(&shape, "float32", json!([per_chunk as u64 * spf, channels]), json!([{"name": "refkv.stream", "configuration": {"format": "mp3"}}]), &["time", "channel"]);
     out.json(&format!("{ARRAY}/zarr.json"), &array);

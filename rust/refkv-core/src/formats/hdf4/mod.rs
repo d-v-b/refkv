@@ -1,13 +1,13 @@
-//! The sans-IO HDF4 parser (spec/zarrify/hdf4.md
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md>): the scientific datasets of
+//! The sans-IO HDF4 parser (formats/hdf4/spec.md
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md>): the scientific datasets of
 //! numeric types that the SD interface wrote, their attributes, and the hierarchy of the writer's
 //! Vgroups, as a Zarr hierarchy.
 //!
 //! **Sans-IO by replay**, as the HDF5 reader is (`hdf5/mod.rs`): `analyze` reads the file from
 //! the start over the bytes fed so far, through a [`Src`] that records each range it lacks; a
 //! round asks for every range one pass lacked, and the next pass goes further. Each pass reads in
-//! the profile's order (spec/zarrify/hdf4.md §9.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#92-reading>): the descriptor
+//! the profile's order (formats/hdf4/spec.md §9.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#92-reading>): the descriptor
 //! blocks, one per round; every header element at once; then what the headers name (link tables,
 //! attribute and chunk table records, the chunks' headers), each independent thing going on past a
 //! miss ([`Acc`]), so that a rejection never depends on the order of the reads.
@@ -31,8 +31,8 @@ pub mod description;
 mod stored;
 use stored::{Desc, DescFill, Layout, Method};
 
-/// The file's first 4 bytes (spec/zarrify/hdf4.md §9
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#9-hdf4-profile>).
+/// The file's first 4 bytes (formats/hdf4/spec.md §9
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#9-hdf4-profile>).
 pub const MAGIC: [u8; 4] = [0x0e, 0x03, 0x13, 0x01];
 
 // Tags (HDF4's htags.h)
@@ -64,8 +64,8 @@ const SP_LAST: u16 = 7;
 // Compression codes (hcomp.h)
 const COMP_NONE: u16 = 0;
 const COMP_DEFLATE: u16 = 4;
-/// The class of an attribute's Vdata (spec/zarrify/hdf4.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>).
+/// The class of an attribute's Vdata (formats/hdf4/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>).
 pub const ATTRIBUTE: &[u8] = b"Attr0.0";
 
 /// The bytes the first round reads: the magic number and, in most files, the first descriptor
@@ -541,8 +541,8 @@ impl Hdf4 {
         }
     }
 
-    /// One pass over the bytes fed so far (spec/zarrify/hdf4.md §9.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#92-reading>): the description and
+    /// One pass over the bytes fed so far (formats/hdf4/spec.md §9.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#92-reading>): the description and
     /// what the IR is built from, or the first failure in the profile's order.
     fn analyze(&mut self) -> R<()> {
         let size = self.size;
@@ -777,8 +777,8 @@ impl Hdf4 {
     /// What the stored array of the dataset `var` is built from ([`Desc`]), as far as the parse
     /// reads it: its declarations, shape, element size, how its data is stored and its fill value.
     /// Of a dataset whose number type and dimensions the SD interface reads, it checks each chunk's
-    /// length (spec/zarrify/hdf4.md §9.3
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#93-checks>).
+    /// length (formats/hdf4/spec.md §9.3
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#93-checks>).
     fn desc_of(p: &mut Pass, var: &Var, vhs: &BTreeMap<u16, Vh>) -> R<Desc> {
         let mut desc = Desc { vg: p.by.get(&(VG, var.vg)).copied(), ..Default::default() };
         // the number type
@@ -1007,7 +1007,7 @@ impl Hdf4 {
 
 crate::parser!(Hdf4, description::Description);
 
-/// The HDF4 profile's file run (spec/zarrify/hdf4.md).
+/// The HDF4 profile's file run (formats/hdf4/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

@@ -1,5 +1,5 @@
-//! The DICOM profile's description of a file (spec/zarrify/dicom.md §7.8
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>): its
+//! The DICOM profile's description of a file (formats/dicom/spec.md §7.8
+//! <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>): its
 //! transfer syntax, the attributes the profile reads of the image as it reads them, a palette's
 //! tables, the pixel data's structure, the elements that key the stored arrays, the file in the
 //! DICOM JSON Model, and its trailing bytes. refkv's plan (`plan.rs`) and projection
@@ -28,8 +28,8 @@ pub struct Description {
 
 impl crate::parsed::Description for Description {}
 
-/// The attributes the profile reads of the image (spec/zarrify/dicom.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#22-attributes>), as it reads
+/// The attributes the profile reads of the image (formats/dicom/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#22-attributes>), as it reads
 /// them, each null where the file has none: texts as Latin-1, a decimal string's values each null
 /// where it is no finite number, and the Frame Increment Pointer as its tag's key.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -78,8 +78,8 @@ impl Attributes {
     }
 }
 
-/// A palette's lookup tables (spec/zarrify/dicom.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>): their entries,
+/// A palette's lookup tables (formats/dicom/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>): their entries,
 /// first mapped value, bits, an entry's bytes, and the red, green and blue tables' first bytes.
 #[derive(Clone, Debug, Serialize)]
 pub struct Palette {

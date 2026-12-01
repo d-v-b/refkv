@@ -1,7 +1,7 @@
-// An input read with the files beside it: a VSI input (spec/zarrify/vsi.md §9.2
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#92-the-tile-files>), the `.vsi`
+// An input read with the files beside it: a VSI input (formats/vsi/spec.md §9.2
+// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#92-the-tile-files>), the `.vsi`
 // file named by the input URL and the tile files beside it, and a NRRD input
-// (spec/zarrify/nrrd.md §8.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nrrd.md#83-the-data-file>),
+// (formats/nrrd/spec.md §8.3 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#83-the-data-file>),
 // the header file named by the input URL and a detached header's data file. The Rust core's
 // `vsi` and `nrrd` store formats ask for those files by key (the probes of ir/store.ts) rather
 // than from a listing, since a plain web server cannot list a directory. The files are the

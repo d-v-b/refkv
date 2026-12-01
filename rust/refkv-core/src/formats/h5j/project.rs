@@ -1,9 +1,9 @@
-//! The H5J projection (spec/zarrify/h5j.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#4-the-layout>) from a valid IR: an
+//! The H5J projection (formats/h5j/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#4-the-layout>) from a valid IR: an
 //! OME-NGFF image a channel, its one array the luma planes of its MP4 file's pictures, a picture a
 //! slice, the padding past the array's end, each chunk a `refkv.stream` chunk of the pictures as
-//! the MP4 projection cuts them (spec/zarrify/mp4.md §8.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/mp4.md#83-chunks>).
+//! the MP4 projection cuts them (formats/mp4/spec.md §8.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/mp4/spec.md#83-chunks>).
 
 use crate::error::Error;
 
@@ -19,8 +19,8 @@ use serde_json::{json, Map, Value as J};
 /// The axes of a channel's image.
 const AXES: [&str; 3] = ["z", "y", "x"];
 
-/// The OME-NGFF unit of an H5J file's `unit` (spec/zarrify/h5j.md §4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#41-a-channel>), if it is one the
+/// The OME-NGFF unit of an H5J file's `unit` (formats/h5j/spec.md §4.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#41-a-channel>), if it is one the
 /// convention knows.
 pub fn length_unit(s: &str) -> Option<&'static str> {
     Some(match s {
@@ -58,8 +58,8 @@ pub struct Presented {
     pub coding: Coding,
 }
 
-/// refkv's plan of a channel (spec/zarrify/h5j.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>): its name, dataset
+/// refkv's plan of a channel (formats/h5j/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>): its name, dataset
 /// path, offset, length and attributes; why the convention does not zarrify it, or how it does.
 #[derive(Clone, Debug)]
 pub struct ChannelPlan {
@@ -114,8 +114,8 @@ pub fn channels(described: &[Channel], pad: &crate::error::Res<(u64, u64)>, chun
     }).collect()
 }
 
-/// refkv's plan of the file (spec/zarrify/h5j.md §8.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#82-channels>): the root's and
+/// refkv's plan of the file (formats/h5j/spec.md §8.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#82-channels>): the root's and
 /// `/Channels`'s attributes as the HDF5 hierarchy presents them, each channel's plan (`channels`),
 /// and the padding (right, bottom), None when `/Channels`'s attributes give none that reads.
 #[derive(Clone, Debug)]
@@ -150,7 +150,7 @@ pub fn project(ir: &Ir, h: &Plan, url: &str) -> crate::error::Res<Out> {
     let root = &h.root;
     let channels = &h.channels;
     let (pad_right, pad_bottom) = h.pad.unwrap_or((0, 0));
-    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#51-the-root>)
+    // the root (§5.1 <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#51-the-root>)
     let listed: Vec<J> = channels
         .iter()
         .map(|c| json!({"name": c.name, "path": if c.reason.is_none() { json!(c.name) } else { J::Null }, "reason": c.reason}))
@@ -178,13 +178,13 @@ pub fn project(ir: &Ir, h: &Plan, url: &str) -> crate::error::Res<Out> {
         let limit = p.chunk_frames.max(1);
         let chunk = video_chunk(limit, w, hgt, if *data_type == "uint16" { 2 } else { 1 });
         // the pictures in presentation order, a picture a slice, in the MP4 profile's chunks (§4.1
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#41-a-channel>, §8.4
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#84-chunks>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#41-a-channel>, §8.4
+        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#84-chunks>)
         let (cut, _) = video_chunks(ir, pts_of(t), sync_of(t), first, count, chunk)?;
         let lengths: Vec<u64> = cut.iter().map(|c| c.0).collect();
         let sync = sync_of(t).len();
         // the image group, its source metadata (§5.2
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/h5j.md#52-a-channel>)
+        // <https://github.com/d-v-b/refkv/blob/main/formats/h5j/spec.md#52-a-channel>)
         let mut ome = image_ome(&AXES, &units, &scales, Some(&json!(name)), None)?;
         let label = c.attributes["content_type"].as_str().unwrap_or(name);
         let top = (1u64 << (*bits).min(16)) - 1;

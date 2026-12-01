@@ -1,11 +1,11 @@
-//! The VSI projection (spec/zarrify/vsi.md §4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#4-the-images>–§6.1
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#61-the-root>, the profile's
-//! §9.4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#94-chunks>) from a valid
+//! The VSI projection (formats/vsi/spec.md §4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#4-the-images>–§6.1
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#61-the-root>, the profile's
+//! §9.4 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#94-chunks>) from a valid
 //! store IR: a bioformats2raw layout of one OME-Zarr image per stack with pixels, each level's
 //! chunks the tile file's tiles, and the macro image from the `.vsi` file's own IFD; the root
 //! carries the metadata tree as JSON and the IFD images it does not present. It reads the parser's
-//! description of the slide (§9.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>),
+//! description of the slide (§9.6 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>),
 //! the IR's elements it names, and refkv's plan made from the description (`vsi::plan`); it checks
 //! only the archive's own limits.
 
@@ -37,7 +37,7 @@ pub fn object_url(store_url: &str, key: &str) -> String {
 }
 
 /// The codecs of a tile file's arrays (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#41-the-pyramid>): `transpose`
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>): `transpose`
 /// for samples, then the compression's (`chain`).
 fn codecs(codec: &str, bytes: u64, samples: u64, axes: &[&str]) -> J {
     let mut out = if samples > 1 { vec![transpose_codec(axes)] } else { vec![] };
@@ -46,7 +46,7 @@ fn codecs(codec: &str, bytes: u64, samples: u64, axes: &[&str]) -> J {
 }
 
 /// The codec of a tile file's tiles after any `transpose` (§4.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#41-the-pyramid>), by the
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#41-the-pyramid>), by the
 /// codec's name, for samples of `bytes` bytes: the name's image codec, or `bytes` for raw tiles.
 pub fn chain(codec: &str, bytes: u64) -> J {
     match codec {
@@ -60,7 +60,7 @@ pub fn chain(codec: &str, bytes: u64) -> J {
 }
 
 /// The window of a channel (§4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#42-channels>): 0 to the type's
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>): 0 to the type's
 /// largest value, with the display limits (clamped) as start and end; none for a type without
 /// a largest value.
 fn window(data_type: &str, display: Option<[f64; 2]>) -> Option<J> {
@@ -205,7 +205,7 @@ fn image(refs: &mut Refs, k: usize, im: &Image, vsi_key: &str) -> crate::error::
             count = chunks;
         }
         Source::Ifd(ifd) => {
-            // an IFD image (§4.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#43-the-macro-image>)
+            // an IFD image (§4.3 <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#43-the-macro-image>)
             let (w, h, samples, bits, compression) = (ifd.width, ifd.height, ifd.samples, ifd.bits, ifd.compression);
             let data_type = if bits == 16 { "uint16" } else { "uint8" };
             let axes: Vec<&str> = if samples > 1 { vec!["c", "y", "x"] } else { vec!["y", "x"] };

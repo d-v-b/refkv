@@ -1,5 +1,5 @@
-//! The Zarr v2 store format's description of a store (spec/zarrify/zarr2.md §7.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#73-the-description>): each
+//! The Zarr v2 store format's description of a store (formats/zarr2/spec.md §7.3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#73-the-description>): each
 //! node's documents as parsed, which refkv's plan (`project/zarr2_nodes.rs`) and projection
 //! (`project.rs`) read. Its JSON, a host's `description()`, is its `Serialize`'s.
 

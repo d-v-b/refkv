@@ -1,8 +1,8 @@
 """The HDF5 profile's hooks into shared code (`refkv._modules.format_hooks`).
 
 A zarrified HDF5 file's float attribute is a float value, Zarr v3's fill value encoding, which a
-reader decodes by the datatype the node's source metadata records (spec/zarrify/hdf5.md §6
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>): a NaN, an infinity
+reader decodes by the datatype the node's source metadata records (formats/hdf5/spec.md §6
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>): a NaN, an infinity
 or −0 is a string in the archive, such as `"NaN"`. `refkv.zarr`'s store decodes them, and serves
 each as the float zarr-python and hdmf-zarr write (the literal `NaN`), so that pynwb's `NWBZarrIO`
 reads a `rate` of NaN as a number; a string attribute `"NaN"` stays a string."""
@@ -57,8 +57,8 @@ def _floats(value: JSON, datatype: JSON) -> JSON:
 
 def zarr_document(document: bytes) -> bytes:
     """A node's zarr.json as `refkv.zarr`'s store serves it (its `zarr_document` hook): with the HDF5
-    profile's float attributes that are strings in the archive (spec/zarrify/hdf5.md §6
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>) decoded,
+    profile's float attributes that are strings in the archive (formats/hdf5/spec.md §6
+    <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>) decoded,
     written as Python's `json` writes a float: `NaN`, `Infinity`, `-Infinity` and `-0.0`,
     which zarr-python reads as floats. The node's `refkv_zarrified.hdf5.attributes`, each
     attribute's datatype, tells a float's `"NaN"` from a string's. Any other document is

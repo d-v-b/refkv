@@ -1,6 +1,6 @@
-//! A sans-IO parser of NIfTI-1 and NIfTI-2 single files into the IR (spec/zarrify/nifti.md §7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#7-nifti-profile>, and the
-//! source model of design/source-models/nifti.md <https://github.com/d-v-b/refkv/blob/main/design/source-models/nifti.md#elements>).
+//! A sans-IO parser of NIfTI-1 and NIfTI-2 single files into the IR (formats/nifti/spec.md §7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#7-nifti-profile>, and the
+//! source model of formats/nifti/source-model.md <https://github.com/d-v-b/refkv/blob/main/formats/nifti/source-model.md#elements>).
 //!
 //! Rounds: (1) the first 552 bytes (the header and its extender); (2) the extension
 //! chain, a window of up to 1 MiB at a time from the extension it stopped at. The
@@ -11,7 +11,7 @@
 //! bytes after the voxels).
 //!
 //! A file gzipped whole (§7.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>) takes
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>) takes
 //! other rounds: the start of the stream, inflated as far as the header (and as much of the
 //! chain as `SCAN` holds), and its trailer. Its IR is one `data` element, the whole file; what the
 //! stream's start holds is in the description, as the file's bytes do not show it.
@@ -46,8 +46,8 @@ const SHOWN: u64 = 1024;
 pub const TEXT_CODES: [i32; 5] = [4, 6, 8, 32, 44];
 
 /// The header's fields of each version (`i2`, `i4`, `i8`, `u1`, `f4`, `f8`, or `c` for
-/// text), in the standard's order (spec/zarrify/nifti.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#2-the-header>).
+/// text), in the standard's order (formats/nifti/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#2-the-header>).
 pub const NIFTI1: [Field; 43] = [
     ("sizeof_hdr", 0, "i4", 1), ("data_type", 4, "c", 10), ("db_name", 14, "c", 18), ("extents", 32, "i4", 1),
     ("session_error", 36, "i2", 1), ("regular", 38, "c", 1), ("dim_info", 39, "u1", 1), ("dim", 40, "i2", 8),
@@ -91,8 +91,8 @@ pub fn detect(head: &[u8]) -> Option<u8> {
     None
 }
 
-/// The NIfTI version a header-and-image pair's first bytes select (magic `ni1` or `ni2`, spec/zarrify/nifti.md §7.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#75-header-and-image-pairs>), if one.
+/// The NIfTI version a header-and-image pair's first bytes select (magic `ni1` or `ni2`, formats/nifti/spec.md §7.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#75-header-and-image-pairs>), if one.
 pub fn detect_pair(head: &[u8]) -> Option<u8> {
     if head.len() < 12 {
         return None;
@@ -115,8 +115,8 @@ pub fn header(raw: &[u8], version: u8) -> Header<'_> {
     Header { raw: &raw[..length as usize], little, fields: if version == 1 { &NIFTI1 } else { &NIFTI2 } }
 }
 
-/// What the checks of a header give (spec/zarrify/nifti.md §7.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#71-header>): its length, its fields, the voxels' samples, the voxel offset, and the voxel data's size;
+/// What the checks of a header give (formats/nifti/spec.md §7.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#71-header>): its length, its fields, the voxels' samples, the voxel offset, and the voxel data's size;
 /// and, for the voxels' description, the sizes of the header's `n` dimensions in its order and the bits of a voxel.
 pub(crate) struct Checked<'a> {
     pub length: u64,
@@ -169,8 +169,8 @@ pub(crate) fn check_header<'a>(rules: &Rules, got: &'a [u8], version: u8, size: 
     Ok(Checked { length, h, samples, vox: vox as u64, total, dims, bits })
 }
 
-/// The extensions in `block`, which starts at offset `q` of the object `parent` (spec/zarrify/nifti.md §5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#5-source-metadata>), the next numbered `k`:
+/// The extensions in `block`, which starts at offset `q` of the object `parent` (formats/nifti/spec.md §5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#5-source-metadata>), the next numbered `k`:
 /// the bytes of `block` it took them from, and whether the chain goes on past them. It stops at an
 /// `esize` below 8 or past `end`.
 pub(crate) fn chain_values(ir: &mut Ir, parent: u32, block: &[u8], q: u64, end: u64, little: bool, k: &mut u64) -> Res<(u64, bool)> {
@@ -307,11 +307,11 @@ impl Nifti {
         }
     }
 
-    /// The header and its checks (spec/zarrify/nifti.md §7.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#71-header>), then the
+    /// The header and its checks (formats/nifti/spec.md §7.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#71-header>), then the
     /// elements of the header, the extender and the voxel data. `got` is the file's first bytes,
     /// or those a gzipped file's stream holds, with its trailer's size (§7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>): a
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>): a
     /// stream's size is checked against the trailer, so no file's size bounds the voxel data.
     fn head(&mut self, got: &[u8], isize: Option<u32>) -> Res<()> {
         let version = detect(got).ok_or_else(|| Error::rejected("not a NIfTI-1 or NIfTI-2 single file"))?;
@@ -387,7 +387,7 @@ impl Nifti {
     }
 
     /// The finished IR, with its voxels described (`stored.rs`), and the description of the file
-    /// (§7.6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>).
+    /// (§7.6 <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>).
     pub fn finish(self) -> crate::error::Res<crate::parsed::Parsed<Description>> {
         let facts = self.facts.ok_or_else(|| Error::internal("the parse is not done"))?;
         let crate::parsed::Parsed { mut ir, description: mut facts, stats } = sans::finish(self.phase == Phase::Done, self.ir, facts, Default::default())?;
@@ -451,8 +451,8 @@ fn py_float(v: f64) -> String {
 
 crate::parser!(Nifti, Description);
 
-/// The description of a file or a pair (spec/zarrify/nifti.md §7.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#76-the-description>): its
+/// The description of a file or a pair (formats/nifti/spec.md §7.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#76-the-description>): its
 /// version, byte order and every field of its header as the root's source metadata gives them,
 /// its extender's bytes (None for a pair's header file too short to hold one), the voxel data's
 /// range (in what a gzipped file's stream inflates to), a gzipped file's stream, and the ids of
@@ -481,7 +481,7 @@ pub(crate) fn extensions(ir: &Ir, parent: u32) -> Vec<u32> {
     found.into_iter().map(|(_, i)| i).collect()
 }
 
-/// The NIfTI profile's file run (spec/zarrify/nifti.md).
+/// The NIfTI profile's file run (formats/nifti/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {
@@ -495,7 +495,7 @@ impl crate::run::FileProfile for Profile {
         detect(head).is_some() || detect_pair(head).is_some()
     }
     /// A NIfTI file gzipped whole (§7.4
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#74-gzipped-files>).
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#74-gzipped-files>).
     fn detect_gzipped(&self, inflated: &[u8]) -> bool {
         detect(inflated).is_some()
     }

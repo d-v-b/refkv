@@ -1,5 +1,5 @@
-//! The description of an HDF4 file (spec/zarrify/hdf4.md §9.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#96-the-description>): what the
+//! The description of an HDF4 file (formats/hdf4/spec.md §9.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#96-the-description>): what the
 //! parser found of the file's known structures, in HDF4's own terms. These are its library version,
 //! its Vgroups and its Vdatas (an attribute's values decoded), and the SD interface's datasets, each
 //! with its number type, dimension record and how its data is stored, a chunked element's chunks
@@ -111,8 +111,8 @@ fn vdata(p: &mut Pass, r: u16, h: &Vh, vhs: &BTreeMap<u16, Vh>) -> R<d::Vdata> {
     Ok(d)
 }
 
-/// An attribute's bytes and its value, where the profile reads them (spec/zarrify/hdf4.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>): of one field,
+/// An attribute's bytes and its value, where the profile reads them (formats/hdf4/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>): of one field,
 /// not interlaced, of at most `attribute_bytes`, its records stored as they are. The value is a
 /// `char8` field's text, all of it, NULs too; a number type's numbers, in a list; or null for
 /// another type.

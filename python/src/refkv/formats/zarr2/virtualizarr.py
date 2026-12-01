@@ -13,8 +13,8 @@ Where `ZarrParser`'s presentation is a defect rather than a contract, the layout
 
 - a Zarr v2 directory's own chunk key encoding, where the `ManifestStore` of `ZarrParser` presents
   the default encoding with a `.` separator;
-- the Zarr v2 arrays refkv does not present (spec/zarrify/zarr2.md §3.4
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>),
+- the Zarr v2 arrays refkv does not present (formats/zarr2/spec.md §3.4
+  <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>),
   such as one of the `delta` filter, and no `transpose` codec on a 1-D Fortran-order array, where
   `ZarrParser` writes one that keeps the order.
 
@@ -50,7 +50,7 @@ def _zarr2_bytes_fill(fill: object, kind: str, length: int) -> str:
 
 def _zarr2(pr: ZarrHierarchy, token: bool) -> Written:
     """Each node the Zarr v2 convention presents with its `.zattrs` as attributes (refkv's source
-    metadata, zarr2.md §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>),
+    metadata, zarr2.md §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>),
     an array's `_ARRAY_DIMENSIONS` its `dimension_names`, as `ZarrParser` promotes it."""
     out = Written()
     for path in pr.nodes():
@@ -69,7 +69,7 @@ def _zarr2(pr: ZarrHierarchy, token: bool) -> Written:
         shape, grid = doc["shape"], doc["chunk_grid"]["configuration"]["chunk_shape"]
         length = int(dtype["length"]) if dtype else 0
         if dtype and doc["data_type"] == "uint8" and shape and shape[-1] == length and grid[-1] == length:
-            # zarr2.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays> holds
+            # zarr2.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays> holds
             # |S<n> and |V<n> as uint8 with a trailing axis; ZarrParser keeps the source's data type
             doc, chunks = _without_byte_axis(doc, chunks, ZARR2_BYTES_TYPES[dtype["kind"]], length,
                                              _zarr2_bytes_fill(source.get("fill_value"), dtype["kind"], length))

@@ -20,7 +20,6 @@ from refkv.zarrify import Rejected, zarrify
 
 # the frozen reference twins the IR is compared against (refkv_reference)
 sys.path.insert(0, str(paths.REFERENCE))
-sys.path.append(str(paths.ZARRIFY_CONFORMANCE))
 # The frozen reference's digit strings of integers past 2^53 - 1, which the shipped code writes as
 # exact JSON integers (compare.py's exact_integers).
 from exact_integers import exact_integers
@@ -31,7 +30,7 @@ from refkv_reference.revision import DICOM_REVISION, IMS_REVISION, REVISION_25
 from refkv_reference.revision import REVISION as FROZEN
 
 # The fixtures whose layout the profile changed after the freeze, which the frozen reference
-# does not give (conformance/zarrify/revised/README.md, compare.py's REVISED).
+# does not give (conformance/zarrify/REVISED.md, compare.py's REVISED).
 from revised_fixtures import REVISED as REVISED  # noqa: PLC0414 (the test modules import it from here)
 
 # The entry that references a file input's bytes whole (spec/zarrify.md §1.1
@@ -102,18 +101,18 @@ def as_the_reference(path, tmp_path, fmt: str, *, same_message: bool = False, na
 
 
 # The members of a frozen root's source metadata the shipped code does not write, for the
-# profiles frozen at revision 25 (conformance/zarrify/compare.py's UNWRITTEN).
+# profiles frozen at revision 25 (tools/compare.py's UNWRITTEN).
 UNWRITTEN = {"nifti": ("header_rest", "extender", "extensions", "extensions_truncated", "unparsed", "trailing")}
 # The members of the root image's `ome` the IR writes and the frozen reference does not, by
-# profile (conformance/zarrify/compare.py's ADDED): TIFF's and NDPI's `omero`, added after
-# the freeze (spec/zarrify/tiff.md §4.4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>, spec/zarrify/ndpi.md §4
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ndpi.md#4-the-image>).
+# profile (tools/compare.py's ADDED): TIFF's and NDPI's `omero`, added after
+# the freeze (formats/tiff/spec.md §4.4
+# <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>, formats/ndpi/spec.md §4
+# <https://github.com/d-v-b/refkv/blob/main/formats/ndpi/spec.md#4-the-image>).
 ADDED = {"tiff": ("omero",), "ndpi": ("omero",)}
 # The profiles whose edge chunks' zero padding is a range of the output's zero data source since
-# the freeze, where the frozen reference pads with a literal range (conformance/zarrify/compare.py's
-# ZERO_PADDED; spec/zarrify/nifti.md §7.2
-# <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nifti.md#72-chunks>).
+# the freeze, where the frozen reference pads with a literal range (tools/compare.py's
+# ZERO_PADDED; formats/nifti/spec.md §7.2
+# <https://github.com/d-v-b/refkv/blob/main/formats/nifti/spec.md#72-chunks>).
 ZERO_PADDED = {"nifti"}
 
 
@@ -219,10 +218,10 @@ def first_length(lengths) -> int:
 
 def omero_and_expected_windows(path, profile: str) -> tuple[JSON, list[dict[str, float] | None]]:
     """The `omero` of the file at `path` zarrified, and each channel's window as the TIFF and
-    QPTIFF profiles give it (spec/zarrify/tiff.md §4.4
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/tiff.md#44-arrays>,
-    spec/zarrify/qptiff.md §4.3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/qptiff.md#43-arrays>), computed here
+    QPTIFF profiles give it (formats/tiff/spec.md §4.4
+    <https://github.com/d-v-b/refkv/blob/main/formats/tiff/spec.md#44-arrays>,
+    formats/qptiff/spec.md §4.3
+    <https://github.com/d-v-b/refkv/blob/main/formats/qptiff/spec.md#43-arrays>), computed here
     with numpy from the coarsest level read through zarr-python: for a channel of a decoded codec
     whose samples are not RGB, the 5th and 99.9th percentiles of the middle chunk's values inside
     the array, without the fill value 0 (and values that are not finite), when they differ;

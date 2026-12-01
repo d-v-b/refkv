@@ -1,10 +1,10 @@
-//! The Zarr v2 convention's decisions (spec/zarrify/zarr2.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>,
-//! §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>), made
+//! The Zarr v2 convention's decisions (formats/zarr2/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>,
+//! §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>), made
 //! from the parser's description of the store (§7.3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#73-the-description>): which
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#73-the-description>): which
 //! nodes it presents and why the others are not (§3.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>),
+//! <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>),
 //! each array's `zarr.json` (its data type, codecs, fill value and chunk grid), each node's source
 //! metadata `S`, and, for a store whose root declares OME-NGFF 0.4, the OME layer's
 //! (`formats/ome_zarr/`). [`hierarchy`] gives them as the projection (`formats/zarr2/project.rs`) writes them. A check
@@ -56,7 +56,7 @@ fn check_zattrs(key: &str, a: &Jv) -> Res<()> {
 }
 
 /// An array node and its attributes, or the reason it is not presented (§3.4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#34-arrays-that-are-not-presented>):
+/// <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#34-arrays-that-are-not-presented>):
 /// a document not read first, then one that does not parse, then the checks.
 fn presented(shown: &str, node: &Node) -> Res<(Array, Option<Jv>)> {
     let (d, a) = (node.document.as_ref(), node.attributes.as_ref());
@@ -128,8 +128,8 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
     let mut arrays: BTreeMap<String, crate::formats::ome_zarr::ArrayInfo> = BTreeMap::new();
     // the arrays left out, and why
     let mut left_out: BTreeMap<String, String> = BTreeMap::new();
-    // the arrays that are not levels of an image (spec/zarrify/ome-zarr.md
-    // §2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md#2-hierarchy>)
+    // the arrays that are not levels of an image (formats/ome-zarr/spec.md
+    // §2 <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md#2-hierarchy>)
     let mut no_level: BTreeMap<String, String> = BTreeMap::new();
     let mut implicit = Vec::new();
     for n in &description.nodes {
@@ -170,8 +170,8 @@ pub fn hierarchy(ir: &Ir, description: &Description) -> Res<Plan> {
             Kind::Implicit => implicit.push(path),
         }
     }
-    // the OME layer (spec/zarrify/ome-zarr.md
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ome-zarr.md>): its checks, and what
+    // the OME layer (formats/ome-zarr/spec.md
+    // <https://github.com/d-v-b/refkv/blob/main/formats/ome-zarr/spec.md>): its checks, and what
     // it writes in place of the Zarr v2 convention's
     let mut not_ome: BTreeMap<String, String> = BTreeMap::new();
     let layer = if ome {
@@ -263,9 +263,9 @@ pub struct Array {
     pub trailing: bool,
 }
 
-/// A `.zarray`'s data type (spec/zarrify/zarr2.md
-/// §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>): NPY's table
-/// (spec/zarrify/npy.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/npy.md#3-data-types>),
+/// A `.zarray`'s data type (formats/zarr2/spec.md
+/// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>): NPY's table
+/// (formats/npy/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/npy/spec.md#3-data-types>),
 /// and `|O` when its one filter is `vlen-utf8`.
 fn data_type(z: &Jv) -> crate::error::Res<Dtype> {
     let Some(d) = z.get("dtype") else { return Err(Error::rejected("it has none")) };
@@ -309,9 +309,9 @@ fn float_part(v: &Jv, b: u64) -> bool {
 }
 
 /// The fill value `F` of an array of a family the table of limits does not cover, and whether
-/// `M` keeps the member as written (spec/zarrify/zarr2.md
-/// §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>,
-/// §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>); None
+/// `M` keeps the member as written (formats/zarr2/spec.md
+/// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>,
+/// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>); None
 /// for a value the family does not take.
 fn other_fill(family: &str, t: &Dtype, fv: Option<&Jv>) -> Option<(Jv, bool)> {
     let zero = Jv::from_j(&t.fill);
@@ -363,8 +363,8 @@ fn other_fill(family: &str, t: &Dtype, fv: Option<&Jv>) -> Option<(Jv, bool)> {
     }
 }
 
-/// An array's filters' codecs (spec/zarrify/zarr2.md
-/// §3.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#33-filters>), and the
+/// An array's filters' codecs (formats/zarr2/spec.md
+/// §3.3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#33-filters>), and the
 /// size and byte order of what their last gives the `bytes` codec.
 fn filters(path: &str, z: &Jv, t: &Dtype) -> Res<(Vec<Jv>, u64, Option<bool>)> {
     let s = schema();
@@ -420,9 +420,9 @@ fn filters(path: &str, z: &Jv, t: &Dtype) -> Res<(Vec<Jv>, u64, Option<bool>)> {
 }
 
 /// An array's `zarr.json` without its attributes, its separator, its chunk grid and its
-/// metadata `M` (spec/zarrify/zarr2.md
-/// §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>,
-/// §4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>).
+/// metadata `M` (formats/zarr2/spec.md
+/// §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>,
+/// §4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>).
 pub fn array(path: &str, z: &Jv) -> Res<Array> {
     let s = schema();
     let t = data_type(z);
@@ -501,7 +501,7 @@ pub fn array(path: &str, z: &Jv) -> Res<Array> {
     // numcodecs' automatic shuffle goes by the element, and blosc's typesize by the bytes it is given
     let (codec, extra) = compressor(path, z.get("compressor").filter(|v| **v != Jv::Null), size, if trailing.is_some() { t.item } else { size })?;
     codecs.extend(codec);
-    // M (§4 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#4-source-metadata>): the members §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays> does not
+    // M (§4 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#4-source-metadata>): the members §3 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays> does not
     // read, as written; null fill values; a float type's integer
     // fill beyond 2^53 − 1; a fill value `F` does not give back; a trailing axis's dtype; the
     // compressor's members its codec does not carry
@@ -543,8 +543,8 @@ fn got_fill(v: Option<(Jv, bool)>) -> Res<(Jv, bool)> {
     v.ok_or_else(|| Error::internal("a fill value the schema checked is not there"))
 }
 
-/// The compressor's codec (spec/zarrify/zarr2.md
-/// §3.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#31-compressors>), and
+/// The compressor's codec (formats/zarr2/spec.md
+/// §3.1 <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#31-compressors>), and
 /// its members the codec does not carry. `b` is the size of what it compresses, `e` the size of
 /// the element numcodecs' automatic shuffle went by.
 fn compressor(path: &str, c: Option<&Jv>, b: u64, e: u64) -> Res<(Option<Jv>, Jv)> {

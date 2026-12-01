@@ -1,14 +1,14 @@
-//! The DICOM parser (src/formats/dicom/; spec/zarrify/dicom.md): one test per rejected fixture, a
+//! The DICOM parser (src/formats/dicom/; formats/dicom/spec.md): one test per rejected fixture, a
 //! long fragment chain built here, and a range asked for and not fed.
 
 mod common;
 
-use common::{fixtures, rebuilt};
+use common::{fixture, fixtures_dir, rebuilt};
 use refkv_core::ir::check;
 use refkv_core::formats::dicom::Dicom;
 
 // one test per rejected fixture, each the message its check gives
-// one test per case of conformance/zarrify/rejects/dicom.json (build.rs), each the message its check gives
+// one test per case of formats/dicom/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Dicom, concat!("dicom/", $input), $msg);
@@ -76,7 +76,7 @@ fn rejects_a_dicom_range_asked_for_and_not_fed() {
         Err(m) => m,
         Ok(_) => panic!("stepped on"),
     };
-    let data = std::fs::read(fixtures().join("dicom/dicom_implicit_mono16.dcm")).unwrap();
+    let data = std::fs::read(fixture("dicom/dicom_implicit_mono16.dcm")).unwrap();
     // fed short: one byte less than asked
     let mut p = Dicom::new(data.len() as u64);
     let Step::Read(r) = p.step().unwrap() else { panic!("no batch") };
@@ -89,8 +89,8 @@ fn rejects_a_dicom_range_asked_for_and_not_fed() {
     assert!(err(p.step()).to_string().ends_with("was asked for and not fed"));
 }
 
-/// Each accepted fixture's description (spec/zarrify/dicom.md §7.8
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#78-the-description>) names its
+/// Each accepted fixture's description (formats/dicom/spec.md §7.8
+/// <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#78-the-description>) names its
 /// stored arrays by their keys (spec/stored-array.md §7
 /// <https://github.com/d-v-b/refkv/blob/main/spec/stored-array.md#7-the-formats>): `pixel_data` the
 /// top-level Pixel Data's element, `palette_tables` the lookup tables' elements, and `nested` each
@@ -100,7 +100,7 @@ fn rejects_a_dicom_range_asked_for_and_not_fed() {
 #[test]
 fn every_accepted_fixtures_description_names_its_stored_arrays() {
     let (mut files, mut cut, mut tables, mut items) = (0, 0, 0, 0);
-    for e in std::fs::read_dir(fixtures().join("dicom")).unwrap() {
+    for e in std::fs::read_dir(fixtures_dir("dicom")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.ends_with(".dcm") {
@@ -140,4 +140,11 @@ fn every_accepted_fixtures_description_names_its_stored_arrays() {
         files += 1;
     }
     assert!(files >= 77 && cut >= 76 && tables >= 12 && items >= 2, "{files} files, {cut} with a grid, {tables} tables, {items} items");
+}
+
+/// A group of the format's inputs (tools/paths.json's `groups`) is found by its key, where the
+/// group's template puts it.
+#[test]
+fn a_series_fixture_by_its_key() {
+    assert!(fixture("dicom_series/slices/a.dcm").is_file());
 }

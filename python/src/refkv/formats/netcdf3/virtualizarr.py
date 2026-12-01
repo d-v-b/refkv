@@ -11,10 +11,10 @@ Where `NetCDF3Parser`'s presentation is a defect rather than a contract, the lay
 - netCDF3 text that is not UTF-8 is refkv's `{"latin1": T}` (spec/conventions.md §6
   <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#6-source-metadata-as-json>), where
   `NetCDF3Parser` writes replacement characters, and fails on such a name;
-- the netCDF3 variables refkv does not present (spec/zarrify/netcdf3.md §2
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#2-the-hierarchy>), and a
+- the netCDF3 variables refkv does not present (formats/netcdf3/spec.md §2
+  <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#2-the-hierarchy>), and a
   variable's `_FillValue` it does not present (§5
-  <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes>), which
+  <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes>), which
   `NetCDF3Parser` fails to encode or encodes as no reader decodes it, the variable's fill value
   then refkv's;
 - a netCDF3 variable's integer `_FillValue` that its data type does not hold, on which
@@ -52,7 +52,7 @@ def _zarr_float(value: float) -> object:
 def _netcdf3_attributes(pr: Netcdf3Hierarchy, path: str, token: bool) -> dict[str, Any]:
     """The netCDF3 attributes of the node at `path` as `NetCDF3Parser` presents them: a float
     attribute's float values (netcdf3.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes> writes them as
+    <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes> writes them as
     hdf5.md's float values) as numbers, NaN and the infinities as `_nonfinite` writes them."""
     metadata = pr.source_metadata(path) or {}
     types = metadata.get("attributes", {}) if isinstance(metadata, dict) else {}
@@ -67,7 +67,7 @@ def _netcdf3_attributes(pr: Netcdf3Hierarchy, path: str, token: bool) -> dict[st
 def _netcdf3_fill(doc: Mapping[str, Any], attributes: Mapping[str, Any], unpresented: Mapping[str, Any]) -> object:
     """The fill value `NetCDF3Parser` gives a variable: its `_FillValue`, in the variable's data
     type, else zarr-python's default (0); refkv's where netcdf3.md §5
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/netcdf3.md#5-attributes> does not
+    <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md#5-attributes> does not
     present the `_FillValue` (one `NetCDF3Parser` fails to encode, or one on an `NC_CHAR` variable)
     or the variable's data type does not hold it."""
     data_type = doc.get("data_type")

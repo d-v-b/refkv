@@ -1,8 +1,8 @@
-//! HDF5 datatypes, decoded whole (spec/zarrify/hdf5.md §3
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#3-datasets>): every class, so
+//! HDF5 datatypes, decoded whole (formats/hdf5/spec.md §3
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#3-datasets>): every class, so
 //! that a compound's or an enumeration's members can be walked, a datatype classified as the
 //! Zarr data type it presents as (or as none), described as JSON, and a value of it decoded as
-//! JSON (spec/zarrify/hdf5.md §6 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>).
+//! JSON (formats/hdf5/spec.md §6 <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>).
 
 use crate::error::Error;
 
@@ -214,8 +214,8 @@ pub fn is_bool(dt: &Dt) -> bool {
     got == [(&b"FALSE"[..], 0), (&b"TRUE"[..], 1)]
 }
 
-/// How a dataset of `dt` is presented (spec/zarrify/hdf5.md §3.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#31-data-types>).
+/// How a dataset of `dt` is presented (formats/hdf5/spec.md §3.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#31-data-types>).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Present {
     /// a fixed-size data type: its Zarr data type (a string, or a `struct` object), the byte
@@ -394,8 +394,8 @@ fn half(h: u16) -> f64 {
 }
 
 /// A float of `b` (2, 4 or 8 bytes) as JSON: the Zarr v3 fill value encoding of the value
-/// in its own width (spec/zarrify/hdf5.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>): a number,
+/// in its own width (formats/hdf5/spec.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>): a number,
 /// "Infinity" or "-Infinity", "NaN" for the canonical NaN, and for −0 or any other NaN the
 /// hex string of its bits, "0x" and 2 × width lowercase digits, most significant first.
 pub fn float_json(b: &[u8], big: bool) -> J {
@@ -451,8 +451,8 @@ pub fn as_f64(dt: &Dt, b: &[u8]) -> Option<f64> {
 }
 
 /// The JSON of one value of `dt` in `b` (its `dt.size` bytes), or None when the datatype has
-/// none (spec/zarrify/hdf5.md §6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>).
+/// none (formats/hdf5/spec.md §6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>).
 pub fn value_json(dt: &Dt, b: &[u8], look: &dyn Lookup) -> Option<J> {
     if b.len() as u64 != dt.size {
         return None;
@@ -519,8 +519,8 @@ pub fn values_json(dt: &Dt, dims: &[u64], data: &[u8], look: &dyn Lookup) -> Opt
     nest(dims, &mut k, &one)
 }
 
-/// A description of `dt` as JSON, for the source metadata (spec/zarrify/hdf5.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#7-source-metadata>).
+/// A description of `dt` as JSON, for the source metadata (formats/hdf5/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#7-source-metadata>).
 pub fn describe(dt: &Dt) -> J {
     let order = |big: bool| if big { "big" } else { "little" };
     let mut d = match &dt.kind {

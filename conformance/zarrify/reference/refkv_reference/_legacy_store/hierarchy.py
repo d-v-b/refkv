@@ -1,5 +1,5 @@
-"""A store's hierarchy, as the Zarr v2 and N5 store layouts find it (spec/zarrify/zarr2.md,
-spec/zarrify/n5.md): its directories, nodes and chunk objects. The Rust core zarrifies those
+"""A store's hierarchy, as the Zarr v2 and N5 store layouts find it (formats/zarr2/spec.md,
+formats/n5/spec.md): its directories, nodes and chunk objects. The Rust core zarrifies those
 stores (rust/refkv-ir/src/zarr2.rs, n5.rs); the frozen reference profiles
 (conformance/zarrify/reference) use these.
 """
@@ -91,10 +91,10 @@ def implicit_groups(nodes: Iterable[str]) -> set[str]:
 
 def classify(candidates: dict[str, str]) -> tuple[dict[str, str], set[str]]:
     """Nodes from candidates {path: kind}, kind 'array' or 'group', classified
-    from the root down (spec/zarrify/n5.md §2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#2-nodes>,
-    spec/zarrify/zarr2.md §2
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#2-nodes>): candidates inside
+    from the root down (formats/n5/spec.md §2
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#2-nodes>,
+    formats/zarr2/spec.md §2
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#2-nodes>): candidates inside
     an array are dropped. Returns ({path: kind}, implicit groups)."""
     nodes: dict[str, str] = {}
     arrays = PathTrie[bool]()
@@ -108,10 +108,10 @@ def classify(candidates: dict[str, str]) -> tuple[dict[str, str], set[str]]:
 
 
 def canonical_index(s: str, limit: int) -> bool:
-    """Is `s` a decimal integer without leading zeros below `limit` (spec/zarrify/n5.md §3.1
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/n5.md#31-chunks>,
-    spec/zarrify/zarr2.md §3
-    <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/zarr2.md#3-arrays>)?"""
+    """Is `s` a decimal integer without leading zeros below `limit` (formats/n5/spec.md §3.1
+    <https://github.com/d-v-b/refkv/blob/main/formats/n5/spec.md#31-chunks>,
+    formats/zarr2/spec.md §3
+    <https://github.com/d-v-b/refkv/blob/main/formats/zarr2/spec.md#3-arrays>)?"""
     return (s.isascii() and s.isdecimal() and (s == "0" or s[0] != "0")
             and len(s) <= 17 and int(s) < limit)
 

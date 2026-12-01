@@ -1,5 +1,5 @@
-//! The GRIB profile's description of a file and its index (spec/zarrify/grib.md §8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>), which
+//! The GRIB profile's description of a file and its index (formats/grib/spec.md §8.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#87-the-description>), which
 //! refkv's plan and projection read (`project.rs`). Its JSON, a host's `description()`, is its
 //! `Serialize`'s.
 
@@ -74,8 +74,8 @@ impl Serialize for Grids {
     }
 }
 
-/// A field (spec/zarrify/grib.md §8.7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/grib.md#87-the-description>): its
+/// A field (formats/grib/spec.md §8.7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/grib/spec.md#87-the-description>): its
 /// message and index in it, its identification, grid and product, its packing and bitmap, how its
 /// chunk is made, the key of the description of its values (`element`, the element of its
 /// message, and `array`, its index among the arrays the message declares), the index of the bitmap

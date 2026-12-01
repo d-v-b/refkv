@@ -1,5 +1,5 @@
-//! The VSI profile's description of a slide (spec/zarrify/vsi.md §9.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#96-the-description>): what the
+//! The VSI profile's description of a slide (formats/vsi/spec.md §9.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#96-the-description>): what the
 //! parser found of the `.vsi` file's and the tile files' known structures, in Olympus's own terms,
 //! which refkv's plan (`plan.rs`) and projection read. Its JSON, a host's `description()`, is its
 //! `Serialize`'s. The parser builds it in `describe.rs`.
@@ -120,8 +120,8 @@ pub(super) fn base64<S: Serializer>(b: &[u8], s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&crate::infra::text::base64(b))
 }
 
-/// A stack (spec/zarrify/vsi.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#22-stacks>): its id, the values
+/// A stack (formats/vsi/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#22-stacks>): its id, the values
 /// the profile takes from the tree (each the first field of its tag, as read; None without it),
 /// its dimensions, z increment and channels, and its tile file.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -168,8 +168,8 @@ pub struct Increment {
     pub unit: Option<String>,
 }
 
-/// A channel of the c dimension (spec/zarrify/vsi.md §4.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/vsi.md#42-channels>): its names, its
+/// A channel of the c dimension (formats/vsi/spec.md §4.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/vsi/spec.md#42-channels>): its names, its
 /// LUT's color as `RRGGBB`, its display limits and its wavelength.
 #[derive(Clone, Debug, Serialize)]
 pub struct Channel {

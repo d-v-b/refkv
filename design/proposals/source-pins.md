@@ -1,7 +1,7 @@
 # Proposal: source pins (for spec revision 3)
 
 Status (2026-11-16): landed, in specification revision 3
-([the revisions' log](../../spec/history/archive/REVISIONS.md)), which is
+([the revisions' log](https://github.com/d-v-b/refkv/blob/history/vzip-revisions/spec/history/archive/REVISIONS.md)), which is
 older than this repository's first commit, so no pull request is its own. The
 normative text is now [spec/refkv.md §5.1](../../spec/refkv.md#51-pins) and
 [§5.2](../../spec/refkv.md#52-reading-over-http), which govern where they and

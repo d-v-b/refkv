@@ -76,7 +76,7 @@ jobs:
       - run: npm ci
         working-directory: js
       - run: just js::wasm
-      # builds the Rust core first, and runs python/tests/ir with the rest (the Python half
+      # builds the Rust core first, and runs python/tests/ir and each format's tests with the rest (the Python half
       # of `just ir-test`; the ir job runs its Rust half)
       - run: just test
 
@@ -120,18 +120,19 @@ jobs:
           assert not sys._is_gil_enabled(), "an import re-enabled the GIL"'
       - env:
           UV_PYTHON: "3.14t"
+        # each module left out by its file name, wherever its directory is
         run: >-
-          uv run pytest -q python/tests
-          --ignore=python/tests/ir/test_fits.py --ignore=python/tests/ir/test_zero_padding.py
-          --ignore=python/tests/ir/test_fits_stored.py --ignore=python/tests/ir/test_fits_presented.py
-          --ignore=python/tests/test_layout_virtualizarr.py
+          uv run pytest -q
+          --ignore-glob='*/test_fits.py' --ignore-glob='*/test_zero_padding.py'
+          --ignore-glob='*/test_fits_stored.py' --ignore-glob='*/test_fits_presented.py'
+          --ignore-glob='*/test_layout_virtualizarr.py'
 
   # The Python tests with refkv's dependencies at the floors python/pyproject.toml declares,
   # numpy's among them (numpy>=2.1.0, VirtualiZarr's floor), on the oldest Python it allows: the
   # test environment, then refkv and every extra installed again with uv's lowest-direct
   # resolution, which takes each of refkv's own requirements at its floor and reads them from
   # python/pyproject.toml, so a floor that falls behind the code fails here. Only refkv's own
-  # requirements are checked: hdmf-zarr, which only the tests use (python/tests/ir/test_hdf5.py),
+  # requirements are checked: hdmf-zarr, which only the tests use (formats/hdf5/tests/test_hdf5.py),
   # declares numpy>=2.2.3 and zarr>=3.4.0 and runs here below both, and passes; drop its tests
   # here if it stops.
   pytest-min-versions:
@@ -163,7 +164,7 @@ jobs:
       - run: npm ci
         working-directory: js
       - run: just js::wasm
-      - run: uv run pytest -q python/tests
+      - run: uv run pytest -q
 
   # The JS library and its tests run on the oldest Node that js/package.json's engines
   # allows (the LTS most users have; pixi's default environment) and on the newest (its
@@ -208,7 +209,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       # the core's Rust tests, and a cargo build of its Python bindings' crate
-      # (rust/refkv-python); the Python host's tests (python/tests/ir), the other half of
+      # (rust/refkv-python); the Python host's tests (python/tests/ir and formats/<p>/tests), the other half of
       # `just ir-test`, run in the pytest job, with the rest
       - run: just ir-rust-test
       - run: just ir-wasm
@@ -266,7 +267,7 @@ jobs:
       - run: uv sync --all-groups --locked
       - run: just js::wasm
       - run: >-
-          uv run python conformance/zarrify/compare.py conformance/results/fixtures
+          uv run python tools/compare.py conformance/results/fixtures
           --local --shard ${{ matrix.shard }}/4
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -287,7 +288,7 @@ jobs:
       - run: just virtualizarr-parity -rxX
 
   # What zarrify makes of every input of the fixture corpus, against the committed manifest
-  # (conformance/outputs/digest.py): a change that alters an output must alter the manifest, so
+  # (tools/digest.py): a change that alters an output must alter the manifest, so
   # the change's diff names the inputs and the parts of their outputs that changed
   outputs:
     runs-on: ubuntu-latest
@@ -330,7 +331,8 @@ jobs:
   sections:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # spec/tools imports neither refkv nor its Rust core: install the tools, not the project
+    # the checks and the tests this job runs import neither refkv nor its Rust core: install the
+    # tools, not the project
     env:
       UV_NO_SYNC: "1"
     steps:
@@ -342,22 +344,18 @@ jobs:
         with:
           rust-cache: none
       - run: uv sync --all-groups --locked --no-install-package refkv
-      # every "§n" is a link to its heading, and every such link resolves (spec/tools/sections.py);
+      # every "§n" is a link to its heading, and every such link resolves (tools/sections.py);
       # on a pull request, each format document it changes since the merge base with the base branch
-      # records the change with a file of its changelog, spec/zarrify/changes/<name>/
-      # (spec/tools/changelog.py); every proposal in design/proposals/ has a dated status line
-      # (spec/tools/proposals.py); and a tagged convention whose outputs changed since its tag has
-      # a raised version (spec/tools/versions.py), checked against the tags this full clone holds
+      # records the change with a file of its changelog, formats/<name>/changes/
+      # (tools/changelog.py); every proposal in design/proposals/ has a dated status line
+      # (tools/proposals.py); and a tagged convention whose outputs changed since its tag has
+      # a raised version (tools/versions.py), checked against the tags this full clone holds
       - if: github.event_name != 'pull_request'
         run: just sections
       - if: github.event_name == 'pull_request'
         run: |
           git fetch --no-tags origin "$GITHUB_BASE_REF"
           just sections FETCH_HEAD
-      # on a pull request, the files it changes outside its formats' own paths and the files shared
-      # on purpose, as warnings on its diff (spec/tools/independence.py); it never fails the job
-      - if: github.event_name == 'pull_request'
-        run: just independence FETCH_HEAD --github
       # every Python file passes ruff (pyproject.toml's [tool.ruff])
       - run: just lint
       # every Python file type-checks (pyproject.toml's [tool.pyrefly]; refkv._core through its stub)
@@ -372,7 +370,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: uv sync --all-groups --locked
       - run: just fixtures-check
-      # spec/zarrify/<p>/schema.json is what spec/generate_schemas.py writes from spec/source_metadata/
+      # formats/<p>/schema.json is what tools/generate_schemas.py writes from formats/<p>/source-metadata.py
       - run: just schemas-check
 
   # The one check to require of main and of the merge queue: every job passed, or was skipped

@@ -5,9 +5,10 @@
 //! failure of refkv's on an input it accepted (`Failed`, `Internal`) is the host's failure
 //! (Python's `refkv.zarrify.Failed`, the CLI's status 1, a plain `Error` in JS).
 //!
-//! A rejection's message is an output (the manifests, `conformance/zarrify/rejects/*.json`): each
-//! variant holds its whole message, as hosts print it, so that a message given context
-//! (`Error::context`) keeps both its words and its variant.
+//! A rejection's message is an output (the manifests, and each format's table of the inputs it
+//! rejects, `formats/<p>/conformance/rejects.json`): each variant holds its whole message, as
+//! hosts print it, so that a message given context (`Error::context`) keeps both its words and its
+//! variant.
 
 
 use std::fmt;

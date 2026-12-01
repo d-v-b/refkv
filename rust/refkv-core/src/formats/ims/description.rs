@@ -1,5 +1,5 @@
-//! The IMS profile's description of a file (spec/zarrify/ims.md §7.10
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/ims.md#710-the-description>): what the
+//! The IMS profile's description of a file (formats/ims/spec.md §7.10
+//! <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#710-the-description>): what the
 //! layout read of the image, which refkv's plan and projection read (`project.rs`). Its JSON, a
 //! host's `description()`, is its `Serialize`'s. A run holds it as the HDF5 parser's description
 //! (`crate::formats::hdf5::description::Description::Ims`), whichever parser read the file.

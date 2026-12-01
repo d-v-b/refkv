@@ -1,13 +1,13 @@
-//! The FITS parser (src/formats/fits/mod.rs; spec/zarrify/fits.md): one test per rejected fixture.
+//! The FITS parser (src/formats/fits/mod.rs; formats/fits/spec.md): one test per rejected fixture.
 
 mod common;
 
 use refkv_core::formats::fits::Fits;
 
-// FITS (spec/zarrify/fits.md §9.3
-// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/fits.md#93-checks>): one per rejected
+// FITS (formats/fits/spec.md §9.3
+// <https://github.com/d-v-b/refkv/blob/main/formats/fits/spec.md#93-checks>): one per rejected
 // fixture, each the message its check gives.
-// one test per case of conformance/zarrify/rejects/fits.json (build.rs), each the message its check gives
+// one test per case of formats/fits/conformance/rejects.json (build.rs), each the message its check gives
 macro_rules! reject {
     ($name:ident, $input:literal, $msg:literal) => {
         common::reject!($name, Fits, concat!("fits/", $input), $msg);
@@ -25,7 +25,7 @@ include!(concat!(env!("OUT_DIR"), "/rejects_fits.rs"));
 #[test]
 fn every_accepted_fixtures_hdus_name_their_descriptions() {
     let (mut hdus, mut arrays, mut tiles) = (0, 0, 0);
-    for e in std::fs::read_dir(common::fixtures().join("fits")).unwrap() {
+    for e in std::fs::read_dir(common::fixtures_dir("fits")).unwrap() {
         let p = e.unwrap().path();
         let name = p.file_name().unwrap().to_str().unwrap().to_string();
         if name.contains("reject") || !name.contains(".fits") {

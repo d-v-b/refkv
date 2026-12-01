@@ -9,8 +9,8 @@ into N-D chunks of a shape the options give (spec/layout.md
         "chunks": {"entry/data": [1, 256, 256]}, "default": [64, 64], "edge": "pad"}))
 
 The HDF5 profile presents a contiguous dataset in slabs of at most 1 MiB, cut along one axis
-(spec/zarrify/hdf5.md §3.2
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#32-chunks>), which suits a
+(formats/hdf5/spec.md §3.2
+<https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#32-chunks>), which suits a
 reader of whole rows and not one of small N-D regions. This layout takes the HDF5 convention's
 hierarchy of the file (`refkv.build.hdf5_hierarchy`, made from the parser's description: what
 refkv's own output presents, with no output of refkv's), reads a contiguous dataset's data element

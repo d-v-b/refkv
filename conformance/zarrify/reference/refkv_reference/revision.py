@@ -1,7 +1,7 @@
 """The revision of spec/zarrify.md the frozen reference implements, which its roots record:
 20, the last before the IR mirror became TIFF's, ND2's and CZI's `vzip_source`
 (revision 21). The reference is frozen at it; the shipped code records no revision
-(spec/history/virtualize/REVISIONS.md, revision 29), and compare.py drops the one a
+(https://github.com/d-v-b/refkv/blob/history/zarrify-revisions/spec/history/virtualize/REVISIONS.md#revision-29-no-recorded-revision-the-profile-registry), and compare.py drops the one a
 reference root records (HARNESS.md)."""
 
 REVISION = 20

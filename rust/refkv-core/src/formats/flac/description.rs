@@ -1,5 +1,5 @@
-//! The FLAC profile's description of a file (spec/zarrify/flac.md §8.4
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/flac.md#84-the-description>): what the
+//! The FLAC profile's description of a file (formats/flac/spec.md §8.4
+//! <https://github.com/d-v-b/refkv/blob/main/formats/flac/spec.md#84-the-description>): what the
 //! parser found, which refkv's plan and projection read (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 

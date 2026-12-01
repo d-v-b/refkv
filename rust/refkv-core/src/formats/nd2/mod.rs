@@ -1,4 +1,4 @@
-//! A sans-IO parser of ND2 files into the IR (spec/zarrify/nd2.md, spec/zarrify/nd2.md):
+//! A sans-IO parser of ND2 files into the IR (formats/nd2/spec.md, formats/nd2/spec.md):
 //! it never reads; it asks for batches of ranges (`step`), is given their bytes
 //! (`feed`), and holds them only until the step that uses them.
 //!
@@ -581,8 +581,8 @@ impl Nd2 {
     }
 
     /// What decoding a profile chunk again for the source metadata would charge,
-    /// and whether it would decode (spec/zarrify/nd2.md §5.1
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#51-decoded-chunks>), from
+    /// and whether it would decode (formats/nd2/spec.md §5.1
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#51-decoded-chunks>), from
     /// the profile's decode.
     fn profile_charge(&self, dec: &Decoded, d: u64, used: u64) -> (u64, bool) {
         let budget = schema::limit("source_budget") as u64;
@@ -599,8 +599,8 @@ impl Nd2 {
         }
     }
 
-    /// The chunks the source metadata would decode, in map order (spec/zarrify/nd2.md §5
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#5-source-metadata>):
+    /// The chunks the source metadata would decode, in map order (formats/nd2/spec.md §5
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#5-source-metadata>):
     /// not frames, families or streams, not empty, and not named like an earlier chunk.
     fn candidates(&self) -> Vec<usize> {
         let n_frames = self.facts.as_ref().map(|f| f.frames).unwrap_or(0.0);
@@ -704,8 +704,8 @@ impl Nd2 {
         let size = self.size;
         let chunks_el = self.ir.struct_(0, "chunks", NO_INDEX, 0, None)?;
         let is_frame = |name: &[u8]| frame_index(name).is_some_and(|f| f < u64::MAX as u128);
-        // the chunks' names (design/source-models/nd2.md
-        // <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>): their
+        // the chunks' names (formats/nd2/source-model.md
+        // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>): their
         // texts, unique among `chunks`' children
         let texts: Vec<String> = self.chunks.iter().filter(|c| !is_frame(&c.0)).map(|c| utf8_or_latin1(&c.0)).collect();
         let mut names = source_names(&texts, &[]).into_iter();
@@ -971,8 +971,8 @@ impl Nd2 {
         let declarations: Vec<u32> = [self.declaring[0].1, self.declaring[2].1].into_iter().flatten().collect();
         let (arrays, chains, map) = stored::described(&self.ir, &frame, read.frames as u64, key, &declarations)?;
         self.ir.describe(arrays, chains, map)?;
-        // the description (spec/zarrify/nd2.md §7.5
-        // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>), with
+        // the description (formats/nd2/spec.md §7.5
+        // <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>), with
         // the chunks the IR holds decoded for the source metadata
         let facts = description::Description {
             attributes: read.attributes,
@@ -990,8 +990,8 @@ impl Nd2 {
 }
 
 /// Emits XML element `el` under `parent` as `name` (with `nidx`); its children are
-/// named by their tags, made unique among siblings by `source_names` (design/source-models/nd2.md
-/// <https://github.com/d-v-b/refkv/blob/main/design/source-models/nd2.md#elements>).
+/// named by their tags, made unique among siblings by `source_names` (formats/nd2/source-model.md
+/// <https://github.com/d-v-b/refkv/blob/main/formats/nd2/source-model.md#elements>).
 fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx: u64) -> Res<()> {
     match &el.value {
         Some((rt, v, span)) => {
@@ -1028,7 +1028,7 @@ fn emit_xml(ir: &mut Ir, parent: u32, space: u32, el: &xml::El, name: &str, nidx
 
 crate::parser!(Nd2, description::Description);
 
-/// The ND2 profile's file run (spec/zarrify/nd2.md).
+/// The ND2 profile's file run (formats/nd2/spec.md).
 pub struct Profile;
 
 impl crate::run::FileProfile for Profile {

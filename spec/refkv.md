@@ -148,7 +148,7 @@ releases too, and records its revision as above. The release rule is:
 | status | meaning |
 |---|---|
 | draft | Anything may change. |
-| **provisional** | The format is believed complete, and implementers may rely on it. Revisions may still change it in response to feedback from outside the project. Every such change is listed, with its reason, in the [changelog](history/archive/REVISIONS.md). An incompatible change (one that changes the result of an operation on a store that was valid before) must also be announced there as incompatible, with the conformance suite updated to match. Incompatible changes are avoided wherever a compatible one would do. |
+| **provisional** | The format is believed complete, and implementers may rely on it. Revisions may still change it in response to feedback from outside the project. Every such change is listed, with its reason, in the [changelog](REVISIONS.md). An incompatible change (one that changes the result of an operation on a store that was valid before) must also be announced there as incompatible, with the conformance suite updated to match. Incompatible changes are avoided wherever a compatible one would do. |
 | final | No incompatible change is ever made. Changes of that kind become the next format version. |
 
 **Format version 0 is provisional** as of revision 8. Its draft history,
@@ -767,7 +767,7 @@ This section applies to readers that support `http:` and `https:`.
     the pin says that this representation is what the writer listed. An
     object store serves objects that way when they were uploaded with a
     `Content-Encoding` (the chunks of a Neuroglancer precomputed volume,
-    [the precomputed convention §6.3](zarrify/precomputed.md#63-content-codings)),
+    [the precomputed convention §6.3](../formats/precomputed/spec.md#63-content-codings)),
     and a compressing proxy, which this rule is here to catch, changes the
     total or sends no range. A reader that cannot see the header or stops the
     body being decoded (a browser's `fetch`) does not make the exception.

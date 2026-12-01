@@ -1,13 +1,13 @@
-//! The HDF4 projection (spec/zarrify/hdf4.md §2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#2-the-hierarchy>) from a valid
-//! IR and the parser's description of the file (spec/zarrify/hdf4.md §9.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#96-the-description>). refkv's
+//! The HDF4 projection (formats/hdf4/spec.md §2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#2-the-hierarchy>) from a valid
+//! IR and the parser's description of the file (formats/hdf4/spec.md §9.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#96-the-description>). refkv's
 //! **plan** ([`plan`]) makes the convention's decisions from the description alone: which Vgroups
 //! are groups and which datasets and tables arrays, at which paths, their data types, fill values,
 //! codecs and chunk stores, the attributes presented and the source metadata. The projection then
 //! writes a group per presented Vgroup and an array per presented dataset or table. A dataset's
-//! chunks are, by its storage (spec/zarrify/hdf4.md §3.2
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#32-chunks>): its contiguous
+//! chunks are, by its storage (formats/hdf4/spec.md §3.2
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#32-chunks>): its contiguous
 //! bytes cut as conventions §7
 //! <https://github.com/d-v-b/refkv/blob/main/spec/conventions.md#7-source-values-as-arrays> cuts
 //! contiguous values; its one compressed stream; or its chunks. Bytes in linked blocks are the
@@ -30,8 +30,8 @@ use serde_json::{json, Map, Value as J};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const PROFILE: &str = "hdf4";
-/// The chunk limit of contiguous data (spec/zarrify/hdf4.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#32-chunks>).
+/// The chunk limit of contiguous data (formats/hdf4/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#32-chunks>).
 const CHUNK_BYTES: u64 = 1 << 20;
 /// The most bytes of the zero data source: a longer run of zeros is several ranges of it.
 const ZEROS_MOST: u64 = 1 << 16;
@@ -41,8 +41,8 @@ const COMP_NONE: u16 = 0;
 const COMP_DEFLATE: u16 = 4;
 
 /// The SD and GR interfaces' own Vgroup classes (hlimits.h, INTERNAL_HDF_VGS): bookkeeping, not
-/// groups (spec/zarrify/hdf4.md §2.1
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#21-groups>).
+/// groups (formats/hdf4/spec.md §2.1
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#21-groups>).
 const INTERNAL_VGS: [&str; 6] = ["Var0.0", "Dim0.0", "UDim0.0", "CDF0.0", "RIG0.0", "RI0.0"];
 /// The interfaces' own Vdata classes (INTERNAL_HDF_VDS), the chunk tables' a prefix.
 const INTERNAL_VDS: [&str; 7] = ["DimVal0.0", "DimVal0.1", "Attr0.0", "SDSVar", "CoordVar", "RIATTR0.0N", "RIATTR0.0C"];
@@ -92,8 +92,8 @@ fn total(segs: &[(Option<u64>, u64)]) -> u64 {
     segs.iter().map(|s| s.1).sum()
 }
 
-/// A Zarr node name (spec/zarrify/hdf4.md §2.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#22-paths>, HDF5's rule and no `/`):
+/// A Zarr node name (formats/hdf4/spec.md §2.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#22-paths>, HDF5's rule and no `/`):
 /// valid UTF-8, not empty, not `.` or `..`, not starting with `__`.
 fn node_name(t: &Text) -> Option<String> {
     let s = t.utf8()?;
@@ -142,8 +142,8 @@ fn type_name(code: u16) -> String {
 }
 
 /// The value the SD interface reads where a dataset holds no data and has no `_FillValue`: netCDF's
-/// default of the type's netCDF type, as `NC_arrayfill` writes it (spec/zarrify/hdf4.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#3-datasets>): `char` 0, `byte`
+/// default of the type's netCDF type, as `NC_arrayfill` writes it (formats/hdf4/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#3-datasets>): `char` 0, `byte`
 /// −127 (every byte 0x81, so 129 unsigned), `short` −32767, `long` −2147483647 (32769 and
 /// 2147483649 unsigned), `float` and `double` 9.9692099683868690e36.
 fn default_fill(code: u8) -> J {
@@ -226,8 +226,8 @@ enum Decided {
     Not(&'static str),
 }
 
-/// A writer's Vdata decided (spec/zarrify/hdf4.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#4-tables>): an array of its
+/// A writer's Vdata decided (formats/hdf4/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#4-tables>): an array of its
 /// records, a group of an array per field (interlace 1), or why it is not presented; with its name
 /// and attributes.
 struct Table {
@@ -260,8 +260,8 @@ impl Doc<'_> {
         self.vds.get(&r).is_some_and(|h| h.class.utf8() == Some(ATTRIBUTE_CLASS))
     }
 
-    /// The attribute Vdatas `refs` as the hierarchy presents them (spec/zarrify/hdf4.md §7
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>), in order.
+    /// The attribute Vdatas `refs` as the hierarchy presents them (formats/hdf4/spec.md §7
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>), in order.
     fn attributes(&self, refs: &[u16]) -> Vec<Attr> {
         refs.iter().filter_map(|r| self.vds.get(r)).map(|vd| self.attribute(vd)).collect()
     }
@@ -308,10 +308,10 @@ const ATTRIBUTE_CLASS: &str = match std::str::from_utf8(ATTRIBUTE) {
     Err(_) => "",
 };
 
-/// refkv's plan of a file (spec/zarrify/hdf4.md §2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#2-the-hierarchy>): the
-/// hierarchy's nodes, and the summary (spec/zarrify/hdf4.md §9.5
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#95-summary>), but for the chunks
+/// refkv's plan of a file (formats/hdf4/spec.md §2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#2-the-hierarchy>): the
+/// hierarchy's nodes, and the summary (formats/hdf4/spec.md §9.5
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#95-summary>), but for the chunks
 /// written and the rounds.
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -342,8 +342,8 @@ pub struct ArrayPlan {
     pub dimension_names: Vec<String>,
 }
 
-/// Where an array's chunks are (spec/zarrify/hdf4.md §3.2
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#32-chunks>): nowhere (no data),
+/// Where an array's chunks are (formats/hdf4/spec.md §3.2
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#32-chunks>): nowhere (no data),
 /// its contiguous bytes, cut; its one compressed stream, one chunk; or its chunks.
 #[derive(Clone, Debug)]
 pub enum Store {
@@ -476,8 +476,8 @@ struct Walk<'a> {
 
 impl Walk<'_> {
     /// The writer's Vgroup `g` under node `parent`, and what it holds: depth first, each group's
-    /// members in their order (spec/zarrify/hdf4.md §2.2
-    /// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#22-paths>).
+    /// members in their order (formats/hdf4/spec.md §2.2
+    /// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#22-paths>).
     fn walk(&self, b: &mut Builder, parent: usize, g: u16, group_attrs: &mut HashMap<u16, Vec<Attr>>, walked: &mut HashSet<u16>) {
         let (vgs, vds) = (&self.doc.vgs, &self.doc.vds);
         let max_depth = self.doc.limit("max_depth") as usize;
@@ -542,8 +542,8 @@ impl Walk<'_> {
     }
 }
 
-/// Whether and how the writer's Vdata `vd`, of ref `r`, is presented (spec/zarrify/hdf4.md §4
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#4-tables>).
+/// Whether and how the writer's Vdata `vd`, of ref `r`, is presented (formats/hdf4/spec.md §4
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#4-tables>).
 fn table(doc: &Doc, vd: &Vdata, r: u16) -> Table {
     let attr_refs: Vec<u16> = vd.attributes.iter().filter(|a| a.0 == -1 && a.1 == VH && doc.is_attribute(a.2)).map(|a| a.2).collect();
     let attrs = doc.attributes(&attr_refs);
@@ -678,8 +678,8 @@ fn table_form(doc: &Doc, vd: &Vdata, r: u16) -> TableForm {
     TableForm::Fields { own, arrays }
 }
 
-/// Whether and how the dataset `var` is an array (spec/zarrify/hdf4.md §3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#3-datasets>).
+/// Whether and how the dataset `var` is an array (formats/hdf4/spec.md §3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#3-datasets>).
 fn decide(doc: &Doc, var: &Dataset) -> Decided {
     let mut own = Map::new();
     own.insert("ref".into(), json!(var.vgroup));
@@ -693,8 +693,8 @@ fn decide(doc: &Doc, var: &Dataset) -> Decided {
     let (code, class) = (nt.ty, nt.class as u64);
     own.insert("number_type".into(), json!({"type": type_name(code as u16), "width": nt.width, "class": class}));
     // a dataset of text: its bytes are read as `uint8` until its last axis is made its strings'
-    // length (spec/zarrify/hdf4.md §3.3
-    // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#33-text>)
+    // length (formats/hdf4/spec.md §3.3
+    // <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#33-text>)
     let text = code == 4;
     let Some((data_type, item, _)) = (if text { Some(("uint8", 1, false)) } else { numeric(code) }) else {
         return Decided::Not("number_type");
@@ -828,8 +828,8 @@ fn decide(doc: &Doc, var: &Dataset) -> Decided {
 }
 
 /// A `char8` dataset of `shape`, read as bytes, as an array of strings
-/// (spec/zarrify/hdf4.md §3.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#33-text>): `null_terminated_bytes`
+/// (formats/hdf4/spec.md §3.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#33-text>): `null_terminated_bytes`
 /// of its last axis's length, its other axes the array's, its chunks the same bytes with that
 /// axis dropped from their coordinates; every byte of the fill value the fill byte.
 fn as_text(shape: Vec<u64>, names: Vec<String>, mut store: Store, codecs: Vec<J>, fill: u8, mut own: Map<String, J>, nchunks: u64) -> Decided {
@@ -860,8 +860,8 @@ fn as_text(shape: Vec<u64>, names: Vec<String>, mut store: Store, codecs: Vec<J>
 
 /// A chunked dataset's chunk shape and chunks (each its grid coordinates and the segments of its
 /// stored bytes) and the chunks' compression, or why it is not presented. The parser checked the
-/// table and each chunk's length (spec/zarrify/hdf4.md §9.3
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#93-checks>).
+/// table and each chunk's length (formats/hdf4/spec.md §9.3
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#93-checks>).
 #[allow(clippy::type_complexity)]
 fn chunked(st: &d::Chunked, shape: &[u64], item: u64) -> Result<(Vec<u64>, Vec<PlannedChunk>, Option<u16>), &'static str> {
     let dims = &st.dimensions;
@@ -1085,8 +1085,8 @@ impl Builder {
 }
 
 /// A node's attributes as presented, each one's described type, and the reasons for those not
-/// presented (spec/zarrify/hdf4.md §7
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#7-attributes>). `float`: of a
+/// presented (formats/hdf4/spec.md §7
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#7-attributes>). `float`: of a
 /// dataset, whether its type is a float's, for `_FillValue`'s form.
 fn presented_attributes(attrs: Vec<Attr>, float: Option<bool>) -> (Map<String, J>, Map<String, J>, Map<String, J>) {
     let (mut presented, mut described, mut not) = (Map::new(), Map::new(), Map::new());
@@ -1104,8 +1104,8 @@ fn presented_attributes(attrs: Vec<Attr>, float: Option<bool>) -> (Map<String, J
         }
         match a.value {
             Ok(mut v) => {
-                // `_FillValue` in the form xarray's Zarr backend reads (spec/zarrify/hdf5.md §6
-                // <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#6-attributes>)
+                // `_FillValue` in the form xarray's Zarr backend reads (formats/hdf5/spec.md §6
+                // <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#6-attributes>)
                 if let (true, Some(true), Some((c, big, raw))) = (name == "_FillValue", float, a.raw.as_ref().filter(|r| numeric(r.0).is_some())) {
                     let x = match c {
                         5 => raw.get(..4).map(|b| f32::from_bits(int_of(b, *big, false) as u32) as f64),

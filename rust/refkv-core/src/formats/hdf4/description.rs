@@ -1,5 +1,5 @@
-//! The HDF4 profile's description of a file (spec/zarrify/hdf4.md §9.6
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf4.md#96-the-description>), which
+//! The HDF4 profile's description of a file (formats/hdf4/spec.md §9.6
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf4/spec.md#96-the-description>), which
 //! `describe.rs` builds and refkv's plan reads (`project.rs`). Its JSON, a host's
 //! `description()`, is its `Serialize`'s.
 

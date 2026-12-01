@@ -1,7 +1,7 @@
 {
   "source_model": "dicom",
   "version": 1,
-  "about": "The source model of a DICOM Part 10 file (spec/zarrify/dicom.md): the elements a parser emits, the transfer syntaxes and photometric interpretations the convention admits, and the roles the file, an attribute, the image, its pixel data and each frame play, each with the constraints a file must meet to have the DICOM convention's layout. A parser checks this schema while it parses, at the point the profile meets each role; the projection reads a valid IR and checks nothing. The structure of the data elements (spec/zarrify/dicom.md §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#71-elements>–§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#73-datasets-and-sequences>: headers, VRs, lengths, items, delimiters, depth) is the binary layer, which the parser's code checks.",
+  "about": "The source model of a DICOM Part 10 file (formats/dicom/spec.md): the elements a parser emits, the transfer syntaxes and photometric interpretations the convention admits, and the roles the file, an attribute, the image, its pixel data and each frame play, each with the constraints a file must meet to have the DICOM convention's layout. A parser checks this schema while it parses, at the point the profile meets each role; the projection reads a valid IR and checks nothing. The structure of the data elements (formats/dicom/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#71-elements>–§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>: headers, VRs, lengths, items, delimiters, depth) is the binary layer, which the parser's code checks.",
   "limits": {
     "max_safe": 9007199254740991,
     "max_depth": 64,
@@ -46,7 +46,7 @@
     "whole_slide": "1.2.840.10008.5.1.4.1.1.77.1.6"
   },
   "elements": {
-    "about": "The IR of a DICOM file (spec/zarrify/dicom.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>). <tag> is a tag as 8 uppercase hexadecimal digits; E the dataset's byte order. An element of defined length that is not a sequence is one value, a record of its header and `v`, its value typed by its VR. `run` marks where a parser folds consecutive identically shaped siblings into one run.",
+    "about": "The IR of a DICOM file (formats/dicom/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>). <tag> is a tag as 8 uppercase hexadecimal digits; E the dataset's byte order. An element of defined length that is not a sequence is one value, a record of its header and `v`, its value typed by its VR. `run` marks where a parser folds consecutive identically shaped siblings into one run.",
     "preamble": {"kind": "value", "type": "bytes[128]"},
     "magic": {"kind": "value", "type": "ascii[4]"},
     "meta": {"kind": "struct", "about": "the File Meta Information: its elements, as a dataset's"},
@@ -80,7 +80,7 @@
       ]
     },
     "attribute": {
-      "about": "an attribute of spec/zarrify/dicom.md §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#22-attributes> present where it is read (length not 0)",
+      "about": "an attribute of formats/dicom/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#22-attributes> present where it is read (length not 0)",
       "given": {"tag": "", "vr": "its VR, absent in implicit VR", "expected": "", "undefined": ""},
       "constraints": [
         {"require": "!present(vr) || vr == expected", "message": "{tag} has VR {vr}, not {expected}"},
@@ -104,7 +104,7 @@
       "constraints": [{"require": "!present(vr) || in(vr, ['OB', 'OW'])", "message": "Pixel Data has VR {vr}"}]
     },
     "image": {
-      "about": "spec/zarrify/dicom.md §3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#3-the-image>",
+      "about": "formats/dicom/spec.md §3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image>",
       "given": {
         "spp": "", "photometric": "", "rows": "", "columns": "", "bits_allocated": "", "bits_stored": "",
         "representation": "", "planar": "", "n": "Number of Frames, or 1", "high_bit": "", "codec": "", "key": "codec/spp, as the table photometrics names it"
@@ -194,7 +194,7 @@
       ]
     },
     "lossless_frame": {
-      "about": "a lossless JPEG frame's markers up to its first SOS (spec/zarrify/dicom.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>, Lossless JPEG)",
+      "about": "a lossless JPEG frame's markers up to its first SOS (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, Lossless JPEG)",
       "given": {
         "f": "", "header": "its stream starts with SOI, and its markers, each with a length, run to an SOS after a frame header", "sof": "the frame header's marker",
         "precision": "", "components": "the frame header's", "scan": "the components of the first scan", "predictor": "", "point_transform": "",
@@ -212,7 +212,7 @@
       ]
     },
     "palette": {
-      "about": "a PALETTE COLOR image's lookup tables (spec/zarrify/dicom.md §4.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#41-the-palette>)",
+      "about": "a PALETTE COLOR image's lookup tables (formats/dicom/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#41-the-palette>)",
       "given": {
         "bits_allocated": "", "described": "the three descriptors are present, of 3 values each", "alike": "the three descriptors are equal",
         "bits": "the descriptors' bits per entry", "entries": "the descriptors' entries, 65536 for 0",
@@ -229,7 +229,7 @@
       ]
     },
     "rle_frame": {
-      "about": "a DICOM RLE frame's header (spec/zarrify/dicom.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>, RLE)",
+      "about": "a DICOM RLE frame's header (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, RLE)",
       "given": {"f": "", "header": "its stream holds the number of segments and the first offset", "segments": "", "expected": "Samples per Pixel times the bytes of Bits Allocated", "first": "the first segment's offset"},
       "constraints": [
         {"require": "header", "message": "frame {f} is too short to be an RLE stream"},
@@ -238,7 +238,7 @@
       ]
     },
     "jpegls_frame": {
-      "about": "a JPEG-LS frame's markers up to its first SOS (spec/zarrify/dicom.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>, JPEG-LS)",
+      "about": "a JPEG-LS frame's markers up to its first SOS (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, JPEG-LS)",
       "given": {
         "f": "", "header": "its stream starts with SOI, and its markers, each with a length, run to an SOS after a frame header", "sof": "the frame header's marker",
         "precision": "", "components": "the frame header's", "stream_rows": "", "stream_columns": "", "scan": "the components of the first scan", "interleave": "", "point_transform": "",
@@ -256,7 +256,7 @@
       ]
     },
     "ybr_422_frame": {
-      "about": "a JPEG 2000 frame of YBR_FULL_422 (spec/zarrify/dicom.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>, JPEG 2000)",
+      "about": "a JPEG 2000 frame of YBR_FULL_422 (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>, JPEG 2000)",
       "given": {"subsampled": "the first frame's SIZ gives three components, the second and third at half the first's width"},
       "constraints": [
         {"require": "subsampled", "message": "a JPEG 2000 frame of YBR_FULL_422 that is not three components of half-width chroma"}
@@ -275,5 +275,5 @@
       "constraints": [{"require": "finite", "message": "the VOI window is not finite"}]
     }
   },
-  "about_builtins": "What the parser's code computes and the roles above check: the walk of the data elements (spec/zarrify/dicom.md §7.1 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#71-elements>–§7.3 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#73-datasets-and-sequences>), which rejects the structures it walks that break a rule; attribute values by kind (spec/zarrify/dicom.md §2.2 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#22-attributes>: strings split at 5C and trimmed, decimals, integer strings); the frames of native and encapsulated pixel data (spec/zarrify/dicom.md §7.5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#75-frames>: the fragments by the Extended or Basic Offset Table); the VOI window; and the root's source metadata (spec/zarrify/dicom.md §5 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/dicom.md#5-source-metadata>), which never rejects."
+  "about_builtins": "What the parser's code computes and the roles above check: the walk of the data elements (formats/dicom/spec.md §7.1 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#71-elements>–§7.3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#73-datasets-and-sequences>), which rejects the structures it walks that break a rule; attribute values by kind (formats/dicom/spec.md §2.2 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#22-attributes>: strings split at 5C and trimmed, decimals, integer strings); the frames of native and encapsulated pixel data (formats/dicom/spec.md §7.5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: the fragments by the Extended or Basic Offset Table); the VOI window; and the root's source metadata (formats/dicom/spec.md §5 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#5-source-metadata>), which never rejects."
 }

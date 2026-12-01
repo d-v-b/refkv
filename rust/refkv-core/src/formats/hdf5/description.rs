@@ -1,5 +1,5 @@
-//! The HDF5 parser's description of a file (spec/zarrify/hdf5.md §8.7
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#87-the-description>): every
+//! The HDF5 parser's description of a file (formats/hdf5/spec.md §8.7
+//! <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#87-the-description>): every
 //! object of the file as the parser read it, with none of the hierarchy's decisions, which
 //! refkv's convention makes from it (`crate::project::hdf5_nodes`). The parser describes an HDF5
 //! file, an H5J file (the same, with its channels), or an Imaris file it handed to the IMS parser;
@@ -362,8 +362,8 @@ impl Serialize for Object {
     }
 }
 
-/// An HDF5 file that names siblings, read as a store (spec/zarrify/hdf5.md §8.6
-/// <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/hdf5.md#86-external-files>): the named
+/// An HDF5 file that names siblings, read as a store (formats/hdf5/spec.md §8.6
+/// <https://github.com/d-v-b/refkv/blob/main/formats/hdf5/spec.md#86-external-files>): the named
 /// file's key, the siblings found, and each file's description by its key, its storage elements
 /// the store IR's.
 #[derive(Clone, Debug, Serialize)]

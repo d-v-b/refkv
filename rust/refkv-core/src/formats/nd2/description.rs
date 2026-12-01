@@ -1,5 +1,5 @@
-//! The ND2 profile's description of a file (spec/zarrify/nd2.md §7.5
-//! <https://github.com/d-v-b/refkv/blob/main/spec/zarrify/nd2.md#75-the-description>): the members
+//! The ND2 profile's description of a file (formats/nd2/spec.md §7.5
+//! <https://github.com/d-v-b/refkv/blob/main/formats/nd2/spec.md#75-the-description>): the members
 //! of the three chunks the convention reads as the schema (`src/formats/nd2/schema.json`) read
 //! them, the loops as its flattening gave them, and the chunks the IR holds decoded for the source
 //! metadata. refkv's plan (`plan.rs`) and projection (`project.rs`) read it. Its JSON, a host's

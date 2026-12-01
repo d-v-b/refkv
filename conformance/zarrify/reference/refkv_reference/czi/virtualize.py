@@ -1,4 +1,4 @@
-"""The CZI profile (spec/zarrify/czi.md, spec/zarrify.md §13)."""
+"""The CZI profile (formats/czi/spec.md, spec/zarrify.md §13)."""
 
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ def virtualize_czi(url: str, read: Reader, size: int) -> Output:
     att_allocated, atts = read_attachments(read, size, fh.attachments) if fh.attachments else (0, [])
     values = read_xml_values(read(meta.offset + 288, meta.xml)) if meta and 0 < meta.xml <= MAX_XML else XmlValues()
 
-    # Placement (spec/zarrify/czi.md §3.2).
+    # Placement (formats/czi/spec.md §3.2).
     placed: list[Placed] = []
     unplaced, trailing = [], []
     data: dict[int, tuple[int, int]] = {}
