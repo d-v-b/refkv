@@ -2,14 +2,16 @@
 virtual shards (spec/zarrify.md §2.1
 <https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#21-virtual-shards>), the
 `refkv.stream` codec's FLAC decoder, and the references to the file, on every synthetic file. The
-samples are checked against two readings independent of refkv's frame search: STREAMINFO's MD5
-of the stream's samples, and libsndfile's decoding of the whole file (through soundfile; it
-reads 8, 16 and 24 bits, not 12, 20 or 32)."""
+samples are checked against three readings independent of refkv's frame search: STREAMINFO's MD5
+of the stream's samples, libsndfile's decoding of the whole file (through soundfile; it
+reads 8, 16 and 24 bits, not 12, 20 or 32), and ffmpeg's demuxer and decoder reading the file
+(through PyAV), which give every file's samples, those of a file whose MD5 is unknown too."""
 
 import base64
 import hashlib
 import json
 
+import av
 import numpy as np
 import paths
 import pytest
@@ -47,6 +49,17 @@ def md5(samples: np.ndarray, bits: int) -> str:
     if width == 3:
         raw = b"".join(raw[k:k + 3] for k in range(0, len(raw), 4))
     return hashlib.md5(raw, usedforsecurity=False).hexdigest()
+
+
+def ffmpeg(path, bits: int) -> np.ndarray:
+    """ffmpeg's decoding of the file (its own demuxer and frame search), shifted back from the
+    high bits of 16 or 32: [samples, channels]."""
+    with av.open(str(path)) as c:
+        frames = [f.to_ndarray() for f in c.decode(audio=0)]
+        planar = c.streams.audio[0].format.is_planar
+        channels = c.streams.audio[0].channels
+    a = np.concatenate([f.T if planar else f.reshape(-1, channels) for f in frames])
+    return np.right_shift(a, 8 * a.dtype.itemsize - bits)
 
 
 # the fixtures' cue sheet: a CD's two tracks and its lead-out
@@ -103,7 +116,7 @@ def test_every_accepted_fixture_has_a_case():
 def test_zarrifies_the_synthetic_files(tmp_path, shard_frames):
     """Each file, in shards of the profile's 512 frames and of 3: the root's metadata and the
     summary; the array, sharded, one frame an inner chunk; its samples, whose MD5 is
-    STREAMINFO's and which libsndfile's decoding gives; each shard's reference, a stream header
+    STREAMINFO's and which libsndfile's and ffmpeg's decodings give; each shard's reference, a stream header
     and a frame's range per frame, then its index; the pictures' arrays, their bytes."""
     for name, (summary, members) in CASES.items():
         path = paths.of("flac").fixtures / f"{name}.flac"
@@ -133,6 +146,9 @@ def test_zarrifies_the_synthetic_files(tmp_path, shard_frames):
         if bits in SOUNDFILE_BITS and known:
             want, _ = soundfile.read(path, dtype="int32", always_2d=True)
             assert np.array_equal(got, np.right_shift(want, 32 - bits)), name
+        want = ffmpeg(path, bits)
+        assert want.shape == got.shape, name
+        assert np.array_equal(got, want), name
         data = path.read_bytes()
         for q in range(-(-frames // per)):
             parts = out.refs[f"samples/c/{q}/0"]

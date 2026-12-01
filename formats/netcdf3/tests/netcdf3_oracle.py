@@ -1,7 +1,7 @@
 """What netCDF-C reads of a netCDF3 file, through netCDF4-python, against a zarrified hierarchy of it
 (formats/netcdf3/spec.md <https://github.com/d-v-b/refkv/blob/main/formats/netcdf3/spec.md>): each
 global attribute, and each variable's values, shape, data type, dimension names and attributes. Used
-by test_netcdf3.py and formats/netcdf3/js/verify.py."""
+by test_netcdf3.py."""
 
 import base64
 import math

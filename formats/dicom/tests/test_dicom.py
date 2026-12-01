@@ -1,7 +1,8 @@
 """The DICOM IR (revision 26): the Rust parser and its schema, the image projection against
 the frozen reference, the references to the file, runs of identical items and frames, the DICOM
 probes of gen_probes.py at the tests' sizes, and what the profile reads since the freeze:
-lossless JPEG frames and 1-bit images."""
+lossless JPEG frames and 1-bit images; and every accepted fixture's pixels, read through
+zarr-python, against pydicom and imagecodecs."""
 
 
 import json
@@ -277,3 +278,67 @@ def test_a_basic_offset_table_predicts_the_fragments_in_one_batch(probes):
     _, chain = built_in(str(probes / "dicom_chain_nobot.dcm"), "https://data.test/a.dcm")
     assert integer(at(bot.summary, "planner", "batches")) < 8
     assert integer(at(chain.summary, "planner", "batches")) >= 20
+
+
+WHOLE_SLIDE = "1.2.840.10008.5.1.4.1.1.77.1.6"
+# the transfer syntaxes whose frames pydicom's pixel_array reads as stored, and the decoder of each other one
+AS_STORED = {"1.2.840.10008.1.2", "1.2.840.10008.1.2.1", "1.2.840.10008.1.2.2", "1.2.840.10008.1.2.5"}
+DECODERS = {"1.2.840.10008.1.2.4.57": "ljpeg", "1.2.840.10008.1.2.4.70": "ljpeg", "1.2.840.10008.1.2.4.50": "jpeg",
+            **dict.fromkeys(("1.2.840.10008.1.2.4.80", "1.2.840.10008.1.2.4.81"), "jpegls"),
+            **dict.fromkeys(("1.2.840.10008.1.2.4.201", "1.2.840.10008.1.2.4.202", "1.2.840.10008.1.2.4.203"), "htj2k")}
+
+
+def decoded_frame(frame: bytes, ds: pydicom.Dataset) -> np.ndarray:
+    """A frame of encapsulated pixel data, decoded by imagecodecs as its transfer syntax says
+    (JPEG 2000 when no other): a JPEG Baseline one of three samples to RGB from the color space
+    the Photometric Interpretation names, a lossless JPEG one by libjpeg-turbo, signed samples as
+    their bits."""
+    decoder = DECODERS.get(ds.file_meta.TransferSyntaxUID, "jpeg2k")
+    if decoder == "jpeg":
+        rgb = ds.SamplesPerPixel == 3
+        space = ("RGB" if ds.PhotometricInterpretation == "RGB" else "YCBCR") if rgb else None
+        return imagecodecs.jpeg8_decode(frame, colorspace=space, outcolorspace="RGB" if rgb else None)
+    if decoder == "ljpeg":
+        return imagecodecs.jpeg8_decode(frame).astype(f"uint{ds.BitsAllocated}").view(dtype_of(ds))
+    if decoder == "htj2k":
+        return imagecodecs.htj2k_decode(frame, planar=False)
+    return imagecodecs.jpegls_decode(frame) if decoder == "jpegls" else imagecodecs.jpeg2k_decode(frame)
+
+
+def pydicom_image(ds: pydicom.Dataset) -> np.ndarray:
+    """The image as the profile lays it out, [c,] [frame,] y, x, a whole-slide image's tiles
+    assembled into its total pixel matrix: pydicom's pixel_array of native or RLE pixel data (its
+    frames as stored, without excess pixel data), else its frames decoded by imagecodecs."""
+    n, rows, columns, samples = int(ds.get("NumberOfFrames", 1) or 1), ds.Rows, ds.Columns, ds.SamplesPerPixel
+    dtype = np.dtype(bool) if ds.BitsAllocated == 1 else dtype_of(ds)
+    if ds.file_meta.TransferSyntaxUID in AS_STORED:
+        ds.pixel_array_options(raw=True)
+        frames = ds.pixel_array.ravel()[: n * rows * columns * samples]
+        frames = frames.reshape(n, rows, columns, *([samples] if samples > 1 else []))
+    else:
+        frames = np.stack([decoded_frame(f, ds) for f in frames_of(ds)])
+    frames = frames.astype(dtype)
+    if ds.get("SOPClassUID") != WHOLE_SLIDE:
+        return image_of(frames, ds)
+    height, width = ds.TotalPixelMatrixRows, ds.TotalPixelMatrixColumns
+    across = -(-width // columns)
+    full = np.zeros((-(-height // rows) * rows, across * columns, *frames.shape[3:]), dtype)
+    for f, frame in enumerate(frames):
+        r, c = divmod(f, across)
+        full[r * rows:(r + 1) * rows, c * columns:(c + 1) * columns] = frame
+    image = full[:height, :width]
+    return np.moveaxis(image, -1, 0) if samples == 3 else image
+
+
+@pytest.mark.parametrize("path", [p for p in DICOMS if "reject" not in p.name], ids=lambda p: p.name)
+def test_every_image_reads_as_pydicom_and_imagecodecs_read_it(path, tmp_path):
+    """§3 <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#3-the-image> and §7.5
+    <https://github.com/d-v-b/refkv/blob/main/formats/dicom/spec.md#75-frames>: the array `0`,
+    read whole through zarr-python, is the image pydicom reads, of its data type and shape, its
+    encapsulated frames decoded by imagecodecs apart from the codecs the array names, and a
+    whole-slide image's tiles in their places in the total pixel matrix."""
+    _, root, _ = zarrified(path, tmp_path, "dicom")
+    got = ndarray(root.get_array("0")[...])
+    want = pydicom_image(pydicom.dcmread(path))
+    assert (got.dtype, got.shape) == (want.dtype, want.shape)
+    np.testing.assert_array_equal(got, want)

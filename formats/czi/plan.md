@@ -179,29 +179,23 @@ Rejected: one fixture per rejection test of §3, named `czi_reject_<case>`.
 
 ## 5. Verifier
 
-`formats/czi/js/verify.py` serves the fixtures over local HTTP, runs the
-browser virtualizer under Node, opens every archive with `VZipStore` and
-zarr-python (with `refkv.codecs` and rectilinear enabled), and checks:
+`formats/czi/tests/test_czi_read_back.py` zarrifies the fixtures, opens
+every output with zarr-python (with `refkv.codecs` and rectilinear enabled),
+and checks:
 
 1. **Pixels, per subblock**, against **czifile** (independent, pure Python,
    BSD-3): for every subblock, `CziSubBlockSegmentData.data()` (stored
    resolution) equals the subblock's region of its level array, or its tile
    array, with the sample order reversed for uncompressed and zstd data
    (czifile always returns RGB) and Bgra32's alpha compared as stored
-   (czifile forces 255; compare `data(raw=True)` for that type).
-2. **Stitching**, against czifile's `CziImage` of the scene and level:
-   the level array equals czifile's composite over the level's bounding
-   box (fill 0) for regular levels, which have no overlap to blend; and
-   against **pylibCZIrw** (libCZI) `read(roi, plane, zoom)` for layer 0
-   where installed (Python 3.12).
-3. **Reconstruction** (criterion 1): a rebuild script reads only the archive
-   and reconstructs every directory entry (columns), every subblock's
-   metadata, data (from chunks, tiles or `subblocks/data`) and attachment,
-   the XML, every attachment's data (decoding forms back to bytes), every
-   unreferenced segment and the tail, and compares each with czifile's
-   parse of the file (`czi.subblocks()`, `metadata_segment`,
-   `attachments()`, `segments(...)`) and the raw file bytes.
-4. Every `czi_reject_*` fixture is rejected by both implementations.
+   (czifile forces 255; compare `data(raw=True)` for that type); the region
+   also equals its chunks decoded by hand.
+2. **Stitching**, against **pylibCZIrw** (libCZI) `read(roi, plane)` for
+   layer 0 where installed.
+3. **Reconstruction** (criterion 1): every output references the whole file
+   under `refkv_source`, which `ir_helpers.zarrified` checks.
+4. Every `czi_reject_*` fixture is rejected
+   (`python/tests/ir/test_rejects.py`).
 
 `experiments/verify_czi_vzip.py` runs 1–3 on the public corpus (pixels on a
 sample of subblocks per file, to bound downloads).

@@ -152,11 +152,9 @@ the messages.
 has no wrapper, the HDF4 library itself, by
 [the generator](../generators/write_fixtures.py)) and
 compares every dataset and table with what the HDF4 library reads through pyhdf:
-values, shape, dimension names, fields and attributes. `just verify-of hdf4`
-does the same through the browser code; given a directory, it checks the files of
-[corpus.txt](../conformance/corpus.txt): all 103
-datasets of GDAL's 7 HDF4 samples and MO36's `Calibration` table, and every SD
-dataset and table of the HDF4 library's test files that pyhdf reads, match. The Rust tests check that every
+values, shape, dimension names, fields and attributes. It also checks that the output
+references the file whole. `compare.py` checks that the Python and browser outputs are equivalent on those files and on
+the public files of [corpus.txt](../conformance/corpus.txt). The Rust tests check that every
 fixture's IR partitions the file (its leaves rebuild it byte for byte,
 [rust/refkv-core/tests/partition.rs](../../../rust/refkv-core/tests/partition.rs)) and parse
 thousands of corrupted copies without a panic.

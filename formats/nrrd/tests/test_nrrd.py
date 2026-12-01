@@ -86,6 +86,14 @@ def test_inputs_match_pynrrd_and_reference_every_file(path, tmp_path):
     assert all(object_url(out.url, k) in sources for k in out.sizes)
     if "data_file" in mapping(at(root.attrs, "refkv_zarrified", "nrrd")):  # the header file, which no chunk references
         assert out.refs[f"refkv_source/objects/{path.name}"] == [("object", path.name, 0, out.sizes[path.name])]
+    # an entry under refkv_source/objects/ is an object of the input, whole: referenced or copied
+    for key, parts in out.refs.items():
+        if key.startswith("refkv_source/objects/"):
+            k = key.removeprefix("refkv_source/objects/")
+            assert parts == [("object", k, 0, out.sizes[k])], key
+    for key, value in out.bytes_entries.items():
+        if key.startswith("refkv_source/objects/"):
+            assert value == (path.parent / key.removeprefix("refkv_source/objects/")).read_bytes(), key
     out.to_store().save_vzip(str(tmp_path / "a.vzip"))
 
 

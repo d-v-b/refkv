@@ -1,49 +1,26 @@
-"""Checks the browser NRRD zarrifier's output against pynrrd.
-
-Each formats/nrrd/fixtures/*.nrrd and *.nhdr is served over local HTTP, a detached header's data file
-beside it (probed by the zarrifier: a file that does not exist is a 404), and zarrified by
-js/conformance/zarrify.ts (the browser code, run under Node). The array, read through the
-reference reader and zarr-python, must equal pynrrd's (`nrrd.read`), its axes put in the image's
-order: the axes are placed here from pynrrd's kinds and space directions, independently of the
-zarrifiers (formats/nrrd/spec.md §4.1
-<https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>), and so are the
-scales and translation (§4.3
-<https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#43-scales-units-and-position>).
-Every field and key/value pair pynrrd reads must be on the root, the same text or the same
-numbers (pynrrd strips a pair's spaces and leaves its escapes, which the NRRD format keeps and
-reads). The archive must reference every file of the input whole, byte for byte (spec/zarrify.md §1.1
-<https://github.com/d-v-b/refkv/blob/main/spec/zarrify.md#11-output-and-equivalence>).
-`nrrd_reject_*` inputs must be rejected.
-
-Usage: uv run python formats/nrrd/js/verify.py [<dir of NRRD inputs>]
-"""
+"""The root of every accepted NRRD input against pynrrd's header, placed here independently of the
+zarrifiers: each header axis's image axis from pynrrd's `kinds` and `space directions`
+(formats/nrrd/spec.md §4.1 <https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#41-the-array>),
+the scales and the translation (§4.3
+<https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#43-scales-units-and-position>), and
+every field and key/value pair pynrrd reads, the same text or the same numbers (§5.1
+<https://github.com/d-v-b/refkv/blob/main/formats/nrrd/spec.md#51-the-root>). test_nrrd.py compares
+the array with pynrrd's by the root's axes, which this test holds to pynrrd's."""
 
 from __future__ import annotations
 
 import math
 import re
-import sys
-import tempfile
-import warnings
-from pathlib import Path
 
 import nrrd
 import numpy as np
-import zarr
+import pytest
+from test_nrrd import INPUTS, pynrrd_read, zarrified
+from zarr.core.metadata import ArrayV3Metadata
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
-import paths
+from refkv._narrow import JSON, at, mapping, sequence, string
 
-sys.path.insert(0, str(paths.VZIP_CONFORMANCE))
-
-import refkv.zarr  # a vzip archive as a zarr store
-from refkv._narrow import JSON, at, mapping, ndarray, sequence, string
-
-sys.path.insert(0, str(paths.JS_TESTS))  # for verify_common
-from verify_common import LOOPBACK_SOURCES, metadata_v3, run, serve, store_source_problems
-
-nrrd.reader.ALLOW_DUPLICATE_FIELD = True  # a repeated key, which NRRD allows (its last value counts)
-warnings.filterwarnings("ignore", "Duplicate header field")
+pytestmark = pytest.mark.filterwarnings("ignore:Duplicate header field")
 
 # pynrrd's field names, as the NRRD format names each field (its alternate forms)
 ALIASES = {"blocksize": "block size", "oldmin": "old min", "oldmax": "old max", "datafile": "data file",
@@ -75,7 +52,8 @@ def flat(v: object) -> list[float]:
 
 
 def field_problems(header: dict, own: dict) -> list[str]:
-    """Every field and key/value pair pynrrd reads, against the root's."""
+    """Every field and key/value pair pynrrd reads, against the root's: pynrrd strips a pair's
+    spaces and leaves its escapes, which the NRRD format keeps and reads."""
     problems = []
     fields = mapping(own["fields"])
     pairs = mapping(own["key_values"])
@@ -151,58 +129,25 @@ def placement(header: dict) -> tuple[list[str], dict[str, float], dict[str, floa
     return names, scale, translation
 
 
-def pynrrd_read(path: Path, tmp: str):
-    """pynrrd's reading. With the gzip encoding and a byte skip it skips the bytes of the decompressed
-    data, as the NRRD definition says, but first seeks as far into the compressed stream: it reads a
-    copy with as many bytes before the stream."""
-    if path.name != "nrrd_gzip_byte_skip.nrrd":
-        return nrrd.read(str(path), index_order="C")  # the header's last axis first
-    end = path.read_bytes().index(b"\n\n") + 2
-    copy = Path(tmp) / path.name
-    copy.write_bytes(path.read_bytes()[:end] + bytes(4) + path.read_bytes()[end:])
-    return nrrd.read(str(copy), index_order="C")
-
-
-def problems_of(path: Path, out: Path) -> list[str]:
-    problems = []
-    with tempfile.TemporaryDirectory() as tmp:
-        data, header = pynrrd_read(path, tmp)
-    root = zarr.open_group(refkv.zarr.open(str(out), policy=LOOPBACK_SOURCES), mode="r", zarr_format=3)
-    arr = root.get_array("0")
-    names = [str(n) for n in metadata_v3(arr).dimension_names or []]
+@pytest.mark.parametrize("path", INPUTS, ids=lambda p: p.name)
+def test_the_root_is_pynrrds_header(path, tmp_path, monkeypatch):
+    """The root's `axes` are the image axes placed from pynrrd's header, and the array's
+    dimension names those axes; the image's scale and translation are those the header gives;
+    and the root's `fields` and `key_values` are pynrrd's, no field more."""
+    # a repeated key, which NRRD allows (its last value counts)
+    monkeypatch.setattr(nrrd.reader, "ALLOW_DUPLICATE_FIELD", True)
+    _, header = pynrrd_read(path, tmp_path)
+    _, root = zarrified(path)
+    metadata = root.get_array("0").metadata
+    assert isinstance(metadata, ArrayV3Metadata)
+    names = [str(n) for n in metadata.dimension_names or []]
     axes, scale, translation = placement(header)
-    stored = list(reversed(axes))
-    if sorted(names) != sorted(axes):
-        return [f"axes {names} != {axes}"]
-    want = np.transpose(data, [stored.index(a) for a in names])
-    got = ndarray(arr[...])
-    if got.dtype != want.dtype.newbyteorder("=") or got.shape != want.shape:
-        problems.append(f"{got.dtype} {got.shape} != pynrrd's {want.dtype} {want.shape}")
-    elif not np.array_equal(got, want, equal_nan=got.dtype.kind == "f"):
-        problems.append("values differ from pynrrd's")
+    assert sorted(names) == sorted(axes)
     own = mapping(at(root.attrs, "refkv_zarrified", "nrrd"))
-    if list(sequence(own["axes"])) != axes:
-        problems.append(f"the root's axes {own['axes']} != {axes}")
+    assert list(sequence(own["axes"])) == axes
     dataset = at(root.attrs, "ome", "multiscales", 0, "datasets", 0)
     transforms: list[JSON] = list(sequence(at(dataset, "coordinateTransformations")))
-    if at(transforms[0], "scale") != [scale[a] for a in names]:
-        problems.append(f"scale {at(transforms[0], 'scale')} != {[scale[a] for a in names]}")
-    got_tr = at(transforms[1], "translation") if len(transforms) > 1 else None
-    if got_tr != (None if translation is None else [translation[a] for a in names]):
-        problems.append(f"translation {got_tr} != {translation}")
-    problems += field_problems(header, dict(own))
-    # every file of the input referenced whole: the header's, and a detached header's data file
-    files = {path.name: path}
-    if "data_file" in own:
-        key = string(own["data_file"])
-        files[key] = path.parent / key
-    return problems + store_source_problems(out, files)
-
-
-def main(fixtures: Path) -> int:
-    paths = sorted(p for p in fixtures.iterdir() if p.suffix in (".nrrd", ".nhdr"))
-    return run(paths, lambda path, out, _: problems_of(path, out), url=serve(paths))
-
-
-if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.of("nrrd").fixtures))
+    assert at(transforms[0], "scale") == [scale[a] for a in names]
+    got = at(transforms[1], "translation") if len(transforms) > 1 else None
+    assert got == (None if translation is None else [translation[a] for a in names])
+    assert field_problems(header, dict(own)) == []

@@ -11,7 +11,8 @@ formats/tiff/spec.md §7.3 <https://github.com/d-v-b/refkv/blob/main/formats/tif
 - `jpeg_ycbcr.tif`, `jpeg_gray.tif`: written by tifffile.
 - `edge_reject_jpeg_*.tif`: inputs the rule rejects.
 
-Pixels are checked against tifffile by verify.py.
+Pixels are checked against tifffile by formats/tiff/tests/test_tiff.py
+(test_every_level_reads_as_tifffile_reads_it).
 
 Usage: uv run python formats/tiff/generators/write_jpeg_fixtures.py
 """

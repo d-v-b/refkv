@@ -54,6 +54,7 @@ def read(out, tmp_path: Path, directory: Path = TIFF) -> zarr.Group:
 
 @pytest.mark.parametrize(("name", "files", "want"), [
     ("ome_set_a.ome.tif", ["ome_set_a.ome.tif", "ome_set_b.ome.tif"], stack(5)),
+    ("ome_set_b.ome.tif", ["ome_set_b.ome.tif", "ome_set_a.ome.tif"], stack(5)),  # from any of its files
     ("ome_set_c.ome.tif", ["ome_set_c.ome.tif", "ome_set_plain.tif"], stack(2)),
     ("mm_split_MMStack_Pos0.ome.tif", ["mm_split_MMStack_Pos0.ome.tif", "mm_split_MMStack_Pos0_1.ome.tif"], ALL_OF_IT),
     ("mm_stopped_MMStack_Pos0.ome.tif", ["mm_stopped_MMStack_Pos0.ome.tif"], None),

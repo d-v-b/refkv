@@ -13,8 +13,8 @@ three blocks. Each rejection is the smallest container that breaks its rule:
 one attributes.json at the root, with no block.
 
 Blocks are written by hand here (header, column-major big-endian elements,
-compression), as Java N5 writes them; formats/n5/js/verify.py reads them back
-with its own block reader.
+compression), as Java N5 writes them; formats/n5/tests/test_n5_blocks.py reads them
+back with its own block reader.
 
 Usage: uv run python formats/n5/generators/write_fixtures.py
 """

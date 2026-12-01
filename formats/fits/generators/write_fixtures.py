@@ -7,7 +7,7 @@ final block, whole files in gzip and bzip2, and the inputs the profile rejects (
 
 The well-formed files are written by astropy, as real files are; the malformed ones are
 astropy's files with their bytes patched, so that every other card is exactly what a
-writer produces. formats/fits/js/verify.py compares each accepted file's zarrification
+writer produces. formats/fits/tests/test_fits.py compares each accepted file's zarrification
 with astropy's reading of it.
 
 Usage: uv run python formats/fits/generators/write_fixtures.py

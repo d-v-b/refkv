@@ -1101,7 +1101,7 @@ The layout uses two things that are not in every Zarr reader:
   tile of that row and column, of the stored size `(W, H)`, or `W'` wide in
   the last column and `H'` high in the last row; with row bands, it holds the
   band of column `i` that [§4.3](#43-image-arrays) numbers `j`, of the band's height
-  (refkv's verifier, `formats/czi/js/verify.py`, checks both ways).
+  (`formats/czi/tests/test_czi_read_back.py` checks both ways).
 - **Codecs.** `imagecodecs_jpegxr` (JPEG XR subblocks), `imagecodecs_lzw`,
   `imagecodecs_ljpeg` and `numcodecs.shuffle` (Zstd1 with hi-lo packing) are not
   in the zarr-extensions registry. zarr-python 3 has `numcodecs.shuffle`;

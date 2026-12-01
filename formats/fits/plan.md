@@ -614,10 +614,9 @@ as CZI's `czi_big_plane` is.
 
 ## 7. Verifier
 
-`formats/fits/js/verify.py` serves the fixtures over local HTTP, runs the
-browser virtualizer under Node, opens every archive through the reference
-reader and zarr-python with `refkv.zarr` (the `refkv.fits_tiles` codec
-registered), and checks:
+`formats/fits/tests/test_fits.py` (`test_matches_astropy`) zarrifies the
+fixtures, opens every output through zarr-python with `refkv.zarr` (the
+`refkv.fits_tiles` codec registered), and checks:
 
 1. **Pixels, per HDU**, against astropy: stored values for images
    (`do_not_scale_image_data=True`), decompressed values for compressed

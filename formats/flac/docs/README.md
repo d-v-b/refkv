@@ -159,14 +159,13 @@ Rejected:
 
 ## How it's verified
 
-`formats/flac/js/verify.py` zarrifies the synthetic FLAC files (including
-inputs to reject) with the browser code, reads them back through
-`python/src/refkv`, zarr-python's sharding codec and the `refkv.stream`
-codec, and checks the samples against STREAMINFO's MD5, libsndfile's
-decoding of the whole file (through soundfile, for 8, 16 and 24 bits) and
-ffmpeg's. `formats/flac/tests/test_flac.py` does the same through Python, with
-shards of 3 frames as well, and checks that a read of a few samples reads
-only their frames.
+`formats/flac/tests/test_flac.py` zarrifies the synthetic FLAC files with the
+Python host, in shards of the profile's size and of 3 frames, reads them
+back through `python/src/refkv`, zarr-python's sharding codec and the
+`refkv.stream` codec, and checks the samples against STREAMINFO's MD5,
+libsndfile's decoding of the whole file (through soundfile, for 8, 16 and
+24 bits) and ffmpeg's (through PyAV); it also checks that a read of a few
+samples reads only their frames.
 
 - Profile: [formats/flac/spec.md](../../../formats/flac/spec.md#part-2-the-profile)
 - Shards: [spec/zarrify.md §2.1](../../../spec/zarrify.md#21-virtual-shards)

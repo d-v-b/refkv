@@ -22,9 +22,11 @@ from gdal_envi import gdal
 from ir_helpers import unreferenced
 from outputs import zarrified as zarrify
 from proxy import Proxy
+from test_envi_stored import GEOREFERENCING
+from zarr.core.metadata import ArrayV3Metadata
 
 import refkv.zarr
-from refkv._narrow import at, mapping, ndarray
+from refkv._narrow import at, mapping, ndarray, string
 from refkv.host import object_url
 from refkv.ir.output import Output
 from refkv.pipeline.profile_classes import EnviSource
@@ -64,19 +66,28 @@ def numpy_read(data: Path, fields: dict[str, str]) -> np.ndarray:
 @pytest.mark.parametrize("path", INPUTS, ids=lambda p: p.name)
 def test_inputs_match_numpy_gdal_and_virtualizarr_and_reference_both_files(path, tmp_path):
     """Every accepted input's array, read back through zarr-python, is NumPy's reading of its data
-    file and GDAL's of the raster (values, data type, axes `c`, `y`, `x`); its chunks are the byte
-    ranges VirtualiZarr's `ENVIParser` gives (a band or a line each, or a gzip file whole); and
-    both files are referenced whole: the header file, which no chunk references, and the data file
-    where no chunk references it whole, under `refkv_source/objects/`."""
+    file and GDAL's of the raster (values, data type, axes `c`, `y`, `x`: GDAL's bands, lines and
+    samples); the root's fields are those GDAL reads, the same text (GDAL joins a braced value's
+    lines, and reads the georeferencing fields into the dataset's transform and CRS); its chunks
+    are the byte ranges VirtualiZarr's `ENVIParser` gives (a band or a line each, or a gzip file
+    whole); and both files are referenced whole: the header file, which no chunk references, and
+    the data file where no chunk references it whole, under `refkv_source/objects/`."""
     out, root = zarrified(path)
     data = path.parent / out.summary["dataFile"]
     want, fields = gdal(data)
     assert np.array_equal(numpy_read(data, fields), want)
-    got = ndarray(root.get_array("0")[...])
+    arr = root.get_array("0")
+    assert isinstance(arr.metadata, ArrayV3Metadata)
+    assert arr.metadata.dimension_names == ("c", "y", "x")
+    got = ndarray(arr[...])
     assert got.dtype == want.dtype.newbyteorder("=")
     assert got.shape == want.shape
     assert np.array_equal(got, want)
-    assert at(root.attrs, "refkv_zarrified", "envi", "data_file") == data.name
+    own = mapping(at(root.attrs, "refkv_zarrified", "envi"))
+    assert own["data_file"] == data.name
+    # GDAL names a field with `_` for its spaces
+    mine = {k.replace(" ", "_"): string(v).replace("\n", "") for k, v in mapping(own["fields"]).items()}
+    assert {k: v for k, v in mine.items() if k not in GEOREFERENCING} == fields
 
     # the chunks' ranges: `ENVIParser`'s rule, with its default of one chunk along the outermost axis
     gzipped = fields.get("file_compression", "0") == "1"

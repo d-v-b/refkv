@@ -134,8 +134,8 @@ feasibility.
 - **Tests:** one test over the valid inputs, comparing every value, and one
   test per rejection, each checking its exact message. Test the projected
   chunk bytes, not only the parser's facts.
-- **Verify** with `just verify-of <p>` against the independent reader, and
-  with the real downstream consumer where there is one. CI doesn't run it.
+- **Verify** against the independent reader in a test of `formats/<p>/tests/`
+  (`just test`, which CI runs), and with the real downstream consumer where there is one.
 - **Docs and spec:** every section reference is a link, never a bare "§n"
   (`just sections`). Write American spelling. Say "zarrify".
 - **One statement, one place.** A code comment that cites a rule of the spec

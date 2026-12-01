@@ -4,7 +4,8 @@ rust/refkv-core/src/formats/precomputed/mod.rs; formats/precomputed/spec.md
 zarr-python and the codec `refkv.precomputed`. One test over the accepted fixture stores, every
 array equal to the values their generator states, and to tensorstore's reading of the same store
 wherever tensorstore can read it; one each of what a reader of a shard reads and of the layout's
-documents; and one per way the codec refuses a chunk. The encodings tensorstore has no decoder for
+documents; one of every accepted store's objects, kept in the archive byte for byte; and one per
+way the codec refuses a chunk. The encodings tensorstore has no decoder for
 are chunks of their reference encoders, in formats/precomputed/generators/streams.json."""
 
 import asyncio
@@ -19,7 +20,9 @@ import paths
 import pytest
 import tensorstore
 import zarr
+from ir_helpers import store_source_problems
 from obstore.store import LocalStore
+from outputs import zarrified as zarrify  # the profile output, not the store
 from zarr.abc.store import RangeByteRequest
 from zarr.core.array_spec import ArrayConfig, ArraySpec
 from zarr.core.buffer import default_buffer_prototype
@@ -35,6 +38,7 @@ if TYPE_CHECKING:
     from zarr.abc.store import ByteGetter
 
 FIXTURES = paths.of("precomputed").fixtures
+ACCEPTED = sorted(p for p in FIXTURES.iterdir() if p.is_dir() and "reject" not in p.name)
 URL = "https://example.test/"
 
 
@@ -158,6 +162,17 @@ def test_every_array_reads_as_its_generator_wrote_it_and_as_tensorstore_reads_it
             assert np.array_equal(got, want), f"{name}/{path}"
             if name not in NOT_TENSORSTORE:
                 assert np.array_equal(got, tensorstore_scale(name, int(path))), f"{name}/{path}: tensorstore"
+
+
+@pytest.mark.parametrize("store", ACCEPTED, ids=lambda p: p.name)
+def test_every_object_of_the_store_is_kept(store, tmp_path):
+    """The archive of every accepted store references each object whole, `info` included, keeps
+    each other object byte for byte under refkv_source/objects/, where no Zarr node opens, and lists
+    exactly the empty objects and no ignored key (formats/precomputed/spec.md §8
+    <https://github.com/d-v-b/refkv/blob/main/formats/precomputed/spec.md#8-other-objects>)."""
+    _, out = zarrify(str(store))
+    assert out.store
+    assert store_source_problems(out, store, tmp_path) == []
 
 
 def test_jpeg_chunks_read_as_tensorstore_reads_them(tmp_path):

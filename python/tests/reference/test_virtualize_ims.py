@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixel correctness by
-formats/ims/js/verify.py.
+the format's tests (formats/ims/tests).
 """
 
 import itertools
@@ -255,8 +255,8 @@ def test_describe_type_rejects_a_truncated_datatype():
 def test_source_node_holds_the_hdf5_tree():
     """Groups, datasets, links and named datatypes of the HDF5 file under vzip_source/hdf5
     (formats/ims/spec.md §5
-    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    formats/ims/js/verify.py checks every value against h5py."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>); formats/ims/tests/test_ims.py
+    checks every value of the IR's output against h5py."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_reconstruction.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -308,8 +308,7 @@ def test_source_node_keeps_what_the_review_found():
     """Datatypes and shapes of attributes, named datatypes, references, external
     storage and links, null dataspaces, fill values, names and the attribute
     budget (formats/ims/spec.md §5
-    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    formats/ims/js/verify.py rebuilds them all."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>)."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_review.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -421,8 +420,7 @@ def test_source_node_keeps_what_the_second_review_found():
     """Documents over their budget, shared datatypes, references at any depth, compound
     datasets with variable-length members, filters, region references, virtual datasets
     and NaNs (formats/ims/spec.md §5
-    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    formats/ims/js/verify.py rebuilds them all."""
+    <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>)."""
     for libver in ("earliest", "latest"):
         _, out = virtualize(str(FIXTURES / f"ims_{libver}_review2.ims"), url="https://data.test/x")
         assert isinstance(out, Output)
@@ -508,7 +506,7 @@ def test_source_node_keeps_what_the_third_review_found():
     the root lists (formats/ims/spec.md §4
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#4-output>, §5
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#5-source-metadata>);
-    formats/ims/js/verify.py rebuilds them all, and formats/ims/js/review.test.ts has the same cases."""
+    formats/ims/js/review.test.ts has the same cases."""
     path = FIXTURES / "ims_latest_review3.ims"
     raw = path.read_bytes()
     _, out = virtualize(str(path), url="https://data.test/x")
@@ -624,7 +622,7 @@ def test_source_node_reads_every_chunk_index():
     """Extensible arrays, version 2 B-trees, implicit and fixed array indexes at maximum
     dimensions (formats/ims/spec.md §7.5
     <https://github.com/d-v-b/refkv/blob/main/formats/ims/spec.md#75-datasets-and-chunks>);
-    formats/ims/js/verify.py compares the data with h5py."""
+    formats/ims/tests/test_ims.py compares the IR's output with h5py."""
     _, out = virtualize(str(FIXTURES / "ims_latest_indexes.ims"), url="https://data.test/x")
     assert isinstance(out, Output)
     group = json.loads(out.bytes_entries["vzip_source/hdf5/Indexes/zarr.json"])

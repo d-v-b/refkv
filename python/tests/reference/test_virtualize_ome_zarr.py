@@ -3,7 +3,7 @@ synthetic stores.
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and the outputs against ome-zarr-models and
-zarr-python by formats/ome-zarr/js/verify.py.
+zarr-python by the format's tests (formats/ome-zarr/tests).
 """
 
 import sys

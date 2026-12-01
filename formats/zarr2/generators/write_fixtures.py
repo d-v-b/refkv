@@ -18,7 +18,7 @@ root, with no chunk.
 
 Documents and chunks are written here as zarr-python 2 writes them (each
 chunk the full chunk shape, padded with the fill value, in the array's
-order, then compressed with numcodecs); formats/zarr2/js/verify.py reads them
+order, then compressed with numcodecs); formats/zarr2/tests/test_zarr2.py reads them
 back with zarr-python's own Zarr v2 reader.
 
 Usage: uv run python formats/zarr2/generators/write_fixtures.py

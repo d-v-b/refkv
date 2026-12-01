@@ -105,7 +105,7 @@ TEMPLATES: dict[str, str] = {
     "core_tests": "rust/refkv-core/tests/{m}.rs",
     "binding": "rust/refkv-python/src/formats/{m}.rs",
     "python": "python/src/refkv/formats/{m}",  # the Python package's modules of the format
-    "js_tests": "formats/{p}/js",  # its JS tests (*.test.ts) and its pixel check against a reader (verify.py)
+    "js_tests": "formats/{p}/js",  # its JS tests (*.test.ts)
     "plan": "formats/{p}/plan.md",  # a large format's plan, written before its document (not a page of the site)
 }
 

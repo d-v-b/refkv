@@ -2,7 +2,7 @@
 
 Equivalence with the browser virtualizer is checked by
 tools/compare.py, and pixel correctness by
-formats/tiff/js/verify.py.
+the format's tests (formats/tiff/tests).
 """
 
 import sys

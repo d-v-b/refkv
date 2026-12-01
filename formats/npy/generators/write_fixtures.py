@@ -8,8 +8,8 @@ the profile rejects (`*_reject_*`).
 
 The arrays are written by NumPy (`np.lib.format.write_array`); the archives by `zipfile`, as
 `np.savez` writes them but with a fixed date, so that the files are the same on every run; the
-rejected headers by hand. formats/npy/js/verify.py and formats/npy/tests/test_npy.py compare each
-accepted input's zarrification with `np.load`.
+rejected headers by hand. formats/npy/tests/test_npy.py compares each accepted input's
+zarrification with `np.load`.
 
 Usage: uv run python formats/npy/generators/write_fixtures.py
 """
